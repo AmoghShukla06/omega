@@ -6,8 +6,9 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
-import { ChatCompletionsCompatibleProvider, ProviderRegistry } from "./models.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChatCompletionsCompatibleProvider, ProviderRegistry, StructuredResponsesProvider } from "./models.js";
+import { MODEL_FIRST_BYTE_TIMEOUT_ENV, MODEL_STREAM_IDLE_TIMEOUT_ENV } from "./model-stream-stall.js";
 import { createRetryingModelProvider, isModelTransportFinal } from "./model-retry.js";
 import { OmegaRuntime } from "./runtime.js";
 import { InMemoryTraceSink } from "./tracing.js";
@@ -144,6 +145,46 @@ function expectStalledEnvelope(error: unknown, phase: "first-byte" | "idle"): vo
 }
 
 describe("model stream-idle guard", () => {
+  it("uses route-aware first-byte defaults for silent Chat Completions and Responses streams", async () => {
+    const savedFirst = process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+    const savedIdle = process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+    delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+    delete process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+    vi.useFakeTimers();
+    try {
+      const silentFetch = (async () => new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" }
+      })) as typeof fetch;
+      const factories = [
+        (baseUrl: string) => new ChatCompletionsCompatibleProvider({
+          id: "default-limit-chat", model: "stall-model", baseUrl, apiKey: API_KEY, fetch: silentFetch
+        } as never),
+        (baseUrl: string) => new StructuredResponsesProvider({
+          id: "default-limit-responses", model: "stall-model", baseUrl, apiKey: API_KEY, fetch: silentFetch
+        } as never)
+      ] as const;
+      for (const makeProvider of factories) {
+        for (const [baseUrl, expected] of [["http://127.0.0.1:1234/v1", 300_000], ["https://api.openai.com/v1", 60_000]] as const) {
+          const pending = drain(makeProvider(baseUrl));
+          await vi.advanceTimersByTimeAsync(0);
+          await vi.advanceTimersByTimeAsync(expected);
+          const result = await pending;
+          expect(result.error).toBeInstanceOf(Error);
+          expect((result.error as { phase?: unknown }).phase).toBe("first-byte");
+          expect((result.error as { afterMs?: unknown }).afterMs).toBe(expected);
+          expect((result.error as Error).message).toContain(`${expected / 1000} s`);
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+      if (savedFirst === undefined) delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+      else process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV] = savedFirst;
+      if (savedIdle === undefined) delete process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+      else process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV] = savedIdle;
+    }
+  });
+
   it("aborts a stream that sends headers then nothing at the first-byte limit, retries once with the status line, then fails MODEL_STREAM_STALLED", async () => {
     const fake = await fakeProvider(["headers-then-silence"]);
     const { events, error, ms } = await drain(stallProvider(fake));
@@ -151,6 +192,31 @@ describe("model stream-idle guard", () => {
     expect(statusEvents(events)).toHaveLength(1);
     expectStalledEnvelope(error, "first-byte");
     expect(ms).toBeLessThan(2_500);
+  });
+
+  it("resolves a local endpoint's longer first-byte limit and retains it in the retry stall notice", async () => {
+    const savedFirst = process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+    const savedIdle = process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+    process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV] = "40";
+    process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV] = "0";
+    try {
+      const fake = await fakeProvider(["no-first-byte"]);
+      const inner = new ChatCompletionsCompatibleProvider({
+        id: "local-stall-fixture", model: "stall-model", baseUrl: fake.baseUrl, apiKey: API_KEY, fetch: globalThis.fetch
+      } as never);
+      const { events, error } = await drain(createRetryingModelProvider(inner, { sleep: async () => undefined }));
+      expect(fake.requests()).toBe(2);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as { phase?: unknown }).phase).toBe("first-byte");
+      expect((error as { afterMs?: unknown }).afterMs).toBe(40);
+      expect((error as Error).message).toContain("0.04 s");
+      expect(statusEvents(events)[0]?.metadata).toMatchObject({ phase: "first-byte", afterMs: 40 });
+    } finally {
+      if (savedFirst === undefined) delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+      else process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV] = savedFirst;
+      if (savedIdle === undefined) delete process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+      else process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV] = savedIdle;
+    }
   });
 
   it("aborts a stream that sends a few chunks then stops at the idle limit, withdraws the draft, retries once, then fails", async () => {

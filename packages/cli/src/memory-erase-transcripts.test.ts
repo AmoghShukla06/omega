@@ -38,7 +38,7 @@ interface Seeded {
 
 /** A memory store with one record of dana's, and a session store with 2 sessions of dana, 1 of lee and 1 in another project. */
 async function seed(options: { readonly leeHoldsDanaText?: boolean } = {}): Promise<Seeded> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-erase-transcripts-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-erase-transcripts-")); dirs.push(dir);
   const memory = path.join(dir, "memory.json");
   const sessions = path.join(dir, "chat-sessions.json");
   await new FileMemoryStore(memory).put({ scope: "user", ownerId: "dana", content: "Dana record SYNTH-1160", tags: [], importance: 0.5, metadata: {} } as Parameters<FileMemoryStore["put"]>[0]);

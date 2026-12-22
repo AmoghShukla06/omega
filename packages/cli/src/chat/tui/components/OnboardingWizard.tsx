@@ -364,12 +364,12 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onStepChange?: () => void;
   /** Terminal width; defaults to the live stdout columns. Drives the narrow-terminal stacked layout. */
   readonly columns?: number;
-  /** Terminal height; defaults to the live stdout rows. Drives Step 3/6 model list windowing. */
+  /** Terminal height; defaults to the live stdout rows. Drives model and connector list windowing. */
   readonly rows?: number;
 }
 
 /**
- * Pure viewport windowing for Step 3/6 (`ModelStep`) so the step header, active `▸` cursor, and
+ * Pure viewport windowing for the model and connector steps so the step header, active `▸` cursor, and
  * footer hints always remain visible at standard terminal heights (`110x34`, `80x24`, etc.).
  */
 export function onboardingModelStepWindow(
@@ -539,7 +539,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
           {stepName === "welcome" ? <WelcomeStep theme={theme} /> : null}
           {stepName === "login" ? <LoginStep theme={theme} options={options} /> : null}
           {stepName === "model" ? <ModelStep theme={theme} options={options} sel={state.modelSel} rows={effectiveRows} /> : null}
-          {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} /> : null}
+          {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} rows={effectiveRows} /> : null}
           {stepName === "index" ? <IndexStep theme={theme} /> : null}
           {stepName === "ready" ? <ReadyStep theme={theme} options={options} /> : null}
         </Box>
@@ -734,9 +734,12 @@ function fitConnectorName(label: string): string {
 }
 
 /** Connect tools (MCP servers): the connector catalog's recipes (`listConnectors`), during onboarding. */
-function ConnectorsStep({ theme, connectors, sel }: WithTheme & { readonly connectors: readonly WizardConnectorOption[]; readonly sel: number }) {
+function ConnectorsStep({ theme, connectors, sel, rows }: WithTheme & { readonly connectors: readonly WizardConnectorOption[]; readonly sel: number; readonly rows?: number }) {
   const authHint = (auth: string): string =>
     auth === "none" ? "ready" : auth === "oauth" ? "needs an OAuth app" : auth === "local-setup" ? "needs local setup" : "needs a key";
+  const win = onboardingModelStepWindow(connectors.length, sel, rows);
+  const shown = connectors.slice(win.start, win.start + win.count);
+  const below = connectors.length - win.start - shown.length;
   return (
     <Box flexDirection="column">
       <Text color={theme.muted}>{"connect your tools — they become agent capabilities via MCP."}</Text>
@@ -744,23 +747,31 @@ function ConnectorsStep({ theme, connectors, sel }: WithTheme & { readonly conne
         {connectors.length === 0 ? (
           <Text color={theme.muted}>{"No connectors yet — you can add app integrations later with /mcp. Press Enter to continue."}</Text>
         ) : (
-          connectors.map((c, i) => (
-            <Box key={c.id}>
-              <Box flexShrink={0}>
-                <Text color={i === sel ? theme.accentBright : theme.dim}>{i === sel ? "▸ " : "  "}</Text>
-                <Text color={c.connected ? theme.success : theme.dim}>{c.connected ? "● " : "○ "}</Text>
-              </Box>
-              <Box width={CONNECTOR_NAME_WIDTH + 2} flexShrink={0}>
-                <Text bold color={i === sel ? theme.accent : theme.text}>{fitConnectorName(c.label)}</Text>
-              </Box>
-              <Box flexGrow={1} flexShrink={1}>
-                <Text color={theme.muted} wrap="truncate-end">{c.summary}</Text>
-              </Box>
-              <Box flexShrink={0}>
-                <Text color={theme.dim}>{c.connected ? "  · connected" : `  · ${authHint(c.auth)}`}</Text>
-              </Box>
-            </Box>
-          ))
+          <>
+            {win.start > 0 ? <Text color={theme.dim}>{`  ↑ ${win.start} more`}</Text> : null}
+            {shown.map((c, offset) => {
+              const i = win.start + offset;
+              return (
+                <Box key={c.id}>
+                  <Box flexShrink={0}>
+                    <Text color={i === sel ? theme.accentBright : theme.dim}>{i === sel ? "▸ " : "  "}</Text>
+                    <Text color={c.connected ? theme.success : theme.dim}>{c.connected ? "● " : "○ "}</Text>
+                  </Box>
+                  <Box width={CONNECTOR_NAME_WIDTH + 2} flexShrink={0}>
+                    <Text bold color={i === sel ? theme.accent : theme.text}>{fitConnectorName(c.label)}</Text>
+                  </Box>
+                  <Box flexGrow={1} flexShrink={1}>
+                    <Text color={theme.muted} wrap="truncate-end">{c.summary}</Text>
+                  </Box>
+                  <Box flexShrink={0}>
+                    <Text color={theme.dim}>{c.connected ? "  · connected" : `  · ${authHint(c.auth)}`}</Text>
+                  </Box>
+                </Box>
+              );
+            })}
+            {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
+            {win.windowed ? <Text color={theme.dim}>{`${win.start + 1}-${win.start + shown.length} of ${connectors.length}`}</Text> : null}
+          </>
         )}
       </Box>
       <Box marginTop={1}>

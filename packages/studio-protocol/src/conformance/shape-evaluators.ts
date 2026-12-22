@@ -1,4 +1,4 @@
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import { parseStudioEvaluatorDeleted, parseStudioEvaluatorList, parseStudioEvaluatorVersion, STUDIO_EVALUATORS_PROTOCOL } from "../evaluator-registry.js";
 import type { StudioShapeCall } from "./shape-runs.js";
 

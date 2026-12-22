@@ -97,7 +97,7 @@ describe("escalateBeforeRefuse", () => {
     ];
     const pairQuestion: MemoryEvalQuestion = { id: "q2", text: "Which came first, the Porto trip or the Lisbon trip, and how many days earlier?", goldAnswer: "Lisbon", questionType: "temporal", evidenceIds: [] };
     const computed = "Lisbon trip 2023-03-02 precedes Porto trip 2023-04-10; 39 days";
-    const model = scripted(REFUSAL, `<quote>${computed}</quote>\nAnswer: Lisbon, 39 days earlier`);
+    const model = scripted(REFUSAL, `<quote>${computed}</quote>\nAnswer: Lisbon and 39 days`);
     const options = { contextK: 2, questionEventPairs: true, escalateBeforeRefuse: true } as AnswerContextOptions;
     const attempt = await answerQuestion(model, pairQuestion, trips.map((entry) => entry.id), trips, options);
     expect(model.prompts[1]).toContain(computed);

@@ -26,9 +26,9 @@
       "packages/memory/src/backends/memory-memgraph.ts:380-382": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "64f90f7c1e74" }],
       "packages/memory/src/backends/memory-memgraph.ts:392-395": [{ "text": "const result = await this.client.run(", "sha": "3dfee5f579b6" }],
       "packages/memory/src/backends/memory-memgraph.ts:83-99": [{ "text": "", "sha": "a787de7a0123" }],
-      "packages/memory/src/stores/memory.ts:10362-10370": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

@@ -121,8 +121,14 @@ describe("the revision digest of a managed local deploy", () => {
     expect(runs()[0]).not.toContain(DIGEST_ENV);
     expect(readLocalRecord(root, NAME)?.revisions[0]?.environment).toEqual({ env: { GREETING: "one" }, secrets: [] });
     // Nothing else about the container's environment changed (beside the revision's own stamp, which every revision's run states,
-    // and the deploy-set A2A card origin, OMEGA_DEPLOY_PUBLIC_ORIGIN).
-    expect(envOf(runs()[0]!).map(([name]) => name).sort()).toEqual(["GREETING", "OMEGA_DEPLOY_PUBLIC_ORIGIN", "OMEGA_DEPLOY_REVISION", DIGEST_ENV]);
+    // the declared bridge env list, and the deploy-set A2A card origin, OMEGA_DEPLOY_PUBLIC_ORIGIN).
+    expect(envOf(runs()[0]!).map(([name]) => name).sort()).toEqual([
+      "GREETING",
+      "OMEGA_BRIDGE_DEPLOY_DECLARED_ENV",
+      "OMEGA_DEPLOY_PUBLIC_ORIGIN",
+      "OMEGA_DEPLOY_REVISION",
+      DIGEST_ENV
+    ]);
   });
 
   it("a setting named OMEGA_DEPLOY_REVISION_DIGEST never overrides the digest the deploy computed", async () => {

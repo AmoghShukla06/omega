@@ -4,6 +4,7 @@ import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
 import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
@@ -138,7 +139,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
   const start = apiKeyVendorWindowStart(vendorSel, vendors.length);
   const shown = vendors.slice(start, start + API_KEY_OVERLAY_VISIBLE_VENDORS);
   const below = vendors.length - start - shown.length;
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string): string => contentWidth === undefined ? text : truncateText(text, contentWidth);
   return (
@@ -175,13 +176,15 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
         </Box>
       ) : null}
       {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
+      {/* These two rows WRAP inside the card's width instead of being cut: at 60 columns a cut footer lost
+          "esc or ctrl-c cancel", the only way back out of the field. */}
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">{clip("stored in your local Omega config · masked here, never shown in the transcript")}</Text>
+        <Text color={theme.dim} wrap="wrap">{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">{clip(locked !== undefined
+        <Text color={theme.dim} wrap="wrap">{locked !== undefined
           ? "paste key (hidden) · enter save and switch · esc or ctrl-c cancel"
-          : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel")}</Text>
+          : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>
       </Box>
     </Box>
   );

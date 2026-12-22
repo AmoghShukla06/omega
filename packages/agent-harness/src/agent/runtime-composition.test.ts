@@ -76,7 +76,6 @@ describe("harness runtime composition", () => {
       "pressure",
       "rotDetector",
       "sideCalls",
-      "toolForge",
       "toolSkill"
     ]);
     const instructions = first.composeInstructions("Complete the work.");

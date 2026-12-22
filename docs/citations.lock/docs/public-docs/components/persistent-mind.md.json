@@ -25,9 +25,9 @@
       "packages/core/src/unified-mind.ts:55-77": [{ "text": "const load = (): MultiGoalCapability[] => {", "sha": "6767f127fdd6" }],
       "packages/core/src/unified-mind.ts:72-93": [{ "text": "const flush = (caps: MultiGoalCapability[]): void => {", "sha": "504cf7e5d845" }],
       "packages/memory/src/memory-backend.ts:119-146": [{ "text": "export interface OmegaMemoryBackend {", "sha": "6c96d3c860ef" }],
-      "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
-      "packages/memory/src/stores/memory.ts:265-272": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "6dc89b717bb6" }],
-      "packages/memory/src/stores/memory.ts:4832-4924": [{ "text": "}", "sha": "daf5f96ce246" }]
+      "packages/memory/src/stores/memory.ts:265-288": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
+      "packages/memory/src/stores/memory.ts:266-273": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "6dc89b717bb6" }],
+      "packages/memory/src/stores/memory.ts:4981-5073": [{ "text": "}", "sha": "daf5f96ce246" }]
     }
   }
 }

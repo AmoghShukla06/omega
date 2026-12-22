@@ -13,7 +13,7 @@ import {
 import {
   assessStudioCompareNoise, StudioProtocolError, STUDIO_EXPERIMENTS_PROTOCOL, studioCompareRowDirection, studioCompareVerdict,
   summarizeStudioCompareMetrics,
-  type StudioCompareRow, type StudioCompareRowSide, type StudioExperiment, type StudioExperimentComparison, type StudioExperimentResult
+  type StudioCompareChange, type StudioCompareRow, type StudioCompareRowSide, type StudioCompareVerdict, type StudioExperiment, type StudioExperimentComparison, type StudioExperimentResult
 } from "@omega/studio-protocol";
 import type { StudioDatasetScope } from "../datasets/scope.js";
 import type { StudioServerState } from "../routes/route.js";
@@ -79,7 +79,7 @@ export async function compareStudioExperiments(state: StudioServerState, candida
   const noise = assessStudioCompareNoise(rows);
   return {
     protocol: STUDIO_EXPERIMENTS_PROTOCOL, baselineId: baseline.id, candidateId: candidate.id, entryId: candidate.entryId, dataset: candidate.dataset,
-    baselinePreset: baseline.preset, candidatePreset: candidate.preset, status: comparison.status, verdict: studioCompareVerdict(changes),
+    baselinePreset: baseline.preset, candidatePreset: candidate.preset, status: comparison.status, verdict: verdictWithRows(changes, rows),
     summary: comparison.summary, improvements: comparison.improvements, regressions: comparison.regressions,
     criticalRegressions: comparison.criticalRegressions, changes, rows, metrics, withinNoise: noise.withinNoise, noise, generatedAt: comparison.generatedAt
   };
@@ -236,7 +236,17 @@ async function evalRunRecord(
 ): Promise<WorkflowEvalRunRecord> {
   const results = experiment.results.filter((result) => rows.has(result.rowId));
   const stored = await Promise.all(results.map((result) => result.runId === null ? undefined : state.devStore.runs.get(result.runId)));
-  const workflow = stored.find((record) => record !== undefined)?.workflow ?? fallback;
+  const syntheticLocalWorkflow: AgentWorkflow | undefined = experiment.preset?.id === "local-cli"
+    ? {
+      id: experiment.entryId,
+      name: experiment.name,
+      entryNodeIds: ["input"],
+      outputNodeId: "output",
+      nodes: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }],
+      edges: [{ id: "input-output", source: "input", target: "output" }]
+    }
+    : undefined;
+  const workflow = stored.find((record) => record !== undefined)?.workflow ?? fallback ?? syntheticLocalWorkflow;
   if (workflow === undefined) {
     throw new StudioProtocolError("invalid_experiment", `Experiment ${experiment.name} has no run left to compare.`, 422, { experimentId: experiment.id });
   }
@@ -274,4 +284,19 @@ function notRun(experiment: StudioExperiment, result: StudioExperimentResult, wo
     id, workflowId: workflow.id, traceId: id, status: "failed", startedAt: experiment.createdAt, endedAt: experiment.createdAt,
     supersteps: 0, output: null, steps: [], checkpoints: []
   };
+}
+
+/** Combines aggregate check changes with paired row directions so offsetting per-row changes read `mixed` instead of `same`. */
+function verdictWithRows(
+  changes: readonly Pick<StudioCompareChange, "metric" | "direction">[],
+  rows: readonly Pick<StudioCompareRow, "direction">[]
+): StudioCompareVerdict {
+  const aggregate = studioCompareVerdict(changes);
+  const rowBetter = rows.some((row) => row.direction === "improved");
+  const rowWorse = rows.some((row) => row.direction === "regressed");
+  if ((rowBetter && rowWorse) || (aggregate === "better" && rowWorse) || (aggregate === "worse" && rowBetter)) return "mixed";
+  if (aggregate !== "same") return aggregate;
+  if (rowBetter) return "better";
+  if (rowWorse) return "worse";
+  return rows.some((row) => row.direction === "changed") ? "changed" : "same";
 }

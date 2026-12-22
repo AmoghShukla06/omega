@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:502-530`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6314-6317`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2388-2392`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:509-537`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6352-6355`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2391-2395`).
 
 </details>
 
@@ -93,7 +93,7 @@ export async function main(projectDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveInsideRoot` (`packages/core/src/sandbox.ts:1632-1638`).
+`resolveInsideRoot` (`packages/core/src/sandbox.ts:1646-1652`).
 
 </details>
 
@@ -118,7 +118,7 @@ realpath shared/notes.txt
 
 <details><summary>Source</summary>
 
-`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1640-1649`).
+`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1669-1687`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6518-6540`) and the guard's refusal (`packages/core/src/sandbox.ts:934-938`).
+The list check (`packages/core/src/sandbox.ts:6556-6578`) and the guard's refusal (`packages/core/src/sandbox.ts:948-952`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6532-6539`.
+`packages/core/src/sandbox.ts:6570-6577`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1706-1724`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1744-1762`).
 
 </details>
 
@@ -281,7 +281,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1658-1690`).
+`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1696-1728`).
 
 </details>
 
@@ -326,7 +326,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/personal-tools.ts:1226-1229` and the message (`packages/core/src/terminal-exec-command.ts:193-199`).
+`packages/core/src/personal-tools.ts:1235-1238` and the message (`packages/core/src/terminal-exec-command.ts:193-199`).
 
 </details>
 
@@ -366,7 +366,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6019-6032`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:830`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6057-6070`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:844`).
 
 </details>
 
@@ -407,7 +407,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:910-912`).
+`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:924-926`).
 
 </details>
 
@@ -423,7 +423,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:929-930`).
+Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:943-944`).
 
 </details>
 
@@ -462,7 +462,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:167-282`), the message (`packages/core/src/sandbox-network-confinement.ts:323-326`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:914-917`).
+The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:167-282`), the message (`packages/core/src/sandbox-network-confinement.ts:323-326`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:928-931`).
 
 </details>
 
@@ -480,7 +480,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6858-6903`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6896-6941`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
 
 </details>
 
@@ -535,7 +535,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6318-6339`).
+`createSandbox` (`packages/core/src/sandbox.ts:6356-6377`).
 
 </details>
 
@@ -560,7 +560,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6327-6330`.
+`packages/core/src/sandbox.ts:6365-6368`.
 
 </details>
 
@@ -616,7 +616,7 @@ export async function main(stateDir: string) {
 
 > [!WARNING]
 > **Limits.**
-> - `LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), and confines shell reads of secrets only on macOS Seatbelt or an active Linux mount namespace. [Details](../known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)
+> - `LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), and confines shell reads of secrets only on macOS Seatbelt or an active Linux mount namespace. [Details](../known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)
 > - `LocalSandbox` gives a command only `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`, so a tool that needs another variable fails unless you name it in `secretEnv` (or set `inheritEnv: true`).
 > - Unless `tempDirectory` is `"shared"`, a command's `TMPDIR`, `TMP` and `TEMP` name a directory of the sandbox's own, which `dispose()` and process exit delete; under shell confinement it is the only temp directory a command may write. A program that keeps state under the host's `TMPDIR` needs `"shared"`. [Details](../../components/sandbox-options.md#tempdirectory)
 > - A local sandbox holds `network: "egress"` on macOS only, and `"none"` on Linux only with unprivileged user namespaces; elsewhere it refuses its commands. [Details](../known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host)

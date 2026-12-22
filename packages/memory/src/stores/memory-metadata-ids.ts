@@ -51,7 +51,8 @@ export const MEMORY_RECORD_METADATA_ID_POSITIONS: readonly MemoryMetadataIdPosit
   { path: ["fact", "sourceRecordIds"], list: true, readBy: "conversation fact supporting record references" },
   { path: ["fact", "sourceSpans", "[]", "recordId"], readBy: "conversation fact span citation record references" },
   { path: ["fact", "eventTime", "sourceRecordId"], readBy: "conversation fact event-time anchor reference" },
-  { path: ["fact", "validity", "supersededBy"], readBy: "conversation fact source-reported successor reference (readConversationFactValidity)" }
+  { path: ["fact", "validity", "supersededBy"], readBy: "conversation fact source-reported successor reference (readConversationFactValidity)" },
+  { path: ["sessionId"], readBy: "an owner-bound automatic write's session, keyed by the bounded session index (recordSessionKeyForBoundedIndex)" }
 ];
 
 /** The id positions of a link's `metadata` that memory code reads. */

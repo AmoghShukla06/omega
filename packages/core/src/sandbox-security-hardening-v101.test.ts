@@ -674,4 +674,454 @@ describe("hardened command-risk classification for ripgrep, git, env, jq, ps, an
       expect(risk.level, command).toBe("low");
     }
   });
+
+  it("rates npm exe, the abbreviation npm expands to exec, as a remote package runner", () => {
+    // npm resolves a unique command prefix, so `npm exe <pkg>` runs `npm exec <pkg>`; `ex` is
+    // ambiguous (explain, explore) and npm refuses it.
+    for (const command of [
+      "npm exe canary-pkg-x",
+      "npm --yes exe canary-pkg-x",
+      "npm -y exe canary-pkg-x",
+      "npm --registry http://127.0.0.1:4873 exe -- canary-pkg-x",
+      "npm --otp test exe canary-pkg-x"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    for (const command of ["npm run exe-tests", "npm install exe-sh", "npm run build -- exe"]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
+
+  it("rates an initializer behind any number of wrappers as a remote package runner, and fails closed past the nesting cap", () => {
+    const repeat = (word: string, count: number): string => Array(count).fill(word).join(" ");
+    const nest = (inner: string, levels: number): string => {
+      let line = inner;
+      for (let i = 0; i < levels; i += 1) line = `echo $(${line})`;
+      return line;
+    };
+    // Wrappers only shorten the command, so the scan follows every one of them.
+    for (const command of [
+      `${repeat("nice", 9)} npm init canary-pkg-x`,
+      `${repeat("env", 9)} npm init canary-pkg-x`,
+      `${repeat("command", 20)} npm init canary-pkg-x`,
+      `${repeat("nice", 9)} npm create canary-pkg-x`,
+      `${repeat("env", 9)} pnpm create canary-pkg-x`,
+      `${repeat("command", 20)} bun create canary-pkg-x`,
+      `${repeat("nice", 9)} xargs npm init < initializers.txt`,
+      // Ten wrappers, sudo first: remote code, not only privilege escalation.
+      "sudo env CI=1 nice -n 5 timeout 60 nohup time stdbuf -oL command setsid caffeinate npm init canary-pkg-x",
+      // Nine levels of command substitution: past the cap the scan fails closed.
+      nest("npm init canary-pkg-x", 9)
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    expect(classifyHardenedCommandRisk({
+      command: "sudo env CI=1 nice -n 5 timeout 60 nohup time stdbuf -oL command setsid caffeinate npm init canary-pkg-x"
+    }).factors).toContain("privilege_escalation");
+    for (const command of [
+      `${repeat("nice", 9)} npm init -y`,
+      `${repeat("command", 20)} npm init --yes`,
+      `${repeat("env", 9)} pnpm create`,
+      nest("npm init -y", 3)
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
+
+  it("sees an initializer through variable assignments after a wrapper and through env -S, like its runner twin", () => {
+    // `NAME=value` after env, sudo or doas sets a variable for the command; `env -S STRING ARGS` runs STRING's
+    // words followed by ARGS. Each prefix must leave the initializer rated as remote code exactly as it leaves
+    // the runner (`npm exec`, `pnpm dlx`, `bun x`).
+    const prefixes = [
+      "env -- FOO=1",
+      "env -i -- CI=1",
+      "env -u A -- B=1",
+      "env -u HOME",
+      "env -C /tmp",
+      "env --chdir=/tmp",
+      "sudo FOO=1",
+      "sudo -- FOO=1",
+      "sudo -u root CI=1",
+      "sudo -u root -- CI=1",
+      "sudo -E A=1 B=2",
+      "sudo -g wheel",
+      "sudo -h host",
+      "sudo -p prompt",
+      "sudo -D /tmp",
+      "sudo -R /",
+      "sudo -T 60",
+      "doas -u root FOO=1",
+      "env FOO=1 sudo -u root BAR=2 nice",
+      "sudo env -- CI=1 timeout 60 FOO=1"
+    ];
+    const twins: readonly (readonly [string, string])[] = [
+      ["npm init canary-pkg-x", "npm exec canary-pkg-x"],
+      ["pnpm create canary-pkg-x", "pnpm dlx canary-pkg-x"],
+      ["bun create canary-pkg-x", "bun x canary-pkg-x"]
+    ];
+    for (const prefix of prefixes) {
+      for (const [initializer, runner] of twins) {
+        expect(classifyHardenedCommandRisk({ command: `${prefix} ${runner}` }).factors, `${prefix} ${runner}`).toContain(
+          "remote_code_execution"
+        );
+        expect(classifyHardenedCommandRisk({ command: `${prefix} ${initializer}` }).factors, `${prefix} ${initializer}`).toContain(
+          "remote_code_execution"
+        );
+      }
+    }
+    for (const command of [
+      "env -S 'npm init' canary-pkg-x",
+      "env -S'npm init' canary-pkg-x",
+      "env --split-string='pnpm create' canary-pkg-x",
+      "nice env -S 'bun create' canary-pkg-x",
+      "env -S 'FOO=1 npm init' canary-pkg-x",
+      "env -S 'npm init canary-pkg-x'",
+      `env -S 'env -S "npm init"' canary-pkg-x`,
+      "sudo env -S 'npm create' canary-pkg-x"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    for (const command of [
+      "env -- FOO=1 npm init -y",
+      "env -i -- CI=1 npm init --yes",
+      "sudo -u root CI=1 npm init -y",
+      "sudo -E A=1 B=2 pnpm create",
+      "env -S 'npm init' -y",
+      "env -S 'npm init -y'"
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
+
+  it("reads env's options again after -S, takes unique long-option prefixes, and fails closed on what it cannot resolve", () => {
+    // env -S STRING rebuilds env's argv from STRING's words and the words after it, then parses its options again.
+    const rce = (command: string): boolean => classifyHardenedCommandRisk({ command }).factors.includes("remote_code_execution");
+    const twins: readonly (readonly [string, string])[] = [
+      ["npm init", "npm exec"],
+      ["npm create", "npm x"],
+      ["pnpm create", "pnpm dlx"],
+      ["yarn create", "yarn dlx"],
+      ["bun create", "bun x"]
+    ];
+    const templates = [
+      // The -S string starts with an option, and the initializer follows it.
+      "env -S '-i' R canary-pkg-x",
+      "env -S -i R canary-pkg-x",
+      "env -S -- R canary-pkg-x",
+      "env -S '--' R canary-pkg-x",
+      "env -S '-u HOME' R canary-pkg-x",
+      "env -S '-C /tmp' R canary-pkg-x",
+      "env -S '-v' R canary-pkg-x",
+      "env -S '-' R canary-pkg-x",
+      "env -S '-i FOO=1' R canary-pkg-x",
+      "env -S '-i' -- R canary-pkg-x",
+      "env -S '-i -- ' R canary-pkg-x",
+      // The option and the initializer are both inside the string.
+      "env -S '-i R' canary-pkg-x",
+      "env -S '-i FOO=1 R' canary-pkg-x",
+      "env -S '-- R' canary-pkg-x",
+      "env -S '-v R' canary-pkg-x",
+      // A unique prefix of --split-string.
+      "env --spl 'R' canary-pkg-x"
+    ];
+    for (const template of templates) {
+      for (const [initializer, runner] of twins) {
+        const runnerLine = template.replace("R", runner);
+        const initializerLine = template.replace("R", initializer);
+        expect(rce(runnerLine), runnerLine).toBe(true);
+        expect(rce(initializerLine), initializerLine).toBe(true);
+      }
+    }
+    for (const command of [
+      "env --unse HOME npm init canary-pkg-x",
+      "env --chd /tmp pnpm create canary-pkg-x",
+      "env --split='npm init' canary-pkg-x",
+      `env -S '-S "npm init"' canary-pkg-x`,
+      "env -S 'npm\\_init\\_canary-pkg-x'",
+      "env FOO=1 -- npm init canary-pkg-x",
+      "env $OPTS npm init canary-pkg-x",
+      "nice $N bun create canary-pkg-x",
+      "sudo --us root npm init canary-pkg-x",
+      "timeout --sig KILL 5 npm create canary-pkg-x",
+      "time -f %e npm init canary-pkg-x"
+    ]) {
+      expect(rce(command), command).toBe(true);
+    }
+    expect(gradeSandboxCommandApproval({ command: "env -S '-i' npm init canary-pkg-x" }).decision).not.toBe("allowed");
+    for (const command of [
+      "env -S '-i' npm init -y",
+      "env -S '-u HOME npm init' -y",
+      "env --spl 'npm init -y'",
+      "env --unse HOME npm init -y",
+      "sudo --us root npm init -y",
+      "time -f %e npm init -y",
+      "env -S '-i' echo ok",
+      "env -S 'echo ok'"
+    ]) {
+      expect(rce(command), command).toBe(false);
+    }
+  });
+
+  it("rates an initializer given a package operand as a remote package runner, and a bare init as local", () => {
+    // `npm init <pkg>` runs `npm exec create-<pkg>`. npm resolves `create`, `innit` and their unique
+    // prefixes to `init`; bun takes `c` for `create`.
+    for (const command of [
+      "npm init canary-pkg-x",
+      "npm init @canary-scope",
+      "npm create canary-pkg-x",
+      "npm innit canary-pkg-x",
+      "npm ini canary-pkg-x",
+      "npm cr canary-pkg-x",
+      "npm init -y canary-pkg-x",
+      "npm --yes init canary-pkg-x",
+      "npm init --yes true canary-pkg-x",
+      "npm init -w packages/a canary-pkg-x",
+      "npm init -- canary-pkg-x",
+      "npm init canary-pkg-x > init.log",
+      // npm 9 and 10 do not know --init-type: they take it as boolean and run the next word.
+      "npm init --init-type canary-pkg-x",
+      "npm init --init-author-name 'Jane Doe' canary-pkg-x",
+      "echo ok && npm init canary-pkg-x",
+      "npm init -y && npm init canary-pkg-x",
+      "sudo npm init canary-pkg-x",
+      "timeout 60 npm init canary-pkg-x",
+      "bash -lc 'npm init canary-pkg-x'",
+      "echo $(npm create canary-pkg-x)",
+      // xargs appends words from its input, so the initializer gets an operand.
+      "xargs npm init < initializers.txt",
+      "pnpm create canary-pkg-x",
+      // pnpm takes the first word after create as the package, even one shaped like an option.
+      "pnpm create --silent",
+      "pnpm create -y",
+      "pnpm --dir app create --silent",
+      "pnpm --dir app create canary-pkg-x",
+      "yarn create canary-pkg-x",
+      // yarn and bun options never take a value, so `true`/`false` after one is the package.
+      "yarn create --verbose true",
+      "bun create canary-pkg-x",
+      "bun c canary-pkg-x",
+      "bun create --force false",
+      "pnpm dlx canary-pkg-x",
+      "yarn dlx canary-pkg-x"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    // No package operand: a local package.json (or the tool's own help), never a remote package.
+    for (const command of [
+      "npm init",
+      "npm init -y",
+      "npm init --yes",
+      "npm init --yes true",
+      "npm create -y",
+      "npm init -w packages/a",
+      "npm init --scope @canary-scope -y",
+      "npm init --init-author-name Canary -y",
+      "npm init -y > /dev/null 2>&1",
+      "npm init --init-author-name 'Jane Doe' -y",
+      'npm init --init-author-name "Jane Doe" --init-license MIT -y',
+      "npm init --init-version 0.1.0 --init-module ./init.js -y",
+      // Shell control operators, a comment or a newline end the init command; what follows is another command.
+      "npm init -y && echo ok",
+      "npm init -y || true",
+      "npm init -y # set up",
+      "npm init -y; npm i",
+      "npm create -y && echo ok",
+      "npm init -y && npm i -D typescript",
+      "npm init -y\nnpm pkg set type=module",
+      "npm init -y | cat",
+      "npm init -y;echo ok",
+      "npm init -y & echo ok",
+      "npm init -y > /dev/null 2>&1 && echo ok",
+      "echo npm init canary-pkg-x",
+      "pnpm create",
+      "pnpm create && echo ok",
+      "pnpm create > /dev/null",
+      "yarn create",
+      "yarn create --verbose",
+      "bun create",
+      "bun create --force",
+      "pnpm init",
+      "bun init",
+      "npm install create-vite",
+      "npm run init-db",
+      "bun run c.ts"
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
+});
+
+describe("operation-aware local Git discard risk", () => {
+  it("rates destructive local operations high, including reordered global flags and operation flags", () => {
+    const destructive = [
+      "git checkout -- .",
+      "git checkout .",
+      "git restore --staged --w .",
+      "git restore -S --work .",
+      "git restore -sSTABLE .",
+      "git restore -qsSTABLE .",
+      "git restore -s -S .",
+      "git restore --source -S .",
+      "git restore --so --staged .",
+      "git restore -- -S .",
+      "git restore -- --staged .",
+      "git restore --end-of-options -S/../.",
+      "git restore --end-of-options -S .",
+      "git restore --end-of-options --staged .",
+      "command git -C sub restore --end-of-options -S/../.",
+      "git restore --pathspec-from-file -S",
+      "git restore ':!x -S'",
+      "git restore ':^x --staged'",
+      "git restore 'x -S' .",
+      "git restore 'x\t-S' .",
+      "git -C sub restore ':!x --staged'",
+      "bash -lc \"git restore ':!x -S'\"",
+      "X=-W; git restore -S $X .",
+      "git restore --staged $X .",
+      "git restore -S -s $X .",
+      "git restore -S $(printf -- -W) .",
+      "git restore -S {-W,.}",
+      "echo -W | xargs git restore -S .",
+      "echo -W | xargs git -C sub restore -S .",
+      "cd sub && echo -W | xargs git restore -S .",
+      "xargs -a list git restore --staged .",
+      "parallel git restore -S ::: -W",
+      "git restore --staged *",
+      "git restore -S -? .",
+      "git restore --staged --w* .",
+      "git restore -S [-]W .",
+      "git restore $'-S\\0s' -W .",
+      "git restore -S $'-q\\0s' -W .",
+      "git -C sub restore $'-qS\\x00s' --worktree .",
+      "git restore $'-S\\c@s' -W .",
+      "git restore $'-S\\c`s' -W .",
+      "git restore $'-S\\c\u0905s' -W .",
+      "git restore $'-S\\u0000s' -W .",
+      "git restore $'-S\\U00000000s' -W .",
+      "git restore $'-S\\400s' -W .",
+      "git restore $'-S\\x{0}s' -W .",
+      "git restore $'-S\\x{100}s' -W .",
+      "git restore $'-S\\x{zz}s' -W .",
+      "git restore .\u0000 -S",
+      "$'gi\\0x't restore .",
+      "find . -exec git restore -S . \\;",
+      "find . -exec git restore . {} +",
+      "find . -exec sh -c 'cd x;git restore -S .' \\;",
+      "env git restore -S .",
+      "command git restore -S .",
+      "nice git restore --staged .",
+      "eval git restore -S .",
+      "eval 'git restore -S . $X'",
+      "sh -c 'git restore -S . \"$@\"' _ -W",
+      "bash -lc 'git restore --staged .'",
+      "git() { command git \"$@\" -W; }; git restore -S .",
+      "function git { command git \"$@\" -W; }; git restore -S .",
+      "shopt -s expand_aliases\nalias g=git\ng restore .",
+      "alias g='git restore'",
+      "x=restore; git $x .",
+      "git re* .",
+      "git submodule foreach 'git restore .'",
+      "git bisect run git restore .",
+      "G=git; $G restore -S .",
+      "/usr/bin/gi? restore -S .",
+      "$(echo git) restore -S .",
+      "X=$(git restore .)",
+      "X=`git restore -S . -W`",
+      "echo hi > $(git restore .)",
+      "true <<< $(git restore .)",
+      "cat <<EOF\n$(git restore .)\nEOF",
+      "BASH_ALIASES[git]='git -W'; git restore -S .",
+      "git checkout -f feature",
+      "git stash drop stash@{0}",
+      "git stash clear",
+      "git switch --discard-changes feature",
+      "git switch -f feature",
+      "git branch -D stale",
+      "git branch -d -f stale",
+      "git branch -df stale",
+      "git reset HEAD~1 --hard",
+      "git reset HEAD~1 --har",
+      "git clean -fdx",
+      "git clean --forc",
+      "git worktree remove --force worktree",
+      "git worktree remove --forc worktree",
+      "git switch --discard feature",
+      "git switch --forc feature",
+      "git branch --del --forc stale",
+      "git checkout --forc main",
+      "git --no-pager -C repo reset HEAD~1 --hard",
+      "git -C repo checkout feature -- ."
+    ];
+
+    for (const command of destructive) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("git_destructive_local");
+    }
+  });
+
+  it("grants the staged-only exemption only to a direct, fully literal git restore", () => {
+    for (const command of [
+      // dash reads `:!$\`, `-W`, `.` and a comment, so Git restores the work tree too.
+      "git restore -S :!$'\\' -W . #\\''",
+      // dash ends the string at the second quote and then runs `git restore -W .`.
+      "git restore -S $'\\'; git restore -W . #'",
+      // dash backgrounds `git restore .`; only Bash reads `&>` as a redirect.
+      "git restore . &>/dev/null --staged",
+      "(git restore --staged a.txt)",
+      "git restore --staged 'a;b.txt'",
+      "git restore -S $'--' -W .",
+      "git restore -S $'-s\\0' -W .",
+      "HOME=-W git restore -S ~",
+      "git restore --staged $'file.ts'",
+      "git restore --staged -- \"$f\"",
+      "\\git restore --staged \"file.ts\"",
+      "git restore -S \\-\\- -W .",
+      "git restore -qS .",
+      "git restore -Sq file.ts",
+      "git restore -S -sSTABLE file.ts",
+      "git restore -Ss STABLE file.ts",
+      "git restore -S -s STABLE file.ts",
+      "git restore --staged --source STABLE file.ts",
+      "git restore --staged --source=HEAD -- file.ts",
+      "git restore --staged --no-progress file.ts"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("git_destructive_local");
+    }
+  });
+
+  it("keeps safe Git neighbors low", () => {
+    for (const command of [
+      "git restore --staged file.ts",
+      "git restore -q --staged file.ts",
+      "git restore --staged file.ts 2>&1",
+      "git -C sub restore -S --quiet -- a.txt \"b c.txt\"",
+      "git restore --staged 'my file -W.ts'",
+      "git restore --staged --end-of-options file.ts",
+      "git restore --staged '*.ts'",
+      "git restore --staged -- *.ts",
+      "git log --grep restore",
+      "git commit -m 'restore the staged files'",
+      "git branch -d merged",
+      "git checkout feature",
+      "git checkout main && pnpm test -- --run",
+      "git checkout main && tail -f app.log",
+      "git checkout main 2>&1 | tail -f x",
+      "git status"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("low");
+      expect(risk.factors, command).not.toContain("git_destructive_local");
+    }
+  });
 });

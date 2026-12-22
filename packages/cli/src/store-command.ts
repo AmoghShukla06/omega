@@ -13,11 +13,13 @@ const CONNECTION = "[--server <url> --token-file <path>]";
 export const STORE_COMMAND_USAGE = [
   `omega store namespaces [--prefix <json array>] [--suffix <json array>] [--max-depth <n>] [--limit <n>] [--offset <n>] [--json] ${CONNECTION}`,
   `omega store get <key> --namespace <json array> [--json] ${CONNECTION}`,
+  `omega store put <key> --namespace <json array> --value <json object> [--ttl-seconds <n>] [--json] ${CONNECTION}`,
+  `omega store delete <key> --namespace <json array> [--json] ${CONNECTION}`,
   `omega store search --namespace-prefix <json array> [--query <text>] [--filter <json object>] [--limit <n>] [--offset <n>] [--json] ${CONNECTION}`
 ];
 // The server's limits (memory-store.ts): a namespace has up to 8 nonempty strings of at most 128 bytes, a key 1 to 256
 // bytes, a listing 1 to 100 namespaces (default 100) cut to 1 to 8 parts (default 8), and a request URL 8192 bytes.
-const MAX_PARTS = 8, MAX_PART_BYTES = 128, MAX_KEY_BYTES = 256, MAX_LIMIT = 100, MAX_URL_BYTES = 8192;
+const MAX_PARTS = 8, MAX_PART_BYTES = 128, MAX_KEY_BYTES = 256, MAX_LIMIT = 100, MAX_URL_BYTES = 8192, MAX_VALUE_BYTES = 1_048_576, MAX_TTL_SECONDS = 31_536_000;
 // A search takes a query of up to 2048 bytes (the server's limit) and a filter this CLI bounds at 4096 bytes of JSON; a page is 1 to 100 items (default 10).
 const MAX_QUERY_BYTES = 2048, MAX_FILTER_BYTES = 4096, SEARCH_DEFAULT_LIMIT = 10, PREVIEW_CHARS = 80;
 const ITEMS = "/store/items", SEARCH = "/store/items/search", NAMESPACES = "/store/namespaces";
@@ -63,6 +65,19 @@ function filterOption(options: ReadonlyMap<string, string>): Record<string, unkn
   try { value = Buffer.byteLength(raw) <= MAX_FILTER_BYTES ? JSON.parse(raw) : undefined; } catch { value = undefined; }
   if (!object(value)) throw new UsageError(`--filter is a JSON object of at most ${MAX_FILTER_BYTES} bytes, such as '{"theme":"dark"}'.`);
   return value;
+}
+/** A JSON object value for `store put`, bounded to 1 MiB. */
+function valueOption(options: ReadonlyMap<string, string>): Record<string, unknown> {
+  const raw = options.get("--value");
+  if (raw === undefined) throw new UsageError("omega store put needs --value <json object>, such as '{\"theme\":\"dark\"}'.");
+  let value: unknown;
+  try { value = Buffer.byteLength(raw) <= MAX_VALUE_BYTES ? JSON.parse(raw) : undefined; } catch { value = undefined; }
+  if (!object(value)) throw new UsageError(`--value is a JSON object of at most ${MAX_VALUE_BYTES} bytes, such as '{"theme":"dark"}'.`);
+  return value;
+}
+function ttlOption(options: ReadonlyMap<string, string>): number | undefined {
+  if (!options.has("--ttl-seconds")) return undefined;
+  return wholeOption(options, "--ttl-seconds", 1, 1, MAX_TTL_SECONDS, `--ttl-seconds is a whole number from 1 to ${MAX_TTL_SECONDS}.`);
 }
 function queryOption(options: ReadonlyMap<string, string>): string | undefined {
   const raw = options.get("--query");
@@ -118,6 +133,8 @@ const command: StudioReadCommand = {
   actions: {
     namespaces: { values: ["--prefix", "--suffix", "--max-depth", "--limit", "--offset"], switches: [] },
     get: { values: ["--namespace"], switches: [], arguments: 1 },
+    put: { values: ["--namespace", "--value", "--ttl-seconds"], switches: [], arguments: 1 },
+    delete: { values: ["--namespace"], switches: [], arguments: 1 },
     search: { values: ["--namespace-prefix", "--query", "--filter", "--limit", "--offset"], switches: [] }
   },
   check(action, options, args) {
@@ -140,7 +157,12 @@ const command: StudioReadCommand = {
     const key = args[0]!;
     if (key.length === 0 || Buffer.byteLength(key) > MAX_KEY_BYTES) throw new UsageError(`The key is 1 to ${MAX_KEY_BYTES} bytes.`);
     const namespace = namespaceOption(options, "--namespace");
-    if (namespace === undefined) throw new UsageError("omega store get needs --namespace <json array>, such as '[\"users\",\"u1\"]'.");
+    if (namespace === undefined) throw new UsageError(`omega store ${action} needs --namespace <json array>, such as '["users","u1"]'.`);
+    if (action === "put") {
+      valueOption(options);
+      ttlOption(options);
+      return;
+    }
     const query = new URLSearchParams({ namespace: JSON.stringify(namespace), key }).toString();
     if (Buffer.byteLength(`/studio/v1${ITEMS}?${query}`) > MAX_URL_BYTES) {
       throw new UsageError(`The namespace and key make a request URL over the server's ${MAX_URL_BYTES} bytes.`);
@@ -165,9 +187,41 @@ const command: StudioReadCommand = {
     }
     if (action === "search") return search(context);
     const key = context.arguments[0]!, namespace = namespaceOption(options, "--namespace")!;
+    if (action === "put") {
+      const value = valueOption(options), ttlSeconds = ttlOption(options);
+      const body: Record<string, unknown> = { namespace, key, value, ...(ttlSeconds !== undefined ? { ttlSeconds } : {}) };
+      const item = await context.put(ITEMS, body, { errorCode: true });
+      const expiresAt = field(item, "expiresAt");
+      const times = [["createdAt", "created_at"], ["updatedAt", "updated_at"]] as const;
+      const when = (names: readonly string[]) => names.map((name) => field(item, name)).find((entry) => entry !== undefined && entry !== null);
+      const valid = object(item) && sameNamespace(field(item, "namespace"), namespace) && field(item, "key") === key && object(field(item, "value"))
+        && (expiresAt === null || (typeof expiresAt === "number" && Number.isFinite(expiresAt)))
+        && times.flat().every((name) => { const entry = field(item, name); return entry === undefined || entry === null || typeof entry === "string"; });
+      if (!valid) throw invalid(`PUT /studio/v1${ITEMS}`);
+      if (options.has("--json")) return context.json(item);
+      const label = namespace.length ? namespace.map(shellWord).join(".") : "''";
+      const lines = [context.line(`Stored ${label} ${key}`), context.json(field(item, "value"))];
+      for (const [heading, ...names] of times) {
+        const entry = when([heading, ...names]);
+        if (entry !== undefined) lines.push(context.line(`${heading}: ${entry as string}`));
+      }
+      return lines.join("");
+    }
     const query = new URLSearchParams({ namespace: JSON.stringify(namespace), key }).toString();
     if (Buffer.byteLength(`${context.basePath}/studio/v1${ITEMS}?${query}`) > MAX_URL_BYTES) {
       throw new UsageError(`The namespace and key make a request URL over the server's ${MAX_URL_BYTES} bytes.`);
+    }
+    if (action === "delete") {
+      let answer: unknown;
+      try { answer = await context.delete(ITEMS, { namespace: JSON.stringify(namespace), key }, { errorCode: true }); }
+      catch (error) {
+        if (error instanceof RemoteStatusError && error.status === 404) throw new RemoteError("store item not found");
+        throw error;
+      }
+      if (!object(answer) || field(answer, "deleted") !== true) throw invalid(`DELETE /studio/v1${ITEMS}`);
+      if (options.has("--json")) return context.json(answer);
+      const label = namespace.length ? namespace.map(shellWord).join(".") : "''";
+      return context.line(`Deleted ${label} ${key}`);
     }
     let item: unknown;
     try { item = await context.get(ITEMS, { namespace: JSON.stringify(namespace), key }); }

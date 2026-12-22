@@ -295,7 +295,7 @@ it("receipt scope checks writer-defined run references but leaves user detail an
       req: { headers: { "x-omega-thread-scope": scope }, rawHeaders: ["x-omega-thread-scope", scope] },
       url: new URL("http://fixture.invalid/studio/v1/receipts?limit=1"),
       reply: { json: (_status: number, body: unknown) => { result = body as StudioReceiptList; } },
-      state: { identity: { mode: "serve" }, controls: { receipts }, devStore: { threads: {
+      state: { identity: { mode: "serve" }, calls: { contentLane: "on" }, controls: { receipts }, devStore: { threads: {
         linkOf: (id: string) => id === "alice-run" ? { threadId: "alice-thread" } : id === "bob-run" ? { threadId: "bob-thread" } : undefined,
         get: (id: string) => id === "alice-thread" ? { metadata: { owner: "alice", "omega:stamped": ["owner"] } } : undefined
       } } }
@@ -327,7 +327,7 @@ it.each(["writer end", "response destroyed"] as const)("pending scoped change ba
   const context = {
     req: { headers: { "x-omega-thread-scope": scope }, rawHeaders: ["x-omega-thread-scope", scope] },
     reply: { stream: () => response },
-    state: { identity: { mode: "serve" }, heartbeatMs: 0, streams, devStore: { threads: { get, linkOf } } }
+    state: { identity: { mode: "serve" }, calls: { contentLane: "on" }, heartbeatMs: 0, streams, devStore: { threads: { get, linkOf } } }
   } as unknown as StudioRouteContext;
   let deliver!: StudioChangeListener;
   const close = vi.fn();

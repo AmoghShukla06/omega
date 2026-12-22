@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 async function scratch(): Promise<{ readonly dir: string; readonly file: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1123-delete-erase-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1123-delete-erase-"));
   dirs.push(dir);
   return { dir, file: path.join(dir, "memory.json") };
 }

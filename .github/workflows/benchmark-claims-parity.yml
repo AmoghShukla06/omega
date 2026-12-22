@@ -1,0 +1,87 @@
+name: Cross-repo benchmark claims parity
+
+# Verifies release/benchmark-claims.json + SHA-256 lock against README.md, bench/REPRODUCE.md,
+# docs/, and (when LANDING_PAGE_READ_TOKEN is configured) every Omega benchmark surface in
+# future-agi/landing-page. Never triggers on pull_request so no cross-repo secret is ever
+# exposed to untrusted PRs; PR-level parity runs in repository-hygiene.yml and ci.yml, and
+# landing-page PRs check out public future-agi/omega unconditionally with zero secrets.
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 6 * * *" # Daily 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      require_landing_page:
+        description: "Fail closed if LANDING_PAGE_READ_TOKEN is not configured"
+        required: false
+        default: "false"
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+concurrency:
+  group: benchmark-claims-parity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark-claims-parity:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out omega
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+
+      - name: Verify canonical benchmark claims and negative-control suite
+        run: npm run check:benchmark-claims
+
+      - name: Check cross-repo landing-page token availability
+        id: peer
+        env:
+          LANDING_PAGE_READ_TOKEN: ${{ secrets.LANDING_PAGE_READ_TOKEN }}
+          REQUIRE_LANDING_PAGE: ${{ inputs.require_landing_page }}
+        run: |
+          set -euo pipefail
+          if [ -n "$LANDING_PAGE_READ_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "LANDING_PAGE_READ_TOKEN secret is not configured; cross-repo landing-page verification skipped on omega runner (landing-page PR CI verifies against public future-agi/omega unconditionally)." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$REQUIRE_LANDING_PAGE" = "true" ]; then
+              echo "::error::LANDING_PAGE_READ_TOKEN is required when require_landing_page=true"
+              exit 1
+            fi
+          fi
+
+      - name: Check out future-agi/landing-page
+        if: ${{ steps.peer.outputs.configured == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: future-agi/landing-page
+          ref: main
+          token: ${{ secrets.LANDING_PAGE_READ_TOKEN }}
+          path: .landing-page-parity
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify cross-repo benchmark claims parity against landing-page
+        if: ${{ steps.peer.outputs.configured == 'true' }}
+        run: node scripts/check-benchmark-claims.mjs --landing-page-dir .landing-page-parity --diff-report benchmark-claims-parity-report.json
+
+      - name: Upload benchmark claims parity report
+        if: ${{ always() && steps.peer.outputs.configured == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-claims-parity-report
+          path: benchmark-claims-parity-report.json
+          retention-days: 14
+          if-no-files-found: warn

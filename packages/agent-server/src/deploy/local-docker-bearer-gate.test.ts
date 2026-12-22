@@ -1,4 +1,4 @@
-// OME905 bearer gate: the deployment's serve token is sent as a bearer to http://127.0.0.1:<port>. Before this change only
+// bearer gate: the deployment's serve token is sent as a bearer to http://127.0.0.1:<port>. Before this change only
 // gatedRuntimeStop (local-docker-ops.ts) checks that the port belongs to this deployment's container on a local Docker daemon.
 // Every other token-bearing loopback read sends the token to whatever answers on the port: a squatter on that port, or a port
 // published by a remote daemon's container, receives it.
@@ -67,10 +67,10 @@ const FAILING: readonly (readonly [string, Gate])[] = [
 // run-history (local-docker-runs.ts): a small record fixture, no deploy.
 // ---------------------------------------------------------------------------------------------------------------------------
 const RH_TOKEN = `synthetic-runs-token-${"r".repeat(22)}`;
-const RH_NAME = "ome905-runs-fixture",
+const RH_NAME = "ref905-runs-fixture",
   RH_PREFIX = "ome905runs",
   RH_PORT = 18151;
-const RH_ID = createHash("sha256").update("ome905-runs-boot").digest("hex");
+const RH_ID = createHash("sha256").update("ref905-runs-boot").digest("hex");
 const RH_CONTAINER = `${RH_PREFIX}-r1`;
 const RUNS_PAGE = {
   runs: [
@@ -88,7 +88,7 @@ const rhCleanups: string[] = [];
 
 /** A project with a settled record for RH_NAME (managed by RH_ID, or unmanaged) and its token file. No `stopped` field. */
 async function runsProject(managed: boolean) {
-  const directory = await mkdtemp(path.join(tmpdir(), "omega-ome905-runs-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "omega-ref905-runs-"));
   rhCleanups.push(directory);
   const root = path.join(directory, "project");
   await cp(fileURLToPath(new URL("../../fixtures/serve-fixture", import.meta.url)), root, {
@@ -212,14 +212,14 @@ const settle = <T>(promise: Promise<T>): Promise<T | Error> =>
     (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
   );
 
-describe("OME905 bearer gate: run-history sends the token only to this deployment's own container on a local daemon", () => {
+describe("bearer gate: run-history sends the token only to this deployment's own container on a local daemon", () => {
   afterEach(async () => {
     for (const directory of rhCleanups.splice(0))
       await rm(directory, { recursive: true, force: true });
   });
 
   it.each(FAILING)(
-    "OME905-BEARER-RUNHISTORY-MANAGED: %s: the token is not sent and the run index is reported unavailable",
+    "BEARER-RUNHISTORY-MANAGED: %s: the token is not sent and the run index is reported unavailable",
     async (_title, gate) => {
       const f = await runsProject(true);
       const docker = runsDocker(f.owner, gate),
@@ -240,7 +240,7 @@ describe("OME905 bearer gate: run-history sends the token only to this deploymen
   );
 
   it.each(FAILING)(
-    "OME905-BEARER-RUNHISTORY-UNMANAGED: %s: an unmanaged deployment's token is not sent either",
+    "BEARER-RUNHISTORY-UNMANAGED: %s: an unmanaged deployment's token is not sent either",
     async (_title, gate) => {
       const f = await runsProject(false);
       const docker = runsDocker(f.owner, gate),
@@ -260,7 +260,7 @@ describe("OME905 bearer gate: run-history sends the token only to this deploymen
     },
   );
 
-  it("OME905-BEARER-RUNHISTORY-GUARD-LOCAL: with the gate passing (managed boot, local socket, 127.0.0.1:<port>) the page is read with the token", async () => {
+  it("BEARER-RUNHISTORY-GUARD-LOCAL: with the gate passing (managed boot, local socket, 127.0.0.1:<port>) the page is read with the token", async () => {
     const f = await runsProject(true);
     const docker = runsDocker(f.owner, "local"),
       runtime = runsFetch();
@@ -660,7 +660,7 @@ let temporary: string;
 let root: string;
 let fake: ReturnType<typeof fakeDocker>;
 beforeEach(async () => {
-  temporary = await mkdtemp(path.join(tmpdir(), "omega-ome905-bearer-"));
+  temporary = await mkdtemp(path.join(tmpdir(), "omega-ref905-bearer-"));
   root = path.join(temporary, "project");
   await cp(fileURLToPath(new URL("../../fixtures/serve-fixture", import.meta.url)), root, {
     recursive: true,
@@ -725,9 +725,9 @@ const reportsNoEntries = (outcome: unknown) => {
   expect((outcome as { entries?: unknown }).entries ?? []).toEqual([]);
 };
 
-describe("OME905 bearer gate: deploy-time entries checks send the token only through the gate", () => {
+describe("bearer gate: deploy-time entries checks send the token only through the gate", () => {
   it.each(FAILING)(
-    "OME905-BEARER-ENTRIES-DEPLOY-UNMANAGED: %s: a first unmanaged deploy sends no token to /studio/v1/entries",
+    "BEARER-ENTRIES-DEPLOY-UNMANAGED: %s: a first unmanaged deploy sends no token to /studio/v1/entries",
     async (_title, gate) => {
       fake.setGate(gate);
       const outcome = await settle(deploy());
@@ -738,7 +738,7 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
   );
 
   it.each(FAILING)(
-    "OME905-BEARER-ENTRIES-DEPLOY-MANAGED: %s: a first managed deploy sends no token to /studio/v1/entries",
+    "BEARER-ENTRIES-DEPLOY-MANAGED: %s: a first managed deploy sends no token to /studio/v1/entries",
     async (_title, gate) => {
       fake.setGate(gate);
       const outcome = await settle(deploy(managed(PORT)));
@@ -749,7 +749,7 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
   );
 
   it.each(FAILING)(
-    "OME905-BEARER-ENTRIES-MANAGED-REDEPLOY: %s: a managed replacement (candidate checks) sends no token",
+    "BEARER-ENTRIES-MANAGED-REDEPLOY: %s: a managed replacement (candidate checks) sends no token",
     async (_title, gate) => {
       await deploy(managed(PORT));
       fake.setGate(gate);
@@ -762,7 +762,7 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
   );
 
   it.each(FAILING)(
-    "OME905-BEARER-ENTRIES-REDEPLOY: %s: a second unmanaged deploy (a replacement) sends no token",
+    "BEARER-ENTRIES-REDEPLOY: %s: a second unmanaged deploy (a replacement) sends no token",
     async (_title, gate) => {
       await deploy();
       fake.setGate(gate);
@@ -774,7 +774,7 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
     },
   );
 
-  it("OME905-BEARER-ENTRIES-GUARD-PATHS: with the gate passing, a changed unmanaged deploy replaces revision 1, reading entries with the token", async () => {
+  it("BEARER-ENTRIES-GUARD-PATHS: with the gate passing, a changed unmanaged deploy replaces revision 1, reading entries with the token", async () => {
     await deploy();
     let mark = fake.sent.length;
     expect(await deploy({ env: { OME905_CHANGE: "1" } })).toMatchObject({
@@ -786,7 +786,7 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
     expect(readLocalRecord(root, NAME)!.managed).toBeUndefined();
   });
 
-  it("OME905-BEARER-ENTRIES-GUARD-MANAGED-PATHS: with the gate passing, a managed change cuts over to revision 2, reading entries with the token", async () => {
+  it("BEARER-ENTRIES-GUARD-MANAGED-PATHS: with the gate passing, a managed change cuts over to revision 2, reading entries with the token", async () => {
     await deploy(managed(PORT));
     expect(readLocalRecord(root, NAME)!.managed).toBeDefined();
     const mark = fake.sent.length;
@@ -798,7 +798,7 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
     expect(bearers(mark).length).toBeGreaterThan(0);
   });
 
-  it("OME905-BEARER-ENTRIES-GUARD-LOCAL: with the gate passing, deploys read entries with the token as before", async () => {
+  it("BEARER-ENTRIES-GUARD-LOCAL: with the gate passing, deploys read entries with the token as before", async () => {
     const first = await deploy();
     expect(first.entries).toEqual([expect.objectContaining({ id: "greet", status: "ready" })]);
     expect(bearers().length).toBeGreaterThan(0);
@@ -812,9 +812,9 @@ describe("OME905 bearer gate: deploy-time entries checks send the token only thr
   });
 });
 
-describe("OME905 bearer gate: restorePreviousBoot sends the token only through the gate", () => {
+describe("bearer gate: restorePreviousBoot sends the token only through the gate", () => {
   it.each(FAILING)(
-    "OME905-BEARER-RESTORE: %s: a managed restart (restorePreviousBoot) sends no token to the restored boot's port",
+    "BEARER-RESTORE: %s: a managed restart (restorePreviousBoot) sends no token to the restored boot's port",
     async (_title, gate) => {
       await deploy(managed(PORT));
       const record = readLocalRecord(root, NAME)!;
@@ -837,7 +837,7 @@ describe("OME905 bearer gate: restorePreviousBoot sends the token only through t
     },
   );
 
-  it("OME905-BEARER-RESTORE-GUARD-LOCAL: with the gate passing, a managed restart reads the restored boot's entries with the token", async () => {
+  it("BEARER-RESTORE-GUARD-LOCAL: with the gate passing, a managed restart reads the restored boot's entries with the token", async () => {
     await deploy(managed(PORT));
     const record = readLocalRecord(root, NAME)!;
     const mark = fake.sent.length;
@@ -855,9 +855,9 @@ describe("OME905 bearer gate: restorePreviousBoot sends the token only through t
   });
 });
 
-describe("OME905 bearer gate: rotate-token sends neither token through a failed gate", () => {
+describe("bearer gate: rotate-token sends neither token through a failed gate", () => {
   it.each(FAILING)(
-    "OME905-BEARER-ROTATE-MANAGED: %s: a managed rotation sends neither the old nor the new token",
+    "BEARER-ROTATE-MANAGED: %s: a managed rotation sends neither the old nor the new token",
     async (_title, gate) => {
       await deploy(managed(PORT));
       const old = token();
@@ -870,7 +870,7 @@ describe("OME905 bearer gate: rotate-token sends neither token through a failed 
   );
 
   it.each(FAILING)(
-    "OME905-BEARER-ROTATE-UNMANAGED: %s: an unmanaged rotation sends neither the old nor the new token",
+    "BEARER-ROTATE-UNMANAGED: %s: an unmanaged rotation sends neither the old nor the new token",
     async (_title, gate) => {
       await deploy();
       const old = token();
@@ -882,7 +882,7 @@ describe("OME905 bearer gate: rotate-token sends neither token through a failed 
     },
   );
 
-  it("OME905-BEARER-ROTATE-GUARD-LOCAL: with the gate passing, a managed rotation checks the new boot's entries with the new token", async () => {
+  it("BEARER-ROTATE-GUARD-LOCAL: with the gate passing, a managed rotation checks the new boot's entries with the new token", async () => {
     await deploy(managed(PORT));
     const mark = fake.sent.length;
     expect(await rotate()).toMatchObject({ managed: true });

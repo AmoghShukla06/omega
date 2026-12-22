@@ -51,14 +51,14 @@ describe("runtime default recall profile", () => {
       factSourceFusion: true,
       gistRescue: true,
     });
-    expect(query.limit).toBe(10);
+    expect(query.limit).toBe(12);
   });
 
   for (const key of ["ingestSeqTieBreak", "ingestSeqRecency"] as const) {
     it(`TIE_BREAK_KEEPS_PROFILE: a policy with only ${key} keeps the default profile and adds the key`, async () => {
       const profile = await storeQuery();
       const query = await storeQuery({ [key]: true });
-      expect(query.limit).toBe(10);
+      expect(query.limit).toBe(12);
       expect(query.retrieval?.mode).toBe("hybrid");
       expect(query.retrieval).toEqual({ ...profile.retrieval, [key]: true });
     });
@@ -71,7 +71,7 @@ describe("runtime default recall profile", () => {
       ingestSeqRecency: false,
       derivedNotes: true,
     });
-    expect(query.limit).toBe(10);
+    expect(query.limit).toBe(12);
     expect(query.retrieval).toEqual({
       ...profile.retrieval,
       ingestSeqTieBreak: true,
@@ -86,7 +86,7 @@ describe("runtime default recall profile", () => {
       Object.defineProperty({}, "ingestSeqTieBreak", { get: read, enumerable: true }),
     );
     expect(read).not.toHaveBeenCalled();
-    expect(query.limit).toBe(10);
+    expect(query.limit).toBe(12);
     expect(query.retrieval).toEqual(profile.retrieval);
   });
 

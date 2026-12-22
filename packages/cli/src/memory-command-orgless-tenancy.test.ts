@@ -14,7 +14,7 @@ let tmp: string;
 let storePath: string;
 
 beforeEach(async () => {
-  tmp = await mkdtemp(path.join(tmpdir(), "omega-memory-ome1045-"));
+  tmp = await mkdtemp(path.join(tmpdir(), "omega-memory-ref1045-"));
   storePath = path.join(tmp, "memory.json");
 });
 

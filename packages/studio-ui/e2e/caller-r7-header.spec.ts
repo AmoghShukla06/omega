@@ -1,8 +1,9 @@
 // The deployment's controls live in the header, not in the caller's identity popover, and each is reachable exactly once at every
 // width. Behind omega serve, as the viewer (Deploy and Stop are operator-only, so both are refused): on a wide screen the header
 // draws Deploy, "Stop or resume" beside it and Schedules; each refused one is off with the not-allowed cursor and its reason in words
-// on the line under it, in one small column that stays inside the header's height. Below 600 px the header's own buttons leave the
-// row and the ☰ menu's "Deployment" items stand in for them; at 600 px and up the ☰ menu has no Deployment group. Browser
+// on the line under it, in one small column that stays inside the header's height. Below 900 px (below 1200 px on Home with a refused
+// one, whose reasons need the room) the header's own buttons leave the row and the ☰ menu's "Deployment" items stand in for them;
+// wider, the ☰ menu has no Deployment group. Browser
 // evidence for what src/app/header-deployment-menu.test.tsx checks in jsdom against the stylesheet as written. Chromium, the built
 // `omega serve` running the Studio fixture project with a policy file that names the viewer; deterministic (keyless function
 // models, nothing is run or deployed).
@@ -131,9 +132,12 @@ describe("the header's deployment controls, for a viewer behind omega serve", ()
     } finally { await watched.context.close(); }
   }, 90_000);
 
-  for (const width of [1440, 600, 599, 390] as const) {
+  for (const width of [1440, 1200, 1199, 900, 899, 600, 599, 390] as const) {
     it(`at ${width} px, Deploy, Schedules and Stop or resume are each reachable exactly once: the header's button or the ☰ menu's item`, async () => {
       const phone = width < 600;
+      // On Home with refused controls (their reasons in words beside them), below 1200 px the header's own buttons leave the row
+      // for the ☰ menu's Deployment items (below 900 px on every page).
+      const narrow = width < 1200;
       const watched = await watchedContext(browser, { viewport: { width, height: 844 }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
       const page = await watched.context.newPage();
       page.setDefaultTimeout(15_000);
@@ -143,9 +147,12 @@ describe("the header's deployment controls, for a viewer behind omega serve", ()
         console.log("DEPLOYMENT-WAYS", width, JSON.stringify(ways));
         for (const action of ["deploy", "schedules", "stop"] as const) {
           expect([ways.header[action], ways.menu[action]].filter(Boolean).length, `${action} at ${width} px: ${JSON.stringify(ways)}`).toBe(1);
-          expect(ways.menu[action], `${action} is the ☰ menu's item exactly below 600 px`).toBe(phone);
+          expect(ways.menu[action], `${action} is the ☰ menu's item exactly below 1200 px`).toBe(narrow);
         }
-        expect(ways.menu.group, "the ☰ Deployment group shows exactly below 600 px").toBe(phone);
+        expect(ways.menu.group, "the ☰ Deployment group shows exactly below 1200 px").toBe(narrow);
+        // With the caller chip in the row too, the header never widens the page.
+        const scroll = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+        expect(scroll[0], `scrollWidth at ${width} px`).toBeLessThanOrEqual(scroll[1]!);
         expect(watched.errors).toEqual([]);
       } finally { await watched.context.close(); }
     }, 90_000);

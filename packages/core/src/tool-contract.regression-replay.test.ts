@@ -14,13 +14,13 @@ function tools(effects: string[]) {
     execute: (input) => { effects.push(String(input.value)); return { ok: true }; }
   });
 }
-function makeRun(responses: Array<() => Response>) {
+function makeRun(responses: Array<() => Response>, options: { maxTurns?: number } = {}) {
   const fixture = wire(responses);
   const { value, events } = ledger();
   const effects: string[] = [];
   const trace = new InMemoryTraceSink();
   const provider = createSpendBudgetedModelProvider(fixture.provider, value);
-  const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: tools(effects), trace, maxTurns: 3, streaming: "off" });
+  const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: tools(effects), trace, maxTurns: options.maxTurns ?? 3, streaming: "off" });
   return { ...fixture, value, events, effects, trace, runtime };
 }
 
@@ -38,7 +38,7 @@ describe("T0 R5 invalid and truncated completion replay", () => {
   }
 
   it("R5 visible length completion is explicitly truncated in result and terminal trace", async () => {
-    const f = makeRun([() => Response.json(reply("partial answer", "length"))]);
+    const f = makeRun([() => Response.json(reply("partial answer", "length"))], { maxTurns: 1 });
     const result = await f.runtime.run(AGENT, { input: "answer", sessionId: "length" });
     expect(result.metadata?.outputTruncated).toBe(true);
     expect(f.trace.events.find((event) => event.kind === "run.finished")?.data?.outputTruncated).toBe(true);

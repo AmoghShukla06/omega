@@ -1,0 +1,50 @@
+/**
+ * Memory admission policy for chat-controlled writes.
+ *
+ * Chat memory is recalled into later model turns, so instruction-shaped tool output must be refused
+ * instead of merely annotated for review. The generic memory store keeps its less restrictive default;
+ * this policy is specific to the chat admission boundary.
+ */
+import { FileMemoryStore, type MemoryStore } from "@omega/core";
+import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
+
+export const CHAT_MEMORY_STORE_OPTIONS = {
+  graph: true,
+  writeGate: { blockOn: { poison: true } },
+} as const;
+
+/** Default durable store used by both line-mode chat and the TUI. */
+export function createChatMemoryStore(filePath: string): FileMemoryStore {
+  return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+}
+
+/**
+ * Apply chat's stricter poison policy even to an injected store. Hosts commonly inject an
+ * InMemoryMemoryStore in tests or embedding applications; configuring only the default FileMemoryStore
+ * would leave those chat-controlled writes admitted. This gate is poison-only: the wrapped store still
+ * owns secret and PII handling, including an explicit `writeGate: false` opt-out.
+ */
+export function withChatMemoryWritePolicy<S extends MemoryStore>(inner: S): S {
+  const gate = createMemoryWriteGate({
+    blockOn: { secrets: false, poison: true, contradictions: false, detectorErrors: true },
+    redactSecrets: false,
+    redactPii: false,
+  });
+  return new Proxy(inner, {
+    get(target, property, receiver) {
+      // Chat currently writes durable records through `put`; putExact/update/restore are not
+      // exposed by chat. If a future chat path adds one of those mutations, screen it here too.
+      if (property === "put") {
+        return async (
+          record: Parameters<MemoryStore["put"]>[0],
+          opts?: Parameters<MemoryStore["put"]>[1],
+        ): Promise<Awaited<ReturnType<MemoryStore["put"]>>> =>
+          target.put(screenMemoryRecordFactWrite(gate, record), opts);
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === "function"
+        ? (value as (...args: unknown[]) => unknown).bind(target)
+        : value;
+    },
+  }) as S;
+}

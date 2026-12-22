@@ -31,7 +31,16 @@ export function experimentSuite(id: string, rows: readonly StudioDatasetRow[], e
     id, passThreshold: PASS_THRESHOLD, judges: evaluators.map((evaluator) => judgeSpec(evaluator)), cases: rows.map((row) => ({ id: row.id, input: row.input }))
   };
   try { assertWorkflowEvalSuite(suite); }
-  catch (error) { throw invalidExperiment("$.evaluators", error instanceof Error ? error.message : String(error)); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const paramMatch = /^\$\.judges\[(\d+)\]\.params\.(?!mode\b)/.exec(message);
+    if (paramMatch !== null) {
+      const index = Number(paramMatch[1]);
+      const evaluator = evaluators[index];
+      if (evaluator !== undefined) checkParams(evaluator, `$.evaluators[${index}].params`);
+    }
+    throw invalidExperiment("$.evaluators", message);
+  }
   return suite;
 }
 

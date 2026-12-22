@@ -306,7 +306,7 @@ class VertexGeminiStreamingProvider implements ModelProvider {
     }
 
     const state = new NativeGeminiStreamState(names.reverse);
-    for await (const data of readServerSentEventData(response.body, signal)) {
+    for await (const data of readServerSentEventData(response.body, signal, { providerId: this.id, api: "vertex.gemini.native", expected: "a candidate finishReason" })) {
       if (data === "[DONE]") {
         break;
       }

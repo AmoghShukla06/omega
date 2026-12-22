@@ -224,11 +224,28 @@ export function renderStandingDirectivesSection(
   return rows.length === 0 ? undefined : [STANDING_DIRECTIVES_HEADER, ...rows].join("\n");
 }
 
+const STANDING_DIRECTIVE_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
 /** Lists this owner's directive records in each scope the agent recalls, as the run's own identity. */
 export async function listStandingDirectiveRecords(
-  memory: Pick<MemoryStore, "list">, scopes: readonly MemoryRecord["scope"][], identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
+  memory: Pick<MemoryStore, "list">,
+  scopes: readonly MemoryRecord["scope"][],
+  identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
 ): Promise<MemoryRecord[]> {
-  const listed = await Promise.all(scopes.map((scope) => memory.list(scope, { identity })));
+  const findLive = (memory as unknown as Record<symbol, unknown>)[STANDING_DIRECTIVE_FIND_LIVE_SYMBOL];
+  const listed = await Promise.all(
+    scopes.map(async (scope) => {
+      if (typeof findLive === "function") {
+        return await (
+          findLive as (q: {
+            readonly scope: MemoryRecord["scope"];
+            readonly identity: typeof identity;
+          }) => Promise<MemoryRecord[]>
+        ).call(memory, { scope, identity });
+      }
+      return await memory.list(scope, { identity });
+    })
+  );
   const seen = new Set<string>();
   return standingDirectiveRecordsFor(listed.flat().filter((record) => !seen.has(record.id) && (seen.add(record.id), true)), identity);
 }

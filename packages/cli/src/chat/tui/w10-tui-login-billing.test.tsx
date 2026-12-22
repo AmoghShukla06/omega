@@ -33,6 +33,10 @@ function plain(frame: string): string {
   return frame.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\x1b\]8;;[^\x07]*\x07/g, "");
 }
 
+function expectRowsWithin(frame: string, columns: number): void {
+  for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(columns);
+}
+
 function gatewayStatus(overrides: Partial<TuiStatus> = {}): TuiStatus {
   return {
     model: "anthropic/claude-sonnet-4-5",
@@ -131,6 +135,22 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(frame).toContain("$0.0018");
     expect(frame).toContain("https://app.futureagi.com/billing/credits");
     expect(frame).toContain("BYOK fallback");
+    for (const columns of [20, 16]) {
+      const narrow = plain(
+        render(
+          <InsufficientCreditsCard
+            theme={defaultTuiTheme}
+            info={{
+              balanceUsd: 0,
+              requiredUsd: 0.0018,
+              topUpUrl: "https://app.futureagi.com/billing/credits"
+            }}
+            columns={columns}
+          />
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
   });
 
   it("renders GatewayCreditsCard with live balance, session spend, and ledger transactions", () => {
@@ -175,6 +195,46 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     expect(frame).toContain("-$0.01");
     expect(frame).toContain("anthropic/claude-sonnet-4-5");
     expect(frame).toContain("Pro monthly credits");
+    for (const columns of [20, 16]) {
+      const narrow = plain(
+        render(
+          <GatewayCreditsCard
+            theme={defaultTuiTheme}
+            accountLabel="dev@example.com"
+            orgName="Future AGI"
+            sessionSpendUsd={0.014}
+            credits={{
+              orgId: "org_1",
+              plan: "pro",
+              currency: "USD",
+              balanceUsd: 24.82,
+              monthlySpendUsd: 1.48,
+              topUpUrl: "https://app.futureagi.com/billing/credits",
+              transactions: [
+                {
+                  id: "tx_1",
+                  type: "usage",
+                  amountUsd: -0.014,
+                  balanceAfterUsd: 24.82,
+                  createdAt: "2026-12-03T13:15:00.000Z",
+                  model: "anthropic/claude-sonnet-4-5"
+                },
+                {
+                  id: "tx_0",
+                  type: "topup",
+                  amountUsd: 25.0,
+                  balanceAfterUsd: 25.0,
+                  createdAt: "2026-12-03T12:00:00.000Z",
+                  note: "Pro monthly credits"
+                }
+              ]
+            }}
+            columns={columns}
+          />
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
   });
 
   it("renders searchable GatewayModelPicker with provider & pricing tags and supports filtering", async () => {
@@ -207,6 +267,20 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     stdin.write("\r");
     await new Promise((r) => setTimeout(r, 20));
     expect(picked).toEqual(["google/gemini-3-flash"]);
+    for (const columns of [20, 16]) {
+      const narrow = plain(
+        render(
+          <GatewayModelPicker
+            theme={defaultTuiTheme}
+            models={models}
+            currentModel="openai/gpt-5"
+            columns={columns}
+            onSelect={() => {}}
+          />
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
   });
 
   it("renders searchable ToolsExplorerOverlay across 2,000+ tools", async () => {
@@ -228,6 +302,23 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     const after = plain(lastFrame() ?? "");
     expect(after).toContain("stripe.create_invoice");
     expect(after).not.toContain("github.create_pr");
+    for (const columns of [20, 16]) {
+      const narrow = plain(
+        render(
+          <ToolsExplorerOverlay
+            theme={defaultTuiTheme}
+            totalCatalogCount={2048}
+            tools={[
+              { id: "github.create_pr", name: "github.create_pr", connector: "github", category: "engineering", description: "Open a pull request" },
+              { id: "stripe.create_invoice", name: "stripe.create_invoice", connector: "stripe", category: "billing", description: "Create a customer invoice" },
+              { id: "slack.post_message", name: "slack.post_message", connector: "slack", category: "comms", description: "Post a channel message" }
+            ]}
+            columns={columns}
+          />
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
   });
 
   it("routes /login, /logout, /credits, /billing, /model, /tools, /dream, /rewind cleanly", () => {

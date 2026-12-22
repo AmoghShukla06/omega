@@ -89,6 +89,21 @@ const PINNED = places([
     "src/graph/canvas-problem.test.tsx:34",
   ],
   [
+    "src/receipts/receipt-content.ts",
+    "For an instruction or edited values already recorded: Delete run in Runs (or deleting its conversation,",
+    "src/receipts/audit-drawer-copy-842r6b.test.tsx:64",
+  ],
+  [
+    "src/receipts/receipt-content.ts",
+    "conversation changes",
+    "src/receipts/audit-drawer-disclosure-842r6.test.tsx:122",
+  ],
+  [
+    "src/receipts/receipt-content.ts",
+    "conversation changes (${others.conversations})",
+    "src/receipts/audit-drawer-disclosure-842r6.test.tsx:114",
+  ],
+  [
     "src/input/Composer.tsx",
     "This run starts fresh: it does not see the conversation's earlier messages.",
     "src/threads/graph-message-history.test.tsx:12",

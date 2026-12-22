@@ -152,10 +152,10 @@ function scoreModelForTier(
       id,
     );
   const isFrontier =
-    /\b(?:opus|o3|o4|reasoner)\b|opus-4|gpt-5\.[45]|gpt-5(?!-mini|-nano)|gemini-2\.5-pro|gemini-3/iu.test(
+    /\b(?:opus|o3|o4|reasoner)\b|opus-4|gpt-5\.[45]|gpt-5(?!-mini|-nano)|gemini-2\.5-pro|gemini-3(?![\d.]*-flash)/iu.test(
       id,
     );
-  const isBalanced = /\b(?:sonnet|gpt-4o|gpt-5-mini|gemini-2\.5-flash|deepseek-chat)\b/iu.test(id);
+  const isBalanced = /\b(?:sonnet|gpt-4o|gpt-5-mini|gemini-\d+(?:\.\d+)?-flash|deepseek-chat)\b/iu.test(id);
   const isMultimodal =
     /gemini-2\.5|gemini-3|gpt-4o|gpt-5(?!-nano)|claude-(?:opus|sonnet)|vision|-vl\b/iu.test(id);
 

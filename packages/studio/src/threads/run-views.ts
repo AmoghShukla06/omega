@@ -5,7 +5,7 @@
 // Lists come newest first. Nothing here writes, except recovering a run whose owner is gone as interrupted.
 
 import {
-  isJsonObject, parseStudioCheckpoint, StudioProtocolError, studioPresetRunOf, studioSubagentModelOf, type JsonObject, type JsonValue, type StudioActiveRun, type StudioRun, type StudioRunListItem, type StudioRunRequestView, type StudioRunSummary, type StudioRunView, type StudioThreadRunState
+  isJsonObject, parseStudioCheckpoint, StudioProtocolError, studioPresetRunOf, studioRunRecordStatus, studioSubagentModelOf, type JsonObject, type JsonValue, type StudioActiveRun, type StudioRun, type StudioRunListItem, type StudioRunRequestView, type StudioRunSummary, type StudioRunView, type StudioThreadRunState
 } from "@omega/studio-protocol";
 import type { AgentWorkflow } from "@omega/core";
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
@@ -24,6 +24,7 @@ import { projectRunAsks } from "./run-ask-inspection.js";
 import { withProjectedRunSteers } from "./run-steer-inspection.js";
 import { runControlViewFields } from "../runs/run-control.js";
 import { reviewerNotesForRun, reviewerNotesForThread } from "../content-lane/reviewer-notes.js";
+import { readShownRunStatus } from "../calls/tool-waits.js";
 
 type RunViewMode = "public" | "planning" | "seed" | "inspection";
 
@@ -76,7 +77,7 @@ async function readRunViewAs(state: StudioServerState, runId: string, mode: RunV
   }
   const linked = await withLink(state, view!, mode);
   if (mode !== "inspection") return linked;
-  const projected = await withProjectedRunSteers(state, await projectRunAsks(state, linked, events, executionId), events);
+  const projected = await withPendingApprovalStatus(state, await withProjectedRunSteers(state, await projectRunAsks(state, linked, events, executionId), events));
   if (state.calls?.contentLane !== "off") return projected;
   const notes = await reviewerNotesForThread(state, { runId: projected.id, threadId: projected.threadId });
   return notes?.redact(projected) ?? projected;
@@ -289,4 +290,11 @@ function listItemWithLink(
 function fromActive(snapshot: StudioActiveRun): StudioRun {
   const { executionId: _executionId, eventOffset: _eventOffset, approvals: _approvals, ...run } = snapshot;
   return run;
+}
+
+/** Reports `waiting` on GET /studio/v1/runs/{id} while an active run has a tool approval interrupt waiting for a person. */
+export async function withPendingApprovalStatus(state: StudioServerState, view: StudioRunView): Promise<StudioRunView> {
+  const status = await readShownRunStatus(state.controls?.interrupts, view.id, view.status);
+  if (status === view.status) return view;
+  return { ...view, status, ...(view.recordStatus === undefined ? {} : { recordStatus: studioRunRecordStatus(status) }) };
 }

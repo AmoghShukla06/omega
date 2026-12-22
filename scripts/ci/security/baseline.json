@@ -1414,15 +1414,6 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "28ca0b5d271dd18ecf857fd620de4381183aae33b117f7dd0d6f07398e40de69",
-      "rule": "generic-api-key",
-      "file": "packages/cli/src/regexp-boundaries.test.ts",
-      "kind": "false-positive",
-      "reason": "An environment variable name used as a key in test environment maps and dotenv text, not a value.",
-      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
-    },
-    {
-      "tool": "gitleaks",
       "fingerprint": "afee2af249dd74e551106a746f8e5682e368d68ceb361be64cac429a66d16c62",
       "rule": "generic-api-key",
       "file": "packages/cli/src/society/brain-store-verified-mask.test.ts",

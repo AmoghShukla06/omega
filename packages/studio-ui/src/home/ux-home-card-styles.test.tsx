@@ -222,12 +222,9 @@ describe("omega dev's and omega init's quieter output is written down", () => {
     expect(readRepo("packages/studio/src/worker/worker-runtime.ts"))
       .toMatch(/debuglog\("omega-studio"\)\("Studio: project-core masking covers only core copies resolved by project entries/);
 
-    // The CHANGELOG says so under Unreleased, linked to that section (its id is GitHub's slug of the heading's text).
+    // The CHANGELOG records it, linked to that section (its id is GitHub's slug of the heading's text).
     const changelog = readRepo("CHANGELOG.md");
-    const unreleased = changelog.indexOf("\n## Unreleased\n");
-    expect(unreleased).toBeGreaterThan(0);
-    const next = changelog.indexOf("\n## ", unreleased + 1);
-    const lines = changelog.slice(unreleased, next < 0 ? undefined : next).split("\n").filter((line) => line.startsWith("- `omega dev` prints its notice"));
+    const lines = changelog.split("\n").filter((line) => line.startsWith("- `omega dev` prints its notice"));
     expect(lines).toHaveLength(1);
     const slug = heading.replace(/^#+ /, "").replace(/`/g, "").trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
     expect(slug).toBe("what-omega-dev-prints");

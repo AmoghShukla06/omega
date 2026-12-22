@@ -1,7 +1,7 @@
 // Admission tickets and the switch barrier on the Postgres run store: the SQLite store's studio_admission_tickets and
 // studio_revision_barrier rows (store/revision-tickets.ts), function for function, in the store's own schema. A ticket
-// authorizes a request body to arrive; it is not accepted work. The barrier closes ticket issuance for one switch. Time
-// never mutates either: only an explicit call does. Every call that opens its own transaction holds the deployment's
+// authorizes a request body to arrive; it is not accepted work. The barrier closes ticket issuance for one switch and
+// expires automatically once past its deadline. Every call that opens its own transaction holds the deployment's
 // revision lock (postgres-revision-lock.ts) before its first read; results and error messages are the SQLite store's.
 
 import { runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
@@ -67,7 +67,8 @@ async function insertRevisionWork(sql: Transact, work: RevisionWork): Promise<Re
 
 /**
  * Issues a pending ticket for a request, in the same gate that proves the runtime holds the current admission and an
- * unexpired lease. Refused while a barrier is held, even one past its deadline. A request id that already has a ticket keeps it.
+ * unexpired lease. Refused while an unexpired barrier is held; an expired barrier is released automatically so a crashed
+ * deploy never blocks admissions forever. A request id that already has a ticket keeps it.
  */
 export async function issueAdmissionTicket(pool: PostgresPool, given: AdmissionTicketIssue): Promise<AdmissionTicketIssued> {
   requireRevisionOverlap();
@@ -75,6 +76,7 @@ export async function issueAdmissionTicket(pool: PostgresPool, given: AdmissionT
   const key = runtimeKey(runtime);
   if (key === null || typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 1 || timeout > MAX_BODY_TIMEOUT_MS || runtime.deploymentId !== deploymentId) throw new Error("Invalid admission ticket");
   return revisionGate(pool, "issue an admission ticket", deploymentId, (sql) => withCurrentAdmission(sql, runtime, async (): Promise<AdmissionTicketIssued> => {
+    await sql(`UPDATE studio_revision_barrier SET state = 'released' WHERE deployment_id = $1 AND state = 'holding' AND deadline_at <= ${NOW_MS}`, [deploymentId]);
     if ((await sql("SELECT 1 FROM studio_revision_barrier WHERE deployment_id = $1 AND state = 'holding'", [deploymentId])).rows[0] !== undefined) return { issued: false, reason: "barrier" };
     const existing = (await sql("SELECT state FROM studio_admission_tickets WHERE deployment_id = $1 AND request_id = $2", [deploymentId, requestId])).rows[0];
     if (existing !== undefined) return { issued: false, reason: "duplicate", state: String(existing.state) };
@@ -87,7 +89,7 @@ export async function issueAdmissionTicket(pool: PostgresPool, given: AdmissionT
 
 /**
  * Closes ticket issuance for one switch, only against the exact admission generation and owner it names. Reports the tickets
- * still in flight. The 30 second deadline is advisory: the barrier is released by {@link releaseRevisionBarrier}, never by time.
+ * still in flight. A holding barrier expires after its 30 second deadline so a killed deploy never wedges future switches.
  */
 export async function closeRevisionBarrier(pool: PostgresPool, given: RevisionBarrierClose): Promise<RevisionBarrierClosed> {
   requireRevisionOverlap();
@@ -97,6 +99,7 @@ export async function closeRevisionBarrier(pool: PostgresPool, given: RevisionBa
   return revisionGate(pool, "close a revision barrier", deploymentId, async (sql): Promise<RevisionBarrierClosed> => {
     const admission = (await sql("SELECT generation, identity FROM studio_admission WHERE deployment_id = $1", [deploymentId])).rows[0];
     if (admission === undefined || Number(admission.generation) !== generation || admission.identity !== key) return { closed: false, reason: "generation" };
+    await sql(`UPDATE studio_revision_barrier SET state = 'released' WHERE deployment_id = $1 AND state = 'holding' AND deadline_at <= ${NOW_MS}`, [deploymentId]);
     const held = (await sql("SELECT switch_id FROM studio_revision_barrier WHERE deployment_id = $1 AND state = 'holding'", [deploymentId])).rows[0];
     if (held !== undefined && held.switch_id !== switchId) return { closed: false, reason: "held", switchId: String(held.switch_id) };
     if (held === undefined) {

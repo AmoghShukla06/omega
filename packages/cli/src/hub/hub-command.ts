@@ -17,7 +17,7 @@ import { listCommand, loadCatalog, searchCommand, showCommand } from "./hub-list
 import { newCommand } from "./hub-new.js";
 import { runCommand, runEntry } from "./hub-run.js";
 import { readManifest } from "@omega/hub";
-import { checkoutRequired, findCheckout, type HubCheckout } from "./hub-runner.js";
+import { checkoutRequired, findBundledHubResolve, findCheckout, type HubCheckout } from "./hub-runner.js";
 import { checkoutCommit, parseGithubFrom, resolveSource } from "./hub-source.js";
 import { registryCommand, usesRegistry } from "./hub-registry-command.js";
 import { checkLocalCopy } from "./registry/blocklist.js";
@@ -294,12 +294,14 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         out(`omega hub run: the runner preloads scripts/hub/preload.mjs and scripts/hub/live-preload.mjs were not found in ${maskEchoedSpan(from.label)}.\n`);
         return 2;
       }
+      const runtimeResolve = checkout?.runtimeResolve ?? findBundledHubResolve();
       const effectiveCheckout: HubCheckout = {
         repoRoot: from.root,
         hubDir: path.join(from.root, from.hubDir),
         preload,
         livePreload,
-        ...(checkout?.tsx !== undefined ? { tsx: checkout.tsx } : {})
+        ...(checkout?.tsx !== undefined ? { tsx: checkout.tsx } : {}),
+        ...(runtimeResolve !== undefined ? { runtimeResolve } : {})
       };
       const githubSource = parseGithubFrom(fromOpt);
       const isTrustedOfficialRef =

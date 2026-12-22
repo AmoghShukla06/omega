@@ -52,7 +52,7 @@ afterEach(async () => {
 });
 function fixture() {
   vi.stubEnv("OMEGA_STUDIO_TOKEN", undefined);
-  const root = mkdtempSync(path.join(tmpdir(), "rl2203-d-"));
+  const root = mkdtempSync(path.join(tmpdir(), "ref2203-d-"));
   roots.push(root);
   const file = path.join(root, "export");
   const args: StudioDevArgs = {

@@ -24,8 +24,9 @@ export const STUDIO_DEV_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     state: { enum: ["idle", "running", "succeeded", "failed"] },
     logs: { ...list({ enum: ["Bundling project", "Building image", "Starting deployment", "Checking health"] }), description: "The last 200 fixed phase lines." },
     url: nullable({ type: "string", pattern: "^(?:https://[^\\s\\\\/?#@\\u0000-\\u001f\\u007f-\\u009f]+(?:/[^\\s\\\\?#@\\u0000-\\u001f\\u007f-\\u009f]*)?|http://(?:127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]+)?/?)$" }),
-    target: { enum: ["self-hosted"] }
-  }, ["target", "attemptId"]),
+    target: { enum: ["self-hosted"] },
+    failureReason: text
+  }, ["target", "attemptId", "failureReason"]),
   StudioWorkerInfo: object({
     pid: nullable({ type: "integer", minimum: 1 }),
     generation: { type: "integer", minimum: 0 },

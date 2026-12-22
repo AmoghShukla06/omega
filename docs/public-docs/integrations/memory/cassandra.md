@@ -36,7 +36,7 @@ Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and v
 
 <details><summary>Source</summary>
 
-The runner is `scripts/memory-live/run-sql-stores.sh:273-292`. The conformance suite is `packages/memory/src/backends/memory-cassandra.docker.test.ts:75-179`, the login test `packages/memory/src/backends/memory-cassandra.docker.test.ts:196-212`, and the page's example against the server `examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54`. The page's setup and run commands are run by `page_server` and `page_run`, `scripts/memory-live/run-sql-stores.sh:144-199`. The protocol range and the authentication path are stated at `packages/memory/src/backends/memory-cassandra-client.ts:32-47`.
+The runner is `scripts/memory-live/run-sql-stores.sh:273-292`. The conformance suite is `packages/memory/src/backends/memory-cassandra.docker.test.ts:75-179`, the login test `packages/memory/src/backends/memory-cassandra.docker.test.ts:196-212`, and the page's example against the server `examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54`. The page's setup and run commands are run by `page_server` and `page_run`, `scripts/memory-live/run-sql-stores.sh:144-199`. The protocol range and the authentication path are stated at `packages/memory/src/backends/memory-cassandra-client.ts:36-51`.
 
 </details>
 
@@ -115,7 +115,7 @@ Every column is `text`. `search` reads the whole prefix partition in one stateme
 
 <details><summary>Source</summary>
 
-The schema is `packages/memory/src/backends/memory-cassandra.ts:49-77` and `packages/memory/src/backends/memory-cassandra.ts:183-206`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:313-353`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:406-431`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:480-524`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:39-47`.
+The schema is `packages/memory/src/backends/memory-cassandra.ts:49-77` and `packages/memory/src/backends/memory-cassandra.ts:183-206`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:313-353`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:406-431`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:480-524`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:43-51`.
 
 </details>
 
@@ -160,7 +160,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:242-254`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10400-10401`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6131-6137`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9315-9390`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:242-254`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:11091`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:5786-5788`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:10061-10124`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:357-375`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -212,7 +212,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:273-275`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:281-306`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10979-10987`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:273-275`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:281-306`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:11128-11136`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
 
 </details>
 
@@ -257,7 +257,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-cassandra.ts:273-275`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-cassandra.ts:273-275`.
 
 </details>
 
@@ -283,6 +283,7 @@ With `"multi-tenant"`, a `put` also throws `MemoryScopeError` before the store w
 | `username` | `string` | No | — | User name for SASL PLAIN authentication, sent when the server asks for authentication. |
 | `password` | `string` | No | — | Password for SASL PLAIN authentication, used with `username`. When the server asks for authentication and either is missing, the connection fails. |
 | `tls` | `boolean` \| `MemoryTlsOptions` | No | — | Encrypt the connection with TLS (`node:tls`). Pass `true` for default CA verification, an object with `ca` / `cert` / `key` / `passphrase` / `servername` / `rejectUnauthorized` / `minVersion`, or `false` to explicitly disable TLS. |
+| `secureConnectBundle` | `string` | No | — | Path to a DataStax Astra DB Secure Connect Bundle (either a `.zip` archive or an extracted directory containing `config.json`, `ca.crt`, `cert`, and `key`). When set, the client fetches Astra's mTLS `/metadata` endpoint and connects to `contact_info.sni_proxy_address` using a contact point host ID as TLS SNI while verifying the server certificate against `config.host`. |
 
 <!-- /fields -->
 
@@ -290,6 +291,7 @@ With `"multi-tenant"`, a `put` also throws `MemoryScopeError` before the store w
 - `host` and `port` say where to connect: `127.0.0.1` and `9042` by default.
 - `username` and `password` answer PasswordAuthenticator with SASL PLAIN, only when the server asks for credentials. A server that asks while either is missing fails `open` with `server demands authentication ... and no credentials were given`; a wrong pair fails it with the server's own message.
 - `tls` (default unset, auto-enabled by `cassandras://` / `cqls://`) encrypts the connection via `node:tls`; pass `true`, `MemoryTlsOptions` (`ca`, `cert`, `key`, `passphrase`, `servername`, `rejectUnauthorized`, `minVersion`), or `false` to disable TLS (TLS handshake or certificate errors fail `open`).
+- `secureConnectBundle` (default unset) points to a DataStax Astra DB Secure Connect Bundle (`.zip` archive or extracted directory holding `config.json`, `ca.crt`, `cert`, and `key`). The client fetches Astra's `/metadata` endpoint over mTLS, dials `contact_info.sni_proxy_address` with the contact point host ID as TLS SNI, and verifies the server certificate against `config.host` (`rejectUnauthorized: true`).
 
 The built-in client has no paging, no compression, no topology discovery and no reconnection, and it runs every statement at consistency `ONE`. For any of those, pass `client`: any object with `execute(query, values)` that returns the result, and an optional `close()`.
 
@@ -511,7 +513,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-cassandra.ts:79-114`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:119` and `packages/memory/src/backends/memory-cassandra.ts:155-181`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:406-409`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:56-133` and `packages/memory/src/backends/memory-cassandra-client.ts:204-249`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:435-474`.
+The options are `packages/memory/src/backends/memory-cassandra.ts:79-114`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:119` and `packages/memory/src/backends/memory-cassandra.ts:155-181`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:406-409`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:60-400` and `packages/memory/src/backends/memory-cassandra-client.ts:492-544`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:435-474`.
 
 </details>
 

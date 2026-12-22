@@ -25,7 +25,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function fixture(baseUrl = "https://deploy.example/omega") {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "rl2203-legacy-r2-")));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "ref2203-legacy-r2-")));
   roots.push(root);
   const project = path.join(root, "project");
   cpSync(

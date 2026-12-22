@@ -1,0 +1,4 @@
+strands-agents==1.70.0
+openai==3.73.0
+certifi==2026.11.20
+python-multipart==0.0.36

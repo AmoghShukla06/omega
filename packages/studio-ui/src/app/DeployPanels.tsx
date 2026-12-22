@@ -373,13 +373,14 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
       ?? devLocalItems.find((item) => item.name === project)
       ?? (devLocalItems.length === 1 ? devLocalItems[0] : undefined)
     : undefined;
+  const failure = snapshot?.state === "failed" ? deployFailureCategory(snapshot) : null;
   const phase = error ?? (running ? logs.at(-1) ?? "Deploying…"
     : snapshot?.state === "succeeded"
       ? (matchedLocal?.status === "stopped" ? "Stopped. New runs are refused until you resume it."
         : matchedLocal !== undefined && deploymentContainerGone(matchedLocal) ? "Deployment container is not running. Deploy again to start it."
         : matchedLocal?.status === "unknown" ? "Last deploy succeeded, but live container status is unavailable."
         : "Deployed.")
-    : snapshot?.state === "failed" ? "The deployment did not finish. The omega dev terminal says why."
+    : snapshot?.state === "failed" ? (snapshot.failureReason ?? failure!.message)
     : snapshot === null ? "Reading deployment status…" : "Ready to deploy.");
   return <><div className="sheet-backdrop" onClick={close}>
     <div ref={root} className="sheet preset-sheet deploy-sheet" role="dialog" aria-modal="true" aria-labelledby="deploy-title" onClick={(event) => event.stopPropagation()}>
@@ -390,7 +391,7 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
       {deployment !== null && <p className="muted" data-testid="served-deployment">{`This page is served by the ${deployment.name} deployment, revision ${deployment.revision}.`}</p>}
       {!available ? (servedForProject(connection.info) ? <ServeDeployments />
         : <p className="muted">{served(connection.info) ? SERVED_DEPLOY_NOTE : "Deploying is not set up for this project here. Run omega deploy from a terminal."}</p>) : <>
-        <p role="status">{phase}</p>
+        <p role="status" {...(failure === null ? {} : { "data-failure-category": failure.category })}>{phase}</p>
         {snapshot?.state === "succeeded" && (url === null
           ? <p className="muted">Deployed. The server gave no address to open.</p>
           : <a className="deploy-url" href={url} target="_blank" rel="noopener noreferrer">{url}</a>)}
@@ -529,4 +530,36 @@ function StopControls({ project }: { project: string | null }): ReactElement | n
       </div> : <button type="button" className="button" onClick={() => update({ confirming: true, note: null, refusal: null })}>{serveOwn ? "Stop this server" : "Stop deployment"}</button>)}
     {!halt.busy && halt.stopped === true && <button type="button" className="button" onClick={() => void act(false)}>{serveOwn ? "Resume this server" : "Resume deployment"}</button>}
   </div>;
+}
+
+export type DeployFailureCategory = "bundle_failed" | "image_build_failed" | "start_failed" | "health_check_failed" | "deploy_failed";
+
+export interface DeployFailureInfo {
+  readonly category: DeployFailureCategory;
+  readonly label: string;
+  readonly message: string;
+}
+
+const DEPLOY_PHASE_FAILURES: Readonly<Record<string, DeployFailureInfo>> = {
+  "Bundling project": { category: "bundle_failed", label: "bundle failure", message: "The deployment did not finish. Failure category: bundle failure." },
+  "Building image": { category: "image_build_failed", label: "image build failure", message: "The deployment did not finish. Failure category: image build failure." },
+  "Starting deployment": { category: "start_failed", label: "startup failure", message: "The deployment did not finish. Failure category: startup failure." },
+  "Checking health": { category: "health_check_failed", label: "health check failure", message: "The deployment did not finish. Failure category: health check failure." }
+};
+
+const DEFAULT_DEPLOY_FAILURE: DeployFailureInfo = {
+  category: "deploy_failed",
+  label: "deployment failure",
+  message: "The deployment did not finish. Failure category: deployment failure."
+};
+
+/** Fixed failure category derived from the last recorded deploy phase when no structured refusal reason is present. */
+export function deployFailureCategory(snapshot: { readonly logs: readonly string[] }): DeployFailureInfo {
+  for (let index = snapshot.logs.length - 1; index >= 0; index -= 1) {
+    const line = snapshot.logs[index];
+    if (line !== undefined && Object.hasOwn(DEPLOY_PHASE_FAILURES, line)) {
+      return DEPLOY_PHASE_FAILURES[line]!;
+    }
+  }
+  return DEFAULT_DEPLOY_FAILURE;
 }

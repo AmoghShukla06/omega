@@ -13,7 +13,7 @@ import type { ArtifactService } from "./artifact-service.js";
 import { runtimeSessionId } from "./workflow-session-admission.js";
 import { agentMemorySelectionEnabled, createAgentMemoryRecall, pinRecallNow, supportsAgentMemoryRecall, type AgentMemoryRecall, type AgentMemorySelectionSkip } from "./agent-memory-recall.js";
 import { finiteRuntimeLimit } from "./runtime-finite-limit.js";
-import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js";
+import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js"; import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { createModelNoSendAttempt, isModelResendVetoed, type ModelResendVetoAttempt } from "./model-no-send.js";
 import {
   resolveRuntimeModelRetryOptions,
   retryTransientModelCall,
@@ -38,6 +38,7 @@ import {
 } from "./clth-headless-policy.js";
 import { WorkspaceTransactionManager } from "./workspace-transactions.js";
 import {
+  VERIFIER_SHELL_APPROVAL_TOOL,
   buildContractRepairPrompt,
   runExecutableContractVerification
 } from "./contract-verifier.js";
@@ -1879,11 +1880,13 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    */
   readonly redactToolResultSecrets?: boolean;
   /**
-   * Screens the results of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` and MCP tools for prompt
-   * injection. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts
-   * with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive
-   * or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns
-   * off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results.
+   * Screens every tool result for prompt injection, including results from `fetch_url`, `web_search`, `web_fetch`,
+   * `web_fetch_many`, MCP tools and ordinary first-party or user tools. Recognised web and MCP sources keep their source
+   * label; other tools use `undetermined`. After a flagged result, later risky calls in the same run ask `approveTool`,
+   * with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk
+   * below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`,
+   * such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and
+   * `optOutUntrustedResultScreen(tool)` turns both off for one tool's results.
    *
    * @default true
    */
@@ -4537,16 +4540,37 @@ export class OmegaRuntime {
       let thinkingOnlyReaskPending = false;
       let thinkingOnlyReaskWasTruncated = false;
       let outputTruncationRecoveries = 0;
+      let outputTruncationRecoveryPending = false;
+      let consecutiveOutputTruncations = 0;
       let middlewareModelNudgePending = false;
       // True while no hard spend limit is already reached, so a re-ask is not sent into a refusal.
+      // Includes a ledger already bound to `registeredProvider` via `createSpendBudgetedModelProvider`
+      // even when the runtime itself was constructed without its own `spendBudget`.
+      const activeSpendLedgers = (): OmegaSpendBudgetLedger[] => {
+        const ledgers: OmegaSpendBudgetLedger[] = [];
+        for (const ledger of [hardSpendLedger, runSpendLedger, spendBudgetLedgerForProvider(registeredProvider)]) {
+          if (ledger !== undefined && !ledgers.includes(ledger)) ledgers.push(ledger);
+        }
+        return ledgers;
+      };
       const thinkingOnlyReaskSpendLeft = (): boolean => {
-        for (const ledger of [hardSpendLedger, runSpendLedger]) {
-          if (ledger === undefined) continue;
+        for (const ledger of activeSpendLedgers()) {
           const spent = ledger.snapshot();
           const reserved = ledger.reservedSnapshot();
           const { maxRunTokens, maxRunUsd } = ledger.policy;
           if (maxRunTokens !== undefined && spent.totalTokens + reserved.totalTokens >= maxRunTokens) return false;
           if (maxRunUsd !== undefined && spent.usd + reserved.usd >= maxRunUsd) return false;
+        }
+        return true;
+      };
+      const continuationSpendAdmits = (request: ModelRequest, suffix: readonly Message[]): boolean => {
+        const ledgers = activeSpendLedgers();
+        if (ledgers.length === 0) return true;
+        if (!thinkingOnlyReaskSpendLeft()) return false;
+        if (registeredProvider.honorsMaxOutputTokens !== true || registeredProvider.hardBudget === undefined) return true;
+        const nextRequest = { ...request, messages: [...request.messages, ...suffix] };
+        for (const ledger of ledgers) {
+          if (!ledger["wouldAdmit"](registeredProvider, nextRequest)) return false;
         }
         return true;
       };
@@ -4662,6 +4686,8 @@ export class OmegaRuntime {
       const workspaceTransactions = ownField(options, "workspaceTransactions");
       const contractVerifier = ownField(options, "contractVerifier");
       let contractVerifyCycles = 0;
+      let bestContractCounterexampleCount: number | undefined;
+      let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
       let lastPassSnapshotEpoch = -1;
       let lastTurnOutputTokens = 0;
@@ -4781,12 +4807,14 @@ export class OmegaRuntime {
         finalizationSuppressThinking = false;
         const thinkingOnlyReaskThisTurn = thinkingOnlyReaskPending;
         const thinkingOnlyReaskWasTruncatedThisTurn = thinkingOnlyReaskWasTruncated;
+        const outputTruncationRecoveryThisTurn = outputTruncationRecoveryPending;
         // The re-ask count is per turn: a turn that is not itself a re-ask starts it again.
         if (!thinkingOnlyReaskThisTurn) thinkingOnlyReasks = 0;
         const middlewareModelNudgeThisTurn = middlewareModelNudgePending && !finalizationOnly;
         middlewareModelNudgePending = false;
         thinkingOnlyReaskPending = false;
         thinkingOnlyReaskWasTruncated = false;
+        outputTruncationRecoveryPending = false;
         const resumedToolTurn = turn === firstTurn ? pendingResponse : undefined;
         const provider = runProvider;
         // VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a
@@ -5288,23 +5316,12 @@ export class OmegaRuntime {
         if (modelCallBudgetContent.length > 0 && modelCallBudget !== undefined) {
           if (modelCallBudget.markMidpointSent) modelCallBudgetMidpointSent = true;
           if (modelCallBudget.markLowBudgetSent) modelCallBudgetLowSent = true;
-          if (
-            modelCallBudget.phase === "opening" &&
-            turnMessages.length > 0 &&
-            turnMessages[0]!.role === "system" &&
-            typeof turnMessages[0]!.content === "string"
-          ) {
-            const [firstSystem, ...restMessages] = turnMessages;
-            turnMessages = [
-              { ...firstSystem!, content: `${firstSystem!.content}\n\n${modelCallBudgetContent}` },
-              ...restMessages
-            ];
-          } else {
-            turnMessages = [...turnMessages, {
-              role: "system" as const,
-              content: modelCallBudgetContent
-            }];
-          }
+          // Append as a suffix system turn hint rather than mutating turnMessages[0] so the
+          // leading system prompt prefix stays byte-immutable for provider KV prompt caching.
+          turnMessages = [...turnMessages, {
+            role: "system" as const,
+            content: modelCallBudgetContent
+          }];
           await inputTrace.record(traceEvent(traceId, runId, "runtime.budget_warning", {
             turn,
             phase: modelCallBudget.phase ?? "budget",
@@ -5413,10 +5430,12 @@ export class OmegaRuntime {
             ...(suppressThinkingThisTurn
               ? { reasoningEffort: "" }
               : initialReasoningEffort !== undefined // a thinking-only re-ask sends the request's effort one level lower per re-ask
-                ? { reasoningEffort: thinkingOnlyReaskEffort(initialReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : 0) }
+                ? { reasoningEffort: thinkingOnlyReaskEffort(initialReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
                 : modelSettings?.reasoningEffort !== undefined
-                  ? { reasoningEffort: thinkingOnlyReaskEffort(modelSettings.reasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : 0) }
-                  : agentReasoningEffort !== undefined ? { reasoningEffort: thinkingOnlyReaskEffort(agentReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : 0) } : {}),
+                  ? { reasoningEffort: thinkingOnlyReaskEffort(modelSettings.reasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
+                  : agentReasoningEffort !== undefined
+                    ? { reasoningEffort: thinkingOnlyReaskEffort(agentReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
+                    : {}),
             ...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),
             ...(outputByteLimit !== undefined ? { outputByteLimit } : {}),
             ...(promptCacheKey !== undefined && ownField(agent, "promptCaching") !== false ? { promptCache: { key: promptCacheKey } } : {}),
@@ -5473,7 +5492,7 @@ export class OmegaRuntime {
         // later capable rebind while ensuring evidence never claims bytes the transport did not see.
         // Each physical call of the turn records what it sends, a context-overflow refit included.
         // One monotonic origin across provider attempts/backoff, before the logical request starts.
-        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, userVisibleTextEmitted: false };
+        const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, outputSeen: false, userVisibleTextEmitted: false };
         // The provider defaults the last recorded request applied, read from what the provider builds for it; the response hook receives them.
         let turnAppliedDefaults: JsonObject | undefined;
         const hardBudgetHint = { hardBudget: this.spendBudget !== undefined && (this.spendBudget.mode ?? "block") === "block" };
@@ -5486,7 +5505,7 @@ export class OmegaRuntime {
           // A refit records a new call; transport retries/backoff still share their request's origin.
           if (refit !== undefined) {
             streamTiming.startedAt = performance.now();
-            streamTiming.firstChunkMs = undefined;
+            streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false;
           }
           const wireAgent = modelRequestRecallAgent(sent.agent);
           if (wireAgent !== sent.agent) sent = carryProviderRequestMask(sent, { ...sent, agent: wireAgent });
@@ -5630,19 +5649,23 @@ export class OmegaRuntime {
           (verifyBeforeFinishMode !== "any_mutation" || this.callControls.maxModelCalls === undefined ||
             callCounts.modelCalls + (this.callControls.onModelCallLimit === "finish" ? 3 : 2) <= this.callControls.maxModelCalls);
         // The strict gate's send-backs, up to its `maxNudges`, under the same turn bounds; it replaces the bounded reminder when set.
+        const deadlinePermitsPostStopCheck = pidBudgetController?.hasSufficientDeadlineForFinalVerification() !== false;
         const verifyGateMaySendBack =
           verifyGate !== undefined &&
           verifyGateNeeded &&
           verifyGateNudges < verifyGateMaxNudges &&
+          deadlinePermitsPostStopCheck &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           tools.length > 0 &&
           (this.unboundedTurns || turn + 1 < this.maxTurns);
+        const contractRemainingWallMs = pidBudgetController?.remainingDeadlineMs();
         const contractVerifyMaySendBack =
           contractVerifier !== undefined &&
           contractVerifyCycles < (contractVerifier.maxRepairCycles ?? 2) &&
+          (contractRemainingWallMs === undefined || contractRemainingWallMs >= 25_000) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          !verifyGateMaySendBack &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           (!thinkingOnlyReaskThisTurn || thinkingOnlyReaskWasTruncatedThisTurn) &&
@@ -5653,13 +5676,16 @@ export class OmegaRuntime {
           (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);
         // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified
         // workspace mutations exist in headless autonomous mode (strictly capped per run).
+        // When an explicit verifyGate is configured, it owns single-gate post-mutation verification.
+        // Never stack pidFinalVerify or preFinishCheck behind verifyGate or when wall budget is nearly exhausted.
         const pidFinalVerifyMaySendBack =
           pidBudgetController !== undefined &&
           pidBudgetController.shouldRequestFinalVerification() &&
+          deadlinePermitsPostStopCheck &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          verifyGate === undefined &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -5674,10 +5700,12 @@ export class OmegaRuntime {
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
+          deadlinePermitsPostStopCheck &&
+          !verifyGateMaySendBack &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          (verifyGate === undefined || (verifyGateFallbackUsed && verifyGateNudges === 0)) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -5888,42 +5916,42 @@ export class OmegaRuntime {
                   layer: "transport"
                 }));
               },
-              () => retryTransientModelCall(
-                async () => {
-                  streamTiming.startedAt = performance.now();
-                  streamTiming.firstChunkMs = undefined;
-                  streamTiming.userVisibleTextEmitted = false;
-                  const gatewayReplay = createOneKeyGatewayReplayScope();
-                  try {
-                    return await gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
-                      sourceTimestamps ? () => { finalResponseProducedAtMs = Date.now(); } : undefined, inputTrace, ownField(options, "onModelFailure"), admitModelDispatch)));
-                  } catch (error) {
-                    const reason = onModelRefusal === "error" ? modelRefusalFailureReason(error) : undefined;
-                    const failure = gatewayReplay.failure(error);
-                    if (reason !== undefined) {
-                      throw withOneKeyGatewayEvidence(markCoreRefusal(new OmegaModelRefusalError(callProvider.id, request.agent.model, reason), "policy"), // core's refusal
-                        oneKeyGatewayEvidenceOf(failure));
+              () => { const retryPolicy = ownField(options, "modelRetry") !== undefined ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions) : this.modelRetry;
+                let attemptNoSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
+                return retryTransientModelCall(
+                  async () => {
+                    streamTiming.startedAt = performance.now(); streamTiming.firstChunkMs = undefined; streamTiming.outputSeen = false; streamTiming.userVisibleTextEmitted = false;
+                    const gatewayReplay = createOneKeyGatewayReplayScope(); const noSend = createModelNoSendAttempt(callProvider, request, callProvider.stream ?? callProvider.generate); attemptNoSend = noSend;
+                    try {
+                      return await noSend.run(() => gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
+                        sourceTimestamps ? () => { finalResponseProducedAtMs = Date.now(); } : undefined, inputTrace, ownField(options, "onModelFailure"), admitModelDispatch))));
+                    } catch (error) {
+                      noSend.finish();
+                      const reason = onModelRefusal === "error" ? modelRefusalFailureReason(error) : undefined;
+                      const failure = gatewayReplay.failure(error);
+                      if (reason !== undefined) {
+                        throw withOneKeyGatewayEvidence(markCoreRefusal(new OmegaModelRefusalError(callProvider.id, request.agent.model, reason), "policy"), // core's refusal
+                          oneKeyGatewayEvidenceOf(failure));
+                      }
+                      throw failure;
+                    } finally { noSend.finish(); }
+                  },
+                  {
+                    policy: retryPolicy,
+                    signal: runSignal,
+                    canRetryError: (error) => canRetryRuntimeStreamError(streamTiming.outputSeen || streamTiming.firstChunkMs !== undefined, retryPolicy, error, attemptNoSend, request),
+                    onRetry: async ({ attempt, errorClass, delayMs }) => {
+                      if (streamTiming.outputSeen || streamTiming.firstChunkMs !== undefined) await emitRuntimeStreamCutRetracted(inputTrace, traceId, runId, turn, callProvider.id, request.agent.model, attempt, retryPolicy.maxRetries, onModelStreamEvent, context);
+                      await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
+                        turn,
+                        attempt,
+                        class: errorClass,
+                        delayMs,
+                        layer: "runtime"
+                      }));
                     }
-                    throw failure;
                   }
-                },
-                {
-                  policy: ownField(options, "modelRetry") !== undefined
-                    ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions)
-                    : this.modelRetry,
-                  signal: runSignal,
-                  canRetryError: () => streamTiming.firstChunkMs === undefined,
-                  onRetry: async ({ attempt, errorClass, delayMs }) => {
-                    await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
-                      turn,
-                      attempt,
-                      class: errorClass,
-                      delayMs,
-                      layer: "runtime"
-                    }));
-                  }
-                }
-              )
+                ); }
             );
           };
           // wrapModelCall hooks wrap the provider call. The first send is the recorded request; a repeat or
@@ -6137,6 +6165,11 @@ export class OmegaRuntime {
         // The provider's own cap marker, recorded on the turn. A byte cut also ends the answer, but it never asks for another model call.
         turnProviderTruncation = modelResponseOutputTruncation(response);
         turnOutputTruncation = outputByteCutOf(response) === undefined ? turnProviderTruncation : undefined;
+        if (turnOutputTruncation !== undefined || isThinkingOnlyResponse(response)) {
+          consecutiveOutputTruncations += 1;
+        } else {
+          consecutiveOutputTruncations = 0;
+        }
         const beforeStructuredContent = sourceTimestamps ? response.content : undefined;
         const contentBeforeStructured = response.content;
         response = carryResponseHandoff(response, await structuredOutputToolResponse(this, agent, response), capturedResponseHandoffs);
@@ -6169,6 +6202,7 @@ export class OmegaRuntime {
             }), () => ({
               response: {
                 content: response.content,
+                ...(response.reasoning !== undefined && response.reasoning.length > 0 ? { reasoning: response.reasoning } : {}),
                 ...(responseToolCalls(response, capturedResponseHandoffs) !== undefined ? { toolCalls: traceToolCalls(this.hostMiddleware, responseToolCalls(response, capturedResponseHandoffs)!) } : {})
               }
             }))
@@ -6551,12 +6585,13 @@ export class OmegaRuntime {
           }
           // Output-limit truncation continuation: when the provider stops at max_tokens/length with no
           // tool calls on a tool-enabled turn, the response was cut off mid-thought/mid-answer rather
-          // than intentionally concluding. Recover gracefully with all tools preserved.
+          // than intentionally concluding. Recover gracefully with all tools preserved, unless a byte
+          // cap ended the answer or the remaining hard spend budget cannot admit another call.
           if (
             !fromTool &&
             !finalizationOnly &&
             tools.length > 0 &&
-            modelResponseOutputTruncation(response) !== undefined &&
+            turnOutputTruncation !== undefined &&
             outputTruncationRecoveries < 2 &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
@@ -6565,21 +6600,38 @@ export class OmegaRuntime {
             (this.unboundedTurns || turn + 1 < this.maxTurns) &&
             (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 2 <= this.callControls.maxModelCalls)
           ) {
-            outputTruncationRecoveries += 1;
-            await retractProvisionalStream("output_truncation", "truncated");
-            appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
-            messages.push({
+            const recoveryAssistantMessage: Message = {
+              role: "assistant",
+              content: response.content,
+              ...providerTurnMetadata(response)
+            };
+            const recoveryUserMessage: Message = {
               role: "user",
               metadata: { runtimeContinuation: "output_truncation_recovery" },
               content:
                 "Your previous response hit the output token limit before finishing. " +
                 "Keep reasoning concise and immediately execute the next concrete tool call, or provide a brief final summary if all requirements are already verified."
-            });
-            await onTurnCommitted?.(
-              { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
-              context
-            );
-            return false;
+            };
+            if (continuationSpendAdmits(sentModelRequest, [recoveryAssistantMessage, recoveryUserMessage])) {
+              pidBudgetController?.observeTurn({
+                turn,
+                outputTokens: response.usage?.outputTokens ?? 0,
+                ...(response.usage?.reasoningTokens !== undefined ? { reasoningTokens: response.usage.reasoningTokens } : {}),
+                hadError: true,
+                madeProgress: false,
+                truncated: true
+              });
+              outputTruncationRecoveries += 1;
+              outputTruncationRecoveryPending = true;
+              await retractProvisionalStream("output_truncation", "truncated");
+              appendAssistantMessage(recoveryAssistantMessage);
+              messages.push(recoveryUserMessage);
+              await onTurnCommitted?.(
+                { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
+                context
+              );
+              return false;
+            }
           }
           // ── Completion contract (DEFAULT-OFF): a text-only turn does not end the run while a declared
           // output is missing or a file the answer names does not exist (runtime-completion-contract.ts).
@@ -6652,6 +6704,8 @@ export class OmegaRuntime {
             if (verifyGateFallbackNow()) verifyGateFallbackUsed = true;
             if (verifyGateMaySendBack) {
               verifyGateNudges += 1;
+              preFinishCheckTriggered = true;
+              pidBudgetController?.markFinalVerificationCompleted();
               await retractProvisionalStream("verify_before_finish", "unverified");
               await this.trace.record(traceEvent(traceId, runId, "model.verify_before_finish.continued", { turn, count: verifyGateNudges }));
               appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
@@ -6662,8 +6716,12 @@ export class OmegaRuntime {
               );
               return false;
             }
-            // A finish attempt after the last reminder with the gate still open is allowed, and counted.
-            if (verifyGateNeeded && verifyGateNudges >= verifyGateMaxNudges) verifyGateOverridden = 1;
+            // A finish attempt after the last reminder (or when near deadline) is allowed cleanly without stacking secondary gates.
+            if (verifyGateNeeded && (verifyGateNudges >= verifyGateMaxNudges || !deadlinePermitsPostStopCheck)) {
+              if (verifyGateNudges >= verifyGateMaxNudges) verifyGateOverridden = 1;
+              preFinishCheckTriggered = true;
+              pidBudgetController?.markFinalVerificationCompleted();
+            }
           }
           // A bounded reminder, not an independent verifier or a retry of any model request.
           if (
@@ -6690,10 +6748,9 @@ export class OmegaRuntime {
             return false;
           }
           // Executable Clean-Context Adversarial Contract Verifier (`Contract-Verify-Refine`, CLTH).
-          // Runs in an isolated zero-bias context against the live workspace when a mutating run attempts
-          // to conclude, returning concrete executable counterexamples on contract failure (fail-open on error/timeout).
+          // Fail-open on error/timeout; route any `verify_shell` probe through the runtime approval & policy gates.
           if (
-            !fromTool && contractVerifyMaySendBack && contractVerifier !== undefined &&
+            !fromTool && contractVerifyMaySendBack && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined
@@ -6702,6 +6759,11 @@ export class OmegaRuntime {
               ? response.content
               : response.content == null ? "" : JSON.stringify(response.content);
             const inWrapup = pidDecision?.phase === "wrapup";
+            const rawTimeoutMs = inWrapup ? Math.min(45_000, contractVerifier.timeoutMs ?? 45_000) : (contractVerifier.timeoutMs ?? 45_000);
+            const liveContractRemainingWallMs = pidBudgetController?.remainingDeadlineMs() ?? contractRemainingWallMs;
+            const effectiveVerifyTimeoutMs = liveContractRemainingWallMs !== undefined
+              ? Math.min(rawTimeoutMs, Math.max(10_000, Math.floor(liveContractRemainingWallMs * 0.45)))
+              : rawTimeoutMs;
             const contractOutcome = await runExecutableContractVerification({
               specification: conversationAnchorGoal(messages) ?? semanticGoal,
               claimedSummary,
@@ -6711,11 +6773,25 @@ export class OmegaRuntime {
               ...(contractVerifier.workspaceRoot !== undefined ? { workspaceRoot: contractVerifier.workspaceRoot } : {}),
               ...(contractVerifier.graderPaths !== undefined ? { graderPaths: contractVerifier.graderPaths } : {}),
               ...(contractVerifier.allowShellProbes !== undefined ? { allowShellProbes: contractVerifier.allowShellProbes } : {}),
-              maxTurns: inWrapup ? Math.min(3, contractVerifier.maxTurns ?? 4) : (contractVerifier.maxTurns ?? 4),
+              ...((this.approveTool !== undefined || this.approvalRequired !== undefined || this.preActionAuthorizer !== undefined || (this.syscallTable !== undefined && this.syscallPrincipal !== undefined)) ? { approveShellProbe: (probeCall: ToolCall) => approveVerifierShellProbe({ call: probeCall, context, sessionId, agentId: agent.id, traceId, runId, signal: runSignal, trace: this.trace, resolveApproval: (this.approveTool !== undefined || this.approvalRequired !== undefined) ? () => this.resolveToolApproval(VERIFIER_SHELL_APPROVAL_TOOL, probeCall, context, runSignal) : undefined, preActionAuthorizer: this.preActionAuthorizer, preActionContext: preActionRunContext(messages, toolResults, input), syscallTable: this.syscallTable, syscallPrincipal: this.syscallPrincipal }) } : {}),
+              maxTurns: inWrapup ? Math.min(4, contractVerifier.maxTurns ?? 4) : (contractVerifier.maxTurns ?? 4),
               ...(contractVerifier.maxOutputTokens !== undefined ? { maxOutputTokens: contractVerifier.maxOutputTokens } : {}),
-              timeoutMs: inWrapup ? Math.min(30_000, contractVerifier.timeoutMs ?? 45_000) : (contractVerifier.timeoutMs ?? 45_000),
+              timeoutMs: effectiveVerifyTimeoutMs,
               ...(runSignal !== undefined ? { signal: runSignal } : {})
             });
+            let rolledBackCheckpointId: string | undefined;
+            if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
+              const count = contractOutcome.counterexamples.length;
+              const regressed = bestContractCounterexampleCount !== undefined && count > bestContractCounterexampleCount;
+              if (regressed && lastContractPreRepairCheckpointId !== undefined && workspaceTransactions !== undefined) {
+                try {
+                  const rb = workspaceTransactions.rollback(lastContractPreRepairCheckpointId);
+                  if (rb.ok) rolledBackCheckpointId = rb.checkpointId;
+                } catch {
+                  rolledBackCheckpointId = undefined;
+                }
+              }
+            }
             await this.trace.record(traceEvent(traceId, runId, "model.contract_verify.completed", {
               turn,
               cycle: contractVerifyCycles + 1,
@@ -6723,16 +6799,31 @@ export class OmegaRuntime {
               modelCalls: contractOutcome.modelCalls,
               probeCalls: contractOutcome.probeCalls,
               counterexamplesCount: contractOutcome.counterexamples.length,
+              ...(rolledBackCheckpointId !== undefined ? { rolledBackCheckpointId } : {}),
               ...(contractOutcome.abstainReason !== undefined ? { abstainReason: contractOutcome.abstainReason } : {})
             }));
             if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
               contractVerifyCycles += 1;
-              let preRepairCheckpointId: string | undefined;
-              if (workspaceTransactions !== undefined) {
-                try {
-                  preRepairCheckpointId = workspaceTransactions.save(`pre-repair-${contractVerifyCycles}`).id;
-                } catch {
-                  preRepairCheckpointId = undefined;
+              let preRepairCheckpointId = lastContractPreRepairCheckpointId;
+              if (rolledBackCheckpointId === undefined) {
+                const count = contractOutcome.counterexamples.length;
+                bestContractCounterexampleCount = bestContractCounterexampleCount === undefined
+                  ? count
+                  : Math.min(bestContractCounterexampleCount, count);
+                if (workspaceTransactions !== undefined) {
+                  try {
+                    const summary = workspaceTransactions.save(`pre-repair-${contractVerifyCycles}`);
+                    if (!summary.truncated) {
+                      preRepairCheckpointId = summary.id;
+                      lastContractPreRepairCheckpointId = summary.id;
+                    } else {
+                      preRepairCheckpointId = undefined;
+                      lastContractPreRepairCheckpointId = undefined;
+                    }
+                  } catch {
+                    preRepairCheckpointId = undefined;
+                    lastContractPreRepairCheckpointId = undefined;
+                  }
                 }
               }
               await retractProvisionalStream("contract_verify", "failed");
@@ -6740,7 +6831,7 @@ export class OmegaRuntime {
               messages.push({
                 role: "user",
                 metadata: { runtimeContinuation: "contract_verify" },
-                content: buildContractRepairPrompt(contractOutcome, preRepairCheckpointId)
+                content: buildContractRepairPrompt(contractOutcome, preRepairCheckpointId, rolledBackCheckpointId)
               });
               await onTurnCommitted?.(
                 { index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() },
@@ -7438,6 +7529,8 @@ export class OmegaRuntime {
           let argumentsEditedBy: readonly string[] = [];
           let toolLimitRefusal = false;
           let toolLimitMessage: string | undefined;
+          let beforeToolSuppliedResult: ToolResult | undefined;
+          let beforeToolSuppliedBy: string | undefined;
           if (hasBeforeToolMiddleware) {
             const applied = await applyBeforeToolMiddleware(this.callControls.middleware, { ...call }, middlewareContext(turn));
             call = { ...call, arguments: applied.value.arguments };
@@ -7446,6 +7539,9 @@ export class OmegaRuntime {
             if (applied.limit === "refuse") {
               toolLimitRefusal = true;
               toolLimitMessage = applied.limitMessage;
+            } else if (applied.suppliedResult !== undefined) {
+              beforeToolSuppliedResult = applied.suppliedResult;
+              beforeToolSuppliedBy = applied.suppliedBy;
             }
           }
           const middlewareEditMetadata = (resultEditedBy: readonly string[] = []): JsonObject => ({
@@ -7572,6 +7668,7 @@ export class OmegaRuntime {
           let resumeGated = false;
           let resumeReason: ReturnType<OmegaRuntime["toolApprovalPolicy"]>;
           let journalResponse: JournalResolution | undefined;
+          let readJournalClaimId: string | undefined;
           let journalMediaBypass = false;
           if (activeJournal !== undefined && journalIdentity !== undefined) {
             const journalStore = activeJournal.store as OmegaDurableTaskJournalStore;
@@ -7669,7 +7766,12 @@ export class OmegaRuntime {
             // Required media cannot be replayed from JSON. Safe reads re-execute without journaling
             // media; mutating tools fail before approval/claim/execution. Reviewer responses are
             // replayable JSON, and their non-terminal claims must also remain fail-closed.
-            if (requiredToolResultMedia.length > 0 && heldMetadataField(existing, "reviewerResponded") !== true) {
+            const readClaim = heldMetadataField(existing, "journalClaimId");
+            if (typeof readClaim === "string") readJournalClaimId = readClaim;
+            const existingNonPhysicalAnswer =
+              heldMetadataField(existing, "reviewerResponded") === true ||
+              heldMetadataField(existing, "suppliedByMiddleware") === true;
+            if (requiredToolResultMedia.length > 0 && !existingNonPhysicalAnswer && beforeToolSuppliedResult === undefined) {
               if (toolAnnotation(toolDefinition, "readOnly") === true) {
                 await recordJournalMediaBypass("required_result_media");
               } else {
@@ -7718,6 +7820,9 @@ export class OmegaRuntime {
                   metadata: {
                     replayed: true,
                     ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "suppliedByMiddleware") === true ? { suppliedByMiddleware: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "wrapAnswered") === true ? { wrapAnswered: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "toolExecuted") === false ? { toolExecuted: false } : {}),
                     idempotencyKey,
                     journalStepId: existing.stepId,
                     toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint),
@@ -7737,12 +7842,15 @@ export class OmegaRuntime {
                     toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint),
                     occurrence: journalIdentity.occurrence,
                     ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "suppliedByMiddleware") === true ? { suppliedByMiddleware: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "wrapAnswered") === true ? { wrapAnswered: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "toolExecuted") === false ? { toolExecuted: false } : {}),
                     ...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})
                   })
                 );
                 let modelBoundPayload = heldMetadataField(existing, "reviewerResponded") === true
                   ? await this.screenModelBoundToolResult(replayedContent as JsonValue, call, traceId, runId)
-                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context);
+                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true);
                 if (heldMetadataField(existing, "reviewerResponded") !== true) { // a reviewer's response is human-authored, not tool output
                   const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
                   throwIfRuntimeAborted(runSignal);
@@ -7807,6 +7915,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
+                if (existing !== undefined && isReplayableMiddlewareFailureRecord(existing)) { return await replayMiddlewareSuppliedFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenUntrustedToolResults: this.screenUntrustedToolResults, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
                 if (existing !== undefined && !retryablePreExecution && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
@@ -7838,6 +7947,123 @@ export class OmegaRuntime {
                 journalExecution = journalResponse;
               }
             }
+          }
+          if (beforeToolSuppliedResult !== undefined) {
+            const baseSuppliedMeta: JsonObject = {
+              ...(beforeToolSuppliedResult.metadata ?? {}),
+              ...middlewareEditMetadata(),
+              ...(beforeToolSuppliedBy !== undefined ? { resultSuppliedBy: [beforeToolSuppliedBy] } : {}),
+              suppliedByMiddleware: true,
+              toolExecuted: false
+            };
+            let suppliedResult: ToolResult = {
+              ...beforeToolSuppliedResult,
+              id: call.id,
+              name: call.name,
+              metadata: baseSuppliedMeta
+            };
+            if (hasAfterToolMiddleware) {
+              const appliedAfter = await applyAfterToolMiddleware(
+                this.callControls.middleware,
+                suppliedResult,
+                { ...middlewareContext(turn), call, ...(runSignal !== undefined ? { signal: runSignal } : {}) }
+              );
+              const editedMeta: JsonObject = {
+                ...(appliedAfter.value.metadata ?? {}),
+                ...middlewareEditMetadata(appliedAfter.editedBy),
+                ...(beforeToolSuppliedBy !== undefined ? { resultSuppliedBy: [beforeToolSuppliedBy] } : {}),
+                suppliedByMiddleware: true,
+                toolExecuted: false
+              };
+              suppliedResult = {
+                ...appliedAfter.value,
+                id: call.id,
+                name: call.name,
+                metadata: editedMeta
+              };
+            }
+            if (journalResponse !== undefined) {
+              const suppliedClaimId = createId("journal-claim");
+              const claimMeta: JsonObject = {
+                ...journalResponse.identity.metadata,
+                ...(suppliedResult.metadata ?? {}),
+                suppliedByMiddleware: true,
+                toolExecuted: false,
+                journalClaimId: suppliedClaimId,
+                ownerPid: process.pid,
+                ownerHost: RUNTIME_OWNER_HOST,
+                ...(readJournalClaimId !== undefined ? { journalReclaimOf: readJournalClaimId } : {})
+              };
+              const claim = {
+                taskId: journalResponse.taskId,
+                epochId: journalResponse.epochId,
+                stepId: journalResponse.identity.stepId,
+                idempotencyKey: journalResponse.idempotencyKey,
+                stepKind: "activity" as const,
+                input: journalResponse.identity.input,
+                metadata: claimMeta
+              };
+              await journalResponse.store.save({ ...claim, status: "started" });
+              await journalResponse.store.save({
+                ...claim,
+                status: suppliedResult.ok ? "succeeded" : "failed",
+                result: suppliedResult.content as JsonValue,
+                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: maskedEventErrorText(suppliedResult.error) } : {})
+              });
+              throwIfRuntimeAborted(runSignal);
+              suppliedResult = {
+                ...suppliedResult,
+                metadata: {
+                  ...(suppliedResult.metadata ?? {}),
+                  suppliedByMiddleware: true,
+                  toolExecuted: false,
+                  idempotencyKey: journalResponse.idempotencyKey,
+                  journalStepId: journalResponse.identity.stepId,
+                  toolFingerprint: traceToolFingerprint(journalResponse.identity.fingerprint),
+                  journalOccurrence: journalResponse.identity.occurrence
+                }
+              };
+            }
+            await this.trace.record(
+              traceEvent(traceId, runId, "tool.finished", {
+                name: suppliedResult.name,
+                callId: suppliedResult.id,
+                ok: suppliedResult.ok,
+                ...(suppliedResult.metadata ?? {}), ...tracedErrorField(suppliedResult.ok, suppliedResult.error)
+              })
+            );
+            throwIfRuntimeAborted(runSignal);
+            let suppliedModelPayload: JsonValue = suppliedResult.ok
+              ? await this.modelBoundToolResult(toolDefinition, suppliedResult.content, call, traceId, runId, context)
+              : await this.screenModelBoundToolResult(
+                  await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, suppliedResult, { screenUntrusted: this.screenUntrustedToolResults }), call, false, traceId, runId),
+                  call, traceId, runId
+                );
+            const suppliedGuard = await guardTool("tool_result", suppliedModelPayload, call);
+            throwIfRuntimeAborted(runSignal);
+            if (suppliedGuard.denied !== undefined) {
+              suppliedModelPayload = {
+                error: "guardrail withheld this tool result",
+                guardrailId: suppliedGuard.denied.guardrailId,
+                reason: suppliedGuard.denied.reason
+              };
+            } else {
+              suppliedModelPayload = suppliedGuard.value;
+            }
+            if (suppliedResult.ok) modelBoundToolContents.set(suppliedResult, suppliedModelPayload); else modelBoundToolErrors.set(suppliedResult, suppliedModelPayload);
+            const suppliedRaw = serializeToolMessageContent(
+              toolMessageWithMaskedSecretNote(this.maskedSecretNotes, call, suppliedModelPayload),
+              ownField(options, "rawStringToolResults") === true && suppliedResult.ok
+            );
+            return {
+              message: {
+                role: "tool",
+                name: call.name,
+                toolCallId: call.id,
+                content: suppliedRaw
+              },
+              toolResult: suppliedResult
+            };
           }
           // Managed approval suspension (and a tool's ToolSuspension) unwinds the in-memory loop. Persist the exact
           // assistant tool-call turn before propagating it so resume cannot re-infer a different action.
@@ -7885,6 +8111,12 @@ export class OmegaRuntime {
               );
             }
           };
+          // Snapshot the exact arguments presented for approval before any await so a host middleware
+          // mutating the argument object by reference while approval is pending cannot bind a reviewer
+          // answer to different arguments.
+          const approvalPresentedArgs = resumedSuspension !== undefined ? (resumedArguments ?? call.arguments) : call.arguments;
+          const approvalShownSnapshot = structuredClone(approvalPresentedArgs);
+          const approvalShownDigest = suspendedArgumentsDigest(approvalShownSnapshot);
           let approval: ToolApprovalDecision;
           if (resumedSuspension !== undefined && !resumeGated) {
             // No approval decides this tool, and the guard above kept the checkpointed call's own arguments.
@@ -7933,11 +8165,36 @@ export class OmegaRuntime {
           throwIfRuntimeAborted(runSignal);
           const reviewerResponse = ownField(approval, "response"), reviewerResult = ownField(approval, "result");
           if (reviewerResponse !== undefined || reviewerResult !== undefined) {
+            const liveApprovalDigest = suspendedArgumentsDigest(approvalPresentedArgs);
+            if (liveApprovalDigest !== approvalShownDigest) {
+              const mismatchError = "Reviewer response refused: tool call arguments changed while approval was pending.";
+              const mismatchMetadata: JsonObject = {
+                approvalArgumentsMismatch: true,
+                toolExecuted: false,
+                approvalArgumentsDigest: approvalShownDigest
+              };
+              const refused: ToolResult = {
+                id: call.id,
+                name: call.name,
+                ok: false,
+                content: { error: mismatchError },
+                error: mismatchError,
+                metadata: mismatchMetadata
+              };
+              await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
+                name: call.name, callId: call.id, ok: false, ...mismatchMetadata
+              }));
+              return {
+                message: { role: "tool", name: call.name, toolCallId: call.id, content: JSON.stringify(refused.content) },
+                toolResult: refused
+              };
+            }
             const content: JsonObject = reviewerResponse !== undefined
               ? { approval: "responded", respondedBy: "reviewer", response: reviewerResponse }
               : { approval: "responded", respondedBy: "reviewer", result: reviewerResult! };
-            const metadata: JsonObject = {
+            let metadata: JsonObject = {
               reviewerResponded: true, toolExecuted: false,
+              approvalArgumentsDigest: approvalShownDigest,
               approval: {
                 required: true, approved: false, responded: true,
                 ...(ownField(approval, "reviewerId") !== undefined ? { reviewerId: ownField(approval, "reviewerId")! } : {})
@@ -7950,11 +8207,25 @@ export class OmegaRuntime {
                 taskId: journalResponse.taskId, epochId: journalResponse.epochId,
                 stepId: journalResponse.identity.stepId, idempotencyKey: journalResponse.idempotencyKey,
                 stepKind: "activity" as const, input: journalResponse.identity.input,
-                metadata: { ...journalResponse.identity.metadata, ...metadata, journalClaimId: createId("journal-claim"), ownerPid: process.pid, ownerHost: RUNTIME_OWNER_HOST }
+                metadata: {
+                  ...journalResponse.identity.metadata,
+                  ...metadata,
+                  journalClaimId: createId("journal-claim"),
+                  ownerPid: process.pid,
+                  ownerHost: RUNTIME_OWNER_HOST,
+                  ...(readJournalClaimId !== undefined ? { journalReclaimOf: readJournalClaimId } : {})
+                }
               };
               try { await journalResponse.store.save({ ...claim, status: "started" }); } catch (claimErr) { if (isStartedTransitionConflictError(claimErr)) { throw new OmegaRunInProgressError(journalResponse.taskId, { stepId: journalResponse.identity.stepId, cause: claimErr }); } throw claimErr; }
               await journalResponse.store.save({ ...claim, status: "succeeded", result: content });
               throwIfRuntimeAborted(runSignal);
+              metadata = {
+                ...metadata,
+                idempotencyKey: journalResponse.idempotencyKey,
+                journalStepId: journalResponse.identity.stepId,
+                toolFingerprint: traceToolFingerprint(journalResponse.identity.fingerprint),
+                journalOccurrence: journalResponse.identity.occurrence
+              };
             }
             const result: ToolResult = { id: call.id, name: call.name, ok: true, content, metadata };
             await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
@@ -8179,7 +8450,10 @@ export class OmegaRuntime {
                 input: journalExecution.identity.input,
                 metadata: {
                   ...journalExecution.identity.metadata,
-                  journalClaimId, ownerPid: process.pid, ownerHost: RUNTIME_OWNER_HOST
+                  journalClaimId,
+                  ownerPid: process.pid,
+                  ownerHost: RUNTIME_OWNER_HOST,
+                  ...(readJournalClaimId !== undefined ? { journalReclaimOf: readJournalClaimId } : {})
                 }
               });
             } catch (error) {
@@ -8494,13 +8768,23 @@ export class OmegaRuntime {
                 if (toolFailureRaised) return settledBeforeExecution();
                 return run(own);
               });
+            let physicalToolExecuted = false;
+            const hostExternalExecAllowed = new Set(this.hostMiddleware);
             const executeToolChecked = async (runArguments: JsonObject): Promise<ToolResult> => {
               executionRequested = true;
               if (!(await enterToolExecutionBody())) return settledBeforeExecution();
-              if (!hasExecutionWraps) return executeToolGated(runArguments);
+              if (!hasExecutionWraps) {
+                physicalToolExecuted = true;
+                return executeToolGated(runArguments);
+              }
               let snapshot: JsonObject;
               try { snapshot = structuredClone(runArguments); } catch { return Promise.resolve(notCopyable()); }
-              if (toolRetry === undefined) return wrapExecution(snapshot, executeToolGated);
+              if (toolRetry === undefined) {
+                return wrapExecution(snapshot, (args) => {
+                  physicalToolExecuted = true;
+                  return executeToolGated(args);
+                });
+              }
               // With toolRetry the runtime runs the retry loop, so every attempt is an execution the hooks see and decide, with
               // its own copy of the checked arguments: a change an attempt made to its input does not reach the next attempt.
               // The sandbox command gate and the verification observer cover the whole call, as they do when the registry retries.
@@ -8510,34 +8794,66 @@ export class OmegaRuntime {
                 if (invalid !== undefined) return invalid;
                 const tool = this.tools.get(call.name)!;
                 return executeWithToolRetry(toolRetry, tool, { id: call.id, name: call.name, arguments: structuredClone(snapshot) }, toolContext.signal,
-                  (capture) => wrapExecution(snapshot, (attemptArguments) => registryExecute(attemptArguments, capture)),
+                  (capture) => wrapExecution(snapshot, (attemptArguments) => {
+                    physicalToolExecuted = true;
+                    return registryExecute(attemptArguments, capture);
+                  }),
                   registryToolErrorPolicy(this.tools, toolErrors), onRetryAttempt);
               }), runCall));
             };
             // wrapToolCall hooks wrap the tool body, inside approval, limits and authorization. An afterTool retry runs through
             // them again, so every hook that could refuse the first execution sees each repeat.
             const executeToolWrapped = (): Promise<ToolResult> => hasRuntimeMiddlewareHook(this.callControls.middleware, "wrapToolCall")
-              ? applyWrapToolMiddleware(this.callControls.middleware, runCall, middlewareContext(turn), async (wrappedCall) => {
-                if (toolFailureRaised) return settledBeforeExecution();
-                executionRequested = true;
-                // Copied before any await: a hook that changes the object it passed after calling `next` changes neither what
-                // is checked below nor what the tool runs with.
-                let requested: JsonObject;
-                try { requested = structuredClone(wrappedCall.arguments); } catch {
-                  const error = "The arguments a wrapToolCall hook passed could not be copied, so the tool was not run.";
-                  return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolCallRefused: "arguments_not_copyable" } };
+              ? applyWrapToolMiddleware(
+                this.callControls.middleware,
+                runCall,
+                middlewareContext(turn),
+                async (wrappedCall) => {
+                  if (toolFailureRaised) return settledBeforeExecution();
+                  executionRequested = true;
+                  // Copied before any await: a hook that changes the object it passed after calling `next` changes neither what
+                  // is checked below nor what the tool runs with.
+                  let requested: JsonObject;
+                  try { requested = structuredClone(wrappedCall.arguments); } catch {
+                    const error = "The arguments a wrapToolCall hook passed could not be copied, so the tool was not run.";
+                    return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolCallRefused: "arguments_not_copyable", toolExecuted: false } };
+                  }
+                  const checked = await recheckWrappedArguments(requested);
+                  if ("refused" in checked) return checked.refused;
+                  // A hook may hold `next` past an abort of the run; the tool does not run then.
+                  throwIfRuntimeAborted(runSignal);
+                  if (toolFailureRaised) return settledBeforeExecution();
+                  return executeToolChecked(checked.runArguments);
+                },
+                {
+                  onArgumentsEdit: async (editedCall) => {
+                    // Calling `next` with edited arguments requests the execution, as the terminal below does: a wrapper that
+                    // fails while the edit is being re-checked is not a failure from before the tool ran.
+                    if (toolFailureRaised) return settledBeforeExecution();
+                    executionRequested = true;
+                    const checked = await recheckWrappedArguments(editedCall.arguments);
+                    return "refused" in checked ? checked.refused : undefined;
+                  },
+                  externalExecutionAllowed: hostExternalExecAllowed,
+                  // A host wrap that ran the tool elsewhere is an execution: a later wrapper failure is not retried
+                  // on resume as a failure from before the tool ran.
+                  onExternalToolExecuted: () => { physicalToolExecuted = true; executionRequested = true; }
                 }
-                const checked = await recheckWrappedArguments(requested);
-                if ("refused" in checked) return checked.refused;
-                // A hook may hold `next` past an abort of the run; the tool does not run then.
-                throwIfRuntimeAborted(runSignal);
-                if (toolFailureRaised) return settledBeforeExecution();
-                return executeToolChecked(checked.runArguments);
-              })
+              )
               : executeToolChecked(runCall.arguments);
             result = await (toolStarted === undefined ? executeToolWrapped()
               : runWithActiveTraceHeaders(toolTraceHeaders(traceId, toolStarted, traceParent), executeToolWrapped)
             ).catch(raiseToolFailure);
+            if (!physicalToolExecuted) {
+              result = {
+                ...result,
+                metadata: {
+                  ...(result.metadata ?? {}),
+                  wrapAnswered: true,
+                  toolExecuted: false
+                }
+              };
+            }
             if (sourceTimestamps) resultProducedAtMs = Date.now();
             // Returned failures follow the ordinary result path. This is the exact
             // physical settlement boundary. Fire before journal/projection/admission bookkeeping:
@@ -8588,8 +8904,15 @@ export class OmegaRuntime {
               result = toolMediaWindow.readmit(result, applied.value);
               resultEditedBy = applied.editedBy;
             }
-            if (argumentsEditedBy.length > 0 || resultEditedBy.length > 0) {
-              result = { ...result, metadata: { ...(result.metadata ?? {}), ...middlewareEditMetadata(resultEditedBy) } };
+            if (argumentsEditedBy.length > 0 || resultEditedBy.length > 0 || !physicalToolExecuted) {
+              result = {
+                ...result,
+                metadata: {
+                  ...(result.metadata ?? {}),
+                  ...middlewareEditMetadata(resultEditedBy),
+                  ...(!physicalToolExecuted ? { wrapAnswered: true, toolExecuted: false } : {})
+                }
+              };
             }
           }
           if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;
@@ -8622,6 +8945,8 @@ export class OmegaRuntime {
               metadata: {
                 ...journalIdentity.metadata,
                 ...(resultEditedBy.length > 0 ? { resultEditedBy: [...resultEditedBy] } : {}), ...(editedForModel !== undefined ? approvalEditJournalMetadata(editedForModel, declaredField(approval, "reason"), result) : {}),
+                ...(heldMetadataField(result, "toolExecuted") === false ? { toolExecuted: false } : {}),
+                ...(heldMetadataField(result, "wrapAnswered") === true ? { wrapAnswered: true } : {}),
                 ...(result.media !== undefined && result.media.length > 0
                   ? { toolResultMediaNotPersisted: true }
                   : {})
@@ -8659,8 +8984,8 @@ export class OmegaRuntime {
           let modelBoundPayload: JsonValue = result.ok
             ? heldMetadataField(result, "repeatSuppressed") === true
               ? result.content
-              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context)
-            : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
+              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true)
+            : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result, { screenUntrusted: this.screenUntrustedToolResults }), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
           // Guardrail `tool_result` stage: reads exactly what the model would read (after the projection and the secret screen).
           const resultGuard = await guardTool("tool_result", modelBoundPayload, call);
           throwIfRuntimeAborted(runSignal);
@@ -8961,6 +9286,20 @@ export class OmegaRuntime {
           if (activeAdversarialVerify !== undefined) await retractProvisionalStream("model_call_limit", "unavailable");
           modelCallLimitCheckpointTurn = turn;
           break;
+        }
+        if (
+          !finalizationPending &&
+          pidBudgetController?.shouldForceGracefulConclude() === true &&
+          (this.unboundedTurns || turn + 1 < this.maxTurns) &&
+          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 1 < this.callControls.maxModelCalls)
+        ) {
+          finalizationPending = true;
+          finalizationSuppressThinking = true;
+          messages.push({
+            role: "system",
+            content:
+              "Wall-clock budget is nearly exhausted. Do not start additional tool steps; summarize completed deliverables and verification status cleanly now."
+          });
         }
 
         // ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──
@@ -9317,6 +9656,7 @@ export class OmegaRuntime {
             // The brief is the fresh attempt's starting point, never the context-overflow guard's to cut.
             contextOverflowRunStart = messages.length;
             // Reset run-level turn trackers so the fresh attempt starts clean.
+            toolGuidance.resetForFreshStart();
             toolForgeFailureCounts.clear();
             toolForgeProposedGaps.clear();
             cmPrevToolKey = undefined;
@@ -9694,7 +10034,12 @@ export class OmegaRuntime {
           : runStartedAtMs;
         if ((this.conversationFactWriter !== undefined || this.conversationProvenance) && producedAtMs !== undefined) {
           try {
-            const prior = (await this.memory.list(candidate.scope, { identity: candidate })).filter((r) => sameTenancy(r, candidate));
+            const boundedPrior = await readLiveMemoryRecordsOrList(
+              this.memory,
+              { scope: candidate.scope, sessionId, identity: candidate },
+              () => this.memory.list(candidate.scope, { identity: candidate })
+            );
+            const prior = boundedPrior.filter((r) => sameTenancy(r, candidate));
             let nextIndex = this.conversationFactWriter !== undefined ? this.conversationTurnIndex : this.provenanceTurn?.sessionId === sessionId ? this.provenanceTurn.next : 0; // without a fact writer the index is per session
             for (const raw of prior) {
               const source = conversationSource(raw);
@@ -9716,7 +10061,7 @@ export class OmegaRuntime {
         // An automatic write the screen refuses is skipped (traced), never failing a completed run.
         let record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
         try {
-          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await this.memory.list(screened.scope, { identity: screened })).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
+          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await readLiveMemoryRecordsOrList(this.memory, { scope: screened.scope, identity: screened }, () => this.memory.list(screened.scope, { identity: screened }))).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
         } catch {
           return;
         }
@@ -9762,7 +10107,7 @@ export class OmegaRuntime {
       // `enabled` gates the automatic writes as well as recall: a policy that says memory is off
       // stores nothing, whatever its write flags say.
       const automaticMemoryWrites = agent.memory?.enabled === true;
-      const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownField(ownField(agent.memory, "retrieval") ?? {}, "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
+      const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const ownDataField = (holder: unknown, key: string): unknown => { if (holder === null || typeof holder !== "object") return undefined; const desc = Object.getOwnPropertyDescriptor(holder, key); return desc !== undefined && Object.hasOwn(desc, "value") ? desc.value : undefined; }; const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownDataField(ownDataField(agent.memory, "retrieval"), "echoDemotion") === false ? {} : { turnRole: role }; // a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); echo demotion reads it (own data echoDemotion: false writes none)
       if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
         await gatedPut({
           scope: automaticWriteScope,
@@ -9823,7 +10168,17 @@ export class OmegaRuntime {
           // through gatedPut: derived records cannot become inputs to their own extraction.
           writeGate: false,
           store: {
-            list: (scope, identity) => this.memory.list(scope, identity),
+            list: async (scope, options) => {
+              const bounded = await readLiveMemoryRecordsOrList(
+                this.memory,
+                {
+                  ...(scope !== undefined ? { scope } : {}),
+                  ...(options?.identity !== undefined ? { identity: options.identity } : {})
+                },
+                () => this.memory.list(scope, options)
+              );
+              return [...bounded];
+            },
             delete: (id, identity) => this.memory.delete(id, identity),
             ...(factStore.applyConsolidationWrite === undefined ? {} : {
               applyConsolidationWrite: async (candidate: Omit<MemoryRecord, "createdAt" | "updatedAt">) => {
@@ -10092,7 +10447,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined; userVisibleTextEmitted?: boolean },
+    streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10121,7 +10476,7 @@ export class OmegaRuntime {
     context: RuntimeContext,
     turn: number,
     onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
-    streamTiming: { startedAt: number; firstChunkMs: number | undefined; userVisibleTextEmitted?: boolean },
+    streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
     onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
@@ -10295,9 +10650,9 @@ export class OmegaRuntime {
           }
           if (kind === "model.stream.failed") streamFailed = true;
           else if (kind === "model.stream.retracted") streamFailed = false;
-          const output = streamTiming.firstChunkMs === undefined ? modelStreamEventHasOutput(event) : false;
+          const output = streamTiming.firstChunkMs === undefined || streamTiming.outputSeen !== true ? modelStreamEventHasOutput(event) : false;
           // Once a raw payload could hide earlier output, omit this call rather than guess its receipt.
-          if (kind === "model.stream.raw" && output === undefined) unrecognizedRaw = true;
+          if (kind === "model.stream.raw" && output === undefined) unrecognizedRaw = true; if (output === true || (kind === "model.stream.raw" && output === undefined)) streamTiming.outputSeen = true;
           if (!unrecognizedRaw && streamTiming.firstChunkMs === undefined && output === true) {
             // Buffered routers carry a non-enumerable receipt; replay time is not first-chunk time.
             const receipt = Object.getOwnPropertyDescriptor(event, Symbol.for("omega.modelStream.receivedAt"));
@@ -10443,9 +10798,10 @@ export class OmegaRuntime {
     traceId: string,
     runId: string,
     /** The run's context object: a flagged result taints it (run-injection-taint.ts). */
-    context: RuntimeContext
+    context: RuntimeContext,
+    rawStringToolResults = false
   ): Promise<JsonValue> {
-    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults });
+    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults, rawStringToolResults });
     if (projection.projectionError !== undefined) {
       await this.trace.record(traceEvent(traceId, runId, "tool.projection_failed", {
         name: call.name,
@@ -10795,9 +11151,11 @@ export class OmegaRuntime {
       await trace.record(traceEvent(context.traceId, context.runId, "memory.procedures.admitted", procedures.evidence));
     }
     const systemContent = initial.renderSystem(contextPack);
+    const staticSystemPrefix = [agent.instructions, skillInstructions].filter(Boolean).join("\n\n");
+    const hasRecalledSuffix = staticSystemPrefix.length > 0 && systemContent.startsWith(`${staticSystemPrefix}\n\n`) && systemContent.length > staticSystemPrefix.length + 2;
     initial.systemPrompt = systemContent;
     initial.messages = [
-      { role: "system", content: systemContent },
+      { role: "system", content: systemContent, ...(hasRecalledSuffix ? { metadata: { stableSystemPrefixLength: staticSystemPrefix.length } } : {}) },
       ...(inputHistory ?? []),
       runInputMessage(input)
     ];
@@ -11592,21 +11950,77 @@ async function applyMemoryWriteGate(
   // store organizations reuse the ids below the org, so of those only `global` records and the ones naming the candidate's
   // orgId (a non-empty string) count: a candidate naming none is reviewed against `global` records alone.
   const multiTenant = resolveMemoryTenancy((store as { readonly tenancy?: unknown }).tenancy) === "multi-tenant"; // the one boundary, read once, before the store is read: a value but undefined, "single-org" or "multi-tenant" throws its TypeError
-  const all = await store.list(undefined, { allTenants: true });
   const orgId = ownField(candidate, "orgId"); // the candidate's own ids only (P-POLL PP-48): an inherited id reviews another tenant's records
-  const existing = filterMemoryRecordsForScopeIdentity(all, {
+  const candidateIdentity: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1] = {
     ...(ownField(candidate, "ownerId") !== undefined ? { ownerId: ownField(candidate, "ownerId")! } : {}),
     ...(orgId !== undefined ? { orgId } : {}),
     ...(ownField(candidate, "workspaceId") !== undefined ? { workspaceId: ownField(candidate, "workspaceId")! } : {}),
     ...(ownField(candidate, "agentId") !== undefined ? { agentId: ownField(candidate, "agentId")! } : {}),
     ...(ownField(candidate, "sessionId") !== undefined ? { sessionId: ownField(candidate, "sessionId")! } : {})
-  }).filter((record) => !multiTenant || record.scope === "global" || (typeof orgId === "string" && orgId !== "" && ownField(record, "orgId") === orgId));
+  };
+  // A candidate naming no owner, workspace, org, agent or session id sees only `global` records, so only those are read;
+  // otherwise the store narrows by the candidate's scope bindings (findLive), never scanning every tenant's records.
+  const namesNoBinding = (["ownerId", "orgId", "workspaceId", "agentId", "sessionId"] as const).every(
+    (field) => ownField(candidateIdentity, field) === undefined
+  );
+  const scopedRows = multiTenant && (typeof orgId !== "string" || orgId === "")
+    ? await readLiveMemoryRecordsOrList(
+        store,
+        { scope: "global", allTenants: true },
+        () => store.list("global", { allTenants: true })
+      )
+    : namesNoBinding
+      ? await readLiveMemoryRecordsOrList(
+          store,
+          { scope: "global", identity: candidateIdentity },
+          () => store.list("global", { identity: candidateIdentity })
+        )
+      : await readLiveMemoryRecordsOrList(
+          store,
+          { identity: candidateIdentity },
+          () => store.list(undefined, { identity: candidateIdentity })
+        );
+  const existing = filterMemoryRecordsForScopeIdentity(scopedRows, candidateIdentity).filter(
+    (record) => !multiTenant || record.scope === "global" || (typeof orgId === "string" && orgId !== "" && ownField(record, "orgId") === orgId)
+  );
   const visibleIds = new Set(existing.map((record) => record.id));
-  const hiddenIds = new Set(all.filter((record) => !visibleIds.has(record.id)).map((record) => record.id));
 
   // Links are only available on MemoryConnector; fall back to [] for plain MemoryStore. A link that touches a
-  // hidden record belongs (at least partly) to another tenant and is left out of this review.
-  const links = (isMemoryConnector(store) ? await store.listLinks() : []).filter(
+  // hidden record (existing in the store but outside visibleIds) belongs to another tenant/scope and is excluded;
+  // a link pointing to a missing/dangling record is kept so allowMissingEndpoints can enforce or permit it.
+  const rawLinks = isMemoryConnector(store) ? await store.listLinks() : [];
+  const unknownEndpointIds: string[] = [];
+  const unknownEndpointSet = new Set<string>();
+  for (const link of rawLinks) {
+    if (!visibleIds.has(link.sourceId) && !unknownEndpointSet.has(link.sourceId)) {
+      unknownEndpointSet.add(link.sourceId);
+      unknownEndpointIds.push(link.sourceId);
+    }
+    if (!visibleIds.has(link.targetId) && !unknownEndpointSet.has(link.targetId)) {
+      unknownEndpointSet.add(link.targetId);
+      unknownEndpointIds.push(link.targetId);
+    }
+  }
+  const hiddenIds = new Set<string>();
+  if (unknownEndpointIds.length > 0) {
+    const foundUnknown = await findLiveMemoryRecordsIfSupported(store, { ids: unknownEndpointIds, allTenants: true });
+    if (foundUnknown !== undefined) {
+      for (const rec of foundUnknown) hiddenIds.add(rec.id);
+    } else if (typeof (store as unknown as { readonly get?: unknown }).get === "function") {
+      const getter = (store as unknown as { get(id: string): Promise<MemoryRecord | undefined> }).get;
+      for (const endpointId of unknownEndpointIds) {
+        try {
+          const rec = await getter.call(store, endpointId);
+          if (rec !== undefined && !visibleIds.has(rec.id)) hiddenIds.add(rec.id);
+        } catch { /* unreadable or tenant-gated endpoint stays excluded */ }
+      }
+    } else {
+      for (const rec of await store.list(undefined, { allTenants: true })) {
+        if (!visibleIds.has(rec.id)) hiddenIds.add(rec.id);
+      }
+    }
+  }
+  const links = rawLinks.filter(
     (link) => !hiddenIds.has(link.sourceId) && !hiddenIds.has(link.targetId)
   );
 
@@ -12293,7 +12707,7 @@ import { structuredOutputToolResponse, structuredOutputToolScope } from "./struc
 import { compactTurnHints, newTurnHintMemory, type TurnHintMemory } from "./turn-hint-compaction.js";
 
 /**
- * A route that caches the conversation (`ModelProvider.keepsTurnHints`: Anthropic Messages with prompt caching on) needs a
+ * A route that caches the conversation (`ModelProvider.keepsTurnHints`: Anthropic Messages or Bedrock Claude with prompt caching on, OpenAI Responses) needs a
  * turn's hints kept where they were shown. This turn's transient tail (organ hints, the budget warning, the
  * finalization note) is written into the transcript after the turn's last message, its system messages marked
  * `metadata.omegaTurnHint`, so every later request carries the same history byte for byte. Dropping a shown hint on the
@@ -12579,13 +12993,20 @@ function automaticWriteNamesUser(userId: unknown): userId is string {
 async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, sessionId: string, sameRunSinceMs: number | undefined): Promise<boolean> {
   const content: unknown = record.content;
   if (typeof content !== "string") return false;
+  const trimmed = content.trim();
   let live: readonly MemoryRecord[];
   try {
-    live = await memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record });
+    live = await readLiveMemoryRecordsOrList(
+      memory,
+      sameRunSinceMs !== undefined && trimmed.length > 0
+        ? { sessionId, trimmedContent: trimmed, identity: record }
+        : { scope: record.scope, sessionId, content, identity: record },
+      () => memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record })
+    );
   } catch {
     return false;
   }
-  const readAtMs = new Date().getTime(), trimmed = content.trim();
+  const readAtMs = Date.now();
   const sessionOf = (held: MemoryRecord): unknown => ownField(held, "sessionId") ?? ownField(ownField(held, "metadata") ?? {}, "sessionId");
   const expired = (held: MemoryRecord): boolean => { const at: unknown = ownField(ownField(held, "metadata") ?? {}, "expiresAt"); return typeof at === "string" && Date.parse(at) <= readAtMs; };
   return live.some((held) => {
@@ -13220,6 +13641,86 @@ function preActionRunContext(
   };
 }
 
+/** Route contract-verifier `verify_shell` calls through the runtime's exact approval, pre-action, and syscall gates. */
+async function approveVerifierShellProbe(options: {
+  readonly call: ToolCall;
+  readonly context: RuntimeContext;
+  readonly sessionId: string;
+  readonly agentId: string;
+  readonly traceId: string;
+  readonly runId: string;
+  readonly signal: AbortSignal | undefined;
+  readonly trace: TraceSink;
+  readonly resolveApproval: (() => Promise<ToolApprovalDecision>) | undefined;
+  readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;
+  readonly preActionContext: Pick<OmegaPreActionAuthorizationInput, "systemPrompt" | "messages" | "toolResults" | "hasPriorHistory">;
+  readonly syscallTable: SyscallTable | undefined;
+  readonly syscallPrincipal: OmegaPrincipal | undefined;
+}): Promise<ToolApprovalDecision> {
+  let decision: ToolApprovalDecision = { approved: true };
+  if (options.resolveApproval !== undefined) {
+    decision = await promiseWithAbort(
+      options.resolveApproval(),
+      options.signal,
+      () => new Error("Runtime run aborted.")
+    );
+    if (decision.approved !== true) {
+      return decision;
+    }
+  }
+  const editedArgs = ownField(decision, "arguments");
+  const authorizedArgs = editedArgs !== undefined && typeof editedArgs === "object" && editedArgs !== null && !Array.isArray(editedArgs)
+    ? editedArgs
+    : options.call.arguments;
+  if (options.preActionAuthorizer !== undefined) {
+    const preDecision = await authorizeToolCall(options.preActionAuthorizer, {
+      toolName: VERIFIER_SHELL_APPROVAL_TOOL.name,
+      toolCallId: options.call.id,
+      arguments: authorizedArgs,
+      context: options.context,
+      tool: VERIFIER_SHELL_APPROVAL_TOOL,
+      ...options.preActionContext
+    }, options.signal);
+    await options.trace.record(
+      traceEvent(options.traceId, options.runId, "tool.preaction.authorized", {
+        name: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        allowed: preDecision.allowed,
+        ...(preDecision.leaseId !== undefined ? { leaseId: preDecision.leaseId } : {}),
+        ...(preDecision.reason !== undefined ? { reason: preDecision.reason } : {})
+      })
+    );
+    if (!preDecision.allowed) {
+      return { approved: false, reason: preDecision.reason ?? "pre-action authorization denied" };
+    }
+  }
+  if (options.syscallTable !== undefined && options.syscallPrincipal !== undefined) {
+    const verifierAnnotations = ownField(VERIFIER_SHELL_APPROVAL_TOOL, "annotations");
+    const sysDecision = await options.syscallTable.authorize(
+      syscallForToolCall({
+        principal: options.syscallPrincipal,
+        toolName: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        taskId: options.sessionId,
+        agentId: options.agentId,
+        ...(verifierAnnotations !== undefined ? { annotations: verifierAnnotations } : {})
+      })
+    );
+    await options.trace.record(
+      traceEvent(options.traceId, options.runId, "tool.syscall.authorized", {
+        name: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        decision: sysDecision.decision,
+        ...(sysDecision.unmet !== undefined ? { unmetSurface: sysDecision.unmet.requirement.surface, unmetGrant: sysDecision.unmet.grant } : {})
+      })
+    );
+    if (sysDecision.decision !== "allow") {
+      return { approved: false, reason: `Syscall policy denied shell probe (${sysDecision.decision}).` };
+    }
+  }
+  return decision;
+}
+
 const cachedAnnotationsJsonMap = new WeakMap<object, JsonObject>();
 
 function cachedAnnotationsToJson(annotations: Parameters<typeof annotationsToJson>[0]): JsonObject {
@@ -13258,3 +13759,230 @@ function compactOlderToolResults(results: ToolResult[]): void {
     };
   }
 }
+
+type RuntimeJournalRecord = NonNullable<Awaited<ReturnType<OmegaDurableTaskJournalStore["get"]>>>;
+
+function tracedErrorField(ok: boolean, error: string | undefined): JsonObject {
+  if (ok) return {};
+  const traced = toolErrorForTrace(error);
+  return traced !== undefined ? { error: traced } : {};
+}
+
+function isReplayableMiddlewareFailureRecord(existing: RuntimeJournalRecord): boolean {
+  return (
+    existing.status === "failed" &&
+    heldMetadataField(existing, "suppliedByMiddleware") === true &&
+    heldMetadataField(existing, "toolExecuted") === false
+  );
+}
+
+async function replayMiddlewareSuppliedFailure(params: {
+  readonly existing: RuntimeJournalRecord;
+  readonly call: ToolCall;
+  readonly toolDefinition: ToolDefinition | undefined;
+  readonly idempotencyKey: string;
+  readonly journalTaskId: string;
+  readonly journalEpochId: string;
+  readonly journalIdentity: RuntimeToolJournalStepIdentity;
+  readonly toolFingerprint: string;
+  readonly trace: TraceSink;
+  readonly traceId: string;
+  readonly runId: string;
+  readonly runSignal: AbortSignal | undefined;
+  readonly screenUntrustedToolResults: boolean;
+  readonly screenModelBoundToolResult: (payload: JsonValue) => Promise<JsonValue>;
+  readonly guardTool: (
+    stage: "tool_call" | "tool_result",
+    value: JsonValue,
+    call: ToolCall
+  ) => Promise<{ readonly value: JsonValue; readonly denied?: { readonly guardrailId: string; readonly reason: string } }>;
+  readonly modelBoundToolErrors: WeakMap<ToolResult, JsonValue>;
+  readonly maskedSecretNotes: MaskedSecretNotes;
+  readonly cmAdmissionGate: { readonly admit: (input: { readonly tool: string; readonly key: string; readonly content: string; readonly turn: number }) => { readonly content: string } } | undefined;
+  readonly turn: number;
+}): Promise<{ readonly message: Message; readonly toolResult: ToolResult }> {
+  const {
+    existing,
+    call,
+    toolDefinition,
+    idempotencyKey,
+    journalTaskId,
+    journalEpochId,
+    journalIdentity,
+    toolFingerprint,
+    trace,
+    traceId,
+    runId,
+    runSignal,
+    screenUntrustedToolResults,
+    screenModelBoundToolResult,
+    guardTool,
+    modelBoundToolErrors,
+    maskedSecretNotes,
+    cmAdmissionGate,
+    turn
+  } = params;
+  const rawResult = ownField(existing, "result");
+  const replayedContent: JsonValue = rawResult !== undefined ? (rawResult as JsonValue) : null;
+  const rawError = ownField(existing, "error");
+  const replayedError = typeof rawError === "string" ? rawError : undefined;
+  const replayedSuppliedBy = heldMetadataField(existing, "resultSuppliedBy");
+  const replayedResult: ToolResult = {
+    id: call.id,
+    name: call.name,
+    ok: false,
+    content: replayedContent,
+    ...(replayedError !== undefined ? { error: replayedError } : {}),
+    metadata: {
+      replayed: true,
+      suppliedByMiddleware: true,
+      toolExecuted: false,
+      ...(Array.isArray(replayedSuppliedBy) &&
+      replayedSuppliedBy.length > 0 &&
+      replayedSuppliedBy.every((name) => typeof name === "string")
+        ? { resultSuppliedBy: [...replayedSuppliedBy] }
+        : {}),
+      idempotencyKey,
+      journalStepId: existing.stepId,
+      toolFingerprint,
+      journalOccurrence: journalIdentity.occurrence,
+      ...journaledMiddlewareEdits(existing.metadata),
+      ...(replayedApprovalEdit(existing.metadata)?.resultMetadata ?? {})
+    }
+  };
+  await trace.record(
+    traceEvent(traceId, runId, "tool.replayed", {
+      name: call.name,
+      callId: call.id,
+      ok: false,
+      ...tracedErrorField(false, replayedError),
+      idempotencyKey,
+      taskId: journalTaskId,
+      epochId: journalEpochId,
+      journalStepId: existing.stepId,
+      toolFingerprint,
+      occurrence: journalIdentity.occurrence,
+      suppliedByMiddleware: true,
+      toolExecuted: false,
+      ...journaledMiddlewareEdits(existing.metadata),
+      ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})
+    })
+  );
+  let modelBoundPayload = await screenModelBoundToolResult(
+    await traceUntrustedScreen(trace, projectToolErrorForModel(toolDefinition, replayedResult, { screenUntrusted: params.screenUntrustedToolResults }), call, false, traceId, runId)
+  );
+  const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
+  throwIfRuntimeAborted(runSignal);
+  modelBoundPayload =
+    replayGuard.denied !== undefined
+      ? {
+          error: "guardrail withheld this tool result",
+          guardrailId: replayGuard.denied.guardrailId,
+          reason: replayGuard.denied.reason
+        }
+      : replayGuard.value;
+  modelBoundToolErrors.set(replayedResult, modelBoundPayload);
+  const replayedRaw = serializeToolMessageContent(
+    replayedToolMessage(existing.metadata, toolMessageWithMaskedSecretNote(maskedSecretNotes, call, modelBoundPayload)),
+    false
+  );
+  const replayedAdmitted =
+    cmAdmissionGate !== undefined
+      ? cmAdmissionGate.admit({
+          tool: call.name,
+          key: admissionKey(call.name, call.arguments),
+          content: replayedRaw,
+          turn
+        })
+      : undefined;
+  return {
+    message: {
+      role: "tool",
+      name: call.name,
+      toolCallId: call.id,
+      content: replayedAdmitted !== undefined ? replayedAdmitted.content : replayedRaw
+    },
+    toolResult: replayedResult
+  };
+}
+
+function canRetryRuntimeStreamError(
+  outputSeen: boolean,
+  policy: ResolvedRuntimeModelRetryPolicy,
+  error: unknown,
+  attempt: ModelResendVetoAttempt | undefined,
+  request: ModelRequest
+): boolean {
+  const isTransportCut = error instanceof ModelStreamInterruptedError
+    && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
+  if (!outputSeen) {
+    return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
+  }
+  return policy.resendStreamCutAfterOutput
+    && isTransportCut
+    && !isModelResendVetoed(attempt, request);
+}
+
+async function emitRuntimeStreamCutRetracted(
+  inputTrace: TraceSink,
+  traceId: string,
+  runId: string,
+  turn: number,
+  providerId: string,
+  model: string,
+  retry: number,
+  maxRetries: number,
+  onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,
+  context: RuntimeContext
+): Promise<void> {
+  const retracted: ModelStreamEvent = {
+    kind: "model.stream.retracted",
+    metadata: {
+      reason: "stream_cut_after_output",
+      resent_after_output_cut: true,
+      providerId,
+      retry,
+      maxRetries
+    }
+  };
+  await inputTrace.record(traceEvent(traceId, runId, retracted.kind, {
+    turn,
+    model,
+    ...modelStreamEventToJson(retracted)
+  }));
+  await onModelStreamEvent?.(retracted, { ...context, turn, model, streaming: true });
+}
+
+const RUNTIME_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+interface RuntimeFindLiveQuery {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
+  readonly identity?: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1];
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
+async function findLiveMemoryRecordsIfSupported(
+  memory: MemoryStore,
+  query: RuntimeFindLiveQuery
+): Promise<readonly MemoryRecord[] | undefined> {
+  const fn = (memory as unknown as Record<symbol, unknown>)[RUNTIME_MEMORY_FIND_LIVE_SYMBOL];
+  if (typeof fn !== "function") return undefined;
+  return await (fn as (q: RuntimeFindLiveQuery) => Promise<readonly MemoryRecord[]>).call(memory, query);
+}
+
+async function readLiveMemoryRecordsOrList(
+  memory: MemoryStore,
+  query: Omit<RuntimeFindLiveQuery, "limit">,
+  listFallback: () => Promise<readonly MemoryRecord[]>
+): Promise<readonly MemoryRecord[]> {
+  const snapshot = await findLiveMemoryRecordsIfSupported(memory, query);
+  if (snapshot !== undefined) return snapshot;
+  return await listFallback();
+}
+

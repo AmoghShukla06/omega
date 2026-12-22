@@ -40,16 +40,33 @@
 
 import { randomUUID } from "node:crypto";
 import { domainToASCII } from "node:url";
-import { envProxyFetch } from "@omega/core";
-import { ControlPlaneError, deployToControlPlane, regionReferral, type ControlPlaneDeployOptions, type DeployFetch } from "./control-plane.js";
+import { envProxyFetch } from "@omega/core/leaf-utilities";
 import {
-  controlPlaneBase, DEPLOYMENT_STATUSES, DEPLOYMENTS_PATH, DeployProtocolError, parseDeploymentView, type DeploymentDeletion, type DeploymentStatus,
-  type DeploymentView
+  ControlPlaneError,
+  deployToControlPlane,
+  regionReferral,
+  type ControlPlaneDeployOptions,
+  type DeployFetch,
+} from "./control-plane.js";
+import {
+  controlPlaneBase,
+  DEPLOYMENT_STATUSES,
+  DEPLOYMENTS_PATH,
+  DeployProtocolError,
+  parseDeploymentView,
+  type DeploymentDeletion,
+  type DeploymentStatus,
+  type DeploymentView,
 } from "./protocol.js";
 import { referralEndpoint, referralRegion, regionName, sentToken } from "./region.js";
 import { parseDeploymentEvents, type DeploymentEvents } from "./deployment-events.js";
 import {
-  codePointLength, DEPLOYMENT_RUNS_CURSOR_MAX, DEPLOYMENT_RUNS_PAGE_MAX, parseDeploymentRuns, type DeploymentRuns, type DeploymentRunsOptions
+  codePointLength,
+  DEPLOYMENT_RUNS_CURSOR_MAX,
+  DEPLOYMENT_RUNS_PAGE_MAX,
+  parseDeploymentRuns,
+  type DeploymentRuns,
+  type DeploymentRunsOptions,
 } from "./deployment-runs.js";
 
 export { regionalBaseUrl } from "./region.js";
@@ -126,14 +143,27 @@ export interface DeploymentDetail extends DeploymentSummary {
   readonly operation: DeploymentOperation | null;
   /** The configured replica range and its generation, when the control plane reports one (absent: never configured). */
   readonly scale?: DeploymentScale;
-  /** The deployment's size class (`small`, `medium`, `large`), when the control plane reports one. */
+  /** The deployment's size class (CPU or GPU preset), when the control plane reports one. */
   readonly size?: string;
 }
 
-/** The size classes a size change takes, smallest first. */
-export const DEPLOYMENT_SIZES = ["small", "medium", "large"] as const;
-/** A size class a size change takes. */
+/** The CPU size classes, smallest first. */
+export const DEPLOYMENT_CPU_SIZES = ["small", "medium", "large"] as const;
+/** The GPU size classes, smallest first; GPU sizes require GPU host capacity and never fall back to CPU. */
+export const DEPLOYMENT_GPU_SIZES = ["gpu-t4", "gpu-l4", "gpu-a10g", "gpu-a100"] as const;
+/** All size classes a deployment or size change takes, smallest first. */
+export const DEPLOYMENT_SIZES = [...DEPLOYMENT_CPU_SIZES, ...DEPLOYMENT_GPU_SIZES] as const;
+/** A CPU size class. */
+export type DeploymentCpuSizeName = (typeof DEPLOYMENT_CPU_SIZES)[number];
+/** A GPU size class. */
+export type DeploymentGpuSizeName = (typeof DEPLOYMENT_GPU_SIZES)[number];
+/** A size class a deployment or size change takes. */
 export type DeploymentSizeName = (typeof DEPLOYMENT_SIZES)[number];
+
+/** Whether `size` names an explicit GPU preset. */
+export function isGpuDeploymentSize(size: string): size is DeploymentGpuSizeName {
+  return (DEPLOYMENT_GPU_SIZES as readonly string[]).includes(size);
+}
 /** The most replicas a scale range may name (the contract's bound; a control plane's own cap may be lower). */
 export const DEPLOYMENT_MAX_REPLICAS = 16;
 
@@ -183,12 +213,85 @@ export interface DeploymentScalingEvents {
   readonly events: readonly DeploymentScalingEvent[];
 }
 
+/** GPU hardware specification attached to a GPU deployment size class. */
+export interface DeploymentSizeGpuSpec {
+  readonly count: number;
+  readonly model: string;
+  readonly tier: string;
+  readonly vramMiB: number;
+}
+
 /** One size class a control plane offers, and whether its pool has room for it. */
 export interface DeploymentSizeOption {
   readonly id: string;
   readonly cpus: string;
   readonly memoryMiB: number;
   readonly available: boolean;
+  readonly gpu?: DeploymentSizeGpuSpec;
+  readonly unavailableReason?: string;
+}
+
+/** Options for listing deployment size classes from the control plane. */
+export interface DeploymentSizesOptions {
+  /** Include GPU presets (with availability and refusal reasons on CPU-only pools) via `?includeGpu=1`. */
+  readonly includeGpu?: boolean;
+}
+
+/** Offline fallback size catalog matching the control plane's CPU and GPU presets. */
+export const DEFAULT_DEPLOYMENT_SIZE_OPTIONS: readonly DeploymentSizeOption[] = [
+  { id: "small", cpus: "0.5", memoryMiB: 512, available: true },
+  { id: "medium", cpus: "1", memoryMiB: 1024, available: true },
+  { id: "large", cpus: "2", memoryMiB: 2048, available: true },
+  {
+    id: "gpu-t4",
+    cpus: "4",
+    memoryMiB: 16384,
+    available: false,
+    gpu: { count: 1, model: "T4", tier: "t4", vramMiB: 16384 },
+  },
+  {
+    id: "gpu-l4",
+    cpus: "4",
+    memoryMiB: 16384,
+    available: false,
+    gpu: { count: 1, model: "L4", tier: "l4", vramMiB: 24576 },
+  },
+  {
+    id: "gpu-a10g",
+    cpus: "8",
+    memoryMiB: 32768,
+    available: false,
+    gpu: { count: 1, model: "A10G", tier: "a10g", vramMiB: 24576 },
+  },
+  {
+    id: "gpu-a100",
+    cpus: "12",
+    memoryMiB: 65536,
+    available: false,
+    gpu: { count: 1, model: "A100", tier: "a100_80gb", vramMiB: 81920 },
+  },
+];
+
+/** Read live deployment sizes from the control plane (`GET sizes?includeGpu=1`), falling back cleanly to the bundled catalog when offline or unavailable. */
+export async function listDeploymentSizesWithFallback(
+  client: Partial<Pick<DeploymentClient, "sizes">> | undefined,
+  options: DeploymentSizesOptions = { includeGpu: true },
+): Promise<{
+  readonly sizes: readonly DeploymentSizeOption[];
+  readonly source: "live" | "fallback";
+}> {
+  const includeGpu = options.includeGpu ?? true;
+  if (client?.sizes !== undefined) {
+    try {
+      return { sizes: await client.sizes({ includeGpu }), source: "live" };
+    } catch {
+      // Fall through to the bundled offline catalog when the control plane cannot be reached.
+    }
+  }
+  const fallback = includeGpu
+    ? DEFAULT_DEPLOYMENT_SIZE_OPTIONS
+    : DEFAULT_DEPLOYMENT_SIZE_OPTIONS.filter((item) => item.gpu === undefined);
+  return { sizes: fallback, source: "fallback" };
 }
 
 /** The size to give the deployment on a new revision, and an optional retry key. */
@@ -211,7 +314,13 @@ export interface DeploymentRevisions {
 }
 
 /** Health statuses this client recognizes in a control-plane health report. */
-export const DEPLOYMENT_HEALTH_STATUSES = ["ok", "starting", "draining", "unavailable", "unreachable"] as const;
+export const DEPLOYMENT_HEALTH_STATUSES = [
+  "ok",
+  "starting",
+  "draining",
+  "unavailable",
+  "unreachable",
+] as const;
 
 /** A deployment health check reported by the control plane, including its status and checked revision. */
 export interface DeploymentHealth {
@@ -234,7 +343,11 @@ export interface DeploymentDeleteReceipt {
   /** `deleting` until the control plane is done; read the deployment again to see it finish. */
   readonly operation: DeploymentDeletion;
   /** What was removed, once the control plane reports it. */
-  readonly deleted: { readonly containers: number; readonly images: number; readonly volume: boolean } | null;
+  readonly deleted: {
+    readonly containers: number;
+    readonly images: number;
+    readonly volume: boolean;
+  } | null;
 }
 
 /** The deployment after token rotation and whether a new token was delivered to the caller's callback. */
@@ -365,7 +478,12 @@ export interface DeploymentEnvBudget {
 }
 
 /** Certificate statuses a custom domain reports. */
-export const DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES = ["none", "pending", "active", "failed"] as const;
+export const DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES = [
+  "none",
+  "pending",
+  "active",
+  "failed",
+] as const;
 
 /** The DNS record that proves control of a pending domain: publish it, then verify the domain. */
 export interface DeploymentDomainVerification {
@@ -438,55 +556,104 @@ export interface DeploymentControlPlane {
   logs(id: string, options: DeploymentLogOptions): AsyncIterable<DeploymentLogEvent>;
   revisions(id: string): Promise<DeploymentRevisions>;
   /** Optional for older custom clients; the HTTP client always supports metrics. */
-  metrics?(id: string, query: Partial<Record<"start" | "end" | "metrics", string>>): Promise<unknown>;
+  metrics?(
+    id: string,
+    query: Partial<Record<"start" | "end" | "metrics", string>>,
+  ): Promise<unknown>;
   /** Optional for older custom clients; the HTTP client always supports events. The deployment's audit events, one page. */
   events?(id: string): Promise<DeploymentEvents>;
   /** Optional for older custom clients; the HTTP client always supports it. One page of the deployment's indexed runs. */
   runs?(id: string, options?: DeploymentRunsOptions): Promise<DeploymentRuns>;
-  github?(resource: "installations" | "repos" | "source" | "previews", options?: { id?: string; installation?: number; pr?: number; method?: "GET" | "PUT" | "DELETE"; body?: unknown; cursor?: string; idempotencyKey?: string }): Promise<unknown>;
+  github?(
+    resource: "installations" | "repos" | "source" | "previews",
+    options?: {
+      id?: string;
+      installation?: number;
+      pr?: number;
+      method?: "GET" | "PUT" | "DELETE";
+      body?: unknown;
+      cursor?: string;
+      idempotencyKey?: string;
+    },
+  ): Promise<unknown>;
   /** Optional for older custom clients; the HTTP client always supports it. Replaces the GitHub webhook signing secret. */
-  rotateGithubSecret?(id: string, options?: DeploymentChangeOptions): Promise<DeploymentGithubSecretRotation>;
-  rollback(id: string, revision: number, options: DeploymentRollbackOptions): Promise<DeploymentDetail>;
+  rotateGithubSecret?(
+    id: string,
+    options?: DeploymentChangeOptions,
+  ): Promise<DeploymentGithubSecretRotation>;
+  rollback(
+    id: string,
+    revision: number,
+    options: DeploymentRollbackOptions,
+  ): Promise<DeploymentDetail>;
   rotateToken(id: string, options: DeploymentRotateTokenOptions): Promise<DeploymentTokenRotation>;
   /** Optional for older custom clients; the HTTP client always supports restart and redeploy. */
   restart?(id: string, options: DeploymentRestartOptions): Promise<DeploymentDetail>;
   redeploy?(id: string, options: DeploymentRedeployOptions): Promise<DeploymentDetail>;
   delete(id: string, options?: DeploymentChangeOptions): Promise<DeploymentDeleteReceipt>;
   /** Optional for older custom clients; the HTTP client always supports it. The live revision's names, never values. */
-  envNames?(id: string): Promise<DeploymentEnvNames>; /** Optional for older custom clients; the HTTP client always supports it. The same read as envNames, keeping the plain settings' values; a name listed in secretRefs is a secret and its value is never kept. */ envSettings?(id: string): Promise<DeploymentEnvSettings>;
+  envNames?(id: string): Promise<DeploymentEnvNames>;
+  /** Optional for older custom clients; the HTTP client always supports it. The same read as envNames, keeping the plain settings' values; a name listed in secretRefs is a secret and its value is never kept. */
+  envSettings?(id: string): Promise<DeploymentEnvSettings>;
   /** Optional for older custom clients; the HTTP client always supports it. One fenced settings change: a new revision. */
-  changeEnv?(id: string, revision: number, change: DeploymentEnvChange, options: DeploymentEnvChangeOptions): Promise<DeploymentDetail>;
+  changeEnv?(
+    id: string,
+    revision: number,
+    change: DeploymentEnvChange,
+    options: DeploymentEnvChangeOptions,
+  ): Promise<DeploymentDetail>;
   /** Optional for older custom clients; the HTTP client always supports them. */
   changeScaling?(id: string, options: DeploymentScaleOptions): Promise<DeploymentScaleChange>;
   scalingEvents?(id: string): Promise<DeploymentScalingEvents>;
-  sizes?(): Promise<readonly DeploymentSizeOption[]>;
+  sizes?(options?: DeploymentSizesOptions): Promise<readonly DeploymentSizeOption[]>;
   /** `revision` is the live revision the caller read: the control plane refuses when another one is live. */
-  changeSize?(id: string, revision: number, options: DeploymentSizeOptions): Promise<DeploymentSizeChange>;
+  changeSize?(
+    id: string,
+    revision: number,
+    options: DeploymentSizeOptions,
+  ): Promise<DeploymentSizeChange>;
   /** Optional for older custom clients; the HTTP client always supports custom domains. */
   domains?(id: string): Promise<readonly DeploymentDomain[]>;
-  addDomain?(id: string, hostname: string, options?: DeploymentChangeOptions): Promise<DeploymentDomainAdded>;
+  addDomain?(
+    id: string,
+    hostname: string,
+    options?: DeploymentChangeOptions,
+  ): Promise<DeploymentDomainAdded>;
   verifyDomain?(id: string, hostname: string): Promise<DeploymentDomain>;
   removeDomain?(id: string, hostname: string): Promise<DeploymentDomainRemoval>;
   /** Alert rules (optional for older custom clients; the HTTP client always supports them). */
   alerts?(id: string): Promise<readonly DeploymentAlert[]>;
-  createAlert?(id: string, rule: DeploymentAlertRuleInput, options?: DeploymentChangeOptions): Promise<DeploymentAlertCreated>;
+  createAlert?(
+    id: string,
+    rule: DeploymentAlertRuleInput,
+    options?: DeploymentChangeOptions,
+  ): Promise<DeploymentAlertCreated>;
   deleteAlert?(id: string, alertId: string): Promise<string>;
   alertNotificationTargets?(id: string): Promise<readonly DeploymentAlertNotificationTarget[]>;
   /** Optional for older custom clients; the HTTP client always supports it. A revision's CycloneDX 1.5 SBOM. */
   revisionSbom?(id: string, revision: number): Promise<DeploymentRevisionSbom>;
   /** Optional for older custom clients; the HTTP client always supports it. A revision's omega-vulns/1 report. */
-  revisionVulnerabilities?(id: string, revision: number): Promise<DeploymentRevisionVulnerabilities>;
+  revisionVulnerabilities?(
+    id: string,
+    revision: number,
+  ): Promise<DeploymentRevisionVulnerabilities>;
   /** Run-admission limits (optional for older custom clients; the HTTP client always supports them). */
   runLimits?(id: string): Promise<DeploymentRunLimits | null>;
-  changeRunLimits?(id: string, limits: DeploymentRunLimits | null, options?: DeploymentChangeOptions): Promise<DeploymentRunLimitsChange>;
+  changeRunLimits?(
+    id: string,
+    limits: DeploymentRunLimits | null,
+    options?: DeploymentChangeOptions,
+  ): Promise<DeploymentRunLimitsChange>;
 }
 
 /** What an alert rule watches: the request error rate, the request p95 latency, or recorded container restarts. */
 export const DEPLOYMENT_ALERT_METRICS = ["error_rate", "p95_ms", "restarts"] as const;
-/** One metric an alert rule can watch: `error_rate`, `p95_ms` or `restarts`. */ export type DeploymentAlertMetric = (typeof DEPLOYMENT_ALERT_METRICS)[number];
+/** One metric an alert rule can watch: `error_rate`, `p95_ms` or `restarts`. */ export type DeploymentAlertMetric =
+  (typeof DEPLOYMENT_ALERT_METRICS)[number];
 /** The windows, in minutes, an alert rule aggregates over. */
 export const DEPLOYMENT_ALERT_WINDOWS = [5, 15, 60] as const;
-/** One alert-rule window in minutes: 5, 15 or 60. */ export type DeploymentAlertWindow = (typeof DEPLOYMENT_ALERT_WINDOWS)[number];
+/** One alert-rule window in minutes: 5, 15 or 60. */ export type DeploymentAlertWindow =
+  (typeof DEPLOYMENT_ALERT_WINDOWS)[number];
 /** An alert rule's evaluation state. */
 export const DEPLOYMENT_ALERT_STATES = ["ok", "firing", "insufficient_data"] as const;
 
@@ -561,8 +728,15 @@ export interface DeploymentRevisionSbom {
 }
 
 /** The contract's severity scale, highest first. */
-export const DEPLOYMENT_VULNERABILITY_SEVERITIES = ["CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"] as const;
-/** One vulnerability severity on the contract scale, CRITICAL down to UNKNOWN. */ export type DeploymentVulnerabilitySeverity = (typeof DEPLOYMENT_VULNERABILITY_SEVERITIES)[number];
+export const DEPLOYMENT_VULNERABILITY_SEVERITIES = [
+  "CRITICAL",
+  "HIGH",
+  "MODERATE",
+  "LOW",
+  "UNKNOWN",
+] as const;
+/** One vulnerability severity on the contract scale, CRITICAL down to UNKNOWN. */ export type DeploymentVulnerabilitySeverity =
+  (typeof DEPLOYMENT_VULNERABILITY_SEVERITIES)[number];
 
 /** One npm finding of an omega-vulns/1 report. */
 export interface DeploymentVulnerabilityFinding {
@@ -604,8 +778,18 @@ export interface DeploymentOsVulnerabilityMirror {
 /** A revision's report-only vulnerability report (getWorkspaceDeploymentRevisionVulnerabilities), shape-checked. */
 export interface DeploymentRevisionVulnerabilities {
   readonly format: "omega-vulns/1";
-  readonly mirror: { readonly source: string; readonly date: string; readonly sha256: string; readonly ageDays: number; readonly stale: boolean };
-  readonly scanned: { readonly runtime: number; readonly project: number; readonly unparsed: number };
+  readonly mirror: {
+    readonly source: string;
+    readonly date: string;
+    readonly sha256: string;
+    readonly ageDays: number;
+    readonly stale: boolean;
+  };
+  readonly scanned: {
+    readonly runtime: number;
+    readonly project: number;
+    readonly unparsed: number;
+  };
   readonly findings: readonly DeploymentVulnerabilityFinding[];
   /** Null when no OS export is loaded or the base inventory was not ready, matching or buildable. */
   readonly os: {
@@ -613,7 +797,11 @@ export interface DeploymentRevisionVulnerabilities {
     readonly findings: readonly DeploymentOsVulnerabilityFinding[];
     readonly scanned: number;
     readonly skipped: number;
-    readonly skippedBy: { readonly unknownEcosystem: number; readonly notCollected: number; readonly unparsedVersion: number };
+    readonly skippedBy: {
+      readonly unknownEcosystem: number;
+      readonly notCollected: number;
+      readonly unparsedVersion: number;
+    };
     readonly mirrors: readonly DeploymentOsVulnerabilityMirror[];
   } | null;
 }
@@ -635,8 +823,21 @@ export interface DeploymentRunLimitsChange {
 
 /** Failure categories reported by `DeploymentClientError`. */
 export type DeploymentClientErrorCode =
-  | "invalid_request" | "network" | "timeout" | "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "rate_limited"
-  | "unavailable" | "server_error" | "refused" | "invalid_response" | "stream_closed" | "ambiguous";
+  | "invalid_request"
+  | "network"
+  | "timeout"
+  | "bad_request"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "conflict"
+  | "rate_limited"
+  | "unavailable"
+  | "server_error"
+  | "refused"
+  | "invalid_response"
+  | "stream_closed"
+  | "ambiguous";
 
 /** Structured error metadata supplied when constructing a `DeploymentClientError`. */
 export interface DeploymentClientErrorDetails {
@@ -677,8 +878,8 @@ export class DeploymentClientError extends ControlPlaneError {
     this.liveRevision = details.liveRevision ?? null;
     this.retryAfterSeconds = details.retryAfterSeconds ?? null;
     this.requestedRegion = details.requestedRegion ?? null;
-    this.endpoint = Object.hasOwn(details, "endpoint") ? details.endpoint ?? null : null;
-    this.envBudget = Object.hasOwn(details, "envBudget") ? details.envBudget ?? null : null;
+    this.endpoint = Object.hasOwn(details, "endpoint") ? (details.endpoint ?? null) : null;
+    this.envBudget = Object.hasOwn(details, "envBudget") ? (details.envBudget ?? null) : null;
   }
 }
 
@@ -709,11 +910,14 @@ export class DeploymentClient implements DeploymentControlPlane {
 
   constructor(options: DeploymentClientOptions) {
     const base = controlPlaneBase(options.baseUrl);
-    if (!headerText(options.token)) throw new DeployProtocolError("The control plane token must be printable text on one line.");
+    if (!headerText(options.token))
+      throw new DeployProtocolError("The control plane token must be printable text on one line.");
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new DeployProtocolError("timeoutMs must be a positive number of milliseconds.");
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
+      throw new DeployProtocolError("timeoutMs must be a positive number of milliseconds.");
     const region = Object.hasOwn(options, "region") ? options.region : undefined;
-    if (region !== undefined && !regionName(region)) throw new DeployProtocolError("region must be a lowercase region name.");
+    if (region !== undefined && !regionName(region))
+      throw new DeployProtocolError("region must be a lowercase region name.");
     this.#region = region;
     this.#base = base.href.replace(/\/+$/, "");
     this.#origin = base.origin;
@@ -725,56 +929,90 @@ export class DeploymentClient implements DeploymentControlPlane {
 
   create(input: DeploymentCreateInput): Promise<DeploymentView> {
     const region = this.#region;
-    if (region !== undefined && Object.hasOwn(input, "region") && input.region !== undefined && input.region !== region) {
+    if (
+      region !== undefined &&
+      Object.hasOwn(input, "region") &&
+      input.region !== undefined &&
+      input.region !== region
+    ) {
       return Promise.reject(request(`create's region must be the client's region, ${region}.`));
     }
     // deployToControlPlane's POST and every poll go through this transport: no redirect is followed, and each request,
     // its answer included, is bounded by the client's timeout.
     const doFetch = this.#fetch;
     const timeoutMs = this.#timeoutMs;
-    const bounded: DeployFetch = (url, init) => doFetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
+    const bounded: DeployFetch = (url, init) =>
+      doFetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
     return deployToControlPlane({
-      ...(this.#refusalMessage === undefined ? {} : { refusalMessage: this.#refusalMessage }), ...input, ...(region === undefined ? {} : { region }),
-      baseUrl: this.#base, token: this.#token, fetch: bounded
+      ...(this.#refusalMessage === undefined ? {} : { refusalMessage: this.#refusalMessage }),
+      ...input,
+      ...(region === undefined ? {} : { region }),
+      baseUrl: this.#base,
+      token: this.#token,
+      fetch: bounded,
     }).catch((error: unknown) => {
       // A wrong_region refusal of the upload or a poll reports the facts list and get report; any other error stands.
       const referral = regionReferral(error);
       if (referral === undefined) throw error;
       const what = referral.action === "deploy" ? "create the deployment" : "read the deployment";
-      throw new DeploymentClientError(referral.decoded ? (error as Error).message : `The control plane refused to ${what} (HTTP 400, wrong_region)${servedElsewhere(referral)}`, {
-        code: "bad_request", httpStatus: 400, serverCode: "wrong_region", requestedRegion: referral.requestedRegion, endpoint: referral.endpoint
-      });
+      throw new DeploymentClientError(
+        referral.decoded
+          ? (error as Error).message
+          : `The control plane refused to ${what} (HTTP 400, wrong_region)${servedElsewhere(referral)}`,
+        {
+          code: "bad_request",
+          httpStatus: 400,
+          serverCode: "wrong_region",
+          requestedRegion: referral.requestedRegion,
+          endpoint: referral.endpoint,
+        },
+      );
     });
   }
 
   async list(): Promise<readonly DeploymentSummary[]> {
-    const body = record(await this.#json("list deployments", "GET", `${this.#url()}${this.#regionQuery()}`));
+    const body = record(
+      await this.#json("list deployments", "GET", `${this.#url()}${this.#regionQuery()}`),
+    );
     const items = body === undefined ? undefined : own(body, "deployments");
     if (!Array.isArray(items)) throw invalid("deployment list");
     return (items as unknown[]).map((item) => summaryOf(item, "deployment list"));
   }
 
   async find(name: string): Promise<DeploymentSummary> {
-    if (!deploymentName(name)) throw request("A deployment name is lowercase letters, digits and dashes, starting with a letter, at most 40 characters.");
+    if (!deploymentName(name))
+      throw request(
+        "A deployment name is lowercase letters, digits and dashes, starting with a letter, at most 40 characters.",
+      );
     const matches = (await this.list()).filter((item) => item.name === name);
-    if (matches.length === 0) throw new DeploymentClientError(`No deployment named ${name}.`, { code: "not_found" });
-    if (matches.length > 1) throw new DeploymentClientError(`More than one deployment named ${name}; refusing an ambiguous target.`, { code: "ambiguous" });
+    if (matches.length === 0)
+      throw new DeploymentClientError(`No deployment named ${name}.`, { code: "not_found" });
+    if (matches.length > 1)
+      throw new DeploymentClientError(
+        `More than one deployment named ${name}; refusing an ambiguous target.`,
+        { code: "ambiguous" },
+      );
     return matches[0]!;
   }
 
   async get(id: string): Promise<DeploymentDetail> {
-    const detail = detailOf(await this.#json("read the deployment", "GET", `${this.#url(id)}${this.#regionQuery()}`));
+    const detail = detailOf(
+      await this.#json("read the deployment", "GET", `${this.#url(id)}${this.#regionQuery()}`),
+    );
     if (detail.id !== id) throw invalid("deployment");
     return detail;
   }
 
   async health(id: string): Promise<DeploymentHealthReport> {
-    return healthOf(await this.#json("read the deployment's health", "GET", this.#url(id, "health")));
+    return healthOf(
+      await this.#json("read the deployment's health", "GET", this.#url(id, "health")),
+    );
   }
 
   logs(id: string, options: DeploymentLogOptions): AsyncIterable<DeploymentLogEvent> {
     this.#url(id);
-    if (options.source !== "build" && options.source !== "runtime") throw request("A log is build or runtime.");
+    if (options.source !== "build" && options.source !== "runtime")
+      throw request("A log is build or runtime.");
     wholeNumber(options.revision, 1, "revision");
     wholeNumber(options.tail, 0, "tail");
     wholeNumber(options.after, 0, "after");
@@ -783,11 +1021,17 @@ export class DeploymentClient implements DeploymentControlPlane {
     return this.#logEvents(id, options);
   }
 
-  async metrics(id: string, query: Partial<Record<"start" | "end" | "metrics", string>>): Promise<unknown> {
+  async metrics(
+    id: string,
+    query: Partial<Record<"start" | "end" | "metrics", string>>,
+  ): Promise<unknown> {
     const url = new URL(this.#url(id, "metrics"));
     for (const key of ["start", "end", "metrics"] as const) {
       const value = own(query, key);
-      if (value !== undefined) { if (typeof value !== "string") throw request(`Invalid metrics ${key}.`); url.searchParams.set(key, value); }
+      if (value !== undefined) {
+        if (typeof value !== "string") throw request(`Invalid metrics ${key}.`);
+        url.searchParams.set(key, value);
+      }
     }
     return this.#json("read deployment metrics", "GET", url.href);
   }
@@ -807,42 +1051,126 @@ export class DeploymentClient implements DeploymentControlPlane {
    */
   async runs(id: string, options: DeploymentRunsOptions = {}): Promise<DeploymentRuns> {
     const what = "list the deployment's runs";
-    const limit = own(options, "limit"), cursor = own(options, "cursor");
-    if (limit !== undefined && !(typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1 && limit <= DEPLOYMENT_RUNS_PAGE_MAX)) {
+    const limit = own(options, "limit"),
+      cursor = own(options, "cursor");
+    if (
+      limit !== undefined &&
+      !(
+        typeof limit === "number" &&
+        Number.isSafeInteger(limit) &&
+        limit >= 1 &&
+        limit <= DEPLOYMENT_RUNS_PAGE_MAX
+      )
+    ) {
       throw request(`limit must be a whole number from 1 to ${DEPLOYMENT_RUNS_PAGE_MAX}.`);
     }
-    if (cursor !== undefined && !(typeof cursor === "string" && cursor.length > 0 && codePointLength(cursor) <= DEPLOYMENT_RUNS_CURSOR_MAX)) {
-      throw request(`cursor must be a previous page's nextCursor: 1 to ${DEPLOYMENT_RUNS_CURSOR_MAX} characters.`);
+    if (
+      cursor !== undefined &&
+      !(
+        typeof cursor === "string" &&
+        cursor.length > 0 &&
+        codePointLength(cursor) <= DEPLOYMENT_RUNS_CURSOR_MAX
+      )
+    ) {
+      throw request(
+        `cursor must be a previous page's nextCursor: 1 to ${DEPLOYMENT_RUNS_CURSOR_MAX} characters.`,
+      );
     }
     const url = new URL(this.#url(id, "runs"));
     if (limit !== undefined) url.searchParams.set("limit", String(limit));
     if (cursor !== undefined) url.searchParams.set("cursor", cursor as string);
-    const page = parseDeploymentRuns(await this.#json(what, "GET", url.href), typeof limit === "number" ? limit : DEPLOYMENT_RUNS_PAGE_MAX);
+    const page = parseDeploymentRuns(
+      await this.#json(what, "GET", url.href),
+      typeof limit === "number" ? limit : DEPLOYMENT_RUNS_PAGE_MAX,
+    );
     if (page === undefined) throw invalid(`response to the request to ${what}`);
     return page;
   }
 
-  async github(resource: "installations" | "repos" | "source" | "previews", options: { id?: string; installation?: number; pr?: number; method?: "GET" | "PUT" | "DELETE"; body?: unknown; cursor?: string; idempotencyKey?: string } = {}): Promise<unknown> {
-    const method = own(options, "method") ?? "GET", id = own(options, "id"), installation = own(options, "installation"), pr = own(options, "pr"), cursor = own(options, "cursor"), body = own(options, "body");
-    if (method !== "GET" && method !== "PUT" && method !== "DELETE") throw request("Invalid GitHub request method.");
-    if ((resource === "installations" || resource === "repos") && method !== "GET") throw request("GitHub discovery is read-only.");
-    if (resource === "repos" && positive(installation) === null) throw request("installation must be a positive integer.");
+  async github(
+    resource: "installations" | "repos" | "source" | "previews",
+    options: {
+      id?: string;
+      installation?: number;
+      pr?: number;
+      method?: "GET" | "PUT" | "DELETE";
+      body?: unknown;
+      cursor?: string;
+      idempotencyKey?: string;
+    } = {},
+  ): Promise<unknown> {
+    const method = own(options, "method") ?? "GET",
+      id = own(options, "id"),
+      installation = own(options, "installation"),
+      pr = own(options, "pr"),
+      cursor = own(options, "cursor"),
+      body = own(options, "body");
+    if (method !== "GET" && method !== "PUT" && method !== "DELETE")
+      throw request("Invalid GitHub request method.");
+    if ((resource === "installations" || resource === "repos") && method !== "GET")
+      throw request("GitHub discovery is read-only.");
+    if (resource === "repos" && positive(installation) === null)
+      throw request("installation must be a positive integer.");
     if (pr !== undefined && positive(pr) === null) throw request("pr must be a positive integer.");
     const supplied = own(options, "idempotencyKey");
-    if (supplied !== undefined && (method === "GET" || typeof supplied !== "string")) throw request(method === "GET" ? "A read takes no Idempotency-Key." : "An Idempotency-Key is 1 to 256 printable characters without spaces at either end.");
+    if (supplied !== undefined && (method === "GET" || typeof supplied !== "string"))
+      throw request(
+        method === "GET"
+          ? "A read takes no Idempotency-Key."
+          : "An Idempotency-Key is 1 to 256 printable characters without spaces at either end.",
+      );
     const key = method === "GET" ? undefined : changeKey("github", supplied);
-    const url = new URL(resource === "installations" || resource === "repos" ? `${this.#base}/workspace/github/installations${resource === "repos" ? `/${encodeURIComponent(String(installation))}/repos` : ""}` : this.#url(typeof id === "string" ? id : "", ...(resource === "source" ? ["source", "github"] : ["previews", ...(pr === undefined ? [] : [String(pr)])])));
-    if (cursor !== undefined) { if (typeof cursor !== "string") throw request("Invalid repository cursor."); url.searchParams.set("cursor", cursor); }
+    const url = new URL(
+      resource === "installations" || resource === "repos"
+        ? `${this.#base}/workspace/github/installations${resource === "repos" ? `/${encodeURIComponent(String(installation))}/repos` : ""}`
+        : this.#url(
+            typeof id === "string" ? id : "",
+            ...(resource === "source"
+              ? ["source", "github"]
+              : ["previews", ...(pr === undefined ? [] : [String(pr)])]),
+          ),
+    );
+    if (cursor !== undefined) {
+      if (typeof cursor !== "string") throw request("Invalid repository cursor.");
+      url.searchParams.set("cursor", cursor);
+    }
     const deadline = startDeadline(this.#timeoutMs, undefined);
     try {
-      const response = await this.#send("manage GitHub sources and previews", url.href, { method, redirect: "error", signal: deadline.signal,
-        headers: { ...this.#headers("application/json"), ...(key === undefined ? {} : { "idempotency-key": key }), ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, deadline);
+      const response = await this.#send(
+        "manage GitHub sources and previews",
+        url.href,
+        {
+          method,
+          redirect: "error",
+          signal: deadline.signal,
+          headers: {
+            ...this.#headers("application/json"),
+            ...(key === undefined ? {} : { "idempotency-key": key }),
+            ...(body === undefined ? {} : { "content-type": "application/json" }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        },
+        deadline,
+      );
       let answer: unknown;
-      try { const text = await boundedText(response, response.ok ? ANSWER_LIMIT : REFUSAL_LIMIT); answer = text === "" && method === "DELETE" && (response.status === 202 || response.status === 204) ? null : JSON.parse(text) as unknown; }
-      catch { throw deadline.expired() ? this.#timeout("manage GitHub sources and previews") : invalid("GitHub response"); }
+      try {
+        const text = await boundedText(response, response.ok ? ANSWER_LIMIT : REFUSAL_LIMIT);
+        answer =
+          text === "" && method === "DELETE" && (response.status === 202 || response.status === 204)
+            ? null
+            : (JSON.parse(text) as unknown);
+      } catch {
+        throw deadline.expired()
+          ? this.#timeout("manage GitHub sources and previews")
+          : invalid("GitHub response");
+      }
       if (!response.ok) {
-        const top = record(answer), nested = top === undefined ? undefined : record(own(top, "error")), code = nested === undefined ? undefined : own(nested, "code"), message = nested === undefined ? undefined : own(nested, "message");
-        const sent = sentToken(this.#token), serverCode = errorCode(code) && !code.includes(sent) ? code : null;
+        const top = record(answer),
+          nested = top === undefined ? undefined : record(own(top, "error")),
+          code = nested === undefined ? undefined : own(nested, "code"),
+          message = nested === undefined ? undefined : own(nested, "message");
+        const sent = sentToken(this.#token),
+          serverCode = errorCode(code) && !code.includes(sent) ? code : null;
         const scrub = (v: unknown): unknown => {
           if (typeof v === "string") return sent.length > 0 ? v.split(sent).join("[redacted]") : v;
           if (Array.isArray(v)) return v.map(scrub);
@@ -853,10 +1181,27 @@ export class DeploymentClient implements DeploymentControlPlane {
           }
           return v;
         };
-        throw Object.assign(new DeploymentClientError(`HTTP ${response.status}${serverCode === null ? "" : ` ${serverCode}`}: ${typeof message === "string" ? printableText(message.split(sent).join("[redacted]")) : "GitHub request refused."}`, { code: response.status === 429 ? "rate_limited" : response.status === 409 ? "conflict" : "refused", httpStatus: response.status, serverCode }), { githubBody: scrub(answer) });
+        throw Object.assign(
+          new DeploymentClientError(
+            `HTTP ${response.status}${serverCode === null ? "" : ` ${serverCode}`}: ${typeof message === "string" ? printableText(message.split(sent).join("[redacted]")) : "GitHub request refused."}`,
+            {
+              code:
+                response.status === 429
+                  ? "rate_limited"
+                  : response.status === 409
+                    ? "conflict"
+                    : "refused",
+              httpStatus: response.status,
+              serverCode,
+            },
+          ),
+          { githubBody: scrub(answer) },
+        );
       }
       return answer;
-    } finally { deadline.clear(); }
+    } finally {
+      deadline.clear();
+    }
   }
 
   /**
@@ -865,33 +1210,64 @@ export class DeploymentClient implements DeploymentControlPlane {
    * (a fresh UUID unless the caller passes one). The control plane keeps the key durably: sending it again answers with
    * the first rotation's URL and no secret, and rotates nothing.
    */
-  async rotateGithubSecret(id: string, options: DeploymentChangeOptions = {}): Promise<DeploymentGithubSecretRotation> {
+  async rotateGithubSecret(
+    id: string,
+    options: DeploymentChangeOptions = {},
+  ): Promise<DeploymentGithubSecretRotation> {
     const url = this.#url(id, "source", "github", "webhook-secret");
     const supplied = own(options, "idempotencyKey");
-    if (supplied !== undefined && typeof supplied !== "string") throw request("An Idempotency-Key is 1 to 256 printable characters without spaces at either end.");
+    if (supplied !== undefined && typeof supplied !== "string")
+      throw request(
+        "An Idempotency-Key is 1 to 256 printable characters without spaces at either end.",
+      );
     const key = supplied === undefined ? randomUUID() : changeKey("github-secret", supplied);
-    const { answer } = await this.#exchange("rotate the GitHub webhook secret", "POST", url, { key, body: {} });
+    const { answer } = await this.#exchange("rotate the GitHub webhook secret", "POST", url, {
+      key,
+      body: {},
+    });
     return { ...githubSecretRotationOf(answer), idempotencyKey: key };
   }
 
   async revisions(id: string): Promise<DeploymentRevisions> {
     const detail = await this.get(id);
-    return { id: detail.id, name: detail.name, liveRevision: detail.liveRevision, revisions: detail.revisions };
+    return {
+      id: detail.id,
+      name: detail.name,
+      liveRevision: detail.liveRevision,
+      revisions: detail.revisions,
+    };
   }
 
-  async rollback(id: string, revision: number, options: DeploymentRollbackOptions): Promise<DeploymentDetail> {
+  async rollback(
+    id: string,
+    revision: number,
+    options: DeploymentRollbackOptions,
+  ): Promise<DeploymentDetail> {
     wholeNumber(revision, 1, "revision");
     wholeNumber(options.expectLive, 1, "expectLive");
     const url = this.#url(id, "revisions", String(revision), "rollback");
-    const body = { expectedRevision: options.expectLive, ...(options.reason === undefined ? {} : { reason: options.reason }) };
-    const detail = detailOf(await this.#json("roll back", "POST", url, { key: changeKey("rollback", options.idempotencyKey), body }));
+    const body = {
+      expectedRevision: options.expectLive,
+      ...(options.reason === undefined ? {} : { reason: options.reason }),
+    };
+    const detail = detailOf(
+      await this.#json("roll back", "POST", url, {
+        key: changeKey("rollback", options.idempotencyKey),
+        body,
+      }),
+    );
     if (detail.id !== id) throw invalid("deployment");
     return detail;
   }
 
-  async rotateToken(id: string, options: DeploymentRotateTokenOptions): Promise<DeploymentTokenRotation> {
+  async rotateToken(
+    id: string,
+    options: DeploymentRotateTokenOptions,
+  ): Promise<DeploymentTokenRotation> {
     const url = this.#url(id, "access-token");
-    const answer = await this.#json("rotate the access token", "POST", url, { key: changeKey("rotate-token", options.idempotencyKey) });
+    const answer = await this.#json("rotate the access token", "POST", url, {
+      key: changeKey("rotate-token", options.idempotencyKey),
+    });
     // The new token is shown once: hand it over before reading the rest, which may evolve independently of it.
     const fields = record(answer);
     const issued = fields === undefined ? undefined : own(fields, "accessToken");
@@ -906,10 +1282,17 @@ export class DeploymentClient implements DeploymentControlPlane {
     return { deployment, issued: handed };
   }
 
-  async delete(id: string, options: DeploymentChangeOptions = {}): Promise<DeploymentDeleteReceipt> {
+  async delete(
+    id: string,
+    options: DeploymentChangeOptions = {},
+  ): Promise<DeploymentDeleteReceipt> {
     const url = this.#url(id);
     const key = changeKey("delete", options.idempotencyKey);
-    return deleteReceiptOf(await this.#json("delete the deployment", "DELETE", url, { key }), id, key);
+    return deleteReceiptOf(
+      await this.#json("delete the deployment", "DELETE", url, { key }),
+      id,
+      key,
+    );
   }
 
   /** Start the live revision again on its own image and settings, fenced by the revision the caller saw live: one POST, never retried. */
@@ -917,7 +1300,12 @@ export class DeploymentClient implements DeploymentControlPlane {
     requiredWholeNumber(options.expectLive, "expectLive");
     const url = this.#url(id, "restart");
     const key = changeKey("restart", options.idempotencyKey);
-    const detail = detailOf(await this.#json("restart the deployment", "POST", url, { key, body: { expectedRevision: options.expectLive } }));
+    const detail = detailOf(
+      await this.#json("restart the deployment", "POST", url, {
+        key,
+        body: { expectedRevision: options.expectLive },
+      }),
+    );
     if (detail.id !== id) throw invalid("deployment");
     return detail;
   }
@@ -929,64 +1317,112 @@ export class DeploymentClient implements DeploymentControlPlane {
     const url = this.#url(id, "redeploy");
     const key = changeKey("redeploy", options.idempotencyKey);
     const body = { revisionId: options.revision, expectedRevision: options.expectLive };
-    const detail = detailOf(await this.#json("redeploy the deployment", "POST", url, { key, body }));
+    const detail = detailOf(
+      await this.#json("redeploy the deployment", "POST", url, { key, body }),
+    );
     if (detail.id !== id) throw invalid("deployment");
     return detail;
   }
 
   async envNames(id: string): Promise<DeploymentEnvNames> {
-    const answer = await this.#json("read the deployment", "GET", `${this.#url(id)}${this.#regionQuery()}`);
+    const answer = await this.#json(
+      "read the deployment",
+      "GET",
+      `${this.#url(id)}${this.#regionQuery()}`,
+    );
     const detail = detailOf(answer);
     if (detail.id !== id) throw invalid("deployment");
     return envNamesOf(answer, detail);
-  } async envSettings(id: string): Promise<DeploymentEnvSettings> { return envSettingsOf(await this.#json("read the deployment", "GET", `${this.#url(id)}${this.#regionQuery()}`), id); }
+  }
+  async envSettings(id: string): Promise<DeploymentEnvSettings> {
+    return envSettingsOf(
+      await this.#json("read the deployment", "GET", `${this.#url(id)}${this.#regionQuery()}`),
+      id,
+    );
+  }
 
-  async changeEnv(id: string, revision: number, change: DeploymentEnvChange, options: DeploymentEnvChangeOptions): Promise<DeploymentDetail> {
+  async changeEnv(
+    id: string,
+    revision: number,
+    change: DeploymentEnvChange,
+    options: DeploymentEnvChangeOptions,
+  ): Promise<DeploymentDetail> {
     wholeNumber(revision, 1, "revision");
-    if (options.expectLive === undefined) throw request("expectLive must be a whole number from 1.");
+    if (options.expectLive === undefined)
+      throw request("expectLive must be a whole number from 1.");
     wholeNumber(options.expectLive, 1, "expectLive");
     const url = this.#url(id, "revisions", String(revision), "env");
     const body = { expectedRevision: options.expectLive, ...envChangeBody(change) };
-    const detail = detailOf(await this.#json("change the settings", "POST", url, { key: changeKey("env", options.idempotencyKey), body }));
+    const detail = detailOf(
+      await this.#json("change the settings", "POST", url, {
+        key: changeKey("env", options.idempotencyKey),
+        body,
+      }),
+    );
     if (detail.id !== id) throw invalid("deployment");
     return detail;
   }
 
   async changeScaling(id: string, options: DeploymentScaleOptions): Promise<DeploymentScaleChange> {
     const url = this.#url(id, "scaling");
-    const min = own(options, "min"), max = own(options, "max"), expectedGeneration = own(options, "expectedGeneration");
+    const min = own(options, "min"),
+      max = own(options, "max"),
+      expectedGeneration = own(options, "expectedGeneration");
     if (!replicas(min, 0) || !replicas(max, 1) || min > max) {
-      throw request(`A scale range is whole numbers with 0 <= min <= max <= ${DEPLOYMENT_MAX_REPLICAS} and max >= 1.`);
+      throw request(
+        `A scale range is whole numbers with 0 <= min <= max <= ${DEPLOYMENT_MAX_REPLICAS} and max >= 1.`,
+      );
     }
-    if (count(expectedGeneration) === null) throw request("expectedGeneration must be a whole number from 0.");
+    if (count(expectedGeneration) === null)
+      throw request("expectedGeneration must be a whole number from 0.");
     const key = changeKey("scale", options.idempotencyKey);
-    const deployment = detailOf(await this.#json("change the scale", "PUT", url, { key, body: { min, max, expectedGeneration } }));
+    const deployment = detailOf(
+      await this.#json("change the scale", "PUT", url, {
+        key,
+        body: { min, max, expectedGeneration },
+      }),
+    );
     if (deployment.id !== id) throw invalid("deployment");
     return { deployment, scale: deployment.scale ?? null };
   }
 
   async scalingEvents(id: string): Promise<DeploymentScalingEvents> {
-    return scalingEventsOf(await this.#json("read the scaling events", "GET", this.#url(id, "scaling-events")), id);
+    return scalingEventsOf(
+      await this.#json("read the scaling events", "GET", this.#url(id, "scaling-events")),
+      id,
+    );
   }
 
-  async sizes(): Promise<readonly DeploymentSizeOption[]> {
-    return sizesOf(await this.#json("list the deployment sizes", "GET", `${this.#url()}/sizes`));
+  async sizes(options?: DeploymentSizesOptions): Promise<readonly DeploymentSizeOption[]> {
+    const query = options?.includeGpu === true ? "?includeGpu=1" : "";
+    return sizesOf(
+      await this.#json("list the deployment sizes", "GET", `${this.#url()}/sizes${query}`),
+    );
   }
 
-  async changeSize(id: string, revision: number, options: DeploymentSizeOptions): Promise<DeploymentSizeChange> {
+  async changeSize(
+    id: string,
+    revision: number,
+    options: DeploymentSizeOptions,
+  ): Promise<DeploymentSizeChange> {
     const url = this.#url(id, "revisions", String(revision), "size");
     if (positive(revision) === null) throw request("revision must be a whole number from 1.");
     const size = own(options, "size");
-    if (!(DEPLOYMENT_SIZES as readonly unknown[]).includes(size)) throw request(`A size is ${DEPLOYMENT_SIZES.join(", ")}.`);
+    if (!(DEPLOYMENT_SIZES as readonly unknown[]).includes(size))
+      throw request(`A size is ${DEPLOYMENT_SIZES.join(", ")}.`);
     const key = changeKey("size", options.idempotencyKey);
-    const deployment = detailOf(await this.#json("change the size", "POST", url, { key, body: { size } }));
+    const deployment = detailOf(
+      await this.#json("change the size", "POST", url, { key, body: { size } }),
+    );
     if (deployment.id !== id) throw invalid("deployment");
     return { deployment };
   }
 
   /** The deployment's custom domains, sorted by hostname (one page). */
   async domains(id: string): Promise<readonly DeploymentDomain[]> {
-    const body = record(await this.#json("list the deployment's domains", "GET", this.#url(id, "domains")));
+    const body = record(
+      await this.#json("list the deployment's domains", "GET", this.#url(id, "domains")),
+    );
     const items = body === undefined ? undefined : own(body, "domains");
     if (!Array.isArray(items)) throw invalid("domain list");
     return (items as unknown[]).map((item) => domainOf(item, id, "domain list"));
@@ -997,11 +1433,21 @@ export class DeploymentClient implements DeploymentControlPlane {
    * caller passes one). Sending the same key and hostname again replays the first answer while the control plane
    * process that took it keeps it (24 hours, the deployment's 200 most recent keys; a restart forgets it).
    */
-  async addDomain(id: string, hostname: string, options: DeploymentChangeOptions = {}): Promise<DeploymentDomainAdded> {
+  async addDomain(
+    id: string,
+    hostname: string,
+    options: DeploymentChangeOptions = {},
+  ): Promise<DeploymentDomainAdded> {
     const url = this.#url(id, "domains");
     const name = normalizeDeploymentHostname(hostname);
-    const key = options.idempotencyKey === undefined ? randomUUID() : changeKey("add-domain", options.idempotencyKey);
-    const { status, answer } = await this.#exchange("add the domain", "POST", url, { key, body: { hostname: name } });
+    const key =
+      options.idempotencyKey === undefined
+        ? randomUUID()
+        : changeKey("add-domain", options.idempotencyKey);
+    const { status, answer } = await this.#exchange("add the domain", "POST", url, {
+      key,
+      body: { hostname: name },
+    });
     const domain = domainOf(answer, id, "domain");
     if (domain.hostname !== name) throw invalid("domain");
     return { domain, created: status === 201, idempotencyKey: key };
@@ -1011,7 +1457,11 @@ export class DeploymentClient implements DeploymentControlPlane {
   async verifyDomain(id: string, hostname: string): Promise<DeploymentDomain> {
     this.#url(id);
     const name = normalizeDeploymentHostname(hostname);
-    const domain = domainOf(await this.#json("verify the domain", "POST", this.#url(id, "domains", name, "verify")), id, "domain");
+    const domain = domainOf(
+      await this.#json("verify the domain", "POST", this.#url(id, "domains", name, "verify")),
+      id,
+      "domain",
+    );
     if (domain.hostname !== name) throw invalid("domain");
     return domain;
   }
@@ -1020,9 +1470,17 @@ export class DeploymentClient implements DeploymentControlPlane {
   async removeDomain(id: string, hostname: string): Promise<DeploymentDomainRemoval> {
     this.#url(id);
     const name = normalizeDeploymentHostname(hostname);
-    const body = record(await this.#json("remove the domain", "DELETE", this.#url(id, "domains", name)));
+    const body = record(
+      await this.#json("remove the domain", "DELETE", this.#url(id, "domains", name)),
+    );
     const removed = body === undefined ? undefined : own(body, "hostname");
-    if (body === undefined || typeof removed !== "string" || removed === "" || own(body, "deploymentId") !== id || own(body, "removed") !== true) {
+    if (
+      body === undefined ||
+      typeof removed !== "string" ||
+      removed === "" ||
+      own(body, "deploymentId") !== id ||
+      own(body, "removed") !== true
+    ) {
       throw invalid("domain removal");
     }
     return { hostname: removed, deploymentId: id, removed: true };
@@ -1030,14 +1488,21 @@ export class DeploymentClient implements DeploymentControlPlane {
 
   /** GET {id}/alerts: the deployment's alert rules (at most ten) and their current state. */
   async alerts(id: string): Promise<readonly DeploymentAlert[]> {
-    const body = workspaceAnswer(await this.#json("read the deployment's alerts", "GET", this.#url(id, "alerts")), "alert list");
+    const body = workspaceAnswer(
+      await this.#json("read the deployment's alerts", "GET", this.#url(id, "alerts")),
+      "alert list",
+    );
     const items = own(body, "alerts");
     if (!Array.isArray(items) || items.length > 10) throw invalid("alert list");
     return (items as unknown[]).map((item) => alertOf(item));
   }
 
   /** POST {id}/alerts: one rule, validated before the request, with an Idempotency-Key (fresh, or the caller's to retry). */
-  async createAlert(id: string, rule: DeploymentAlertRuleInput, options: DeploymentChangeOptions = {}): Promise<DeploymentAlertCreated> {
+  async createAlert(
+    id: string,
+    rule: DeploymentAlertRuleInput,
+    options: DeploymentChangeOptions = {},
+  ): Promise<DeploymentAlertCreated> {
     const url = this.#url(id, "alerts");
     const body = alertRuleInput(rule);
     const key = changeKey("alert-create", own(options, "idempotencyKey") as string | undefined);
@@ -1048,23 +1513,43 @@ export class DeploymentClient implements DeploymentControlPlane {
 
   /** DELETE {id}/alerts/{alertId}; the route keeps no Idempotency-Key, and a repeat answers not_found. */
   async deleteAlert(id: string, alertId: string): Promise<string> {
-    if (!alertIdShape(alertId)) throw request("An alert id is alert- and 36 lowercase hex digits or dashes.");
-    const body = workspaceAnswer(await this.#json("delete the alert", "DELETE", this.#url(id, "alerts", alertId)), "alert deletion");
+    if (!alertIdShape(alertId))
+      throw request("An alert id is alert- and 36 lowercase hex digits or dashes.");
+    const body = workspaceAnswer(
+      await this.#json("delete the alert", "DELETE", this.#url(id, "alerts", alertId)),
+      "alert deletion",
+    );
     if (own(body, "deleted") !== alertId) throw invalid("alert deletion");
     return alertId;
   }
 
   /** GET {id}/alerts/notification-targets: at most 100; only id, name and channel are kept. */
-  async alertNotificationTargets(id: string): Promise<readonly DeploymentAlertNotificationTarget[]> {
+  async alertNotificationTargets(
+    id: string,
+  ): Promise<readonly DeploymentAlertNotificationTarget[]> {
     const what = "notification target list";
-    const body = workspaceAnswer(await this.#json("read the alert notification targets", "GET", this.#url(id, "alerts", "notification-targets")), what);
+    const body = workspaceAnswer(
+      await this.#json(
+        "read the alert notification targets",
+        "GET",
+        this.#url(id, "alerts", "notification-targets"),
+      ),
+      what,
+    );
     const items = own(body, "targets");
     if (!Array.isArray(items) || items.length > 100) throw invalid(what);
     return (items as unknown[]).map((item) => {
       const fields = record(item);
-      const targetId = fields === undefined ? undefined : own(fields, "id"), name = fields === undefined ? undefined : own(fields, "name");
+      const targetId = fields === undefined ? undefined : own(fields, "id"),
+        name = fields === undefined ? undefined : own(fields, "name");
       const channel = fields === undefined ? undefined : own(fields, "channel");
-      if (typeof targetId !== "string" || targetId.length > 256 || typeof name !== "string" || typeof channel !== "string") throw invalid(what);
+      if (
+        typeof targetId !== "string" ||
+        targetId.length > 256 ||
+        typeof name !== "string" ||
+        typeof channel !== "string"
+      )
+        throw invalid(what);
       return { id: targetId, name, channel };
     });
   }
@@ -1073,42 +1558,88 @@ export class DeploymentClient implements DeploymentControlPlane {
   async revisionSbom(id: string, revision: number): Promise<DeploymentRevisionSbom> {
     const url = this.#url(id, "revisions", String(requiredRevision(revision)), "sbom");
     // The contract's 404 here also covers a revision with no SBOM and an image that is gone or unreadable.
-    const reason = (status: number) => status === 404
-      ? ": no such deployment or revision in this workspace, or the revision has no SBOM, its image is no longer on this control plane, or its SBOM cannot be read."
-      : undefined;
-    return sbomOf(await this.#read("read the revision's SBOM", url, "application/vnd.cyclonedx+json, application/json", SBOM_LIMIT, reason));
+    const reason = (status: number) =>
+      status === 404
+        ? ": no such deployment or revision in this workspace, or the revision has no SBOM, its image is no longer on this control plane, or its SBOM cannot be read."
+        : undefined;
+    return sbomOf(
+      await this.#read(
+        "read the revision's SBOM",
+        url,
+        "application/vnd.cyclonedx+json, application/json",
+        SBOM_LIMIT,
+        reason,
+      ),
+    );
   }
 
   /** GET .../revisions/{revision}/vulnerabilities: the report-only omega-vulns/1 report. */
-  async revisionVulnerabilities(id: string, revision: number): Promise<DeploymentRevisionVulnerabilities> {
+  async revisionVulnerabilities(
+    id: string,
+    revision: number,
+  ): Promise<DeploymentRevisionVulnerabilities> {
     const url = this.#url(id, "revisions", String(requiredRevision(revision)), "vulnerabilities");
     // The contract's only 409 on this read (validation): no vulnerability data on the control plane, not a busy deployment.
-    const reason = (status: number) => status === 409
-      ? ": vulnerability data is not configured on this control plane; ask its operator to configure it. Nothing about the deployment needs to change."
-      : status === 404
-        ? ": no such deployment or revision in this workspace, or the revision has no vulnerability report (no SBOM to scan), or its image is no longer on this control plane."
-        : undefined;
-    return vulnerabilitiesOf(await this.#read("read the revision's vulnerability report", url, "application/json", ANSWER_LIMIT, reason));
+    const reason = (status: number) =>
+      status === 409
+        ? ": vulnerability data is not configured on this control plane; ask its operator to configure it. Nothing about the deployment needs to change."
+        : status === 404
+          ? ": no such deployment or revision in this workspace, or the revision has no vulnerability report (no SBOM to scan), or its image is no longer on this control plane."
+          : undefined;
+    return vulnerabilitiesOf(
+      await this.#read(
+        "read the revision's vulnerability report",
+        url,
+        "application/json",
+        ANSWER_LIMIT,
+        reason,
+      ),
+    );
   }
 
   /**
    * One GET, sent once, with its own Accept and answer bound; an answer over the bound is refused by size, never cut.
    * `reason` may give this route its own wording for a refusal status; otherwise the shared wording is used.
    */
-  async #read(what: string, url: string, accept: string, limit: number, reason: (status: number) => string | undefined): Promise<unknown> {
+  async #read(
+    what: string,
+    url: string,
+    accept: string,
+    limit: number,
+    reason: (status: number) => string | undefined,
+  ): Promise<unknown> {
     const deadline = startDeadline(this.#timeoutMs, undefined);
     try {
-      const response = await this.#send(what, url, { method: "GET", redirect: "error", signal: deadline.signal, headers: this.#headers(accept) }, deadline);
+      const response = await this.#send(
+        what,
+        url,
+        {
+          method: "GET",
+          redirect: "error",
+          signal: deadline.signal,
+          headers: this.#headers(accept),
+        },
+        deadline,
+      );
       if (!response.ok) throw await this.#refusal(what, response, reason(response.status));
       let text: string;
-      try { text = await boundedText(response, limit); } catch (error) {
+      try {
+        text = await boundedText(response, limit);
+      } catch (error) {
         if (deadline.expired()) throw this.#timeout(what);
         if (error instanceof RangeError) {
-          throw new DeploymentClientError(`The control plane's answer to the request to ${what} is larger than ${limit / 1_048_576} MiB, more than this client reads.`, { code: "invalid_response" });
+          throw new DeploymentClientError(
+            `The control plane's answer to the request to ${what} is larger than ${limit / 1_048_576} MiB, more than this client reads.`,
+            { code: "invalid_response" },
+          );
         }
         throw invalid(`answer to the request to ${what}`);
       }
-      try { return JSON.parse(text) as unknown; } catch { throw invalid(`answer to the request to ${what}`); }
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        throw invalid(`answer to the request to ${what}`);
+      }
     } finally {
       deadline.clear();
     }
@@ -1116,19 +1647,28 @@ export class DeploymentClient implements DeploymentControlPlane {
 
   /** GET {id}: the run-admission limits the deployment record carries; null when it carries none. */
   async runLimits(id: string): Promise<DeploymentRunLimits | null> {
-    const answer = await this.#json("read the deployment's run limits", "GET", `${this.#url(id)}${this.#regionQuery()}`);
+    const answer = await this.#json(
+      "read the deployment's run limits",
+      "GET",
+      `${this.#url(id)}${this.#regionQuery()}`,
+    );
     if (detailOf(answer).id !== id) throw invalid("deployment");
     return runLimitsOf(own(answer as object, "runLimits"), "deployment");
   }
 
   /** PUT {id}/run-limits: set (or, with null, clear) the limits, checked before the request, with an Idempotency-Key. */
-  async changeRunLimits(id: string, limits: DeploymentRunLimits | null, options: DeploymentChangeOptions = {}): Promise<DeploymentRunLimitsChange> {
+  async changeRunLimits(
+    id: string,
+    limits: DeploymentRunLimits | null,
+    options: DeploymentChangeOptions = {},
+  ): Promise<DeploymentRunLimitsChange> {
     const url = this.#url(id, "run-limits");
     const body = { runLimits: runLimitsInput(limits) };
     const key = changeKey("run-limits", own(options, "idempotencyKey") as string | undefined);
     const answer = await this.#json("change the run limits", "PUT", url, { key, body });
     const fields = record(answer);
-    if (fields === undefined || own(fields, "schemaVersion") !== RUN_LIMITS_SCHEMA) throw invalid("run limits change");
+    if (fields === undefined || own(fields, "schemaVersion") !== RUN_LIMITS_SCHEMA)
+      throw invalid("run limits change");
     const deployment = detailOf(answer);
     if (deployment.id !== id) throw invalid("deployment");
     return { deployment, runLimits: runLimitsOf(own(fields, "runLimits"), "run limits change") };
@@ -1137,7 +1677,8 @@ export class DeploymentClient implements DeploymentControlPlane {
   /** {base}/workspace/deployments[/{id}[/...]]; an id that is not one safe path segment is refused before any request. */
   #url(id?: string, ...rest: readonly string[]): string {
     if (id === undefined) return `${this.#base}${DEPLOYMENTS_PATH}`;
-    if (!deploymentId(id)) throw request("A deployment id is 1 to 128 letters, digits, dashes or underscores.");
+    if (!deploymentId(id))
+      throw request("A deployment id is 1 to 128 letters, digits, dashes or underscores.");
     return `${this.#base}${DEPLOYMENTS_PATH}/${[id, ...rest].map((segment) => encodeURIComponent(segment)).join("/")}`;
   }
 
@@ -1150,29 +1691,52 @@ export class DeploymentClient implements DeploymentControlPlane {
     return { authorization: `Bearer ${this.#token}`, accept };
   }
 
-  async #json(what: string, method: "GET" | "POST" | "PUT" | "DELETE", url: string, change?: { readonly key: string; readonly body?: unknown }): Promise<unknown> {
+  async #json(
+    what: string,
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    url: string,
+    change?: { readonly key: string; readonly body?: unknown },
+  ): Promise<unknown> {
     return (await this.#exchange(what, method, url, change)).answer;
   }
 
   /** One bounded request and its parsed JSON answer, with the HTTP status that answered it. */
   async #exchange(
-    what: string, method: "GET" | "POST" | "PUT" | "DELETE", url: string, change?: { readonly key: string; readonly body?: unknown }
+    what: string,
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    url: string,
+    change?: { readonly key: string; readonly body?: unknown },
   ): Promise<{ readonly status: number; readonly answer: unknown }> {
     const deadline = startDeadline(this.#timeoutMs, undefined);
     try {
       const payload = change?.body;
-      const response = await this.#send(what, url, {
-        method, redirect: "error", signal: deadline.signal,
-        headers: {
-          ...this.#headers("application/json"),
-          ...(change === undefined ? {} : { "idempotency-key": change.key }),
-          ...(payload === undefined ? {} : { "content-type": "application/json" })
+      const response = await this.#send(
+        what,
+        url,
+        {
+          method,
+          redirect: "error",
+          signal: deadline.signal,
+          headers: {
+            ...this.#headers("application/json"),
+            ...(change === undefined ? {} : { "idempotency-key": change.key }),
+            ...(payload === undefined ? {} : { "content-type": "application/json" }),
+          },
+          ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
         },
-        ...(payload === undefined ? {} : { body: JSON.stringify(payload) })
-      }, deadline);
+        deadline,
+      );
       if (!response.ok) throw await this.#refusal(what, response);
-      try { return { status: response.status, answer: JSON.parse(await boundedText(response, ANSWER_LIMIT)) as unknown }; }
-      catch { throw deadline.expired() ? this.#timeout(what) : invalid(`answer to the request to ${what}`); }
+      try {
+        return {
+          status: response.status,
+          answer: JSON.parse(await boundedText(response, ANSWER_LIMIT)) as unknown,
+        };
+      } catch {
+        throw deadline.expired()
+          ? this.#timeout(what)
+          : invalid(`answer to the request to ${what}`);
+      }
     } finally {
       deadline.clear();
     }
@@ -1183,31 +1747,58 @@ export class DeploymentClient implements DeploymentControlPlane {
       return await this.#fetch(url, init);
     } catch {
       // A transport error can carry request headers; it is replaced, never wrapped.
-      throw deadline.expired() ? this.#timeout(what)
-        : new DeploymentClientError(`The control plane at ${this.#origin} did not answer the request to ${what} (network error, redirect or abort).`, { code: "network" });
+      throw deadline.expired()
+        ? this.#timeout(what)
+        : new DeploymentClientError(
+            `The control plane at ${this.#origin} did not answer the request to ${what} (network error, redirect or abort).`,
+            { code: "network" },
+          );
     }
   }
 
   #timeout(what: string): DeploymentClientError {
-    return new DeploymentClientError(`The control plane at ${this.#origin} did not answer the request to ${what} within ${Math.ceil(this.#timeoutMs / 1000)} s.`, { code: "timeout" });
+    return new DeploymentClientError(
+      `The control plane at ${this.#origin} did not answer the request to ${what} within ${Math.ceil(this.#timeoutMs / 1000)} s.`,
+      { code: "timeout" },
+    );
   }
 
   /** `routeReason`, when a route gives one, replaces the shared reason for this status; the code and facts stay. */
-  async #refusal(what: string, response: Response, routeReason?: string): Promise<DeploymentClientError> {
+  async #refusal(
+    what: string,
+    response: Response,
+    routeReason?: string,
+  ): Promise<DeploymentClientError> {
     const facts = await refusalFacts(response, this.#token, this.#refusalMessage);
     const httpStatus = response.status;
     const [code, why] = refusalReason(httpStatus, facts);
     const label = `HTTP ${httpStatus}${facts.serverCode === null ? "" : `, ${facts.serverCode}`}`;
     const referral = httpStatus === 400 && facts.wrongRegion;
-    const reason = referral ? servedElsewhere(facts) : routeReason ?? why;
-    const budget = httpStatus === 400 && facts.serverCode === "env_budget_exceeded" ? facts.envBudget : null;
-    return new DeploymentClientError(facts.message ?? `The control plane refused to ${what} (${label})${budget === null ? reason : budgetReason(budget)}`, {
-      code, httpStatus, serverCode: facts.serverCode, liveRevision: facts.liveRevision, retryAfterSeconds: facts.retryAfterSeconds,
-      requestedRegion: referral ? facts.requestedRegion : null, endpoint: referral ? facts.endpoint : null, envBudget: budget
-    });
+    const reason = referral ? servedElsewhere(facts) : (routeReason ?? why);
+    const budget =
+      httpStatus === 400 && facts.serverCode === "env_budget_exceeded" ? facts.envBudget : null;
+    return new DeploymentClientError(
+      facts.message ??
+        `The control plane refused to ${what} (${label})${budget === null ? reason : budgetReason(budget)}`,
+      {
+        code,
+        httpStatus,
+        serverCode: facts.serverCode,
+        liveRevision: facts.liveRevision,
+        retryAfterSeconds: facts.retryAfterSeconds,
+        requestedRegion: referral ? facts.requestedRegion : null,
+        endpoint: referral ? facts.endpoint : null,
+        envBudget: budget,
+      },
+    );
   }
 
-  #logUrl(id: string, options: DeploymentLogOptions, first: boolean, resumeAfter: number | null): string {
+  #logUrl(
+    id: string,
+    options: DeploymentLogOptions,
+    first: boolean,
+    resumeAfter: number | null,
+  ): string {
     const query = new URLSearchParams({ source: options.source });
     if (options.source === "runtime") {
       query.set("follow", options.follow === true ? "true" : "false");
@@ -1216,12 +1807,16 @@ export class DeploymentClient implements DeploymentControlPlane {
       if (tail !== undefined) query.set("tail", String(tail));
     } else {
       if (options.revision !== undefined) query.set("revision", String(options.revision));
-      if (resumeAfter === null && options.after !== undefined) query.set("after", String(options.after));
+      if (resumeAfter === null && options.after !== undefined)
+        query.set("after", String(options.after));
     }
     return `${this.#url(id, "logs")}?${query.toString()}`;
   }
 
-  async *#logEvents(id: string, options: DeploymentLogOptions): AsyncGenerator<DeploymentLogEvent, void, undefined> {
+  async *#logEvents(
+    id: string,
+    options: DeploymentLogOptions,
+  ): AsyncGenerator<DeploymentLogEvent, void, undefined> {
     const follow = options.follow === true;
     const signal = options.signal;
     const limit = options.maxReconnects ?? DEFAULT_RECONNECTS;
@@ -1233,13 +1828,22 @@ export class DeploymentClient implements DeploymentControlPlane {
       const deadline = startDeadline(this.#timeoutMs, signal);
       let response: Response;
       try {
-        response = await this.#send("read the log", this.#logUrl(id, options, first, resumeAfter), {
-          method: "GET", redirect: "error", signal: deadline.signal,
-          headers: {
-            ...this.#headers("text/event-stream"),
-            ...(options.source === "build" && resumeAfter !== null ? { "last-event-id": String(resumeAfter) } : {})
-          }
-        }, deadline);
+        response = await this.#send(
+          "read the log",
+          this.#logUrl(id, options, first, resumeAfter),
+          {
+            method: "GET",
+            redirect: "error",
+            signal: deadline.signal,
+            headers: {
+              ...this.#headers("text/event-stream"),
+              ...(options.source === "build" && resumeAfter !== null
+                ? { "last-event-id": String(resumeAfter) }
+                : {}),
+            },
+          },
+          deadline,
+        );
       } catch (error) {
         deadline.clear();
         if (isAborted(signal)) return;
@@ -1255,8 +1859,17 @@ export class DeploymentClient implements DeploymentControlPlane {
           // A reconnect can find the dropped stream's slot still held (429), or a proxy while the control plane restarts
           // (502, 503, 504): wait and try again within the reconnect budget. The first request, and any other refusal,
           // ends the stream.
-          if (!follow || first || !RETRYABLE_LOG_STATUSES.includes(response.status) || reconnects >= limit) throw refusal;
-          wait = Math.max(delay, Math.min((refusal.retryAfterSeconds ?? 0) * 1000, MAX_RETRY_AFTER_MS));
+          if (
+            !follow ||
+            first ||
+            !RETRYABLE_LOG_STATUSES.includes(response.status) ||
+            reconnects >= limit
+          )
+            throw refusal;
+          wait = Math.max(
+            delay,
+            Math.min((refusal.retryAfterSeconds ?? 0) * 1000, MAX_RETRY_AFTER_MS),
+          );
         } else {
           if (!eventStream(response)) {
             void response.body?.cancel().catch(() => undefined);
@@ -1285,10 +1898,16 @@ export class DeploymentClient implements DeploymentControlPlane {
         deadline.clear();
       }
       if (!follow) {
-        throw new DeploymentClientError("The log stream closed before the control plane ended it. Read it again, or follow it to reconnect.", { code: "stream_closed" });
+        throw new DeploymentClientError(
+          "The log stream closed before the control plane ended it. Read it again, or follow it to reconnect.",
+          { code: "stream_closed" },
+        );
       }
       if (reconnects >= limit) {
-        throw new DeploymentClientError(`The log stream closed ${limit + 1} times in a row without a new line; stopped reconnecting.`, { code: "stream_closed" });
+        throw new DeploymentClientError(
+          `The log stream closed ${limit + 1} times in a row without a new line; stopped reconnecting.`,
+          { code: "stream_closed" },
+        );
       }
       reconnects += 1;
       await pause(wait, signal);
@@ -1311,11 +1930,14 @@ function request(message: string): DeploymentClientError {
 }
 
 function invalid(what: string): DeploymentClientError {
-  return new DeploymentClientError(`The control plane returned an invalid ${what}.`, { code: "invalid_response" });
+  return new DeploymentClientError(`The control plane returned an invalid ${what}.`, {
+    code: "invalid_response",
+  });
 }
 
 function wholeNumber(value: number | undefined, least: number, label: string): void {
-  if (value !== undefined && !(Number.isSafeInteger(value) && value >= least)) throw request(`${label} must be a whole number from ${least}.`);
+  if (value !== undefined && !(Number.isSafeInteger(value) && value >= least))
+    throw request(`${label} must be a whole number from ${least}.`);
 }
 
 /** A whole number from 1 that the caller must give (a JavaScript caller may leave it out). */
@@ -1326,7 +1948,10 @@ function requiredWholeNumber(value: number | undefined, label: string): void {
 /** A fresh key per change unless the caller passes one to retry: 1 to 256 printable characters, no spaces at either end. */
 function changeKey(action: string, supplied: string | undefined): string {
   if (supplied === undefined) return `omega-${action}-${randomUUID()}`;
-  if (!headerText(supplied) || supplied.length > 256 || supplied.trim() !== supplied) throw request("An Idempotency-Key is 1 to 256 printable characters without spaces at either end.");
+  if (!headerText(supplied) || supplied.length > 256 || supplied.trim() !== supplied)
+    throw request(
+      "An Idempotency-Key is 1 to 256 printable characters without spaces at either end.",
+    );
   return supplied;
 }
 
@@ -1358,13 +1983,20 @@ function summaryOf(value: unknown, what: string): DeploymentSummary {
   if (body === undefined) throw invalid(what);
   let view: DeploymentView;
   // The protocol parser's messages can quote what the control plane sent: replace them with a fixed one.
-  try { view = parseDeploymentView(body); } catch { throw invalid(what); }
+  try {
+    view = parseDeploymentView(body);
+  } catch {
+    throw invalid(what);
+  }
   if (!deploymentId(view.id)) throw invalid(what);
   const live = own(body, "liveRevision");
   if (live !== undefined && live !== null && positive(live) === null) throw invalid(what);
   return {
-    ...view, liveRevision: positive(live), revisionCount: count(own(body, "revisionCount")),
-    createdAt: text(own(body, "createdAt")), updatedAt: text(own(body, "updatedAt"))
+    ...view,
+    liveRevision: positive(live),
+    revisionCount: count(own(body, "revisionCount")),
+    createdAt: text(own(body, "createdAt")),
+    updatedAt: text(own(body, "updatedAt")),
   };
 }
 
@@ -1380,16 +2012,24 @@ function detailOf(value: unknown): DeploymentDetail {
   revisions.sort((left, right) => right.revision - left.revision);
   const scale = scaleOf(own(value as object, "scale"));
   const size = own(value as object, "size");
-  if (size !== undefined && !errorCode(size)) throw invalid("deployment");
+  if (size !== undefined && !sizeId(size)) throw invalid("deployment");
   return {
-    ...summary, revisions, operation: operationOf(own(value as object, "operation")),
-    ...(scale === undefined ? {} : { scale }), ...(size === undefined ? {} : { size })
+    ...summary,
+    revisions,
+    operation: operationOf(own(value as object, "operation")),
+    ...(scale === undefined ? {} : { scale }),
+    ...(size === undefined ? {} : { size }),
   };
 }
 
 /** A replica bound: a whole number from `least` to the contract's maximum. */
 function replicas(value: unknown, least: number): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= least && value <= DEPLOYMENT_MAX_REPLICAS;
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= least &&
+    value <= DEPLOYMENT_MAX_REPLICAS
+  );
 }
 
 /** The deployment's scale range; undefined when absent, refused when it breaks the contract's bounds. */
@@ -1399,7 +2039,8 @@ function scaleOf(value: unknown): DeploymentScale | undefined {
   const min = fields === undefined ? undefined : own(fields, "min");
   const max = fields === undefined ? undefined : own(fields, "max");
   const generation = fields === undefined ? null : count(own(fields, "generation"));
-  if (!replicas(min, 0) || !replicas(max, 1) || min > max || generation === null) throw invalid("deployment");
+  if (!replicas(min, 0) || !replicas(max, 1) || min > max || generation === null)
+    throw invalid("deployment");
   return { min, max, generation };
 }
 
@@ -1413,7 +2054,13 @@ const SCALING_TRIGGERS: readonly string[] = ["load_high", "load_low", "idle"];
 function scalingEventsOf(value: unknown, id: string): DeploymentScalingEvents {
   const body = record(value);
   const listed = body === undefined ? undefined : own(body, "events");
-  if (body === undefined || own(body, "deploymentId") !== id || !Array.isArray(listed) || listed.length > MAX_SCALING_EVENTS) throw invalid("scaling events");
+  if (
+    body === undefined ||
+    own(body, "deploymentId") !== id ||
+    !Array.isArray(listed) ||
+    listed.length > MAX_SCALING_EVENTS
+  )
+    throw invalid("scaling events");
   return { deploymentId: id, events: (listed as unknown[]).map(scalingEventOf) };
 }
 
@@ -1421,32 +2068,112 @@ function scalingEventOf(value: unknown): DeploymentScalingEvent {
   const fields = record(value);
   const reason = fields === undefined ? undefined : record(own(fields, "reason"));
   if (fields === undefined || reason === undefined) throw invalid("scaling event");
-  const at = own(fields, "at"), kind = own(fields, "kind"), index = count(own(fields, "index")), outcome = own(fields, "outcome");
-  const trigger = own(reason, "trigger"), load = own(reason, "inFlightPerReplica"), target = own(reason, "target");
-  const min = count(own(reason, "min")), max = positive(own(reason, "max")), clamped = own(reason, "clamped");
-  if (typeof at !== "string" || at.length < 20 || at.length > MAX_TIMESTAMP_LENGTH || at.charCodeAt(10) !== 84 || !Number.isFinite(Date.parse(at)) || index === null || typeof kind !== "string" || typeof outcome !== "string" || typeof trigger !== "string" ||
-    typeof load !== "number" || !Number.isFinite(load) || load < 0 || typeof target !== "number" || !Number.isFinite(target) || target < 1 ||
-    min === null || max === null || !(clamped === null || clamped === undefined || clamped === "min" || clamped === "max")) throw invalid("scaling event");
+  const at = own(fields, "at"),
+    kind = own(fields, "kind"),
+    index = count(own(fields, "index")),
+    outcome = own(fields, "outcome");
+  const trigger = own(reason, "trigger"),
+    load = own(reason, "inFlightPerReplica"),
+    target = own(reason, "target");
+  const min = count(own(reason, "min")),
+    max = positive(own(reason, "max")),
+    clamped = own(reason, "clamped");
+  if (
+    typeof at !== "string" ||
+    at.length < 20 ||
+    at.length > MAX_TIMESTAMP_LENGTH ||
+    at.charCodeAt(10) !== 84 ||
+    !Number.isFinite(Date.parse(at)) ||
+    index === null ||
+    typeof kind !== "string" ||
+    typeof outcome !== "string" ||
+    typeof trigger !== "string" ||
+    typeof load !== "number" ||
+    !Number.isFinite(load) ||
+    load < 0 ||
+    typeof target !== "number" ||
+    !Number.isFinite(target) ||
+    target < 1 ||
+    min === null ||
+    max === null ||
+    !(clamped === null || clamped === undefined || clamped === "min" || clamped === "max")
+  )
+    throw invalid("scaling event");
   return {
-    at, kind: SCALING_KINDS.includes(kind) ? kind as DeploymentScalingEvent["kind"] : "unknown", index,
-    outcome: SCALING_OUTCOMES.includes(outcome) ? outcome as DeploymentScalingEvent["outcome"] : "unknown",
+    at,
+    kind: SCALING_KINDS.includes(kind) ? (kind as DeploymentScalingEvent["kind"]) : "unknown",
+    index,
+    outcome: SCALING_OUTCOMES.includes(outcome)
+      ? (outcome as DeploymentScalingEvent["outcome"])
+      : "unknown",
     reason: {
-      trigger: SCALING_TRIGGERS.includes(trigger) ? trigger as DeploymentScalingEvent["reason"]["trigger"] : "unknown",
-      inFlightPerReplica: load, target, min, max, clamped: clamped ?? null
-    }
+      trigger: SCALING_TRIGGERS.includes(trigger)
+        ? (trigger as DeploymentScalingEvent["reason"]["trigger"])
+        : "unknown",
+      inFlightPerReplica: load,
+      target,
+      min,
+      max,
+      clamped: clamped ?? null,
+    },
   };
+}
+
+function sizeGpuOf(value: unknown): DeploymentSizeGpuSpec | undefined {
+  if (value === undefined) return undefined;
+  const fields = record(value);
+  if (fields === undefined) throw invalid("size list");
+  const countValue = positive(own(fields, "count"));
+  const model = own(fields, "model");
+  const tier = own(fields, "tier");
+  const vramMiB = positive(own(fields, "vramMiB"));
+  if (
+    countValue === null ||
+    typeof model !== "string" ||
+    model === "" ||
+    model.length > 32 ||
+    !sizeId(tier) ||
+    vramMiB === null
+  ) {
+    throw invalid("size list");
+  }
+  return { count: countValue, model, tier, vramMiB };
 }
 
 function sizesOf(value: unknown): DeploymentSizeOption[] {
   const body = record(value);
   const listed = body === undefined ? undefined : own(body, "sizes");
   if (!Array.isArray(listed) || listed.length > DEPLOYMENT_SIZES.length) throw invalid("size list");
+  const seen = new Set<string>();
   return (listed as unknown[]).map((item) => {
     const fields = record(item);
-    const id = fields === undefined ? undefined : own(fields, "id"), cpus = fields === undefined ? undefined : own(fields, "cpus");
-    const memoryMiB = fields === undefined ? null : positive(own(fields, "memoryMiB")), available = fields === undefined ? undefined : own(fields, "available");
-    if (!errorCode(id) || typeof cpus !== "string" || cpus === "" || cpus.length > 16 || memoryMiB === null || typeof available !== "boolean") throw invalid("size list");
-    return { id, cpus, memoryMiB, available };
+    const id = fields === undefined ? undefined : own(fields, "id"),
+      cpus = fields === undefined ? undefined : own(fields, "cpus");
+    const memoryMiB = fields === undefined ? null : positive(own(fields, "memoryMiB")),
+      available = fields === undefined ? undefined : own(fields, "available");
+    if (
+      !sizeId(id) ||
+      seen.has(id) ||
+      typeof cpus !== "string" ||
+      cpus === "" ||
+      cpus.length > 16 ||
+      memoryMiB === null ||
+      typeof available !== "boolean"
+    )
+      throw invalid("size list");
+    seen.add(id);
+    const gpu = sizeGpuOf(own(fields!, "gpu"));
+    const reason = own(fields!, "unavailableReason");
+    if (reason !== undefined && (typeof reason !== "string" || reason.length > 512))
+      throw invalid("size list");
+    return {
+      id,
+      cpus,
+      memoryMiB,
+      available,
+      ...(gpu === undefined ? {} : { gpu }),
+      ...(reason === undefined || reason === "" ? {} : { unavailableReason: reason }),
+    };
   });
 }
 
@@ -1459,14 +2186,21 @@ function revisionOf(value: unknown, live: number | null): DeploymentRevision {
   const sha256 = bundle === undefined ? null : text(own(bundle, "sha256"));
   return {
     revision: number,
-    status: typeof state === "string" && (DEPLOYMENT_REVISION_STATUSES as readonly string[]).includes(state) ? state as DeploymentRevisionStatus : "unknown",
+    status:
+      typeof state === "string" &&
+      (DEPLOYMENT_REVISION_STATUSES as readonly string[]).includes(state)
+        ? (state as DeploymentRevisionStatus)
+        : "unknown",
     live: number === live,
     message: text(own(fields, "message")),
     changeMessage: text(own(fields, "changeMessage")),
     createdAt: text(own(fields, "createdAt")),
     liveAt: text(own(fields, "liveAt")),
     failedAt: text(own(fields, "failedAt")),
-    bundle: bundle === undefined || sha256 === null ? null : { sha256, files: count(own(bundle, "files")) }
+    bundle:
+      bundle === undefined || sha256 === null
+        ? null
+        : { sha256, files: count(own(bundle, "files")) },
   };
 }
 
@@ -1477,12 +2211,21 @@ function operationOf(value: unknown): DeploymentOperation | null {
   const action = own(fields, "action");
   const state = own(fields, "status");
   return {
-    action: action === "deploy" || action === "rollback" || action === "token_rotation" || action === "restart" ? action as DeploymentOperation["action"] : "unknown",
+    action:
+      action === "deploy" ||
+      action === "rollback" ||
+      action === "token_rotation" ||
+      action === "restart"
+        ? (action as DeploymentOperation["action"])
+        : "unknown",
     revision,
-    status: typeof state === "string" && (DEPLOYMENT_STATUSES as readonly string[]).includes(state) ? state as DeploymentStatus : "unknown",
+    status:
+      typeof state === "string" && (DEPLOYMENT_STATUSES as readonly string[]).includes(state)
+        ? (state as DeploymentStatus)
+        : "unknown",
     message: text(own(fields, "message")),
     startedAt: text(own(fields, "startedAt")),
-    endedAt: text(own(fields, "endedAt"))
+    endedAt: text(own(fields, "endedAt")),
   };
 }
 
@@ -1493,19 +2236,32 @@ function healthOf(value: unknown): DeploymentHealthReport {
   const state = own(item, "status");
   const answered = own(item, "httpStatus");
   const live = own(body, "liveRevision");
-  if (answered !== undefined && answered !== null && !(typeof answered === "number" && Number.isInteger(answered) && answered >= 100 && answered <= 599)) {
+  if (
+    answered !== undefined &&
+    answered !== null &&
+    !(
+      typeof answered === "number" &&
+      Number.isInteger(answered) &&
+      answered >= 100 &&
+      answered <= 599
+    )
+  ) {
     throw invalid("health report");
   }
-  if (live !== undefined && live !== null && positive(live) === null) throw invalid("health report");
+  if (live !== undefined && live !== null && positive(live) === null)
+    throw invalid("health report");
   return {
     health: {
-      status: typeof state === "string" && (DEPLOYMENT_HEALTH_STATUSES as readonly string[]).includes(state)
-        ? state as DeploymentHealth["status"] : "unknown",
+      status:
+        typeof state === "string" &&
+        (DEPLOYMENT_HEALTH_STATUSES as readonly string[]).includes(state)
+          ? (state as DeploymentHealth["status"])
+          : "unknown",
       httpStatus: typeof answered === "number" ? answered : null,
       revision: positive(own(item, "revision")),
-      checkedAt: text(own(item, "checkedAt"))
+      checkedAt: text(own(item, "checkedAt")),
     },
-    liveRevision: positive(live)
+    liveRevision: positive(live),
   };
 }
 
@@ -1513,14 +2269,26 @@ function deleteReceiptOf(value: unknown, id: string, key: string): DeploymentDel
   const body = record(value);
   const target = body === undefined ? undefined : record(own(body, "deployment"));
   const operation = body === undefined ? undefined : record(own(body, "operation"));
-  if (body === undefined || target === undefined || operation === undefined) throw invalid("delete receipt");
+  if (body === undefined || target === undefined || operation === undefined)
+    throw invalid("delete receipt");
   const name = own(target, "name");
-  if (own(target, "id") !== id || typeof name !== "string" || name === "") throw invalid("delete receipt");
-  const operationId = own(operation, "id"), state = own(operation, "status");
-  const reason = own(operation, "error"), reasonCode = own(operation, "errorCode");
+  if (own(target, "id") !== id || typeof name !== "string" || name === "")
+    throw invalid("delete receipt");
+  const operationId = own(operation, "id"),
+    state = own(operation, "status");
+  const reason = own(operation, "error"),
+    reasonCode = own(operation, "errorCode");
   // Only an operation for this deployment AND this call's key answers this call.
-  if (typeof operationId !== "string" || operationId === "" || own(operation, "kind") !== "delete" || own(operation, "idempotencyKey") !== key ||
-    !DELETION_STATUSES.includes(state as DeploymentDeletion["status"]) || !optionalText(reason) || !optionalText(reasonCode)) throw invalid("delete receipt");
+  if (
+    typeof operationId !== "string" ||
+    operationId === "" ||
+    own(operation, "kind") !== "delete" ||
+    own(operation, "idempotencyKey") !== key ||
+    !DELETION_STATUSES.includes(state as DeploymentDeletion["status"]) ||
+    !optionalText(reason) ||
+    !optionalText(reasonCode)
+  )
+    throw invalid("delete receipt");
   const removed = record(own(body, "deleted"));
   const containers = removed === undefined ? null : count(own(removed, "containers"));
   const images = removed === undefined ? null : count(own(removed, "images"));
@@ -1528,37 +2296,74 @@ function deleteReceiptOf(value: unknown, id: string, key: string): DeploymentDel
   return {
     deployment: { id, name },
     operation: {
-      id: operationId, kind: "delete", status: state as DeploymentDeletion["status"], idempotencyKey: key,
-      ...(reason === undefined ? {} : { error: reason as string | null }), ...(reasonCode === undefined ? {} : { errorCode: reasonCode as string | null })
+      id: operationId,
+      kind: "delete",
+      status: state as DeploymentDeletion["status"],
+      idempotencyKey: key,
+      ...(reason === undefined ? {} : { error: reason as string | null }),
+      ...(reasonCode === undefined ? {} : { errorCode: reasonCode as string | null }),
     },
-    deleted: containers === null || images === null || typeof volume !== "boolean" ? null : { containers, images, volume }
+    deleted:
+      containers === null || images === null || typeof volume !== "boolean"
+        ? null
+        : { containers, images, volume },
   };
 }
 
-const DELETION_STATUSES: readonly DeploymentDeletion["status"][] = ["deleting", "completed", "failed"];
+const DELETION_STATUSES: readonly DeploymentDeletion["status"][] = [
+  "deleting",
+  "completed",
+  "failed",
+];
 
 /** One claim for deployment `id`; a pending claim must carry its TXT record. Unknown fields are left out. */
 function domainOf(value: unknown, id: string, what: string): DeploymentDomain {
   const fields = record(value);
   if (fields === undefined) throw invalid(what);
-  const hostname = own(fields, "hostname"), state = own(fields, "state"), certificate = own(fields, "certificate");
-  const expires = own(fields, "certificateExpiresAt"), checked = own(fields, "certificateCheckedAt");
-  if (typeof hostname !== "string" || hostname === "" || hostname.length > 253 || own(fields, "deploymentId") !== id ||
-    (state !== "pending" && state !== "attached") || !optionalText(expires) || !optionalText(checked)) throw invalid(what);
+  const hostname = own(fields, "hostname"),
+    state = own(fields, "state"),
+    certificate = own(fields, "certificate");
+  const expires = own(fields, "certificateExpiresAt"),
+    checked = own(fields, "certificateCheckedAt");
+  if (
+    typeof hostname !== "string" ||
+    hostname === "" ||
+    hostname.length > 253 ||
+    own(fields, "deploymentId") !== id ||
+    (state !== "pending" && state !== "attached") ||
+    !optionalText(expires) ||
+    !optionalText(checked)
+  )
+    throw invalid(what);
   let verification: DeploymentDomainVerification | null = null;
   if (state === "pending") {
     const proof = record(own(fields, "verification"));
-    const name = proof === undefined ? undefined : own(proof, "name"), challenge = proof === undefined ? undefined : own(proof, "value");
-    if (proof === undefined || own(proof, "type") !== "TXT" || typeof name !== "string" || name === "" || typeof challenge !== "string" || challenge === "") {
+    const name = proof === undefined ? undefined : own(proof, "name"),
+      challenge = proof === undefined ? undefined : own(proof, "value");
+    if (
+      proof === undefined ||
+      own(proof, "type") !== "TXT" ||
+      typeof name !== "string" ||
+      name === "" ||
+      typeof challenge !== "string" ||
+      challenge === ""
+    ) {
       throw invalid(what);
     }
     verification = { type: "TXT", name, value: challenge };
   }
   return {
-    hostname, deploymentId: id, state,
-    certificate: typeof certificate === "string" && (DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES as readonly string[]).includes(certificate)
-      ? certificate as DeploymentDomain["certificate"] : "unknown",
-    certificateExpiresAt: text(expires), certificateCheckedAt: text(checked), verification
+    hostname,
+    deploymentId: id,
+    state,
+    certificate:
+      typeof certificate === "string" &&
+      (DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES as readonly string[]).includes(certificate)
+        ? (certificate as DeploymentDomain["certificate"])
+        : "unknown",
+    certificateExpiresAt: text(expires),
+    certificateCheckedAt: text(checked),
+    verification,
   };
 }
 
@@ -1568,33 +2373,45 @@ function domainOf(value: unknown, id: string, what: string): DeploymentDomain {
  * two labels, without a scheme, user name, path, query, port or wildcard, and not an IP address.
  */
 export function normalizeDeploymentHostname(value: string): string {
-  const refuse = (why: string) => request(`A custom domain is a public DNS hostname such as app.example.com: ${why}.`);
+  const refuse = (why: string) =>
+    request(`A custom domain is a public DNS hostname such as app.example.com: ${why}.`);
   if (typeof value !== "string") throw refuse("give the hostname as text");
   let name = value.trim().toLowerCase();
   if (name === "") throw refuse("the hostname is empty");
-  if (name.includes("://")) throw refuse("give the hostname alone, without a scheme such as https://");
-  if (name.includes("/") || name.includes("?") || name.includes("#")) throw refuse("give the hostname alone, without a path or query");
+  if (name.includes("://"))
+    throw refuse("give the hostname alone, without a scheme such as https://");
+  if (name.includes("/") || name.includes("?") || name.includes("#"))
+    throw refuse("give the hostname alone, without a path or query");
   if (name.includes("@")) throw refuse("give the hostname alone, without a user name");
-  if (name.includes("[") || name.includes(":")) throw refuse("give the hostname alone, without a port; an IP address is not a domain");
+  if (name.includes("[") || name.includes(":"))
+    throw refuse("give the hostname alone, without a port; an IP address is not a domain");
   if (name.includes("*")) throw refuse("a wildcard is not taken; add each hostname");
   if (name.endsWith(".")) name = name.substring(0, name.length - 1);
   let ascii = true;
-  for (let index = 0; index < name.length; index += 1) if (name.charCodeAt(index) > 126) ascii = false;
+  for (let index = 0; index < name.length; index += 1)
+    if (name.charCodeAt(index) > 126) ascii = false;
   if (!ascii) name = domainToASCII(name);
   if (name === "" || name.length > 253) throw refuse("a hostname is 1 to 253 characters");
   const labels = name.split(".");
-  if (labels.length < 2) throw refuse("a public hostname has at least two labels, such as example.com");
+  if (labels.length < 2)
+    throw refuse("a public hostname has at least two labels, such as example.com");
   for (const label of labels) {
-    if (label.length === 0 || label.length > 63) throw refuse("each label between dots is 1 to 63 characters");
-    if (label.charCodeAt(0) === 45 || label.charCodeAt(label.length - 1) === 45) throw refuse("a label does not start or end with a dash");
+    if (label.length === 0 || label.length > 63)
+      throw refuse("each label between dots is 1 to 63 characters");
+    if (label.charCodeAt(0) === 45 || label.charCodeAt(label.length - 1) === 45)
+      throw refuse("a label does not start or end with a dash");
     for (let index = 0; index < label.length; index += 1) {
       const code = label.charCodeAt(index);
-      if (!((code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 45)) throw refuse("a label is letters, digits and dashes");
+      if (!((code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 45))
+        throw refuse("a label is letters, digits and dashes");
     }
   }
   let numeric = true;
   const last = labels[labels.length - 1]!;
-  for (let index = 0; index < last.length; index += 1) { const code = last.charCodeAt(index); if (code < 48 || code > 57) numeric = false; }
+  for (let index = 0; index < last.length; index += 1) {
+    const code = last.charCodeAt(index);
+    if (code < 48 || code > 57) numeric = false;
+  }
   if (numeric) throw refuse("an IP address is not a domain");
   return name;
 }
@@ -1615,15 +2432,22 @@ function envNamesOf(answer: unknown, detail: DeploymentDetail): DeploymentEnvNam
   const base = { id: detail.id, name: detail.name, liveRevision: detail.liveRevision };
   if (detail.liveRevision === null) return { ...base, env: [], secretRefs: [] };
   const listed = own(answer as object, "revisions");
-  const live = Array.isArray(listed) ? (listed as unknown[]).map(record).find((item) => item !== undefined && own(item, "revision") === detail.liveRevision) : undefined;
+  const live = Array.isArray(listed)
+    ? (listed as unknown[])
+        .map(record)
+        .find((item) => item !== undefined && own(item, "revision") === detail.liveRevision)
+    : undefined;
   if (live === undefined) throw invalid("deployment");
-  const settings = own(live, "env"), refs = own(live, "secretRefs");
+  const settings = own(live, "env"),
+    refs = own(live, "secretRefs");
   const settingRecord = settings === undefined || settings === null ? {} : record(settings);
-  if (settingRecord === undefined || (refs !== undefined && refs !== null && !Array.isArray(refs))) throw invalid("deployment");
+  if (settingRecord === undefined || (refs !== undefined && refs !== null && !Array.isArray(refs)))
+    throw invalid("deployment");
   const env = Object.keys(settingRecord);
   const secretRefs = Array.isArray(refs) ? (refs as unknown[]) : [];
   // A name that is not an environment variable name may be a value in the wrong place: refused, never repeated.
-  if (!env.every(envVariableName) || !secretRefs.every(envVariableName)) throw invalid("deployment");
+  if (!env.every(envVariableName) || !secretRefs.every(envVariableName))
+    throw invalid("deployment");
   return { ...base, env: [...env].sort(), secretRefs: [...new Set(secretRefs as string[])].sort() };
 }
 
@@ -1637,11 +2461,15 @@ function envChangeBody(change: DeploymentEnvChange): Record<string, unknown> {
     const settings = record(set);
     if (settings === undefined) throw request("set is an object of NAME: value settings.");
     const names = Object.keys(settings);
-    if (names.length > MAX_ENV_SETTINGS) throw request(`A change sets at most ${MAX_ENV_SETTINGS} settings.`);
+    if (names.length > MAX_ENV_SETTINGS)
+      throw request(`A change sets at most ${MAX_ENV_SETTINGS} settings.`);
     const copy: Record<string, string> = {};
     for (const name of names) {
       const value = own(settings, name);
-      if (!envVariableName(name)) throw request("A setting name is letters, digits and underscores, not starting with a digit.");
+      if (!envVariableName(name))
+        throw request(
+          "A setting name is letters, digits and underscores, not starting with a digit.",
+        );
       if (typeof value !== "string") throw request(`The value of setting ${name} must be text.`);
       copy[name] = value;
     }
@@ -1652,18 +2480,29 @@ function envChangeBody(change: DeploymentEnvChange): Record<string, unknown> {
   const refs = own(fields, "secretRefs");
   if (refs !== undefined) {
     const holder = record(refs);
-    if (holder === undefined) throw request("secretRefs is an object with add and remove name lists.");
-    const add = nameList(own(holder, "add"), "secretRefs.add", MAX_SECRET_REFS), remove = nameList(own(holder, "remove"), "secretRefs.remove", MAX_SECRET_REFS);
-    if (add.some((name) => remove.includes(name))) throw request("A secret reference cannot be both added and removed.");
-    if (add.length > 0 || remove.length > 0) body.secretRefs = { ...(add.length > 0 ? { add } : {}), ...(remove.length > 0 ? { remove } : {}) };
+    if (holder === undefined)
+      throw request("secretRefs is an object with add and remove name lists.");
+    const add = nameList(own(holder, "add"), "secretRefs.add", MAX_SECRET_REFS),
+      remove = nameList(own(holder, "remove"), "secretRefs.remove", MAX_SECRET_REFS);
+    if (add.some((name) => remove.includes(name)))
+      throw request("A secret reference cannot be both added and removed.");
+    if (add.length > 0 || remove.length > 0)
+      body.secretRefs = {
+        ...(add.length > 0 ? { add } : {}),
+        ...(remove.length > 0 ? { remove } : {}),
+      };
   }
-  if (Object.hasOwn(body, "set") && unset.some((name) => Object.hasOwn(body.set as object, name))) throw request("A setting cannot be both set and unset.");
+  if (Object.hasOwn(body, "set") && unset.some((name) => Object.hasOwn(body.set as object, name)))
+    throw request("A setting cannot be both set and unset.");
   if (body.set === undefined && body.unset === undefined && body.secretRefs === undefined) {
-    throw request("A settings change needs a setting to set, a name to unset, or a secret reference to add or remove.");
+    throw request(
+      "A settings change needs a setting to set, a name to unset, or a secret reference to add or remove.",
+    );
   }
   const message = own(fields, "message");
   if (message !== undefined) {
-    if (typeof message !== "string" || message.length > MAX_CHANGE_MESSAGE) throw request(`message is text of at most ${MAX_CHANGE_MESSAGE} characters.`);
+    if (typeof message !== "string" || message.length > MAX_CHANGE_MESSAGE)
+      throw request(`message is text of at most ${MAX_CHANGE_MESSAGE} characters.`);
     body.message = message;
   }
   return body;
@@ -1674,7 +2513,10 @@ function nameList(value: unknown, label: string, max: number): string[] {
   if (!Array.isArray(value)) throw request(`${label} is a list of names.`);
   const names = value as unknown[];
   if (names.length > max) throw request(`${label} holds at most ${max} names.`);
-  if (!names.every(envVariableName)) throw request(`${label} holds names: letters, digits and underscores, not starting with a digit.`);
+  if (!names.every(envVariableName))
+    throw request(
+      `${label} holds names: letters, digits and underscores, not starting with a digit.`,
+    );
   return [...new Set(names as string[])];
 }
 
@@ -1690,7 +2532,8 @@ function envBudgetOf(detail: object | undefined): DeploymentEnvBudget {
     if (item === undefined) return;
     const name = own(item, "name");
     const bytes = count(own(item, "bytes") ?? own(item, "byteCount") ?? own(item, "size"));
-    if (envVariableName(name) && bytes !== null && !names.some((known) => known.name === name)) names.push({ name, bytes });
+    if (envVariableName(name) && bytes !== null && !names.some((known) => known.name === name))
+      names.push({ name, bytes });
   };
   if (detail === undefined) return { limitBytes: null, totalBytes: null, names };
   entry(detail);
@@ -1699,15 +2542,19 @@ function envBudgetOf(detail: object | undefined): DeploymentEnvBudget {
     if (Array.isArray(value)) for (const item of (value as unknown[]).slice(0, 32)) entry(item);
     else if (record(value) !== undefined) entry(value);
   }
-  const limit = count(own(detail, "limitBytes") ?? own(detail, "limit") ?? own(detail, "budgetBytes"));
-  const total = count(own(detail, "totalBytes") ?? own(detail, "measuredBytes") ?? own(detail, "usedBytes"));
+  const limit = count(
+    own(detail, "limitBytes") ?? own(detail, "limit") ?? own(detail, "budgetBytes"),
+  );
+  const total = count(
+    own(detail, "totalBytes") ?? own(detail, "measuredBytes") ?? own(detail, "usedBytes"),
+  );
   return { limitBytes: limit, totalBytes: total, names };
 }
 
 function budgetReason(budget: DeploymentEnvBudget): string {
   const sizes = [
     ...(budget.totalBytes === null ? [] : [`${budget.totalBytes} bytes in all`]),
-    ...(budget.limitBytes === null ? [] : [`the limit is ${budget.limitBytes} bytes`])
+    ...(budget.limitBytes === null ? [] : [`the limit is ${budget.limitBytes} bytes`]),
   ];
   const named = budget.names.map((item) => `${item.name} (${item.bytes} bytes)`).join(", ");
   return `: the environment is larger than the control plane allows${sizes.length === 0 ? "" : ` (${sizes.join("; ")})`}${named === "" ? "." : `. Largest: ${named}.`}`;
@@ -1717,18 +2564,23 @@ function budgetReason(budget: DeploymentEnvBudget): string {
 
 const WORKSPACE_SCHEMA = "omega-workspace-deployments/v1";
 
-
 /**
  * RotateWorkspaceDeploymentGithubSecretResponse: an object whose `secret` (when present) is a non-empty string, kept
  * whatever else the answer carries; without a secret (a replay) its `url` must be a string of at most 512 characters.
  * `request_id` (at most 64) and `receipt` (an object) are kept when well formed. A present but empty secret is invalid.
  */
-function githubSecretRotationOf(value: unknown): Omit<DeploymentGithubSecretRotation, "idempotencyKey"> {
+function githubSecretRotationOf(
+  value: unknown,
+): Omit<DeploymentGithubSecretRotation, "idempotencyKey"> {
   const body = record(value);
   if (body === undefined) throw invalid("GitHub webhook secret rotation");
-  const url = own(body, "url"), secret = own(body, "secret"), requestId = own(body, "request_id"), receipt = own(body, "receipt");
+  const url = own(body, "url"),
+    secret = own(body, "secret"),
+    requestId = own(body, "request_id"),
+    receipt = own(body, "receipt");
   const hasSecret = Object.hasOwn(body, "secret");
-  if (hasSecret && !(typeof secret === "string" && secret !== "")) throw invalid("GitHub webhook secret rotation");
+  if (hasSecret && !(typeof secret === "string" && secret !== ""))
+    throw invalid("GitHub webhook secret rotation");
   const urlValid = typeof url === "string" && [...url].length <= 512;
   // The rotation has happened once a secret is answered: the old secret is dead and a replay omits the new one. So a
   // secret is always kept, whatever else the answer carries (unknown fields are ignored, a malformed url, request_id or
@@ -1737,9 +2589,14 @@ function githubSecretRotationOf(value: unknown): Omit<DeploymentGithubSecretRota
   return {
     url: urlValid ? url : "",
     ...(hasSecret ? { secret: secret as string } : {}),
-    ...(typeof requestId === "string" && [...requestId].length <= 64 ? { request_id: requestId } : {}),
-    ...(record(receipt) !== undefined ? { receipt: receipt as Readonly<Record<string, unknown>> } : {}),
-    created: hasSecret, replayed: !hasSecret
+    ...(typeof requestId === "string" && [...requestId].length <= 64
+      ? { request_id: requestId }
+      : {}),
+    ...(record(receipt) !== undefined
+      ? { receipt: receipt as Readonly<Record<string, unknown>> }
+      : {}),
+    created: hasSecret,
+    replayed: !hasSecret,
   };
 }
 
@@ -1770,39 +2627,80 @@ function alertWindow(value: unknown): value is DeploymentAlertWindow {
 function alertRuleInput(rule: DeploymentAlertRuleInput): Record<string, unknown> {
   const fields = record(rule);
   if (fields === undefined) throw request("An alert rule is an object.");
-  const metric = own(fields, "metric"), threshold = own(fields, "threshold"), windowMinutes = own(fields, "windowMinutes");
-  const minCalls = own(fields, "minCalls"), subscription = own(fields, "notificationSubscriptionId");
-  if (!(DEPLOYMENT_ALERT_METRICS as readonly unknown[]).includes(metric)) throw request("An alert metric is error_rate, p95_ms or restarts.");
+  const metric = own(fields, "metric"),
+    threshold = own(fields, "threshold"),
+    windowMinutes = own(fields, "windowMinutes");
+  const minCalls = own(fields, "minCalls"),
+    subscription = own(fields, "notificationSubscriptionId");
+  if (!(DEPLOYMENT_ALERT_METRICS as readonly unknown[]).includes(metric))
+    throw request("An alert metric is error_rate, p95_ms or restarts.");
   if (!alertThreshold(metric, threshold)) {
-    throw request(metric === "error_rate" ? "An error_rate threshold is a fraction above 0, at most 1."
-      : metric === "p95_ms" ? "A p95_ms threshold is whole milliseconds from 1 to 600000." : "A restarts threshold is a whole count from 1.");
+    throw request(
+      metric === "error_rate"
+        ? "An error_rate threshold is a fraction above 0, at most 1."
+        : metric === "p95_ms"
+          ? "A p95_ms threshold is whole milliseconds from 1 to 600000."
+          : "A restarts threshold is a whole count from 1.",
+    );
   }
   if (!alertWindow(windowMinutes)) throw request("An alert window is 5, 15 or 60 minutes.");
-  if (minCalls !== undefined && !alertMinCalls(minCalls)) throw request("minCalls is a whole number from 1 to 100000.");
-  if (subscription !== undefined && !subscriptionId(subscription)) throw request("A notification target id is 1 to 256 letters, digits and ._:@/- starting with a letter or digit.");
-  return { metric, threshold, windowMinutes, ...(minCalls === undefined ? {} : { minCalls }), ...(subscription === undefined ? {} : { notificationSubscriptionId: subscription }) };
+  if (minCalls !== undefined && !alertMinCalls(minCalls))
+    throw request("minCalls is a whole number from 1 to 100000.");
+  if (subscription !== undefined && !subscriptionId(subscription))
+    throw request(
+      "A notification target id is 1 to 256 letters, digits and ._:@/- starting with a letter or digit.",
+    );
+  return {
+    metric,
+    threshold,
+    windowMinutes,
+    ...(minCalls === undefined ? {} : { minCalls }),
+    ...(subscription === undefined ? {} : { notificationSubscriptionId: subscription }),
+  };
 }
 
 /** A persisted rule's fields; anything else the control plane sends is dropped. */
 function alertRuleOf(value: unknown, what: string): DeploymentAlertRule {
   const fields = record(value);
   if (fields === undefined) throw invalid(what);
-  const id = own(fields, "id"), metric = own(fields, "metric"), threshold = own(fields, "threshold"), windowMinutes = own(fields, "windowMinutes");
-  const minCalls = own(fields, "minCalls"), subscription = own(fields, "notificationSubscriptionId");
-  if (!alertIdShape(id) || !(DEPLOYMENT_ALERT_METRICS as readonly unknown[]).includes(metric) || !alertThreshold(metric, threshold) || !alertWindow(windowMinutes) ||
-    !alertMinCalls(minCalls) || (subscription !== undefined && !subscriptionId(subscription))) throw invalid(what);
+  const id = own(fields, "id"),
+    metric = own(fields, "metric"),
+    threshold = own(fields, "threshold"),
+    windowMinutes = own(fields, "windowMinutes");
+  const minCalls = own(fields, "minCalls"),
+    subscription = own(fields, "notificationSubscriptionId");
+  if (
+    !alertIdShape(id) ||
+    !(DEPLOYMENT_ALERT_METRICS as readonly unknown[]).includes(metric) ||
+    !alertThreshold(metric, threshold) ||
+    !alertWindow(windowMinutes) ||
+    !alertMinCalls(minCalls) ||
+    (subscription !== undefined && !subscriptionId(subscription))
+  )
+    throw invalid(what);
   return {
-    id, metric: metric as DeploymentAlertMetric, threshold: threshold as number, windowMinutes, minCalls,
-    notificationSubscriptionId: subscription === undefined ? null : subscription
+    id,
+    metric: metric as DeploymentAlertMetric,
+    threshold: threshold as number,
+    windowMinutes,
+    minCalls,
+    notificationSubscriptionId: subscription === undefined ? null : subscription,
   };
 }
 
 function alertOf(value: unknown): DeploymentAlert {
   const rule = alertRuleOf(value, "alert list");
   const fields = value as object;
-  const state = own(fields, "state"), since = own(fields, "since"), current = own(fields, "value");
-  if (!(DEPLOYMENT_ALERT_STATES as readonly unknown[]).includes(state) || typeof since !== "string" || !Number.isFinite(Date.parse(since)) ||
-    !(current === null || (typeof current === "number" && Number.isFinite(current) && current >= 0))) throw invalid("alert list");
+  const state = own(fields, "state"),
+    since = own(fields, "since"),
+    current = own(fields, "value");
+  if (
+    !(DEPLOYMENT_ALERT_STATES as readonly unknown[]).includes(state) ||
+    typeof since !== "string" ||
+    !Number.isFinite(Date.parse(since)) ||
+    !(current === null || (typeof current === "number" && Number.isFinite(current) && current >= 0))
+  )
+    throw invalid("alert list");
   return { ...rule, state: state as DeploymentAlert["state"], since, value: current };
 }
 
@@ -1817,17 +2715,32 @@ function requiredRevision(value: unknown): number {
 function sbomOf(value: unknown): DeploymentRevisionSbom {
   const what = "SBOM";
   const body = record(value);
-  if (body === undefined || own(body, "bomFormat") !== "CycloneDX" || own(body, "specVersion") !== "1.5" || own(body, "version") !== 1) throw invalid(what);
+  if (
+    body === undefined ||
+    own(body, "bomFormat") !== "CycloneDX" ||
+    own(body, "specVersion") !== "1.5" ||
+    own(body, "version") !== 1
+  )
+    throw invalid(what);
   const serialNumber = own(body, "serialNumber");
   const metadata = record(own(body, "metadata"));
   const listed = own(body, "components");
-  if (!sbomSerialNumber(serialNumber) || metadata === undefined || !Array.isArray(listed)) throw invalid(what);
+  if (!sbomSerialNumber(serialNumber) || metadata === undefined || !Array.isArray(listed))
+    throw invalid(what);
   const components: DeploymentSbomComponent[] = [];
   for (const item of listed as unknown[]) {
     const fields = record(item);
-    const type = fields === undefined ? undefined : own(fields, "type"), name = fields === undefined ? undefined : own(fields, "name");
-    const version = fields === undefined ? undefined : own(fields, "version"), bomRef = fields === undefined ? undefined : own(fields, "bom-ref");
-    if (typeof type !== "string" || typeof name !== "string" || typeof version !== "string" || typeof bomRef !== "string") throw invalid(what);
+    const type = fields === undefined ? undefined : own(fields, "type"),
+      name = fields === undefined ? undefined : own(fields, "name");
+    const version = fields === undefined ? undefined : own(fields, "version"),
+      bomRef = fields === undefined ? undefined : own(fields, "bom-ref");
+    if (
+      typeof type !== "string" ||
+      typeof name !== "string" ||
+      typeof version !== "string" ||
+      typeof bomRef !== "string"
+    )
+      throw invalid(what);
     components.push({ type, name, version, bomRef });
   }
   let osInventory: string | null = null;
@@ -1835,91 +2748,227 @@ function sbomOf(value: unknown): DeploymentRevisionSbom {
   if (Array.isArray(properties)) {
     for (const item of properties as unknown[]) {
       const fields = record(item);
-      const inventory = fields !== undefined && own(fields, "name") === "omega:os-inventory" ? own(fields, "value") : undefined;
-      if (typeof inventory === "string") { osInventory = inventory; break; }
+      const inventory =
+        fields !== undefined && own(fields, "name") === "omega:os-inventory"
+          ? own(fields, "value")
+          : undefined;
+      if (typeof inventory === "string") {
+        osInventory = inventory;
+        break;
+      }
     }
   }
-  return { format: "CycloneDX", specVersion: "1.5", serialNumber, osInventory, components, document: body as Record<string, unknown> };
+  return {
+    format: "CycloneDX",
+    specVersion: "1.5",
+    serialNumber,
+    osInventory,
+    components,
+    document: body as Record<string, unknown>,
+  };
 }
 
 function vulnerabilitiesOf(value: unknown): DeploymentRevisionVulnerabilities {
   const bad = () => invalid("vulnerability report");
   const body = record(value);
-  if (body === undefined || own(body, "schemaVersion") !== "omega-workspace-deployments/v1" || own(body, "format") !== "omega-vulns/1") throw bad();
-  const mirror = record(own(body, "mirror")), scanned = record(own(body, "scanned")), findings = own(body, "findings");
-  if (mirror === undefined || scanned === undefined || !Array.isArray(findings) || !Object.hasOwn(body, "os")) throw bad();
-  const source = own(mirror, "source"), date = own(mirror, "date"), sha256 = own(mirror, "sha256"), ageDays = count(own(mirror, "ageDays")), stale = own(mirror, "stale");
-  if (source !== "osv.dev npm export" || !isoDate(date) || typeof sha256 !== "string" || sha256.length > VULN_SHA256_MAX || ageDays === null || typeof stale !== "boolean") throw bad();
-  const runtime = count(own(scanned, "runtime")), project = count(own(scanned, "project")), unparsed = count(own(scanned, "unparsed"));
+  if (
+    body === undefined ||
+    own(body, "schemaVersion") !== "omega-workspace-deployments/v1" ||
+    own(body, "format") !== "omega-vulns/1"
+  )
+    throw bad();
+  const mirror = record(own(body, "mirror")),
+    scanned = record(own(body, "scanned")),
+    findings = own(body, "findings");
+  if (
+    mirror === undefined ||
+    scanned === undefined ||
+    !Array.isArray(findings) ||
+    !Object.hasOwn(body, "os")
+  )
+    throw bad();
+  const source = own(mirror, "source"),
+    date = own(mirror, "date"),
+    sha256 = own(mirror, "sha256"),
+    ageDays = count(own(mirror, "ageDays")),
+    stale = own(mirror, "stale");
+  if (
+    source !== "osv.dev npm export" ||
+    !isoDate(date) ||
+    typeof sha256 !== "string" ||
+    sha256.length > VULN_SHA256_MAX ||
+    ageDays === null ||
+    typeof stale !== "boolean"
+  )
+    throw bad();
+  const runtime = count(own(scanned, "runtime")),
+    project = count(own(scanned, "project")),
+    unparsed = count(own(scanned, "unparsed"));
   if (runtime === null || project === null || unparsed === null) throw bad();
   const npm = (findings as unknown[]).map((item): DeploymentVulnerabilityFinding => {
     const fields = record(item);
     const common = fields === undefined ? undefined : findingCommon(fields);
     const layer = fields === undefined ? undefined : own(fields, "layer");
-    if (fields === undefined || common === undefined || (layer !== "runtime" && layer !== "project")) throw bad();
-    return { id: common.id, aliases: common.aliases, package: common.package, version: common.version, layer, severity: common.severity, fixed: common.fixed, summary: common.summary };
+    if (
+      fields === undefined ||
+      common === undefined ||
+      (layer !== "runtime" && layer !== "project")
+    )
+      throw bad();
+    return {
+      id: common.id,
+      aliases: common.aliases,
+      package: common.package,
+      version: common.version,
+      layer,
+      severity: common.severity,
+      fixed: common.fixed,
+      summary: common.summary,
+    };
   });
   return {
-    format: "omega-vulns/1", mirror: { source, date, sha256, ageDays, stale }, scanned: { runtime, project, unparsed }, findings: npm,
-    os: osSectionOf(own(body, "os"), bad)
+    format: "omega-vulns/1",
+    mirror: { source, date, sha256, ageDays, stale },
+    scanned: { runtime, project, unparsed },
+    findings: npm,
+    os: osSectionOf(own(body, "os"), bad),
   };
 }
 
 // Client caps on the report's unbounded strings, pending the EE contract (customer-openapi.v1.json is not in this repo):
 // the same style of cap as the npm mirror sha256 (128) and the 100-item list cap used for notification targets.
-const VULN_ID_MAX = 256, VULN_ALIASES_MAX = 100, VULN_ECOSYSTEM_MAX = 64, VULN_MIRROR_SOURCE_MAX = 64, VULN_SHA256_MAX = 128;
+const VULN_ID_MAX = 256,
+  VULN_ALIASES_MAX = 100,
+  VULN_ECOSYSTEM_MAX = 64,
+  VULN_MIRROR_SOURCE_MAX = 64,
+  VULN_SHA256_MAX = 128;
 
-type FindingCommon = Pick<DeploymentVulnerabilityFinding, "id" | "aliases" | "package" | "version" | "severity" | "fixed" | "summary">;
+type FindingCommon = Pick<
+  DeploymentVulnerabilityFinding,
+  "id" | "aliases" | "package" | "version" | "severity" | "fixed" | "summary"
+>;
 
 /** The fields npm and OS findings share, or undefined when one is missing or of the wrong type. */
 function findingCommon(fields: object): FindingCommon | undefined {
-  const id = own(fields, "id"), aliases = own(fields, "aliases"), name = own(fields, "package"), version = own(fields, "version");
-  const severity = own(fields, "severity"), fixed = own(fields, "fixed"), summary = own(fields, "summary");
-  if (typeof id !== "string" || id.length > VULN_ID_MAX || typeof name !== "string" || typeof version !== "string" || !Array.isArray(aliases) ||
-    aliases.length > VULN_ALIASES_MAX || !(aliases as unknown[]).every((alias) => typeof alias === "string" && alias.length <= VULN_ID_MAX) ||
+  const id = own(fields, "id"),
+    aliases = own(fields, "aliases"),
+    name = own(fields, "package"),
+    version = own(fields, "version");
+  const severity = own(fields, "severity"),
+    fixed = own(fields, "fixed"),
+    summary = own(fields, "summary");
+  if (
+    typeof id !== "string" ||
+    id.length > VULN_ID_MAX ||
+    typeof name !== "string" ||
+    typeof version !== "string" ||
+    !Array.isArray(aliases) ||
+    aliases.length > VULN_ALIASES_MAX ||
+    !(aliases as unknown[]).every(
+      (alias) => typeof alias === "string" && alias.length <= VULN_ID_MAX,
+    ) ||
     !(DEPLOYMENT_VULNERABILITY_SEVERITIES as readonly unknown[]).includes(severity) ||
-    !(fixed === null || typeof fixed === "string") || !(summary === null || typeof summary === "string")) return undefined;
-  return { id, aliases: [...aliases as string[]], package: name, version, severity: severity as DeploymentVulnerabilitySeverity, fixed, summary };
+    !(fixed === null || typeof fixed === "string") ||
+    !(summary === null || typeof summary === "string")
+  )
+    return undefined;
+  return {
+    id,
+    aliases: [...(aliases as string[])],
+    package: name,
+    version,
+    severity: severity as DeploymentVulnerabilitySeverity,
+    fixed,
+    summary,
+  };
 }
 
-function osSectionOf(value: unknown, bad: () => DeploymentClientError): DeploymentRevisionVulnerabilities["os"] {
+function osSectionOf(
+  value: unknown,
+  bad: () => DeploymentClientError,
+): DeploymentRevisionVulnerabilities["os"] {
   if (value === null) return null;
   const section = record(value);
   if (section === undefined || !Object.hasOwn(section, "os")) throw bad();
-  const system = own(section, "os"), findings = own(section, "findings"), mirrors = own(section, "mirrors"), skippedBy = record(own(section, "skippedBy"));
-  const scanned = count(own(section, "scanned")), skipped = count(own(section, "skipped"));
-  if (!Array.isArray(findings) || !Array.isArray(mirrors) || mirrors.length > 3 || skippedBy === undefined || scanned === null || skipped === null) throw bad();
+  const system = own(section, "os"),
+    findings = own(section, "findings"),
+    mirrors = own(section, "mirrors"),
+    skippedBy = record(own(section, "skippedBy"));
+  const scanned = count(own(section, "scanned")),
+    skipped = count(own(section, "skipped"));
+  if (
+    !Array.isArray(findings) ||
+    !Array.isArray(mirrors) ||
+    mirrors.length > 3 ||
+    skippedBy === undefined ||
+    scanned === null ||
+    skipped === null
+  )
+    throw bad();
   let os: { id: string; versionId: string } | null = null;
   if (system !== null) {
     const fields = record(system);
-    const id = fields === undefined ? undefined : own(fields, "id"), versionId = fields === undefined ? undefined : own(fields, "versionId");
+    const id = fields === undefined ? undefined : own(fields, "id"),
+      versionId = fields === undefined ? undefined : own(fields, "versionId");
     if (typeof id !== "string" || typeof versionId !== "string") throw bad();
     os = { id, versionId };
   }
-  const unknownEcosystem = count(own(skippedBy, "unknownEcosystem")), notCollected = count(own(skippedBy, "notCollected")), unparsedVersion = count(own(skippedBy, "unparsedVersion"));
+  const unknownEcosystem = count(own(skippedBy, "unknownEcosystem")),
+    notCollected = count(own(skippedBy, "notCollected")),
+    unparsedVersion = count(own(skippedBy, "unparsedVersion"));
   if (unknownEcosystem === null || notCollected === null || unparsedVersion === null) throw bad();
   return {
-    os, scanned, skipped, skippedBy: { unknownEcosystem, notCollected, unparsedVersion },
+    os,
+    scanned,
+    skipped,
+    skippedBy: { unknownEcosystem, notCollected, unparsedVersion },
     findings: (findings as unknown[]).map((item): DeploymentOsVulnerabilityFinding => {
       const fields = record(item);
       const common = fields === undefined ? undefined : findingCommon(fields);
       if (fields === undefined || common === undefined) throw bad();
-      const ecosystem = own(fields, "ecosystem"), source = own(fields, "source"), matchedOn = own(fields, "matchedOn"), sourceVersion = own(fields, "sourceVersion");
-      if (typeof ecosystem !== "string" || ecosystem.length > VULN_ECOSYSTEM_MAX || !(source === null || typeof source === "string") || (matchedOn !== "package" && matchedOn !== "source") ||
-        !(sourceVersion === undefined || typeof sourceVersion === "string")) throw bad();
+      const ecosystem = own(fields, "ecosystem"),
+        source = own(fields, "source"),
+        matchedOn = own(fields, "matchedOn"),
+        sourceVersion = own(fields, "sourceVersion");
+      if (
+        typeof ecosystem !== "string" ||
+        ecosystem.length > VULN_ECOSYSTEM_MAX ||
+        !(source === null || typeof source === "string") ||
+        (matchedOn !== "package" && matchedOn !== "source") ||
+        !(sourceVersion === undefined || typeof sourceVersion === "string")
+      )
+        throw bad();
       return { ...common, ecosystem, source, matchedOn, sourceVersion: sourceVersion ?? null };
     }),
     mirrors: (mirrors as unknown[]).map((item): DeploymentOsVulnerabilityMirror => {
       const fields = record(item);
-      const ecosystem = fields === undefined ? undefined : own(fields, "ecosystem"), status = fields === undefined ? undefined : own(fields, "status");
-      if (fields === undefined || (ecosystem !== "Debian" && ecosystem !== "Alpine" && ecosystem !== "Wolfi")) throw bad();
+      const ecosystem = fields === undefined ? undefined : own(fields, "ecosystem"),
+        status = fields === undefined ? undefined : own(fields, "status");
+      if (
+        fields === undefined ||
+        (ecosystem !== "Debian" && ecosystem !== "Alpine" && ecosystem !== "Wolfi")
+      )
+        throw bad();
       if (status === "not_collected") return { ecosystem, status };
-      if (status === "unusable") { const reason = own(fields, "reason"); if (typeof reason !== "string") throw bad(); return { ecosystem, status, reason }; }
-      const source = own(fields, "source"), date = own(fields, "date"), sha256 = own(fields, "sha256");
-      if (status !== "loaded" || typeof source !== "string" || source.length > VULN_MIRROR_SOURCE_MAX || !isoDate(date) ||
-        typeof sha256 !== "string" || sha256.length > VULN_SHA256_MAX) throw bad();
+      if (status === "unusable") {
+        const reason = own(fields, "reason");
+        if (typeof reason !== "string") throw bad();
+        return { ecosystem, status, reason };
+      }
+      const source = own(fields, "source"),
+        date = own(fields, "date"),
+        sha256 = own(fields, "sha256");
+      if (
+        status !== "loaded" ||
+        typeof source !== "string" ||
+        source.length > VULN_MIRROR_SOURCE_MAX ||
+        !isoDate(date) ||
+        typeof sha256 !== "string" ||
+        sha256.length > VULN_SHA256_MAX
+      )
+        throw bad();
       return { ecosystem, status, source, date, sha256 };
-    })
+    }),
   };
 }
 
@@ -1930,15 +2979,31 @@ const RUN_LIMITS_SCHEMA = "omega-workspace-deployments/v1";
 /** The contract's bounds: perReplica a whole 1 to 1000, queueDepth a whole 0 to 10000, and no other field. */
 function runLimitsShape(value: unknown): value is DeploymentRunLimits {
   const fields = record(value);
-  if (fields === undefined || Object.keys(fields).some((key) => key !== "perReplica" && key !== "queueDepth")) return false;
-  const perReplica = own(fields, "perReplica"), queueDepth = own(fields, "queueDepth");
-  return typeof perReplica === "number" && Number.isInteger(perReplica) && perReplica >= 1 && perReplica <= 1000 &&
-    typeof queueDepth === "number" && Number.isInteger(queueDepth) && queueDepth >= 0 && queueDepth <= 10_000;
+  if (
+    fields === undefined ||
+    Object.keys(fields).some((key) => key !== "perReplica" && key !== "queueDepth")
+  )
+    return false;
+  const perReplica = own(fields, "perReplica"),
+    queueDepth = own(fields, "queueDepth");
+  return (
+    typeof perReplica === "number" &&
+    Number.isInteger(perReplica) &&
+    perReplica >= 1 &&
+    perReplica <= 1000 &&
+    typeof queueDepth === "number" &&
+    Number.isInteger(queueDepth) &&
+    queueDepth >= 0 &&
+    queueDepth <= 10_000
+  );
 }
 
 function runLimitsInput(limits: unknown): DeploymentRunLimits | null {
   if (limits === null) return null;
-  if (!runLimitsShape(limits)) throw request("Run limits are perReplica, a whole number from 1 to 1000, and queueDepth, a whole number from 0 to 10000 (or null for none).");
+  if (!runLimitsShape(limits))
+    throw request(
+      "Run limits are perReplica, a whole number from 1 to 1000, and queueDepth, a whole number from 0 to 10000 (or null for none).",
+    );
   return { perReplica: limits.perReplica, queueDepth: limits.queueDepth };
 }
 
@@ -1968,51 +3033,98 @@ interface RefusalFacts {
  * The few facts a refusal may add, read from a bounded body: a plain error code (never one holding the token), the live
  * revision a refused change reports, and when to retry; only an explicit decoder may add a message.
  */
-async function refusalFacts(response: Response, token: string, refusalMessage?: DeploymentClientOptions["refusalMessage"]): Promise<RefusalFacts> {
+async function refusalFacts(
+  response: Response,
+  token: string,
+  refusalMessage?: DeploymentClientOptions["refusalMessage"],
+): Promise<RefusalFacts> {
   let parsed: unknown;
-  try { parsed = JSON.parse(await boundedText(response, REFUSAL_LIMIT)); } catch { parsed = undefined; }
+  try {
+    parsed = JSON.parse(await boundedText(response, REFUSAL_LIMIT));
+  } catch {
+    parsed = undefined;
+  }
   const top = record(parsed);
   const nested = top === undefined ? undefined : record(own(top, "error"));
-  const detail = (nested === undefined ? undefined : record(own(nested, "detail"))) ?? (top === undefined ? undefined : record(own(top, "detail")));
+  const detail =
+    (nested === undefined ? undefined : record(own(nested, "detail"))) ??
+    (top === undefined ? undefined : record(own(top, "detail")));
   let serverCode: string | null = null;
   for (const holder of [nested, top]) {
     const value = holder === undefined ? undefined : own(holder, "code");
-    if (errorCode(value) && !value.includes(sentToken(token))) { serverCode = value; break; }
+    if (errorCode(value) && !value.includes(sentToken(token))) {
+      serverCode = value;
+      break;
+    }
   }
   let retryAfterSeconds = headerSeconds(response.headers.get("retry-after"));
   for (const holder of [top, nested, detail]) {
     const value = holder === undefined ? null : count(own(holder, "retryAfterSeconds"));
-    if (value !== null) { retryAfterSeconds = value; break; }
+    if (value !== null) {
+      retryAfterSeconds = value;
+      break;
+    }
   }
   // A wrong_region referral is read from the error object's own detail only, and its endpoint kept only when safe to show.
   const wrongRegion = nested !== undefined && own(nested, "code") === "wrong_region";
   const referral = nested !== undefined && wrongRegion ? record(own(nested, "detail")) : undefined;
   const requested = referral === undefined ? undefined : own(referral, "requestedRegion");
   return {
-    message: response.status === 400 ? refusalMessage?.(parsed) : undefined, serverCode, liveRevision: detail === undefined ? null : positive(own(detail, "liveRevision")),
-    retryAfterSeconds, wrongRegion, requestedRegion: referralRegion(requested, token),
+    message: response.status === 400 ? refusalMessage?.(parsed) : undefined,
+    serverCode,
+    liveRevision: detail === undefined ? null : positive(own(detail, "liveRevision")),
+    retryAfterSeconds,
+    wrongRegion,
+    requestedRegion: referralRegion(requested, token),
     endpoint: referral === undefined ? null : referralEndpoint(own(referral, "endpoint"), token),
-    envBudget: envBudgetOf(detail)
+    envBudget: envBudgetOf(detail),
   };
 }
 
 /** Where a wrong_region refusal says the requested region is served: its endpoint, when that is safe to show. */
-function servedElsewhere(facts: { readonly requestedRegion: string | null; readonly endpoint: string | null }): string {
-  const region = facts.requestedRegion === null ? "the requested region" : `region ${facts.requestedRegion}`;
-  return facts.endpoint === null ? `: ${region} is served elsewhere.`
+function servedElsewhere(facts: {
+  readonly requestedRegion: string | null;
+  readonly endpoint: string | null;
+}): string {
+  const region =
+    facts.requestedRegion === null ? "the requested region" : `region ${facts.requestedRegion}`;
+  return facts.endpoint === null
+    ? `: ${region} is served elsewhere.`
     : `: this control plane serves another region. Set the endpoint for ${region} to ${facts.endpoint} in OMEGA_DEPLOY_REGION_ENDPOINTS.`;
 }
 
-function refusalReason(status: number, facts: RefusalFacts): readonly [DeploymentClientErrorCode, string] {
+function refusalReason(
+  status: number,
+  facts: RefusalFacts,
+): readonly [DeploymentClientErrorCode, string] {
   switch (status) {
-    case 400: return ["bad_request", ": it did not accept the request."];
-    case 401: return ["unauthorized", ": the token was not accepted."];
-    case 403: return ["forbidden", ": this token may not do that."];
-    case 404: return ["not_found", ": no such deployment or revision."];
-    case 409: return ["conflict", conflictReason(facts)];
-    case 429: return ["rate_limited", `: too many requests; try again ${facts.retryAfterSeconds === null ? "later" : `in ${facts.retryAfterSeconds} s`}.`];
-    case 503: return ["unavailable", ": deployments are not available on this control plane right now."];
-    default: return status >= 500 ? ["server_error", ": the control plane failed to answer it."] : ["refused", "."];
+    case 400:
+      if (facts.serverCode === "gpu_unsupported") {
+        return [
+          "bad_request",
+          ": this control plane host does not support the requested GPU size (gpu_unsupported); GPU deployments never fall back to CPU.",
+        ];
+      }
+      return ["bad_request", ": it did not accept the request."];
+    case 401:
+      return ["unauthorized", ": the token was not accepted."];
+    case 403:
+      return ["forbidden", ": this token may not do that."];
+    case 404:
+      return ["not_found", ": no such deployment or revision."];
+    case 409:
+      return ["conflict", conflictReason(facts)];
+    case 429:
+      return [
+        "rate_limited",
+        `: too many requests; try again ${facts.retryAfterSeconds === null ? "later" : `in ${facts.retryAfterSeconds} s`}.`,
+      ];
+    case 503:
+      return ["unavailable", ": deployments are not available on this control plane right now."];
+    default:
+      return status >= 500
+        ? ["server_error", ": the control plane failed to answer it."]
+        : ["refused", "."];
   }
 }
 
@@ -2022,17 +3134,22 @@ function conflictReason(facts: RefusalFacts): string {
       ? ": nothing is live to roll back from, or that revision never went live; only a revision that served before can be rolled back to."
       : `: revision ${facts.liveRevision} is live now; read the deployment again and decide again.`;
   }
-  if (facts.serverCode === "deployment_busy") return ": another change to this deployment is running; try again shortly.";
-  if (facts.serverCode === "scale_conflict") return ": the scale changed since it was read; read the deployment again and decide again.";
+  if (facts.serverCode === "deployment_busy")
+    return ": another change to this deployment is running; try again shortly.";
+  if (facts.serverCode === "scale_conflict")
+    return ": the scale changed since it was read; read the deployment again and decide again.";
   if (facts.serverCode === "domain_taken") return ": another deployment holds that hostname.";
   // Every change route can answer this (restart, rollback, env, scale, size, domains add), so the wording names no route:
   // the key belongs to an earlier, different request whose change may already have happened.
   if (facts.serverCode === "idempotency_conflict") {
     return ": that Idempotency-Key was already used for a different request, so the earlier change may already be applied; read the deployment, then send a new key only for a new change.";
   }
-  if (facts.serverCode === "limit_reached") return ": the deployment already holds its most custom domains (pending and attached); remove one first.";
-  if (facts.serverCode === "run_events_required") return ": run events are off on this control plane, so it keeps no run index.";
-  if (facts.serverCode === "domain_unverified") return ": its TXT proof is missing or the claim changed; publish the TXT record and verify again.";
+  if (facts.serverCode === "limit_reached")
+    return ": the deployment already holds its most custom domains (pending and attached); remove one first.";
+  if (facts.serverCode === "run_events_required")
+    return ": run events are off on this control plane, so it keeps no run index.";
+  if (facts.serverCode === "domain_unverified")
+    return ": its TXT proof is missing or the claim changed; publish the TXT record and verify again.";
   return ": the deployment changed or is busy; read it again and retry.";
 }
 
@@ -2058,8 +3175,13 @@ interface Deadline {
 function startDeadline(timeoutMs: number, outer: AbortSignal | undefined): Deadline {
   const controller = new AbortController();
   let expired = false;
-  const timer = setTimeout(() => { expired = true; controller.abort(); }, timeoutMs);
-  const forward = () => { controller.abort(); };
+  const timer = setTimeout(() => {
+    expired = true;
+    controller.abort();
+  }, timeoutMs);
+  const forward = () => {
+    controller.abort();
+  };
   if (outer !== undefined) {
     if (outer.aborted) controller.abort();
     else outer.addEventListener("abort", forward, { once: true });
@@ -2067,17 +3189,31 @@ function startDeadline(timeoutMs: number, outer: AbortSignal | undefined): Deadl
   return {
     signal: controller.signal,
     expired: () => expired,
-    stopTimer: () => { clearTimeout(timer); },
-    clear: () => { clearTimeout(timer); outer?.removeEventListener("abort", forward); }
+    stopTimer: () => {
+      clearTimeout(timer);
+    },
+    clear: () => {
+      clearTimeout(timer);
+      outer?.removeEventListener("abort", forward);
+    },
   };
 }
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve) => {
-    if (signal?.aborted === true) { resolve(); return; }
+    if (signal?.aborted === true) {
+      resolve();
+      return;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = () => { if (timer !== undefined) clearTimeout(timer); resolve(); };
-    timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
+    const stop = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      resolve();
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
     signal?.addEventListener("abort", stop, { once: true });
   });
 }
@@ -2118,7 +3254,9 @@ interface ServerSentEvent {
 }
 
 /** Server-Sent Events from a response body: LF, CRLF or CR line ends, comments skipped, each event bounded. */
-async function* serverSentEvents(response: Response): AsyncGenerator<ServerSentEvent, void, undefined> {
+async function* serverSentEvents(
+  response: Response,
+): AsyncGenerator<ServerSentEvent, void, undefined> {
   const body = response.body;
   if (body === null) return;
   const reader = body.getReader();
@@ -2141,7 +3279,8 @@ async function* serverSentEvents(response: Response): AsyncGenerator<ServerSentE
       if (pending.length > EVENT_LIMIT) throw invalid("log event");
       for (const line of taken.lines) {
         if (line === "") {
-          if (data.length > 0) yield { event: event === "" ? "message" : event, data: data.join("\n"), id };
+          if (data.length > 0)
+            yield { event: event === "" ? "message" : event, data: data.join("\n"), id };
           event = "";
           data = [];
           size = 0;
@@ -2168,7 +3307,10 @@ async function* serverSentEvents(response: Response): AsyncGenerator<ServerSentE
 }
 
 /** The complete lines at the start of `buffer`, and what is left. A CR at the very end waits for a possible LF. */
-function completeLines(buffer: string, final: boolean): { readonly lines: string[]; readonly rest: string } {
+function completeLines(
+  buffer: string,
+  final: boolean,
+): { readonly lines: string[]; readonly rest: string } {
   const lines: string[] = [];
   let start = 0;
   for (let index = 0; index < buffer.length; index += 1) {
@@ -2188,13 +3330,30 @@ function completeLines(buffer: string, final: boolean): { readonly lines: string
 
 function logLineOf(data: string): DeploymentLogLine {
   let parsed: unknown;
-  try { parsed = JSON.parse(data); } catch { throw invalid("log event"); }
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    throw invalid("log event");
+  }
   const fields = record(parsed);
   const line = fields === undefined ? undefined : own(fields, "line");
   const at = fields === undefined ? undefined : own(fields, "at");
   const source = fields === undefined ? undefined : own(fields, "source");
-  if (fields === undefined || typeof line !== "string" || typeof at !== "string" || (source !== "build" && source !== "runtime")) throw invalid("log event");
-  return { kind: "line", seq: positive(own(fields, "seq")), at, line, source: source as DeploymentLogSource, revision: positive(own(fields, "revision")) };
+  if (
+    fields === undefined ||
+    typeof line !== "string" ||
+    typeof at !== "string" ||
+    (source !== "build" && source !== "runtime")
+  )
+    throw invalid("log event");
+  return {
+    kind: "line",
+    seq: positive(own(fields, "seq")),
+    at,
+    line,
+    source: source as DeploymentLogSource,
+    revision: positive(own(fields, "revision")),
+  };
 }
 
 function endReasonOf(data: string): string {
@@ -2224,7 +3383,16 @@ function deploymentId(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 128) return false;
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
-    if (!((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 45 || code === 95)) return false;
+    if (
+      !(
+        (code >= 48 && code <= 57) ||
+        (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122) ||
+        code === 45 ||
+        code === 95
+      )
+    )
+      return false;
   }
   return true;
 }
@@ -2253,10 +3421,15 @@ function envVariableName(value: unknown): value is string {
 
 /** The contract's SBOM serialNumber: `urn:uuid:` and a lowercase version-5 UUID (variant 8, 9, a or b). */
 function sbomSerialNumber(value: unknown): value is string {
-  if (typeof value !== "string" || value.length !== 45 || !value.startsWith("urn:uuid:")) return false;
+  if (typeof value !== "string" || value.length !== 45 || !value.startsWith("urn:uuid:"))
+    return false;
   for (let index = 9; index < 45; index += 1) {
-    const at = index - 9, code = value.charCodeAt(index);
-    if (at === 8 || at === 13 || at === 18 || at === 23) { if (code !== 45) return false; continue; }
+    const at = index - 9,
+      code = value.charCodeAt(index);
+    if (at === 8 || at === 13 || at === 18 || at === 23) {
+      if (code !== 45) return false;
+      continue;
+    }
     if (!((code >= 48 && code <= 57) || (code >= 97 && code <= 102))) return false;
   }
   return value.charCodeAt(23) === 53 && "89ab".includes(value.charAt(28));
@@ -2283,6 +3456,18 @@ function errorCode(value: unknown): value is string {
   return true;
 }
 
+/** A size class identifier: a lowercase letter, then lowercase letters, digits, `_` and `-`, at most 64. */
+function sizeId(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 64) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    const lower = code >= 97 && code <= 122;
+    if (index === 0 ? !lower : !(lower || (code >= 48 && code <= 57) || code === 95 || code === 45))
+      return false;
+  }
+  return true;
+}
+
 /** Text a header can carry as it is: printable ASCII (spaces allowed), at least one character. */
 function headerText(value: unknown): value is string {
   if (typeof value !== "string" || value.trim() === "") return false;
@@ -2296,7 +3481,10 @@ function headerText(value: unknown): value is string {
 /** Server text for a terminal: control characters (C0, DEL, C1) become spaces, so no escape sequence reaches the screen. */
 function printableText(text: string): string {
   let out = "";
-  for (const ch of text) { const code = ch.codePointAt(0) ?? 0; out += code < 0x20 || (code >= 0x7f && code < 0xa0) ? " " : ch; }
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    out += code < 0x20 || (code >= 0x7f && code < 0xa0) ? " " : ch;
+  }
   return out.trim();
 }
 
@@ -2315,8 +3503,16 @@ function subscriptionId(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 256) return false;
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
-    const alphanumeric = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-    if (!(alphanumeric || (index > 0 && (code === 46 || code === 95 || code === 58 || code === 64 || code === 47 || code === 45)))) return false;
+    const alphanumeric =
+      (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    if (
+      !(
+        alphanumeric ||
+        (index > 0 &&
+          (code === 46 || code === 95 || code === 58 || code === 64 || code === 47 || code === 45))
+      )
+    )
+      return false;
   }
   return true;
 }
@@ -2349,7 +3545,9 @@ function envSettingsOf(answer: unknown, id: string): DeploymentEnvSettings {
   const base = { id: names.id, name: names.name, liveRevision: names.liveRevision };
   if (names.liveRevision === null) return { ...base, env: {}, secretRefs: [] };
   const listed = own(answer as object, "revisions");
-  const live = (listed as unknown[]).map(record).find((item) => item !== undefined && own(item, "revision") === detail.liveRevision)!;
+  const live = (listed as unknown[])
+    .map(record)
+    .find((item) => item !== undefined && own(item, "revision") === detail.liveRevision)!;
   const settings = own(live, "env");
   const settingRecord = settings === undefined || settings === null ? {} : record(settings)!;
   const env: Record<string, string> = Object.create(null) as Record<string, string>;

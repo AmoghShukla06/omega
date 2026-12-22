@@ -1,4 +1,4 @@
-import { workflowRunMetadataWithoutClaim, type AgentWorkflowRunOutput, type JsonObject } from "@omega/core";
+import { workflowRunMetadataWithoutClaim } from "@omega/core/leaf-utilities"; import type { AgentWorkflowRunOutput, JsonObject } from "@omega/core";
 import type { StudioRunStatus } from "./run.js";
 
 /**

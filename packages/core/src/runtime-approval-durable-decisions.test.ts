@@ -184,7 +184,8 @@ describe("A1 durable agent tool approval: approve and deny (regression)", () => 
     const r = await decide({ approved: true, reviewerId: "ana" });
     expect(r.ran).toEqual([{ env: "prod" }]);
     const result = r.result.toolResults[0]!;
-    expect({ ...result, metadata: { ...result.metadata, durationMs: 0 } }).toStrictEqual(APPROVE_RESULT);
+    expect(result.metadata?.toolFingerprint).toMatch(/^[a-f0-9]{16}$/u);
+    expect({ ...result, metadata: { ...result.metadata, durationMs: 0, toolFingerprint: APPROVE_RESULT.metadata.toolFingerprint } }).toStrictEqual(APPROVE_RESULT);
     expect(withoutApprovalId(events(r.trace, "tool.approval.resolved")[0])).toStrictEqual(APPROVE_RESOLVED);
   });
 
