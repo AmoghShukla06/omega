@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadChatConfigWithDiagnostics } from "./config.js";
+import { augmentArgsWithConfig, loadChatConfigWithDiagnostics } from "./config.js";
 
 let root: string;
 let workspace: string;
@@ -62,5 +62,35 @@ describe("a config file's backend and model hold no terminal control characters"
       expect(config).toMatchObject({ backend: "my-proxy", model });
       expect(diagnostics).toEqual([]);
     }
+  });
+});
+
+describe("a saved model stays with the backend it was saved for", () => {
+  const launch = (args: readonly string[]) => augmentArgsWithConfig(args, loadChatConfigWithDiagnostics(workspace, env).config);
+
+  it("--backend over the project's backend uses the model the user saved for that backend", () => {
+    saveUser({ backend: "my-proxy", model: "my-model" });
+    saveProject({ backend: "another", model: "its-model" });
+    expect(launch(["--backend", "my-proxy"])).toEqual(["--backend", "my-proxy", "--model", "my-model"]);
+    expect(launch(["--backend", "my-proxy", "--model", "other"])).toEqual(["--backend", "my-proxy", "--model", "other"]);
+    // A backend neither file names gets no saved model, and without a flag the project's pair is used.
+    expect(launch(["--backend", "third"])).toEqual(["--backend", "third"]);
+    expect(launch([])).toEqual(["--backend", "another", "--model", "its-model"]);
+  });
+
+  it("reads a backend's alias as that backend", () => {
+    saveUser({ backend: "openai", model: "gpt-5-mini" });
+    saveProject({ backend: "another", model: "its-model" });
+    expect(launch(["--backend", "gpt"])).toEqual(["--backend", "gpt", "--model", "gpt-5-mini"]);
+  });
+
+  it("a project file that names only another backend does not get the user's model", () => {
+    saveUser({ backend: "my-proxy", model: "my-model" });
+    saveProject({ backend: "another" });
+    expect(launch([])).toEqual(["--backend", "another"]);
+    saveProject({ backend: "my-proxy" });
+    expect(launch([])).toEqual(["--backend", "my-proxy", "--model", "my-model"]);
+    saveProject({ model: "project-model" });
+    expect(launch([])).toEqual(["--backend", "my-proxy", "--model", "project-model"]);
   });
 });

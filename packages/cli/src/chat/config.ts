@@ -549,7 +549,7 @@ export function loadChatConfigWithDiagnostics(
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
     : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project);
+  const merged = mergeChatConfigs(user, project); recordUserModelChoice(merged.config, user);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);
@@ -622,7 +622,7 @@ export function migrateProjectChatConfigFile(
 export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatConfigLoadResult {
   const diagnostics: ChatConfigDiagnostic[] = [];
   const config: MutableChatConfig = {
-    ...user,
+    ...withoutModelOfAnotherBackend(user, project),
     ...project,
     ...mergeNestedConfig(user, project)
   };
@@ -765,13 +765,14 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   //
   // So the saved model is injected only while the caller is still on the saved backend. Override the
   // backend and the model falls through to that backend's own default, which the provider catalog already
-  // knows. An explicit `--model` always wins, as before.
+  // knows, unless the user's own config saves a model for it. An explicit `--model` always wins, as before.
   const savedBackendStillInForce =
     config.backend === undefined
     || valueAfter(args, "--backend") === undefined
     || chatProviderBackendId(valueAfter(args, "--backend")) === chatProviderBackendId(config.backend);
-  if (config.model !== undefined && valueAfter(args, "--model") === undefined && savedBackendStillInForce) {
-    out.push("--model", config.model);
+  const savedModel = savedBackendStillInForce ? config.model : userModelForBackend(config, valueAfter(args, "--backend"));
+  if (savedModel !== undefined && valueAfter(args, "--model") === undefined) {
+    out.push("--model", savedModel);
   }
   if (config.maxRetries !== undefined && valueAfter(args, "--max-retries") === undefined) {
     out.push("--max-retries", String(config.maxRetries));
@@ -1315,4 +1316,4 @@ export function persistUserChatTrajectDbConfig(
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
-import { configNameDiagnostics, isPlainConfigName } from "./config-model-choice.js";
+import { configNameDiagnostics, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
