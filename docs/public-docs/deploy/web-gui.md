@@ -41,7 +41,7 @@ omega web --workspace scratch
 Omega Chat web GUI running at http://127.0.0.1:51992/?token=3q2-7Rk…  (Ctrl-C to stop)
 ```
 
-Open the printed address, token and all: it works once, in one browser ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
+Open the printed address, token and all: it works once, in one browser. For another browser, or a new address, press Enter in the terminal that runs `omega web` ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
 
 ### Point it at your model
 
@@ -100,7 +100,7 @@ The second answer counts two questions, so the model was shown the first turn. T
 
 ## Security
 
-Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
+Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Enter in the server's terminal prints a new address, and `SIGUSR2` (`kill -USR2 <pid>`, not on Windows) also writes its token to the `--token-file`. A new address replaces the last one; browsers that are already logged in stay so for 8 hours each, up to 16 of them, and their chats go on. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
 
 Every request also passes two checks first, and one that fails gets `403` with a reason:
 
@@ -134,7 +134,7 @@ The session is what stops another program or user on the same machine: without t
 | `--mind-dir <dir>` | `OMEGA_CODE_WORKER_MIND_DIR`, else none | A memory store on disk, instead of memory in the process |
 | `--tools <set>` | `all` | The tools the agent is shown: `all`, `core` (no browser tools), `none`, or a comma list of names |
 | `--confine-shell <mode>` | `auto` | How the operating system confines shell commands: `auto`, `required` or `off` ([What the agent may do](#what-the-agent-may-do)) |
-| `--token-file <file>` | | Write the one-time token to this file (mode 0600). Without a terminal the printed address leaves the token out, so a service needs it. The file stays on disk when the server stops |
+| `--token-file <file>` | | Write the one-time token to this file (mode 0600). Without a terminal the printed address leaves the token out, so a service needs it. The file stays on disk when the server stops. `SIGUSR2` makes the server write a new token to it |
 
 **The model: `--backend` and `OMEGA_CHAT_LIVE`.** With no `--backend`, the GUI serves `echo`, unless `OMEGA_CHAT_LIVE` holds any non-empty value, which selects `gateway`.
 

@@ -42,6 +42,7 @@ import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
+import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
 import { createWebStreamText, webTextOf } from "./web-stream-text.js";
 import { createWebTurns, refuseWhileStopping, WEB_STOPPING, type WebTurns } from "./web-turns.js";
 /**
@@ -262,6 +263,8 @@ export interface WebChatServerHandle {
   readonly surfaceParity: SurfaceParityAttestation;
   /** The address to open: `url` with this start's one-time launch token, exchanged once for a URL-fragment session token. */
   readonly launchUrl: string;
+  /** A new address to open, with a new one-time token. It replaces the last one; browsers that are already logged in stay so. */
+  newLaunchUrl(): string;
   /** Programmatic in-process Cookie header value (never set on browser responses and never accepted as Bearer). */
   readonly cookie: string;
   /** How many requests are running agent work now. */
@@ -601,6 +604,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     url: webOrigin(host, port),
     surfaceParity: attestedWebSurface.attestation,
     launchUrl: `${webOrigin(host, port)}/?token=${gate.launchToken}`,
+    newLaunchUrl: () => `${webOrigin(host, port)}/?token=${gate.renew()}`,
     cookie: gate.cookie(),
     runningRequests: () => turns.running(),
     close: () => turns.stop(server)
@@ -1530,12 +1534,13 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "  --max-output-tokens <n>",
         "                       hold every model call's output at or below n tokens.",
         "  --token-file <file>  write the login token to this file (mode 0600), for a start with no terminal. The file",
-        "                       stays on disk when omega web stops.",
+        "                       stays on disk when omega web stops. SIGUSR2 makes omega web write a new token to it.",
         "",
         "OMEGA_CHAT_LIVE selects the gateway backend only when --backend is not given.",
         "",
         "The address it prints holds a login token that works once, within 10 minutes of the start: open it",
-        "in your browser. Without that login every /api/ request is refused with 401. When the output is not",
+        "in your browser. For another browser, or once it is used or expired, press Enter in the terminal that",
+        "runs omega web: it prints a new address, and open chats go on. Without that login every /api/ request is refused with 401. When the output is not",
         "a terminal the token is left out of it, so pass --token-file and open http://<host>:<port>/?token=<token>.",
         "",
         "Requests whose Host is not 127.0.0.1, localhost or [::1], or whose Origin is not this server's",
@@ -1657,10 +1662,12 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   // Keep the process alive until interrupted. SIGTERM (`docker stop`, a process manager, `kill`) closes the
   // server the same way Ctrl-C does. The handlers go in before the address is printed, so a supervisor that
   // signals on that line never meets the default action. Both are removed on the first signal.
+  const address = offerNewAddress(() => handle.newLaunchUrl(), tokenFile);
   const stopped = new Promise<void>((resolve) => {
     const stop = (): void => {
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
+      address.close();
       const running = handle.runningRequests();
       if (running > 0) process.stderr.write(`omega web: stopping; ${String(running)} running request${running === 1 ? " was" : "s were"} cancelled.\n`);
       void handle.close().then(resolve);
@@ -1670,17 +1677,16 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   });
   if (tokenFile !== undefined) {
     try {
-      mkdirSync(path.dirname(path.resolve(tokenFile)), { recursive: true, mode: 0o700 });
-      writeFileSync(tokenFile, `${new URL(handle.launchUrl).searchParams.get("token") ?? ""}\n`, { encoding: "utf8", mode: 0o600 });
-      chmodSync(tokenFile, 0o600);
+      writeLaunchToken(tokenFile, handle.launchUrl);
     } catch (error) {
+      address.close();
       await handle.close();
       process.stderr.write(`\n  ⚠ Failed to write --token-file: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
       return 1;
     }
   }
   if (process.stdout.isTTY === true) {
-    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n`);
+    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${address.listening() ? "  It opens once. Press Enter here for a new address.\n" : ""}`);
   } else {
     process.stdout.write(
       `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n` +
@@ -1694,7 +1700,6 @@ export async function webCommand(args: readonly string[]): Promise<number> {
 // `--confine-shell` on `omega web` (audit L05-F18, decision D4). Declared and imported at the end of the file (imports
 // are hoisted) so the lines above keep the numbers the docs cite; the interface merges into the one declared above.
 import type { SandboxShellConfinementMode } from "@omega/core";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
@@ -1739,51 +1744,65 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ownField, regExpReplace } from "./own-fields.js";
 
 /**
- * Per-start session gate: the printed launch URL carries a single-use launch token valid for 10 minutes.
+ * Per-start session gate: the printed launch URL carries a single-use launch token valid for 10 minutes,
+ * and the person at the server's terminal can have it print another ({@link WebChatServerHandle.newLaunchUrl}).
  * `GET /?token=<launch>` exchanges it once for a time-bounded session token delivered in the URL fragment
  * (`Location: /#s=<token>`) with zero `Set-Cookie` headers, so sibling `127.0.0.1:<port>` servers never
  * receive a browser session cookie. The page script captures the fragment token into page memory, clears
  * the address bar fragment, and sends it in `x-omega-web-session`. Cookie values and browser tokens are
  * never accepted as `Authorization: Bearer`. Runs after the Origin, Host, and Sec-Fetch-Site checks.
  */
-/** The one-time launch address works once, and only for 10 minutes after the server starts. */
+/** A one-time launch address works once, and only for 10 minutes after it was made. */
 const LAUNCH_ADDRESS_TTL_MS = 10 * 60_000;
 /** Browser sessions expire after 8 hours instead of remaining valid for the process lifetime. */
 const BROWSER_SESSION_TTL_MS = 8 * 60 * 60_000;
+/** How many browsers can be logged in at once; one more ends the oldest login. */
+const MAX_BROWSER_SESSIONS = 16;
 /** Custom header the web chat page sets from its in-memory fragment session token. */
 const WEB_SESSION_HEADER = "x-omega-web-session";
 
 function webSessionGate(portOf: () => number) {
   const name = () => `omega_web_session_${String(portOf())}`;
   const handleSession = randomBytes(32).toString("base64url");
-  let browserSession: { readonly value: string; readonly expiresAt: number } | undefined;
-  const launchToken = randomBytes(32).toString("base64url");
-  let launch: string | undefined = launchToken;
-  const issuedAt = Date.now();
+  // One per address opened, the oldest first. A new login does not end the others.
+  const browserSessions: { readonly value: string; readonly expiresAt: number }[] = [];
+  const issue = () => ({ token: randomBytes(32).toString("base64url"), issuedAt: Date.now(), used: false });
+  let launch = issue();
+  const replaced: string[] = [];
   const refuse = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "unauthorized", reason: "open the address omega web printed when it started; if it printed no token, start it with --token-file <file>" }));
+    res.end(JSON.stringify({ error: "unauthorized", reason: "open the address omega web printed, or press Enter in its terminal for a new one; if it printed no token, start it with --token-file <file>" }));
     return true;
   };
   // A used or expired address is told apart from a wrong one only by holding the right token: a fixed 403, nothing echoed.
   const spent = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): true => {
     req.resume();
     res.writeHead(403, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; restart omega web for a new one" }));
+    res.end(JSON.stringify({ error: "forbidden", reason: "this address was already used or has expired; press Enter in the terminal that runs omega web for a new one (with --token-file: send it SIGUSR2)" }));
     return true;
   };
   return {
-    launchToken,
+    launchToken: launch.token,
+    /** Replace the launch token with a new one, good for one login within {@link LAUNCH_ADDRESS_TTL_MS}. Only this process can ask for it. */
+    renew(): string {
+      replaced.push(launch.token);
+      if (replaced.length > MAX_BROWSER_SESSIONS) replaced.shift();
+      launch = issue();
+      return launch.token;
+    },
     cookie: () => `${name()}=${handleSession}`,
     /** True when the request was answered here: a launch exchange, or a refused /api/ request. */
     answer(req: import("node:http").IncomingMessage, url: URL, res: import("node:http").ServerResponse): boolean {
       if (req.method === "GET" && url.pathname === "/" && url.searchParams.has("token")) {
-        if (!sameSecret(url.searchParams.get("token") ?? "", launchToken)) return refuse(req, res);
-        if (launch === undefined || Date.now() - issuedAt > LAUNCH_ADDRESS_TTL_MS) return spent(req, res);
-        launch = undefined;
+        const offered = url.searchParams.get("token") ?? "";
+        if (replaced.some((token) => sameSecret(offered, token))) return spent(req, res);
+        if (!sameSecret(offered, launch.token)) return refuse(req, res);
+        if (launch.used || Date.now() - launch.issuedAt > LAUNCH_ADDRESS_TTL_MS) return spent(req, res);
+        launch.used = true;
         const minted = randomBytes(32).toString("base64url");
-        browserSession = { value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS };
+        browserSessions.push({ value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS });
+        if (browserSessions.length > MAX_BROWSER_SESSIONS) browserSessions.shift();
         // Deliver the minted session only via URL fragment (never Set-Cookie): fragments are origin/page-scoped
         // and never transmitted to sibling 127.0.0.1 ports or over HTTP requests.
         res.writeHead(303, {
@@ -1798,10 +1817,7 @@ function webSessionGate(portOf: () => number) {
       // Never accept session cookies or browser tokens via Authorization: Bearer.
       const offeredHeader = webSessionHeaderOf(req);
       if (offeredHeader !== undefined) {
-        const activeBrowser =
-          browserSession !== undefined &&
-          Date.now() <= browserSession.expiresAt &&
-          sameSecret(offeredHeader, browserSession.value);
+        const activeBrowser = browserSessions.some((session) => Date.now() <= session.expiresAt && sameSecret(offeredHeader, session.value));
         return activeBrowser ? false : refuse(req, res);
       }
       const offeredCookie = webSessionCookieOf(req, name());
