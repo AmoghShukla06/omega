@@ -223,7 +223,7 @@ describe("resolveContinueTarget", () => {
     { id: "chat-old", createdAt: "2026-07-01T00:00:00.000Z", turns: 4 }
   ];
 
-  it("reads the word after a bare --continue as a title only when it is the whole prompt and exactly one title", () => {
+  it("reads the word after a bare --continue as a title, whole or in part, only when it is the whole prompt and one session matches", () => {
     expect(chatContinueWord(["--json", "--continue", "parser fix"])).toBe("parser fix");
     for (const args of [["--continue"], ["--continue", "--json"], ["--continue=parser fix"], ["--continue", "--", "parser fix"], ["--", "--continue", "x"], ["parser fix", "--continue"]]) {
       expect(chatContinueWord(args), args.join(" ")).toBeUndefined();
@@ -231,10 +231,17 @@ describe("resolveContinueTarget", () => {
     const titled = (id: string, title?: string): ContinueSessionRow => ({ id, createdAt: "2026-01-01T00:00:00.000Z", ...(title !== undefined ? { title } : {}) }) as ContinueSessionRow;
     const rows = [titled("s1", "Parser fix"), titled("s2", "docs"), titled("s3", "docs"), titled("s4")];
     expect(resolveContinueWordAsTitle(rows, "parser fix", "parser fix")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining("Reopening session s1") });
-    expect(resolveContinueWordAsTitle(rows, "parser", "parser")).toEqual({ kind: "prompt" });
+    expect(resolveContinueWordAsTitle(rows, "parser", "parser")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining('"parser" matches its title "Parser fix"') });
     expect(resolveContinueWordAsTitle(rows, "fix the failing test", "fix the failing test")).toEqual({ kind: "prompt" });
     expect(resolveContinueWordAsTitle(rows, "docs", "docs")).toMatchObject({ kind: "refused", reason: "ambiguous_title" });
     expect(resolveContinueWordAsTitle(rows, "parser fix", "parser fix and tests")).toMatchObject({ kind: "refused", reason: "title_or_prompt" });
+    const several = resolveContinueWordAsTitle([titled("s1", "Parser fix"), titled("s2", "parser\u001b[2J docs")], "parser", "parser");
+    if (several.kind !== "refused") throw new Error("unreachable");
+    expect(formatContinueWordRefusal(several, false)).toContain('it matches the titles of 2 saved sessions. No turn ran.\n   \u00b7 s1  "Parser fix"\n   \u00b7 s2  "parser [2J docs"\n');
+    expect(JSON.parse(formatContinueWordRefusal(several, true))).toMatchObject({ continue: { ok: false, reason: "ambiguous_title", candidates: [{ id: "s1", title: "Parser fix" }, { id: "s2" }] } });
+    // An unreadable session matters only when no title matches.
+    expect(resolveContinueWordAsTitle(rows, "parser", "parser", 1)).toMatchObject({ kind: "title", sessionId: "s1" });
+    expect(resolveContinueWordAsTitle(rows, "add tests", "add tests", 1)).toMatchObject({ kind: "refused", reason: "sessions_unreadable" });
     const unread = resolveContinueWordAsTitle(undefined, "parser fix", "parser fix");
     expect(unread).toMatchObject({ kind: "refused", reason: "sessions_unreadable" });
     if (unread.kind !== "refused") throw new Error("unreachable");

@@ -89,7 +89,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | --- | --- | --- | --- |
 | `--backend <name>` | backend id | the saved backend; else Vertex AI when its credential is set; else `echo` | Which model backend answers. [Set up and log in](setup-and-login.md) lists them all |
 | `--model <name>` | model id, `provider/model` or `provider:model` | the backend's default | The model on that backend. `provider/model` and `provider:model` also name the backend |
-| `--continue[=title]` | flag, or `=<title>` | off | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` is a prompt that runs in that session, unless it is exactly a session's title |
+| `--continue[=title]` | flag, or `=<title>` | off | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` is a prompt that runs in that session, unless it matches a session's title, whole or in part: then that session is reopened |
 | `--session <id>` | session id | a new session | Reopen one saved session by id |
 | `--workspace <dir>` | path | the current directory | The sandbox root for the file, shell and search tools. Chat state goes to `<dir>/.omega/` |
 | `--memory-store <path>` | path | `.omega/chat-memory.json` | Where governed memory for this project is kept |

@@ -11671,7 +11671,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(titledCode).toBe(0);
     expect(titled.text()).toContain("session cont-titled");
 
-    // --continue "<exact title>" → that session, as before, and the output says so. No turn runs.
+    // --continue "<title or part of one>" → that session, as before, and the output says so. No turn runs.
     const word = async (args: readonly string[], sessionStore: unknown = store) => {
       const out = capture();
       const code = await chatCommand(["--model", "fixture-capture", ...args], {
@@ -11688,24 +11688,25 @@ describe("chatCommand (X7 /init + command palette)", () => {
     provider.lastUserInput = "";
     const byWord = await word(["--continue", "Parser Fix"]);
     expect(byWord.code).toBe(0);
-    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" is its title.');
+    expect(byWord.text).toContain('Reopening session cont-titled: "Parser Fix" matches its title "parser fix".');
     expect(byWord.text).toContain("session cont-titled");
+    const byPart = await word(["--continue", "parser"]);
+    expect(byPart.code).toBe(0);
+    expect(byPart.text).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
+    expect(provider.lastUserInput).toBe("");
     // A title with more words after it, and sessions that cannot be read, are refused before a turn runs.
     const both = await word(["--continue", "parser fix", "and add a test"]);
     expect(both.code).toBe(1);
-    expect(both.text).toContain("it is the title of session cont-titled, and more words follow it");
+    expect(both.text).toContain('it matches the title of session cont-titled, "parser fix", and more words follow it');
     const unreadable = await word(["--continue", "add a test"], new Proxy(store, {
       get: (target, key) => key === "list" ? async () => { throw new Error("unreadable"); } : Reflect.get(target, key, target)
     }));
     expect(unreadable.code).toBe(1);
     expect(unreadable.text).toContain("the saved sessions could not be read");
     expect(provider.lastUserInput).toBe("");
-    // After `--` the same words are a prompt, as is a part of a title.
+    // After `--` the same words are a prompt.
     expect((await word(["--continue", "--", "parser fix"])).code).toBe(0);
     expect(provider.lastUserInput).toContain("parser fix");
-    provider.lastUserInput = "";
-    expect((await word(["--continue", "parser"])).code).toBe(0);
-    expect(provider.lastUserInput).toContain("parser");
 
     // --continue "<prompt>" → the prompt runs as one turn in the newest session.
     const prompted = capture();
@@ -11739,6 +11740,11 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(ambiguous.text()).toContain("cont-titled");
     expect(ambiguous.text()).toContain("cont-titled-2");
     expect(ambiguous.text()).toContain("pick one: omega chat --session <id>");
+    provider.lastUserInput = "";
+    const wordAmbiguous = await word(["--continue", "parser"]);
+    expect(wordAmbiguous.code).toBe(1);
+    expect(wordAmbiguous.text).toMatch(/matches the titles of 2 saved sessions\. No turn ran\.\n(?: {3}· cont-titled(?:-2)? {2}"parser fix(?: v2)?"\n){2}/u);
+    expect(provider.lastUserInput).toBe("");
 
     // No saved sessions at all → honest notice, fresh session, clean exit.
     const fresh = capture();
