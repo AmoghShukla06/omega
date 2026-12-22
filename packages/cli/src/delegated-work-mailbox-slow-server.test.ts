@@ -291,6 +291,27 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(code).toBe(0);
   }, 30_000);
 
+  it.each([503, "drop"] as const)(
+    "does not report success when the answer to a question is refused: %s",
+    async (failure) => {
+      failDelivery = (nth) => (nth === 2 ? failure : undefined);
+      const { code, out, err } = await run(askAndEnd, ...answerAfter(0));
+      expect(delivered).toEqual(["which one?", "the final answer"]);
+      expect(code).toBe(1);
+      const result = JSON.parse(out).results[0];
+      expect(result).toMatchObject({ workerEvents: 2, workerAnswersUndelivered: 1 });
+      expect(result).not.toHaveProperty("workerEventsUndelivered");
+      expect(err).toContain(
+        "1 answer to the worker was not confirmed as delivered. The first: worker answer delivery failed: ",
+      );
+      expect(ack).toMatchObject({
+        status: "handled",
+        summary: expect.stringContaining("1 answer to the worker was not confirmed as delivered."),
+      });
+    },
+    30_000,
+  );
+
   it("gives up on a silent server, names what was not confirmed and does not report success", async () => {
     limit.settleMs = 600;
     replyAfterMs = slowEvents(Number.POSITIVE_INFINITY);

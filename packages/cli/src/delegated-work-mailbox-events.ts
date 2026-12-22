@@ -32,6 +32,8 @@ export interface DelegatedWorkMailboxWorkerEventStreamParser {
   readonly errors: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /** The entries of `errors` for events that nothing confirmed as delivered: the delivery failed, or `close` stopped waiting. */
   readonly undelivered: readonly DelegatedWorkMailboxWorkerEventParseError[];
+  /** The same for the answers that this command sends to a worker's questions. */
+  readonly undeliveredAnswers: readonly DelegatedWorkMailboxWorkerEventParseError[];
   /** Whether `close` stopped waiting because nothing made progress within the limit. */
   readonly gaveUp: boolean;
   /**
@@ -121,6 +123,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const lineNumbers: Record<DelegatedWorkMailboxWorkerEventSource, number> = { stdout: 0, stderr: 0 };
   const waiting = new Map<Omit<DelegatedWorkMailboxWorkerEventParseError, "reason">, "queued" | "sent" | "stored" | "answering">();
   const undelivered: DelegatedWorkMailboxWorkerEventParseError[] = [];
+  const undeliveredAnswers: DelegatedWorkMailboxWorkerEventParseError[] = [];
   const giveUp = new AbortController();
   let limitMs = settleMs;
   let restart = (): void => {};
@@ -143,12 +146,14 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         });
       } catch (error) {
         if (giveUp.signal.aborted) return; // already listed by close
+        const step = waiting.get(place);
         const failed = {
           ...place,
-          reason: maskCaughtErrorText(error, `worker event delivery failed: ${error instanceof Error ? error.message : String(error)}`)
+          reason: maskCaughtErrorText(error, `worker ${step === "answering" ? "answer" : "event"} delivery failed: ${error instanceof Error ? error.message : String(error)}`)
         };
         errors.push(failed);
-        if (waiting.get(place) === "sent") undelivered.push(failed);
+        if (step === "sent") undelivered.push(failed);
+        if (step === "answering") undeliveredAnswers.push(failed);
       }
       waiting.delete(place);
       progressed();
@@ -203,6 +208,9 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
     get undelivered() {
       return undelivered;
     },
+    get undeliveredAnswers() {
+      return undeliveredAnswers;
+    },
     get gaveUp() {
       return giveUp.signal.aborted;
     },
@@ -245,6 +253,7 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         const left = { ...place, reason };
         errors.push(left);
         if (state === "queued" || state === "sent") undelivered.push(left);
+        if (state === "answering") undeliveredAnswers.push(left);
       }
       giveUp.abort(new Error(`The worker events made no progress for ${seconds} s after the worker ended; gave up.`));
     }

@@ -142,6 +142,8 @@ describe("delegated-work mailbox worker event parser", () => {
       [2, "worker event delivered, but the answer to it is not confirmed: no answer for 0.3 s"],
       [3, "worker event not sent: the one before it had no answer for 0.3 s"]
     ]);
+    expect(parser.undelivered.map((error) => error.lineNumber)).toEqual([3]);
+    expect(parser.undeliveredAnswers.map((error) => error.lineNumber)).toEqual([2]);
   });
 
   it("does not say that a server gave no answer when it was the answer that took too long", async () => {
