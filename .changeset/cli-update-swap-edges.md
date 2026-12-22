@@ -9,3 +9,5 @@ Fixed: a power cut soon after an update of an npm install no longer leaves an om
 Fixed: an update of an npm install keeps the installed copy when npm leaves out an optional package it has, such as the browser tools, and says which one.
 
 Fixed: the free space check looks at the disk npm really uses for its downloads when `cache` is set in an npmrc file.
+
+Fixed: the background update of an npm install also runs when a proxy is set, for example with `HTTPS_PROXY`. It waited for its own launcher, so it never updated and stayed for up to 12 hours.

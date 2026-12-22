@@ -208,7 +208,7 @@ export interface PackageManagerSeams extends StagedInstallSeams {
   /** Can the user write this directory (default: access W_OK)? */
   readonly writable?: (dir: string) => boolean;
   /** Resolves true once the session that started this process exits, false when it outlives the wait. */
-  readonly waitForLauncherExit?: () => Promise<boolean>;
+  readonly waitForLauncherExit?: (installDir?: string) => Promise<boolean>;
   /** Pids of other processes running this install (default: {@link otherInstallProcesses}); undefined when unknown. */
   readonly otherInstallProcesses?: (method: PackageManagerInstall) => readonly number[] | undefined;
   readonly platform?: NodeJS.Platform;
@@ -834,7 +834,13 @@ async function runBackgroundRefresh(
     log(refusal);
     return 0;
   }
-  if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)())) {
+  // Behind a proxy this process's own launcher waits for it. Only the marker in the install tells it from the session.
+  if (
+    method.kind === "npm-registry" &&
+    !(await (seams.waitForLauncherExit ?? waitForLauncherExit)(
+      npmPackageDir(method.prefix ?? "", method.packageName),
+    ))
+  ) {
     log("the omega session that started this update is still open");
     return 0;
   }

@@ -499,6 +499,39 @@ describe("the launch refresh on a global npm install", () => {
     expect(second.text()).toBe("");
   });
 
+  it("behind a proxy, does not wait for its own launcher, which waits for it", async () => {
+    const { prefix, method, env } = npmInstall();
+    const { waitForLauncherExit: _, ...real } = seams([]);
+    const markers = path.join(prefix, "lib/node_modules/@future-agi/omega/.omega-sessions");
+    mkdirSync(markers);
+    // The launcher above this process names the session that started it; that session has ended.
+    writeFileSync(path.join(markers, String(process.ppid)), String(2 ** 22 + 1));
+    const update = runPackageManagerUpdate({
+      args: ["--check", "--background"],
+      io: capture(env).io,
+      env,
+      method,
+      seams: real,
+    });
+    const late = new Promise((resolve) => setTimeout(() => resolve("still waiting"), 3_000));
+    expect(await Promise.race([update, late])).toBe(0);
+    expect(readUpdateCheckState(env)?.autoUpdatedTo).toBe("1.4.0");
+  });
+
+  it("gives up when the process that started it never exits", async () => {
+    vi.useFakeTimers();
+    try {
+      let ended: boolean | undefined;
+      void waitForLauncherExit().then((value) => (ended = value));
+      await vi.advanceTimersByTimeAsync(11 * 60 * 60 * 1000);
+      expect(ended).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(ended).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives npm the background time limit", async () => {
     const { method, env } = npmInstall();
     const limits: Array<number | undefined> = [];
