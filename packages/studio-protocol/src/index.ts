@@ -62,6 +62,8 @@ export * from "./run-notice.js";
 export * from "./crons.js";
 export * from "./tree.js";
 export * from "./society.js";
+export * from "./society-board.js";
+export * from "./society-control.js";
 export * from "./handoffs.js";
 export * from "./agent-runs.js";
 export * from "./chat.js";

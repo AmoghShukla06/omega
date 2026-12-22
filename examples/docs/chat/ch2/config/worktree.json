@@ -1,0 +1,8 @@
+{
+  "chat": {
+    "worktree": {
+      "root": "../omega-worktrees",
+      "allowedRoots": [".."]
+    }
+  }
+}

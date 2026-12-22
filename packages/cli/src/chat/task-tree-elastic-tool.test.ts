@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { JsonObject } from "@omega/core";
-import {
-  OMEGA_CHAT_TASK_PLAN_PROTOCOL,
-  type ChatTaskPlanNode,
-} from "./task-tree-tool.js";
+import { OMEGA_CHAT_TASK_PLAN_PROTOCOL, type ChatTaskPlanNode } from "./task-tree-tool.js";
 import { organismEntryWorkstreamContract } from "./task-tree-planning-intent.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 import { OMEGA_CHAT_TASK_DISPATCH_PROTOCOL } from "./task-tree-dispatch-tool.js";
@@ -96,19 +93,21 @@ function taskForNode(
     result,
     origin,
     ...(status === "done" ? { completedAt: "2026-06-29T00:00:01.000Z" } : {}),
-    ...(status === "done" ? {
-      artifact: {
-        id: `artifact-${id}`,
-        taskId: id,
-        agent: node.lane,
-        scope: "read-only",
-        task: node.objective,
-        result,
-        createdAt: "2026-06-29T00:00:01.000Z",
-        carriedTurns: 1,
-        origin,
-      },
-    } : {}),
+    ...(status === "done"
+      ? {
+          artifact: {
+            id: `artifact-${id}`,
+            taskId: id,
+            agent: node.lane,
+            scope: "read-only",
+            task: node.objective,
+            result,
+            createdAt: "2026-06-29T00:00:01.000Z",
+            carriedTurns: 1,
+            origin,
+          },
+        }
+      : {}),
   };
 }
 
@@ -132,7 +131,12 @@ describe("task-tree elastic tool", () => {
       },
       recordArtifact: (input) => {
         artifactRecords.push(input);
-        return { ok: true, taskId: "bg-elastic", artifactId: "artifact-bg-elastic", inspectCommand: "/task bg-elastic" };
+        return {
+          ok: true,
+          taskId: "bg-elastic",
+          artifactId: "artifact-bg-elastic",
+          inspectCommand: "/task bg-elastic",
+        };
       },
     });
 
@@ -142,17 +146,21 @@ describe("task-tree elastic tool", () => {
       approval: { mode: "on-risk" },
     });
 
-    const out = await tool.execute({
-      dispatch: dispatchReceipt,
-      nodeId: "integrate",
-      waitMs: 9999,
-      maxMembers: 99,
-      maxConcurrent: 99,
-    }, {} as never) as Record<string, unknown>;
+    const out = (await tool.execute(
+      {
+        dispatch: dispatchReceipt,
+        nodeId: "integrate",
+        waitMs: 9999,
+        maxMembers: 99,
+        maxConcurrent: 99,
+      },
+      {} as never,
+    )) as Record<string, unknown>;
 
     expect(waits).toEqual([2000]);
     expect(elasticCalls).toHaveLength(1);
-    expect(elasticCalls[0]?.maxMembers).toBe(8);
+    // Any member count; how many work at once is the host's width (6 unless the host raised it), never the model's.
+    expect(elasticCalls[0]?.maxMembers).toBe(99);
     expect(elasticCalls[0]?.maxConcurrent).toBe(6);
     expect(elasticCalls[0]?.text).toContain("Task-tree node integrate");
     expect(elasticCalls[0]?.text).toContain("Planning context:");
@@ -208,10 +216,13 @@ describe("task-tree elastic tool", () => {
       },
     });
 
-    const out = await tool.execute({
-      dispatch: dispatchReceipt,
-      nodeId: "integrate",
-    }, {} as never) as Record<string, unknown>;
+    const out = (await tool.execute(
+      {
+        dispatch: dispatchReceipt,
+        nodeId: "integrate",
+      },
+      {} as never,
+    )) as Record<string, unknown>;
 
     expect(elasticCalls).toHaveLength(1);
     expect(out).toMatchObject({
@@ -239,15 +250,20 @@ describe("task-tree elastic tool", () => {
       },
     });
 
-    const out = await tool.execute({ dispatch: dispatchReceipt, nodeId: "integrate" }, {} as never) as Record<string, unknown>;
+    const out = (await tool.execute(
+      { dispatch: dispatchReceipt, nodeId: "integrate" },
+      {} as never,
+    )) as Record<string, unknown>;
     expect(elasticCalls).toEqual([]);
     expect(out).toMatchObject({
       ok: false,
       executes: false,
     });
-    expect(out.deferred).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "integrate", reason: "waiting_on_dependencies" }),
-    ]));
+    expect(out.deferred).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "integrate", reason: "waiting_on_dependencies" }),
+      ]),
+    );
   });
 
   it("does not run direct coordinator nodes through elastic society", async () => {
@@ -260,16 +276,21 @@ describe("task-tree elastic tool", () => {
       },
     });
 
-    const out = await tool.execute({ dispatch: dispatchReceipt, nodeId: "answer" }, {} as never) as Record<string, unknown>;
+    const out = (await tool.execute(
+      { dispatch: dispatchReceipt, nodeId: "answer" },
+      {} as never,
+    )) as Record<string, unknown>;
 
     expect(elasticCalls).toEqual([]);
     expect(out).toMatchObject({
       ok: false,
       executes: false,
     });
-    expect(out.deferred).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "answer", reason: "not_society_lane" }),
-    ]));
+    expect(out.deferred).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "answer", reason: "not_society_lane" }),
+      ]),
+    );
   });
 
   it("does not rerun an elastic node that already has task-tree evidence", async () => {
@@ -285,15 +306,20 @@ describe("task-tree elastic tool", () => {
       },
     });
 
-    const out = await tool.execute({ dispatch: dispatchReceipt }, {} as never) as Record<string, unknown>;
+    const out = (await tool.execute({ dispatch: dispatchReceipt }, {} as never)) as Record<
+      string,
+      unknown
+    >;
     expect(elasticCalls).toEqual([]);
     expect(out).toMatchObject({
       ok: false,
       executes: false,
     });
-    expect(out.deferred).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "integrate", reason: "already_done" }),
-    ]));
+    expect(out.deferred).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "integrate", reason: "already_done" }),
+      ]),
+    );
   });
 
   it("fails closed when runtime or dispatch receipt is unavailable", async () => {
@@ -306,9 +332,31 @@ describe("task-tree elastic tool", () => {
       ok: false,
       reason: "background_runtime_not_ready",
     });
-    await expect(tool.execute({ dispatch: { ok: true, mode: "single" } }, {} as never)).resolves.toMatchObject({
+    await expect(
+      tool.execute({ dispatch: { ok: true, mode: "single" } }, {} as never),
+    ).resolves.toMatchObject({
       ok: false,
       error: expect.stringContaining("dispatch_task_tree"),
     });
+  });
+});
+
+describe("a model's elastic width on every task-tree route", () => {
+  it("run, drive, advance and elastic cap maxConcurrent 10000 at the host's width (6 unless raised); members stay as asked", async () => {
+    const { parseTaskTreeRunInput } = await import("./task-tree-run/input.js");
+    const { parseTaskTreeDriveInput } = await import("./task-tree-drive/input.js");
+    const { parseTaskTreeAdvanceInput } = await import("./task-tree-advance/input.js");
+    const { parseTaskTreeElasticInput } = await import("./task-tree-elastic/input.js");
+    const ask = { maxMembers: 10_000, maxConcurrent: 10_000 };
+    for (const parsed of [
+      parseTaskTreeRunInput({ task: ROOT_TASK, ...ask }),
+      parseTaskTreeDriveInput({ dispatch: dispatchReceipt, ...ask }),
+      parseTaskTreeAdvanceInput({ dispatch: dispatchReceipt, ...ask }),
+      parseTaskTreeElasticInput({ dispatch: dispatchReceipt, ...ask }),
+    ]) {
+      expect(parsed.ok, JSON.stringify(parsed)).toBe(true);
+      if (!parsed.ok) continue;
+      expect(parsed.request).toMatchObject({ maxMembers: 10_000, maxConcurrent: 6 });
+    }
   });
 });

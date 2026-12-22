@@ -80,8 +80,8 @@ export interface ChatActiveTurnQueueItem {
 
 export interface ChatActiveTurnQueueMutationReceipt {
   readonly protocol: "omega-chat-active-turn-queue-mutation/v0";
-  readonly action: "remove" | "clear" | "edit";
-  readonly status: "removed" | "cleared" | "edited" | "empty" | "not-found" | "blocked" | "partial" | "limit";
+  readonly action: "remove" | "clear" | "edit" | "move";
+  readonly status: "removed" | "cleared" | "edited" | "moved" | "empty" | "not-found" | "blocked" | "partial" | "limit" | "invalid-position";
   readonly requestedId?: number;
   readonly removed: readonly ChatActiveTurnQueueItem[];
   readonly edited?: readonly ChatActiveTurnQueueItem[];

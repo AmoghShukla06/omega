@@ -13,6 +13,7 @@ import {
   parseOmegaPluginRegistry,
   removeOmegaPlugin,
   resolveOmegaPluginAvailability,
+  resolveOmegaPluginCommands,
   resolveOmegaPluginMcpServers,
   setOmegaPluginEnabled,
   upsertOmegaPlugin,
@@ -245,6 +246,24 @@ describe("resolveOmegaPluginMcpServers", () => {
     });
     const resolution = resolveOmegaPluginMcpServers([installed({ manifest })], { ...resolveOptions, env: {} });
     expect(resolution.servers[0]?.enabledTools).toEqual(["count_words"]);
+  });
+
+  it("resolves a command-only plugin into a namespaced prompt command", () => {
+    const manifest = manifestOf({
+      config: [],
+      contributes: {
+        commands: [{ name: "triage", summary: "Triage issue", prompt: "Investigate this issue.", usage: "/plugin:acme.wordcount:triage <issue>" }]
+      }
+    });
+    const resolution = resolveOmegaPluginCommands([installed({ manifest })], { ...resolveOptions, env: {} });
+    expect(resolution.skipped).toEqual([]);
+    expect(resolution.commands).toEqual([{
+      pluginId: "acme.wordcount",
+      name: "/plugin:acme.wordcount:triage",
+      summary: "Triage issue",
+      prompt: "Investigate this issue.",
+      usage: "/plugin:acme.wordcount:triage <issue>"
+    }]);
   });
 });
 

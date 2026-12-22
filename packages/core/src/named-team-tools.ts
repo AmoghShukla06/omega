@@ -23,7 +23,15 @@ export interface NamedTeamToolsOptions {
   /** Include `team_delete`. Default true; only an own `false` leaves it out. */
   readonly delete?: boolean;
   /** When given, adds `team_run`, which runs a stored team with these host hooks. */
-  readonly run?: Pick<NamedTeamRunOptions, "executeMember" | "planner" | "limits" | "integrator" | "workerExecutorSpendLedgerId">;
+  readonly run?: Pick<
+    NamedTeamRunOptions,
+    | "executeMember"
+    | "planner"
+    | "limits"
+    | "integrator"
+    | "maxConcurrentSubtasks"
+    | "workerExecutorSpendLedgerId"
+  >;
 }
 
 const CATALOG_ERROR = "Every team member must come from the host member catalog.";

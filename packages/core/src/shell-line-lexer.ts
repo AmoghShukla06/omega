@@ -83,8 +83,16 @@ class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
 
-  /** `anomalies` is shared with every nested lexer, so one list reports the whole line. */
-  constructor(private readonly src: string, private readonly depth: number, readonly anomalies: string[]) {}
+  /**
+   * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
+   * ({@link arithmeticCloses}, filled on first use) with those that read the same text.
+   */
+  constructor(
+    private readonly src: string,
+    private readonly depth: number,
+    readonly anomalies: string[],
+    private readonly closes: { of?: Int32Array } = {}
+  ) {}
 
   /** A token list; with `closeParen`, stops after the `)` that closes a `$(`/`<(`. */
   list(closeParen: boolean): ShellToken[] {
@@ -313,7 +321,7 @@ class Lexer {
 
   private nestedList(): ShellToken[] {
     if (this.depth >= MAX_NESTING) { this.anomalies.push("nesting too deep"); this.i = this.src.length; return []; }
-    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies);
+    const lexer = new Lexer(this.src, this.depth + 1, this.anomalies, this.closes);
     lexer.i = this.i;
     const tokens = lexer.list(true);
     this.i = lexer.i;
@@ -357,18 +365,9 @@ class Lexer {
 
   /** Index of the `))` that closes an arithmetic body starting at `from`, or -1. */
   private findArithmeticEnd(from: number): number {
-    let depth = 0;
-    for (let j = from; j < this.src.length; j += 1) {
-      const ch = this.src[j]!;
-      if (ch === "(") depth += 1;
-      else if (ch === ")") {
-        if (depth === 0) return this.src[j + 1] === ")" ? j : -1;
-        depth -= 1;
-      } else if (ch === "\n" && depth === 0 && this.src[j - 1] !== "\\") {
-        return -1;
-      }
-    }
-    return -1;
+    this.closes.of ??= arithmeticCloses(this.src);
+    const close = this.closes.of[from - 1]!; // the body starts after its `((`
+    return close >= 0 && this.src[close + 1] === ")" ? close : -1;
   }
 
   /** Index of the `}` closing a `${` whose contents start at `from`, or -1. */
@@ -388,6 +387,24 @@ class Lexer {
     }
     return -1;
   }
+}
+
+/**
+ * For each `(` of `src`, the index of the `)` that balances it, or -1 when none does or a bare newline stands
+ * directly inside the pair (arithmetic does not span lines). One pass, so a long run of `(` is not rescanned.
+ */
+function arithmeticCloses(src: string): Int32Array {
+  const closes = new Int32Array(src.length).fill(-1);
+  const open: { readonly at: number; broken: boolean }[] = [];
+  for (let j = 0; j < src.length; j += 1) {
+    const ch = src[j];
+    if (ch === "(") open.push({ at: j, broken: false });
+    else if (ch === ")") {
+      const pair = open.pop();
+      if (pair?.broken === false) closes[pair.at] = j;
+    } else if (ch === "\n" && src[j - 1] !== "\\" && open.length > 0) open[open.length - 1]!.broken = true;
+  }
+  return closes;
 }
 
 function nestedBodies(parts: readonly ShellPart[]): ShellToken[][] {

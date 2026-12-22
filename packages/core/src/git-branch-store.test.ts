@@ -41,6 +41,15 @@ afterAll(() => {
 describe("createGitBranchStore (real git branch per variant, verified-merge reproduction)", () => {
   const seed: BranchVariant = { id: "seed", agentType: "alpha", branchRef: "base", genome: [], generation: 0 };
 
+  it("refuses a child id that would put its checkout outside the worktree root, before git runs", async () => {
+    const store = createGitBranchStore({ repoDir, worktreeRoot, resolveCapability: resolver });
+    for (const childId of ["../outside", "x/../../outside", "/abs"]) {
+      await expect(store.fork(seed, childId, [])).rejects.toThrow(/unsafe branch id/);
+    }
+    expect(git(repoDir, "worktree", "list")).not.toContain("outside");
+    store.cleanup();
+  });
+
   it("forks a real child branch and commits a capability whose verify PASSES", async () => {
     const store = createGitBranchStore({ repoDir, worktreeRoot, resolveCapability: resolver });
     const childRef = await store.fork(seed, "alpha-child-good", ["cap-good"]);

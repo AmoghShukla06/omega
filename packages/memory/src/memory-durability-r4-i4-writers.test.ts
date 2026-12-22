@@ -6,7 +6,7 @@
  * byte-identical and nothing is created outside the store directory.
  * Synthetic fixtures (Ana, Bo, Cy); canaries ERASURE_CANARY_<n>; no network.
  */
-import { constants, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { constants, existsSync, lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,7 +14,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Every create, rename and link call on a path, recorded while `calls.on` holds (the wrappers pass every call through to the real function). */
 const calls = vi.hoisted(() => ({ on: false, log: [] as Array<{ fn: string; path: string; to?: string; flags?: unknown }> }));
-const asPath = (value: unknown): string | undefined => (typeof value === "string" ? value : value instanceof URL ? value.pathname : undefined);
+/** A name in a held directory (`/proc/self/fd/<fd>/<name>`) as the path it stands for when the call is made: the directory that descriptor holds. */
+const inHeld = (value: string): string => value.replace(/^\/proc\/self\/fd\/\d+(?=\/)/, (held) => readlinkSync(held)).replace(/\/\.$/, "");
+const asPath = (value: unknown): string | undefined => (typeof value === "string" ? inHeld(value) : value instanceof URL ? value.pathname : undefined);
 const note = (fn: string, file: unknown, flags?: unknown, to?: unknown): void => {
   const p = asPath(file);
   if (calls.on && p !== undefined) calls.log.push({ fn, path: p, ...(flags === undefined ? {} : { flags }), ...(asPath(to) === undefined ? {} : { to: asPath(to) }) });

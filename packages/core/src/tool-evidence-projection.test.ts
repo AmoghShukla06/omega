@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,6 +10,9 @@ import { LocalSandbox } from "./sandbox.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { ToolRegistry } from "./tools.js";
 import type { JsonObject, ModelProvider, ModelRequest, ModelResponse, ToolCall } from "./types.js";
+
+beforeEach(() => vi.stubEnv("OMEGA_SHELL", "bash"));
+afterEach(() => vi.unstubAllEnvs());
 
 describe("withoutEvidenceFields", () => {
   it("drops the named fields from the top-level evidence and keeps everything else", () => {
