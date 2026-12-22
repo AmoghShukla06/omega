@@ -51,6 +51,7 @@ async function startController(diagnostics: boolean) {
       "--no-society-auto",
       "--max-retries",
       "0",
+      "--dangerously-allow-all-tools",
     ],
     workspaceRoot,
   });
@@ -114,7 +115,7 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     });
   }, 60_000);
 
-  it("counts the turn's settled tools and never stores a tool name or its arguments", async () => {
+  it("counts and times the turn's settled tools and never stores a tool name or its arguments", async () => {
     const { controller, c, provider, workspaceRoot } = await startController(true);
     const fixture = provider as unknown as { reply: () => Promise<unknown> };
     const answer = fixture.reply.bind(provider);
@@ -124,7 +125,9 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
       return calls === 1
         ? {
             content: "",
-            toolCalls: [{ id: "t1", name: "fixture_missing_tool", arguments: { q: "7d3a" } }],
+            toolCalls: [
+              { id: "t1", name: "shell", arguments: { command: "sleep 0.3; echo 7d3a" } },
+            ],
           }
         : answer();
     };
@@ -137,8 +140,11 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
       { timeout: 5_000 },
     );
     expect(loadLocalDiagnostics(workspaceRoot).entries[0]!.perf).toMatchObject({ toolCount: 1 });
+    const { toolTimeMs, durationMs } = loadLocalDiagnostics(workspaceRoot).entries[0]!.perf!;
+    expect(toolTimeMs).toBeGreaterThanOrEqual(250);
+    expect(toolTimeMs).toBeLessThanOrEqual(durationMs);
     const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
-    expect(raw).not.toContain("fixture_missing_tool");
+    expect(raw).not.toContain("shell");
     expect(raw).not.toContain("7d3a");
   }, 60_000);
 

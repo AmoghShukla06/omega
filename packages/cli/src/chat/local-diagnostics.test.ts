@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createPrefixedIdentifier } from "../identifiers.js";
 import {
   buildDiagnosticPerfReport,
   loadLocalDiagnostics,
@@ -254,6 +255,20 @@ describe("local diagnostics — opt-in ledger", () => {
     expect(snapshot.chainOk).toBe(true);
     expect(snapshot.entries.map((entry) => entry.perf)).toEqual([timing, undefined]);
     expect(JSON.stringify(buildDiagnosticPerfReport(workspaceRoot, "s", env))).not.toContain("marker");
+  });
+
+  it("keeps a generated session id as it is and redacts a session named after a credential", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    const generated = createPrefixedIdentifier("chat");
+    for (const sessionId of [generated, SECRETS.openaiKey]) {
+      recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId, perf: timing, env, now });
+    }
+
+    expect(loadLocalDiagnostics(workspaceRoot, env).entries[0]!.sessionId).toBe(generated);
+    expect(readFileSync(localDiagnosticsPath(workspaceRoot), "utf8")).not.toContain(SECRETS.openaiKey);
+    for (const sessionId of [generated, SECRETS.openaiKey]) {
+      expect(buildDiagnosticPerfReport(workspaceRoot, sessionId, env)).toMatchObject({ currentSession: { count: 1 }, baseline: { count: 1 } });
+    }
   });
 
   it("covers the timing fields with the entry HMAC", () => {
