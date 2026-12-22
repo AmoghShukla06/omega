@@ -295,7 +295,7 @@ With `--tenancy multi-tenant` it also refuses an owner, workspace, agent or sess
 | `--workspace-id <id>` | string | none | Select the records of this workspace. |
 | `--sessions <a,b>` (`--session-id <id>`, repeatable) | comma-separated list | none | Select the records of these sessions that name no other owner and no other workspace. A session id is not unique across users, so another owner's record in a session of the same name is left. |
 | `--org-id <org>` | string | none | Keep only the selected records of this organization. It selects nothing on its own. |
-| `--store <path>` | file path | `.omega/memory.json` | The store to erase from: `.omega/chat-memory.json` for `omega chat`. |
+| `--store <path>` | file path | every default store | The one store to erase from. Without it: `.omega/memory.json`, `.omega/chat-memory.json`, the chat store under `OMEGA_CHAT_STATE_DIR`, and the files your chat config routes memory to. |
 | `--receipt-dir <dir>` | directory | `.omega/erase-receipts` | Where each receipt is written, as `<recordId>.json` with mode 0644, relative to the current directory. The folder is created and checked before any record is erased. |
 | `--reason "<text>"` | string | `erasure request` | Recorded on every receipt. |
 | `--requested-by <who>` | string | the selector | Recorded on every receipt. Without it: the `--user` id, else `workspace:<id>`, else `sessions:<ids>`. |
