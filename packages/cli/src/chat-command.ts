@@ -980,7 +980,7 @@ async function runChatCommand(
           askPluginUnconfined: async (question: string) => {
             startupActivity.stop();
             const write = (text: string): void => { writeOut(io, text); };
-            return await readUnconfinedAnswer(question, lineModeTrustAnswerReader(io, write));
+            return await readUnconfinedAnswer(question, lineModeTrustAnswerReader(io, write, { freshOnly: true }));
           }
         } : {}),
         getExtraReadDirs: () => operatorState.extraReadDirs,

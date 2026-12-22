@@ -183,3 +183,40 @@ it("refuses the rest of an unmarked block when a question opens in the middle of
   await card.send("o\r");
   await vi.waitFor(() => expect(card.accepted()).toBe(true));
 });
+
+describe("a question that comes up while the chat starts", () => {
+  const ask = () => {
+    const { send, output, print } = terminal();
+    Object.assign(process.stdin, { setRawMode: () => process.stdin });
+    let answer: string | undefined | null = null;
+    return {
+      send,
+      output,
+      answer: () => answer,
+      open: () =>
+        void lineModeTrustAnswerReader({}, print, { freshOnly: true })("Start it? [y/N] ").then(
+          (line) => {
+            answer = line;
+          },
+        ),
+    };
+  };
+  it("is answered only by what is typed after it is shown", async () => {
+    const card = ask();
+    await card.send("y\r", "y");
+    card.open();
+    await vi.waitFor(() => expect(card.output()).toContain("Start it? [y/N] "));
+    await pause(300);
+    expect(card.answer()).toBeNull();
+    expect(card.output()).not.toContain("[y/N] y");
+    await card.send("n\r");
+    await vi.waitFor(() => expect(card.answer()).toBe("n"));
+  });
+  it("is not answered when Ctrl-C was pressed before it", async () => {
+    const card = ask();
+    await card.send("\u0003");
+    card.open();
+    await vi.waitFor(() => expect(card.answer()).toBeUndefined());
+    expect(card.output()).not.toContain("Start it?");
+  });
+});
