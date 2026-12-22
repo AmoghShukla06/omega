@@ -13,7 +13,7 @@ Fixed: everyday problems in the `omega chat` TUI, the editor integrations and sa
 - On Windows, MCP sign-in tokens and secrets are saved with the current user's DPAPI, `omega doctor` checks for Git and a bash-capable shell, and atomic saves retry briefly when an antivirus or indexer holds the file.
 - In WSL, recursive searches outside the workspace skip `/mnt/<drive>` mounts with one warning, and a stuck mounted read can be cancelled.
 - Connecting to a remote workspace names the failure (sign-in, missing or incompatible server, unreachable host or TLS) and the next step.
-- Slow sandbox or service startup reports its readiness stage with elapsed and remaining time.
+- `startService` accepts an `onProgress` callback that receives each startup stage of a sandbox service with its elapsed and remaining time.
 - Listing and searching saved chats reads a derived index instead of every session file; `/history --all` still searches every project.
 - Piped stdin is bounded (32 MB by default, `OMEGA_MAX_STDIN_BYTES`), and a very long streamed answer no longer slows the TUI down.
 - Long tool output is saved, redacted, and readable in the Ctrl-T pager, which now wraps long lines (`w` toggles no-wrap); saved output is erased with its session.

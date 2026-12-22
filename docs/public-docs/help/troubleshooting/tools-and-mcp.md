@@ -222,7 +222,7 @@ Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list an
 
 ## MCP server is still connecting
 
-Full-screen chat opens without a server that has not answered within 5 seconds, and `/mcp` lists it as `still connecting`. Its tools join the session when it answers. If it never does, chat reports the server as failed after 30 seconds; [probe it](#probe-and-reconnect-an-mcp-server) to see why. Line mode waits up to 30 seconds for each server before its first prompt.
+When MCP servers take more than a second, full-screen chat prints `Waiting for MCP servers to answer.` It opens without a server that has not answered within 5 seconds, and `/mcp` lists it as `still connecting`. Its tools join the session when it answers. If it never does, chat reports the server as failed after 30 seconds; [probe it](#probe-and-reconnect-an-mcp-server) to see why. Line mode waits up to 30 seconds for each server before its first prompt.
 
 Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-STARTUP-003`). That message names the step that was stuck, such as the provider or the session store. Set `OMEGA_TUI_STARTUP_TIMEOUT_MS` to allow a slow machine more milliseconds. Messages you typed while chat was starting go back to the input box.
 

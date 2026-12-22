@@ -184,6 +184,9 @@ async function launch(
 const settled = (status: readonly Partial<TuiStatus>[]): number =>
   status.filter((next) => next.settledTurn === true).length;
 
+const WAIT_LINE =
+  "Waiting for MCP servers to answer. The chat opens within 5s, with or without them.";
+
 describe("chat startup with MCP servers that do not answer", () => {
   it("opens with the default time limits, names every server that is down, and runs the message typed before it was ready", async () => {
     const chat = await launch([
@@ -195,6 +198,8 @@ describe("chat startup with MCP servers that do not answer", () => {
     chat.live.submit("typed early");
     await chat.started;
     expect(chat.live.hasStartupFailure?.()).toBe(false);
+    expect(chat.text().split("\n")).toContain(WAIT_LINE);
+    expect(chat.text().indexOf(WAIT_LINE)).toBeLessThan(chat.text().indexOf("is still connecting"));
     expect(chat.text()).toContain("'silent' is still connecting");
     expect(chat.text()).toContain("'hung-http' is still connecting");
     expect(chat.text()).toMatch(/missing.*(not found|unavailable|failed|install)/iu);
@@ -203,6 +208,18 @@ describe("chat startup with MCP servers that do not answer", () => {
     expect(chat.turnsFor("typed early")).toHaveLength(1);
     expect(chat.turnsFor("typed early")[0]!.tools).toContain("healthy_ping");
     expect(chat.returned).toEqual([]);
+  }, 60_000);
+
+  it("says it is waiting only when the wait is long, and never in a headless run", async () => {
+    const quick = await launch([{ name: "missing", command: "no-such-omega-mcp-binary" }]);
+    await quick.started;
+    expect(quick.text()).toContain("missing");
+    expect(quick.text()).not.toContain("Waiting for MCP servers");
+    await controller?.shutdown?.();
+    const headless = await launch([stdioServer("slow", 2_000)], { headless: true });
+    await headless.started;
+    expect(headless.text()).toContain("+ 1 tool from MCP server 'slow'");
+    expect(headless.text()).not.toContain("Waiting for MCP servers");
   }, 60_000);
 
   it("never counts the MCP wait against the startup deadline, even when the wait is the longer of the two", async () => {

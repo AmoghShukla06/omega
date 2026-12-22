@@ -6153,7 +6153,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         try {
           // Headless runs have nobody to tell that a server joined late: they wait for every server's own budget.
           const waitMs = options.mcpStartupWaitMs ?? (options.headless === true ? undefined : TUI_MCP_STARTUP_WAIT_MS);
-          const bridged = await loadChatMcpTools(servers, io, { ...bridgeOptions, ...(waitMs !== undefined ? { waitMs } : {}) });
+          const bridged = await sayWhenMcpWaitIsLong(loadChatMcpTools(servers, io, { ...bridgeOptions, ...(waitMs !== undefined ? { waitMs } : {}) }), waitMs, h);
           connectingMcpServers = bridged.connecting ?? [];
           return bridged;
         } finally {
@@ -14957,6 +14957,21 @@ async function gitCheckIgnoredPaths(
       finish(new Set());
     }
   });
+}
+
+/** A start with quick MCP servers says nothing about them; one that is still waiting after this long says so. */
+const TUI_MCP_WAIT_NOTICE_AFTER_MS = 1_000;
+
+/** Say once, while `loading` is still waiting for MCP servers, what the chat waits for and when it opens. `waitMs` undefined (a headless run): silent. */
+async function sayWhenMcpWaitIsLong<T>(loading: Promise<T>, waitMs: number | undefined, handlers: TuiEventHandlers): Promise<T> {
+  const notice = waitMs === undefined ? undefined : setTimeout(() => {
+    handlers.onMessage({ id: "sys-mcp-wait", role: "system", text: `Waiting for MCP servers to answer. The chat opens within ${formatTuiStartupTimeout(waitMs)}, with or without them.` });
+  }, TUI_MCP_WAIT_NOTICE_AFTER_MS);
+  try {
+    return await loading;
+  } finally {
+    clearTimeout(notice);
+  }
 }
 
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
