@@ -219,7 +219,7 @@
       "packages/memory/src/backends/memory-pgvector.ts:437-448": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "30a0ac2b6bc0" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:292-298": [{ "text": "/** The identical retrieval law, over records that happen to live in SQLite — the same body as the", "sha": "7332cc3fa8bb" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:317-337": [{ "text": "private async loadAll(): Promise<MemoryRecord[]> {", "sha": "ab8f0ce93057" }],
-      "packages/memory/src/event-log/anchor.ts:44-47": [{ "text": "export function writeAnchorFile(filePath: string, anchor: MemoryEventLogAnchor, doFsync: boolean): void {", "sha": "a3bf226cd4bc" }],
+      "packages/memory/src/event-log/anchor.ts:44-47": [{ "text": "export function writeAnchorFile(filePath: string, anchor: MemoryEventLogAnchor, doFsync: boolean): void {", "sha": "77d86c7dec1e" }],
       "packages/memory/src/event-log/event-log.ts:204-205": [{ "text": "* Works on a `filePath` log or an in-memory one; a log on a database `eventStore` throws", "sha": "ad74064b88f6" }],
       "packages/memory/src/event-log/event-log.ts:376-382": [{ "text": "verifyChain(): MemoryChainVerification {", "sha": "cb41e87635a1" }],
       "packages/memory/src/event-log/event-log.ts:419-434": [{ "text": "private writeAnchor(event: MemoryEvent, strict = false): void {", "sha": "f23e65650cdb" }],
