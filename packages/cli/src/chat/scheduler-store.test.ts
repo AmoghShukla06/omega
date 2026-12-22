@@ -1,9 +1,9 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath } from "./scheduler-store.js";
-import type { ScheduledTask } from "./scheduler.js";
+import { drainDueScheduledTaskStore, SchedulerService, type ScheduledTask } from "./scheduler.js";
 
 const sample: ScheduledTask = {
   id: "sch_1",
@@ -65,5 +65,122 @@ describe("FileScheduledTaskStore", () => {
     const file = path.join(dir, "p.json");
     new FileScheduledTaskStore(file).save([sample]);
     expect(readFileSync(file, "utf8")).toContain("\n  "); // indented
+  });
+});
+
+describe("several chats on one stored schedule", () => {
+  let file: string;
+  let now: number;
+  let fired: string[];
+  beforeEach(() => {
+    file = resolveScheduledTaskStorePath(mkdtempSync(path.join(tmpdir(), "omega-sched-shared-")));
+    now = 1_000_000;
+    fired = [];
+  });
+  afterEach(() => { rmSync(path.dirname(path.dirname(file)), { recursive: true, force: true }); });
+
+  const window = (name: string): SchedulerService => new SchedulerService({
+    now: () => now,
+    run: (task) => { fired.push(`${name}:${task.prompt}`); },
+    store: new FileScheduledTaskStore(file)
+  });
+  const prompts = (tasks: readonly ScheduledTask[]): string[] => tasks.map((task) => task.prompt);
+  const once = (prompt: string, at: number) => ({ prompt, trigger: { kind: "once" as const, at } });
+
+  it("each window lists and keeps the tasks the other one adds, fires and cancels", () => {
+    const a = window("a");
+    const b = window("b");
+    const first = b.add(once("b-one", now + 600_000));
+    expect(prompts(a.list())).toEqual(["b-one"]);
+    a.add(once("a-two", now + 1_000));
+    b.add(once("b-three", now + 600_000));
+    now += 1_000;
+    a.tick();
+    expect(b.cancel(first.id)).toBe(true);
+    expect(a.cancel(first.id)).toBe(false);
+    for (const list of [a.list(), b.list(), new FileScheduledTaskStore(file).load()]) {
+      expect(list.map((task) => [task.prompt, task.status])).toEqual([
+        ["b-one", "cancelled"], ["a-two", "fired"], ["b-three", "pending"]
+      ]);
+    }
+  });
+
+  it("a due task fires in one window only, and in the window that created it while that one is open", () => {
+    window("earlier").add(once("left over", now + 1_000));
+    const a = window("a");
+    const b = window("b");
+    b.add(once("from b", now + 1_000));
+    now += 1_000;
+    a.tick();
+    expect(fired).toEqual(["a:left over"]);
+    b.tick();
+    a.tick();
+    expect(fired).toEqual(["a:left over", "b:from b"]);
+  });
+
+  it("another window picks up a due task once its own window has not fired it for some seconds", () => {
+    const a = window("a");
+    window("closed").add(once("orphan", now + 1_000));
+    now += 1_000;
+    expect(a.tick()).toEqual([]);
+    now += 10_000;
+    expect(prompts(a.tick())).toEqual(["orphan"]);
+    expect(a.tick()).toEqual([]);
+  });
+
+  it("a drain keeps a task that was added, and a cancel that was made, while it was firing", async () => {
+    const a = window("a");
+    const store = new FileScheduledTaskStore(file);
+    const repeating = a.add({ prompt: "slow", trigger: { kind: "every", intervalMs: 1_000, nextAt: now } });
+    a.add(once("plain", now));
+    await drainDueScheduledTaskStore({
+      store,
+      now,
+      fire: async (task) => {
+        if (task.id !== repeating.id) return;
+        a.add(once("added meanwhile", now + 600_000));
+        a.cancel(repeating.id);
+      }
+    });
+    expect(store.load().map((task) => [task.prompt, task.status])).toEqual([
+      ["slow", "cancelled"], ["plain", "fired"], ["added meanwhile", "pending"]
+    ]);
+  });
+
+  it("a task whose run throws stays due, and the others still count as fired", () => {
+    let broken = true;
+    const service = new SchedulerService({
+      now: () => now,
+      run: (task) => {
+        if (task.prompt === "flaky" && broken) throw new Error("no surface");
+        fired.push(task.prompt);
+      },
+      store: new FileScheduledTaskStore(file)
+    });
+    service.add(once("flaky", now));
+    service.add(once("fine", now));
+    expect(() => service.tick()).toThrow("no surface");
+    broken = false;
+    service.tick();
+    expect(fired).toEqual(["fine", "flaky"]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a store that cannot be written still runs this window's tasks once each", () => {
+    mkdirSync(path.dirname(file), { recursive: true });
+    chmodSync(path.dirname(file), 0o500);
+    try {
+      const a = window("a");
+      a.add(once("kept in memory", now));
+      expect(prompts(a.list())).toEqual(["kept in memory"]);
+      a.tick();
+      a.tick();
+      expect(fired).toEqual(["a:kept in memory"]);
+      chmodSync(path.dirname(file), 0o700);
+      window("b").add(once("from b", now + 600_000));
+      a.add(once("later", now + 600_000));
+      expect(prompts(new FileScheduledTaskStore(file).load()).sort()).toEqual(["from b", "kept in memory", "later"]);
+    } finally {
+      chmodSync(path.dirname(file), 0o700);
+    }
   });
 });

@@ -235,6 +235,12 @@ export function afterFire(task: ScheduledTask, now: number): ScheduledTask {
 export interface ScheduledTaskStore {
   load(): readonly ScheduledTask[];
   save(tasks: readonly ScheduledTask[]): void;
+  /**
+   * Replaces the stored list with `change(stored list)`, with no other process writing in between: several chats and
+   * the schedule daemon share one store, so nobody may write back a list it read earlier. `change` returns its
+   * argument to write nothing. Returns the stored list, or undefined when it could not be written.
+   */
+  update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] | undefined;
 }
 
 export class InMemoryScheduledTaskStore implements ScheduledTaskStore {
@@ -247,6 +253,10 @@ export class InMemoryScheduledTaskStore implements ScheduledTaskStore {
   }
   save(tasks: readonly ScheduledTask[]): void {
     this.tasks = tasks;
+  }
+  update(change: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): readonly ScheduledTask[] {
+    this.tasks = change(this.tasks);
+    return this.tasks;
   }
 }
 
@@ -333,7 +343,8 @@ export async function drainDueScheduledTaskStore(options: {
     }
   }
   if (handledIds.size > 0) {
-    options.store.save(tasks.map((task) => byId.get(task.id) ?? task));
+    // A fire can take minutes: advance the tasks as they are stored now, so what was added or cancelled meanwhile stays.
+    options.store.update((stored) => stored.map((task) => handledIds.has(task.id) && task.status !== "cancelled" ? afterFire(task, options.now) : task));
   }
   return fired;
 }
@@ -358,21 +369,32 @@ export interface SchedulerServiceDeps {
   readonly idGen?: () => string;
 }
 
-/** Holds scheduled tasks, fires the due ones on tick(), persists every mutation. */
+/** How long a due task is left to the window that created it before another window fires it. */
+const OTHER_WINDOW_GRACE_MS = 5_000;
+
+/**
+ * Fires the due tasks of a store on tick(), and persists every mutation. The store is shared with the project's other
+ * windows: the list is read again before each use, and a task fires here only after this window advanced it.
+ */
 export class SchedulerService {
   private readonly store: ScheduledTaskStore;
   private readonly idGen: () => string;
-  private tasks: ScheduledTask[];
+  /** The stored list as last read, or this window's own list while the store cannot be written. */
+  private tasks: readonly ScheduledTask[];
+  private unsaved = false;
+  /** Tasks created here or already stored at start. Others belong to another window, which has its own conversation. */
+  private readonly own: Set<string>;
   private monitorTickInFlight = false;
 
   constructor(private readonly deps: SchedulerServiceDeps) {
     this.store = deps.store ?? new InMemoryScheduledTaskStore();
     this.idGen = deps.idGen ?? (() => `sch_${randomUUID()}`);
-    this.tasks = [...this.store.load()];
+    this.tasks = this.store.load();
+    this.own = new Set(this.tasks.map((task) => task.id));
   }
 
   list(): readonly ScheduledTask[] {
-    return [...this.tasks];
+    return [...this.current()];
   }
 
   add(spec: { readonly prompt: string; readonly trigger: ScheduleTrigger }): ScheduledTask {
@@ -389,23 +411,21 @@ export class SchedulerService {
       createdAt: this.deps.now(),
       fireCount: 0
     };
-    this.tasks = [...this.tasks, task];
-    this.persist();
+    this.own.add(task.id);
+    this.change((tasks) => [...tasks, task]);
     return task;
   }
 
   cancel(id: string): boolean {
-    const target = this.tasks.find((t) => t.id === id && t.status !== "cancelled");
-    if (target === undefined) return false;
-    this.tasks = this.tasks.map((t) => (t.id === id ? { ...t, status: "cancelled" as const } : t));
-    this.persist();
-    return true;
+    return this.cancelWhere((task) => task.id === id && task.status !== "cancelled").length > 0;
   }
 
   /** Fire every task due at `now` (+ any downstream event-chained tasks), advance/expire, persist. */
   tick(): readonly ScheduledTask[] {
-    const due = dueTasks(this.tasks, this.deps.now());
-    return this.fireWithChaining(due);
+    const now = this.deps.now();
+    const isDue = (task: ScheduledTask): boolean =>
+      dueTasks([task], this.own.has(task.id) ? now : now - OTHER_WINDOW_GRACE_MS).length > 0;
+    return this.fireWithChaining(this.current().filter(isDue), isDue);
   }
 
   /**
@@ -413,28 +433,43 @@ export class SchedulerService {
    * fired (transitively). Idempotent w.r.t. already-fired tasks (they don't re-fire).
    */
   fireEvent(name: string): readonly ScheduledTask[] {
-    const waiting = this.tasks.filter(
-      (t) => t.trigger.kind === "event" && t.status === "waiting" && t.trigger.event === name
-    );
-    return this.fireWithChaining(waiting);
+    const isWaiting = (t: ScheduledTask): boolean =>
+      this.own.has(t.id) && t.trigger.kind === "event" && t.status === "waiting" && t.trigger.event === name;
+    return this.fireWithChaining(this.current().filter(isWaiting), isWaiting);
   }
 
   /**
-   * Run admitted tasks, advance all due schedules, then emit completion events `task:<id>` only for
-   * tasks that ran. Recurses through the chain; terminates because each event task fires once.
+   * Advance the tasks that are still `ready` in the store, run the admitted ones, then emit completion events
+   * `task:<id>` only for tasks that ran. Recurses through the chain; terminates because each event task fires once.
    */
-  private fireWithChaining(toFire: readonly ScheduledTask[]): readonly ScheduledTask[] {
+  private fireWithChaining(toFire: readonly ScheduledTask[], ready: (task: ScheduledTask) => boolean): readonly ScheduledTask[] {
     if (toFire.length === 0) return [];
-    const admitted = toFire.filter((task) => this.deps.admit?.(task) !== false);
     const ids = new Set(toFire.map((t) => t.id));
     const now = this.deps.now();
-    // Fire first, then commit the post-fire state (a throwing runner can't silently lose the advance).
-    for (const task of admitted) this.deps.run(task);
-    this.tasks = this.tasks.map((t) => (ids.has(t.id) ? afterFire(t, now) : t));
-    this.persist();
+    // Advance first: a task another window advanced meanwhile is no longer ready, so it fires in one window only.
+    let claimed: readonly ScheduledTask[] = [];
+    this.change((tasks) => {
+      claimed = tasks.filter((t) => ids.has(t.id) && ready(t));
+      const advanced = new Map(claimed.map((t) => [t.id, afterFire(t, now)] as const));
+      return claimed.length === 0 ? tasks : tasks.map((t) => advanced.get(t.id) ?? t);
+    });
+    const ran: ScheduledTask[] = [];
+    const failures: unknown[] = [];
+    for (const task of claimed) {
+      if (this.deps.admit?.(task) === false) continue;
+      try {
+        this.deps.run(task);
+        ran.push(task);
+      } catch (error) {
+        failures.push(error);
+        // It did not run: put it back, so the next tick tries again.
+        this.change((tasks) => tasks.map((t) => (t.id === task.id && t.status !== "cancelled" ? task : t)));
+      }
+    }
     const downstream: ScheduledTask[] = [];
-    for (const task of admitted) downstream.push(...this.fireEvent(`task:${task.id}`));
-    return [...admitted, ...downstream];
+    for (const task of ran) downstream.push(...this.fireEvent(`task:${task.id}`));
+    if (failures.length > 0) throw failures[0];
+    return [...ran, ...downstream];
   }
 
   /**
@@ -446,7 +481,8 @@ export class SchedulerService {
     if (evaluate === undefined) return [];
     // Re-entrancy guard: a slow probe (e.g. a command monitor running a build) must not pile up across ticks.
     if (this.monitorTickInFlight) return [];
-    const monitors = this.tasks.filter((t) => t.trigger.kind === "monitor" && t.status === "monitoring");
+    const isMonitoring = (t: ScheduledTask): boolean => this.own.has(t.id) && t.trigger.kind === "monitor" && t.status === "monitoring";
+    const monitors = this.current().filter(isMonitoring);
     if (monitors.length === 0) return [];
     this.monitorTickInFlight = true;
     try {
@@ -464,19 +500,37 @@ export class SchedulerService {
       if (stopped.length > 0) {
         // A refused monitor is over: cancel it (persisted) and say why, instead of retrying it forever.
         const ids = new Set(stopped.map(([task]) => task.id));
-        this.tasks = this.tasks.map((t) => (ids.has(t.id) ? { ...t, status: "cancelled" as const } : t));
-        this.persist();
+        const cancelled = new Set(this.cancelWhere((t) => ids.has(t.id) && isMonitoring(t)));
         for (const [task, reason] of stopped) {
+          if (!cancelled.has(task.id)) continue; // cancelled or fired elsewhere meanwhile
           try { this.deps.onMonitorStopped?.(task, reason); } catch { /* a reporting failure must not break the tick */ }
         }
       }
-      return this.fireWithChaining(met);
+      return this.fireWithChaining(met, isMonitoring);
     } finally {
       this.monitorTickInFlight = false;
     }
   }
 
-  private persist(): void {
-    this.store.save(this.tasks);
+  private cancelWhere(matches: (task: ScheduledTask) => boolean): readonly string[] {
+    let ids: readonly string[] = [];
+    this.change((tasks) => {
+      ids = tasks.filter(matches).map((task) => task.id);
+      return ids.length === 0 ? tasks : tasks.map((task) => (matches(task) ? { ...task, status: "cancelled" as const } : task));
+    });
+    return ids;
+  }
+
+  private current(): readonly ScheduledTask[] {
+    if (!this.unsaved) this.tasks = this.store.load();
+    return this.tasks;
+  }
+
+  /** Apply `next` to the stored list; while the store cannot be written, to this window's copy, stored with the next change. */
+  private change(next: (tasks: readonly ScheduledTask[]) => readonly ScheduledTask[]): void {
+    const known = new Set(this.tasks.map((task) => task.id));
+    const stored = this.store.update((tasks) => next(this.unsaved ? [...this.tasks, ...tasks.filter((task) => !known.has(task.id))] : tasks));
+    this.tasks = stored ?? next(this.tasks);
+    this.unsaved = stored === undefined;
   }
 }
