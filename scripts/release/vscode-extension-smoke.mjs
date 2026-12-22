@@ -40,7 +40,11 @@ async function finishOnePrompt(server, workspace) {
       if (done) throw new Error(`the bundled ACP server stopped before it answered ${method}`);
       const message = JSON.parse(value);
       if (message.id === id) {
-        assert.equal(message.error, undefined, `${method} failed: ${JSON.stringify(message.error)}`);
+        assert.equal(
+          message.error,
+          undefined,
+          `${method} failed: ${JSON.stringify(message.error)}`,
+        );
         return message.result;
       }
       if (message.method === "session/update") updates.push(message.params.update);
@@ -52,10 +56,19 @@ async function finishOnePrompt(server, workspace) {
     assert.equal(agentInfo?.name, "omega-acp");
     const { sessionId } = await call("session/new", { cwd: workspace, mcpServers: [] });
     const text = "Say hello from the installed Omega extension";
-    const { stopReason } = await call("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    const { stopReason } = await call("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text }],
+    });
     assert.equal(stopReason, "end_turn");
     const reply = updates.filter((update) => update.sessionUpdate === "agent_message_chunk");
-    assert.ok(reply.map((update) => update.content.text).join("").includes(text), "the reply echoes the prompt");
+    assert.ok(
+      reply
+        .map((update) => update.content.text)
+        .join("")
+        .includes(text),
+      "the reply echoes the prompt",
+    );
   } finally {
     child.kill("SIGKILL");
     await closed;
@@ -72,7 +85,9 @@ try {
   const workspace = path.join(root, "workspace");
   mkdirSync(workspace);
   await finishOnePrompt(path.join(extension, "dist/omega-acp.mjs"), workspace);
-  process.stdout.write("vscode-extension-smoke: the packaged extension's ACP server finished a prompt\n");
+  process.stdout.write(
+    "vscode-extension-smoke: the packaged extension's ACP server finished a prompt\n",
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
