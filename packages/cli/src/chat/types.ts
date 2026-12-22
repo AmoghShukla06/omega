@@ -311,5 +311,5 @@ export interface ChatTurnRecord {
 export interface ChatEditDelta {
   readonly path: string;
   readonly before: string | null;
-  readonly after: string;
+  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
 }

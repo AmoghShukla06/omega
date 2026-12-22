@@ -1343,8 +1343,8 @@ async function runChatCommand(
   // In-session only.
   const runtimePermissionMode = () => permissionModeForChatRun(operatorState.permissionMode);
   const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
-  const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after) => {
-    editUndoStack.push({ path, before, after });
+  const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after, callId) => {
+    editUndoStack.push({ path, before, after, ...(callId !== undefined ? { callId } : {}) });
     editRedoStack.length = 0; // a new edit invalidates the redo history
   }, (prefix) => {
     // Quick-pick "session" approval: register the exact command so an identical re-issue auto-approves
@@ -2662,7 +2662,7 @@ async function runChatCommand(
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
           onToolResult: (result) => {
-            hooks.onToolResult(result);
+            hooks.onToolResult(result); dropRefusedEdit(editUndoStack, result);
             // DEFECT 2 — capture task-tree dispatch receipts AT THE TOOL BOUNDARY (the TUI's
             // recoverTaskTreeReceipts posture, live-controller.ts). Settlement-time-only capture left
             // mid-turn drive_task_tree / inspect_task_tree / task_tree_receipts calls reading an EMPTY
@@ -3482,6 +3482,7 @@ async function resolveContinueSessionArgs(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
+import { dropRefusedEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";

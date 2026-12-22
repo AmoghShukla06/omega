@@ -132,9 +132,10 @@ class TwoTurnProvider implements ModelProvider {
   }
 }
 
-async function twoTurns(git: boolean) {
+async function twoTurns(git: boolean, existing?: string) {
   hermeticOmegaHome();
   const workspace = tempWorkspace(git);
+  if (existing !== undefined) writeFileSync(path.join(workspace, "a.txt"), existing);
   recordDirectoryTrustDecision({
     workspaceRoot: workspace,
     decision: "trusted",
@@ -219,6 +220,19 @@ describe("/undo after a turn that wrote files through the shell", () => {
       expect(readFileSync(b, "utf8")).toBe("two\n");
     }, 90_000);
   }
+
+  it("has nothing to undo for a file_write the tool refused", async () => {
+    // Turn 1's four bytes would delete most of this file, so file_write refuses them after the approval.
+    const existing = "a line of the file that is already there\n".repeat(200);
+    const { controller, workspace, messages } = await twoTurns(false, existing);
+    const before = messages.length;
+    controller.undoEdits!(); // steps past the shell turn
+    controller.undoEdits!();
+    controller.redoEdits!();
+    const reply = messages.slice(before).join("\n");
+    expect(reply).not.toMatch(/(restored|removed|reapplied) a\.txt/u);
+    expect(readFileSync(path.join(workspace, "a.txt"), "utf8")).toBe(existing);
+  }, 90_000);
 });
 
 /**

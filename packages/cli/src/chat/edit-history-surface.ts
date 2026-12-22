@@ -1,4 +1,6 @@
+import type { ToolResult } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { ownField } from "../own-fields.js";
 import { CHAT_EMPTY_STATE_RECEIPTS } from "./empty-state-next-steps.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -255,4 +257,15 @@ function formatEditHistoryArgumentError(line: string, token: "/undo" | "/redo", 
     `  Search: /help ${helpToken}`,
     ""
   ].join("\n");
+}
+
+/**
+ * The gate records a file_write for /undo when it approves the call, before the tool runs. A write the tool then
+ * refused (it would delete most of the file, or the path is protected) changed nothing: its entry goes, so /undo
+ * never says it restored the file and /redo never writes the refused content.
+ */
+export function dropRefusedEdit(undoStack: ChatEditDelta[], result: Pick<ToolResult, "id" | "ok" | "content">): void {
+  if (result.ok && ownField(result.content, "ok") !== false) return;
+  const at = undoStack.findIndex((edit) => edit.callId !== undefined && edit.callId === result.id);
+  if (at >= 0) undoStack.splice(at, 1);
 }

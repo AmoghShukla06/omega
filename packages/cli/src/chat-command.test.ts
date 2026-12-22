@@ -13456,6 +13456,34 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     expect(out.text()).toContain("↩ undid edit — removed fresh.txt");
   });
 
+  it("keeps no undo entry for a write the tool refused, and still undoes the edit before it", async () => {
+    const original = `${"a long line of the original file\n".repeat(200)}`;
+    writeFileSync(path.join(workspace, "note.txt"), original, "utf8");
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("file_write", { path: "other.txt", content: "KEPT\n" }, "w1"),
+        // Under half of a file over 4 KB: file_write refuses it after the gate approved the call.
+        toolCall("file_write", { path: "note.txt", content: "FRAGMENT\n" }, "w2")
+      ],
+      "done"
+    );
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-refused"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["edit both", "/undo", "/redo", "/exit"]),
+      confirm: async (request) => request.factor === "file_edit"
+    });
+    expect(out.text()).toContain("removed other.txt");
+    expect(out.text()).not.toContain("restored note.txt");
+    expect(readFileSync(path.join(workspace, "note.txt"), "utf8")).toBe(original);
+    expect(readFileSync(path.join(workspace, "other.txt"), "utf8")).toBe("KEPT\n");
+  });
+
   it("reports nothing to undo when no edits were applied", async () => {
     const provider = new InputCapturingProvider();
     const out = capture();
