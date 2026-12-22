@@ -1541,7 +1541,7 @@ The `temporal` retrieval law, whose main lever is recency, is therefore not meas
 
 <details><summary>Source</summary>
 
-`ingestCorpus` writes a constant importance and keeps the benchmark's timestamp in metadata only, in `evalTimestamp` and, when it parses, in the envelope, `packages/memory/src/eval/ingest.ts:112-274`; the selector reads `validFrom` before `createdAt` at `packages/memory/src/stores/memory.ts:957`.
+`ingestCorpus` writes a constant importance and keeps the benchmark's timestamp in metadata only, in `evalTimestamp` and, when it parses, in the envelope, `packages/memory/src/eval/ingest.ts:112-274`; the selector reads `validFrom` before `createdAt` at `packages/memory/src/stores/memory.ts:976`.
 
 </details>
 
