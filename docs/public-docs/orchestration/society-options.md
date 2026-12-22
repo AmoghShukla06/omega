@@ -936,11 +936,11 @@ The tools, their channel and the addressee's turn (`packages/core/src/society-me
 
 ### Limits: termination, getWorkBlockReason and signal
 
-`termination` is a `TerminationPolicy`, described in the next section. `getWorkBlockReason` is your admission check: it is called before each subtask is dispatched, and a returned reason stops the run with that reason as `terminatedBy`. Work already finished is kept, so the run is `partial`.
+`termination` is a `TerminationPolicy`, described in the next section. `getWorkBlockReason` is your admission check: it is called before each subtask is dispatched and again right before a dispatched member starts, and a returned reason stops the run with that reason as `terminatedBy`. Work already finished is kept, so the run is `partial`.
 
 `signal` cancels the run. `runSociety` rejects with an `AbortError`, and `getAbortedSocietyRunResult(error, societyId)` recovers the run's result at the moment of the abort.
 
-<!-- include: examples/docs/orchestration/society/options/SocietyRuntimeOptions/limits.ts#L3-L58 -->
+<!-- include: examples/docs/orchestration/society/options/SocietyRuntimeOptions/limits.ts#L3-L62 -->
 ```ts
 import { setTimeout as sleep } from "node:timers/promises";
 import {
@@ -948,7 +948,7 @@ import {
   runSociety,
   type SocietyRuntimeOptions
 } from "@omega/core";
-import { base, CANDIDATES, GOAL, runs } from "../crew.ts";
+import { base, CANDIDATES, GOAL, runs, work } from "../crew.ts";
 
 async function ending(options: Partial<SocietyRuntimeOptions>) {
   const policy = { societyId: "limits" };
@@ -961,7 +961,7 @@ export async function main() {
     if (subtaskId === "research") await sleep(2_000, undefined, { signal });
     return `finished ${subtaskId}`;
   };
-  let checks = 0;
+  let researched = false;
   const controller = new AbortController();
 
   const out = {
@@ -979,7 +979,11 @@ export async function main() {
       workerExecutor: async () => { throw new Error("search index offline"); } // (2)
     }),
     blocked: await ending({
-      getWorkBlockReason: () => (checks++ >= 1 ? "desk closed" : undefined) // (3)
+      workerExecutor: async (input) => {
+        researched = true;
+        return work(input);
+      },
+      getWorkBlockReason: () => (researched ? "desk closed" : undefined) // (3)
     }),
     aborted: ""
   };
@@ -1003,7 +1007,7 @@ export async function main() {
 <!-- annotations -->
 1. One wave allowed: the review, in the second wave, is not dispatched. `maxSubtaskRuns: 1` stops at the same point by counting runs.
 2. Every member fails, so the first wave finishes nothing.
-3. Your check says no from the second dispatch on.
+3. Your check says no once the research is done, so the review is not dispatched.
 4. Cancels the run from inside a member.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/orchestration/society/options/SocietyRuntimeOptions/limits.ts -->
