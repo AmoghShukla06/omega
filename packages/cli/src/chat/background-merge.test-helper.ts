@@ -87,7 +87,7 @@ export class LaneMergeProvider implements ModelProvider {
       ? "merge"
       : "other";
     if (turn === "merge") this.mergePrompt = texts[lastUser]!;
-    if (lastUser < request.messages.length - 1) {
+    if (request.messages.slice(lastUser + 1).some((message) => message.role === "tool")) {
       this.results.push({ turn, text: texts.slice(lastUser + 1).join("\n") });
       return { content: "turn finished" };
     }

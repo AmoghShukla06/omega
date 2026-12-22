@@ -318,11 +318,14 @@ describe.each<WorkspaceKind>(["plain", "git"])(
 );
 
 describe("a restore that would also remove a change from outside this chat says so", () => {
-  const edit = (from: string, to: string) => ({ name: "edit_file", arguments: { path: "faq.md", oldString: from, newString: to } });
+  const edit = (from: string, to: string, file = "faq.md") => ({ name: "edit_file", arguments: { path: file, oldString: from, newString: to } });
 
-  /** One edit per prompt; `outside` runs while the approval card of the n-th edit is open, as a second window would. */
-  async function chat(prompts: readonly string[], edits: readonly ReturnType<typeof edit>[], outside: (file: string, edit: number) => void) {
-    const workspace = gitWorkspace({ "faq.md": "# FAQ\nOpen Settings.\n" });
+  /**
+   * One edit per prompt; `outside` runs while the approval card of the n-th edit is open, as a second window would. A
+   * step that is a function runs between two turns.
+   */
+  async function chat(steps: readonly (string | ((file: string) => void))[], edits: readonly ReturnType<typeof edit>[], outside: (file: string, edit: number) => void) {
+    const workspace = gitWorkspace({ "faq.md": "# FAQ\nOpen Settings.\n", "intro.md": "Welcome.\n" });
     tempDirs.push(workspace);
     const file = path.join(workspace, "faq.md");
     let made = 0;
@@ -335,7 +338,13 @@ describe("a restore that would also remove a change from outside this chat says 
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
-      stdin: (async function* () { yield* prompts; yield "/exit"; })(),
+      stdin: (async function* () {
+        for (const step of steps) {
+          if (typeof step === "string") yield step;
+          else step(file);
+        }
+        yield "/exit";
+      })(),
       confirm: async (request) => {
         if (request.factor === "rewind_file_restore") restores.push(request);
         else outside(file, made++);
@@ -356,6 +365,96 @@ describe("a restore that would also remove a change from outside this chat says 
     expect(restores[0]?.detail).toMatch(/^This also removes changes that this chat did not make \(another window or an editor\): faq\.md\n/);
     expect(output).toContain("This also removed changes that this chat did not make (another window or an editor): faq.md. /redo brings them back.");
   }, 60_000);
+
+  it("names a file that was changed from outside before this chat first wrote it", async () => {
+    const { text, output, restores } = await chat(
+      ["one", (file) => appendFileSync(file, "MY LINE\n"), "two", "/rewind 2 --both --dry-run", "/rewind 2 --both"],
+      [edit("Welcome", "Hello", "intro.md"), edit("Settings", "Preferences")],
+      () => {}
+    );
+    expect(text).toBe("# FAQ\nOpen Settings.\n");
+    expect(output).toContain("This also removes changes that this chat did not make (another window or an editor): faq.md");
+    expect(restores[0]?.detail).toMatch(/^This also removes changes that this chat did not make \(another window or an editor\): faq\.md\n/);
+    expect(output).toContain("This also removed changes that this chat did not make (another window or an editor): faq.md. /redo brings them back.");
+  }, 60_000);
+
+  describe.each<WorkspaceKind>(["plain", "git"])("across several checkpoints (%s workspace)", (kind) => {
+    const MINE = "this chat did not make (another window or an editor): todo.txt";
+    /** One turn that writes with a file tool, or with a shell command, whose files are not known. */
+    async function turn(harness: Harness, tool: "file" | "shell", file: string, content: string): Promise<void> {
+      harness.store.beginTurn();
+      await harness.store.noteOutsideChanges?.();
+      await harness.store.ensureCheckpointForActiveTurn({ label: tool });
+      if (tool === "file") harness.store.trackManagedPath(file);
+      else harness.store.noteUntrackedMutation?.();
+      await harness.store.noteOutsideChanges?.();
+      writeFileSync(path.join(harness.dir, file), content);
+      await harness.store.acceptOwnChanges?.();
+    }
+    const userEdit = (harness: Harness) => appendFileSync(path.join(harness.dir, "todo.txt"), "mine\n");
+    async function preview(harness: Harness, turns: number): Promise<string> {
+      const before = harness.out().length;
+      await harness.run(`/rewind ${turns} --files --dry-run`);
+      return harness.out().slice(before);
+    }
+
+    it("still tells the change apart when an earlier turn ran a shell command", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await turn(harness, "shell", "build.log", "built\n");
+      await turn(harness, "file", "palette.txt", "coral\n");
+      userEdit(harness);
+      await turn(harness, "file", "todo.txt", "buy bread\nmine\n");
+      expect(await preview(harness, 1)).not.toContain("this chat did not make");
+      expect(await preview(harness, 2)).toContain(MINE);
+      expect(await preview(harness, 3)).toContain(MINE);
+    });
+
+    it("names a changed file this chat never wrote, when the restore puts that back too", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await turn(harness, "shell", "build.log", "built\n");
+      await turn(harness, "file", "palette.txt", "coral\n");
+      userEdit(harness);
+      expect(await preview(harness, 1)).toContain(MINE);
+      await turn(harness, "file", "palette.txt", "navy\n");
+      expect(await preview(harness, 1)).not.toContain("this chat did not make");
+      expect(await preview(harness, 2)).toContain(MINE);
+    });
+
+    it("does not blame another window for what this chat's shell command wrote", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await turn(harness, "shell", "todo.txt", "from the shell\n");
+      await turn(harness, "file", "todo.txt", "from the file tool\n");
+      expect(await preview(harness, 2)).not.toContain("this chat did not make");
+    });
+
+    it("nor when the conversation was rewound past that command", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await turn(harness, "file", "palette.txt", "coral\n");
+      await turn(harness, "shell", "todo.txt", "from the shell\n");
+      harness.store.dropRecentTurns(1);
+      await turn(harness, "file", "todo.txt", "from the file tool\n");
+      expect(await preview(harness, 2)).not.toContain("this chat did not make");
+    });
+
+    it("nor for what an earlier rewind put back", async () => {
+      const harness = createHarness(createWorkspace(kind), true);
+      await turn(harness, "shell", "todo.txt", "from the shell\n");
+      await turn(harness, "file", "palette.txt", "coral\n");
+      await harness.run("/rewind 2 --files");
+      expect(read(harness.dir, "todo.txt")).toBe("buy milk\n");
+      await turn(harness, "file", "todo.txt", "from the file tool\n");
+      expect(await preview(harness, 2)).not.toContain("this chat did not make");
+
+      const other = createHarness(createWorkspace(kind), true);
+      await turn(other, "file", "palette.txt", "coral\n");
+      userEdit(other);
+      await turn(other, "file", "todo.txt", "buy bread\nmine\n");
+      await other.run("/rewind 2 --files");
+      expect(other.out()).toContain("/redo brings them back");
+      await turn(other, "file", "todo.txt", "buy eggs\n");
+      expect(await preview(other, 1)).not.toContain("this chat did not make");
+    });
+  });
 
   it("sees a change made after this chat's last edit", async () => {
     const workspace = createWorkspace("git");
