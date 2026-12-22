@@ -394,3 +394,123 @@ describe("packed global npm install E2E with --env-file", () => {
     expect(authPayload).not.toBeNull();
   }, 60_000);
 });
+
+describe("omega-launch.cjs session markers behind a proxy", () => {
+  it("empties a marker that a killed process with the same pid left, and touches no other session's", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { readdirSync, readFileSync } from "node:fs";',
+          'const markers = new URL("./.omega-sessions/", import.meta.url);',
+          "const all = Object.fromEntries(readdirSync(markers).map((pid) => [pid, readFileSync(new URL(pid, markers), 'utf8')]));",
+          "process.stdout.write(JSON.stringify({ pid: process.pid, all }));",
+        ].join("\n"),
+      );
+      // Two live processes' markers: a launcher that waits (a number) and a running Omega (empty).
+      const sessions = path.join(dir, ".omega-sessions");
+      mkdirSync(sessions);
+      const waiting = String(process.pid);
+      const running = String(process.ppid);
+      writeFileSync(path.join(sessions, waiting), "4242");
+      writeFileSync(path.join(sessions, running), "");
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, ...env } =
+        process.env;
+      // `exec` keeps the shell's pid, so the launcher starts on a pid that already has a marker.
+      const result = runCmd(
+        "/bin/sh",
+        ["-c", 'printf 999999 > "$1/$$"; exec "$2" "$3"', "sh", sessions, process.execPath, launcher],
+        { cwd: dir, env },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      const { pid, all } = JSON.parse(result.stdout);
+      expect(all).toEqual({ [pid]: "", [waiting]: "4242", [running]: "" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("replaces a link at its marker path and leaves the file it points to alone, with and without a proxy", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { lstatSync, readFileSync } from "node:fs";',
+          "const pid = Number(process.env.LAUNCHED_PID);",
+          "const marker = new URL(`./.omega-sessions/${pid}`, import.meta.url);",
+          "await new Promise((resolve) => setTimeout(resolve, 200));",
+          "process.stdout.write(JSON.stringify({ file: lstatSync(marker).isFile(), text: readFileSync(marker, 'utf8') }));",
+        ].join("\n"),
+      );
+      const sessions = path.join(dir, ".omega-sessions");
+      mkdirSync(sessions);
+      const target = path.join(dir, "keep.txt");
+      writeFileSync(target, "keep me");
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, HTTPS_PROXY: _d, NODE_USE_ENV_PROXY: _e, ...env } =
+        process.env;
+      for (const [proxy, text] of [
+        [{}, ""],
+        [{ HTTPS_PROXY: "http://127.0.0.1:9" }, String(process.pid)],
+      ]) {
+        const result = runCmd(
+          "/bin/sh",
+          [
+            "-c",
+            'ln -s "$4" "$1/$$" && LAUNCHED_PID=$$ exec "$2" "$3"',
+            "sh",
+            sessions,
+            process.execPath,
+            launcher,
+            target,
+          ],
+          { cwd: dir, env: { ...env, ...proxy } },
+        );
+        expect(result.status, result.stderr).toBe(0);
+        expect(JSON.parse(result.stdout)).toEqual({ file: true, text });
+        expect(readFileSync(target, "utf8")).toBe("keep me");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("the launcher that only waits names the process that started it; the Omega below it has an empty marker", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-launcher-marker-"));
+    try {
+      const launcher = path.join(dir, "omega-launch.cjs");
+      writeFileSync(
+        launcher,
+        renderOmegaLauncher({ minNodeMajor: 22, minNodeMinor: 18, minNodeVersion: "22.18" }),
+      );
+      writeFileSync(
+        path.join(dir, "omega.mjs"),
+        [
+          'import { readFileSync } from "node:fs";',
+          'const marker = (pid) => readFileSync(new URL(`./.omega-sessions/${pid}`, import.meta.url), "utf8");',
+          "await new Promise((resolve) => setTimeout(resolve, 200));",
+          "process.stdout.write(JSON.stringify({ own: marker(process.pid), parent: marker(process.ppid) }));",
+        ].join("\n"),
+      );
+      const { HTTP_PROXY: _a, http_proxy: _b, https_proxy: _c, NODE_USE_ENV_PROXY: _d, ...env } =
+        process.env;
+      const result = runCmd(process.execPath, [launcher], {
+        cwd: dir,
+        env: { ...env, HTTPS_PROXY: "http://127.0.0.1:9" },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({ own: "", parent: String(process.pid) });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

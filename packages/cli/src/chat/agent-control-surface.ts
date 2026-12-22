@@ -2,6 +2,7 @@ import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { formatControlReceipt, type ChatOperatorState } from "./operator-state.js";
 import { AGENT_CONTROL_PROTOCOL, formatAgentControlStatus } from "./status-formatters.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { draftWorkspaceSubagent, writeWorkspaceSubagent, type WorkspaceSubagentDraft } from "./workspace-subagents.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -19,6 +20,7 @@ export interface AgentControlSlashCommandInput {
   readonly model: string;
   readonly state: ChatOperatorState;
   readonly subagents: readonly ChatSubAgentDescriptor[];
+  readonly workspaceRoot?: string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -35,15 +37,19 @@ export function createAgentControlSlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/agent",
-    summary: "show or choose preferred agent lane \u2014 /agent [main|researcher|coder]",
+    summary: "show or choose a lane, or create one \u2014 /agent [main|researcher|coder|new <description>]",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => runAgentCommand(input, line)
   };
 }
 
-function runAgentCommand(input: AgentControlSlashCommandInput, line: string): void {
+async function runAgentCommand(input: AgentControlSlashCommandInput, line: string): Promise<void> {
   const parsed = parseAgentArgs(input, line);
+  if (parsed.target === "new") {
+    await runNewAgentCommand(input, line, parsed);
+    return;
+  }
   if (parsed.values.length === 0) {
     writeOut(input.io, formatAgentControlStatus({
       json: parsed.json,
@@ -78,6 +84,94 @@ function runAgentCommand(input: AgentControlSlashCommandInput, line: string): vo
     input.io,
     formatAgentControlReceipt({ activeAgent: descriptor.id, scope: descriptor.scope }, parsed.json, agentWorkflowCockpit(input).workflow)
   );
+}
+
+async function runNewAgentCommand(
+  input: AgentControlSlashCommandInput,
+  line: string,
+  parsed: ParsedAgentArgs
+): Promise<void> {
+  const description = parsed.values.slice(1).join(" ").trim();
+  if (description.length === 0) {
+    writeOut(input.io, formatAgentArgumentError(input, line, parsed, "expected /agent new <one-line description>"));
+    return;
+  }
+
+  let draft: WorkspaceSubagentDraft;
+  try {
+    draft = draftWorkspaceSubagent(input.workspaceRoot ?? input.io.workspace ?? process.cwd(), description, input.model);
+  } catch (error) {
+    writeOut(input.io, formatAgentCreationReceipt({
+      created: false,
+      reason: error instanceof Error ? error.message : String(error)
+    }, parsed.json));
+    return;
+  }
+
+  if (!parsed.json) {
+    writeOut(input.io, `\n  Proposed agent ${draft.descriptor.name} (${draft.descriptor.id})\n  Save ${draft.path} with this spec:\n${indentBlock(JSON.stringify(draft.spec, null, 2))}\n`);
+  }
+  const approved = input.io.confirm === undefined
+    ? false
+    : await input.io.confirm({
+        command: `Create agent role '${draft.descriptor.id}' in ${draft.path}`,
+        risk: "moderate",
+        kind: "file_edit",
+        tool: "agent_create",
+        grants: [],
+        workspaceContained: true,
+        detail: draft.content
+      }).catch(() => false);
+  if (!approved) {
+    writeOut(input.io, formatAgentCreationReceipt({
+      created: false,
+      reason: input.io.confirm === undefined ? "confirmation-required" : "confirmation-declined",
+      path: draft.path,
+      spec: draft.spec
+    }, parsed.json));
+    return;
+  }
+
+  try {
+    const descriptor = writeWorkspaceSubagent(draft);
+    const roster = input.subagents as ChatSubAgentDescriptor[];
+    if (!roster.some((agent) => agent.id === descriptor.id)) roster.push(descriptor);
+    input.state.activeAgent = descriptor.id;
+    writeOut(input.io, formatAgentCreationReceipt({
+      created: true,
+      activeAgent: descriptor.id,
+      path: draft.path,
+      spec: draft.spec,
+      next: `/delegate ${descriptor.id} <task>`
+    }, parsed.json));
+  } catch (error) {
+    writeOut(input.io, formatAgentCreationReceipt({
+      created: false,
+      reason: error instanceof Error ? error.message : String(error),
+      path: draft.path,
+      spec: draft.spec
+    }, parsed.json));
+  }
+}
+
+function formatAgentCreationReceipt(payload: Record<string, unknown>, json: boolean): string {
+  if (json) {
+    return `${JSON.stringify({ agent: { protocol: AGENT_CONTROL_PROTOCOL, ...payload } })}\n`;
+  }
+  if (payload.created === true) {
+    return [
+      "",
+      `  agent: created ${String(payload.activeAgent)}`,
+      `  saved: ${String(payload.path)}`,
+      `  next : ${String(payload.next)}`,
+      ""
+    ].join("\n");
+  }
+  return `  Agent role not created: ${String(payload.reason)}.\n`;
+}
+
+function indentBlock(value: string): string {
+  return value.split("\n").map((line) => `  ${line}`).join("\n");
 }
 
 function agentWorkflowCockpit(input: Pick<AgentControlSlashCommandInput, "getLastWorkflowReceipt">): {
@@ -176,12 +270,13 @@ function validAgentArguments(input: AgentControlSlashCommandInput): readonly str
     input.mainAgentId,
     input.currentAgentId,
     ...input.subagents.map((subagent) => subagent.id),
+    "new <description>",
     "--json"
   ]);
 }
 
 function agentArgumentExamples(input: AgentControlSlashCommandInput): readonly string[] {
-  const examples = ["/agent", "/agent --json", "/agent main"];
+  const examples = ["/agent", "/agent --json", "/agent main", "/agent new tutor for algebra"];
   const firstSubagent = input.subagents[0];
   if (firstSubagent !== undefined) {
     examples.push(`/agent ${firstSubagent.id} --json`);

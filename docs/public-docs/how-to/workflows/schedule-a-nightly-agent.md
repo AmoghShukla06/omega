@@ -171,7 +171,7 @@ Compile all four blocks into `tick.js`; it ticks once at the current time. No te
 
 <details><summary>Source</summary>
 
-The schedule, its intervals and epoch names: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2616`. Due or not: `packages/core/src/durable-task.ts:1184-1248`. The drain: `packages/core/src/durable-task.ts:1257-1343`. The key and the duplicate check: `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1693-1763`. What a queued run carries: `packages/core/src/runs.ts:2174-2201`.
+The schedule, its intervals and epoch names: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2616`. Due or not: `packages/core/src/durable-task.ts:1184-1248`. The drain: `packages/core/src/durable-task.ts:1257-1343`. The key and the duplicate check: `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1705-1775`. What a queued run carries: `packages/core/src/runs.ts:2186-2213`.
 
 </details>
 
@@ -229,7 +229,7 @@ Pass `force: true` to `runDueOmegaDurableTaskSchedules` (`--force` on `due-run`)
 
 <details><summary>Source</summary>
 
-A night that stays queued: `packages/core/src/runs.ts:1724-1762`. A running run is recovered only by a worker with `recoverStaleAfterMs`: `packages/core/src/runs.ts:1323-1326`. Due once per interval, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. `force`: `packages/core/src/durable-task.ts:1196-1204`. The cadences: `packages/core/src/durable-task.ts:70`.
+A night that stays queued: `packages/core/src/runs.ts:1736-1774`. A running run is recovered only by a worker with `recoverStaleAfterMs`: `packages/core/src/runs.ts:1325-1328`. Due once per interval, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. `force`: `packages/core/src/durable-task.ts:1196-1204`. The cadences: `packages/core/src/durable-task.ts:70`.
 
 </details>
 

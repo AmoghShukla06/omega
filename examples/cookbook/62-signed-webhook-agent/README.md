@@ -118,7 +118,7 @@ If `runTurn` throws, the caller gets the fixed text `⚠️ Something went wrong
 
 <details><summary>Source</summary>
 
-`GatewayBrain.runTurn` (`packages/gateway/src/types.ts:158-178`); the session key (`packages/gateway/src/session-key.ts:26-34`); a throwing brain becomes the fixed reply (`packages/gateway/src/runner.ts:130-133`). The workspace manifest is private (`packages/gateway/package.json:4`); the release library is `@future-agi/omega-gateway`.
+`GatewayBrain.runTurn` (`packages/gateway/src/types.ts:158-188`); the session key (`packages/gateway/src/session-key.ts:26-34`); a throwing brain becomes the fixed reply (`packages/gateway/src/runner.ts:161-164`). The workspace manifest is private (`packages/gateway/package.json:4`); the release library is `@future-agi/omega-gateway`.
 
 </details>
 
@@ -154,7 +154,7 @@ export function createGateway({ brain, secret = DEMO_SECRET, allowed = ALLOWED_U
 
 <details><summary>Source</summary>
 
-Deny by default (`packages/gateway/src/runner.ts:100`); dedupe, then `authorize`, then the turn (`packages/gateway/src/runner.ts:144-182`); one turn at a time per session (`packages/gateway/src/runner.ts:192-195`); `onEvent` errors swallowed (`packages/gateway/src/runner.ts:103`). The echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`); the default verifier (`packages/gateway/src/webhook-registry.ts:284-287`, `packages/gateway/src/signature.ts:46-65`).
+Deny by default (`packages/gateway/src/runner.ts:115`); dedupe, then `authorize`, then the turn (`packages/gateway/src/runner.ts:179-217`); one turn at a time per session (`packages/gateway/src/runner.ts:227-230`); `onEvent` errors swallowed (`packages/gateway/src/runner.ts:118`). The echo decoder (`packages/gateway/src/adapters/echo.ts:33-53`); the default verifier (`packages/gateway/src/webhook-registry.ts:284-287`, `packages/gateway/src/signature.ts:46-65`).
 
 </details>
 
@@ -206,7 +206,7 @@ No command in the open-source CLI serves this endpoint: you host it, as here. Th
 
 <details><summary>Source</summary>
 
-Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:274-329`); the 503 for an empty secret (`packages/gateway/src/webhook-registry.ts:279-282`); the callbacks that reject `handle` (`packages/gateway/src/webhook-registry.ts:11-16`, `packages/gateway/src/runner.ts:52-58`). `omega gateway` accepts only `--platform telegram` (`packages/cli/src/gateway/gateway-config.ts:41-43`), and the hosted gateway needs a hosted Omega server (`packages/gateway/package.json:7`).
+Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:274-329`); the 503 for an empty secret (`packages/gateway/src/webhook-registry.ts:279-282`); the callbacks that reject `handle` (`packages/gateway/src/webhook-registry.ts:11-16`, `packages/gateway/src/runner.ts:67-73`). `omega gateway` accepts only `--platform telegram` (`packages/cli/src/gateway/gateway-config.ts:41-43`), and the hosted gateway needs a hosted Omega server (`packages/gateway/package.json:7`).
 
 </details>
 
@@ -245,7 +245,7 @@ export async function post(url, rawBody, { sign = signTimestampedRequest(DEMO_SE
 
 <details><summary>Source</summary>
 
-The body-only scheme (`packages/gateway/src/signature.ts:43-44`); only a string `messageId` is kept (`packages/gateway/src/adapters/echo.ts:51`); the 4096-id ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:107-114`) and its key (`packages/gateway/src/runner.ts:151-153`); `register` replaces an entry (`packages/gateway/src/webhook-registry.ts:246-248`).
+The body-only scheme (`packages/gateway/src/signature.ts:43-44`); only a string `messageId` is kept (`packages/gateway/src/adapters/echo.ts:51`); the 4096-id ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:122-129`) and its key (`packages/gateway/src/runner.ts:186-188`); `register` replaces an entry (`packages/gateway/src/webhook-registry.ts:246-248`).
 
 </details>
 

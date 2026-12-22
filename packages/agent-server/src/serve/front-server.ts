@@ -402,6 +402,12 @@ async function handle(
       message: status === 401 ? "Authentication required" : status === 403 ? "Operation not permitted" : message
     } }, false, headers, "application/a2a+json");
   };
+  const overloadHeaders = (): Record<string, string> => ({
+    "retry-after": String(overloadGate.retryAfterSeconds),
+    "ratelimit-limit": String(overloadGate.maxConcurrentRuns),
+    "ratelimit-remaining": "0",
+    "ratelimit-reset": String(overloadGate.retryAfterSeconds)
+  });
   let threadStamp: Readonly<Record<string, string>> | undefined, threadScope: Readonly<Record<string, string>> | undefined, projectScope: Readonly<Record<string, string>> | undefined, batchBody: Buffer | undefined, commandRuns: readonly string[] | undefined;
   let checkpointRead: "allowed" | 403 | 404 | undefined;
   let releaseCreate: (() => void) | undefined, releaseRunCreate: (() => void) | undefined, releaseOverload: (() => void) | undefined, runCreated: Promise<void> | undefined, threadCreate = false;
@@ -647,7 +653,7 @@ async function handle(
           "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
           {
             ...cors,
-            "retry-after": String(overloadGate.retryAfterSeconds),
+            ...overloadHeaders(),
             ...(req.complete ? {} : { connection: "close" })
           }
         );
@@ -1006,7 +1012,7 @@ async function handle(
           429,
           "server_overloaded",
           "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
-          { ...cors, "retry-after": String(overloadGate.retryAfterSeconds) }
+          { ...cors, ...overloadHeaders() }
         );
         return;
       }
@@ -1072,7 +1078,7 @@ async function handle(
             "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
             {
               ...cors,
-              "retry-after": String(overloadGate.retryAfterSeconds),
+              ...overloadHeaders(),
               ...(req.complete ? {} : { connection: "close" })
             }
           );

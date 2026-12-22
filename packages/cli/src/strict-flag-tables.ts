@@ -26,7 +26,7 @@ export const RUN_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--memory-store",
     "--backend",
     "--model",
-    "--max-output-tokens",
+    "--max-output-tokens", "--max-retries",
     "--model-route-policy-store",
     "--mcp",
     "--run-store",

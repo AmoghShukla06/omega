@@ -25,6 +25,18 @@ export function browserOriginPolicyFromConfig(config: Pick<ChatConfig, "browser"
   };
 }
 
+/** Resolve the user's managed-browser attachment, preferring explicit chat config over the environment. */
+export function browserCdpEndpointFromConfig(
+  config: Pick<ChatConfig, "browser">,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  if (config.browser !== undefined && Object.hasOwn(config.browser, "cdpEndpoint")) {
+    const endpoint = config.browser.cdpEndpoint;
+    return endpoint === undefined ? undefined : endpoint.trim() || undefined;
+  }
+  return env.OMEGA_BROWSER_CDP_ENDPOINT?.trim() || undefined;
+}
+
 /** The three `/browser` policy lines: allowed, denied, IP literals. */
 export function describeBrowserOriginPolicy(policy: ChatBrowserOriginPolicy): string[] {
   return [

@@ -2,6 +2,7 @@
  * The guard asks about each path once per command: these count filesystem reads, not time, so a busy machine changes
  * nothing. A line of many directory changes or many file names used to read the same directories over and over.
  */
+import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -378,6 +379,51 @@ describe("the guard reads each path once for a command", () => {
     const asked = protectedPathOf.mock.calls.map(([absolute]: unknown[]) => absolute);
     expect(asked).toContain(path.join(root, "src", "a"));
     expect(asked).toEqual([...new Set(asked)]);
+  });
+
+  it("a path Git ignores is refused in every check of a command, whenever it starts to be ignored", async () => {
+    const repository = await realpathOnDisk(await mkdtemp(path.join(tmpdir(), "omega-ignored-")));
+    const [ignore, folder] = [path.join(repository, ".gitignore"), path.join(repository, "new")];
+    /** Inspects one command; `*.log` becomes ignored right after the `nth` read of a folder that did not exist until then. */
+    const inspectIgnoring = async (nth: number): Promise<{ refusal?: string; seen: number }> => {
+      await rm(ignore, { force: true });
+      await rm(folder, { recursive: true, force: true });
+      let seen = 0;
+      const listen = (): void => {
+        reads.afterRead = {
+          call: "realpath",
+          at: folder,
+          then: async () => {
+            seen += 1;
+            listen();
+            if (seen !== nth) return;
+            await writeFile(ignore, "*.log\n");
+            await mkdir(folder);
+          },
+        };
+      };
+      listen();
+      const { refusal } = await new LocalSandbox({
+        mode: "local",
+        root: repository,
+        antiLeak: { forbiddenPaths: ["keys"], protectIgnoredPaths: true },
+      }).inspectCommand({ command: "cat", args: ["later.log", "new/a"] });
+      reads.afterRead = undefined;
+      return { seen, ...(refusal !== undefined ? { refusal } : {}) };
+    };
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: repository });
+      const { refusal, seen } = await inspectIgnoring(0);
+      expect(refusal).toBeUndefined();
+      expect(seen).toBeGreaterThan(1);
+      for (let nth = 1; nth < seen; nth += 1) {
+        expect((await inspectIgnoring(nth)).refusal, `after read ${nth} of ${seen}`).toMatch(
+          /read-only path: later\.log/u,
+        );
+      }
+    } finally {
+      await rm(repository, { recursive: true, force: true });
+    }
   });
 
   it("each program of a line checked again is graded once", async () => {

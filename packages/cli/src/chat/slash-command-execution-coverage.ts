@@ -34,7 +34,9 @@ export type ChatSlashInvalidArgumentReason =
   | "missing-arguments"
   | "unexpected-arguments"
   /** OT-FIX-TUI-2 — a setting line mode cannot honour (vim keys); the error names what does. */
-  | "full-screen-terminal-only";
+  | "full-screen-terminal-only"
+  /** `/diff <path>` names a file with no recorded agent edit. */
+  | "path-not-found";
 
 export type ChatSlashInvalidArgumentFamily =
   | "core"
@@ -282,7 +284,7 @@ const INVALID_ARGUMENT_SCENARIOS: readonly ChatSlashInvalidArgumentScenario[] = 
   { command: "/fork", invocation: "/fork a b --json", reason: "invalid-arguments", family: "session" },
   { command: "/delete", invocation: "/delete --json", reason: "missing-arguments", family: "session" },
   { command: "/export", invocation: "/export a b --json", reason: "invalid-arguments", family: "session" },
-  { command: "/diff", invocation: "/diff extra --json", reason: "unexpected-arguments", family: "diff" },
+  { command: "/diff", invocation: "/diff missing.txt --json", reason: "path-not-found", family: "diff" },
   { command: "/ps", invocation: "/ps extra --json", reason: "unexpected-arguments", family: "process" },
   { command: "/terminal-setup", invocation: "/terminal-setup bad --json", reason: "invalid-arguments", family: "terminal" },
   { command: "/theme", invocation: "/theme neon --json", reason: "invalid-arguments", family: "terminal" },

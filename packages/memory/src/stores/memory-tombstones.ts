@@ -104,9 +104,9 @@ import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, rena
 import { MemoryFileKeyError, isSealedMemoryFile, memoryFileKeyId, openMemoryTombstoneSidecar, sealMemoryTombstoneSidecar, sealedMemoryFileDocumentId, sealedMemoryFileKeyId } from "./memory-file-encryption.js";
 import { MemoryFileLockError, currentMemoryFileLockKey } from "../memory-file-lock.js";
 import path from "node:path";
-import { ownField } from "../internal/own-fields.js";
+import { holdsField, ownField } from "../internal/own-fields.js"; import { MEMORY_IDENTITY_FIELDS } from "./memory-tenant-refusals.js";
 import { refuseBlockedMemoryWrites } from "./memory-store-write-gate.js";
-import { heldTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, memoryOperationMentionedIds, tombstoneAuditMetadata } from "./memory-audit-erasure.js"; import { erasedRecordPlace, erasureCloseAudit, erasureIdentityOf, erasureOwnDeletePlace, erasureOwnEntryWritable, noteErasedRecordPlace, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
+import { heldTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, memoryOperationMentionedIds, tombstoneAuditMetadata } from "./memory-audit-erasure.js"; import { erasedRecordPlace, erasureCloseAudit, erasureIdentityOf, erasureOwnDeletePlace, erasureOwnEntryWritable, noteErasedRecordPlace, ERASURE_TENANT_REDACTION_GUARD, erasureCallViaTenantView, type ErasureIdentity } from "./memory-audit-erasure-copy.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { isStoreTempName, onDocumentPublished, resolveStorePathSync, resolveStoreTargetSync } from "../memory-file-durability.js";
 import type { JsonObject, MemoryRecord, MemoryScope } from "../types.js";
@@ -1504,8 +1504,8 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
     Object.defineProperty(proto, "delete", {
       configurable: true,
       writable: true,
-      value: async function (this: StoreInternals, id: string, options?: MemoryDeleteOptions): Promise<boolean> {
-        bindReadLogErasedCheck(this);
+      value: async function (this: StoreInternals, id: string, given?: MemoryDeleteOptions): Promise<boolean> {
+        const options = memoryDeleteOptionsAtCall(given, ctor === file); bindReadLogErasedCheck(this); // read once, before the first await: a caller that changes them while this erase waits changes nothing it does
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
@@ -2727,4 +2727,37 @@ function bindReadLogErasedCheck(store: StoreInternals): void {
   if (bridge === undefined) return;
   erasedCheckBound.add(readLog);
   bridge.setErasedCheck((id) => listedErased(store, id));
+}
+
+/**
+ * One delete's options, read once at the call into a frozen copy with no prototype, so a caller that changes them while the erase
+ * waits (for its document pin or a lock) cannot change what it deletes, logs or waits on. Each field is read as its reader on the
+ * delete path reads it, so the copy answers every later read as the options would have answered at the call: the gate's fields, in
+ * the gate's order (`holdsField`, then `ownField`; an `identity` key that holds no object still names a caller) and, of `actor` and
+ * `identity`, only the fields the gate reads; `redactContent`, and for a file store `signal` and `lockTimeoutMs`, as the stores read
+ * them; and a tenant view's redaction mark wherever the erasure would find one. A read that throws is held too, and throws again
+ * where a later step reads that field. So the copy refuses nothing itself: the gate still refuses first, and a field no step reads
+ * fails nothing.
+ */
+function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined, fileStore: boolean): MemoryDeleteOptions | undefined {
+  if (options === null || typeof options !== "object") return options;
+  type Held = Record<PropertyKey, unknown>;
+  const hold = (copy: Held, key: string, read: () => void): void => {
+    try { read(); } catch (error) { Object.defineProperty(copy, key, { __proto__: null, enumerable: true, get: () => { throw error; } } as PropertyDescriptor); }
+  };
+  const holdOwn = (copy: Held, from: object, key: string, fields?: readonly string[]): void => hold(copy, key, () => {
+    if (!holdsField(from, key)) return;
+    const value: unknown = ownField(from, key);
+    if (fields === undefined || value === null || typeof value !== "object") { copy[key] = value; return; }
+    const held = Object.create(null) as Held;
+    for (const field of fields) holdOwn(held, value, field);
+    copy[key] = Object.freeze(held);
+  });
+  const copy = Object.create(null) as Held;
+  holdOwn(copy, options, "allTenants");
+  holdOwn(copy, options, "identity", MEMORY_IDENTITY_FIELDS);
+  holdOwn(copy, options, "actor", ["agentId", "userId", "metadata"]);
+  for (const key of fileStore ? ["redactContent", "signal", "lockTimeoutMs"] : ["redactContent"]) hold(copy, key, () => { copy[key] = (options as Held)[key]; });
+  if (erasureCallViaTenantView(options)) copy[ERASURE_TENANT_REDACTION_GUARD] = true;
+  return Object.freeze(copy) as MemoryDeleteOptions;
 }

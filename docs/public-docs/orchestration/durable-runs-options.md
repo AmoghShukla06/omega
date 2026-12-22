@@ -19,6 +19,7 @@ Every option that durable-run workers, submissions, resumes and claims accept, a
 | `pollIntervalMs` | `number` | No | — | How long `run()` waits between polls when the queue is empty. Default: 1000 ms; values under 50 are raised to 50. |
 | `idleTimeoutMs` | `number` | No | — | `run()` stops with `idle-timeout` once the queue is empty and this many ms have passed since it started. With neither this nor `maxRuns`, `run()` stops (`idle`) the first time the queue is empty. |
 | `maxRuns` | `number` | No | — | `run()` stops with `max-runs` after dispatching this many runs. Default: no limit. |
+| `concurrency` | `number` | No | — | Number of runs to execute concurrently. Default: 1. |
 | `recoverStaleAfterMs` | `number` | No | — | Passed to every `dispatchNext`: re-queue a `running` run whose latest valid `updatedAt` or `startedAt` is at least this many ms old. With 30 ms or more, the worker's own runs heartbeat at least every third of it, so a worker with the same value does not recover them. Default: no recovery. |
 | `metadata` | `JsonObject` | No | — | Free-form JSON merged into the metadata of every run this worker claims. |
 
@@ -68,9 +69,11 @@ When a worker stops:
 
 `recoverStaleAfterMs` makes the worker, before each claim, put back to `queued` one `running` run whose latest valid `updatedAt` or `startedAt` is at least that many ms old; [When a worker dies](durable-runs.md#when-a-worker-dies-stale-recovery) shows it and its risks. Off by default.
 
+`concurrency` is how many claimed runs one worker executes at once, in batches: the next batch is claimed when every run of the current one ends. The default is 1. Raise it when runs mostly wait on model or tool calls and the endpoint accepts parallel requests. Each run is still claimed on its own, so two workers never execute the same run, and with `maxRuns` the worker never starts more runs than remain.
+
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:405-436`, `packages/core/src/runs.ts:1540-1615`.
+`packages/core/src/runs.ts:405-438`, `packages/core/src/runs.ts:1542-1627`.
 
 </details>
 
@@ -253,7 +256,7 @@ Treat the run store as conversation data: tool arguments, results and messages c
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:352-402`, `packages/core/src/runs.ts:791-1321`, `packages/core/src/runs.ts:1475-1491`.
+`packages/core/src/runs.ts:352-402`, `packages/core/src/runs.ts:793-1323`, `packages/core/src/runs.ts:1477-1493`.
 
 </details>
 
@@ -1439,7 +1442,7 @@ A step with no `rollbackRefs` is skipped, so give every side effect you may need
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:366-380`, `packages/core/src/durable-task.ts:565-598`, `packages/core/src/durable-task.ts:747-762`, `packages/core/src/durable-task.ts:813-829`, `packages/core/src/durable-task.ts:1077-1131`, `packages/core/src/durable-task.ts:1360-1604`, `packages/core/src/durable-task.ts:2215-2291`. The tenancy check: `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The scheduler: `packages/core/src/runs.ts:441-463`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2218`.
+`packages/core/src/durable-task.ts:366-380`, `packages/core/src/durable-task.ts:565-598`, `packages/core/src/durable-task.ts:747-762`, `packages/core/src/durable-task.ts:813-829`, `packages/core/src/durable-task.ts:1077-1131`, `packages/core/src/durable-task.ts:1360-1604`, `packages/core/src/durable-task.ts:2215-2291`. The tenancy check: `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The scheduler: `packages/core/src/runs.ts:443-465`, `packages/core/src/runs.ts:1635-1697`, `packages/core/src/runs.ts:2215-2230`.
 
 </details>
 

@@ -1,4 +1,9 @@
 import { isAuthError, isNetworkError } from "../auth-error-hint.js";
+import {
+  localizedCommandErrorHeading,
+  localizedSlashRecovery,
+  type SlashFailureRecovery,
+} from "../locale.js";
 import { safeTuiDetailText, safeTuiErrorDetail } from "./error-safety.js";
 import { isSandboxError, isUnknownModelError } from "./turn-error-copy.js";
 
@@ -11,14 +16,15 @@ import { isSandboxError, isUnknownModelError } from "./turn-error-copy.js";
  * model → /model, sandbox → /sandbox, network → check the connection) so the operator is not
  * sent to `/help` for a problem `/help` cannot fix.
  */
-export function formatSlashCommandFailure(line: string, err: unknown): string {
+export function formatSlashCommandFailure(line: string, err: unknown, locale?: string): string {
   const token = line.trim().split(/\s+/)[0] ?? "";
   const labelled = typeof err === "string" ? safeTuiDetailText(err) : safeTuiErrorDetail(err);
   const cause = labelled.replace(/^(?:Error|UnknownError):\s*/u, "");
-  const next = recoveryForSlashCause(cause, token);
+  const next = recoveryForSlashCause(cause, token, locale);
+  const heading = `${localizedCommandErrorHeading(token, locale)} [TUI-COMMAND-001]`;
   return cause.length > 0 && cause !== "no message" && cause !== "no cause reported"
-    ? `${token} hit an error. [TUI-COMMAND-001]\n${cause}\n${next}`
-    : `${token} hit an error. [TUI-COMMAND-001]\n${next}`;
+    ? `${heading}\n${cause}\n${next}`
+    : `${heading}\n${next}`;
 }
 
 /**
@@ -65,18 +71,16 @@ export function formatQuickShellSilentReceipt(command: string): string {
   return `${head} finished and printed nothing.`;
 }
 
-function recoveryForSlashCause(cause: string, token: string): string {
+function recoveryForSlashCause(cause: string, token: string, locale?: string): string {
+  let recovery: SlashFailureRecovery = "usage";
   if (isUnknownModelError(cause)) {
-    return "Fix: type /model to pick one, or run `omega models` to see the catalog.";
+    recovery = "model";
+  } else if (isSandboxError(cause)) {
+    recovery = "sandbox";
+  } else if (isAuthError(cause)) {
+    recovery = "auth";
+  } else if (isNetworkError(cause)) {
+    recovery = "network";
   }
-  if (isSandboxError(cause)) {
-    return "Fix: type /sandbox to see what's allowed, or /mode to change permission posture.";
-  }
-  if (isAuthError(cause)) {
-    return "Fix: type /login to sign in again or choose an API key.";
-  }
-  if (isNetworkError(cause)) {
-    return "Fix: check your internet connection and retry.";
-  }
-  return `Try /help ${token} for usage.`;
+  return localizedSlashRecovery(recovery, token, locale);
 }

@@ -139,7 +139,7 @@ describe("omega run: a gated MCP server's refused calls", { timeout: 60_000 }, (
     expect(r.code ?? 0).toBe(0);
     expect(r.stdout).toContain("done");
     expect(gatedLines(r.stderr)).toEqual([LINE]);
-    expect(r.stderr).not.toContain(tmp);
+    expect(r.stderr.split("\n").filter((line) => !line.startsWith("[omega] Upgraded local user data")).join("\n")).not.toContain(tmp);
   });
 
   it("--events: each refused call's tool.finished line carries the refusal code as its reason", async () => {
