@@ -8,19 +8,23 @@ export const OMEGA_IN_TOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1" as
 /** The predicate contract for a signed Omega session receipt. */
 export const OMEGA_SESSION_RECEIPT_PREDICATE_TYPE =
   "https://omega.dev/receipts/session/v1" as const;
+/** The one signature algorithm a session receipt uses. */
 export const OMEGA_SESSION_RECEIPT_SIGNATURE_ALGORITHM = "ed25519" as const;
 
+/** One changed file: its name and the sha256 of its content, 64 lowercase hex characters. */
 export interface OmegaSessionReceiptSubject {
   readonly name: string;
   readonly digest: { readonly sha256: string };
 }
 
+/** One command the session ran, with the sandbox mode and profile it ran under when they are known. */
 export interface OmegaSessionReceiptCommand {
   readonly command: string;
   readonly sandboxMode?: string;
   readonly profile?: string;
 }
 
+/** One answer of the sandbox egress proxy: whether a host and port could be reached, and why not. */
 export interface OmegaSessionReceiptEgressDecision {
   readonly host: string;
   readonly port: number;
@@ -28,6 +32,7 @@ export interface OmegaSessionReceiptEgressDecision {
   readonly reason?: string;
 }
 
+/** One approval decision of the session, with what it was asked for when that is known. */
 export interface OmegaSessionReceiptApprovalDecision {
   readonly id: string;
   readonly decision: string;
@@ -36,11 +41,13 @@ export interface OmegaSessionReceiptApprovalDecision {
   readonly recordedAt?: string;
 }
 
+/** A named item, such as an MCP server or a skill, pinned by its sha256 (64 lowercase hex characters). */
 export interface OmegaSessionReceiptDigest {
   readonly name: string;
   readonly sha256: string;
 }
 
+/** What the session did: its commands, decisions, models, MCP servers and skills. Every list is required and may be empty. */
 export interface OmegaSessionReceiptPredicate {
   readonly sessionId: string;
   readonly generatedAt: string;
@@ -54,11 +61,13 @@ export interface OmegaSessionReceiptPredicate {
   readonly managedSettingsSha256: string | null;
 }
 
+/** What {@link signOmegaSessionReceipt} signs. It needs at least one subject. */
 export interface OmegaSessionReceiptInput {
   readonly subject: readonly OmegaSessionReceiptSubject[];
   readonly predicate: OmegaSessionReceiptPredicate;
 }
 
+/** The Ed25519 signature of a receipt, with the public key (PEM) that checks it and the fingerprint of that key. */
 export interface OmegaSessionReceiptSignature {
   readonly algorithm: typeof OMEGA_SESSION_RECEIPT_SIGNATURE_ALGORITHM;
   readonly keyid: string;
@@ -75,6 +84,7 @@ export interface OmegaSessionReceipt {
   readonly signature: OmegaSessionReceiptSignature;
 }
 
+/** The result of {@link verifyOmegaSessionReceipt}: `reason` says why `ok` is false. A good result proves the receipt is unchanged; compare `keyFingerprint` with a key you trust to know who signed it. */
 export interface OmegaSessionReceiptVerification {
   readonly ok: boolean;
   readonly reason?: string;

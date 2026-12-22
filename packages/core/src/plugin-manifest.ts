@@ -51,14 +51,17 @@ export interface OmegaPluginMcpServerContribution {
   readonly confine?: boolean;
 }
 
+/** `full` when everything an imported plugin contributes was loaded, `partial` when some of it was not. */
 export type OmegaPluginCompatibilityGrade = "full" | "partial";
 
+/** One part of an imported plugin that Omega does not load: what it is, its path in the plugin, and why. */
 export interface OmegaPluginNotLoadedContribution {
   readonly contribution: string;
   readonly path: string;
   readonly reason: string;
 }
 
+/** How well a plugin made for another tool was imported: the tool, the grade, and what was and was not loaded. */
 export interface OmegaPluginCompatibility {
   readonly source: "claude-code" | "codex" | "gemini-cli";
   readonly grade: OmegaPluginCompatibilityGrade;

@@ -56438,7 +56438,7 @@ export const OMEGA_SEMANTIC_MEDIA_PROTOCOL: "omega-semantic-media/v0";
 // @public
 export const OMEGA_SESSION_RECEIPT_PREDICATE_TYPE: "https://omega.dev/receipts/session/v1";
 
-// @public (undocumented)
+// @public
 export const OMEGA_SESSION_RECEIPT_SIGNATURE_ALGORITHM: "ed25519";
 
 // @public (undocumented)
@@ -63576,7 +63576,7 @@ export interface OmegaPluginCommandResolution {
     readonly skipped: readonly OmegaPluginSkip[];
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaPluginCompatibility {
     // (undocumented)
     readonly grade: OmegaPluginCompatibilityGrade;
@@ -63588,7 +63588,7 @@ export interface OmegaPluginCompatibility {
     readonly source: "claude-code" | "codex" | "gemini-cli";
 }
 
-// @public (undocumented)
+// @public
 export type OmegaPluginCompatibilityGrade = "full" | "partial";
 
 // @public (undocumented)
@@ -63709,7 +63709,7 @@ export interface OmegaPluginMcpServerContribution {
     readonly url?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaPluginNotLoadedContribution {
     // (undocumented)
     readonly contribution: string;
@@ -67866,7 +67866,7 @@ export interface OmegaSessionReceipt {
     readonly _type: typeof OMEGA_IN_TOTO_STATEMENT_TYPE;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptApprovalDecision {
     // (undocumented)
     readonly action?: string;
@@ -67880,7 +67880,7 @@ export interface OmegaSessionReceiptApprovalDecision {
     readonly resource?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptCommand {
     // (undocumented)
     readonly command: string;
@@ -67890,7 +67890,7 @@ export interface OmegaSessionReceiptCommand {
     readonly sandboxMode?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptDigest {
     // (undocumented)
     readonly name: string;
@@ -67898,7 +67898,7 @@ export interface OmegaSessionReceiptDigest {
     readonly sha256: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptEgressDecision {
     // (undocumented)
     readonly allowed: boolean;
@@ -67910,7 +67910,7 @@ export interface OmegaSessionReceiptEgressDecision {
     readonly reason?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptInput {
     // (undocumented)
     readonly predicate: OmegaSessionReceiptPredicate;
@@ -67918,7 +67918,7 @@ export interface OmegaSessionReceiptInput {
     readonly subject: readonly OmegaSessionReceiptSubject[];
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptPredicate {
     // (undocumented)
     readonly approvalDecisions: readonly OmegaSessionReceiptApprovalDecision[];
@@ -67939,7 +67939,7 @@ export interface OmegaSessionReceiptPredicate {
     readonly skills: readonly OmegaSessionReceiptDigest[];
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptSignature {
     // (undocumented)
     readonly algorithm: typeof OMEGA_SESSION_RECEIPT_SIGNATURE_ALGORITHM;
@@ -67954,7 +67954,7 @@ export interface OmegaSessionReceiptSignature {
 // @public
 export function omegaSessionReceiptSigningPayload(receipt: OmegaSessionReceiptInput | OmegaSessionReceipt): string;
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptSubject {
     // (undocumented)
     readonly digest: {
@@ -67964,7 +67964,7 @@ export interface OmegaSessionReceiptSubject {
     readonly name: string;
 }
 
-// @public (undocumented)
+// @public
 export interface OmegaSessionReceiptVerification {
     // (undocumented)
     readonly keyFingerprint?: string;
