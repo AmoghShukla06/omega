@@ -16,7 +16,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const SCRIPTS = ["startup-syscalls.mjs", "fanout-cpu.mjs", "prompt-prefix.mjs"];
+export const SCRIPTS = [
+  "startup-syscalls.mjs",
+  "fanout-cpu.mjs",
+  "chat-frames.mjs",
+  "prompt-prefix.mjs",
+];
 export const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 export const STDERR_TAIL_CHARS = 4000;
 // startup-syscalls.mjs: its result name, its commands, and the syscall counters each command must
