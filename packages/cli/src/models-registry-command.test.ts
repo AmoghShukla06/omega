@@ -375,7 +375,7 @@ describe("omega providers add --openai-compatible / discover / remove", () => {
   it("edits a custom provider's URL, without its trailing slashes", async () => {
     const add = ["--openai-compatible", "https://llm.example.com/v1//", "--id", "acme", "--keyless"];
     expect((await providers(["add", ...add])).code).toBe(0);
-    const baseUrl = () => loadModelRegistry({ env, cwd: project }).providers[0]?.baseUrl;
+    const baseUrl = () => loadModelRegistry({ env }).providers[0]?.baseUrl;
     expect(baseUrl()).toBe("https://llm.example.com/v1");
     const edit = await providers(["edit", "acme", "--openai-compatible", "https://eu.example.com/v2///"]);
     expect(edit.err).toBe("");
