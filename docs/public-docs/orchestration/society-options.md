@@ -3140,6 +3140,7 @@ export function charter(goal: string, depthRemaining: number): Charter {
 | `maxDepth` | `number` | No | — | Hard recursion-depth cap (cross-check with Charter.budget.depthRemaining). Default 8. |
 | `maxWallClockMs` | `number` | No | `runtimeOptions.termination.maxWallClockMs` | One wall budget for the entire tree. Defaults to `runtimeOptions.termination.maxWallClockMs`; without one, to 60 seconds (under a debate `assignmentPolicy`, 60 seconds per debate call of one subtask), raised to at least 1_800_000 (30 minutes) when `runtimeOptions` sets a `workerProvider` or a `workerExecutor`. When a default budget ends the tree, `SocietyTreeResult.terminationDiagnostics` holds a `termination-default` entry. |
 | `getWorkBlockReason` | `() => string \| undefined` | No | — | Host-owned admission boundary; returning a reason stops new work without changing its ledger. |
+| `control` | `SocietyTreeControl` | No | — | Optional host-side controls for pausing, holding or stopping member work. |
 | `clock` | `() => number` | No | — | Injected clock (ms). Defaults to Date.now. |
 | `signal` | `AbortSignal` | No | — | Optional outer cancellation signal propagated to every node and member execution. |
 | `nowIso` | `() => string` | No | — | Injected ISO string generator. |

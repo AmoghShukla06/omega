@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5063,
+    "filesScanned": 5068,
     "variables": 650,
     "documented": 521,
     "undocumented": 129,
@@ -7012,7 +7012,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:272"
+        "packages/cli/src/society-run-command.ts:273"
       ],
       "named": [],
       "literals": []
@@ -7025,7 +7025,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:501",
+        "packages/cli/src/society-run-command.ts:503",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -7040,10 +7040,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society/society-turn.ts:351"
+        "packages/cli/src/society/society-turn.ts:357"
       ],
       "named": [
-        "packages/cli/src/society/society-turn.ts:340"
+        "packages/cli/src/society/society-turn.ts:346"
       ],
       "literals": []
     },
@@ -7054,7 +7054,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:441"
+        "packages/cli/src/society-run-command.ts:443"
       ],
       "named": [],
       "literals": []
@@ -7066,10 +7066,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society/society-turn.ts:122"
+        "packages/cli/src/society/society-turn.ts:128"
       ],
       "named": [
-        "packages/cli/src/society/society-turn.ts:111"
+        "packages/cli/src/society/society-turn.ts:117"
       ],
       "literals": []
     },
@@ -7080,11 +7080,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:440",
+        "packages/cli/src/society-run-command.ts:442",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:520",
+        "packages/cli/src/society-run-command.ts:522",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []

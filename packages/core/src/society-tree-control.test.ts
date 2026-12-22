@@ -498,7 +498,11 @@ describe("society tree member control", () => {
       expect(result.rootResult.succeeded).toBe(false);
       expect(result.rootResult.runResult.terminatedBy).toBe("session budget reached");
       expect(result.rootResult.runResult.unfinishedSubtasks).toMatchObject([
-        { subtaskId: "second", state: "pending", reason: "not started: the run stopped (session budget reached)" },
+        {
+          subtaskId: "second",
+          state: "pending",
+          reason: "not started: the run stopped (session budget reached)",
+        },
       ]);
     },
   );

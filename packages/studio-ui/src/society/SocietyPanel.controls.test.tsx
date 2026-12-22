@@ -10,32 +10,88 @@ const api = vi.hoisted(() => ({
   societyMemberControl: vi.fn(async () => ({ status: "delivered" })),
   societyControl: vi.fn(async () => ({ status: "delivered" })),
 }));
-vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: () => ({ connection: { api } }) }));
+vi.mock("../connection/ConnectionProvider.js", () => ({
+  useOptionalConnection: () => ({ connection: { api } }),
+}));
 const { SocietyPanel } = await import("./SocietyPanel.js");
-window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+window.matchMedia = ((query: string) => ({
+  matches: false,
+  media: query,
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+})) as unknown as typeof window.matchMedia;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const base = { protocol: STUDIO_SOCIETY_PROTOCOL, society: "s1" } as const;
 const FRAMES: StudioSocietyFrame[] = [
-  { ...base, frame: 1, after: -1, type: "start", goal: "Pick a vendor", rootNodeId: "root", candidates: [{ id: "cy", name: "Cy" }, { id: "dee", name: "Dee" }] },
-  { ...base, frame: 2, after: -1, type: "event", runId: "tree", sequence: 0, timestamp: "2026-12-20T00:00:00.000Z", kind: "agent.task.delegated", nodeId: "root",
-    metadata: { memberId: "cy", subtaskId: "part-1", taskId: "root:member-task:1", objective: "Compare the quotes" } },
+  {
+    ...base,
+    frame: 1,
+    after: -1,
+    type: "start",
+    goal: "Pick a vendor",
+    rootNodeId: "root",
+    candidates: [
+      { id: "cy", name: "Cy" },
+      { id: "dee", name: "Dee" },
+    ],
+  },
+  {
+    ...base,
+    frame: 2,
+    after: -1,
+    type: "event",
+    runId: "tree",
+    sequence: 0,
+    timestamp: "2026-12-20T00:00:00.000Z",
+    kind: "agent.task.delegated",
+    nodeId: "root",
+    metadata: {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "root:member-task:1",
+      objective: "Compare the quotes",
+    },
+  },
 ];
 
 let root: Root;
 let host: HTMLElement;
-beforeEach(() => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); vi.clearAllMocks(); });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  vi.clearAllMocks();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
 
 async function show(memberId: string): Promise<void> {
   const state = new SocietyScreenModel().setItems(FRAMES).at(FRAMES.length);
-  await act(async () => root.render(
-    <SocietyPanel memberId={memberId} fold={state.fold} board={state.board} boardMembers={state.boardMembers} position={FRAMES.length} tab={undefined}
-      selectTab={() => undefined} close={() => undefined} runId="run-1" />
-  ));
+  await act(async () =>
+    root.render(
+      <SocietyPanel
+        memberId={memberId}
+        fold={state.fold}
+        board={state.board}
+        boardMembers={state.boardMembers}
+        position={FRAMES.length}
+        tab={undefined}
+        selectTab={() => undefined}
+        close={() => undefined}
+        runId="run-1"
+      />,
+    ),
+  );
 }
-const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="society-${id}"]`)!;
-const click = (id: string) => act(async () => { button(id).click(); });
+const button = (id: string) =>
+  host.querySelector<HTMLButtonElement>(`[data-testid="society-${id}"]`)!;
+const click = (id: string) =>
+  act(async () => {
+    button(id).click();
+  });
 async function writeNote(text: string): Promise<void> {
   const input = host.querySelector("input")!;
   await act(async () => {
@@ -62,10 +118,17 @@ describe("the Society panel's member controls", () => {
   it("disables them, with the reason, for a member with no task yet; the swarm buttons still work", async () => {
     await show("dee");
     await writeNote("Read the terms");
-    for (const id of ["pause", "resume", "stop", "steer"]) { expect(button(id).disabled).toBe(true); await click(id); }
-    expect(host.querySelector('[data-testid="society-control-reason"]')?.textContent).toContain("no task yet");
+    for (const id of ["pause", "resume", "stop", "steer"]) {
+      expect(button(id).disabled).toBe(true);
+      await click(id);
+    }
+    expect(host.querySelector('[data-testid="society-control-reason"]')?.textContent).toContain(
+      "no task yet",
+    );
     expect(api.societyMemberControl).not.toHaveBeenCalled();
     await click("hold");
-    expect(api.societyControl.mock.calls).toEqual([["run-1", { action: "hold", note: "Read the terms" }]]);
+    expect(api.societyControl.mock.calls).toEqual([
+      ["run-1", { action: "hold", note: "Read the terms" }],
+    ]);
   });
 });
