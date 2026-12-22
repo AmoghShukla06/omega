@@ -347,7 +347,8 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`add-json requires a server config with either a "command" or "url" string.\n`);
       return 2;
     }
-    const urlProblem = entry.url !== undefined ? mcpUrlProblem(entry.url, '"url"') : undefined;
+    const url = ownField(entry, "url");
+    const urlProblem = url !== undefined ? mcpUrlProblem(url, '"url"') : undefined;
     if (urlProblem !== undefined) {
       out(`Nothing was added: ${urlProblem}.\n`);
       return 2;
