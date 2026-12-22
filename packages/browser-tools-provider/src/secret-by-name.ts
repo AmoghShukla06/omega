@@ -691,9 +691,9 @@ interface ShownTexts { readonly elements: Element[]; readonly packed: { readonly
 
 /**
  * Runs in a frame and is given nothing: each element that shows text (a field's value, or its own text) with that text,
- * in one pass. The text of a `script`, `style`, `noscript` or `template` that has no box on the page, and does not hand its
- * content to its parent with `display: contents`, is left out: it is never drawn (a `noscript` has no box while scripts
- * run, and a `script` or `style` inside an SVG image never has one).
+ * in one pass. The text of a `script`, `noscript` or `template` that has no box on the page, and does not hand its content
+ * to its parent with `display: contents`, is left out: it is never drawn (a `noscript` has no box while scripts run). The
+ * text of a `style` is always read: a rule in it can draw its text with `content`, though the element has no box.
  */
 function shownTexts(): ShownTexts {
   const elements: Element[] = [];
@@ -702,7 +702,6 @@ function shownTexts(): ShownTexts {
   const undrawn = (element: Element): boolean => {
     switch (element.localName) {
       case "script":
-      case "style":
       case "noscript":
       case "template":
         return element.getClientRects().length === 0 && getComputedStyle(element).display !== "contents";
@@ -778,11 +777,16 @@ const SETTLE_TIMEOUT_MS = 2_000;
 /**
  * One pass of `withSecretMask`: read every frame, mark, capture, then check that the page is still the one that was
  * read. `changed` means the pixels were dropped (or not taken) because a frame navigated, reloaded, appeared, went away
- * or could not be read while the pass ran; it is decided from frame addresses and handles alone, never from what a frame
- * shows.
+ * or could not be read while the pass ran; it is decided from frame events, addresses and handles alone, never from what
+ * a frame shows.
  */
 async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra: { mask?: ReturnType<Page["locator"]>[] }) => Promise<T>): Promise<MaskedOutcome<T>> {
   const rows = [...known.values()];
+  // A frame that appears, goes away or navigates while the pass runs may be on screen unread, even when it is gone again
+  // before the check after the capture.
+  let changed = false;
+  const change = (): void => { changed = true; };
+  page.on("frameattached", change).on("framedetached", change).on("framenavigated", change);
   const frames = page.frames();
   const urls = frames.map((frame) => frame.url());
   const read: Array<{ readonly frame: Frame; readonly shown: JSHandle<ShownTexts>; readonly hits: number[] }> = [];
@@ -826,7 +830,6 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
     // The marks are on the documents that were read. A frame that navigated or reloaded before the pixels were taken may
     // show a page that was never read or marked: every handle must still reach its document, and the frames and their
     // addresses must be the ones that were read. Every handle is checked, marked or not.
-    let changed = false;
     for (const { shown } of read) {
       try { await shown.evaluate(() => 0); } catch { changed = true; }
     }
@@ -834,6 +837,7 @@ async function maskedCapture<T>(page: Page, known: KnownValues, capture: (extra:
     if (now.length !== frames.length || now.some((frame, position) => frame !== frames[position] || frame.url() !== urls[position])) changed = true;
     return changed ? { changed: true } : { changed: false, pixels, elsewhere };
   } finally {
+    page.off("frameattached", change).off("framedetached", change).off("framenavigated", change);
     for (const { shown, hits } of read) {
       if (hits.length > 0) await shown.evaluate(markShown, { hits, attribute: MASK_ATTRIBUTE, on: false }).catch(() => undefined);
       await shown.dispose().catch(() => undefined);

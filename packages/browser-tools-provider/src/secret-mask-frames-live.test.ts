@@ -56,15 +56,18 @@ function pageHtml(url: URL): string {
   if (path === "/shown")
     return `<!doctype html><title>account</title><p id="who">Signed in as ${SECRET.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;")}</p>`;
   if (path === "/inline") {
-    // The value only where a page is never drawn: an inline script, a style sheet, a noscript and a template. With
-    // `?drawn=block` or `?drawn=contents` the script is displayed, so its text is on screen.
+    // The value only where a page is never drawn: an inline script, a noscript and a template. With `?drawn=block` or
+    // `?drawn=contents` the script is displayed, so its text is on screen.
     const display = url.searchParams.get("drawn");
     const drawn =
       display === null ? "" : ` style="display:${display === "contents" ? "contents" : "block"}"`;
     return `<!doctype html><title>widget</title><p id="ad">Buy now</p>
-      <script${drawn}>/* ${SECRET} */ void 0;</script><style>/* ${SECRET} */ p { color: black; }</style>
+      <script${drawn}>/* ${SECRET} */ void 0;</script>
       <noscript>${SECRET}</noscript><template><p>${SECRET.replace(/&/gu, "&amp;").replace(/</gu, "&lt;")}</p></template>`;
   }
+  if (path === "/styled")
+    // A style sheet with no box that draws the value through a rule's `content`.
+    return `<!doctype html><title>widget</title><style>body::before { content: '${SECRET}'; }</style><p id="ad">Buy now</p>`;
   if (path === "/spy")
     return `<!doctype html><title>widget</title><div id="ad">Buy now</div>${SPY}`;
   return `<!doctype html><title>login</title><input id="token" type="text" aria-label="Token"><div id="echo"></div>
@@ -286,6 +289,43 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
     }
   }, 60_000);
 
+  it("a frame that is added and removed again during the capture never reaches the pixels unmasked", async () => {
+    const { provider, page } = await filled();
+    try {
+      // On the first capture only, a frame of the typed origin that shows the value is added, captured and removed again,
+      // so the frames are the same before and after: those pixels are dropped and the page is captured again.
+      const shots: number[] = [];
+      const pixels = await withSecretMask(provider, page, async (extra) => {
+        if (shots.length === 0) {
+          await page.evaluate(
+            (src) =>
+              new Promise<void>((resolve) => {
+                const frame = document.createElement("iframe");
+                frame.id = "t";
+                frame.src = src;
+                frame.onload = () => resolve();
+                document.body.append(frame);
+              }),
+            `${originA}/shown`,
+          );
+          const framed = page.locator("#t").contentFrame();
+          shots.push(
+            (await framed.locator("#who").count()) - (await framed.locator(`[${MASK}]`).count()),
+          );
+          const shot = await page.screenshot(extra);
+          await page.evaluate(() => document.getElementById("t")?.remove());
+          return shot;
+        }
+        shots.push(await page.locator("#t").count());
+        return page.screenshot(extra);
+      });
+      expect(shots).toEqual([1, 0]);
+      expect(pixels.byteLength).toBeGreaterThan(0);
+    } finally {
+      await provider.close();
+    }
+  }, 60_000);
+
   it("a page that keeps navigating a frame during every capture gets no pixels", async () => {
     const { provider, page } = await filled();
     try {
@@ -375,6 +415,10 @@ maybe("browser secrets: masking a screenshot hands no value to a page", () => {
       const hidden = await provider.open({ url: `${originB}/inline`, includeScreenshot: true });
       expect(typeof hidden["screenshot"]).toBe("string");
       expect(hidden["screenshotMediaOmitted"]).toBeUndefined();
+      // A style sheet has no box, but a rule in it can draw its text: it is read, and the screenshot is withheld.
+      const styled = await provider.open({ url: `${originB}/styled`, includeScreenshot: true });
+      expect(styled["screenshot"]).toBeUndefined();
+      expect(styled["screenshotMediaOmissionReason"]).toBe("secret_outside_origin");
       // A script the page displays is on screen: its text is read, and the screenshot is withheld.
       for (const display of ["block", "contents"]) {
         const drawn = await provider.open({

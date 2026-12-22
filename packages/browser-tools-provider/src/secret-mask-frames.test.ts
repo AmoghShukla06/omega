@@ -109,11 +109,33 @@ const stringsIn = (node: unknown): string[] =>
 const leaked = (sent: unknown[]): string[] =>
   stringsIn(sent).filter((text) => SPELLINGS.some((spelling) => text.includes(spelling)));
 
-const pageOf = (...frames: Array<ReturnType<typeof fakeFrame>>): Page =>
+/** The frame events a page sends while its listeners are on; `emit` sends one as Playwright does. */
+function frameEvents() {
+  const listeners = new Map<string, Set<() => void>>();
+  const events = {
+    on(name: string, listener: () => void) {
+      listeners.set(name, (listeners.get(name) ?? new Set()).add(listener));
+      return events;
+    },
+    off(name: string, listener: () => void) {
+      listeners.get(name)?.delete(listener);
+      return events;
+    },
+    emit(name: string) {
+      for (const listener of listeners.get(name) ?? []) listener();
+    },
+  };
+  return events;
+}
+
+const pageOf = (
+  ...frames: Array<ReturnType<typeof fakeFrame>>
+): Page & { emit(name: string): void } =>
   ({
+    ...frameEvents(),
     frames: () => frames.map((entry) => entry.frame),
     mainFrame: () => frames[0]?.frame,
-  }) as unknown as Page;
+  }) as unknown as Page & { emit(name: string): void };
 
 describe("withSecretMask keeps remembered values out of the page", () => {
   it("sends no spelling of the value to any frame, and masks the echo on the origin it was typed on", async () => {
@@ -289,6 +311,7 @@ describe("withSecretMask keeps remembered values out of the page", () => {
       const ad = fakeFrame("https://ads.test/w", [["Buy now"]], []);
       const frames = change === "appears" ? [top] : [top, ad];
       const page = {
+        ...frameEvents(),
         frames: () => frames.map((entry) => entry.frame),
         mainFrame: () => top.frame,
       } as unknown as Page;
@@ -303,6 +326,36 @@ describe("withSecretMask keeps remembered values out of the page", () => {
       });
       expect(pixels).toBe("capture 2");
     }
+  });
+
+  it("drops the pixels and captures again when a frame appears and goes away again during the capture", async () => {
+    // The frames are the same before and after the capture, but a frame that was never read was on the page while the
+    // pixels were taken.
+    for (const event of ["frameattached", "framenavigated", "framedetached"]) {
+      const top = fakeFrame(`${ORIGIN}/login`, [[SECRET]], []);
+      const page = pageOf(top);
+      let captured = 0;
+      const pixels = await withSecretMask(ownerWithSecret(ORIGIN), page, async () => {
+        captured += 1;
+        if (captured === 1) page.emit(event);
+        return `capture ${captured}`;
+      });
+      expect(pixels).toBe("capture 2");
+    }
+  });
+
+  it("refuses the capture when frames keep appearing during every capture", async () => {
+    const top = fakeFrame(`${ORIGIN}/login`, [[SECRET]], []);
+    const page = pageOf(top);
+    let captured = 0;
+    await expect(
+      withSecretMask(ownerWithSecret(ORIGIN), page, async () => {
+        captured += 1;
+        page.emit("frameattached");
+        page.emit("framedetached");
+      }),
+    ).rejects.toBeInstanceOf(PageChangedWhileMaskedError);
+    expect(captured).toBe(2);
   });
 
   it("a page change is found the same way whether or not a frame shows the value", async () => {
