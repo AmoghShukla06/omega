@@ -331,9 +331,10 @@ describe("stored key lifecycle, lock recovery, and profile validation", () => {
       stdout: {
         write: (chunk: string) => {
           out += chunk;
+          return true;
         },
       },
-      stderr: { write: () => undefined },
+      stderr: { write: () => true },
     });
     expect(code).toBe(0);
     expect(out).toContain("Removed");
