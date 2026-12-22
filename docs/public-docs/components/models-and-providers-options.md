@@ -1247,7 +1247,7 @@ Declaration: `packages/core/src/types.ts:924-928`; default and runtime reader: `
 
 </details>
 
-`ModelProvider.holdsConversation` tells the runtime that the provider continues a conversation its server stores, so a tool result in `history` can answer a call only the server holds. The runtime then sends that result; without the declaration it leaves out a result whose call is not in the request. The OpenAI Responses provider sets it when `conversation` is set. A retry wrapper forwards it, and a router, failover or fallback chain declares it when any of its providers does.
+`ModelProvider.holdsConversation` tells the runtime that the provider continues a conversation its server stores, so a tool result in `history` can answer a call only the server holds. The runtime then sends that result; without the declaration it leaves out a result whose call is not in the request. The OpenAI Responses provider sets it when `conversation` is set. A retry wrapper and a response cache forward it, and a router, failover or fallback chain declares it when any of its providers does.
 
 A spend budget in its default `block` mode calls a provider only when it declares what the budget needs. Without them, the budget refuses the call with `OmegaSpendBudgetExceededError`, `dimension: "capability"`; a missing price under `maxRunUsd` reports `dimension: "usd"`. A budget in `warn` mode reads none of them:
 

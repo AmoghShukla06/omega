@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { modelRouter } from "./framework.js";
 import { createProviderFailover } from "./harness-os/device/failover.js";
 import { withModelFallbacks } from "./model-fallbacks.js";
+import { InMemoryModelResponseCache, withModelResponseCache } from "./model-response-cache.js";
 import { createRetryingModelProvider } from "./model-retry.js";
 import {
   ChatCompletionsCompatibleProvider,
@@ -11,6 +12,10 @@ import {
 import { createOllamaChatProvider } from "./ollama-chat.js";
 import { withModelFallback } from "./prebuilt-retry.js";
 import { OmegaRuntime, type OmegaRuntimeOptions, type RuntimePendingToolTurn } from "./runtime.js";
+import {
+  InMemorySemanticResponseCache,
+  withSemanticResponseCache,
+} from "./semantic-response-cache.js";
 import { pairToolMessages } from "./tool-message-pairs.js";
 import { ToolRegistry } from "./tools.js";
 import type { AgentSpec, Message, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
@@ -390,6 +395,8 @@ describe("the request a provider sends for imported history", () => {
     supports: ["text"],
     generate: async () => ({ content: "ok" }),
   };
+  const cached = (provider: ModelProvider, options = {}): ModelProvider =>
+    withModelResponseCache(provider, new InMemoryModelResponseCache(), options);
   const facades: [string, (provider: ModelProvider) => ModelProvider][] = [
     ["the provider itself", (provider) => provider],
     ["a retry wrapper", (provider) => createRetryingModelProvider(provider, {})],
@@ -397,6 +404,24 @@ describe("the request a provider sends for imported history", () => {
     ["a failover", (provider) => createProviderFailover({ providers: [provider, plain] })],
     ["a fallback chain", (provider) => withModelFallback([provider, plain])],
     ["model fallbacks", (provider) => withModelFallbacks(provider, [plain])],
+    ["a response cache", (provider) => cached(provider)],
+    [
+      "a response cache that stores nothing",
+      (provider) => cached(provider, { shouldCache: () => false }),
+    ],
+    [
+      "a retry wrapper around a response cache",
+      (provider) => createRetryingModelProvider(cached(provider), {}),
+    ],
+    [
+      "a semantic response cache",
+      (provider) =>
+        withSemanticResponseCache(provider, new InMemorySemanticResponseCache(), {
+          embedder: { embed: async () => [1, 0] },
+          namespace: "pairs",
+          scope: "shared",
+        }),
+    ],
   ];
 
   it.each(facades)(
