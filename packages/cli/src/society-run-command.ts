@@ -111,19 +111,19 @@ export async function resolveSocietyModel(
   env: NodeJS.ProcessEnv,
   workspace: string = process.cwd()
 ): Promise<SocietyModelResolution> {
+  const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }] = await Promise.all([
+    import("./chat/backend-resolution.js"),
+    import("./chat/config.js")
+  ]);
+  // Read only: unlike the chat's startup load, this never migrates the project config file.
+  const config = loadChatConfig(workspace, env); // its maxRetries applies with and without --model
   if (spec === undefined) {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }] = await Promise.all([
-      import("./chat/backend-resolution.js"),
-      import("./chat/config.js")
-    ]);
-    // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model. Read
-    // only: unlike the chat's startup load, this never migrates the project config file.
-    const config = loadChatConfig(workspace, env);
+    // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
     const { wrapCliModelRetry } = await import("./backend-provider.js");
-    return { ok: true, provider: wrapCliModelRetry(chat.provider, env), ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    return { ok: true, provider: wrapCliModelRetry(chat.provider, env, config.maxRetries), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
@@ -132,7 +132,7 @@ export async function resolveSocietyModel(
     return { ok: false, message: `--model needs vendor:model, such as openrouter:google/gemini-3.5-flash (got ${JSON.stringify(spec)}).` };
   }
   const { resolveBackendProvider } = await import("./backend-provider.js");
-  const resolved = await resolveBackendProvider(["--backend", vendor, ...(model !== undefined ? ["--model", model] : [])], env);
+  const resolved = await resolveBackendProvider(["--backend", vendor, ...(model !== undefined ? ["--model", model] : []), ...(config.maxRetries !== undefined ? ["--max-retries", String(config.maxRetries)] : [])], env);
   return resolved.ok
     ? { ok: true, provider: resolved.provider, ...(resolved.model !== undefined ? { model: resolved.model } : {}) }
     : { ok: false, message: resolved.message };

@@ -1,7 +1,7 @@
 # Run the local web GUI
 <!-- page: type=how-to status=ready backed-by=examples/docs/deploy/web-gui/serve.test.ts applies-to=cli,web -->
 
-Chat with Omega's built-in agent from a browser on your own machine with `omega web`, on the offline echo model or on a model endpoint you choose.
+Chat with Omega's built-in agent from a browser on your own machine with `npx @future-agi/omega web`, on the offline echo model or on a model endpoint you choose. This is a local console, not a hosted service.
 
 ## When to use
 
@@ -18,13 +18,13 @@ Chat with Omega's built-in agent from a browser on your own machine with `omega 
 ## When not to use
 
 - **Anyone else can reach the port.** The console's only login is the one-time address it prints ([Security](#security)); serve your own endpoint ([Embed an agent in a Node server](embed-in-a-node-server.md)).
-- **You work in a terminal.** Use `omega chat` ([Quickstart](../get-started/quickstart.md)).
+- **You work in a terminal.** Use `npx @future-agi/omega chat` ([Quickstart](../get-started/quickstart.md)).
 
 ## Before you start
 
-- A built checkout, with `omega` set up as the shell function from [Installation](../get-started/installation.md#check-your-setup).
+- Node.js 22.18+ and npm.
 - A directory the agent may change: its file and shell tools act there.
-- For real answers, an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio or a LiteLLM proxy), or a vendor credential saved with `omega login`.
+- For real answers, an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio or a LiteLLM proxy), or a vendor credential saved with `npx @future-agi/omega login`.
 
 ## Steps
 
@@ -34,7 +34,7 @@ Chat with Omega's built-in agent from a browser on your own machine with `omega 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
 mkdir -p scratch
-omega web --workspace scratch
+npx @future-agi/omega web --workspace scratch
 ```
 
 ```text title="Example output (your port will differ)"
@@ -48,10 +48,10 @@ Open the printed address, token and all: it works once, in one browser ([Securit
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
 export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=my-model
-omega web --backend gateway --port 8919 --workspace scratch
+npx @future-agi/omega web --backend gateway --port 8919 --workspace scratch
 ```
 
-`--backend gateway` sends each turn to the Chat Completions endpoint at `OMEGA_MODEL_BASE_URL`, as the model `OMEGA_MODEL`, with `OMEGA_MODEL_API_KEY` as a bearer token when you set it. Without `OMEGA_MODEL_BASE_URL` the command exits 1 before it opens a port. For a vendor, save its key once with `omega login`, then pass `--backend openai` or another vendor name.
+`--backend gateway` sends each turn to the Chat Completions endpoint at `OMEGA_MODEL_BASE_URL`, as the model `OMEGA_MODEL`, with `OMEGA_MODEL_API_KEY` as a bearer token when you set it. Without `OMEGA_MODEL_BASE_URL` the command exits 1 before it opens a port. For a vendor, save its key once with `npx @future-agi/omega login`, then pass `--backend openai` or another vendor name.
 
 ### Send a turn from a script
 
@@ -73,7 +73,7 @@ Press Ctrl-C, or send `SIGTERM`: the server closes and exits 0. Running turns ge
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:166-201`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:391`, `packages/cli/src/web-command.ts:402`, `packages/cli/src/web-command.ts:632`. The chat route and its per-session history: `packages/cli/src/web-command.ts:648-716`. The signal handlers: `packages/cli/src/web-command.ts:1900-1911`.
+The backends: `packages/cli/src/web-command.ts:171-206`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:402`, `packages/cli/src/web-command.ts:413`, `packages/cli/src/web-command.ts:649`. The chat route and its per-session history: `packages/cli/src/web-command.ts:665-736`. The signal handlers: `packages/cli/src/web-command.ts:1924-1940`.
 
 </details>
 
@@ -111,7 +111,7 @@ The session is what stops another program or user on the same machine: without t
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:344-383` and `packages/cli/src/web-command.ts:494-509`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1833-1841`, `packages/cli/src/web-command.ts:1842-1847`. `--spec`: `packages/cli/src/web-command.ts:136-152`, `packages/cli/src/web-command.ts:1803-1817`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:355-394` and `packages/cli/src/web-command.ts:511-526`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1858-1866`, `packages/cli/src/web-command.ts:1867-1872`. `--spec`: `packages/cli/src/web-command.ts:141-157`, `packages/cli/src/web-command.ts:1828-1842`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -161,7 +161,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:166-201`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1727-1911`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
+`packages/cli/src/web-command.ts:171-206`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1752-1938`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:51-55`.
 
 </details>
 
@@ -180,7 +180,7 @@ A turn that reads as a task and changes something, such as a file write, also ge
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:133-145`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:137-141`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:64-103`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-201`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:431`). The line at start: `packages/cli/src/web-approval-gate.ts:217-226`, printed at `packages/cli/src/web-command.ts:403`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
+The agent: `packages/cli/src/web-command.ts:138-150`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:174-179`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:66-108`. The approval decisions: `packages/cli/src/web-approval-gate.ts:88-201`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:448`). The line at start: `packages/cli/src/web-approval-gate.ts:217-226`, printed at `packages/cli/src/web-command.ts:415`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:113-154`.
 
 </details>
 
@@ -225,7 +225,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:107-131`, `packages/cli/src/web-command.ts:493-625`, the run-log entry `packages/cli/src/web-command.ts:209-222`, the traces route `packages/cli/src/web-command.ts:550-554`, the memory handler `packages/cli/src/web-command.ts:821-849`, `packages/cli/src/web-command.ts:245`, and the stream handler at `packages/cli/src/web-command.ts:724-814`.
+`packages/cli/src/web-command.ts:112-136`, `packages/cli/src/web-command.ts:510-642`, the run-log entry `packages/cli/src/web-command.ts:214-227`, the traces route `packages/cli/src/web-command.ts:567-571`, the memory handler `packages/cli/src/web-command.ts:846-874`, `packages/cli/src/web-command.ts:250`, and the stream handler at `packages/cli/src/web-command.ts:744-839`.
 
 </details>
 
@@ -239,7 +239,7 @@ curl -s -b jar.txt http://127.0.0.1:8919/api/eval -H 'content-type: application/
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:840-854`, `packages/cli/src/cli-main.ts:1258-1259`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:842-856`, `packages/cli/src/cli-main.ts:1260-1261`.
 
 </details>
 

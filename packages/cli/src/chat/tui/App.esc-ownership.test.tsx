@@ -470,7 +470,7 @@ describe("double-tap Esc stop keeps the flushed follow-ups", () => {
     expect(composerDraft(lastFrame() ?? "")).toBe("queued follow-up");
   });
 
-  it("an idle Esc clear is undoable with ⌃Z", async () => {
+  it("an idle Esc clear is undoable with ⌃⇧Z", async () => {
     const controller = createController(createTuiTurnQueue());
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -478,13 +478,13 @@ describe("double-tap Esc stop keeps the flushed follow-ups", () => {
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("a long draft I did not mean to lose"));
     stdin.write(ESC);
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
-    stdin.write("\u001A"); // ⌃Z
+    stdin.write("\u001b[122;6u"); // ⌃⇧Z (kitty CSI-u)
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("a long draft I did not mean to lose"));
   });
 });
 
 describe("idle Esc on a `/` draft (flow-slash-discovery, f0012.2)", () => {
-  it("the first Esc closes the slash menu and keeps `/he`; the second Esc clears it (⌃Z brings it back)", async () => {
+  it("the first Esc closes the slash menu and keeps `/he`; the second Esc clears it (⌃⇧Z brings it back)", async () => {
     const controller = createController(createTuiTurnQueue());
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -499,7 +499,7 @@ describe("idle Esc on a `/` draft (flow-slash-discovery, f0012.2)", () => {
     // nothing and only ⌃U or Backspace could clear the line (a plain draft clears on Esc).
     stdin.write(ESC);
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
-    stdin.write("\u001A"); // ⌃Z
+    stdin.write("\u001b[122;6u"); // ⌃⇧Z (kitty CSI-u)
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("/he"));
   });
 
@@ -538,7 +538,7 @@ describe("F2 — a sentence that began with `/` is given back, with ⏎ send-as-
     expect(controller.dispatched).toEqual(["/fix the bug"]); // not re-dispatched as a command
   });
 
-  it("the restored line is not stuck: Esc clears it (no menu owns that Esc) and ⌃Z brings it back", async () => {
+  it("the restored line is not stuck: Esc clears it (no menu owns that Esc) and ⌃⇧Z brings it back", async () => {
     const controller = createController(createTuiTurnQueue(), { unknownSlash: true });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
@@ -550,7 +550,7 @@ describe("F2 — a sentence that began with `/` is given back, with ⏎ send-as-
     stdin.write(ESC);
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
     expect(lastFrame() ?? "").not.toContain("is not a command");
-    stdin.write("\u001A"); // ⌃Z
+    stdin.write("\u001b[122;6u"); // ⌃⇧Z (kitty CSI-u)
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("/fix the bug"));
   });
 

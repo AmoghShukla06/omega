@@ -87,7 +87,7 @@ async function serve(options: { status?: string } = {}) {
     })().catch(() => { res.writeHead(500); res.end(); });
   }));
   const mount = createSlackChannelMount({ deploymentId: "fixture-deployment", entryId: "greet", teamId: "T0FIXTURE", appId: "A-fixture",
-    botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"],
+    botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U0FIXTURE"],
     signingSecretRef: { env: "FIXTURE_SLACK_SIGNING_SECRET" }, botTokenRef: { env: "FIXTURE_SLACK_BOT_TOKEN" }, apiBaseUrl: `http://127.0.0.1:${slackPort}/api/` },
     { env: { FIXTURE_SLACK_SIGNING_SECRET: signingSecret, FIXTURE_SLACK_BOT_TOKEN: botToken }, upstream: { host: "127.0.0.1", port, token: upstreamToken }, draining: () => false,
       // The fixture fakes the clock, which the shared workspace caps do not follow: the cadences stay, the caps are off.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeToolResult } from "./tool-result-summary.js";
+import { shellTerminationLabel, summarizeToolResult } from "./tool-result-summary.js";
 
 describe("summarizeToolResult", () => {
   it("find/glob → N files (from paths array or count)", () => {
@@ -23,6 +23,13 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("terminal_exec", { exitCode: 0, stdout: "Build complete\nmore" })).toBe("exit 0 · Build complete");
     expect(summarizeToolResult("bash", { exitCode: 1 })).toBe("exit 1");
     expect(summarizeToolResult("terminal_exec", { exitCode: 7, stderr: "failed" }, false)).toBe("exit 7");
+    expect(summarizeToolResult("terminal_exec", { exitCode: 1, signal: "SIGKILL" })).toBe("exit 1 · killed by SIGKILL");
+    // A timed-out command also carries the signal the sandbox stopped it with; the timeout is the cue.
+    expect(summarizeToolResult("terminal_exec", { exitCode: 143, timedOut: true, signal: "SIGTERM" })).toBe("exit 143 · timed out");
+    expect(shellTerminationLabel({ timedOut: true, signal: "SIGKILL" })).toBe("timed out");
+    expect(shellTerminationLabel({ cancelled: true, timedOut: true, signal: "SIGTERM" })).toBe("cancelled");
+    expect(shellTerminationLabel({ signal: "SIGTERM" })).toBe("killed by SIGTERM");
+    expect(summarizeToolResult("shell", { exitCode: 130, cancelled: true })).toBe("exit 130 · cancelled");
     expect(summarizeToolResult("terminal_exec", { exitCode: 0 }, false)).toBe("failed");
   });
 

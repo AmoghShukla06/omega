@@ -27,7 +27,7 @@ const jwk = { ...pair.publicKey.export({ format: "jwk" }), kid: "run-body-key", 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const SERVICE = "https://smba.trafficmanager.net/teams/";
 const slackConfig: slackChannels.SlackChannelConfig = {
-  deploymentId: "run-body-fixture", entryId: "greet", teamId: "T-fixture", appId: "A-greet", botUserId: "U-bot",
+  deploymentId: "run-body-fixture", entryId: "greet", teamId: "T-fixture", appId: "A-greet", botUserId: "U-bot", requireMention: false,
   allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false, signingSecretRef: { env: "RunBody_Slack_Signing" }, botTokenRef: { env: "RunBody_Slack_Token" }
 };
 const gmailConfig: gmailChannels.GmailChannelConfig = {
