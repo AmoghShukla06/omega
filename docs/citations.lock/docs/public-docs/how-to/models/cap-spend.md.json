@@ -7,7 +7,7 @@
       "packages/cli/src/chat/turn-cost.ts:56-122": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "218ad2d6c14f" }],
       "packages/core/src/anthropic-media-token-bound.ts:1-89": [{ "text": "/**", "sha": "7d5720f14001" }],
       "packages/core/src/image-token-bound.ts:1-60": [{ "text": "/**", "sha": "ce1efb86aff0" }],
-      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "97fb672fe8f0" }],
+      "packages/core/src/model-list-prices.ts:105-260": [{ "text": "/**", "sha": "40b4d06e2afb" }],
       "packages/core/src/models.ts:2430-2472": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "e6cc6a6223fd" }],
       "packages/core/src/models.ts:4605-4631": [{ "text": "private readonly toolSearch: \"regex\" | \"bm25\" | false | undefined;", "sha": "fb223fa71756" }],
       "packages/core/src/models.ts:5897-5923": [{ "text": "throw new TypeError(\"AnthropicMessagesProvider cannot mix documents with citations on and off in one request: set citations on all of them or none.\");", "sha": "fa374f29be48" }],
@@ -26,7 +26,7 @@
       "packages/core/src/spend-budget.ts:45-105": [{ "text": "/** USD price for one model, per million tokens (input vs output priced separately). */", "sha": "7674d79720d4" }],
       "packages/core/src/spend-budget.ts:454-461": [{ "text": "if (mode === \"warn\") {", "sha": "6f1fc50e3fbf" }],
       "packages/core/src/spend-budget.ts:666-672": [{ "text": "/** Resolve a valid exact custom rate, or a conservative built-in only when no custom table exists. */", "sha": "5309e6a02814" }],
-      "packages/core/src/spend-budget.ts:775-921": [{ "text": "/**", "sha": "1df577966ff7" }]
+      "packages/core/src/spend-budget.ts:775-921": [{ "text": "/**", "sha": "f3b9173de725" }]
     }
   }
 }

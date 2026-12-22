@@ -814,7 +814,7 @@ export class OmegaSpendBudgetLedger {
       } };
     }
 
-    const resolvedPrice = withCacheWriteRate(this.priceFor(provider), provider.cacheWriteTtl);
+    const resolvedPrice = priceForRequest(this.priceFor(provider), provider, request);
     if (resolvedPrice === undefined && this.policy.maxRunUsd !== undefined) {
       const decision = this.missingPriceDecision(provider.id);
       return { refused: isMemorySelectorRequest(request)
@@ -1658,7 +1658,7 @@ export function memorySelectorBudgetCode(error: unknown): MemorySelectorBudgetCo
 import { maskModelRequestForProvider, carryProviderRequestMask } from "./provider-secret-mask.js";
 import { generateViaStream } from "./streaming.js";
 import { keepInternalCallsOnGenerate } from "./provider-generate-layer.js";
-import { linkWrappedProviderForDetection } from "./provider-detection-link.js";
+import { linkWrappedProviderForDetection } from "./provider-detection-link.js"; import { hardBudgetCacheWriteChecks } from "./prompt-cache.js";
 
 /** The price a hard budget uses for a provider that writes cache entries: with no own `cacheWritePerMillionUsd`, cache writes cost 1.25 times the input rate (the Anthropic and Bedrock Claude five-minute premium). */
 function withCacheWriteRate(price: OmegaModelPrice | undefined, cacheWriteTtl: "5m" | "1h" | undefined): OmegaModelPrice | undefined {
@@ -1727,4 +1727,11 @@ export function createScopedSpendBudgetedModelProvider(
   modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
   carryAppliedDefaultsReader(provider, wrapped);
   return linkWrappedProviderForDetection(keepInternalCallsOnGenerate(provider, carryPhysicalRouteUncertainty(provider, wrapped)), provider);
+}
+
+/** The price a hard budget reserves and settles this request at: without its cache-write rates when the provider says the request cannot write to the cache (`hardBudgetCacheWriteChecks`). */
+function priceForRequest(price: OmegaModelPrice | undefined, provider: ModelProvider, request: ModelRequest): OmegaModelPrice | undefined {
+  const writesCache = provider.hardBudget === undefined ? undefined : hardBudgetCacheWriteChecks.get(provider.hardBudget);
+  if (price === undefined || writesCache === undefined || writesCache(request)) return withCacheWriteRate(price, provider.cacheWriteTtl);
+  return Object.fromEntries(Object.entries(price).filter(([rate]) => rate !== "cacheWritePerMillionUsd" && rate !== "cacheWrite1hPerMillionUsd")) as unknown as OmegaModelPrice;
 }

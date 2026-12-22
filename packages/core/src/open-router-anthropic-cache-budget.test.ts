@@ -49,7 +49,7 @@ const ownTable: Record<string, OmegaModelPrice> = {
   "my-openrouter": { inputPerMillionUsd: 3, outputPerMillionUsd: 15 },
 };
 
-function budgeted(build: Build, priceTable?: Record<string, OmegaModelPrice>) {
+function budgeted(build: Build, priceTable?: Record<string, OmegaModelPrice>, maxRunUsd = 10) {
   const bodies: string[] = [];
   const reservations: OmegaSpendReservation[] = [];
   const settlements: OmegaSpendAttemptSettlement[] = [];
@@ -68,7 +68,7 @@ function budgeted(build: Build, priceTable?: Record<string, OmegaModelPrice>) {
     });
   });
   const ledger = createSpendBudgetLedger({
-    policy: { mode: "block", maxRunUsd: 10, ...(priceTable !== undefined ? { priceTable } : {}) },
+    policy: { mode: "block", maxRunUsd, ...(priceTable !== undefined ? { priceTable } : {}) },
     onReserve: (reservation) => {
       reservations.push(reservation);
     },
@@ -144,4 +144,80 @@ describe("openrouter: Anthropic cache writes under a hard USD budget", () => {
       );
     },
   );
+});
+
+describe("openrouter: Gemini cache writes under a hard USD budget", () => {
+  it.each([
+    ["google/gemini-3.5-flash", 1.5, 9, 0.08333],
+    ["google/gemini-2.5-flash-lite", 0.1, 0.4, 0.08333],
+    ["google/gemini-2.5-pro", 1.25, 10, 0.375],
+  ] as const)(
+    "settles the writes a requested marker causes at input plus storage (%s)",
+    async (gemini, input, output, storage) => {
+      const run = budgeted((fetch) =>
+        createProviderFromModel(`openrouter:${gemini}`, {
+          apiKey: "placeholder",
+          env: {},
+          retry: false,
+          fetch,
+        }),
+      );
+      await run.provider.generate({ ...request, promptCache: { breakpoints: ["lastMessage"] } });
+      expect(run.bodies[0]).toContain('"cache_control"');
+      expect(run.settlements[0]!.chargedSpend.usd).toBeCloseTo(
+        (1_000 * input + 10 * output + 800 * storage) / 1_000_000,
+        12,
+      );
+    },
+  );
+});
+
+describe("openrouter: Gemini reservations follow the cache marker", () => {
+  const gemini = "google/gemini-2.5-flash-lite";
+  const build: Build = (fetch) =>
+    createProviderFromModel(`openrouter:${gemini}`, {
+      apiKey: "placeholder",
+      env: {},
+      retry: false,
+      fetch,
+    });
+  // Long enough that the 1,000 tokens the stand-in server reports cost less than the prompt's own reservation.
+  const long: ModelRequest = {
+    ...request,
+    messages: [{ role: "user", content: "Read the notes. ".repeat(200) }],
+  };
+  const marked: ModelRequest = { ...long, promptCache: { breakpoints: ["lastMessage"] } };
+  // A budget that fits the marked request's own tokens at the input rate, but not at the write rate.
+  async function smallBudget(): Promise<number> {
+    const run = budgeted(build);
+    await run.provider.generate(marked);
+    const { inputTokens, usd, reservedOutputTokens } = run.reservations[0]!.estimate;
+    expect(usd).toBeCloseTo((inputTokens * 0.18333 + reservedOutputTokens * 0.4) / 1_000_000, 12);
+    const budget = (inputTokens * 0.1 + 5 * 0.4) / 1_000_000;
+    expect(budget).toBeLessThan((inputTokens * 0.18333) / 1_000_000);
+    return budget;
+  }
+
+  it.each([
+    ["no list", long],
+    ["an empty list", { ...long, promptCache: { breakpoints: [] } }],
+  ] as const)(
+    "allows a call without a marker on a small budget, reserved at the input rate (%s)",
+    async (_name, unmarked) => {
+      const run = budgeted(build, undefined, await smallBudget());
+      await run.provider.generate(unmarked);
+      expect(run.bodies).toHaveLength(1);
+      expect(run.bodies[0]).not.toContain('"cache_control"');
+      const { inputTokens, usd, reservedOutputTokens } = run.reservations[0]!.estimate;
+      expect(usd).toBeCloseTo((inputTokens * 0.1 + reservedOutputTokens * 0.4) / 1_000_000, 12);
+    },
+  );
+
+  it("refuses the same call with a marker on the same budget, before it is sent", async () => {
+    const run = budgeted(build, undefined, await smallBudget());
+    await expect(run.provider.generate(marked)).rejects.toThrow(
+      /No output token fits the remaining USD budget/,
+    );
+    expect(run.bodies).toHaveLength(0);
+  });
 });

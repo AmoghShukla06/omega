@@ -671,3 +671,40 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   }
 ];
+
+/**
+ * What OpenRouter publishes about Gemini cache writes. Its model list prints only the storage part of a write
+ * (`pricing.input_cache_write`, US dollars per token); its guide gives the formula for the whole cost.
+ */
+export const OPENROUTER_GEMINI_CACHE_STORAGE = {
+  formula: {
+    url: "https://openrouter.ai/docs/guides/best-practices/prompt-caching",
+    accessed: "2026-12-22",
+    quote: "Cache write cost = Input token price + (Cache storage price × (5 minutes / 60 minutes))"
+  },
+  url: "https://openrouter.ai/api/v1/models",
+  accessedAt: "2026-12-22T17:07:17Z",
+  sha256: "1b12867bcd2580ebdbd40fe806df9d3f53f7406be18781e383c179fdd30f333f",
+  /** `pricing.input_cache_write` of each text model in that list that prints one. */
+  published: {
+    "google/gemini-2.5-flash-lite": "0.0000000833333333333333",
+    "google/gemini-2.5-pro-preview": "0.000000375",
+    "google/gemini-3-flash-preview": "0.0000000833333333333333",
+    "google/gemini-3.1-flash-lite": "0.0000000833333333333333",
+    "google/gemini-3.1-flash-lite-preview": "0.0000000833333333333333",
+    "google/gemini-3.1-pro-preview": "0.000000375",
+    "google/gemini-3.1-pro-preview-customtools": "0.000000375",
+    "google/gemini-3.5-flash": "0.0000000833333333333333",
+    "google/gemini-3.5-flash-lite": "0.0000000833333333333333",
+    "google/gemini-3.6-flash": "0.0000000416666666666667",
+    "google/gemini-3.7-flash": "0.0000000416666666666667",
+    "google/gemini-3.8-flash": "0.0000000416666666666667"
+  } as Readonly<Record<string, string>>,
+  /** Priced models whose storage price the list does not print, and the kind of model whose highest printed one they take. */
+  notPublished: {
+    "google/gemini-2.5-flash": "flash",
+    "google/gemini-2.5-pro": "pro",
+    "google/gemini-3-pro": "pro",
+    "google/gemini-4": "pro"
+  } as Readonly<Record<string, "flash" | "pro">>
+} as const;
