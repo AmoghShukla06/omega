@@ -11,6 +11,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type OmegaRuntimeJsonObject = Readonly<Record<string, OmegaJsonValue>>;
 
@@ -1355,9 +1356,6 @@ function auditInvalid(message: string): never {
   throw new Error(message);
 }
 
-function seg(value: string): string {
-  return encodeURIComponent(value);
-}
 
 function browserPath(id: string): string {
   return `/os/browser/sessions/${seg(id)}`;

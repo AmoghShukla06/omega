@@ -134,7 +134,7 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:522-534`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:533-545`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
@@ -147,7 +147,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1130-1138`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:128-181`.
+Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1132-1140`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:128-181`.
 
 </details>
 
@@ -170,7 +170,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:334-351`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1003-1008`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-77` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:393-410`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1005-1010`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:103-148` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

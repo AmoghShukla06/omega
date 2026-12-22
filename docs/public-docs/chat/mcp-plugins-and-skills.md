@@ -170,7 +170,7 @@ Deselected tools are not bridged: no model offer, agent call or schema context c
 
 <details><summary>Source</summary>
 
-The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:15-60`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-170`.
+The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:16-61`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-170`.
 
 </details>
 
@@ -230,7 +230,7 @@ On Gemini 3.5 Flash the researcher named the two open blockers from the tracker,
 
 <details><summary>Source</summary>
 
-`/delegate` runs a sub-agent with its own tool set: `packages/cli/src/chat/subagents.ts:32-115`. A request with no way to ask is declined: `requestChatConfirmationOutcome`, `packages/cli/src/chat/approval-gate.ts:2325-2368`.
+`/delegate` runs a sub-agent with its own tool set: `packages/cli/src/chat/subagents.ts:32-115`. A request with no way to ask is declined: `requestChatConfirmationOutcome`, `packages/cli/src/chat/approval-gate.ts:2327-2370`.
 
 </details>
 
@@ -423,7 +423,7 @@ Full-screen `/import agents` scans Claude Code, Codex, Gemini CLI and Cursor con
 
 <details><summary>Source</summary>
 
-The command's summary is `packages/cli/src/chat/tui/slash.ts:148`. The readers are `packages/cli/src/import/index.ts:1-12`. The login lines: `packages/cli/src/chat/auth-actions.ts:97-114`, `packages/cli/src/chat/auth-actions.ts:139-142`; the `--reuse` import: `packages/cli/src/auth-command.ts:919-924`.
+The command's summary is `packages/cli/src/chat/tui/slash.ts:155`. The readers are `packages/cli/src/import/index.ts:1-12`. The login lines: `packages/cli/src/chat/auth-actions.ts:97-114`, `packages/cli/src/chat/auth-actions.ts:139-142`; the `--reuse` import: `packages/cli/src/auth-command.ts:919-924`.
 
 </details>
 

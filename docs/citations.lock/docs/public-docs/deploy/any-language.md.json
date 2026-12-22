@@ -33,12 +33,12 @@
       "packages/studio-adapter-bridge/src/process.ts:226-284": [{ "text": "/** Why `command` cannot be started for the project at `root`, or undefined when it can. */", "sha": "89ab8aad252d" }],
       "packages/studio-adapter-bridge/src/process.ts:25-26": [{ "text": "/** Variables passed through when they are set, so a process finds its interpreter, home, locale and temp directory. */", "sha": "a6e8e9900d6d" }],
       "packages/studio-adapter-bridge/src/process.ts:805-945": [{ "text": "export function startBridgeProcess(options: BridgeProcessOptions): Promise<BridgeProcess> { return startBridgeProcessWithSeams(options, {}); }", "sha": "05d01f7266f3" }],
-      "packages/studio-adapter-bridge/src/protocol.ts:1059-1226": [{ "text": "/** Reads GET /omega-bridge/v1/describe. Throws BridgeProtocolError, naming the first problem. */", "sha": "2b78c4745aae" }],
-      "packages/studio-adapter-bridge/src/protocol.ts:11-31": [{ "text": "export const BRIDGE_PROTOCOL = \"omega-bridge/1\" as const;", "sha": "e0e8d17b3829" }],
-      "packages/studio-adapter-bridge/src/protocol.ts:1312-1439": [{ "text": "function parseFrameBody(kind: string, data: unknown): BridgeFrame | undefined {", "sha": "3206def73a5f" }],
-      "packages/studio-adapter-bridge/src/protocol.ts:1441-1477": [{ "text": "/**", "sha": "2f69f049cad6" }],
-      "packages/studio-adapter-bridge/src/protocol.ts:353-354": [{ "text": "/** The longest line of the process's own output (or of an error it reports) that is shown anywhere. */", "sha": "b4510266c1f2" }],
-      "packages/studio-adapter-bridge/src/protocol.ts:555-619": [{ "text": "/** POST /omega-bridge/v1/runs. */", "sha": "9ee9b238362c" }],
+      "packages/studio-adapter-bridge/src/protocol.ts:1064-1231": [{ "text": "/** Reads GET /omega-bridge/v1/describe. Throws BridgeProtocolError, naming the first problem. */", "sha": "2b78c4745aae" }],
+      "packages/studio-adapter-bridge/src/protocol.ts:11-36": [{ "text": "export const BRIDGE_PROTOCOL = \"omega-bridge/1\" as const;", "sha": "a43172c69b10" }],
+      "packages/studio-adapter-bridge/src/protocol.ts:1317-1444": [{ "text": "function parseFrameBody(kind: string, data: unknown): BridgeFrame | undefined {", "sha": "3206def73a5f" }],
+      "packages/studio-adapter-bridge/src/protocol.ts:1446-1482": [{ "text": "/**", "sha": "2f69f049cad6" }],
+      "packages/studio-adapter-bridge/src/protocol.ts:358-359": [{ "text": "/** The longest line of the process's own output (or of an error it reports) that is shown anywhere. */", "sha": "b4510266c1f2" }],
+      "packages/studio-adapter-bridge/src/protocol.ts:560-624": [{ "text": "/** POST /omega-bridge/v1/runs. */", "sha": "9ee9b238362c" }],
       "packages/studio-adapter-bridge/src/runtimes.ts:9-29": [{ "text": "const controls = new Set([\"OMEGA_BRIDGE_PORT\", \"OMEGA_BRIDGE_TOKEN\", \"OMEGA_BRIDGE_DATA\", \"OMEGA_BRIDGE_PROTOCOL\", \"OMEGA_BRIDGE_DEBUG_PORT\", \"OMEGA_BRIDGE_DEBUG_WAIT\", \"OMEGA_BRIDGE_POSTGRES_URI_PATH\", \"OMEGA_BRIDGE_SERDE_RESTRICTED\"]);", "sha": "5f31225d0456" }],
       "packages/studio-adapter-bridge/src/thread-state.ts:15-39": [{ "text": "/** The data root inside a deployed image: on the /data volume, which a local deploy keeps across revisions. */", "sha": "6a5803e51fa7" }],
       "packages/studio-adapter-bridge/src/thread-state.ts:98-175": [{ "text": "/** The thread's state, or undefined for a thread that has none yet. A file that is not one throws BridgeThreadStateError. */", "sha": "85c671f09786" }],
@@ -52,8 +52,8 @@
       "sdks/python/omega_bridge/bootstrap.py:397-439": [{ "text": "try:", "sha": "927845ebc197" }],
       "sdks/python/omega_bridge/bootstrap.py:488-546": [{ "text": "def parse_request(self):", "sha": "070b4f09991f" }],
       "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:217-261": [{ "text": "if value is not None:", "sha": "0ccb3ab9261e" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:238-282": [{ "text": "if value is not None:", "sha": "0ccb3ab9261e" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3381-3382": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }
   }
 }

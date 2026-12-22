@@ -402,9 +402,11 @@ export class ElasticMemoryStore implements MemoryStore, MemoryVectorSource {
     if (!(await memoryCallerMayDeleteId(id, opts, () => this.loadAll(), this.tenancy))) {
       return false;
     }
+    // Built before the request's catch: an id the URL parser would drop must not delete the index itself.
+    const documentPath = `/${this.recordsIndex}/_doc/${pathSegment(id, "elastic: a memory record id")}`;
     let existed = this.seqById.has(id);
     try {
-      const response = (await this.client.request("DELETE", `/${this.recordsIndex}/_doc/${encodeURIComponent(id)}?refresh=true`)) as {
+      const response = (await this.client.request("DELETE", `${documentPath}?refresh=true`)) as {
         result?: unknown;
       };
       existed = existed || response?.result === "deleted";
@@ -598,3 +600,4 @@ export class ElasticMemoryStore implements MemoryStore, MemoryVectorSource {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
 import { ownField } from "../internal/own-fields.js";
+import { pathSegment } from "./path-segment.js";

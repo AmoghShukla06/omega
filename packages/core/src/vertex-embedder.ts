@@ -204,7 +204,7 @@ export function createVertexEmbedder(options: VertexEmbedderOptions): BatchMemor
   const maxBatch = Math.max(1, options.maxBatch ?? 64);
   const taskTypes = options.taskTypes === undefined ? DEFAULT_VERTEX_EMBEDDING_TASK_TYPES : options.taskTypes;
   const host = location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
-  const url = `https://${host}/${apiVersion}/projects/${options.project}/locations/${location}/publishers/google/models/${model}:predict`;
+  const url = `https://${host}/${apiVersion}/${vertexPath(options.project, location)}/publishers/google/models/${model}:predict`;
   /**
    * The `task_type` for a side, or `undefined` for "send none".
    *
@@ -453,3 +453,4 @@ export function vertexEmbeddingDimensions(model: string): number | undefined {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions, type GatedMemoryEmbedder } from "./embedder-pre-send-gate.js";
 import { embeddingField, observeEmbeddingRequest } from "./trace-context/active-embedding-recorder.js";
+import { vertexPath } from "./path-segment.js";

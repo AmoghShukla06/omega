@@ -9,7 +9,7 @@
       "packages/agent-server/src/serve/memory-store.ts:400-411": [{ "text": "if (!search && !bounded(key, 256)) invalid(\"Key must have 1 to 256 bytes.\");", "sha": "b6e76a15e63f" }],
       "packages/agent-server/src/serve/memory-store.ts:571-571": [{ "text": "const mode = text ? (embedder === undefined ? \"lexical\" : \"semantic\") : \"list\";", "sha": "c8f181c18559" }],
       "packages/agent-server/src/serve/memory-store.ts:96-99": [{ "text": "function namespaceParts(value: unknown): string[] {", "sha": "0c34ddabe05d" }],
-      "packages/sdk/src/remote/client.ts:1778-1950": [{ "text": "const entry = await assistantEntry(assistantId, signal);", "sha": "3739dcdfbdd0" }],
+      "packages/sdk/src/remote/client.ts:1778-1950": [{ "text": "const entry = await assistantEntry(assistantId, signal);", "sha": "980864590d15" }],
       "packages/sdk/src/remote/client.ts:1779-1782": [{ "text": "return {", "sha": "c0165021e74b" }],
       "packages/sdk/src/remote/types.ts:1549-1684": [{ "text": "", "sha": "2ba25d1526cc" }],
       "packages/sdk/src/remote/types.ts:1698-1701": [{ "text": "", "sha": "e758f8e9d23b" }],

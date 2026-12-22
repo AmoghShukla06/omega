@@ -302,7 +302,7 @@ export function createGmailAdapter(options: GmailAdapterOptions) {
         } while (pageToken);
         const messages: GmailInboundMessage[] = [];
         for (const id of ids) {
-          const message = await api(`messages/${encodeURIComponent(id)}?format=full`) as GoogleMessage;
+          const message = await api(`messages/${pathSegment(id)}?format=full`) as GoogleMessage;
           if (message.id !== id) throw fault();
           // Undecodable or malformed content skips this message only; systemic history/OAuth errors still fail.
           let decoded: GmailInboundMessage | undefined;
@@ -386,3 +386,6 @@ export function createGmailAdapter(options: GmailAdapterOptions) {
     }
   };
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { pathSegment } from "./path-segment.js";

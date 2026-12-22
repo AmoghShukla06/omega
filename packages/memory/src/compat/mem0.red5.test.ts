@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +8,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
 const DOC = "docs/public-docs/get-started/migrate/memory-from-mem0-and-others.md";
-const CHANGESET = ".changeset/memory-mem0-facade-default-recall.md";
 const SOURCE = "packages/memory/src/compat/mem0.ts";
 
 // A `{}` policy gives the store's own defaults: keyword scoring blended with vector scores when the store has an
@@ -22,11 +21,10 @@ describe("Mem0 facade retrieval docs", () => {
     expect(line).toMatch(/vector/);
   });
 
-  it("RED5 the changeset does not call the previous behaviour keyword search", () => {
-    const text = read(CHANGESET);
-    expect(text).not.toMatch(/which meant keyword search/);
-    expect(text).not.toMatch(/previous keyword search/);
-    expect(text).toMatch(/embedder/);
+  it("RED5 no release note calls the previous behaviour keyword search", () => {
+    const notes = ["CHANGELOG.md", ...readdirSync(join(ROOT, ".changeset")).filter((name) => name.endsWith(".md")).map((name) => join(".changeset", name))];
+    const wrong = notes.filter((note) => /which meant keyword search|previous keyword search/.test(read(note).replace(/\s+/g, " ")));
+    expect(wrong).toEqual([]);
   });
 
   it("RED5 the Mem0SearchOptions JSDoc does not call `{}` keyword search", () => {

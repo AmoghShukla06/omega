@@ -492,7 +492,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
   const postAssistantVersion = async (assistantId: string, body: unknown, options?: { readonly signal?: AbortSignal }): Promise<RemoteAssistant> => {
     const signal = signalOf(options);
     if (!isRecord(body)) throw invalid("An assistant version body is a JSON object.");
-    return send<RemoteAssistant>("POST", `/studio/v1/presets/${enc(assistantId)}/versions`, body, {}, signal);
+    return send<RemoteAssistant>("POST", `/studio/v1/presets/${idSegment(assistantId, "assistantId")}/versions`, body, {}, signal);
   };
   const createAssistantVersion: RemoteAssistants["createVersion"] = (assistantId, body, options) => postAssistantVersion(assistantId, body, options);
   const updateAssistant: RemoteAssistants["update"] = async (assistantId, request, options = {}) => {
@@ -503,13 +503,13 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
   };
 
   const graph: RemoteAgentClient<S>["graph"] = (entryId, options = {}) =>
-    get(`/studio/v1/entries/${enc(entryId)}/graph${(options.xray ?? 0) > 0 ? query({ xray: options.xray }) : ""}`, options.signal);
+    get(`/studio/v1/entries/${idSegment(entryId, "entryId")}/graph${(options.xray ?? 0) > 0 ? query({ xray: options.xray }) : ""}`, options.signal);
   const schemas: RemoteAgentClient<S>["schemas"] = (entryId, options = {}) =>
-    get(`/studio/v1/entries/${enc(entryId)}/schemas`, options.signal);
+    get(`/studio/v1/entries/${idSegment(entryId, "entryId")}/schemas`, options.signal);
 
   async function assistantEntry(assistantId: string, signal?: AbortSignal): Promise<string> {
     if (typeof assistantId !== "string" || assistantId === "") throw invalid("assistantId is a non-empty string.");
-    const path = `/studio/v1/presets/${enc(assistantId)}`;
+    const path = `/studio/v1/presets/${idSegment(assistantId, "assistantId")}`;
     const entryId = ownField(await get<unknown>(path, signal), "entryId");
     if (typeof entryId !== "string" || entryId === "") {
       throw new RemoteAgentError(null, "invalid_response",
@@ -560,8 +560,8 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       if (typeof count !== "number" || !Number.isInteger(count) || count < 0) throw invalidAnswer(path, "a count that is a whole number, 0 or more");
       return count;
     },
-    list: async (entryId, options) => { const signal = signalOf(options); return get(`/studio/v1/entries/${enc(entryId)}/presets`, signal); },
-    get: async (assistantId, options) => { const signal = signalOf(options); return get(`/studio/v1/presets/${enc(assistantId)}`, signal); },
+    list: async (entryId, options) => { const signal = signalOf(options); return get(`/studio/v1/entries/${idSegment(entryId, "entryId")}/presets`, signal); },
+    get: async (assistantId, options) => { const signal = signalOf(options); return get(`/studio/v1/presets/${idSegment(assistantId, "assistantId")}`, signal); },
     getGraph: async (assistantId, options = {}) => graph(await assistantEntry(assistantId, options.signal), options),
     getSchemas: async (assistantId, options = {}) => schemas(await assistantEntry(assistantId, options.signal), options),
     getSubgraphs: async (assistantId, options = {}) => {
@@ -597,16 +597,16 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     },
     create: async (entryId, body, options) => {
       const signal = signalOf(options);
-      if (!isKeywordCreate(body)) return send("POST", `/studio/v1/entries/${enc(entryId)}/presets`, body, {}, signal);
+      if (!isKeywordCreate(body)) return send("POST", `/studio/v1/entries/${idSegment(entryId, "entryId")}/presets`, body, {}, signal);
       const mapped = createKeywordBody(entryId, body as unknown as Record<string, unknown>);
       if ("refusal" in mapped) throw invalid(mapped.refusal);
-      return send("POST", `/studio/v1/entries/${enc(mapped.graphId)}/presets`, mapped.body, {}, signal);
+      return send("POST", `/studio/v1/entries/${idSegment(mapped.graphId, "graphId")}/presets`, mapped.body, {}, signal);
     },
     createVersion: createAssistantVersion,
     update: updateAssistant,
     activate: async (assistantId, version, options) => {
       const signal = signalOf(options);
-      return send("POST", `/studio/v1/presets/${enc(assistantId)}/activate`, { version }, {}, signal);
+      return send("POST", `/studio/v1/presets/${idSegment(assistantId, "assistantId")}/activate`, { version }, {}, signal);
     },
     setLatest: (assistantId, version, options) => assistants.activate(assistantId, version, options),
     // One read of the assistant; the server has no versions route that filters, so versions whose own config.metadata
@@ -619,7 +619,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       if (metadata !== undefined && !isRecord(metadata)) throw invalid("metadata is an object of keys and the values they must equal.");
       if (signal !== undefined && !isAbortSignal(signal)) throw invalid("signal must be an AbortSignal.");
       const wanted = metadata === undefined ? [] : Object.entries(metadata);
-      const path = `/studio/v1/presets/${enc(assistantId)}`;
+      const path = `/studio/v1/presets/${idSegment(assistantId, "assistantId")}`;
       const answer = await get<unknown>(path, signal);
       const versions = isRecord(answer) && Object.hasOwn(answer, "versions") ? answer.versions : undefined;
       if (!Array.isArray(versions) || !versions.every((item) => isRecord(item) && Object.hasOwn(item, "version") && Number.isFinite(item.version))) {
@@ -636,28 +636,28 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     },
     diff: async (assistantId, from, to, options) => {
       const signal = signalOf(options);
-      return get(`/studio/v1/presets/${enc(assistantId)}/diff${query({ from, to })}`, signal);
+      return get(`/studio/v1/presets/${idSegment(assistantId, "assistantId")}/diff${query({ from, to })}`, signal);
     },
     setDefault: async (entryId, assistantId, options) => {
       const signal = signalOf(options);
-      const set = await send<RemoteDefaultSetResult>("POST", `/studio/v1/entries/${enc(entryId)}/presets/default`, { presetId: assistantId }, {}, signal);
+      const set = await send<RemoteDefaultSetResult>("POST", `/studio/v1/entries/${idSegment(entryId, "entryId")}/presets/default`, { presetId: assistantId }, {}, signal);
       // The route answers with the entry, the preset and its version; the catalog is read from the list route, under its own decision.
       const result = { entryId: set.entryId, presetId: set.presetId, version: set.version };
       let catalog;
-      try { catalog = await get<RemoteAssistantCatalog>(`/studio/v1/entries/${enc(entryId)}/presets`, signal); }
+      try { catalog = await get<RemoteAssistantCatalog>(`/studio/v1/entries/${idSegment(entryId, "entryId")}/presets`, signal); }
       catch (error) { throw new RemoteDefaultSetError(result, error); }
       // A catalog that hides the preset that was set (the caller's policy filters it) is a failed read too, not an answer to return.
       if (typeof set.presetId === "string" && !catalog.presets.some((preset) => preset.id === set.presetId)) throw new RemoteDefaultSetError(result, undefined, 200);
       return catalog;
     },
-    delete: async (assistantId, options) => { const signal = signalOf(options); return send("DELETE", `/studio/v1/presets/${enc(assistantId)}`, undefined, {}, signal); }
+    delete: async (assistantId, options) => { const signal = signalOf(options); return send("DELETE", `/studio/v1/presets/${idSegment(assistantId, "assistantId")}`, undefined, {}, signal); }
   };
 
   const evaluatorName = (name: unknown): string => {
     if (typeof name !== "string" || name === "") throw invalid("An evaluator name is a non-empty string.");
     return name;
   };
-  const evaluatorPath = (name: string): string => `/studio/v1/evaluators/${enc(evaluatorName(name))}`;
+  const evaluatorPath = (name: string): string => `/studio/v1/evaluators/${idSegment(evaluatorName(name), "An evaluator name")}`;
   const evaluators: RemoteEvaluators = {
     list: (filter = {}, options = {}) => get(`/studio/v1/evaluators${query({
       limit: Object.hasOwn(filter, "limit") ? filter.limit : undefined,
@@ -704,13 +704,13 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       if (entry !== undefined) experimentArg(entry, "entry");
       return get(`/studio/v1/experiments${query({ dataset: dataset as string | undefined, entry: entry as string | undefined })}`, options.signal);
     },
-    get: async (id, options = {}) => get(`/studio/v1/experiments/${enc(experimentArg(id, "An experiment id"))}`, options.signal),
+    get: async (id, options = {}) => get(`/studio/v1/experiments/${idSegment(experimentArg(id, "An experiment id"), "An experiment id")}`, options.signal),
     compare: async (id, baselineId, options = {}) => {
-      const path = `/studio/v1/experiments/${enc(experimentArg(id, "An experiment id"))}/compare`;
+      const path = `/studio/v1/experiments/${idSegment(experimentArg(id, "An experiment id"), "An experiment id")}/compare`;
       return get(`${path}${query({ baseline: experimentArg(baselineId, "baselineId") })}`, options.signal);
     },
     wait: async (id, options = {}) => {
-      const path = `/studio/v1/experiments/${enc(experimentArg(id, "An experiment id"))}`;
+      const path = `/studio/v1/experiments/${idSegment(experimentArg(id, "An experiment id"), "An experiment id")}`;
       if (!isRecord(options)) throw invalid("experiments.wait takes an options object, such as { timeoutMs, intervalMs, signal }.");
       const positive = (key: string, fallback: number): number => {
         const value = ownField(options, key) ?? fallback;
@@ -888,7 +888,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     const parts = [...(checkpointId === undefined ? [] : [`checkpointId=${encodeURIComponent(checkpointId)}`]),
       ...(namespace === undefined ? [] : [`checkpointNs=${encodeURIComponent(namespace)}`]), ...(subgraphs === true ? ["subgraphs=true"] : [])];
     const search = parts.length === 0 ? "" : `?${parts.join("&")}`;
-    const read = await get<RemoteThreadState<S>>(`/studio/v1/threads/${enc(threadId)}/state${search}`, signal as AbortSignal | undefined);
+    const read = await get<RemoteThreadState<S>>(`/studio/v1/threads/${idSegment(threadId, "threadId")}/state${search}`, signal as AbortSignal | undefined);
     // The interrupts list is read only for an answer that keeps `interrupts`.
     const answer = shaped
       ? await interruptRowIds(langGraphState(read, threadId, lists), (id) => get(`/studio/v1/interrupts${query({ status: "pending", threadId: id })}`, signal as AbortSignal | undefined), select === undefined || select.includes("interrupts"))
@@ -902,25 +902,25 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       const given = chatOptions(name, options, ["leaf", "signal"]);
       chatId(name, "threadId", threadId);
       if (given.leaf !== undefined) chatId(name, "leaf", given.leaf);
-      return get<RemoteChatView>(`/studio/v1/threads/${enc(threadId)}/chat${query({ leaf: given.leaf as string | undefined })}`, given.signal as AbortSignal | undefined);
+      return get<RemoteChatView>(`/studio/v1/threads/${idSegment(threadId, "threadId")}/chat${query({ leaf: given.leaf as string | undefined })}`, given.signal as AbortSignal | undefined);
     },
     send: async (threadId, message, options = {}) => {
       const name = "threads.chat.send";
       const given = chatOptions(name, options, ["after", "model", "preset", "background", "idempotencyKey", "signal"]);
       chatId(name, "threadId", threadId); chatMessage(name, message);
-      return chatWrite(`/studio/v1/threads/${enc(threadId)}/chat/messages`, { message }, given);
+      return chatWrite(`/studio/v1/threads/${idSegment(threadId, "threadId")}/chat/messages`, { message }, given);
     },
     edit: async (threadId, turnId, message, options = {}) => {
       const name = "threads.chat.edit";
       const given = chatOptions(name, options, ["model", "preset", "background", "idempotencyKey", "signal"]);
       chatId(name, "threadId", threadId); chatId(name, "turnId", turnId); chatMessage(name, message);
-      return chatWrite(`/studio/v1/threads/${enc(threadId)}/chat/turns/${enc(turnId)}/edit`, { message }, given);
+      return chatWrite(`/studio/v1/threads/${idSegment(threadId, "threadId")}/chat/turns/${idSegment(turnId, "turnId")}/edit`, { message }, given);
     },
     retry: async (threadId, runId, options = {}) => {
       const name = "threads.chat.retry";
       const given = chatOptions(name, options, ["model", "preset", "background", "idempotencyKey", "signal"]);
       chatId(name, "threadId", threadId); chatId(name, "runId", runId);
-      return chatWrite(`/studio/v1/threads/${enc(threadId)}/chat/replies/${enc(runId)}/retry`, {}, given);
+      return chatWrite(`/studio/v1/threads/${idSegment(threadId, "threadId")}/chat/replies/${idSegment(runId, "runId")}/retry`, {}, given);
     }
   };
 
@@ -1005,16 +1005,16 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       });
       return (lists ? threads : aliases.length === 0 ? page : { ...page, threads }) as never;
     },
-    get: (threadId) => get(`/studio/v1/threads/${enc(threadId)}`),
+    get: async (threadId) => get(`/studio/v1/threads/${idSegment(threadId, "threadId")}`),
     // A body that is not an object is sent as given, for the server to refuse.
     update: async (threadId, body) => {
       const request = isRecord(body) ? threadRequest(body, false) : body;
       if (isRecord(request) && Object.keys(request).every((key) => request[key] === undefined)) {
         throw invalid("threads.update needs a name, metadata, model or ttl to change.");
       }
-      return send("PATCH", `/studio/v1/threads/${enc(threadId)}`, request);
+      return send("PATCH", `/studio/v1/threads/${idSegment(threadId, "threadId")}`, request);
     },
-    delete: (threadId) => send("DELETE", `/studio/v1/threads/${enc(threadId)}`, undefined),
+    delete: async (threadId) => send("DELETE", `/studio/v1/threads/${idSegment(threadId, "threadId")}`, undefined),
     prune: async (threadIds, options = {}) => {
       if (!isRecord(options) || Object.keys(options).some(key => key !== "strategy" && key !== "signal"))
         throw invalid("threads.prune accepts only strategy and signal options.");
@@ -1036,7 +1036,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     chat: threadChat,
     state: threadStateReader(false) as RemoteThreads<S>["state"],
     getState: threadStateReader(true) as RemoteThreads<S>["getState"],
-    history: (threadId, page = {}) => get(`/studio/v1/threads/${enc(threadId)}/history${query({ limit: page.limit, before: page.before })}`),
+    history: async (threadId, page = {}) => get(`/studio/v1/threads/${idSegment(threadId, "threadId")}/history${query({ limit: page.limit, before: page.before })}`),
     getHistory: async (threadId, options = {}, ...unsupported: unknown[]) => {
       const named = lists ? HISTORY_OPTIONS : HISTORY_OPTIONS.filter((key) => key !== "select");
       if (unsupported.length !== 0 || !isRecord(options) || Object.keys(options).some((key) => !named.includes(key))) {
@@ -1049,14 +1049,14 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       if (checkpoint !== undefined && before !== undefined) {
         throw invalid("threads.getHistory takes before or checkpoint, not both: before pages after a checkpoint, checkpoint starts at one.");
       }
-      const page = await get<RemoteHistoryPage>(`/studio/v1/threads/${enc(threadId)}/history${query({ limit, before, metadata, checkpoint, checkpointNs })}`,
+      const page = await get<RemoteHistoryPage>(`/studio/v1/threads/${idSegment(threadId, "threadId")}/history${query({ limit, before, metadata, checkpoint, checkpointNs })}`,
         ownField(options, "signal") as AbortSignal | undefined);
       // The client of `connect` answers the page (`order`, `items`, `before`); the LangGraph-compatible client answers LangGraph's list of ThreadState items, newest first.
       if (!lists || !isRecord(page) || !Array.isArray(page.items)) return page as never;
       const states = page.items.map((item, index) => historyState(item, page.items[index + 1], threadId));
       return (select === undefined ? states : states.map((state) => pickKeys(state, select))) as never;
     },
-    copy: (threadId, body = {}) => send("POST", `/studio/v1/threads/${enc(threadId)}/copy`, body),
+    copy: async (threadId, body = {}) => send("POST", `/studio/v1/threads/${idSegment(threadId, "threadId")}/copy`, body),
     updateState: async (threadId, given, second = {}) => {
       // langgraph-js calls updateState(threadId, { values, checkpoint, checkpointId, asNode }); an object that holds `values`
       // and only option keys, with no options argument, is that form. Any other object is the values themselves.
@@ -1067,7 +1067,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       const options = (optionsForm ? { ...(given as Record<string, unknown>) } : second ?? {}) as RemoteThreadStateUpdateOptions;
       // The selector is checked before any request; LangGraph's `checkpoint` and the plain `checkpointId` may both name the same checkpoint.
       const { checkpointId, checkpointNs } = updateStateCheckpointId(ownField(options, "checkpointId"), ownField(options, "checkpoint"), ownField(options, "checkpointNs"), threadId);
-      const written = await send<RemoteThreadStateUpdateResult<S>>("POST", `/studio/v1/threads/${enc(threadId)}/state`, {
+      const written = await send<RemoteThreadStateUpdateResult<S>>("POST", `/studio/v1/threads/${idSegment(threadId, "threadId")}/state`, {
         values: updateStateValues(values), ...defined({ asNode: options.asNode, checkpointId, checkpointNs, reason: options.reason, acknowledgeDrift: options.acknowledgeDrift,
           ...(ownField(options, "allowGraphChange") === true ? { allowGraphChange: true } : {}),
           ...(ownField(options, "allowUnfingerprintedCheckpoint") === true ? { allowUnfingerprintedCheckpoint: true } : {}) })
@@ -1082,19 +1082,19 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       if (!isPlainRecord(metadata) || !isJsonData(metadata, 0)) throw invalid("threads.patchState metadata must be a plain JSON object holding only JSON values.");
       const signal = optionSignal(options, "threads.patchState");
       // Two requests, so a write between them is not seen: the merge is not atomic.
-      const path = `/studio/v1/threads/${enc(threadId)}`;
+      const path = `/studio/v1/threads/${idSegment(threadId, "threadId")}`;
       const current = await get<RemoteThread>(path, signal);
       const held = ownField(current, "metadata");
       return send<RemoteThread>("PATCH", path, { metadata: { ...(isRecord(held) ? held : {}), ...metadata } }, {}, signal);
     },
-    stream: (threadId, options = {}) => stream(`/studio/v1/threads/${enc(threadId)}/stream`, "thread", options)
+    stream: (threadId, options = {}) => stream(`/studio/v1/threads/${idSegment(threadId, "threadId")}/stream`, "thread", options)
   };
 
   const runsPath = (threadId: string | undefined): string =>
-    threadId === undefined ? "/studio/v1/runs" : `/studio/v1/threads/${enc(threadId)}/runs`;
+    threadId === undefined ? "/studio/v1/runs" : `/studio/v1/threads/${idSegment(threadId, "threadId")}/runs`;
   const evaluationsPath = (runId: string): string => {
     if (typeof runId !== "string" || runId === "") throw invalid("runId is a non-empty string.");
-    return `/studio/v1/runs/${enc(runId)}/evaluations`;
+    return `/studio/v1/runs/${idSegment(runId, "runId")}/evaluations`;
   };
   const start = async (body: RemoteRunRequest, options: RemoteRunOptions, background: boolean, onHead?: HeadHook): Promise<RemoteRun> => {
     // The thread id is read once, for the check and the path alike. The request's fields are read once into a copy,
@@ -1107,9 +1107,9 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       ...(options.signal === undefined ? {} : { signal: options.signal }), ...(background ? {} : { timeoutMs: null })
     }, background ? {} : { early: true, ...(onHead === undefined ? {} : { onHead }) });
   };
-  const join = (runId: string, options: { readonly signal?: AbortSignal } = {}): Promise<RemoteRun> =>
+  const join = async (runId: string, options: { readonly signal?: AbortSignal } = {}): Promise<RemoteRun> =>
     // A join blocks until the run settles, as LangGraph's does: the client's timeoutMs does not cut it off.
-    request("GET", `/studio/v1/runs/${enc(runId)}/join`, { ...(options.signal === undefined ? {} : { signal: options.signal }), timeoutMs: null }, { early: true });
+    request("GET", `/studio/v1/runs/${idSegment(runId, "runId")}/join`, { ...(options.signal === undefined ? {} : { signal: options.signal }), timeoutMs: null }, { early: true });
   // The nested-graph switch under either name (`streamSubgraphs` is LangGraph's). Checked before any request.
   const subgraphsOff = (options: RemoteRunStreamOptions): boolean => {
     const { subgraphs, streamSubgraphs } = options;
@@ -1168,7 +1168,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     const { off, keep } = checkStream(options);
     const modes = streamModesOf(options);
     const search = modes.length === 0 ? "" : `?streamMode=${modes.map(enc).join(",")}${off ? "&subgraphs=false" : ""}`;
-    return stream(`/studio/v1/runs/${enc(runId)}/stream${search}`, "run", options, keep);
+    return stream(`/studio/v1/runs/${idSegment(runId, "runId")}/stream${search}`, "run", options, keep);
   };
 
   // LangGraph's `command`: `resume` answers the thread's waiting interrupts, one alone or several at once, and the
@@ -1194,7 +1194,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     const approvals = new Set(items.filter((item) => ownField(item, "kind") === "approval").map((item) => ownField(item, "id") as string));
     if (ids.length === 1) {
       const id = ids[0]!;
-      const path = `/studio/v1/interrupts/${enc(id)}/resolve`;
+      const path = `/studio/v1/interrupts/${idSegment(id, "id")}/resolve`;
       const answer = oneAnswer(id, resume, langGraphIdOf(items[0]), runId);
       const body = approvals.has(id) ? approvalDecision(id, answer) : { decision: "answer", answer };
       const run = ownField(await sendWaiting<unknown>("POST", path, body, headers, signal, !background), "run");
@@ -1229,7 +1229,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     // The waiting interrupts' own order.
     resolutions.sort((left, right) => ids.indexOf(left.interruptId) - ids.indexOf(right.interruptId));
     await sendWaiting<unknown>("POST", "/studio/v1/interrupts/resolve", { resolutions }, headers, signal, !background);
-    return get<RemoteRun>(`/studio/v1/runs/${enc(runId)}`, signal);
+    return get<RemoteRun>(`/studio/v1/runs/${idSegment(runId, "runId")}`, signal);
   }
 
   // The listed id a resume key names: the list id itself, or the LangGraph id of a bridged row (key `langgraph:id:<id>`).
@@ -1410,7 +1410,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       return Object.assign(joinStream(run.id, options), { run });
     },
     joinStream,
-    get: async (runId, options) => { const signal = signalOf(options); return get(`/studio/v1/runs/${enc(runId)}`, signal); },
+    get: async (runId, options) => { const signal = signalOf(options); return get(`/studio/v1/runs/${idSegment(runId, "runId")}`, signal); },
     delete: async (runId, options = {}) => {
       if (typeof runId !== "string" || runId === "") throw invalid("runId is a non-empty string.");
       // URL parsing would turn a dot segment into another path; it is never a run id.
@@ -1466,7 +1466,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       const asked = [...(action === "interrupt" ? [] : [`action=${enc(action)}`]), ...(wait === false ? ["wait=false"] : [])];
       // Only a cancel that goes on to join blocks: its POST is not cut off by timeoutMs either.
       const joins = wait === true && action !== "rollback";
-      const run = await sendWaiting<RemoteRun>("POST", `/studio/v1/runs/${enc(runId)}/cancel${asked.length === 0 ? "" : `?${asked.join("&")}`}`, body, {}, options.signal, joins);
+      const run = await sendWaiting<RemoteRun>("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/cancel${asked.length === 0 ? "" : `?${asked.join("&")}`}`, body, {}, options.signal, joins);
       return joins ? join(runId, options) : run;
     },
     cancelMany: async (options) => {
@@ -1500,7 +1500,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       if (status !== "pending" && status !== "running" && status !== "all") throw invalid("status is pending, running or all; it is required with threadId.");
       return send<RemoteRunsCancelled>("POST", "/studio/v1/runs/cancel", { threadId, status, action, ...why }, {}, signal as AbortSignal | undefined);
     },
-    state: async (runId, options) => { const signal = signalOf(options); return get(`/studio/v1/runs/${enc(runId)}/state`, signal); },
+    state: async (runId, options) => { const signal = signalOf(options); return get(`/studio/v1/runs/${idSegment(runId, "runId")}/state`, signal); },
     testRow: async (runId, options) => {
       const segment = datasetSegment(runId, "runId");
       if (!isRecord(options)) throw invalid("runs.testRow takes options with the step's nodeId.");
@@ -1528,26 +1528,26 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       const segment = idSegment(runId, "runId");
       return get<RemoteRunDrift>(`/studio/v1/runs/${segment}/drift`, optionSignal(options, "runs.drift"));
     },
-    getBreakpoints: (runId, options = {}) => get<RemoteRunBreakpoints>(`/studio/v1/runs/${enc(runId)}/breakpoints`, options.signal),
+    getBreakpoints: async (runId, options = {}) => get<RemoteRunBreakpoints>(`/studio/v1/runs/${idSegment(runId, "runId")}/breakpoints`, options.signal),
     setBreakpoints: async (runId, breakpoints, options = {}) => {
       if (!isRecord(breakpoints)) throw invalid("breakpoints is an object with before and after node lists.");
       const before = ownField(breakpoints, "before"), after = ownField(breakpoints, "after");
-      return send<RemoteRunBreakpoints>("PUT", `/studio/v1/runs/${enc(runId)}/breakpoints`, {
+      return send<RemoteRunBreakpoints>("PUT", `/studio/v1/runs/${idSegment(runId, "runId")}/breakpoints`, {
         before: before === undefined ? [] : breakpointNodes(before), after: after === undefined ? [] : breakpointNodes(after)
       }, {}, options.signal);
     },
     // Time travel. `background` asks for a 202 (`prefer: respond-async`); only a rerun and a fork, which start a new
     // run, take an Idempotency-Key. A fork preview creates nothing and takes neither.
-    rerun: (runId, policy = {}, options = {}) => sendWaiting("POST", `/studio/v1/runs/${enc(runId)}/rerun`, policy,
+    rerun: async (runId, policy = {}, options = {}) => sendWaiting("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/rerun`, policy,
       { ...startPrefer(options.background === true), ...idempotency(options.idempotencyKey) }, options.signal, options.background !== true),
-    continue: (runId, request = {}, options = {}) =>
-      send("POST", `/studio/v1/runs/${enc(runId)}/continue`, request, respondAsync(options), options.signal),
-    resume: (runId, request, options = {}) => send("POST", `/studio/v1/runs/${enc(runId)}/resume`, request, respondAsync(options), options.signal),
-    checkpoints: (runId, page = {}) =>
-      get(`/studio/v1/runs/${enc(runId)}/checkpoints${query({ limit: page.limit, before: page.before })}`, page.signal),
-    checkpoint: (runId, checkpointId, options = {}) => get(`/studio/v1/runs/${enc(runId)}/checkpoints/${enc(checkpointId)}`, options.signal),
-    previewFork: (runId, request, options = {}) => send("POST", `/studio/v1/runs/${enc(runId)}/fork?dryRun=1`, request, {}, options.signal),
-    fork: (runId, request, options = {}) => send("POST", `/studio/v1/runs/${enc(runId)}/fork`, request,
+    continue: async (runId, request = {}, options = {}) =>
+      send("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/continue`, request, respondAsync(options), options.signal),
+    resume: async (runId, request, options = {}) => send("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/resume`, request, respondAsync(options), options.signal),
+    checkpoints: async (runId, page = {}) =>
+      get(`/studio/v1/runs/${idSegment(runId, "runId")}/checkpoints${query({ limit: page.limit, before: page.before })}`, page.signal),
+    checkpoint: async (runId, checkpointId, options = {}) => get(`/studio/v1/runs/${idSegment(runId, "runId")}/checkpoints/${idSegment(checkpointId, "checkpointId")}`, options.signal),
+    previewFork: async (runId, request, options = {}) => send("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/fork?dryRun=1`, request, {}, options.signal),
+    fork: async (runId, request, options = {}) => send("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/fork`, request,
       { ...respondAsync(options), ...idempotency(options.idempotencyKey) }, options.signal)
   };
 
@@ -1582,8 +1582,8 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
     list: (filter = {}) => get(`/studio/v1/interrupts${query({
       status: Object.hasOwn(filter, "status") ? filter.status : undefined, runId: filter.runId, threadId: filter.threadId
     })}`),
-    get: (interruptId) => get(`/studio/v1/interrupts/${enc(interruptId)}`),
-    resolve: (interruptId, body, options = {}) => send("POST", `/studio/v1/interrupts/${enc(interruptId)}/resolve`, body,
+    get: async (interruptId) => get(`/studio/v1/interrupts/${idSegment(interruptId, "interruptId")}`),
+    resolve: async (interruptId, body, options = {}) => send("POST", `/studio/v1/interrupts/${idSegment(interruptId, "interruptId")}/resolve`, body,
       { ...(options.background === true ? { prefer: "respond-async" } : {}), ...idempotency(options.idempotencyKey) }),
     resolveMany: async (items, options = {}) => {
       if (!Array.isArray(items) || items.length === 0) throw invalid("items must be a non-empty array of interrupt resolutions.");
@@ -1600,7 +1600,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
   };
 
   // The server takes no Idempotency-Key on a cron create, so none is offered.
-  const cronPath = (cronId: string): string => `/studio/v1/crons/${enc(cronId)}`;
+  const cronPath = (cronId: string): string => `/studio/v1/crons/${idSegment(cronId, "cronId")}`;
   const cronSearchPath = "/studio/v1/crons/search", cronCountPath = "/studio/v1/crons/count";
   const cronSortBy: Readonly<Record<string, "createdAt" | "nextRunAt">> = {
     createdAt: "createdAt", nextRunAt: "nextRunAt", created_at: "createdAt", next_run_at: "nextRunAt", next_run_date: "nextRunAt"
@@ -1788,7 +1788,7 @@ export function connectClient<S extends JsonObject = JsonObject>(url: string, op
       return send("POST", "/studio/v1/crons", await keywordCronBody(first, second, third?.signal), {}, third?.signal);
     }) as RemoteCrons["create"],
     createForThread: (async (threadId: string, second: unknown, third?: unknown, fourth?: { signal?: AbortSignal }) => {
-      const path = `/studio/v1/threads/${enc(threadId)}/crons`;
+      const path = `/studio/v1/threads/${idSegment(threadId, "threadId")}/crons`;
       if (typeof second !== "string") return send("POST", path, second, {}, (third as RemoteCronOptions | undefined)?.signal);
       return send("POST", path, await keywordCronBody(second, third, fourth?.signal, true), {}, fourth?.signal);
     }) as RemoteCrons["createForThread"],
@@ -2710,7 +2710,7 @@ function updateStateValues(values: unknown): unknown {
 }
 
 /** One path segment for an id: a non-empty, well-formed string that is not a dot segment (URL parsing would turn it into another path). */
-function idSegment(value: unknown, name: string): string {
+export function idSegment(value: unknown, name: string): string {
   if (typeof value !== "string" || value === "") throw invalid(`${name} is a non-empty string.`);
   if (value === "." || value === "..") throw invalid(`${name} cannot be a dot segment.`);
   try { return enc(value); } catch { throw invalid(`${name} must be well-formed Unicode.`); }
@@ -3194,7 +3194,7 @@ function runControlMethods(
   send: <T>(method: string, path: string, body: unknown, headers?: Record<string, string>, signal?: AbortSignal) => Promise<T>
 ): Pick<RemoteOmegaRuns, "pause" | "control"> {
   const post = (runId: string, route: "cancel" | "pause" | "resume", body: { readonly reason?: string }, signal: AbortSignal | undefined) =>
-    send<RemoteRunControlled>("POST", `/studio/v1/runs/${enc(runId)}/${route}`, body, {}, signal);
+    send<RemoteRunControlled>("POST", `/studio/v1/runs/${idSegment(runId, "runId")}/${route}`, body, {}, signal);
   return {
     pause: async (runId: string, options?: RemoteRunPauseOptions) => {
       const { body, signal } = runControlOptions(options, ["reason", "signal"], "runs.pause accepts only reason and signal options.");

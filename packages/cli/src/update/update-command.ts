@@ -788,7 +788,7 @@ async function runRollbackCommand(input: {
   if (method.kind === "npm-registry") {
     const prefix = registryPrefix(method, seams);
     if (prefix !== undefined) {
-      const outcome = rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args) });
+      const outcome = await rollbackRegistryInstall({ env, packageName: method.packageName, runningVersion: method.version, prefix, yes: confirmedYes(input.args), ...(seams.packageManager === undefined ? {} : { seams: seams.packageManager }) });
       if (outcome.kind !== "nothing-recorded" || plan.kind !== "npm-command") {
         const [text, code] = renderRegistryRollback(outcome, method.packageName);
         writeOut(io, text);
@@ -926,7 +926,7 @@ async function runAutoBundleUpdate(input: {
     }
     return background ? 0 : 1;
   }
-  if (background && !(await (waitForLauncherExit ?? defaultWaitForLauncherExit)())) {
+  if (background && !(await (waitForLauncherExit ?? (() => defaultWaitForLauncherExit(installDir)))())) {
     return 0;
   }
   const bundleProcesses = otherBundleProcesses ?? defaultOtherBundleProcesses;
