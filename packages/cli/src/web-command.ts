@@ -44,7 +44,8 @@ import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
 import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
 import { createWebStreamText, webTextOf } from "./web-stream-text.js";
-import { createWebTurns, refuseWhileStopping, WEB_STOPPING, type WebTurns } from "./web-turns.js";
+import { webTurnFailure, type WebTurnFailure } from "./web-turn-failure.js";
+import { answerFailure, createWebTurns, type WebTurns } from "./web-turns.js";
 /**
  * Omega Chat — local Web GUI.
  *
@@ -205,12 +206,18 @@ interface WebSession {
   history: Message[];
 }
 
+/** What to tell the caller about a turn that threw, whose work ran under `signal`. */
+type WebFailureOf = (error: unknown, signal: AbortSignal) => WebTurnFailure;
+
 /** One entry in the server-side run/trace log (the Traces tab renders these, newest first). */
 interface RunLogEntry {
-  readonly runId: string;
+  /** Absent for a turn that failed: the run returned no record of itself. */
+  readonly runId?: string;
   readonly sessionId: string;
   readonly input: string;
   readonly reply: string;
+  /** Why the turn failed, as its caller was told; absent when it did not. */
+  readonly error?: string;
   readonly tools: Array<{ name: string; ok: boolean }>;
   readonly totalTokens?: number;
   /**
@@ -249,6 +256,12 @@ function pushRunLog(log: RunLogEntry[], entry: RunLogEntry): void {
   if (log.length > RUN_LOG_CAP) {
     log.splice(0, log.length - RUN_LOG_CAP);
   }
+}
+
+/** Log a turn that failed and return what to answer. */
+function failedTurn(log: RunLogEntry[], turn: { readonly sessionId: string; readonly input: string }, failure: WebTurnFailure): WebTurnFailure {
+  pushRunLog(log, { ...turn, reply: "", error: failure.message, tools: [], at: Date.now() });
+  return failure;
 }
 
 export interface WebChatServerHandle {
@@ -471,6 +484,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const sessions = new Map<string, WebSession>();
   const runLog: RunLogEntry[] = [];
   const turns = createWebTurns();
+  const env = options.env ?? process.env;
+  const failureOf: WebFailureOf = (error, signal) =>
+    turns.cancelled(signal) ?? webTurnFailure(error, { backend: options.backend ?? (env.OMEGA_CHAT_LIVE ? "gateway" : undefined), env });
 
   const gate = webSessionGate(() => (server.address() as AddressInfo).port);
   const server = createServer((req, res) => {
@@ -511,7 +527,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChat(body, app, agent, sessions, runLog, turns, res);
+        void handleChat(body, app, agent, sessions, runLog, turns, failureOf, res);
       });
       return;
     }
@@ -571,7 +587,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChatStream(body, app, agent, sessions, runLog, turns, res);
+        void handleChatStream(body, app, agent, sessions, runLog, turns, failureOf, res);
       });
       return;
     }
@@ -584,7 +600,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleEval(body, app, agent, turns, res);
+        void handleEval(body, app, agent, turns, failureOf, res);
       });
       return;
     }
@@ -618,6 +634,7 @@ async function handleChat(
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
   turns: WebTurns,
+  failureOf: WebFailureOf,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   let parsed: { message?: unknown; sessionId?: unknown; image?: unknown };
@@ -675,9 +692,7 @@ async function handleChat(
       })
     );
   } catch (error) {
-    if (turns.stopping()) return refuseWhileStopping(res);
-    res.writeHead(500, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) }));
+    answerFailure(res, failedTurn(runLog, { sessionId, input: message }, failureOf(error, signal)));
   }
 }
 
@@ -695,6 +710,7 @@ async function handleChatStream(
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
   turns: WebTurns,
+  failureOf: WebFailureOf,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   let parsed: { message?: unknown; sessionId?: unknown; image?: unknown };
@@ -712,12 +728,9 @@ async function handleChatStream(
     res.end(JSON.stringify({ error: "empty message" }));
     return;
   }
-  res.writeHead(200, {
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache",
-    connection: "keep-alive"
-  });
   const sse = (data: Record<string, unknown>): void => {
+    // The headers wait for the first frame, so a turn that fails before it is answered with a status of its own.
+    if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
   const session = sessions.get(sessionId) ?? { history: [] };
@@ -756,7 +769,9 @@ async function handleChatStream(
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
     });
   } catch (error) {
-    sse({ error: turns.stopping() ? WEB_STOPPING : cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 300) });
+    const failure = failedTurn(runLog, { sessionId, input: message }, failureOf(error, signal));
+    if (res.headersSent) sse({ error: failure.message });
+    else answerFailure(res, failure);
   } finally {
     res.end();
   }
@@ -912,7 +927,7 @@ function handleOrgans(
   app: ReturnType<typeof createOmega>,
   res: import("node:http").ServerResponse
 ): void {
-  const events: Array<{ runId: string; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
+  const events: Array<{ runId: string | undefined; sessionId: string; at: number; kind: string; disposition: string; toolName: string; turn: number; detail: string }> = [];
   let runsWithRot = 0;
   for (const entry of runLog) {
     if (entry.contextRot === undefined || entry.contextRot.length === 0) {
@@ -964,6 +979,7 @@ async function handleEval(
   app: ReturnType<typeof createOmega>,
   agent: OmegaAgent,
   turns: WebTurns,
+  failureOf: WebFailureOf,
   res: import("node:http").ServerResponse
 ): Promise<void> {
   let parsed: { cases?: unknown };
@@ -991,10 +1007,15 @@ async function handleEval(
       const passed = expect.length === 0 ? true : reply.toLowerCase().includes(expect.toLowerCase());
       results.push({ input: c.input, expectContains: expect, output: cutForDisplay(reply, 200), passed });
     } catch (error) {
-      results.push({ input: c.input, expectContains: expect, output: "", passed: false, error: maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)) });
+      results.push({ input: c.input, expectContains: expect, output: "", passed: false, error: failureOf(error, signal).message });
     }
   }
-  if (turns.stopping()) return refuseWhileStopping(res);
+  const cancelled = turns.cancelled(signal);
+  if (cancelled !== undefined) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: cancelled.message }));
+    return;
+  }
   const passed = results.filter((r) => r.passed).length;
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ eval: { results, passed, total: results.length } }));
@@ -1194,7 +1215,7 @@ function renderWebChatPage(model: string, nonce: string): string {
         body: JSON.stringify({ message, sessionId, image }) });
       if (!resp.ok || !resp.body) {
         const data = await resp.json().catch(() => ({}));
-        bubble.textContent = webDisplayText("error: " + (data.error || resp.status));
+        bubble.textContent = webDisplayText("error: " + (data.reason || data.error || resp.status));
       } else {
         const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = ""; let acc = "";
         for (;;) {
@@ -1208,7 +1229,7 @@ function renderWebChatPage(model: string, nonce: string): string {
             let ev; try { ev = JSON.parse(line.slice(6)); } catch (e) { continue; }
             if (ev.delta) { acc += ev.delta; bubble.textContent = webDisplayText(acc); log.scrollTop = log.scrollHeight; }
             else if (typeof ev.replace === "string") { acc = ev.replace; bubble.textContent = webDisplayText(acc); }
-            else if (ev.error) { bubble.textContent = webDisplayText("error: " + ev.error); }
+            else if (ev.error) { bubble.textContent = webDisplayText((acc ? acc + "\\n\\n" : "") + "error: " + ev.error); }
             else if (ev.done) {
               if (!acc && ev.reply) bubble.textContent = webDisplayText(ev.reply);
               const bits = [];
@@ -1443,8 +1464,8 @@ function renderWebChatPage(model: string, nonce: string): string {
       rows.forEach(function(r) {
         const row = document.createElement("div"); row.className = "trace-row";
         const q = document.createElement("div"); q.className = "q"; q.textContent = webDisplayText("▸ " + r.input);
-        const a = document.createElement("div"); a.className = "a"; a.textContent = webDisplayText(r.reply || "");
-        const bits = [r.runId];
+        const a = document.createElement("div"); a.className = "a"; if (r.error) appendIconText(a, "✗", "fail", " " + r.error); else a.textContent = webDisplayText(r.reply || "");
+        const bits = r.runId ? [r.runId] : ["failed"];
         if (r.tools && r.tools.length) bits.push(r.tools.map(function(t){return t.name + (t.ok?"":"✗");}).join(","));
         if (r.totalTokens) bits.push(r.totalTokens + " tok");
         const m = document.createElement("div"); m.className = "meta"; m.textContent = webDisplayText("· " + bits.join(" · "));
@@ -1540,8 +1561,9 @@ export async function webCommand(args: readonly string[]): Promise<number> {
         "",
         "The address it prints holds a login token that works once, within 10 minutes of the start: open it",
         "in your browser. For another browser, or once it is used or expired, press Enter in the terminal that",
-        "runs omega web: it prints a new address, and open chats go on. Without that login every /api/ request is refused with 401. When the output is not",
-        "a terminal the token is left out of it, so pass --token-file and open http://<host>:<port>/?token=<token>.",
+        "runs omega web: it prints a new address, and open chats go on. Without that login every /api/ request",
+        "is refused with 401. When the output is not a terminal the token is left out of it, so pass",
+        "--token-file and open http://<host>:<port>/?token=<token>.",
         "",
         "Requests whose Host is not 127.0.0.1, localhost or [::1], or whose Origin is not this server's",
         "own page, are refused with 403 (blocks other websites and DNS rebinding). --host 0.0.0.0 (or any",

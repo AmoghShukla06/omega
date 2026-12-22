@@ -41,7 +41,7 @@ omega web --workspace scratch
 Omega Chat web GUI running at http://127.0.0.1:51992/?token=3q2-7Rk…  (Ctrl-C to stop)
 ```
 
-Open the printed address, token and all: it works once, in one browser. For another browser, or a new address, press Enter in the terminal that runs `omega web` ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
+Open the printed address, token and all: it works once, in one browser, and Enter in that terminal prints a new one ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
 
 ### Point it at your model
 
@@ -55,7 +55,7 @@ omega web --backend gateway --port 8919 --workspace scratch
 
 ### Send a turn from a script
 
-A script signs in first: opening the printed address answers with a redirect that holds the session, and each request sends it as `x-omega-web-session`. To read the token from a file instead of the terminal, start the server with `--token-file web.token`.
+A script signs in first: the printed address redirects to one that holds the session.
 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
@@ -68,7 +68,7 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. Either one closes the server and exits 0. A turn or eval that is still running is cancelled, model call included, and its caller gets `503`; a line on standard error says how many were. Sessions and traces live in the process and end with it, and so does memory unless you pass `--mind-dir`.
+Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. Either one cancels the turns still running (`503`), closes the server and exits 0. Sessions and traces live in the process and end with it, and so does memory unless you pass `--mind-dir`.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -100,7 +100,7 @@ The second answer counts two questions, so the model was shown the first turn. T
 
 ## Security
 
-Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Enter in the server's terminal prints a new address, and `SIGUSR2` (`kill -USR2 <pid>`, not on Windows) also writes its token to the `--token-file`. A new address replaces the last one; browsers that are already logged in stay so for 8 hours each, up to 16 of them, and their chats go on. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
+Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
 
 Every request also passes two checks first, and one that fails gets `403` with a reason:
 
@@ -156,6 +156,8 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 **Where it listens: `--port` and `--host`.** `--port` takes a whole number from 0 to 65535. Anything else exits 1 before the server binds. With `0`, read the port from the `running at` line. Keep `--host` on a loopback address. Any other address, `0.0.0.0` included, exits 1 before the server binds unless `--allow-remote` is given; with it, the server prints a warning on stderr and starts, with only the `Origin` check between the network and the agent's tools.
 
+**A new login address: Enter and `--token-file`.** Enter in the server's terminal prints a new address. Without a terminal, start the server with `--token-file <file>` and send it `SIGUSR2` (`kill -USR2 <pid>`, not on Windows): it writes a new token to that file. A new address replaces the last one. Browsers that are already logged in stay so for 8 hours each, up to 16 of them, and their chats go on.
+
 **Which agent: `--spec`.** `--spec <file>` serves your agent spec on the GUI's model and toolkit, as above. A missing or invalid spec exits 1 before the server binds.
 
 **What it acts on and remembers: `--workspace` and `--mind-dir`.** The sandbox is rooted at `--workspace`, so point it at a directory you are willing to let the model change. With `--mind-dir`, or `OMEGA_CODE_WORKER_MIND_DIR`, a store on disk replaces the in-process memory store and feeds the Memory and Capabilities views. Sessions and traces stay in the process either way.
@@ -190,14 +192,27 @@ The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a 
 | Route | What it does |
 | --- | --- |
 | `GET /` | The chat page |
-| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters; a turn the stopping server cancelled gets `503 { error }` |
-| `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames with new text while the model writes, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A `{ replace }` frame holds the whole text again: a draft that was already sent was withdrawn, because the agent went on to use a tool or a check refused it. After a turn that changed something, the answer waits for its check and then arrives in one piece. Take the answer from `reply`. A caveat also arrives as a last `{ delta }` before `done` |
-| `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first. Each entry has `runId`, `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `totalTokens` and `contextRot` |
+| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `{ error }` with the reason and what to change ([Failed turns](#failed-turns)) |
+| `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames with new text while the model writes, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A turn that fails before its first text gets the status and JSON of `POST /api/chat` instead of a stream. A `{ replace }` frame holds the whole text again: a draft that was already sent was withdrawn, because the agent went on to use a tool or a check refused it. After a turn that changed something, the answer waits for its check and then arrives in one piece. Take the answer from `reply`. A caveat also arrives as a last `{ delta }` before `done` |
+| `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first, failed ones included. Each entry has `runId` (not on a failed turn), `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `error`, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
 
 `image` is a `data:` URL or an `http(s)` URL, sent to the model with the message.
+
+### Failed turns
+
+| Status | When |
+| --- | --- |
+| `429` | The model endpoint limits how often it answers |
+| `502` | The endpoint refused the key, the model or the request, answered with an error, cannot be reached, or broke off its answer |
+| `503` | The endpoint is overloaded, or the server is stopping and cancelled the turn |
+| `504` | The endpoint sent nothing for too long |
+| `500` | Any other failure, in its own words |
+| `401`, `403` | Never the endpoint: this server's own login |
+
+`error` names the setting to change.
 
 ### Eval
 
