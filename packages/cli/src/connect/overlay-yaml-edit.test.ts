@@ -336,3 +336,16 @@ describe("a value that is tidied up before it is saved", () => {
     expect(readFileSync(file, "utf8")).toMatch(/label: "The lab"\n/);
   });
 });
+
+describe("a models.yaml that starts with a byte order mark", () => {
+  it.each([HAND_WRITTEN.slice(HAND_WRITTEN.indexOf("version")), "hide: [a]\n", "hide:\r\n  - a\r\n"])(
+    "changes like any other file and keeps the mark",
+    async (text) => {
+      const command = "models hide openai/gpt-3*";
+      const plain = await run(text, command);
+      const marked = await run(`\uFEFF${text}`, command);
+      expect(marked.output.split("\n")[0]).toBe(plain.output.split("\n")[0]);
+      expect(marked).toMatchObject({ code: 0, after: `\uFEFF${plain.after}` });
+    },
+  );
+});

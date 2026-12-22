@@ -1418,12 +1418,15 @@ function editedOverlayText(
     const checked = parsed.ok ? validateModelRegistryOverlay(parsed.value) : undefined;
     return checked?.ok === true ? plain(checked.doc) : undefined;
   };
-  let text: string;
+  let raw: string;
   try {
-    text = readFileSync(overlay.path, "utf8");
+    raw = readFileSync(overlay.path, "utf8");
   } catch (error) {
     return { ok: false, errors: [`could not read ${overlay.path}: ${(error as NodeJS.ErrnoException).code ?? "read error"}`] };
   }
+  // Some editors start a file with a byte order mark. It is no indentation, and it stays.
+  const mark = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const text = raw.slice(mark.length);
   if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
   const before = read(text);
   if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
@@ -1438,7 +1441,7 @@ function editedOverlayText(
           ? modelKey(item.provider, item.id)
           : JSON.stringify(item),
     });
-    return isDeepStrictEqual(read(edited), body) ? { ok: true, text: edited } : refuse("its layout is not one Omega can edit");
+    return isDeepStrictEqual(read(edited), body) ? { ok: true, text: mark + edited } : refuse("its layout is not one Omega can edit");
   } catch (error) {
     return refuse(error instanceof OverlayYamlEditError ? error.message : "its layout is not one Omega can edit");
   }
