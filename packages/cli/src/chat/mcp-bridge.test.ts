@@ -147,6 +147,37 @@ describe("chat MCP bridge", () => {
     expect(closedAt).toBeDefined();
   });
 
+  it("comes back after waitMs with the servers that answered, and hands over each one that has not", async () => {
+    let answer!: (tools: McpTool[]) => void;
+    let closed = 0;
+    const echo: McpTool = { name: "echo", description: "echo back", inputSchema: { type: "object" as const } };
+    const result = await loadChatMcpTools([{ name: "slow", command: "slow-mcp" }, { name: "gone", command: "gone-mcp" }, { name: "healthy", command: "healthy-mcp" }], {
+      mcpClientFactory: (server) => ({
+        listTools: () => server.name === "healthy"
+          ? Promise.resolve([echo])
+          : new Promise<McpTool[]>((resolve) => { if (server.name === "slow") answer = resolve; }),
+        async callTool() { return {}; },
+        async close() { closed += 1; }
+      })
+    }, { waitMs: 25, startupTimeoutMs: 200 });
+
+    expect(result.tools.map((tool) => tool.name)).toEqual(["healthy_echo"]);
+    expect(result.diagnostics.map(({ name, status, connecting }) => ({ name, status, connecting }))).toEqual([
+      { name: "slow", status: "unavailable", connecting: true },
+      { name: "gone", status: "unavailable", connecting: true },
+      { name: "healthy", status: "imported", connecting: undefined }
+    ]);
+    const [slow, gone] = result.connecting!;
+    expect(result.notes).toContain(slow!.note);
+    expect(slow!.note).toContain("'slow' is still connecting");
+    answer([echo]);
+    expect((await slow!.settled).tools.map((tool) => tool.name)).toEqual(["slow_echo"]);
+    expect(closed).toBe(0);
+    // One that never answers still ends at its own budget, as a named failure.
+    expect((await gone!.settled).diagnostics).toEqual([expect.objectContaining({ name: "gone", status: "unavailable", failure: "timeout" })]);
+    expect(closed).toBe(1);
+  });
+
   it("uses the MCP client default request timeout for startup", async () => {
     vi.useFakeTimers();
     try {

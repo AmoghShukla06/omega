@@ -299,6 +299,11 @@ export interface ChatMcpBridgeOptions {
   readonly onClient?: (client: McpClient) => void;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
+  /**
+   * How long the caller waits for slow servers. When it passes, the result comes back without them: each is named in
+   * `notes`, marked `connecting` in `diagnostics`, and settles later through `connecting`. Absent: wait for every server.
+   */
+  readonly waitMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -309,6 +314,18 @@ export interface ChatMcpBridgeResult {
   readonly diagnostics: ChatMcpBridgeDiagnostic[];
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan & token-savings receipt. */
   readonly smartRouting?: McpSmartRoutingPlan;
+  /** The servers `waitMs` did not wait for, each with its own outcome once it answers, fails or uses up its budget. */
+  readonly connecting?: readonly ChatMcpConnectingServer[];
+}
+
+export interface ChatMcpConnectingServer {
+  readonly server: ChatMcpServerConfig;
+  /** The "still connecting" line this server has in the result's `notes`. */
+  readonly note: string;
+  /** Give up on it: closes its client, so `settled` ends early. */
+  readonly cancel: () => void;
+  /** Rejects only with a credential-admission refusal, like the bridge itself. */
+  readonly settled: Promise<Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">>;
 }
 
 export interface ChatMcpBridgeDiagnostic {
@@ -320,6 +337,8 @@ export interface ChatMcpBridgeDiagnostic {
   readonly toolNames: readonly string[];
   readonly note: string;
   readonly error?: string;
+  /** Not a failure (yet): the server had not answered when the caller stopped waiting (`waitMs`). */
+  readonly connecting?: true;
   /** why the bridge failed, in the auth-state taxonomy (only set when status is "unavailable"). */
   readonly failure?: McpFailureKind;
   /** raw tool names the per-tool selection kept OUT of this session (only set when non-empty). */
@@ -534,7 +553,6 @@ export async function loadChatMcpTools(
   const tools: ToolDefinition[] = [];
   const notes: string[] = [];
   const diagnostics: ChatMcpBridgeDiagnostic[] = [];
-  const openedClients: McpClient[] = [];
   const env = io.env ?? process.env;
   const managed = loadManagedSettings(env);
   const managedFiltered = filterMcpServersByManagedPolicy(managed.settings, servers);
@@ -560,30 +578,45 @@ export async function loadChatMcpTools(
   // inline values before any concurrent client or callback can persist them.
   for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
-  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
+  const openedClients = activeServers.map((): McpClient[] => []);
+  const bridges = activeServers.map((server, index) => bridgeChatMcpServer(
     server,
     io,
     options,
     env,
-    openedClients,
+    openedClients[index]!,
     storedSecretNamesCache
-  )));
+  ));
+  const settled = await settleBridgesWithin(bridges, options.waitMs);
   for (const result of settled) {
-    if (result.status === "rejected") {
-      for (const opened of openedClients) {
-        try { await opened.close?.(); } catch { /* Preserve the admission refusal. */ }
-      }
+    if (result?.status === "rejected") {
+      // Preserve the admission refusal: a client that fails to close, or never finishes closing, must not hold it back.
+      const closing = closeMcpClients(openedClients.flat());
+      await Promise.race([closing, new Promise<void>((resolve) => { setTimeout(resolve, 3_000).unref(); })]);
       throw result.reason;
     }
   }
-  // allSettled preserved the configured server order while allowing every import to start together.
-  for (const result of settled) {
-    if (result.status !== "fulfilled") continue;
-    const outcome = result.value;
-    notes.push(outcome.note);
-    if (outcome.kind === "imported") tools.push(...outcome.tools);
-    if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
-  }
+  const connecting: ChatMcpConnectingServer[] = [];
+  const collect = (outcome: ChatMcpServerBridgeOutcome, into: Pick<ChatMcpBridgeResult, "tools" | "notes" | "diagnostics">): typeof into => {
+    into.notes.push(outcome.note);
+    if (outcome.kind === "imported") into.tools.push(...outcome.tools);
+    if (outcome.kind !== "disabled") into.diagnostics.push(outcome.diagnostic);
+    return into;
+  };
+  // Results keep the configured server order while every import starts together.
+  settled.forEach((result, index) => {
+    if (result?.status === "fulfilled") {
+      collect(result.value, { tools, notes, diagnostics });
+    } else if (result === undefined) {
+      const server = activeServers[index]!;
+      const pending = connectingMcpDiagnostic(server);
+      notes.push(pending.note);
+      diagnostics.push(pending);
+      const late = bridges[index]!.then((outcome) => collect(outcome, { tools: [], notes: [], diagnostics: [] }));
+      late.catch(() => undefined); // a caller that never reads it (a start that failed) must not leave an unhandled rejection
+      connecting.push({ server, note: pending.note, cancel: () => { void closeMcpClients(openedClients[index]!); }, settled: late });
+    }
+  });
   const smartRouting = computeMcpSmartRoutingPlan({
     mcpTools: tools,
     servers,
@@ -592,7 +625,41 @@ export async function loadChatMcpTools(
   if (smartRouting.active) {
     notes.push(`  · ${smartRouting.receipt}`);
   }
-  return { tools, notes, diagnostics, smartRouting };
+  return { tools, notes, diagnostics, smartRouting, ...(connecting.length > 0 ? { connecting } : {}) };
+}
+
+async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
+  await Promise.allSettled(clients.map(async (client) => client.close?.()));
+}
+
+/** Every bridge's result, or `undefined` for one still running after `waitMs` (absent: wait for all of them). */
+async function settleBridgesWithin(
+  bridges: readonly Promise<ChatMcpServerBridgeOutcome>[],
+  waitMs: number | undefined
+): Promise<readonly (PromiseSettledResult<ChatMcpServerBridgeOutcome> | undefined)[]> {
+  if (waitMs === undefined) return Promise.allSettled(bridges);
+  const settled = bridges.map((): PromiseSettledResult<ChatMcpServerBridgeOutcome> | undefined => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(bridges.map(async (bridge, index) => { [settled[index]] = await Promise.allSettled([bridge]); })),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, waitMs); })
+  ]);
+  clearTimeout(timer);
+  return [...settled];
+}
+
+function connectingMcpDiagnostic(server: ChatMcpServerConfig): ChatMcpBridgeDiagnostic {
+  return {
+    name: server.name,
+    transport: ownField(server, "url") ? "http" : "stdio",
+    trusted: server.trusted === true,
+    status: "unavailable",
+    toolCount: 0,
+    toolNames: [],
+    note: `  … MCP server '${server.name}' is still connecting — its tools are added when it answers`,
+    error: "still connecting",
+    connecting: true
+  };
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {

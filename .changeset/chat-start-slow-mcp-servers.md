@@ -1,0 +1,7 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: an MCP server that never answers no longer stops `omega chat` from starting. The chat opens after at most 5 seconds of waiting, names each server that is still connecting, and adds its tools when it answers or says why it failed. Time spent on MCP servers does not count against the 30-second startup limit, which still ends a start that is stuck for another reason (`OMEGA_TUI_STARTUP_TIMEOUT_MS` changes it).
+
+- When a start does fail, the messages typed while it was starting go back to the input box in full instead of being quoted in a shortened form.

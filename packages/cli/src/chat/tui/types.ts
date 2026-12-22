@@ -716,6 +716,8 @@ export interface TuiEventHandlers {
    * user instead of losing it. Not fired for hosted-backend refusals, which are real answers.
    */
   onUnknownSlash?(line: string): void;
+  /** Startup failed before these messages could run: put them back in the composer, in full, so nothing typed is lost. */
+  onHeldInputReturned?(messages: readonly string[]): void;
   /**
    * The model sent output the controller does not stream: answer text or reasoning held behind the candidate-
    * resolution boundary until validated, or a provider chunk with nothing to show (Chat Completions reasoning is

@@ -226,7 +226,7 @@ import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
+import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic, type ChatMcpBridgeResult, type ChatMcpConnectingServer } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -1900,6 +1900,8 @@ export interface LiveControllerOptions {
   readonly autoModel?: boolean;
   /** Overall startup deadline; production callers can also set OMEGA_TUI_STARTUP_TIMEOUT_MS. */
   readonly startupTimeoutMs?: number;
+  /** How long startup waits for slow MCP servers before the chat opens without them (default {@link TUI_MCP_STARTUP_WAIT_MS}). */
+  readonly mcpStartupWaitMs?: number;
 }
 
 /**
@@ -3215,6 +3217,8 @@ const TUI_STARTUP_REFUSED_CODE = "TUI-STARTUP-001";
 const TUI_STARTUP_TIMEOUT_CODE = "TUI-STARTUP-003";
 /** A startup must either reach the ready frame or explain why it did not. */
 export const TUI_STARTUP_TIMEOUT_MS = 30_000;
+/** The chat opens after this long without the MCP servers that have not answered; they join it when they do. */
+export const TUI_MCP_STARTUP_WAIT_MS = 5_000;
 
 function resolveTuiStartupTimeoutMs(
   env: NodeJS.ProcessEnv,
@@ -3379,6 +3383,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let agent: OmegaAgent | undefined;
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
+  let attachConnectingMcpServers: () => void = () => {};
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
   // W1-08 — `/mcp enable|disable <name>` live toggle, assigned beside applyMcpReconnect (same live scope):
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
@@ -4720,18 +4725,27 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // sit in the ⏳ panel of a session that can never run them, with no word about it.
     const appQueued = turnQueue.snapshot().items.map((item) => item.input);
     if (appQueued.length > 0) { turnQueue.clear(); }
-    const heldAll = [...appQueued, ...preReadyInputs, ...preReadySlashes, ...preReadyShells.map((cmd) => `!${cmd}`)];
+    const messages = [...appQueued, ...preReadyInputs];
+    const heldAll = [...messages, ...preReadySlashes, ...preReadyShells.map((cmd) => `!${cmd}`)];
     preReadyInputs.length = 0;
     preReadySlashes.length = 0;
     preReadyShells.length = 0;
     if (heldAll.length > 0) {
+      // The composer takes the messages back in full. Without one (no handler) the notice carries the full text itself.
+      const returned = h.onHeldInputReturned !== undefined ? messages.length : 0;
+      const quoted = (text: string): string => `“${h.onHeldInputReturned !== undefined && text.length > 60 ? `${text.slice(0, 57)}…` : text}”`;
+      const where = [
+        ...(returned > 0 ? [`Your ${returned === 1 ? "message is" : "messages are"} back in the input box, in full.`] : []),
+        ...(heldAll.length > messages.length ? ["Press ↑ to get a command back."] : []),
+      ];
       h.onMessage({
         id: `sys-start-drop-${createIdentifierSuffix()}`,
         role: "system",
-        text: `${heldAll.length === 1 ? "The message or command" : `The ${heldAll.length} messages/commands`} you sent while this was starting did NOT run and will not: ${heldAll
-          .map((text) => `“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”`)
-          .join(", ")}. Fix the backend above, restart, and send again — nothing was lost from your side.`
+        text: [`${heldAll.length === 1 ? "The message or command" : `The ${heldAll.length} messages/commands`} you sent while this was starting did NOT run and will not: ${heldAll
+          .map(quoted)
+          .join(", ")}.`, ...where, "Fix the problem above, restart, and send again."].join(" ")
       });
+      if (returned > 0) h.onHeldInputReturned?.(messages);
     }
   };
   // ── Per-command output + cancel scope (command-scope.ts) ─────────────────────────────────
@@ -6095,10 +6109,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let startupTimedOut = false;
       let startupReady = false;
       let startupTimeoutTimer: ReturnType<typeof setTimeout> | undefined;
+      let startupTimeLeftMs = startupTimeoutMs;
+      let startupTimeoutArmedAt = 0;
       const clearStartupTimeout = (): void => {
         if (startupTimeoutTimer !== undefined) {
           clearTimeout(startupTimeoutTimer);
           startupTimeoutTimer = undefined;
+          startupTimeLeftMs -= performance.now() - startupTimeoutArmedAt;
         }
       };
       const startupStep = async <T>(stage: string, operation: Promise<T>): Promise<T | undefined> => {
@@ -6106,7 +6123,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const result = await operation;
         return startupTimedOut ? undefined : result;
       };
-      startupTimeoutTimer = setTimeout(() => {
+      const onStartupTimeout = (): void => {
         if (startupTimedOut || startupReady || stopped) return;
         startupTimedOut = true;
         const timeout = formatTuiStartupTimeout(startupTimeoutMs);
@@ -6122,8 +6139,27 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         h.onStatus({ busy: false, statusLabel: "startup timeout" });
         resolveStartup();
-      }, startupTimeoutMs);
-      if (typeof startupTimeoutTimer.unref === "function") startupTimeoutTimer.unref();
+      };
+      const armStartupTimeout = (): void => {
+        startupTimeoutArmedAt = performance.now();
+        startupTimeoutTimer = setTimeout(onStartupTimeout, Math.max(1, startupTimeLeftMs));
+        if (typeof startupTimeoutTimer.unref === "function") startupTimeoutTimer.unref();
+      };
+      armStartupTimeout();
+      // MCP servers have their own time budget, so the time spent on them never counts against the startup deadline.
+      let connectingMcpServers: readonly ChatMcpConnectingServer[] = [];
+      const loadStartupMcpTools: typeof loadChatMcpTools = async (servers, io, bridgeOptions) => {
+        clearStartupTimeout();
+        try {
+          // Headless runs have nobody to tell that a server joined late: they wait for every server's own budget.
+          const waitMs = options.mcpStartupWaitMs ?? (options.headless === true ? undefined : TUI_MCP_STARTUP_WAIT_MS);
+          const bridged = await loadChatMcpTools(servers, io, { ...bridgeOptions, ...(waitMs !== undefined ? { waitMs } : {}) });
+          connectingMcpServers = bridged.connecting ?? [];
+          return bridged;
+        } finally {
+          armStartupTimeout();
+        }
+      };
       try {
         if (providerDeadlinePolicy.providerOperationDeadline === "none") {
           assertTuiTerminalBenchReleaseRequest(options.args, options.io.provider);
@@ -6347,6 +6383,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
           io: options.io,
+          loadMcpTools: loadStartupMcpTools,
           json: false,
           isTty: true,
           getExtraReadDirs: () => extraReadDirsFn(),
@@ -7456,6 +7493,75 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
         };
+        // Put freshly bridged tools into this running session: the live tool array, the `tool_search` index and the agent spec.
+        const attachBridgedMcpTools = async (
+          bridged: Pick<ChatMcpBridgeResult, "tools" | "diagnostics">
+        ): Promise<readonly ToolDefinition[]> => {
+          for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
+          const existingNames = new Set(tools.map((t) => t.name));
+          const fresh: ToolDefinition[] = bridged.tools.filter((t) => !existingNames.has(t.name));
+          for (const t of fresh) {
+            tools.push(t);
+            (toolRuntime.mcpToolNames as Set<string>).add(t.name);
+          }
+          toolRuntime.addSearchableTools(fresh);
+          const restoredTools = new Set(fresh.map(({ name }) => name));
+          for (const name of restoredTools) disabledMcpToolOffers.delete(name);
+          if (restoredTools.size > 0) {
+            try {
+              await Promise.allSettled(mcpLessonWrites);
+              await clearRestoredToolFailureLessons(memory, restoredTools, workspaceId, CHAT_AGENT_ID);
+            } catch {
+              emitLifecycle("memory.lesson.error", "Failed to retire MCP tool cautions.");
+            }
+          }
+          // W1-08 — keep the `tool_search` index EXACTLY the live tool set: a prior disable replaced
+          // the index instance, so re-adding through the runtime alone could miss it.
+          rebuildToolSearchIndex(tools);
+          // Mark loaded ONLY the servers that actually bridged — a server that failed this reconnect stays
+          // un-loaded so it can be retried again (consistent with the imported-only seed above).
+          for (const d of bridged.diagnostics) {
+            if (d.status === "imported") loadedMcpServers.add(d.name.toLowerCase());
+          }
+          // Rebuild + re-register so the new tools are in the agent spec + the app registry.
+          agent = buildComposedLiveAgent();
+          omega.app.registerAgent(agent);
+          return fresh;
+        };
+        // Servers the start did not wait for. Each joins the session when it answers, unless the operator reconnected
+        // or disabled it first (that closes the pending client and takes it off this list).
+        const connectingMcp = new Map(connectingMcpServers.map((entry) => [entry.server.name.toLowerCase(), entry]));
+        const abandonConnectingMcp = (serverName: string): void => {
+          const entry = connectingMcp.get(serverName.toLowerCase());
+          connectingMcp.delete(serverName.toLowerCase());
+          entry?.cancel();
+        };
+        const joinLateMcpServer = async (key: string, entry: ChatMcpConnectingServer): Promise<void> => {
+          const say = (text: string): void => handlers?.onMessage({ id: `mcp-late-${createIdentifierSuffix()}`, role: "system", text });
+          try {
+            const bridged = await entry.settled;
+            if (stopped || connectingMcp.get(key) !== entry) return;
+            connectingMcp.delete(key);
+            for (const d of bridged.diagnostics) {
+              mcpDiagnosticsByName.set(d.name, d);
+              if (d.status === "imported") mcpSupervisor.observeReady(d.name, d.toolCount);
+              else mcpSupervisor.observeFailure(d.name, d.error);
+            }
+            // `/mcp` lists the startup notes: this server's "still connecting" line becomes its outcome.
+            const startupNotes = toolRuntime.mcpNotes as string[];
+            const at = startupNotes.indexOf(entry.note);
+            if (at >= 0) startupNotes.splice(at, 1, ...bridged.notes);
+            if (bridged.tools.length > 0) await attachBridgedMcpTools(bridged);
+            for (const note of bridged.notes) say(note);
+          } catch (error) {
+            // A credential refusal is latched too, so the next message is refused with the same reason.
+            connectingMcp.delete(key);
+            if (!stopped) say(safeTuiError("TUI-MCP-002", `MCP server ${entry.server.name}`, error));
+          }
+        };
+        attachConnectingMcpServers = (): void => {
+          for (const [key, entry] of connectingMcp) void joinLateMcpServer(key, entry);
+        };
         applyMcpReconnect = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const wantName = target?.trim().toLowerCase();
@@ -7504,7 +7610,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (wanted.length === 0) {
             return { ok: true, note: "all configured MCP servers are already connected this session" };
           }
-          const existingNames = new Set(tools.map((t) => t.name));
+          for (const sv of wanted) abandonConnectingMcp(sv.name);
           // W3-03 — an EXPLICIT operator reconnect of a NAMED server is a forced half-open trial: clear
           // that server's supervisor backoff/breaker (reset() is W3-03's "forced-reconnect seam") so the
           // deliberate `/mcp reconnect <name>` is not blocked by the automatic degraded-backoff window.
@@ -7515,37 +7621,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
           const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor });
-          for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
-          const fresh: ToolDefinition[] = bridged.tools.filter((t) => !existingNames.has(t.name));
-          for (const t of fresh) {
-            tools.push(t);
-            (toolRuntime.mcpToolNames as Set<string>).add(t.name);
-          }
-          toolRuntime.addSearchableTools(fresh);
-          const restoredTools = new Set(fresh.map(({ name }) => name));
-          for (const name of restoredTools) disabledMcpToolOffers.delete(name);
-          if (restoredTools.size > 0) {
-            try {
-              await Promise.allSettled(mcpLessonWrites);
-              await clearRestoredToolFailureLessons(memory, restoredTools, workspaceId, CHAT_AGENT_ID);
-            } catch {
-              emitLifecycle("memory.lesson.error", "Failed to retire MCP tool cautions.");
-            }
-          }
-          // W1-08 — keep the `tool_search` index EXACTLY the live tool set: a prior disable replaced
-          // the index instance, so re-adding through the runtime alone could miss it.
-          rebuildToolSearchIndex(tools);
-          // Mark loaded ONLY the servers that actually bridged — a server that failed this reconnect stays
-          // un-loaded so it can be retried again (consistent with the imported-only seed above).
-          const importedNow = new Set(
-            bridged.diagnostics.filter((d) => d.status === "imported").map((d) => d.name.toLowerCase())
-          );
-          for (const sv of wanted) {
-            if (importedNow.has(sv.name.toLowerCase())) loadedMcpServers.add(sv.name.toLowerCase());
-          }
-          // Rebuild + re-register so the new tools are in the agent spec + the app registry.
-          agent = buildComposedLiveAgent();
-          omega.app.registerAgent(agent);
+          const fresh = await attachBridgedMcpTools(bridged);
           const unavailable = bridged.diagnostics.filter((d) => d.status === "unavailable");
           if (fresh.length === 0) {
             return { ok: false, note: unavailable.length > 0
@@ -7585,6 +7661,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           writeMcpServerEnabled(server.name, enabled, "user", cmdIo);
           if (!enabled) {
+            abandonConnectingMcp(server.name);
             const removed = unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((sv) => sv.name));
             for (const name of removed) disabledMcpToolOffers.add(name);
             loadedMcpServers.delete(server.name.toLowerCase());
@@ -7952,6 +8029,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const key = d.name.toLowerCase();
               rows.set(key, loadedMcpServers.has(key)
                 ? withLifecycle({ name: d.name, status: "imported", toolCount: liveToolCount(d.name) })
+                : connectingMcp.has(key)
+                  ? withLifecycle({ name: d.name, status: "unavailable" })
                 : d.status === "imported"
                   ? { name: d.name, status: "unavailable", detail: `unloaded — /mcp enable ${d.name} re-loads it` }
                   : { name: d.name, status: "unavailable", ...(d.error !== undefined ? { error: safeTuiError("TUI-MCP-001", `MCP server ${d.name}`) } : {}) });
@@ -9162,7 +9241,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (toolRuntime.mcpDiagnostics.length > 0) {
             const connectedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "imported").length;
             const blockedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "unavailable" && (d.error ?? "").includes("managed")).length;
-            const failedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "unavailable" && !(d.error ?? "").includes("managed")).length;
+            const failedCount = toolRuntime.mcpDiagnostics.filter((d) => d.status === "unavailable" && d.connecting !== true && !(d.error ?? "").includes("managed")).length;
             tuiTel.capture("tui_mcp_connected", {
               server_count: toolRuntime.mcpDiagnostics.length,
               connected_count: connectedCount,
@@ -9246,6 +9325,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         for (const note of toolRuntime.mcpNotes) {
           h.onMessage({ id: `mcp-${createIdentifierSuffix()}`, role: "system", text: note });
         }
+        attachConnectingMcpServers();
         // Phase V — start the scheduler tick now that the turn machinery is live. Fires due tasks every ~2s through
         // the App-supplied handler (which enqueues them as real turns). Cleared in stop().
         if (!strictTaskToolCap && schedulerTimer === undefined) {

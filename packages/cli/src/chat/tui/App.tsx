@@ -1750,6 +1750,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       },
       onUnknownSlash: (line) => unknownSlashRef.current(line),
+      onHeldInputReturned: (messages) => { queueMicrotask(() => setInput(composeSteerFlushText({ queued: [liveInput(), ...messages], steers: [] }))); },
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }
     })); };
     // The launch trust card blocks: the controller's start reads the directory's instruction files, `.omega/agents`
