@@ -2,6 +2,7 @@ import { ownJsonCopy } from "../own-fields.js";
 import {
   ExplorationController,
   type JsonObject,
+  type JsonValue,
   type ToolDefinition,
   type ToolExecutionContext,
 } from "@omega/core";
@@ -24,10 +25,14 @@ const MAX_TARGET_FILE_BONUS = 8;
 export interface ChatExplorationBudgetClaim {
   readonly allowed: boolean;
   readonly remaining: number;
+  /** Why a repeated, unchanged call was refused. */
   readonly notice?: string;
+  /** Advice for the model on the first call past the limit; the call itself still runs. */
+  readonly hint?: string;
 }
 
 export interface ChatExplorationBudget {
+  /** Calls before the model is reminded to use what it has. Never a cap: a wide task may need many more. */
   readonly limit: number;
   readonly requestLength: number;
   readonly targetFiles: readonly string[];
@@ -52,7 +57,7 @@ function targetFilesInRequest(request: string): string[] {
 
 /**
  * Keep a small task-aware budget without trying to infer the task's solution. Longer requests and
- * explicit file targets get more room; an unscoped small request starts at twelve discovery calls.
+ * explicit file targets get more room; an unscoped small request gets its reminder after twelve discovery calls.
  */
 export function estimateChatExplorationCalls(request: string): number {
   const normalized = request.trim();
@@ -87,16 +92,12 @@ function operationLabel(toolName: string, input: JsonObject): string {
   return `${toolName} ${path}${query}`.slice(0, 240);
 }
 
-function budgetExhaustedNotice(budget: ChatExplorationBudget): string {
-  const targets =
-    budget.targetFiles.length === 0
-      ? "no explicit file targets"
-      : `targets: ${budget.targetFiles.join(", ")}`;
-  return `Exploration budget exhausted (${budget.used}/${budget.limit} calls; ${targets}). Use the evidence already gathered or narrow the next task before exploring more files.`;
+function explorationHint(budget: ChatExplorationBudget): string {
+  return `${budget.used} read and search calls so far this turn. If what you have is enough, act on it; if the task needs more files, keep reading. Nothing is blocked.`;
 }
 
-function repeatedRouteNotice(budget: ChatExplorationBudget, operation: string): string {
-  return `Exploration route stopped after repeated unchanged reads: ${operation}. ${budget.used}/${budget.limit} task-aware calls used; choose a different path or query.`;
+function repeatedRouteNotice(operation: string): string {
+  return `Exploration route stopped after repeated unchanged reads: ${operation}. Choose a different path or query.`;
 }
 
 function budgetFromRunContext(runContext: object | undefined): ChatExplorationBudget | undefined {
@@ -124,11 +125,6 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
       budget.controller = new ExplorationController({ deadRouteThreshold: 3 });
     },
     claim(toolName, input) {
-      const remainingBefore = Math.max(0, budget.limit - budget.used);
-      if (remainingBefore === 0) {
-        return { allowed: false, remaining: 0, notice: budgetExhaustedNotice(budget) };
-      }
-
       const key = operationKey(toolName, input);
       budget.controller.observe({
         approachId: key,
@@ -140,16 +136,26 @@ export function createChatExplorationBudget(request: string): ChatExplorationBud
       if (decision.kind === "explore" || decision.kind === "abandon") {
         return {
           allowed: false,
-          remaining: remainingBefore,
-          notice: repeatedRouteNotice(budget, operationLabel(toolName, input)),
+          remaining: Math.max(0, budget.limit - budget.used),
+          notice: repeatedRouteNotice(operationLabel(toolName, input)),
         };
       }
 
       budget.used += 1;
-      return { allowed: true, remaining: budget.limit - budget.used };
+      return {
+        allowed: true,
+        remaining: Math.max(0, budget.limit - budget.used),
+        ...(budget.used === budget.limit + 1 ? { hint: explorationHint(budget) } : {}),
+      };
     },
   };
   return budget;
+}
+
+/** `result` with the hint as a field; a result that is not an object, or has its own hint, is left as it is. */
+function withHint(result: JsonValue, hint: string): JsonValue {
+  if (result === null || typeof result !== "object" || Array.isArray(result)) return result;
+  return Object.hasOwn(result, "hint") ? result : { ...result, hint };
 }
 
 /**
@@ -175,12 +181,11 @@ export function withChatExplorationBudget(tools: readonly ToolDefinition[]): Too
       ...tool,
       async execute(input: JsonObject, context: ToolExecutionContext) {
         const budget = budgetFromRunContext(context.runContext);
-        if (budget !== undefined) {
-          const claim = budget.claim(tool.name, input);
-          if (!claim.allowed)
-            throw new Error(claim.notice ?? "Exploration call refused by the task-aware budget.");
-        }
-        return tool.execute(input, context);
+        const claim = budget?.claim(tool.name, input);
+        if (claim?.allowed === false)
+          throw new Error(claim.notice ?? "Repeated exploration call refused.");
+        const result = await tool.execute(input, context);
+        return claim?.hint === undefined ? result : withHint(result, claim.hint);
       },
     };
   });

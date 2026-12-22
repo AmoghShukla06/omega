@@ -1,5 +1,17 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { ToolDefinition, ToolExecutionContext } from "@omega/core";
+import {
+  LocalSandbox,
+  OmegaRuntime,
+  ProviderRegistry,
+  ToolRegistry,
+  createCorePersonalTools,
+  type ModelProvider,
+  type ToolDefinition,
+  type ToolExecutionContext,
+} from "@omega/core";
 import {
   createChatExplorationBudget,
   estimateChatExplorationCalls,
@@ -43,7 +55,7 @@ describe("chat exploration budget", () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
-  it("uses the exploration controller to stop an unchanged route before the generic cap", () => {
+  it("uses the exploration controller to stop an unchanged route", () => {
     const budget = createChatExplorationBudget("read a.ts");
 
     expect(budget.claim("file_read", { path: "a.ts" }).allowed).toBe(true);
@@ -84,20 +96,78 @@ describe("chat exploration budget", () => {
     expect(execute).toHaveBeenCalledTimes(8);
   });
 
-  it("refuses the next exploration call with a visible budget notice", async () => {
-    const execute = vi.fn(() => ({ content: "ok" }));
-    const tool = withChatExplorationBudget([readTool(execute)])[0]!;
-    const budget = createChatExplorationBudget("tiny");
-    const context = contextWithBudget(budget);
+  it("lets one turn read 30 files, with one hint to the model and no refusal", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-exploration-"));
+    try {
+      const names = Array.from({ length: 30 }, (_, index) => `file-${index}.txt`);
+      for (const name of names) writeFileSync(path.join(root, name), `content of ${name}\n`);
+      const provider: ModelProvider = {
+        id: "reads-thirty-files",
+        supports: ["text"],
+        async generate(request) {
+          const done = request.messages.filter((message) => message.role === "tool").length;
+          const next = names.slice(done, done + 10);
+          return next.length === 0
+            ? { content: "done" }
+            : {
+                content: "",
+                toolCalls: next.map((name) => ({
+                  id: `read-${name}`,
+                  name: "file_read",
+                  arguments: { path: name },
+                })),
+              };
+        },
+      };
+      const tools = new ToolRegistry();
+      for (const tool of withChatExplorationBudget(createCorePersonalTools())) tools.register(tool);
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider),
+        tools,
+        sandboxFactory: () => new LocalSandbox({ root, allowNetwork: false }),
+        maxTurns: 5,
+      });
+      const budget = createChatExplorationBudget(
+        "Rename the helper constants in every file under src",
+      );
+      const output = await runtime.run(
+        {
+          id: "reader",
+          name: "Reader",
+          instructions: "Read.",
+          model: provider.id,
+          tools: ["file_read"],
+          sandbox: { mode: "local" },
+        },
+        { input: "Rename the helper constants in every file under src" },
+        { runContext: { explorationBudget: budget } },
+      );
 
-    for (let index = 0; index < budget.limit; index += 1) {
-      await tool.execute({ path: `file-${index}.ts` }, context);
+      expect(budget.limit).toBe(12);
+      expect(output.content).toBe("done");
+      expect(output.toolResults).toHaveLength(30);
+      expect(output.toolResults.filter((result) => result.error !== undefined)).toEqual([]);
+      const contents = output.toolResults.map(
+        (result) => result.content as { content?: string; hint?: string },
+      );
+      expect(contents.map((content) => content.content?.trim())).toEqual(
+        names.map((name) => `content of ${name}`),
+      );
+      expect(contents.flatMap((content) => content.hint ?? [])).toEqual([
+        expect.stringContaining("Nothing is blocked"),
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
+  });
 
-    await expect(tool.execute({ path: "one-more.ts" }, context)).rejects.toThrow(
-      "Exploration budget exhausted",
-    );
-    expect(execute).toHaveBeenCalledTimes(budget.limit);
+  it("keeps a result's own hint, and a result that is not an object, as they are", async () => {
+    for (const result of [{ hint: "own hint" }, "plain text"]) {
+      const tool = withChatExplorationBudget([readTool(() => result)])[0]!;
+      const context = contextWithBudget(createChatExplorationBudget("tiny"));
+      for (let index = 0; index < 14; index += 1)
+        expect(await tool.execute({ path: `file-${index}.ts` }, context)).toEqual(result);
+    }
   });
 
   it("does not cap tools when a host does not provide a task budget", async () => {
