@@ -97,7 +97,7 @@ describe("a session of an added provider", () => {
     expect(received.fxb).toHaveLength(0);
     const oneShot = await line([], ["next one", ...on("fxb")]);
     expect(oneShot).toContain(
-      `${LAST_RAN} fxa/m-one. Your next message sends its history to fxb/m-one.`,
+      `${LAST_RAN} fxa/m-one. This message sends its history to fxb/m-one.`,
     );
     expect(oneShot).toContain("reply from fxb");
     expect(savedRoute()).toEqual({ provider: "fxb", model: "m-one" });
@@ -113,5 +113,32 @@ describe("a session of an added provider", () => {
     const back = await line(["/resume s1", "/exit"], on("fxa"));
     expect(back).toContain("2 turns restored");
     expect(back).not.toContain(LAST_RAN);
+  });
+});
+describe("the way back in the notice", () => {
+  it("line mode gives a command that sends the history to the saved provider only", async () => {
+    await line(["private question", "/exit"], on("fxa"));
+    const notice = await line(["/exit"], on("fxb"));
+    expect(notice).not.toContain("/model fxa");
+    const command = /then run: omega chat (.+)$/mu.exec(notice)![1]!;
+    expect(command).toBe("--session s1 --backend fxa --model m-one");
+    const back = await line(["private follow up", "/exit"], command.split(" "));
+    expect(back).not.toContain(LAST_RAN);
+    expect(received.fxb).toHaveLength(0);
+    expect(received.fxa!.at(-1)).toContain("private question");
+    expect(received.fxa!.at(-1)).toContain("private follow up");
+    // `/resume` in another line-mode chat gives the same command.
+    const resumed = await line(["/resume s1", "/exit"], on("fxb", "s2"));
+    expect(resumed).toContain(`then run: omega chat ${command}`);
+  });
+  it("the full-screen chat goes back with /model", async () => {
+    await line(["private question", "/exit"], on("fxa"));
+    const window = await openWindow(workspace, undefined, on("fxb"));
+    expect(printed(window.seen)).toContain("To go back first: /model fxa/m-one");
+    expect(await window.controller.switchModel!("fxa", "m-one")).toMatchObject({ ok: true });
+    await window.ask("private follow up");
+    expect(received.fxb).toHaveLength(0);
+    expect(received.fxa!.at(-1)).toContain("private question");
+    expect(savedRoute()).toEqual({ provider: "fxa", model: "m-one" });
   });
 });

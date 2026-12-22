@@ -56,7 +56,7 @@ import type { ChatTaskTreeReceiptRecord } from "./task-tree-receipts-tool.js";
 export interface SessionLifecycleSlashCommandInput {
   readonly io: ChatCommandIo;
   /** The provider and model the next message goes to; `/resume` says when the session last used another one. */
-  readonly getRoute?: () => ChatSessionRoute;
+  readonly getRoute?: () => ChatSessionRoute; /** Line mode: `/model` cannot change the provider (session-route.ts `SessionRouteRelaunch`). */ readonly routeNeedsRelaunch?: boolean;
   readonly json: boolean;
   readonly sessionStore: DurableRunStore;
   readonly agent: AgentSpec;
@@ -340,7 +340,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
       const current = parsed.json ? undefined : input.getRoute?.();
-      const routeNote = current === undefined ? undefined : sessionRouteChangeNote(loadedSessionRoute(loaded), current);
+      const routeNote = current === undefined ? undefined : sessionRouteChangeNote(loadedSessionRoute(loaded), current, input.routeNeedsRelaunch === true ? { sessionId: target } : undefined);
       if (routeNote !== undefined) writeOut(input.io, `${routeNote}\n`);
       const openElsewhere = switched && !parsed.json ? sessionOpenElsewhereNote(target, input.io.env ?? process.env) : undefined;
       if (openElsewhere !== undefined) writeOut(input.io, `${openElsewhere}\n`);

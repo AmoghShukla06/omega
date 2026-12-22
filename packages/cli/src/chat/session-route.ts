@@ -6,6 +6,7 @@ import type { DurableRunRecord, JsonObject } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { isPassthroughProvider } from "./backend-resolution.js";
 import { startedModelProvider } from "./managed-launch-policy.js";
+import { shellWord } from "./one-shot-turn-failure.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import type { ChatStartupRuntime } from "./startup-runtime.js";
 
@@ -72,8 +73,14 @@ const routeId = (value: unknown): string | undefined =>
     : undefined;
 
 const routeName = ({ provider, model }: ChatSessionRoute): string =>
-  model === provider || model.startsWith(`${provider}/`) ? model : `${provider}/${model}`;
-
+  model === provider ? model : `${provider}/${model}`;
+/** How this chat gets back to the saved route; absent in the full-screen chat, whose `/model` changes provider. */
+export interface SessionRouteRelaunch {
+  /** Line mode stays on the provider it was launched with, so the way back is a new launch of this session. */
+  readonly sessionId: string;
+  /** The message was given with the launch and is on its way already. */
+  readonly oneShot?: boolean;
+}
 /**
  * Said when a session reopens on another provider or model than its last message went to; undefined when nothing
  * changed. The offline echo sends nothing, so there the line says only what the session needs.
@@ -81,6 +88,7 @@ const routeName = ({ provider, model }: ChatSessionRoute): string =>
 export function sessionRouteChangeNote(
   saved: ChatSessionRoute | undefined,
   current: ChatSessionRoute,
+  relaunch?: SessionRouteRelaunch,
 ): string | undefined {
   if (
     saved === undefined ||
@@ -88,7 +96,16 @@ export function sessionRouteChangeNote(
     (saved.provider === current.provider && saved.model === current.model)
   )
     return undefined;
-  return current.provider === "echo"
-    ? `This session last ran on ${routeName(saved)}, and this chat has no model connected. To use it again: /model ${routeName(saved)}. If you removed that provider, add it first: omega providers add.`
-    : `This session last ran on ${routeName(saved)}. Your next message sends its history to ${routeName(current)}. To go back first: /model ${routeName(saved)}.`;
+  const back =
+    relaunch === undefined
+      ? `/model ${routeName(saved)}`
+      : `omega chat --session ${shellWord(relaunch.sessionId)} --backend ${saved.provider} --model ${saved.model}`;
+  const lastRan = `This session last ran on ${routeName(saved)}`;
+  if (current.provider === "echo")
+    return `${lastRan}, and this chat has no model connected. If you removed that provider, add it first: omega providers add. To use it again: ${back}`;
+  if (relaunch?.oneShot === true)
+    return `${lastRan}. This message sends its history to ${routeName(current)}. To use ${routeName(saved)} again: ${back}`;
+  return relaunch === undefined
+    ? `${lastRan}. Your next message sends its history to ${routeName(current)}. To go back first: ${back}`
+    : `${lastRan}. Your next message sends its history to ${routeName(current)}. To go back, leave with /exit before you send one, then run: ${back}`;
 }

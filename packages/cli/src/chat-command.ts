@@ -1771,7 +1771,7 @@ async function runChatCommand(
     keylessFallback,
     notSavedReason: sessionStoreUnavailableReason(sessionStore),
     unansweredNote: unansweredMessageNote(history),
-    routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute()),
+    routeNote: sessionRouteChangeNote(savedSessionRoute(sessionRecord), liveRoute(), { sessionId, oneShot }),
     previousRoute: savedSessionRoute(sessionRecord),
     ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env) })
   });
