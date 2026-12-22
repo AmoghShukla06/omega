@@ -144,7 +144,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const first = allowed[0] ?? "operator";
   const cliRunner = await sessions.open(gatewaySessionId(config.platform, first),
     { platform: config.platform, chatId: first, userId: first, chatType: "dm" });
-  const brain: GatewayBrain = sessions.brain;
+  const stopping = createGatewayStop(sessions), brain: GatewayBrain = stopping.brain;
 
   // The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.
   let received = 0;
@@ -167,13 +167,13 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const connected = await poller.start();
   if (!connected) {
     writeOut(io, "  ✗ couldn't connect — check TELEGRAM_BOT_TOKEN (is it the real @BotFather token?).\n");
-    sessions.stop();
+    void sessions.stop();
     return 1;
   }
   // The stop handlers go in before the live line: whoever runs the bot may signal it as soon as that line shows.
 
   await new Promise<void>((resolve) => {
-    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); poller.stop(); sessions.stop(); resolve(); };
+    const onStop = (): void => { process.off("SIGINT", onStop); process.off("SIGTERM", onStop); void stopping.stop(poller, (line) => writeOut(io, line)).finally(resolve); };
     process.on("SIGINT", onStop);
     process.on("SIGTERM", onStop);
     writeOut(io, `  ✓ live on ${config.platform} as ${cliRunner.model || "(starting)"} · allowlist: ${[...config.allowed].join(", ")}\n  DM your bot. Ctrl-C to stop.\n`);
@@ -184,3 +184,4 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedValue } from "../environment-variable-name.js";
+import { createGatewayStop } from "./gateway-stop.js";

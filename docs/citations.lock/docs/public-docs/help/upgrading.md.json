@@ -66,7 +66,7 @@
       "packages/cli/src/gateway/gateway-command.ts:50-60": [{ "text": "/**", "sha": "3a2eaac51e9c" }],
       "packages/cli/src/gateway/gateway-command.ts:50-85": [{ "text": "/**", "sha": "8554d9314fdf" }],
       "packages/cli/src/gateway/gateway-config.ts:38": [{ "text": "const allowed = new Set<string>([...valuesAfter(args, \"--allow\").flatMap(splitIds), ...splitIds(env.TELEGRAM_ALLOWED_USERS)]);", "sha": "c4e9ad1002a6" }],
-      "packages/cli/src/gateway/gateway-sessions.ts:203-245": [{ "text": "const brain: GatewayBrain = {", "sha": "19d14d28fa0a" }],
+      "packages/cli/src/gateway/gateway-sessions.ts:203-245": [{ "text": "const brain: GatewayBrain = {", "sha": "8a16fcd4adb5" }],
       "packages/cli/src/gateway/gateway-sessions.ts:29-39": [{ "text": "/**", "sha": "54a9ca53a186" }, { "text": "/**", "sha": "54a9ca53a186" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:146-148": [{ "text": "/** What the bot answers, with more than one user, to a message that starts with `/`. */", "sha": "dc08f3dbaf0f" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:156-163": [{ "text": "export function chatReplyForFailedTurn(reply: string): { readonly chat: string; readonly log?: string } {", "sha": "570f423c6a9e" }],
