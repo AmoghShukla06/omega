@@ -183,6 +183,8 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write("1"); // claude-opus-4-8, the row above the current one
+    await vi.waitFor(() => expect(highlighted(lastFrame() ?? "")).toContain("claude-opus-4-8"));
+    stdin.write("\r"); // a digit only highlights; Enter picks
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("anthropic", "claude-opus-4-8"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ model → claude-opus-4-8"));
   });

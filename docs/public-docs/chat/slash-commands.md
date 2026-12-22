@@ -402,6 +402,8 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 39, and `1` to `9` pick one of the first nine before you type the key.
 
+In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In a model list, `1` to `9` move the highlight and Enter chooses. The last row turns automatic model choice on or off.
+
 ### Keep the model list current
 
 The model list is the models.dev catalog plus the list each connected provider gives: OpenAI, OpenRouter, Gemini, Anthropic (with an API key) and a local Ollama. The full-screen chat refreshes it in the background at launch, at most every 6 hours. To refresh now, type `/model refresh` (or `/models refresh`), pick **↻ refresh model list** in `/model`, or run `omega models refresh` in a shell. Each says what it found, such as `model list updated: +2 new (<model>, <model>)`.

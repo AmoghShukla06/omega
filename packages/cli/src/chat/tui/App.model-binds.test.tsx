@@ -185,6 +185,28 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(controller.switchModel).not.toHaveBeenCalled();
   });
 
+  it("a message typed while the picker is open changes no model setting and is not split into the composer", async () => {
+    const setAutoModel = vi.fn();
+    const controller = Object.assign(scriptedController(), { setAutoModel });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+    await settle();
+    for (const ch of "add a test") {
+      stdin.write(ch);
+      await settle();
+    }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: add a test▏"));
+    stdin.write("\r");
+    await pause();
+    expect(lastFrame() ?? "").toContain("select model");
+    expect(setAutoModel).not.toHaveBeenCalled();
+    expect(controller.submit).not.toHaveBeenCalled();
+    expect(controller.switchModel).not.toHaveBeenCalled();
+    expect(controller.loginApiKey).not.toHaveBeenCalled();
+  });
+
   it("typed `/model openai gpt-4o` (p21): the OpenAI key field, not the refusal", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={80} detectReusableLogins={NO_SAVED_LOGIN} />);

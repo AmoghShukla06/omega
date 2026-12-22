@@ -241,7 +241,8 @@ describe("ModelPicker two-level (M1)", () => {
       expect(f).toContain("claude-opus-5-5"); // vendor default model is listed
       expect(f).toContain("current");         // current model marked
     });
-    stdin.write("2"); // quick-pick the 2nd model (vendor default: claude-opus-5-5)
+    stdin.write("2"); // the 2nd model (vendor default: claude-opus-5-5); a digit only moves the highlight
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", "claude-opus-5-5"));
   });
 
@@ -258,7 +259,7 @@ describe("ModelPicker two-level (M1)", () => {
 
 describe("ModelPicker cost-aware picking (W3-10)", () => {
   // A single-vendor list whose default is already a real id. Row 1 is that default; the vendor's own
-  // default and catalog follow, so gemini-2.5-pro's quick-pick digit is read from the same list the
+  // default and catalog follow, so gemini-2.5-pro's row digit is read from the same list the
   // picker renders rather than assumed.
   const costOptions: readonly TuiModelOption[] = [
     { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
@@ -319,7 +320,8 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r"); // → google models
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     expect(Number(proRow)).toBeGreaterThan(1);
-    stdin.write(proRow); // quick-pick gemini-2.5-pro (expensive)
+    stdin.write(proRow); // gemini-2.5-pro (expensive)
+    stdin.write("\r");
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("confirm model switch");
@@ -346,6 +348,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write(proRow); // gemini-2.5-pro → confirm
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
@@ -367,6 +370,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
     stdin.write("1"); // gemini-2.5-flash (≈ $3.43/day, not expensive)
+    stdin.write("\r");
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));
     expect(lastFrame() ?? "").not.toContain("confirm model switch");
   });
@@ -509,13 +513,18 @@ describe("ModelPicker — a local server row after the TUI asked it (FR-02)", ()
     expect(lastFrame() ?? "").toContain("select model · active: gateway/model-fast-v1");
   });
 
-  it("supports opt-in auto model toggle via hotkey 'a' without shifting 1-9 vendor slots", async () => {
+  it("the automatic model choice row comes last, so it does not shift the 1-9 vendor slots", async () => {
     const onSelectAuto = vi.fn();
     const { stdin, lastFrame } = render(
       <ModelPicker theme={defaultTuiTheme} options={options} autoModel={false} onSelect={() => {}} onSelectAuto={onSelectAuto} />
     );
-    expect(lastFrame() ?? "").toContain("[a] auto model mode: off");
-    stdin.write("a");
+    expect(lastFrame() ?? "").toContain("4. automatic model choice: off");
+    stdin.write("a"); // a letter is filter text, never the switch
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: a▏"));
+    expect(onSelectAuto).not.toHaveBeenCalled();
+    stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("filter: "));
+    stdin.write("4");
     await vi.waitFor(() => expect(onSelectAuto).toHaveBeenCalledTimes(1));
   });
 });
