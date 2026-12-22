@@ -5,8 +5,8 @@
     "examples/cookbook/29-explainable-recall/README.md": {
       "packages/core/src/contexts.ts:183-188": [{ "text": "const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);", "sha": "82a5563afa8b" }],
       "packages/core/src/contexts.ts:241-253": [{ "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }, { "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }],
-      "packages/core/src/runtime.ts:10628-10634": [{ "text": "/**", "sha": "e8549e1a0934" }],
-      "packages/core/src/runtime.ts:9825-9827": [{ "text": "openScope: 0.4,", "sha": "5fb0163301d5" }],
+      "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11153-11158": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "a7c5df70d570" }],
       "packages/core/src/semantic-goal.ts:21-29": [{ "text": "export function projectSemanticGoal(", "sha": "3330b807c996" }],
       "packages/core/src/semantic-goal.ts:3": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "d8836645e970" }],
       "packages/memory/src/graph/graph.ts:437-443": [{ "text": "let best = 0;", "sha": "2ddfcb1c768c" }],
@@ -26,13 +26,13 @@
       "packages/memory/src/memory-provenance.ts:195-222": [{ "text": "/**", "sha": "a85d39d2649d" }],
       "packages/memory/src/rank/fusion.ts:217": [{ "text": "contribution: Number(contribution.toFixed(8))", "sha": "c25677e220b8" }],
       "packages/memory/src/rank/fusion.ts:231": [{ "text": "score: Number(value.score.toFixed(8)),", "sha": "213320d87d7b" }],
-      "packages/memory/src/stores/memory.ts:11698-11712": [{ "text": "", "sha": "ea2d9ae0c871" }],
-      "packages/memory/src/stores/memory.ts:12227-12272": [{ "text": "}", "sha": "9cb54ae98908" }],
-      "packages/memory/src/stores/memory.ts:12742-12768": [{ "text": "*", "sha": "fbe61f1566e6" }],
-      "packages/memory/src/stores/memory.ts:12905-12907": [{ "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }],
-      "packages/memory/src/stores/memory.ts:3040-3047": [{ "text": "export interface MemoryOperationActor {", "sha": "1acf347ad56e" }],
-      "packages/memory/src/stores/memory.ts:3952-3958": [{ "text": "readonly blockId?: string;", "sha": "9dde079008ef" }],
-      "packages/memory/src/stores/memory.ts:6273-6279": [{ "text": "const lines: string[] = [];", "sha": "e570706533d4" }]
+      "packages/memory/src/stores/memory.ts:11705-11719": [{ "text": "", "sha": "ea2d9ae0c871" }],
+      "packages/memory/src/stores/memory.ts:12234-12279": [{ "text": "}", "sha": "9cb54ae98908" }],
+      "packages/memory/src/stores/memory.ts:12749-12775": [{ "text": "*", "sha": "fbe61f1566e6" }],
+      "packages/memory/src/stores/memory.ts:12912-12914": [{ "text": "| \"scope_not_requested\"", "sha": "a100867cef71" }],
+      "packages/memory/src/stores/memory.ts:3059-3066": [{ "text": "export interface MemoryOperationActor {", "sha": "1acf347ad56e" }],
+      "packages/memory/src/stores/memory.ts:3959-3965": [{ "text": "readonly blockId?: string;", "sha": "9dde079008ef" }],
+      "packages/memory/src/stores/memory.ts:6308-6315": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }]
     }
   }
 }
