@@ -35,10 +35,9 @@ describe("swarm pools on hosted providers", () => {
         "https://hub.example.com",
       ]),
     ).toEqual(["hub.example.com", "registry.npmjs.org"]);
-    expect(swarmWorkerEgressAllowlist("https://hub.example.com", ["mirror.example.com:8080"])).toEqual([
-      "hub.example.com",
-      "mirror.example.com",
-    ]);
+    expect(
+      swarmWorkerEgressAllowlist("https://hub.example.com", ["mirror.example.com:8080"]),
+    ).toEqual(["hub.example.com", "mirror.example.com"]);
     expect(() => swarmWorkerEgressAllowlist("http://169.254.169.254/")).toThrow(/refused/u);
     expect(() =>
       swarmWorkerEgressAllowlist("https://hub.example.com", ["metadata.google.internal"]),
