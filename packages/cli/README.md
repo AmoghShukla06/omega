@@ -261,7 +261,7 @@ Common `omega chat` flags:
 | `--backend <vendor>` | Which model provider to use. Without it, chat uses the backend `omega setup` saved, else the offline fallback above. |
 | `--model <id>` | The specific model within that backend. |
 | `--session <id>` | Open (and continue writing to) a specific durable session. |
-| `--continue[=title]` | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` is a prompt that runs in that session, unless it matches a session's title, whole or in part: then that session is reopened. |
+| `--continue[=title]` | Reopen the most recently active session that has a saved turn, or the one whose title matches. A word after a bare `--continue` is a prompt that runs in that session, unless it matches a session's title, whole or in part: then that session is reopened. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title. |
 | `--rsi` | Enable the per-turn self-improvement loop (experimental). |
 | `--cost-budget-usd <n>` | Soft session spend budget; the HUD warns as a turn's projection nears it. |
 | `--token-budget <n>` | Soft session token budget. |
@@ -470,7 +470,9 @@ so a launch closed before its first message is skipped; `--continue="<title>"` m
 by its ``/title`` (one match resumes; several lists the candidates so nothing is guessed). A word
 after a bare `--continue` is a prompt: it runs as one turn in the reopened session. When it
 matches one session's title, whole or in part, chat reopens that session instead, runs no turn and says so;
-several matches are listed and nothing runs. `omega chat --continue -- "<prompt>"` always sends a prompt.
+several matches are listed and nothing runs. `omega chat --continue "<title>" "<prompt>"` sends the prompt to
+the session with that title, and exits 1 with nothing sent when no title or several titles match.
+`omega chat --continue -- "<prompt>"` always sends a prompt to the most recently active session.
 
 From inside chat:
 

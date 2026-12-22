@@ -11624,6 +11624,48 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(provider.lastUserInput).toBe("");
   }, 60_000);
 
+  // `exit`, `session` and `sent` are what the published 1.9.0 does with each form, except where the row says "new".
+  it.each<{ readonly args: readonly string[]; readonly exit: number; readonly session?: string; readonly sent?: string; readonly says?: string }>([
+    { args: ["--continue", "parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "parser fix" matches its title "Parser fix".' },
+    { args: ["--continue", "PARSER", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "PARSER" matches its title "Parser fix".' },
+    { args: ["do it", "--continue", "parser fix"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "parser fix", "--max-retries", "1", "do", "it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "parser fix", "-p", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "parser fix", "--", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--session", "s-docs1", "--continue", "parser fix", "do it"], exit: 0, session: "s-docs1", sent: "do it" },
+    { args: ["--session", "s-docs1", "--continue", "parser fix"], exit: 0, session: "s-docs1" },
+    { args: ["--continue", "docs", "do it"], exit: 1, says: "it matches the titles of 2 saved sessions. No turn ran." },
+    { args: ["--continue", "zzz", "do it"], exit: 1, says: "no saved session in this project has that title. No turn ran." },
+    { args: ["--continue", "fix", "the", "bug"], exit: 0, session: "s-parser", sent: "the bug" },
+    { args: ["--continue", "repair", "the", "bug"], exit: 1, says: 'omega chat --continue -- "repair the bug"' },
+    { args: ["--continue", "parser fix", ""], exit: 2 },
+    { args: ["--continue", ""], exit: 0, session: "s-last" },
+    { args: ["--continue", "", "do it"], exit: 0, session: "s-last", sent: "do it" },
+    { args: ["--continue", "--", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" }, // the command the refusal prints; new
+    { args: ["--continue", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" } // new: 1.9.0 exits 1
+  ])("--continue with a title and a prompt: $args", async ({ args, exit, session, sent, says }) => {
+    const store = new InMemoryDurableRunStore();
+    const provider = new InputCapturingProvider();
+    const launch = async (launchArgs: readonly string[], lines: string[]) => {
+      const out = capture();
+      const code = await chatCommand(["--model", "fixture-capture", ...launchArgs], {
+        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), sessionStore: store, stdin: scriptedLines(lines)
+      });
+      return { code, text: out.text() };
+    };
+    for (const [id, title] of [["s-parser", "Parser fix"], ["s-docs1", "docs one"], ["s-docs2", "docs two"], ["s-last", undefined]] as const) {
+      await launch(["--session", id], [`hello from ${id}`, ...(title !== undefined ? [`/title ${title}`] : []), "/exit"]);
+    }
+    provider.userInputs.length = 0;
+    const result = await launch(args, ["/exit"]);
+    expect(result.code, result.text).toBe(exit);
+    expect(provider.userInputs).toHaveLength(sent === undefined ? 0 : 1);
+    if (sent !== undefined) expect(provider.lastUserInput).toBe(sent);
+    if (session !== undefined) expect(result.text).toContain(`resumed session ${session}`);
+    else expect(result.text).not.toContain("resumed session");
+    if (says !== undefined) expect(result.text).toContain(says);
+  }, 60_000);
+
   it("--continue opens the newest session, resolves titles, and lists candidates on ambiguity (W1-12)", async () => {
     const store = new InMemoryDurableRunStore();
     const provider = new InputCapturingProvider();
@@ -11694,10 +11736,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(byPart.code).toBe(0);
     expect(byPart.text).toContain('Reopening session cont-titled: "parser" matches its title "parser fix".');
     expect(provider.lastUserInput).toBe("");
-    // A title with more words after it, and sessions that cannot be read, are refused before a turn runs.
-    const both = await word(["--continue", "parser fix", "and add a test"]);
-    expect(both.code).toBe(1);
-    expect(both.text).toContain('it matches the title of session cont-titled, "parser fix", and more words follow it');
+    // Sessions that cannot be read are refused before a turn runs.
     const unreadable = await word(["--continue", "add a test"], new Proxy(store, {
       get: (target, key) => key === "list" ? async () => { throw new Error("unreadable"); } : Reflect.get(target, key, target)
     }));

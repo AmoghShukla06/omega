@@ -3589,20 +3589,26 @@ async function continueSessionSummaries(args: readonly string[], io: ChatCommand
 }
 
 /**
- * The word after a bare `--continue` is a prompt, except where it matches a saved session's title: that form has
- * always reopened the session, so it still does, and says so. Anything unclear is refused before a turn is paid for.
+ * The word after a bare `--continue`. With a prompt beside it (`--continue "<title>" "<prompt>"`) it is a title, as it
+ * always was: one match gets the prompt, and no match exits 1. On its own it is a prompt, except where it matches a
+ * saved session's title: that form has always reopened the session, so it still does. Both say which session was chosen.
+ * Anything unclear is refused before a turn is paid for.
  */
 async function resolveContinueWord(
   args: readonly string[],
   io: ChatCommandIo
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
   const word = chatContinueWord(args);
-  if (word === undefined || parseChatContinueFlag(args).title !== undefined || valueAfter(args, "--session") !== undefined) return { args };
+  if (word === undefined || parseChatContinueFlag(args).title !== undefined) return { args };
+  const at = args.indexOf("--continue");
+  const titled = [...args.slice(0, at), `--continue=${word}`, ...args.slice(at + 2)];
+  if (valueAfter(args, "--session") !== undefined) return { args: titled }; // the id wins and the title is ignored, as before
+  const words = chatPromptArgument(titled) === undefined ? undefined : chatPromptArgument(args)?.text;
   let summaries: ReturnType<typeof chatSessionSummaries> | undefined; let unreadable = 0;
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const choice = resolveContinueWordAsTitle(summaries, word, chatPromptArgument(args)?.text ?? word, unreadable);
+  const choice = resolveContinueWordAsTitle(summaries, word, words, unreadable);
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
@@ -3612,8 +3618,7 @@ async function resolveContinueWord(
   // A JSON launch keeps stdout for its records.
   if (json) process.stderr.write(choice.notice);
   else writeOut(io, choice.notice);
-  const at = args.indexOf("--continue");
-  return { args: [...args.slice(0, at), `--continue=${word}`, ...args.slice(at + 2)] };
+  return { args: titled };
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

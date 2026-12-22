@@ -191,7 +191,7 @@ export interface ChatContinueFlag {
 
 /**
  * Parse `--continue` from argv. A title is `--continue=<title>`: the word after a bare `--continue` is the
- * prompt (`omega chat --continue "fix the failing test"`), unless {@link resolveContinueWordAsTitle} says otherwise.
+ * prompt (`omega chat --continue "fix the failing test"`), unless a prompt follows it or it matches a saved title.
  */
 export function parseChatContinueFlag(args: readonly string[]): ChatContinueFlag {
   let requested = false;
@@ -301,46 +301,54 @@ export function chatContinueWord(args: readonly string[]): string | undefined {
 export type ChatContinueWordChoice =
   | { readonly kind: "prompt" }
   | { readonly kind: "title"; readonly sessionId: string; readonly notice: string }
-  | { readonly kind: "refused"; readonly word: string; readonly reason: "ambiguous_title" | "title_or_prompt" | "sessions_unreadable"; readonly detail: string; readonly prompt: string; readonly candidates?: readonly { readonly id: string; readonly title: string }[] };
+  | { readonly kind: "refused"; readonly word: string; readonly reason: "ambiguous_title" | "title_not_found" | "sessions_unreadable"; readonly detail: string; readonly prompt: string; readonly candidates?: readonly { readonly id: string; readonly title: string; readonly createdAt: string }[] };
 
 /**
  * Whether the word after a bare `--continue` names a session. It is matched as `--continue=<title>` is, by
- * {@link resolveContinueTarget}: one match reopens that session. It is refused when several sessions match, when more
- * prompt words follow it, and when no title matches but some sessions could not be read (`unreadable`, or `rows` undefined).
+ * {@link resolveContinueTarget}: one match reopens that session. It is refused when several sessions match, and when no
+ * title matches but some sessions could not be read (`unreadable`, or `rows` undefined). `words` is the word and the prompt
+ * beside it, or undefined when the word is alone. A word with a prompt beside it is always a title: when nothing matches it
+ * is refused, so the prompt never reaches another session.
  */
-export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, prompt: string, unreadable = 0): ChatContinueWordChoice {
+export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, words?: string, unreadable = 0): ChatContinueWordChoice {
+  const prompt = words ?? word;
   const refused = (reason: Extract<ChatContinueWordChoice, { kind: "refused" }>["reason"], detail: string): ChatContinueWordChoice =>
     ({ kind: "refused", word, reason, detail, prompt });
   if (rows === undefined) return refused("sessions_unreadable", "the saved sessions could not be read, so it may be a session title or a prompt");
   const match = resolveContinueTarget(rows, word);
   if (match.kind === "ambiguous") {
-    const candidates = match.candidates.map((row) => ({ id: row.id, title: replaceControlCharsWithSpaces(row.title ?? "") }));
+    const candidates = listed(match.candidates);
     return { kind: "refused", word, prompt, reason: "ambiguous_title", detail: `it matches the titles of ${candidates.length} saved sessions`, candidates };
   }
   if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
+  if (match.kind === "no-match" && words !== undefined) return { kind: "refused", word, prompt, reason: "title_not_found", detail: "no saved session in this project has that title", candidates: listed(match.candidates) };
   if (match.kind !== "resolved") return { kind: "prompt" };
   const title = quotedForShell(match.title ?? word);
-  if (prompt !== word) return refused("title_or_prompt", `it matches the title of session ${match.sessionId}, ${title}, and more words follow it`);
   return {
     kind: "title",
     sessionId: match.sessionId,
-    notice: `Reopening session ${match.sessionId}: ${quotedForShell(word)} matches its title ${title}. To send those words as a prompt: omega chat --continue -- ${quotedForShell(word)}\n`
+    notice: `Reopening session ${match.sessionId}: ${quotedForShell(word)} matches its title ${title}. To send ${words === undefined ? "those words" : "all the words"} as a prompt: omega chat --continue -- ${quotedForShell(prompt)}\n`
   };
+}
+
+/** The sessions a refusal names. */
+function listed(rows: readonly ContinueSessionRow[]): { readonly id: string; readonly title: string; readonly createdAt: string }[] {
+  return rows.map((row) => ({ id: row.id, title: replaceControlCharsWithSpaces(row.title ?? ""), createdAt: row.createdAt }));
 }
 
 /** Human/JSON copy for a refused `--continue "<word>"` (the process exits without starting a turn). */
 export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice, { kind: "refused" }>, json: boolean): string {
   const next = {
-    title: choice.reason === "ambiguous_title" ? "omega chat --session <id>" : `omega chat --continue=${quotedForShell(choice.word)}`,
+    title: choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
     prompt: `omega chat --continue -- ${quotedForShell(choice.prompt)}`
   };
-  if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next } })}\n`;
+  if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next: { resume: "omega chat --session <id>", newest: "omega chat --continue", ...next } } })}\n`;
   return [
     "",
-    `  --continue ${quotedForShell(choice.word)} is not clear: ${choice.detail}. No turn ran.`,
+    `  --continue ${quotedForShell(choice.word)} ${choice.reason === "title_not_found" ? "found nothing" : "is not clear"}: ${choice.detail}. No turn ran.`,
     ...(choice.candidates ?? []).map((row) => `   · ${row.id}  "${row.title}"`),
-    `  Reopen the session: ${next.title}`,
-    `  Send it as a prompt: ${next.prompt}`,
+    ...(choice.reason === "title_not_found" && !choice.candidates?.length ? [] : [`  Reopen ${choice.reason === "title_not_found" ? "one of these sessions" : "the session"}: ${next.title}`]),
+    `  Send ${choice.prompt === choice.word ? "it as a prompt" : "all the words as a prompt to the last-active session"}: ${next.prompt}`,
     ""
   ].join("\n");
 }

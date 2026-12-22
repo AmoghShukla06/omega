@@ -223,30 +223,39 @@ describe("resolveContinueTarget", () => {
     { id: "chat-old", createdAt: "2026-07-01T00:00:00.000Z", turns: 4 }
   ];
 
-  it("reads the word after a bare --continue as a title, whole or in part, only when it is the whole prompt and one session matches", () => {
+  it("reads the word after a bare --continue as a title, whole or in part, when one session matches or a prompt is beside it", () => {
     expect(chatContinueWord(["--json", "--continue", "parser fix"])).toBe("parser fix");
     for (const args of [["--continue"], ["--continue", "--json"], ["--continue=parser fix"], ["--continue", "--", "parser fix"], ["--", "--continue", "x"], ["parser fix", "--continue"]]) {
       expect(chatContinueWord(args), args.join(" ")).toBeUndefined();
     }
     const titled = (id: string, title?: string): ContinueSessionRow => ({ id, createdAt: "2026-01-01T00:00:00.000Z", ...(title !== undefined ? { title } : {}) }) as ContinueSessionRow;
     const rows = [titled("s1", "Parser fix"), titled("s2", "docs"), titled("s3", "docs"), titled("s4")];
-    expect(resolveContinueWordAsTitle(rows, "parser fix", "parser fix")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining("Reopening session s1") });
-    expect(resolveContinueWordAsTitle(rows, "parser", "parser")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining('"parser" matches its title "Parser fix"') });
-    expect(resolveContinueWordAsTitle(rows, "fix the failing test", "fix the failing test")).toEqual({ kind: "prompt" });
-    expect(resolveContinueWordAsTitle(rows, "docs", "docs")).toMatchObject({ kind: "refused", reason: "ambiguous_title" });
-    expect(resolveContinueWordAsTitle(rows, "parser fix", "parser fix and tests")).toMatchObject({ kind: "refused", reason: "title_or_prompt" });
-    const several = resolveContinueWordAsTitle([titled("s1", "Parser fix"), titled("s2", "parser\u001b[2J docs")], "parser", "parser");
+    expect(resolveContinueWordAsTitle(rows, "parser fix")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining("Reopening session s1") });
+    expect(resolveContinueWordAsTitle(rows, "parser")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining('"parser" matches its title "Parser fix"') });
+    expect(resolveContinueWordAsTitle(rows, "fix the failing test")).toEqual({ kind: "prompt" });
+    expect(resolveContinueWordAsTitle(rows, "docs")).toMatchObject({ kind: "refused", reason: "ambiguous_title" });
+    // With a prompt beside it the word is always a title, so a prompt never reaches a session that was not named.
+    expect(resolveContinueWordAsTitle(rows, "parser", "parser and tests")).toMatchObject({ kind: "title", sessionId: "s1", notice: expect.stringContaining('To send all the words as a prompt: omega chat --continue -- "parser and tests"') });
+    expect(resolveContinueWordAsTitle(rows, "docs", "docs and tests")).toMatchObject({ kind: "refused", reason: "ambiguous_title" });
+    const gone = resolveContinueWordAsTitle(rows, "zzz", "zzz do it");
+    if (gone.kind !== "refused") throw new Error("unreachable");
+    expect(formatContinueWordRefusal(gone, false)).toContain('--continue "zzz" found nothing: no saved session in this project has that title. No turn ran.');
+    expect(formatContinueWordRefusal(gone, false)).toContain('Send all the words as a prompt to the last-active session: omega chat --continue -- "zzz do it"');
+    // The keys the 1.x releases print for this refusal are still there.
+    expect(JSON.parse(formatContinueWordRefusal(gone, true))).toMatchObject({ continue: { ok: false, reason: "title_not_found", requested: "zzz", candidates: expect.arrayContaining([{ id: "s1", title: "Parser fix", createdAt: "2026-01-01T00:00:00.000Z" }]), next: { resume: "omega chat --session <id>", newest: "omega chat --continue" } } });
+    expect(formatContinueWordRefusal(resolveContinueWordAsTitle([], "zzz", "zzz do it") as typeof gone, false)).not.toContain("Reopen");
+    const several = resolveContinueWordAsTitle([titled("s1", "Parser fix"), titled("s2", "parser\u001b[2J docs")], "parser");
     if (several.kind !== "refused") throw new Error("unreachable");
     expect(formatContinueWordRefusal(several, false)).toContain('it matches the titles of 2 saved sessions. No turn ran.\n   \u00b7 s1  "Parser fix"\n   \u00b7 s2  "parser [2J docs"\n');
     expect(JSON.parse(formatContinueWordRefusal(several, true))).toMatchObject({ continue: { ok: false, reason: "ambiguous_title", candidates: [{ id: "s1", title: "Parser fix" }, { id: "s2" }] } });
     // An unreadable session matters only when no title matches.
-    expect(resolveContinueWordAsTitle(rows, "parser", "parser", 1)).toMatchObject({ kind: "title", sessionId: "s1" });
-    expect(resolveContinueWordAsTitle(rows, "add tests", "add tests", 1)).toMatchObject({ kind: "refused", reason: "sessions_unreadable" });
-    const unread = resolveContinueWordAsTitle(undefined, "parser fix", "parser fix");
+    expect(resolveContinueWordAsTitle(rows, "parser", undefined, 1)).toMatchObject({ kind: "title", sessionId: "s1" });
+    expect(resolveContinueWordAsTitle(rows, "add tests", undefined, 1)).toMatchObject({ kind: "refused", reason: "sessions_unreadable" });
+    const unread = resolveContinueWordAsTitle(undefined, "parser fix");
     expect(unread).toMatchObject({ kind: "refused", reason: "sessions_unreadable" });
     if (unread.kind !== "refused") throw new Error("unreachable");
     // The commands it prints can be pasted: nothing in the word is expanded.
-    expect(resolveContinueWordAsTitle([titled("s1", "a $(b) `c`")], "a $(b) `c`", "a $(b) `c`")).toMatchObject({ notice: expect.stringContaining('--continue -- "a \\$(b) \\`c\\`"') });
+    expect(resolveContinueWordAsTitle([titled("s1", "a $(b) `c`")], "a $(b) `c`")).toMatchObject({ notice: expect.stringContaining('--continue -- "a \\$(b) \\`c\\`"') });
     expect(formatContinueWordRefusal(unread, false)).toContain('Send it as a prompt: omega chat --continue -- "parser fix"');
     expect(JSON.parse(formatContinueWordRefusal(unread, true))).toMatchObject({ continue: { ok: false, reason: "sessions_unreadable", requested: "parser fix" } });
   });
