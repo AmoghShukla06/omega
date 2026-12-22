@@ -257,9 +257,12 @@ describe.each<WorkspaceKind>(["plain", "git"])(
       harness.store.noteUntrackedMutation?.();
       writeFileSync(path.join(harness.dir, "build.log"), "built\n");
       userEdits(harness.dir);
+      for (let index = 0; index < 30; index += 1) writeFileSync(path.join(harness.dir, `out-${index}.txt`), "");
 
       await harness.run("/rewind 1 --files");
 
+      // The diff to approve comes first, and a long list of untouched files stays short.
+      expect(harness.confirms[0]!.detail).toMatch(/^--- a\/palette\.txt[\s\S]*Not restored by default \(33;.*, and 13 more$/u);
       expect(read(harness.dir, "palette.txt")).toBe("teal\n");
       expect(read(harness.dir, "build.log")).toBe("built\n");
       expect(read(harness.dir, "todo.txt")).toBe("buy milk\ncall mom\n");

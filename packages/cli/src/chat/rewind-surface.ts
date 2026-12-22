@@ -363,12 +363,15 @@ interface ExtendedRewindReceiptInput {
   readonly workflowCleared?: boolean;
 }
 
-/** Changes the restore leaves alone because a shell or MCP call may not have made them. */
+const MAX_NOT_RESTORED_NAMES = 20;
+
+/** Changes the restore leaves alone: they may be the user's. `--json` lists every path. */
 function formatNotRestored(diff: RewindDiffSummary): string[] {
   const held = diff.notRestoredByDefault;
-  return held.length === 0
-    ? []
-    : [`  Not restored by default (${held.length}; these may be your own edits, --include-unscoped reverts them too): ${held.join(", ")}`];
+  if (held.length === 0) return [];
+  const more = held.length - MAX_NOT_RESTORED_NAMES;
+  const names = held.slice(0, MAX_NOT_RESTORED_NAMES).join(", ") + (more > 0 ? `, and ${more} more` : "");
+  return [`  Not restored by default (${held.length}; these may be your own edits, --include-unscoped reverts them too): ${names}`];
 }
 
 function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): string[] {
@@ -577,8 +580,8 @@ async function approveFileRestore(
     risk: "high",
     factor: "rewind_file_restore",
     detail: [
-      ...formatNotRestored(preview.diff),
-      preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+      preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`,
+      ...formatNotRestored(preview.diff)
     ].join("\n")
   }).catch(() => false);
   if (!approved) {
