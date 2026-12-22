@@ -540,7 +540,7 @@ describe("unified single usage definitions and missing flags across families", (
     }
     for (const line of PROMPT_COMMANDS.lines) expect(full).toContain(line.usage);
 
-    // Personal: single inventory covers health/recover/status/stop with --id, --stale-ms, --no-probe, --require-service, --install-service, --activate-service, --reason.
+    // Personal: single inventory covers health/recover/status/stop and service cleanup with --id, --stale-ms, --no-probe, --require-service, --reason, and service path flags.
     const personalHealth = PERSONAL_COMMANDS.lines.find((l) => l.usage.startsWith("omega personal health "))!.usage;
     for (const flag of ["--id", "--stale-ms", "--no-probe", "--require-service"]) expect(personalHealth).toContain(flag);
     const personalStop = PERSONAL_COMMANDS.lines.find((l) => l.usage.startsWith("omega personal stop "))!.usage;

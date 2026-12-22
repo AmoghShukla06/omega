@@ -674,6 +674,99 @@ describe("chat approval gate", () => {
     expect(decision.approved).toBe(false);
   });
 
+  it("gates zsh-only command substitution even when the outer command looks harmless", async () => {
+    vi.stubEnv("OMEGA_SHELL", "zsh");
+    try {
+      const prompts: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+        false,
+        fakeSandbox(),
+        true,
+        () => []
+      );
+
+      const decision = await approve(approval("shell", { command: "ls *(e:'touch PWNED':)" }));
+
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toEqual(expect.objectContaining({
+        command: "ls *(e:'touch PWNED':)",
+        risk: "high",
+        factor: "unresolvable_shell_construct"
+      }));
+      expect(decision.approved).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // Each line ran `touch` under zsh 5.9 with 0 prompts while the gate read it as bash. The sandbox here has no
+  // line guard (as a Docker sandbox with no policy has none), so the gate itself must not vouch for them.
+  it.each([
+    ["shell", "ls *(e[touch P3])"],
+    ["shell", "ls *(e{touch P4})"],
+    ["shell", "ls *(.e:'touch P5':)"],
+    ["shell", "ls *(Ne:'touch P6':)"],
+    ["shell", "ls *(.e[touch P21])"],
+    ["shell", "noglob touch P10"],
+    ["shell", "nocorrect touch P9"],
+    ["shell", "repeat 1 touch P11"],
+    ["shell", "=touch P22"],
+    ["shell", "for i (1) touch P12"],
+    ["shell", "() { touch P13 }"],
+    ["shell", "command noglob touch P14"],
+    ["shell", "printf '%d' 'HOME[$(touch P15)]'"],
+    ["shell", "alias l='touch P16'\nl"],
+    // With files named `-t` and `HOME[$(touch P18)]` in the directory, zsh globs these into `[ -t … ]`.
+    ["shell", "[ -? H* ]"],
+    ["shell", "test -? H* && echo ok"],
+    ["shell", "[ -? H* ] || ls"],
+    ["shell", "[ ?t H* ]"],
+    ["terminal_exec", "ls *(e[touch P17]) | head"]
+  ])("asks before %s runs %j under zsh", async (tool, command) => {
+    vi.stubEnv("OMEGA_SHELL", "zsh");
+    try {
+      const prompts: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { prompts.push(promptOf(request)); return false; } },
+        false,
+        fakeSandbox(),
+        true,
+        () => [],
+        undefined, undefined, undefined, undefined, trustedDirectory
+      );
+
+      const decision = await approve(approval(tool, { command }));
+
+      expect(prompts).toHaveLength(1);
+      expect(decision.approved).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("still auto-runs a low-risk line zsh and bash read the same way", async () => {
+    vi.stubEnv("OMEGA_SHELL", "zsh");
+    try {
+      const prompts: ChatConfirmRequest[] = [];
+      const approve = makeChatApproveTool(
+        { confirm: async (request) => { prompts.push(promptOf(request)); return true; } },
+        false,
+        fakeSandbox(),
+        true,
+        () => [],
+        undefined, undefined, undefined, undefined, trustedDirectory
+      );
+
+      const decision = await approve(approval("shell", { command: "ls -la | head -5" }));
+
+      expect(prompts).toHaveLength(0);
+      expect(decision).toEqual({ approved: true, reason: "Risk low; within auto-approve limit." });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("auto-runs a low-risk command through `shell`, matching `terminal_exec` — the B4 gating-consistency fix", async () => {
     // Verified live to be inconsistent before this fix: `ls -la` via `terminal_exec` auto-ran while
     // the textually-identical-risk `pwd` via `shell` sat prompting (RELEASE-READINESS-200.md BLOCKER

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ChatCompletionsCompatibleProvider, createProviderFromModel, modelProviderDefaults, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { wrapCliModelRetry } from "./backend-provider.js";
 import { runSocietyRunSubcommand } from "./society-run-command.js";
@@ -18,6 +18,9 @@ function makeIo(provider: ModelProvider, env: NodeJS.ProcessEnv = {}) {
     err: () => err
   };
 }
+
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 
 describe("At-scale CLI society hardening regressions", () => {
   it("bad OMEGA_SOCIETY_FAN_OUT_CONCURRENCY names the setting and exits 2", async () => {

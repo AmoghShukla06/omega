@@ -185,7 +185,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:484-526`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1042-1084`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7199-7200`).
+The listing is `packages/cli/src/startup-fast-path.ts:483-525`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1042-1084`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7200-7201`).
 
 </details>
 
@@ -232,7 +232,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1018-1035`, `packages/cli/src/connect/models-dev.ts:177`.
+`packages/cli/src/cli-main.ts:1028-1045`, `packages/cli/src/connect/models-dev.ts:177`.
 
 </details>
 
@@ -273,7 +273,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:391-394`.
+`packages/cli/src/mcp-command.ts:526-529`.
 
 </details>
 
@@ -337,7 +337,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1526-1529`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:288-302`, `packages/core/src/default-trace-sink.ts:415-430`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2376-2378`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1536-1539`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:288-302`, `packages/core/src/default-trace-sink.ts:415-430`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2377-2379`).
 
 </details>
 
@@ -357,7 +357,7 @@ A local record does not prove that a remote collector accepted a trace:
 
 <details><summary>Source</summary>
 
-Local sink selection: `packages/core/src/default-trace-sink.ts:289-317`; web trace listing: `packages/cli/src/web-command.ts:502-506`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:156-164`.
+Local sink selection: `packages/core/src/default-trace-sink.ts:289-317`; web trace listing: `packages/cli/src/web-command.ts:544-548`; Studio store and startup path: `packages/cli/src/dev/dev-start.ts:203-204`, `packages/cli/src/dev/dev-print.ts:96`; export failures are counted, not thrown into the run: `packages/core/src/futureagi-tracing.ts:156-164`.
 
 </details>
 
@@ -399,7 +399,7 @@ With both FI credentials nonblank and no off switch (`OMEGA_FI_TRACING` off, `OM
 
 <details><summary>Source</summary>
 
-Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2376-2379`, `packages/core/src/futureagi-tracing.ts:332-339`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
+Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2377-2380`, `packages/core/src/futureagi-tracing.ts:332-339`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
 
 </details>
 
@@ -458,7 +458,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1568-1625`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:165-200`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1785-1842`; request origin checks: `packages/cli/src/web-command.ts:340-379`.
 
 Connect's vendor list: `packages/cli/src/connect/store.ts:52-90`; login vendor validation: `packages/cli/src/auth-command.ts:442-449`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 

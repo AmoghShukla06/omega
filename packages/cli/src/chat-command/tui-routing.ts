@@ -12,6 +12,12 @@ export function shouldRouteToChatTui(
   io: ChatCommandIo,
   stdinIsTty = process.stdin.isTTY === true,
 ): boolean {
+  // Launch attachments are implemented by the line/headless path. Do not silently open the TUI and
+  // drop a user's explicit file flags; --tui remains an explicit opt-in only when no launch files exist.
+  const hasLaunchAttachment = args.some((arg) =>
+    arg === "--image" || arg.startsWith("--image=") || arg === "--attach" || arg.startsWith("--attach=")
+  );
+  if (hasLaunchAttachment) return false;
   if (hasFlag(args, "--tui")) {
     return true;
   }
@@ -40,10 +46,10 @@ export function shouldRouteToChatTui(
  * here: it is refused with a line naming the command that reads it (`launch-flag-redirects.ts`).
  */
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
-  "--backend", "--model", "--session", "--continue",
+  "--backend", "--model", "--session", "--continue", "--image", "--attach",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store", "--events-file",
   "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
-  "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
+  "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).

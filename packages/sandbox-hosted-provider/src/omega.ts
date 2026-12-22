@@ -70,9 +70,9 @@ export interface OmegaHostedOptions {
   readonly gpu?: "T4" | "L4" | "A10G" | "L40S" | "A100" | "H100";
   /** Operator-allowed or workspace-built container image override. */
   readonly image?: string;
-  /** Network mode: `none` (default), `egress` (allowlisted via proxy), or `open`. */
+  /** Network mode: `none` (default) or `open`. `egress` is refused: the Omega sandbox API cannot enforce an allow-list. */
   readonly network?: "none" | "egress" | "open";
-  /** Outbound domain/CIDR allowlist when `network` is `egress`. */
+  /** Outbound domain/CIDR allowlist for `egress` (checked, then refused with it). */
   readonly allowHosts?: readonly string[];
   /** Outbound Auth Proxy credential-injection rules (secrets never enter the sandbox). */
   readonly authProxy?: readonly HostedAuthProxyRule[];
@@ -537,6 +537,16 @@ export function createOmegaHostedBackend(options: OmegaHostedOptions = {}): Host
   const defaultEnv = ownEnvironmentMap(options.env);
   const networkMode = options.network ?? "none";
   assertSafeHostedEgressAllowlist("omega", options.allowHosts);
+  // The create request carries the network as "none" or "full" only, so an allow-list cannot travel with it: `egress`
+  // (and any other mode) is refused here rather than sent as an open network.
+  if (networkMode !== "none" && networkMode !== "open") {
+    throw new HostedSandboxError(
+      "spawn_failed",
+      "bad_request",
+      "omega",
+      `omega sandbox network '${String(networkMode)}' is not supported: the Omega sandbox API cannot enforce an egress allow-list. Use 'none' or 'open'.`
+    );
+  }
 
   const jsonCall = async (
     method: "GET" | "POST" | "PUT" | "DELETE",

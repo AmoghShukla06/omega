@@ -100,7 +100,7 @@ For a real model, `omega workflow run` accepts `--provider chat-completions --ba
 
 <details><summary>Source</summary>
 
-The live run's two tickets are picked at `examples/cookbook/36-support-ticket-router/index.mjs:110`. The CLI builds one provider from `--provider` at `packages/cli/src/cli-main.ts:7777-7855`, with the default provider id at `packages/cli/src/cli-main.ts:7799`.
+The live run's two tickets are picked at `examples/cookbook/36-support-ticket-router/index.mjs:110`. The CLI builds one provider from `--provider` at `packages/cli/src/cli-main.ts:7802-7880`, with the default provider id at `packages/cli/src/cli-main.ts:7824`.
 
 </details>
 

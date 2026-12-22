@@ -80,7 +80,7 @@ The file appends: each run adds its events, and `show-trace.ts` prints only the 
 
 <details><summary>Source</summary>
 
-With no `trace` option and `OMEGA_TRACE_EXPORT_MODE` unset, the runtime writes to a `FileTraceSink` when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:268-308`). That sink reads the file once, keeps its events in memory, and appends each new event in place (`packages/core/src/file-trace-sink.ts:29-45`, `packages/core/src/file-trace-sink.ts:82-98`).
+With no `trace` option and `OMEGA_TRACE_EXPORT_MODE` unset, the runtime writes to a `FileTraceSink` when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:268-308`). That sink reads the file once, keeps its events in memory, and appends each new event in place (`packages/core/src/file-trace-sink.ts:31-47`, `packages/core/src/file-trace-sink.ts:84-100`).
 
 </details>
 
@@ -179,7 +179,7 @@ The console runs its own built-in agent and keeps its state in memory. It does n
 
 <details><summary>Source</summary>
 
-The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:502-506`).
+The console answers `/api/traces` from the runs it served itself, newest first (`packages/cli/src/web-command.ts:544-548`).
 
 </details>
 

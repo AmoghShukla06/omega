@@ -88,7 +88,7 @@ node packages/cli/dist/index.js workflow evidence <runId> --run-store "$STORE"
 
 <details><summary>Source</summary>
 
-The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9511-9514`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9536-9539`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
 
@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5098`, builds the decision at `packages/cli/src/cli-main.ts:5167-5198`, and resumes and saves at `packages/cli/src/cli-main.ts:5161-5201`. The update-check switch is read at `packages/cli/src/update/update-command.ts:712`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:5108`, builds the decision at `packages/cli/src/cli-main.ts:5177-5208`, and resumes and saves at `packages/cli/src/cli-main.ts:5171-5211`. The update-check switch is read at `packages/cli/src/update/update-command.ts:712`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4022-4043`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7777-7855`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4022-4043`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7802-7880`.
 
 </details>
 

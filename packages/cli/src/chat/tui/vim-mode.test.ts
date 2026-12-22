@@ -55,6 +55,49 @@ describe("applyVimKey (K2)", () => {
     expect(run("one two three", 4, ["d", "w"]).value).toBe("one three");
   });
 
+  it("supports counted multiline motions, word ends, find/till, and gg/G", () => {
+    expect(run("one\ntwo\nthree", 0, ["j"]).cursor).toBe(4);
+    expect(run("one\ntwo\nthree", 0, ["2", "j"]).cursor).toBe(8);
+    expect(run("one two three four", 0, ["3", "w"]).cursor).toBe(14);
+    expect(run("one two", 0, ["e"]).cursor).toBe(2);
+    expect(run("one two", 0, ["f", "t"]).cursor).toBe(4);
+    expect(run("one two", 0, ["t", "t"]).cursor).toBe(3);
+    expect(run("one\ntwo\nthree", 8, ["g", "g"]).cursor).toBe(0);
+    expect(run("one\ntwo\nthree", 0, ["G"]).cursor).toBe(8);
+  });
+
+  it("supports text objects, a charwise visual register, and p/P", () => {
+    expect(run("one two", 4, ["d", "i", "w"]).value).toBe("one ");
+    const changed = run("one two", 4, ["c", "a", "w"]);
+    expect(changed.value).toBe("one");
+    expect(changed.vim.mode).toBe("insert");
+
+    const yanked = run("abc", 0, ["v", "l", "y"]);
+    expect(yanked.vim.visualAnchor).toBeUndefined();
+    expect(yanked.vim.register).toBe("ab");
+    expect(run("abc", 0, ["v", "l", "d"]).value).toBe("c");
+
+    const pasted = applyVimKey({ mode: "normal", register: "X" }, "abc", 1, "p", key());
+    expect(pasted.kind).toBe("edit");
+    if (pasted.kind === "edit") {
+      expect(pasted.edit.value).toBe("abXc");
+      expect(pasted.edit.cursor).toBe(2);
+    }
+  });
+
+  it("maps normal u and Ctrl-R to the composer's undo/redo history", () => {
+    expect(applyVimKey(VIM_NORMAL, "draft", 5, "u", key())).toEqual({
+      kind: "history",
+      vim: VIM_NORMAL,
+      direction: "undo"
+    });
+    expect(applyVimKey(VIM_NORMAL, "draft", 5, "r", key({ ctrl: true }))).toEqual({
+      kind: "history",
+      vim: VIM_NORMAL,
+      direction: "redo"
+    });
+  });
+
   it("inserts: i a A I o place the cursor and re-enter INSERT", () => {
     const a = run("ab", 0, ["a"]);
     expect(a.vim.mode).toBe("insert");

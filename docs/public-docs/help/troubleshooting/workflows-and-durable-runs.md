@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:2045-2059` and the runner's check (`packages/core/src/workflow.ts:975-979`).
+`packages/cli/src/cli-main.ts:2055-2069` and the runner's check (`packages/core/src/workflow.ts:975-979`).
 
 </details>
 
@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5301-5310`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5311-5320`).
 
 </details>
 
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5138-5163`.
+`packages/cli/src/cli-main.ts:5148-5173`.
 
 </details>
 

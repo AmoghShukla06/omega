@@ -9,13 +9,13 @@
       "packages/core/src/models.ts:2424-2466": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "e6cc6a6223fd" }],
       "packages/core/src/models.ts:3228-3283": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "de0451e80a76" }],
       "packages/core/src/models.ts:3266-3268": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "2f321fb4af28" }],
-      "packages/core/src/models.ts:7000-7001": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
-      "packages/core/src/models.ts:7201-7217": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }],
-      "packages/core/src/models.ts:7221-7226": [{ "text": "", "sha": "bf065fb4c367" }],
-      "packages/core/src/models.ts:8216-8232": [{ "text": ": extraContent !== undefined", "sha": "159e75b261b7" }],
-      "packages/core/src/models.ts:8245-8323": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "49a660150b83" }],
-      "packages/core/src/models.ts:8391-8404": [{ "text": "call_id: call.id,", "sha": "55b7adf67300" }],
-      "packages/core/src/runtime.ts:10510": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }]
+      "packages/core/src/models.ts:7001-7002": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
+      "packages/core/src/models.ts:7202-7218": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }],
+      "packages/core/src/models.ts:7222-7227": [{ "text": "", "sha": "bf065fb4c367" }],
+      "packages/core/src/models.ts:8217-8233": [{ "text": ": extraContent !== undefined", "sha": "159e75b261b7" }],
+      "packages/core/src/models.ts:8246-8324": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "49a660150b83" }],
+      "packages/core/src/models.ts:8392-8405": [{ "text": "call_id: call.id,", "sha": "55b7adf67300" }],
+      "packages/core/src/runtime.ts:10512": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }]
     }
   }
 }

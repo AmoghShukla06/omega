@@ -787,6 +787,16 @@ function localServerCommandUnavailable(command: string): void {
   process.exitCode = 1;
 }
 
+function personalRecoveryServiceUnavailable(flag: string): void {
+  process.stderr.write(`${maskEchoedSpan(`omega personal recover ${flag}`)} cannot install or activate a service in the public CLI because personal hosting is not included. Remove an existing artifact with omega personal service uninstall.\n`);
+  process.exitCode = 1;
+}
+
+function personalServiceCommandUnavailable(command: string): void {
+  process.stderr.write(`${maskEchoedSpan(`omega personal service ${command}`)} is not included in the public CLI. Use omega personal service uninstall to remove a previously generated artifact.\n`);
+  process.exitCode = 1;
+}
+
 type DelegatedWorkMailboxStopReason = "max-deliveries" | "idle" | "idle-timeout" | "max-idle-polls" | "failure";
 
 interface OptimizationPlan {
@@ -5601,9 +5611,12 @@ async function personal(args: string[]): Promise<number> {
     return 0;
   }
 
-  if (command === "start" || command === "supervise" || command === "service") {
+  if (command === "start" || command === "supervise") {
     localServerCommandUnavailable(`omega personal ${command}`);
     return 1;
+  }
+  if (command === "service") {
+    return personalService(commandArgs);
   }
   if (command === "health") {
     return personalHealth(commandArgs);
@@ -5704,8 +5717,9 @@ async function personalService(args: string[]): Promise<number> {
     printPersonalServiceHelp();
     return 0;
   }
-  if (command !== "plan" && command !== "install" && command !== "uninstall") {
-    throw new Error(`Unknown personal service command: ${command}`);
+  if (command !== "uninstall") {
+    personalServiceCommandUnavailable(command);
+    return 1;
   }
 
   await loadStudioProcessCommand(); const plan = createPersonalServicePlan(commandArgs, { // after help and unknown: they never load @omega/studio
@@ -5716,17 +5730,11 @@ async function personalService(args: string[]): Promise<number> {
     env: process.env
   });
   const json = hasFlag(commandArgs, "--json");
-  const dryRun = serviceFlagEnabled(commandArgs, "--dry-run") || command === "plan";
+  const dryRun = serviceFlagEnabled(commandArgs, "--dry-run");
   const activate = serviceFlagEnabled(commandArgs, "--activate");
 
-  if (command === "plan" || dryRun) {
+  if (dryRun) {
     printPersonalServicePlan(plan, { json, action: command });
-    return 0;
-  }
-
-  if (command === "install") {
-    await installPersonalService(plan, activate);
-    printPersonalServicePlan(plan, { json, action: "installed", activated: activate });
     return 0;
   }
 
@@ -5746,10 +5754,17 @@ async function personalHealth(args: string[]): Promise<number> {
   return context.report.status === "healthy" ? 0 : hasFlag(args, "--fail-on-degraded") || context.report.status === "unhealthy" ? 1 : 0;
 }
 
-async function personalRecover(args: string[]): Promise<number> { await loadStudioProcessCommand();
+async function personalRecover(args: string[]): Promise<number> {
+  const blockedServiceFlag = args.find((arg) => arg === "--install-service" || arg === "--activate-service");
+  if (blockedServiceFlag !== undefined) {
+    personalRecoveryServiceUnavailable(blockedServiceFlag);
+    return 1;
+  }
+
+  await loadStudioProcessCommand();
   const json = hasFlag(args, "--json");
   const apply = hasFlag(args, "--apply");
-  const activateService = hasFlag(args, "--activate-service");
+  const activateService = false;
   const includeService =
     hasFlag(args, "--service") ||
     hasFlag(args, "--require-service") ||
@@ -5759,14 +5774,10 @@ async function personalRecover(args: string[]): Promise<number> { await loadStud
     includeService,
     serviceArgs: personalServiceArgsFromRecoveryArgs(args)
   });
-  const supervisorCommand = context.servicePlan === undefined
-    ? currentProcessCommand(["personal", "supervise", ...personalSupervisorArgsFromRecoveryArgs(args)])
-    : undefined;
+  const supervisorCommand = currentProcessCommand(["personal", "supervise", ...personalSupervisorArgsFromRecoveryArgs(args)]);
   const recovery = withoutPublicCliSupervisorCommand(createPersonalRecoveryPlan({
     health: context.report,
-    ...(context.servicePlan !== undefined ? { servicePlan: context.servicePlan } : {}),
-    ...(context.serviceExists !== undefined ? { serviceArtifactExists: context.serviceExists } : {}),
-    ...(supervisorCommand !== undefined ? { supervisorCommand } : {}),
+    supervisorCommand,
     activateService
   }));
   const applied = apply ? await applyPersonalRecoveryPlan(recovery, context, { activateService }) : [];
@@ -5955,12 +5966,26 @@ async function installPersonalService(plan: PersonalServicePlan, activate: boole
 }
 
 async function uninstallPersonalService(plan: PersonalServicePlan, activate: boolean): Promise<void> {
+  let failure: unknown;
   if (activate) {
-    await runPersonalServiceCommands(plan.deactivateCommands);
+    try {
+      await runPersonalServiceCommands(plan.deactivateCommands);
+    } catch (error) {
+      failure = error;
+    }
   }
+
   await rm(plan.installPath, { force: true });
+
   if (activate) {
-    await runPersonalServiceCommands(plan.postUninstallCommands);
+    try {
+      await runPersonalServiceCommands(plan.postUninstallCommands);
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure !== undefined) {
+    throw failure;
   }
 }
 
@@ -10304,7 +10329,6 @@ ${renderFamilyReference(RUNTIME_ADAPTER_COMMANDS)}
   omega worker-runtime to-delegated-adapter --contract runtime.json [--out adapter.json] [--json]
   omega personal start --spec omega.agent.json [--state .omega/personal-process.json] [--port 8787] [--durability-preset file|sqlite] [--run-store .omega/runs.json|.omega/runs.sqlite] [--workflow-run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--memory-store .omega/memory.json] [--memory-consolidation-receipt-store .omega/memory-consolidation-receipts.json] [--memory-consolidation-rollback-store .omega/memory-consolidation-rollbacks.json] [--proof-receipt-store .omega/proof-receipts.json|.omega/proof-receipts.sqlite] [--runtime-adapter-store .omega/runtime-adapters.json] [--delegated-work-store .omega/delegated-work.json|.omega/delegated-work.sqlite] [--worker-recovery-session-store .omega/worker-recovery-sessions.json] [--context-store .omega/contexts.json] [--context-repair-policy-store .omega/context-repair-policies.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|.omega/context-repair-policy-records.sqlite] [--model-route-policy-store .omega/model-route-policies.json] [--architecture-graph-proposal-store .omega/architecture-graph-proposals.json] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--workflow-dispatch-policy-receipt-store .omega/workflow-dispatch-policy-promotion-receipts.json] [--mcp-bridge-intake-store .omega/mcp-bridge-intakes.json] [--mcp-bridge-activation-receipt-store .omega/mcp-bridge-activation-receipts.json] [--audit-log-store .omega/audit-log.json] [--benchmark-repair-store .omega/bench-repairs.json|.omega/bench-repairs.sqlite] [--benchmark-schedule-run-store .omega/bench-scheduled-runs.json|.omega/bench-scheduled-runs.sqlite] [--benchmark-checkpoint-store .omega/bench-repair-checkpoints.json] [--benchmark-snapshot-store .omega/bench-workspace-snapshots.json] [--a2a-task-store .omega/a2a-tasks.json] [--a2a-push-config-store .omega/a2a-push-configs.json] [--a2a-artifact-store .omega/a2a-artifacts] [--a2a-inline-artifact-max-bytes 65536] [--a2a-artifact-max-bytes <bytes>] [--a2a-artifact-store-max-bytes <bytes>] [--a2a-artifact-retention-ms <ms>] [--a2a-artifact-url-signing-secret-env OMEGA_A2A_ARTIFACT_SIGNING_SECRET] [--a2a-artifact-url-expires-ms 900000] [--learning-skill-store .omega/learning-skills.json] [--a2a-push-task-id <taskId> --a2a-push-auth-scheme Bearer --a2a-push-auth-credentials-env A2A_PUSH_TOKEN] [--allow-origin http://127.0.0.1:5178]   (hosted product only: the public CLI refuses omega personal start before parsing any flag, and these flags apply to the hosted product)
   omega personal supervise --spec omega.agent.json [--state .omega/personal-process.json] [--max-restarts 10]
-  omega personal service install --spec omega.agent.json [--activate]
 ${renderFamilyReference(PERSONAL_COMMANDS)}
 ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
@@ -10312,6 +10336,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs verify [--store .omega/audit-log.json] [--key-env <VAR>] [--json]
   omega chat [--backend <backend>] [--model <model>] [--session <id>] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--json]
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
+  omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega web [--backend echo|gateway|<vendor> [--model <id>]] [--port <n>]   (local web chat GUI)
@@ -10319,8 +10344,9 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega completions install [shell]   per-shell instructions for loading that script
   omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-  omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
-  omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
+  omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
+  omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
+  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
   omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
@@ -10459,7 +10485,7 @@ Worker drains queued durable runs from a local run store or claims/completes run
 The public CLI connects to hosted control-plane routes with --server and --server-api-key-env; the Omega runtime API server is not included.
 Serve and deploy commands run a Studio project in production: omega serve answers /studio/v1 behind a bearer token with /health and a graceful drain; omega deploy bundles the project and runs it on local Docker or through a control plane.
 `// Personal hosting stays in the hosted product.
-  .replace(/^  omega personal (?:start|supervise|service) [^\n]*\n/gm, "");
+  .replace(/^  omega personal (?:start|supervise|service (?:plan|install)) [^\n]*\n/gm, "");
 }
 
 function printWorkflowHelp(): void {
@@ -10537,13 +10563,13 @@ review turns a stored delegated-work session record into a separate omega-code-r
 merge reconciles stored session and review records into omega-merge-reconciliation-receipt/v0, recording integrator decisions, proof commands, rollback refs, and follow-up work. Add --worktree-scope-handoff-eval-record-id with --require-worktree-scope-handoff-eval to require passing scope evidence before acceptance.
 rest consolidates a completed loop into omega-rest-cycle-consolidation/v0, archiving replay refs and binding discoveries, learning artifacts, memory refs, context packs, retired tactics, and next work.
 from-subagent lowers a persisted omega-subagent session into a redacted delegated-work session receipt with replay refs, proof refs, and plan/work-item lineage.
-`.replace(/^  omega (?:serve|personal (?:start|supervise|service)) [^\n]*\n/gm, ""));
+`.replace(/^  omega (?:serve|personal (?:start|supervise|service (?:plan|install))) [^\n]*\n/gm, ""));
 }
 
 function printPersonalHelp(): void {
   process.stdout.write(`omega personal
 
-Local personal hosting (start, supervise, and service) is part of the hosted Future AGI product.
+Starting and supervising a personal process are part of the hosted Future AGI product. The public CLI can remove a previously generated service artifact.
 
 Commands:
 ${renderFamilyHelp(PERSONAL_COMMANDS)}
@@ -10553,15 +10579,11 @@ ${renderFamilyHelp(PERSONAL_COMMANDS)}
 function printPersonalServiceHelp(): void {
   process.stdout.write(`omega personal service
 
-Commands:
-  omega personal service plan --spec omega.agent.json [--platform launchd|systemd|windows-task] [--name omega-personal] [--json]
-      Print the process-manager artifact that would run omega personal supervise.
-  omega personal service install --spec omega.agent.json [--activate] [--dry-run] [--json]
-      Write a user-level launchd/systemd/Windows scheduled task artifact. Use --activate to ask the platform manager to load it.
-  omega personal service uninstall [--name omega-personal] [--activate] [--dry-run] [--json]
-      Remove the generated artifact. Use --activate to unload/disable it first.
+The public CLI only supports removing a service artifact left by a hosted personal process.
 
-Service commands pass remaining flags through to omega personal supervise, so --port, --state, --permission-store, --server-api-key-env, and model flags stay on the supervised personal agent.
+Commands:
+  omega personal service uninstall [--platform launchd|systemd|windows-task] [--name omega-personal] [--label <label>] [--service-dir <path>] [--activate] [--dry-run] [--json]
+      Remove the generated artifact. Use --activate to unload or disable it first.
 `);
 }
 

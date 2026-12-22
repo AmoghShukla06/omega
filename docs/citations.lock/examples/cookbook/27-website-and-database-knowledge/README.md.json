@@ -4,9 +4,9 @@
   "docs": {
     "examples/cookbook/27-website-and-database-knowledge/README.md": {
       "packages/core/src/contexts.ts:215-255": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
-      "packages/core/src/runtime.ts:10109-10111": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
-      "packages/core/src/runtime.ts:10145": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
-      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:10111-10113": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
+      "packages/core/src/runtime.ts:10147": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/ingest/connector-crawl.ts:105-109": [{ "text": "/**", "sha": "c8aff34b8b3c" }],
       "packages/memory/src/ingest/connector-crawl.ts:117-119": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1c9480fe82a4" }],
       "packages/memory/src/ingest/connector-crawl.ts:17-22": [{ "text": "* ## What it does NOT do, said plainly", "sha": "a7f9a4cba783" }],

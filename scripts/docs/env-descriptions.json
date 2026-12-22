@@ -29,7 +29,7 @@
     "Chat and the terminal CLI": "Behaviour switches for `omega chat` and the other interactive CLI surfaces. Several are opt-in experiments that default to off. The full-screen chat itself is not documented here.",
     "Code worker": "Model and credential settings for `omega code-worker` and the local code-worker chat runtime (`packages/cli/src/code-worker-provider-setup.ts`). The matching command-line flag wins over each variable.",
     "Benchmarks and Terminal-Bench (internal)": "Used by Omega's own benchmark tooling: the Terminal-Bench official-run bridge, the Harbor runtime and a few live proof scripts. You do not need any of them to build, run or evaluate agents. The `OMEGA_TB_*` names that are \"named only\" are keys you put in an official run's agent environment (`--agent-env NAME=value`); the CLI passes each value to the bridge agent as the matching `omega_*` agent argument unless that argument is already set (`packages/cli/src/bench-official-command.ts:1790-1801`).\n\nHarbor exits 2 if a route switch has an invalid value or if inputs for the same switch disagree. See [Harbor route switches](./exit-codes.md#harbor-route-switches) for the error codes.",
-    "Terminal-UI benchmark isolation (internal)": "Set by the terminal-UI benchmark harness, not by hand. `OMEGA_TUI_SIM_HARD_ISOLATION=1` makes chat run its tools inside a pinned Docker container; the other variables pin that container and are checked against it (`packages/cli/src/chat/tool-runtime.ts:321-333`).",
+    "Terminal-UI benchmark isolation (internal)": "Set by the terminal-UI benchmark harness, not by hand. `OMEGA_TUI_SIM_HARD_ISOLATION=1` makes chat run its tools inside a pinned Docker container; the other variables pin that container and are checked against it (`packages/cli/src/chat/tool-runtime.ts:331-343`).",
     "Internal names (not settings)": "The scan finds these names, but they are not configuration. Omega sets them itself for a child process, or uses them as fixture values in its conformance suites. Setting them yourself has no useful effect.",
     "Live test runs": "Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unless `OMEGA_LIVE_MODEL` (or `OMEGA_LIVE_VERTEX=1`) names a real one, which it builds with `createLiveModel` behind `withCallBudget`. Most cookbook recipes get their model this way. Delete the names in `LIVE_ENV_VARS` and a run is keyless. `liveModelMatrix` reads `OMEGA_LIVE_VENDORS`, `OMEGA_LIVE_MATRIX`, `OMEGA_TEST_OLLAMA_URL` and `OMEGA_LIVE_MODEL_<VENDOR>`, such as `OMEGA_LIVE_MODEL_OPENAI=gpt-4.1-nano` or `OMEGA_LIVE_MODEL_SAP_AI_CORE` (the vendor upper-cased, `-` as `_`), which names the model one vendor of the matrix runs on.",
     "Process hardening": "Omega's own entry points freeze the core JavaScript built-in prototypes once their modules have loaded ([Process hardening](../production/security.md#process-hardening) lists them): the `omega` CLI and every command it runs, the other package bins, the reference machine provisioner, the docs MCP server, the self-improvement runners in `rsi/runtime/`, and the source-contract check and canary monitor those runners start. Importing an Omega package as a library freezes nothing."
@@ -41,7 +41,7 @@
     },
     "OMEGA_MODEL_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:189`)."
+      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:192`)."
     },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
@@ -329,7 +329,7 @@
     },
     "OMEGA_MODEL_RETRY": {
       "group": "Model endpoints",
-      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7205-7213`, `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-provider-http-error.ts:18-19`)."
+      "description": "`off`, `0` or `false` turns off the default retry of `createProviderFromModel` (so of `runAgent`, and of `omega run` on a vendor only Omega's own routes reach) and `createLiveModel`. That retry sends a request the vendor refused (a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529) again up to 3 times, waiting `Retry-After` up to a minute; not a 500, a timeout, a cut stream or a reset, except a socket closed or reset before any response to the call's only request (a kept-alive connection the server closed while idle), which is sent again. A connection failure (`ECONNREFUSED`, `ENOTFOUND` and similar) is retried only when Omega's transport proves the request did not leave the client. The agent harness route is bounded by a 10-minute total retry budget instead of the 3-retry cap. `retry: false` does the same for one provider, and a `retry` option wins over the variable (`packages/core/src/models.ts:7206-7214`, `packages/core/src/model-retry.ts:41-46`, `packages/core/src/model-provider-http-error.ts:18-19`)."
     },
     "OMEGA_OPENROUTER_APP_ATTRIBUTION": {
       "group": "Model endpoints",
@@ -741,7 +741,7 @@
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
-      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:605-609`, `packages/cli/src/web-command.ts:187`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:189`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:380`)."
+      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:605-609`, `packages/cli/src/web-command.ts:190`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:192`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:380`)."
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -921,7 +921,7 @@
     },
     "OMEGA_SOCIETY_SHARE_TOOLS": {
       "group": "Chat and the terminal CLI",
-      "description": "`1` lets the members of a fixed team reply in `omega chat` share a tool one of them writes on a `FORGED_TOOL:` line with its tests. The plane publishes the tool if its tests pass, even without `\"publish\": true`, and the team's other members get it from their next wave. Its tests and every call run the code as a `node` subprocess in one folder under the temp folder that all of the chat's shared tools share, so one tool's code can read the others' scripts; of the chat's environment it gets only `PATH`, `HOME` and the temp-folder variables (on Windows also `SystemRoot` and `WINDIR`). On macOS it reads only that folder (Node's permission model), and the kernel (Seatbelt) denies it every socket and the home credential paths `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.netrc`, `~/.docker`, `~/.kube`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc` and `~/.azure`. On Linux and Windows only Node's permission model limits its reads to that folder, not the kernel; Node documents that model as a seat belt for trusted code, and with Node older than 25 the code has network (Omega warns once). Where nothing can limit its reads (on Linux or Windows, a `node` without the stable `--permission` flag: older than 22.13, or 23.0 to 23.4), the code does not run. Shared tools get no network wherever the host can refuse it: a tool that needs the network is written by hand and registered. For untrusted tool code, run Omega in a container or a VM, or use the Docker sandbox. The terminal passes no approval handler, so each call of a shared tool is refused. `0` or unset is off; any other value fails the reply with an error that names the variable (`packages/cli/src/society/society-turn.ts:121-126`)."
+      "description": "`1` lets the members of a fixed team reply in `omega chat` share a tool one of them writes on a `FORGED_TOOL:` line with its tests. The plane publishes the tool if its tests pass, even without `\"publish\": true`, and the team's other members get it from their next wave. Its tests and every call run the code as a `node` subprocess in one folder under the temp folder that all of the chat's shared tools share, so one tool's code can read the others' scripts; of the chat's environment it gets only `PATH`, `HOME` and the temp-folder variables (on Windows also `SystemRoot` and `WINDIR`). On macOS it reads only that folder (Node's permission model), and the kernel (Seatbelt) denies it every socket and the home credential paths `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.netrc`, `~/.docker`, `~/.kube`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc` and `~/.azure`. On Linux and Windows only Node's permission model limits its reads to that folder, not the kernel; Node documents that model as a seat belt for trusted code, and with Node older than 25 the code has network (Omega warns once). Where nothing can limit its reads (on Linux or Windows, a `node` without the stable `--permission` flag: older than 22.13, or 23.0 to 23.4), the code does not run. Shared tools get no network wherever the host can refuse it: a tool that needs the network is written by hand and registered. For untrusted tool code, run Omega in a container or a VM, or use the Docker sandbox. The terminal passes no approval handler, so each call of a shared tool is refused. `0` or unset is off; any other value fails the reply with an error that names the variable (`packages/cli/src/society/society-turn.ts:127-132`)."
     },
     "OMEGA_SOCIETY_VERIFY_UNCONFINED": {
       "group": "Chat and the terminal CLI",
@@ -929,7 +929,7 @@
     },
     "OMEGA_SOCIETY_MAX_WALL_CLOCK_MS": {
       "group": "Chat and the terminal CLI",
-      "description": "The total time of a fixed team reply in `omega chat` (roster, members and synthesis), in milliseconds: a whole number from 1 to 2147483647; the default is 1800000 (30 minutes). Any other value fails the reply with an error that names the variable, not a silent clamp (`packages/cli/src/society/society-turn.ts:351-358`)."
+      "description": "The total time of a fixed team reply in `omega chat` (roster, members and synthesis), in milliseconds: a whole number from 1 to 2147483647; the default is 1800000 (30 minutes). Any other value fails the reply with an error that names the variable, not a silent clamp (`packages/cli/src/society/society-turn.ts:357-364`)."
     },
     "OMEGA_BRAIN_DIR": {
       "group": "Chat and the terminal CLI",
@@ -937,7 +937,7 @@
     },
     "OMEGA_SEMANTIC_RECALL": {
       "group": "Chat and the terminal CLI",
-      "description": "`1` opts the CLI into semantic memory recall: the default memory embedder every CLI store uses, the society brain's insight recall, and the skill library of the tool forge (`omega code-worker`, where it is on by default, and `omega chat --forge-tools`) embed text with the first provider whose keys are set (Vertex AI, then an Azure OpenAI embedding deployment, OpenAI, Cohere, Amazon Bedrock, then Gemini), or the one `OMEGA_EMBEDDER` names. The text goes to that provider, which bills the account behind the key. A key alone does not turn it on; otherwise recall stays lexical and the forge ranks its tools with its built-in character embedder, sending nothing (`packages/cli/src/model-resolver.ts:184-187`, `packages/cli/src/society/brain-store.ts:370-371`, `packages/cli/src/forge-embedder-consent.ts:53-56`). Set with no usable provider, the forge says so in one line on stderr and keeps that embedder (`packages/cli/src/forge-embedder-consent.ts:64`). `OMEGA_OFFLINE=1` overrides it and keeps recall lexical and the forge on its character embedder, whatever keys are set (`packages/cli/src/memory-embedder-selection.ts:143`, `packages/cli/src/forge-embedder-consent.ts:56`)."
+      "description": "`1` opts the CLI into semantic memory recall: the default memory embedder every CLI store uses, the society brain's insight recall, and the skill library of the tool forge (`omega code-worker`, where it is on by default, and `omega chat --forge-tools`) embed text with the first provider whose keys are set (Vertex AI, then an Azure OpenAI embedding deployment, OpenAI, Cohere, Amazon Bedrock, then Gemini), or the one `OMEGA_EMBEDDER` names. The text goes to that provider, which bills the account behind the key. A key alone does not turn it on; otherwise recall stays lexical and the forge ranks its tools with its built-in character embedder, sending nothing (`packages/cli/src/model-resolver.ts:184-187`, `packages/cli/src/society/brain-store.ts:397-398`, `packages/cli/src/forge-embedder-consent.ts:53-56`). Set with no usable provider, the forge says so in one line on stderr and keeps that embedder (`packages/cli/src/forge-embedder-consent.ts:64`). `OMEGA_OFFLINE=1` overrides it and keeps recall lexical and the forge on its character embedder, whatever keys are set (`packages/cli/src/memory-embedder-selection.ts:143`, `packages/cli/src/forge-embedder-consent.ts:56`)."
     },
     "OMEGA_EMBEDDER": {
       "group": "Chat and the terminal CLI",
@@ -993,7 +993,7 @@
     },
     "OMEGA_CODE_WORKER_LLM_TIMEOUT_MS": {
       "group": "Code worker",
-      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10387`)."
+      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10388`)."
     },
     "OMEGA_CODE_WORKER_MAX_TOKENS": {
       "group": "Code worker",
@@ -1229,7 +1229,7 @@
     },
     "OMEGA_TUI_SIM_SANDBOX_DOCKERFILE_SHA256": {
       "group": "Terminal-UI benchmark isolation (internal)",
-      "description": "SHA-256 that the Dockerfile of the `model-sandbox` image must match. Leave it unset for the `terminal-bench-task-runtime` runtime, which refuses it (`packages/cli/src/chat/tool-runtime.ts:737-744`, `:390-391`)."
+      "description": "SHA-256 that the Dockerfile of the `model-sandbox` image must match. Leave it unset for the `terminal-bench-task-runtime` runtime, which refuses it (`packages/cli/src/chat/tool-runtime.ts:741-748`, `:396-397`)."
     },
     "OMEGA_TUI_SIM_SANDBOX_RUNTIME_KIND": {
       "group": "Terminal-UI benchmark isolation (internal)",
@@ -1305,7 +1305,7 @@
     },
     "OMEGA_FORGE_INPUT": {
       "group": "Internal names (not settings)",
-      "description": "How the forge sandbox passes a forged tool its JSON input when it runs the tool in a child process (`packages/core/src/forge-sandbox-runtime.ts:161`)."
+      "description": "How the forge sandbox passes a forged tool its JSON input when it runs the tool in a child process (`packages/core/src/forge-sandbox-runtime.ts:174`)."
     },
     "OMEGA_PROP": {
       "group": "Internal names (not settings)",
@@ -1525,7 +1525,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10158-10164`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10159-10165`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",
@@ -1617,23 +1617,23 @@
     },
     "ATLASSIAN_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Jira and Confluence connector sends this Atlassian service-account API key as its bearer token to the Rovo MCP server (`packages/cli/src/chat/connector-recipes.generated.ts:206-209`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Jira and Confluence connector sends this Atlassian service-account API key as its bearer token to the Rovo MCP server (`packages/cli/src/chat/connector-recipes.generated.ts:206-209`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "BETTER_STACK_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Better Stack MCP connector uses this API token for authentication; the token's scope determines which telemetry and monitoring resources it can access (`packages/cli/src/chat/connector-recipes.generated.ts:265-268`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Better Stack MCP connector uses this API token for authentication; the token's scope determines which telemetry and monitoring resources it can access (`packages/cli/src/chat/connector-recipes.generated.ts:265-268`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "BRIGHT_DATA_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Bright Data MCP connector uses this Bright Data agent API key to authenticate web searches and page reads (`packages/cli/src/chat/connector-recipes.generated.ts:324`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Bright Data MCP connector uses this Bright Data agent API key to authenticate web searches and page reads (`packages/cli/src/chat/connector-recipes.generated.ts:324`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "CHECKLY_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Checkly MCP connector accepts a user or service API key without the `Bearer` prefix, not a deprecated account key (`packages/cli/src/chat/connector-recipes.generated.ts:380`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Checkly MCP connector accepts a user or service API key without the `Bearer` prefix, not a deprecated account key (`packages/cli/src/chat/connector-recipes.generated.ts:380`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "COCKROACHDB_CLOUD_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's CockroachDB Cloud MCP connector uses a service-account API key without the `Bearer` prefix to access clusters with that account's permissions (`packages/cli/src/chat/connector-recipes.generated.ts:422`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's CockroachDB Cloud MCP connector uses a service-account API key without the `Bearer` prefix to access clusters with that account's permissions (`packages/cli/src/chat/connector-recipes.generated.ts:422`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "DEEPINFRA_API_KEY": {
       "group": "Model endpoints",
@@ -1641,39 +1641,39 @@
     },
     "EASYPOST_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's EasyPost MCP connector requires a production API key without the `Bearer` prefix; label purchases debit the account's postage wallet (`packages/cli/src/chat/connector-recipes.generated.ts:506`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's EasyPost MCP connector requires a production API key without the `Bearer` prefix; label purchases debit the account's postage wallet (`packages/cli/src/chat/connector-recipes.generated.ts:506`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "HCP_TERRAFORM_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's HCP Terraform MCP connector uses a user or team API token without the `Bearer` prefix for a US HCP Terraform organization (`packages/cli/src/chat/connector-recipes.generated.ts:577-580`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's HCP Terraform MCP connector uses a user or team API token without the `Bearer` prefix for a US HCP Terraform organization (`packages/cli/src/chat/connector-recipes.generated.ts:577-580`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "JAM_DEV_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Jam.dev MCP connector uses a workspace personal access token with MCP read-only or read/write permissions, supplied without the `Bearer` prefix (`packages/cli/src/chat/connector-recipes.generated.ts:633-636`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Jam.dev MCP connector uses a workspace personal access token with MCP read-only or read/write permissions, supplied without the `Bearer` prefix (`packages/cli/src/chat/connector-recipes.generated.ts:633-636`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "LINKUP_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Linkup MCP connector uses a Linkup account API key without the `Bearer` prefix to authenticate search, page fetch and research requests (`packages/cli/src/chat/connector-recipes.generated.ts:693-696`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Linkup MCP connector uses a Linkup account API key without the `Bearer` prefix to authenticate search, page fetch and research requests (`packages/cli/src/chat/connector-recipes.generated.ts:693-696`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "MISTRAL_AI_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Mistral AI MCP connector uses a workspace-scoped API key without the `Bearer` prefix to access workspace resources such as prompts and evaluations (`packages/cli/src/chat/connector-recipes.generated.ts:766-769`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Mistral AI MCP connector uses a workspace-scoped API key without the `Bearer` prefix to access workspace resources such as prompts and evaluations (`packages/cli/src/chat/connector-recipes.generated.ts:766-769`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "NEON_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Neon MCP connector sends this Neon API key as its bearer token for Postgres project, branch and SQL operations (`packages/cli/src/chat/connector-recipes.generated.ts:811`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Neon MCP connector sends this Neon API key as its bearer token for Postgres project, branch and SQL operations (`packages/cli/src/chat/connector-recipes.generated.ts:811`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "OXYLABS_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Oxylabs MCP connector uses an API key from an Oxylabs Web API product instance, supplied without the `Bearer` prefix, rather than Agent Browser credentials (`packages/cli/src/chat/connector-recipes.generated.ts:853`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Oxylabs MCP connector uses an API key from an Oxylabs Web API product instance, supplied without the `Bearer` prefix, rather than Agent Browser credentials (`packages/cli/src/chat/connector-recipes.generated.ts:853`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "PLANETSCALE_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's PlanetScale MCP connector authenticates with the secret of a PlanetScale organization service token, not its ID (`packages/cli/src/chat/connector-recipes.generated.ts:937-940`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's PlanetScale MCP connector authenticates with the secret of a PlanetScale organization service token, not its ID (`packages/cli/src/chat/connector-recipes.generated.ts:937-940`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "RENDER_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Render MCP connector uses a Render account API key without the `Bearer` prefix to access workspaces and services, including deployment operations (`packages/cli/src/chat/connector-recipes.generated.ts:979-982`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Render MCP connector uses a Render account API key without the `Bearer` prefix to access workspaces and services, including deployment operations (`packages/cli/src/chat/connector-recipes.generated.ts:979-982`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "RUNPOD_API_KEY": {
       "group": "Model endpoints",
@@ -1681,11 +1681,11 @@
     },
     "SCRAPERAPI_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's ScraperAPI MCP connector uses the API key from the ScraperAPI dashboard, supplied without the `Bearer` prefix, to authenticate scraping requests (`packages/cli/src/chat/connector-recipes.generated.ts:1049-1052`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's ScraperAPI MCP connector uses the API key from the ScraperAPI dashboard, supplied without the `Bearer` prefix, to authenticate scraping requests (`packages/cli/src/chat/connector-recipes.generated.ts:1049-1052`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "SPIDER_CLOUD_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Spider Cloud MCP connector uses a Spider Cloud API key without the `Bearer` prefix to authenticate crawling, search and browser-session requests (`packages/cli/src/chat/connector-recipes.generated.ts:1091-1094`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Spider Cloud MCP connector uses a Spider Cloud API key without the `Bearer` prefix to authenticate crawling, search and browser-session requests (`packages/cli/src/chat/connector-recipes.generated.ts:1091-1094`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "TELNYX_API_KEY": {
       "group": "Model endpoints",
@@ -1693,15 +1693,15 @@
     },
     "TYPEFULLY_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Typefully MCP connector uses a Typefully API key without the `Bearer` prefix to authenticate requests to draft, edit and schedule social posts (`packages/cli/src/chat/connector-recipes.generated.ts:1236-1239`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Typefully MCP connector uses a Typefully API key without the `Bearer` prefix to authenticate requests to draft, edit and schedule social posts (`packages/cli/src/chat/connector-recipes.generated.ts:1236-1239`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "VAPI_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Vapi MCP connector requires a private server-side API key without the `Bearer` prefix, not a public SDK key, for operations such as creating voice assistants and placing calls (`packages/cli/src/chat/connector-recipes.generated.ts:1278-1281`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's Vapi MCP connector requires a private server-side API key without the `Bearer` prefix, not a public SDK key, for operations such as creating voice assistants and placing calls (`packages/cli/src/chat/connector-recipes.generated.ts:1278-1281`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "X_TWITTER_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's X (Twitter) MCP connector uses the X app's app-only bearer token for read-only requests such as post searches and user lookups (`packages/cli/src/chat/connector-recipes.generated.ts:1320-1323`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "Chat's X (Twitter) MCP connector uses the X app's app-only bearer token for read-only requests such as post searches and user lookups (`packages/cli/src/chat/connector-recipes.generated.ts:1320-1323`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "AGENTCC_API_KEY": {
       "group": "Model endpoints",
@@ -1765,7 +1765,7 @@
     },
     "PRIVATE_API_KEY": {
       "group": "Integrations",
-      "description": "Chat's Klaviyo connector passes this private API key to the local `klaviyo-mcp-server` process as `PRIVATE_API_KEY` when the value is nonempty (`packages/cli/src/chat/connector-recipes.generated.ts:676-682`, `packages/cli/src/chat/mcp-bridge.ts:766-770`)."
+      "description": "Chat's Klaviyo connector passes this private API key to the local `klaviyo-mcp-server` process as `PRIVATE_API_KEY` when the value is nonempty (`packages/cli/src/chat/connector-recipes.generated.ts:676-682`, `packages/cli/src/chat/mcp-bridge.ts:968-972`)."
     },
     "RETELL_AI_API_KEY": {
       "group": "Integrations",
@@ -1801,7 +1801,7 @@
     },
     "ASSEMBLYAI_API_KEY": {
       "group": "Integrations",
-      "description": "The AssemblyAI MCP connector sends this AssemblyAI API key as a bearer token for transcription and transcript requests (`packages/cli/src/chat/connector-recipes.generated.ts:195`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The AssemblyAI MCP connector sends this AssemblyAI API key as a bearer token for transcription and transcript requests (`packages/cli/src/chat/connector-recipes.generated.ts:195`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "BASETEN_API_KEY": {
       "group": "Model endpoints",
@@ -1809,11 +1809,11 @@
     },
     "BREX_API_KEY": {
       "group": "Integrations",
-      "description": "The Brex MCP connector uses this scoped Brex API token to access the expenses and transactions its scopes permit (`packages/cli/src/chat/connector-recipes.generated.ts:307-310`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Brex MCP connector uses this scoped Brex API token to access the expenses and transactions its scopes permit (`packages/cli/src/chat/connector-recipes.generated.ts:307-310`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "BUILDKITE_API_KEY": {
       "group": "Integrations",
-      "description": "The Buildkite MCP connector uses a Buildkite API access token without the `Bearer` prefix, with the token’s scopes controlling which pipeline and build operations are available (`packages/cli/src/chat/connector-recipes.generated.ts:363-366`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Buildkite MCP connector uses a Buildkite API access token without the `Bearer` prefix, with the token’s scopes controlling which pipeline and build operations are available (`packages/cli/src/chat/connector-recipes.generated.ts:363-366`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "CLOVASTUDIO_API_KEY": {
       "group": "Model endpoints",
@@ -1821,7 +1821,7 @@
     },
     "CRONITOR_API_KEY": {
       "group": "Integrations",
-      "description": "The Cronitor MCP connector uses the organization’s SDK Integration key without the `Bearer` prefix (`packages/cli/src/chat/connector-recipes.generated.ts:461-464`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Cronitor MCP connector uses the organization’s SDK Integration key without the `Bearer` prefix (`packages/cli/src/chat/connector-recipes.generated.ts:461-464`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "DOUBLEWORD_API_KEY": {
       "group": "Model endpoints",
@@ -1829,19 +1829,19 @@
     },
     "FIVETRAN_API_KEY": {
       "group": "Integrations",
-      "description": "The Fivetran MCP connector uses a Context Layer system key’s bearer token without the `Bearer` prefix, not a Fivetran REST API key and secret (`packages/cli/src/chat/connector-recipes.generated.ts:545-548`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Fivetran MCP connector uses a Context Layer system key’s bearer token without the `Bearer` prefix, not a Fivetran REST API key and secret (`packages/cli/src/chat/connector-recipes.generated.ts:545-548`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "INCIDENT_IO_API_KEY": {
       "group": "Integrations",
-      "description": "The incident.io MCP connector uses this incident.io API key for incident, alert and on-call operations allowed by the key’s scopes (`packages/cli/src/chat/connector-recipes.generated.ts:619-622`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The incident.io MCP connector uses this incident.io API key for incident, alert and on-call operations allowed by the key’s scopes (`packages/cli/src/chat/connector-recipes.generated.ts:619-622`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "LINEAR_API_KEY": {
       "group": "Integrations",
-      "description": "The Linear MCP connector uses this Linear API key for issues, projects and cycles; a key with only the Read permission gives the connector read-only access (`packages/cli/src/chat/connector-recipes.generated.ts:103`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Linear MCP connector uses this Linear API key for issues, projects and cycles; a key with only the Read permission gives the connector read-only access (`packages/cli/src/chat/connector-recipes.generated.ts:103`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "META_ADS_API_KEY": {
       "group": "Integrations",
-      "description": "The Meta Ads MCP connector uses a Meta user access token or an Employee-role system user token with `ads_mcp_management` and either `ads_read` or `ads_management` (`packages/cli/src/chat/connector-recipes.generated.ts:735-738`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Meta Ads MCP connector uses a Meta user access token or an Employee-role system user token with `ads_mcp_management` and either `ads_read` or `ads_management` (`packages/cli/src/chat/connector-recipes.generated.ts:735-738`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "NEBIUS_API_KEY": {
       "group": "Model endpoints",
@@ -1849,19 +1849,19 @@
     },
     "ORB_API_KEY": {
       "group": "Integrations",
-      "description": "The Orb MCP connector uses this Orb API key without the `Bearer` prefix and inherits the key’s permissions and test or live mode (`packages/cli/src/chat/connector-recipes.generated.ts:836-839`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Orb MCP connector uses this Orb API key without the `Bearer` prefix and inherits the key’s permissions and test or live mode (`packages/cli/src/chat/connector-recipes.generated.ts:836-839`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "PARALLEL_TASK_API_KEY": {
       "group": "Integrations",
-      "description": "The Parallel Task MCP connector sends this Parallel API key as a bearer token for asynchronous research and dataset enrichment tasks (`packages/cli/src/chat/connector-recipes.generated.ts:895`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Parallel Task MCP connector sends this Parallel API key as a bearer token for asynchronous research and dataset enrichment tasks (`packages/cli/src/chat/connector-recipes.generated.ts:895`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "PULUMI_API_KEY": {
       "group": "Integrations",
-      "description": "The Pulumi MCP connector uses a Pulumi access token without the `Bearer` prefix to access cloud resources and stacks (`packages/cli/src/chat/connector-recipes.generated.ts:965-968`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Pulumi MCP connector uses a Pulumi access token without the `Bearer` prefix to access cloud resources and stacks (`packages/cli/src/chat/connector-recipes.generated.ts:965-968`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "ROOTLY_API_KEY": {
       "group": "Integrations",
-      "description": "The Rootly MCP connector uses a Personal, Team or Global Rootly API key without the `Bearer` prefix for incident and on-call operations (`packages/cli/src/chat/connector-recipes.generated.ts:1021-1024`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Rootly MCP connector uses a Personal, Team or Global Rootly API key without the `Bearer` prefix for incident and on-call operations (`packages/cli/src/chat/connector-recipes.generated.ts:1021-1024`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "SARVAM_API_KEY": {
       "group": "Model endpoints",
@@ -1873,19 +1873,19 @@
     },
     "TEAMWORK_COM_API_KEY": {
       "group": "Integrations",
-      "description": "The Teamwork.com MCP connector uses a permanent Teamwork bearer token without the `Bearer` prefix, not a basic-auth API key (`packages/cli/src/chat/connector-recipes.generated.ts:1164-1167`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Teamwork.com MCP connector uses a permanent Teamwork bearer token without the `Bearer` prefix, not a basic-auth API key (`packages/cli/src/chat/connector-recipes.generated.ts:1164-1167`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "TODOIST_API_KEY": {
       "group": "Integrations",
-      "description": "The `todoist-local` connector passes this Todoist API key to the local `todoist-mcp` process in its environment (`packages/cli/src/chat/connector-recipes.generated.ts:1220-1224`, `packages/cli/src/chat/mcp-bridge.ts:766-770`)."
+      "description": "The `todoist-local` connector passes this Todoist API key to the local `todoist-mcp` process in its environment (`packages/cli/src/chat/connector-recipes.generated.ts:1220-1224`, `packages/cli/src/chat/mcp-bridge.ts:968-972`)."
     },
     "UPTIMEROBOT_API_KEY": {
       "group": "Integrations",
-      "description": "The UptimeRobot MCP connector accepts a Main or Read-only API key without the `Bearer` prefix; changing monitors requires a Main key (`packages/cli/src/chat/connector-recipes.generated.ts:1264-1267`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The UptimeRobot MCP connector accepts a Main or Read-only API key without the `Bearer` prefix; changing monitors requires a Main key (`packages/cli/src/chat/connector-recipes.generated.ts:1264-1267`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "XATA_API_KEY": {
       "group": "Integrations",
-      "description": "The Xata MCP connector uses a Xata user or organization API key without the `Bearer` prefix to access the projects and branches within its scope (`packages/cli/src/chat/connector-recipes.generated.ts:1337`, `packages/cli/src/chat/mcp-bridge.ts:739-742`)."
+      "description": "The Xata MCP connector uses a Xata user or organization API key without the `Bearer` prefix to access the projects and branches within its scope (`packages/cli/src/chat/connector-recipes.generated.ts:1337`, `packages/cli/src/chat/mcp-bridge.ts:941-944`)."
     },
     "OMEGA_AI21_MODEL": {
       "group": "Model endpoints",
@@ -2065,7 +2065,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1015`, `packages/cli/src/cli-main.ts:1641`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1035`, `packages/cli/src/cli-main.ts:1651`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/frameworks/langgraph-js.md": {
-      "packages/agent-server/src/deploy/bundle.ts:159-184": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
+      "packages/agent-server/src/deploy/bundle.ts:138-163": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
       "packages/agent-server/src/deploy/dockerfile.ts:114-149": [{ "text": "const source = options.source ?? \"checkout\";", "sha": "dcd5191b7739" }],
       "packages/agent-server/src/deploy/dockerfile.ts:13-14": [{ "text": "/** The tag the local runtime image gets unless --runtime-image names another. */", "sha": "040c0b10c71f" }],
       "packages/agent-server/src/deploy/local-docker.ts:2145-2152": [{ "text": "const raw = `${output.stdout}${output.stderr}`;", "sha": "1a63d6b7520b" }],

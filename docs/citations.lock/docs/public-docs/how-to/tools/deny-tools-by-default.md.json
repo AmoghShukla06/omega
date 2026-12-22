@@ -15,9 +15,9 @@
       "packages/core/src/pre-action-authorization.ts:80-104": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "28fdeeaa4bad" }],
       "packages/core/src/pre-action-authorization.ts:83-88": [{ "text": "const trusted = new Set(ownField(options, \"trustedTools\") ?? []); // the caller's own list only: absent, no tool is trusted (PPOLL-RUNTIME-OPTS-b)", "sha": "cb1e319478a1" }],
       "packages/core/src/pre-action-authorization.ts:83-93": [{ "text": "const trusted = new Set(ownField(options, \"trustedTools\") ?? []); // the caller's own list only: absent, no tool is trusted (PPOLL-RUNTIME-OPTS-b)", "sha": "d8e456177357" }],
-      "packages/core/src/runtime.ts:7647-7690": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "3d5a3283db12" }],
-      "packages/core/src/runtime.ts:7782-7839": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
-      "packages/core/src/runtime.ts:7786-7795": [{ "text": "}", "sha": "2946db185565" }]
+      "packages/core/src/runtime.ts:7649-7692": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "3d5a3283db12" }],
+      "packages/core/src/runtime.ts:7784-7841": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
+      "packages/core/src/runtime.ts:7788-7797": [{ "text": "}", "sha": "2946db185565" }]
     }
   }
 }

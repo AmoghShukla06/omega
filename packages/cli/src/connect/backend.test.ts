@@ -1742,7 +1742,8 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
 
     const failure = await rejectionOf(res.provider.generate(request));
     expect(transports).toEqual(["pooled"]);
-    expect(failure).toMatchObject({
+    expect(failure).toMatchObject({ code: "MODEL_STREAM_INTERRUPTED", transportCut: true, eventsReceived: 1 });
+    expect((failure as Error).cause).toMatchObject({
       code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
       phase: "stream",
       attempts: 1,
@@ -1953,9 +1954,13 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       modalities: ["text"]
     }));
     expect(calls).toBe(1);
-    expect(failure).toBeInstanceOf(CodexTransportError);
-    if (!isCodexTransportError(failure)) return;
-    expect(failure).toMatchObject({
+    // The run sees the provider-neutral interruption; the transport's own error, with its replay facts, is the cause.
+    expect(failure).toMatchObject({ code: "MODEL_STREAM_INTERRUPTED", transportCut: true, eventsReceived: 1 });
+    expect((failure as Error).message).not.toContain("private-stream-secret");
+    const transport = (failure as Error).cause;
+    expect(transport).toBeInstanceOf(CodexTransportError);
+    if (!isCodexTransportError(transport)) return;
+    expect(transport).toMatchObject({
       code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
       phase: "stream",
       attempts: 1,
@@ -1963,11 +1968,11 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       retryable: false,
       causeCode: "UND_ERR_SOCKET"
     });
-    expect(failure.cause).toBe(streamFailure);
-    expect(failure.message).toContain("after response headers");
-    expect(failure.message).toMatch(/body_bytes=\d+ input_items=1 tools=0 instructions_chars=\d+/);
-    expect(failure.message).toContain("socket terminated");
-    expect(failure.message).not.toContain("private-stream-secret");
+    expect(transport.cause).toBe(streamFailure);
+    expect(transport.message).toContain("after response headers");
+    expect(transport.message).toMatch(/body_bytes=\d+ input_items=1 tools=0 instructions_chars=\d+/);
+    expect(transport.message).toContain("socket terminated");
+    expect(transport.message).not.toContain("private-stream-secret");
   });
 
   it("aborts a Codex pre-header retry wait without another fetch", async () => {

@@ -5,8 +5,8 @@
     "docs/public-docs/integrations/memory/supabase.md": {
       "examples/docs/integrations/memory/m06/supabase.docker.test.ts:37-53": [{ "text": "test(", "sha": "084512e96b28" }],
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10061-10124": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
-      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:10063-10126": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/backends/memory-pgvector.ts:312-320": [{ "text": "async put(", "sha": "e8008e83159a" }],
       "packages/memory/src/backends/memory-pgvector.ts:312-325": [{ "text": "async put(", "sha": "c46a098cf3e8" }],
       "packages/memory/src/backends/memory-pgvector.ts:344-353": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "da70ed71e2f7" }],

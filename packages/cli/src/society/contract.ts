@@ -10,6 +10,16 @@ import type { ChildStatusState } from "../chat/child-status.js";
 /** Society keeps `ok` for compatibility, while active/terminal child states use the shared vocabulary. */
 export type SocietyStatus = "ok" | Extract<ChildStatusState, "running" | "waiting_for_input" | "retrying" | "timed_out" | "failed_early" | "failed">;
 
+export type SocietyControlAction =
+  | "paused"
+  | "resumed"
+  | "held"
+  | "released"
+  | "steered"
+  | "stopping"
+  | "stopped"
+  | "abandoned";
+
 /**
  * One progress event from a society run. The adapter emits these as the engine works; the UI consumes only
  * these. (Phase-A engine streams `plan`/`agent.start`/`agent.end`/`rollup`/`final`; `agent.delta` carries live
@@ -23,6 +33,7 @@ export type SocietyEvent =
   | { readonly kind: "agent.delta"; readonly nodeId: string; readonly agentId: string; readonly text: string }
   /** A lifecycle update from the adapter; reasonCode is stable machine-readable context. */
   | { readonly kind: "agent.state"; readonly nodeId: string; readonly agentId: string; readonly status: Exclude<SocietyStatus, "ok">; readonly reasonCode?: string; readonly at?: number }
+  | { readonly kind: "agent.control"; readonly nodeId: string; readonly action: SocietyControlAction; readonly actor: string; readonly scope: string; readonly taskId?: string; readonly reason: string; readonly at?: number }
   | { readonly kind: "tool"; readonly nodeId: string; readonly agentId: string; readonly name: string; readonly state: SocietyStatus; readonly detail?: string }
   | { readonly kind: "agent.tool"; readonly nodeId: string; readonly agentId: string; readonly toolName: string; readonly ok: boolean; readonly executed?: boolean; readonly at?: number }
   | { readonly kind: "agent.end"; readonly nodeId: string; readonly agentId: string; readonly ok: boolean; readonly summary?: string; readonly at?: number }
@@ -108,3 +119,9 @@ export interface SocietyTree {
 }
 
 export const EMPTY_SOCIETY_TREE: SocietyTree = { nodes: new Map(), totalAgents: 0, totalTools: 0 };
+
+/** A member's attempts, merged into the `SocietyTreeAgent` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyTreeAgent {
+  /** How many times the member started, when more than once: a failed member whose part was run again. */
+  readonly attempts?: number;
+}

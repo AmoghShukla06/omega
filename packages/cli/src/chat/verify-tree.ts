@@ -219,6 +219,8 @@ export function configuredGatesRefused(receipt: VerifyTreeReceipt | undefined): 
   return receipt?.checks.some((check) => check.id.startsWith("config:") && check.detail?.startsWith(GATE_NOT_RUN) === true) ?? false;
 }
 
+export type VerifyTreeCheckStatus = "pass" | "fail" | "timeout";
+
 export interface VerifyTreeCheckExecutionResult {
   readonly passed: boolean;
   readonly exitCode?: number;
@@ -230,6 +232,8 @@ export interface VerifyTreeCheckOutcome {
   readonly id: string;
   readonly description: string;
   readonly passed: boolean;
+  /** Set for executed checks; "timeout" means exit code 124, which the bounded command runner reports on timeout. */
+  readonly status?: VerifyTreeCheckStatus;
   readonly exitCode?: number;
   readonly detail?: string;
   readonly durationMs: number;
@@ -1047,6 +1051,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         id: "fast:test-signal",
         description: "workspace verification command passed after last edit",
         passed: false,
+        status: "fail",
         detail: `failed: ${signal.failedCommand ?? "verification command"}`,
         durationMs: 0
       });
@@ -1073,6 +1078,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         id: "fast:test-signal",
         description: "workspace test/lint/typecheck signal observed after last edit",
         passed: true,
+        status: "pass",
         durationMs: 0
       });
     }
@@ -1193,9 +1199,12 @@ export function executeBoundedVerifyCommand(
 ): Promise<VerifyTreeCheckExecutionResult> {
   return new Promise((resolve) => {
     const started = Date.now();
+    const ownGroup = process.platform !== "win32";
     const child = spawn(command, {
       cwd: workspaceRoot,
       shell: true,
+      // Own process group, so a timeout kills the test runner the shell started, not just the shell.
+      detached: ownGroup,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CI: "1", GIT_TERMINAL_PROMPT: "0" }
     });
@@ -1205,15 +1214,24 @@ export function executeBoundedVerifyCommand(
         output += chunk.toString("utf8").slice(0, 4_096 - output.length);
       }
     };
+    const killTree = (): void => {
+      try {
+        if (ownGroup && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+        else child.kill("SIGKILL");
+      } catch { /* already gone */ }
+    };
+    // Detached, the group misses the terminal's Ctrl-C: kill it when Omega exits first (a fatal unhandled signal skips this).
+    process.once("exit", killTree);
     let settled = false;
     const finish = (res: VerifyTreeCheckExecutionResult): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      process.removeListener("exit", killTree);
       resolve(res);
     };
     const timer = setTimeout(() => {
-      try { child.kill("SIGKILL"); } catch { /* already gone */ }
+      killTree();
       finish({
         passed: false,
         exitCode: 124,
@@ -1268,6 +1286,10 @@ export function deriveDefaultAcceptanceChecks(workspaceRoot: string): readonly V
   return checks;
 }
 
+function statusForCheckResult(result: VerifyTreeCheckExecutionResult): VerifyTreeCheckStatus {
+  return result.passed === true ? "pass" : result.exitCode === 124 ? "timeout" : "fail";
+}
+
 async function runAcceptanceSuite(
   checks: readonly VerifyTreeAcceptanceCheck[],
   workspaceRoot: string,
@@ -1287,6 +1309,7 @@ async function runAcceptanceSuite(
         id: check.id,
         description: check.description,
         passed: result.passed === true,
+        status: statusForCheckResult(result),
         ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
         ...(result.detail !== undefined ? { detail: redactSensitiveText(result.detail).slice(0, 240) } : {}),
         durationMs: result.durationMs ?? Math.max(0, Date.now() - started)
@@ -1296,6 +1319,7 @@ async function runAcceptanceSuite(
         id: check.id,
         description: check.description,
         passed: false,
+        status: "fail",
         detail: redactSensitiveText(error instanceof Error ? error.message : String(error)).slice(0, 240),
         durationMs: Math.max(0, Date.now() - started)
       });

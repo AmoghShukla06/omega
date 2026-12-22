@@ -16,6 +16,7 @@ import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import { buildWorkflowCockpitSummary } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { listChatTaskSources, type ChatTaskSource } from "./task-source.js";
 
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 
@@ -65,6 +66,8 @@ export interface BackgroundLaneSlashCommandsInput {
    */
   readonly workspaceRoot?: string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** External issue trackers shown beside native lanes in `/tasks`; each provider failure is isolated. */
+  readonly taskSources?: readonly ChatTaskSource[];
   /** The delegable roster (built-ins plus admitted workspace specs); default: the built-ins. */
   readonly subagents?: readonly ChatSubAgentDescriptor[];
   /**
@@ -114,9 +117,15 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
           return;
         }
         await input.waitForRunningBackgroundTasks(100);
+        // A status filter is about background lanes, so it asks no tracker.
+        const sourced = input.taskSources === undefined || input.taskSources.length === 0 || parsed.filter !== undefined
+          ? { tasks: [], errors: [] }
+          : await listChatTaskSources(input.taskSources);
         writeOut(input.io, formatBackgroundTasks(input.getBackgroundTasks(), parsed.json, {
           ...(input.getLastWorkflowReceipt !== undefined ? { workflow: buildWorkflowCockpitSummary(input.getLastWorkflowReceipt()) } : {}),
-          ...(parsed.filter !== undefined ? { filter: parsed.filter } : {})
+          ...(parsed.filter !== undefined ? { filter: parsed.filter } : {}),
+          ...(sourced.tasks.length > 0 ? { externalTasks: sourced.tasks } : {}),
+          ...(sourced.errors.length > 0 ? { taskSourceErrors: sourced.errors } : {})
         }));
       }
     },

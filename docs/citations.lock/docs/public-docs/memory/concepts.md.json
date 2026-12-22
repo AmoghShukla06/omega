@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/concepts.md": {
-      "packages/core/src/runtime.ts:9655-9712": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "5042db1c7580" }],
-      "packages/core/src/runtime.ts:9716-9731": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "25f1fe5811d1" }],
+      "packages/core/src/runtime.ts:9657-9714": [{ "text": "messages.push(...freshStartReseedMessages(messages, review.freshStartMessages));", "sha": "5042db1c7580" }],
+      "packages/core/src/runtime.ts:9718-9733": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.escalated\", {", "sha": "25f1fe5811d1" }],
       "packages/memory/src/embedding.ts:277-279": [{ "text": "", "sha": "7807d5f115f2" }],
       "packages/memory/src/embedding.ts:71": [{ "text": "export interface MemoryEmbedder {", "sha": "4358783acd41" }],
       "packages/memory/src/eval/report.ts:101-145": [{ "text": "/** Construct a report, or throw. The throw is the feature. */", "sha": "03bd2679d240" }],

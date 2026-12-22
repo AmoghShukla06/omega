@@ -72,6 +72,16 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/accessibility off")).toEqual({ kind: "access", on: false });
   });
 
+  it("maps /ime to the independent hardware cursor switch", () => {
+    expect(resolveTuiSlash("/ime")).toEqual({ kind: "hardwareCursor", mode: "toggle" });
+    expect(resolveTuiSlash("/ime on")).toEqual({ kind: "hardwareCursor", mode: "on" });
+    expect(resolveTuiSlash("/ime off")).toEqual({ kind: "hardwareCursor", mode: "off" });
+    expect(resolveTuiSlash("/ime status")).toEqual({ kind: "hardwareCursor", mode: "status" });
+    expect(resolveTuiSlash("/config hardwareCursor=on")).toEqual({ kind: "hardwareCursor", mode: "on" });
+    expect(resolveTuiSlash("/settings ime=off")).toEqual({ kind: "hardwareCursor", mode: "off" });
+    expect(routeChatSubmit("/ime on", { ...spyHandlers(), hardwareCursor: () => {} })).toBe("hardwareCursor");
+  });
+
   it("maps /society-mode to the societyMode toggle (on|off|toggle)", () => {
     expect(resolveTuiSlash("/society-mode")).toEqual({ kind: "societyMode", mode: "toggle" });
     expect(resolveTuiSlash("/society-mode on")).toEqual({ kind: "societyMode", mode: "on" });
@@ -152,6 +162,9 @@ describe("resolveTuiSlash", () => {
     expect(resolveTuiSlash("/mcp reconnect gh")).toEqual({ kind: "mcpReconnect", target: "gh" });
     expect(resolveTuiSlash("/mcp reconnect")).toEqual({ kind: "mcpReconnect" }); // no name → all not-yet-loaded
     expect(resolveTuiSlash("/mcp logs gh")).toEqual({ kind: "mcpLogs", target: "gh" });
+    // Per-tool selection opens the interactive checklist; JSON stays a backend receipt.
+    expect(resolveTuiSlash("/mcp tools notion")).toEqual({ kind: "mcpTools", target: "notion" });
+    expect(resolveTuiSlash("/mcp tools notion --json")).toEqual({ kind: "passthrough", text: "/mcp tools notion --json" });
     // read/inspect/control stay on the receipt-only backend surface
     expect(resolveTuiSlash("/mcp list")).toEqual({ kind: "passthrough", text: "/mcp list" });
     expect(resolveTuiSlash("/mcp")).toEqual({ kind: "passthrough", text: "/mcp" });

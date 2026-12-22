@@ -92,7 +92,7 @@ Enabled, the plugin is `available` once its variables are set, `needs-config` be
 
 <details><summary>Source</summary>
 
-`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:142-337`, `packages/cli/src/plugin-command.ts:436-571`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:261`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:339-347`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:97-118`); the fingerprint check (`packages/cli/src/plugin-store.ts:448-462`).
+`add`, `verify`, `enable` and `list` (`packages/cli/src/plugin-command.ts:279-498`, `packages/cli/src/plugin-command.ts:604-739`); `tools` becomes the server's tool allowlist in `omega chat` (`packages/core/src/plugin-registry.ts:278`, `packages/cli/src/chat/mcp-tool-selection.ts:88-101`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-508`); the order of the availability checks, disabled first (`packages/core/src/plugin-registry.ts:97-118`); the fingerprint check (`packages/cli/src/plugin-store.ts:449-463`).
 
 </details>
 
@@ -166,7 +166,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-`disable` and `remove` (`packages/cli/src/plugin-command.ts:543-601`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:93-96`, `packages/cli/src/plugin-store.ts:530-544`).
+`disable` and `remove` (`packages/cli/src/plugin-command.ts:711-769`); the registry path and its file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:557-571`).
 
 </details>
 
@@ -182,7 +182,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:193-199`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:179-293`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:363-429`, `packages/cli/src/plugin-command.ts:447-504`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:228-230`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:676-685`, `packages/core/src/mcp.ts:1031-1056`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:50-60`).
+`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:332-338`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:180-294`); fingerprint verification and `--repin` (`packages/cli/src/plugin-store.ts:364-430`, `packages/cli/src/plugin-command.ts:615-672`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:245-247`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:862-871`, `packages/core/src/mcp.ts:1039-1081`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:67-80`).
 
 </details>
 
@@ -196,7 +196,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-The availability lines (`packages/core/src/plugin-registry.ts:129-136`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:237-238`, `packages/cli/src/plugin-store.ts:143-149`, `packages/cli/src/plugin-store.ts:391-407`); an unknown id (`packages/cli/src/plugin-command.ts:566`).
+The availability lines (`packages/core/src/plugin-registry.ts:129-136`); the refusal to install and its reasons (`packages/cli/src/plugin-command.ts:381-382`, `packages/cli/src/plugin-store.ts:144-150`, `packages/cli/src/plugin-store.ts:392-408`); an unknown id (`packages/cli/src/plugin-command.ts:734`).
 
 </details>
 

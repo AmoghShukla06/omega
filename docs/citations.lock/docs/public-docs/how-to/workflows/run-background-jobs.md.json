@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/run-background-jobs.md": {
-      "packages/cli/src/cli-main.ts:1542-1572": [{ "text": "", "sha": "095660294e90" }],
-      "packages/cli/src/cli-main.ts:1543": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
-      "packages/cli/src/cli-main.ts:5942-6015": [{ "text": "", "sha": "ad06cdfbb2a9" }],
-      "packages/cli/src/cli-main.ts:5973": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
-      "packages/cli/src/cli-main.ts:6027-6033": [{ "text": "for (const action of recovery.actions) {", "sha": "eb4042dc27b8" }],
+      "packages/cli/src/cli-main.ts:1552-1582": [{ "text": "", "sha": "095660294e90" }],
+      "packages/cli/src/cli-main.ts:1553": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
+      "packages/cli/src/cli-main.ts:5953-6040": [{ "text": "", "sha": "285df47dc5f8" }],
+      "packages/cli/src/cli-main.ts:5998": [{ "text": "async function runProcessCommand(command: PersonalServiceCommand): Promise<void> {", "sha": "4ab07ba04fd9" }],
+      "packages/cli/src/cli-main.ts:6052-6058": [{ "text": "for (const action of recovery.actions) {", "sha": "eb4042dc27b8" }],
       "packages/core/src/agent-contract.ts:1006-1013": [{ "text": "} catch {", "sha": "a120da29656a" }],
       "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
       "packages/core/src/runs.ts:1091-1143": [{ "text": "} catch (error) {", "sha": "2e882987f196" }, { "text": "} catch (error) {", "sha": "2e882987f196" }],

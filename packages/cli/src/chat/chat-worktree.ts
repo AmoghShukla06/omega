@@ -6,7 +6,8 @@
  * `/background coder` checkouts (temporary, swept after a day), these belong to the user: Omega never
  * removes them. `git worktree remove .omega/worktrees/<name>` does, when the user is done.
  */
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { ensureOmegaDirGitignore, OMEGA_DIR_NAME } from "./omega-dir-gitignore.js";
@@ -20,6 +21,13 @@ export const CHAT_WORKTREE_BRANCH_PREFIX = "omega/worktree/";
 export type ChatWorktreeResult =
   | { readonly ok: true; readonly name: string; readonly path: string; readonly branch: string; readonly created: boolean; readonly repo: string }
   | { readonly ok: false; readonly name: string; readonly reason: string };
+
+export interface ChatWorktreeLocation {
+  /** A path relative to the repository, or an absolute path on another drive. */
+  readonly root?: string;
+  /** Directories within which `root` may be created. */
+  readonly allowedRoots?: readonly string[];
+}
 
 /** A worktree name is one path segment of letters, digits, dot, dash or underscore (no leading dot). */
 export function validChatWorktreeName(name: string): boolean {
@@ -59,7 +67,11 @@ export function withoutWorktreeAndWorkspaceArgs(args: readonly string[]): string
 }
 
 /** Make (or reopen) the named worktree of the repository that holds `workspaceRoot`. Never throws. */
-export async function prepareChatWorktree(input: { readonly workspaceRoot: string; readonly name: string }): Promise<ChatWorktreeResult> {
+export async function prepareChatWorktree(input: {
+  readonly workspaceRoot: string;
+  readonly name: string;
+  readonly location?: ChatWorktreeLocation;
+}): Promise<ChatWorktreeResult> {
   const name = input.name.trim();
   if (!validChatWorktreeName(name)) {
     return { ok: false, name, reason: `"${input.name}" is not a worktree name: use letters, digits, dot, dash or underscore (up to 64), not starting with a dot` };
@@ -71,7 +83,21 @@ export async function prepareChatWorktree(input: { readonly workspaceRoot: strin
   // A worktree of a worktree belongs to the main checkout: resolve to it so names stay in one place.
   const commonDir = await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const mainRepo = commonDir !== undefined && path.basename(commonDir) === ".git" ? path.dirname(commonDir) : repo;
-  const worktreePath = path.join(mainRepo, ".omega", "worktrees", name);
+  const defaultRoot = path.join(mainRepo, ".omega", "worktrees");
+  const configuredRoot = input.location?.root === undefined
+    ? defaultRoot
+    : resolveConfiguredPath(input.location.root, mainRepo);
+  const allowedRoots = input.location?.allowedRoots === undefined
+    ? [defaultRoot]
+    : input.location.allowedRoots.map((root) => resolveConfiguredPath(root, mainRepo));
+  if (!isPathWithinAllowedRoot(configuredRoot, allowedRoots)) {
+    return {
+      ok: false,
+      name,
+      reason: `worktree root ${configuredRoot} is outside the allowed roots (${allowedRoots.join(", ") || "none"})`
+    };
+  }
+  const worktreePath = path.join(configuredRoot, name);
   const branch = `${CHAT_WORKTREE_BRANCH_PREFIX}${name}`;
   const registered = await registeredWorktrees(mainRepo);
   if (registered.has(path.resolve(worktreePath)) && existsSync(worktreePath)) {
@@ -80,13 +106,21 @@ export async function prepareChatWorktree(input: { readonly workspaceRoot: strin
   if (existsSync(worktreePath)) {
     return { ok: false, name, reason: `${worktreePath} exists but is not a git worktree; move it away or pick another name` };
   }
-  // A repository can commit `.omega` as a link to anywhere: never make a checkout through one. In a real
-  // `.omega/`, write its self-ignoring `.gitignore` first so the new checkout never shows in `git status`.
-  const omegaDir = path.join(mainRepo, OMEGA_DIR_NAME);
-  if (!isRealDirectoryOrAbsent(omegaDir)) {
-    return { ok: false, name, reason: `${omegaDir} is not a plain folder (a link?), so no worktree is made through it` };
+  // A repository can commit `.omega` as a link to anywhere: never make the default checkout through one. In a
+  // real `.omega/`, write its self-ignoring `.gitignore` first so the new checkout never shows in `git status`.
+  if (configuredRoot === defaultRoot) {
+    const omegaDir = path.join(mainRepo, OMEGA_DIR_NAME);
+    if (!isRealDirectoryOrAbsent(omegaDir)) {
+      return { ok: false, name, reason: `${omegaDir} is not a plain folder (a link?), so no worktree is made through it` };
+    }
+    ensureOmegaDirGitignore(omegaDir);
+  } else {
+    try {
+      mkdirSync(configuredRoot, { recursive: true });
+    } catch (error) {
+      return { ok: false, name, reason: `could not create worktree root ${configuredRoot}: ${errorText(error)}` };
+    }
   }
-  ensureOmegaDirGitignore(omegaDir);
   const branchExists = (await git(mainRepo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
   try {
     // Drop stale registrations (a worktree folder deleted by hand) so the add below is not refused.
@@ -128,6 +162,34 @@ async function git(cwd: string, args: readonly string[]): Promise<string | undef
   } catch {
     return undefined;
   }
+}
+
+function resolveConfiguredPath(value: string, repo: string): string {
+  const trimmed = value.trim();
+  const withHome = trimmed === "~" || trimmed.startsWith("~/")
+    ? path.join(homedir(), trimmed.slice(2))
+    : trimmed;
+  const resolved = path.resolve(repo, withHome);
+  const missing: string[] = [];
+  let existing = resolved;
+  while (!existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) return resolved;
+    missing.push(path.basename(existing));
+    existing = parent;
+  }
+  try {
+    return path.join(realpathSync(existing), ...missing.reverse());
+  } catch {
+    return resolved;
+  }
+}
+
+function isPathWithinAllowedRoot(candidate: string, allowedRoots: readonly string[]): boolean {
+  return allowedRoots.some((allowedRoot) => {
+    const relative = path.relative(allowedRoot, candidate);
+    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  });
 }
 
 function isRealDirectoryOrAbsent(dir: string): boolean {

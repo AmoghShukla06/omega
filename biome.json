@@ -82,6 +82,45 @@
       "security": {
         "noGlobalEval": "warn"
       },
+      "style": {
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "alert": "Undefined in Node: declare or import it.",
+              "blur": "Undefined in Node: declare or import it.",
+              "caches": "Undefined in Node: declare or import it.",
+              "close": "Undefined in Node: declare or import it.",
+              "closed": "Undefined in Node: declare or import it.",
+              "confirm": "Undefined in Node: declare or import it.",
+              "event": "Undefined in Node: declare or import it.",
+              "external": "Undefined in Node: declare or import it.",
+              "focus": "Undefined in Node: declare or import it.",
+              "frames": "Undefined in Node: declare or import it.",
+              "history": "Undefined in Node: declare or import it.",
+              "length": "Undefined in Node: declare or import it.",
+              "location": "Undefined in Node: declare or import it.",
+              "menubar": "Undefined in Node: declare or import it.",
+              "name": "Undefined in Node: declare or import it.",
+              "open": "Undefined in Node: declare or import it.",
+              "opener": "Undefined in Node: declare or import it.",
+              "orientation": "Undefined in Node: declare or import it.",
+              "origin": "Undefined in Node: declare or import it.",
+              "parent": "Undefined in Node: declare or import it.",
+              "print": "Undefined in Node: declare or import it.",
+              "prompt": "Undefined in Node: declare or import it.",
+              "screen": "Undefined in Node: declare or import it.",
+              "scroll": "Undefined in Node: declare or import it.",
+              "self": "Undefined in Node: declare or import it.",
+              "status": "Undefined in Node: declare or import it.",
+              "statusbar": "Undefined in Node: declare or import it.",
+              "stop": "Undefined in Node: declare or import it.",
+              "toolbar": "Undefined in Node: declare or import it.",
+              "top": "Undefined in Node: declare or import it."
+            }
+          }
+        }
+      },
       "suspicious": {
         "noArrayIndexKey": "warn",
         "noAssignInExpressions": "warn",
@@ -105,5 +144,38 @@
         "useIterableCallbackReturn": "warn"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "docs/public-docs/site/**",
+        "packages/browser-tools-provider/**",
+        "packages/computer-use-provider/vendor/**",
+        "packages/studio-ui/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "close": "Undefined in Node: declare or import it.",
+                  "event": "Undefined in Node: declare or import it.",
+                  "length": "Undefined in Node: declare or import it.",
+                  "name": "Undefined in Node: declare or import it.",
+                  "open": "Undefined in Node: declare or import it.",
+                  "origin": "Undefined in Node: declare or import it.",
+                  "parent": "Undefined in Node: declare or import it.",
+                  "status": "Undefined in Node: declare or import it.",
+                  "stop": "Undefined in Node: declare or import it.",
+                  "top": "Undefined in Node: declare or import it."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

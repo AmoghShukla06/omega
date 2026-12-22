@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/deploy/langgraph-json.md": {
       "packages/agent-server/src/deploy/bundle.test.ts:140-152": [{ "text": "it.each([", "sha": "e4e2f32266a0" }],
-      "packages/agent-server/src/deploy/bundle.ts:159-184": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
-      "packages/agent-server/src/deploy/bundle.ts:340-341": [{ "text": "const stat = lstatSync(full);", "sha": "612e84c523a6" }],
+      "packages/agent-server/src/deploy/bundle.ts:138-163": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
+      "packages/agent-server/src/deploy/bundle.ts:358-359": [{ "text": "const stat = lstatSync(full);", "sha": "612e84c523a6" }],
       "packages/agent-server/src/deploy/project-check.ts:117-118": [{ "text": "for (const declaration of source.declarations) {", "sha": "0575d76419ad" }],
       "packages/agent-server/src/deploy/project-check.ts:146": [{ "text": "if (problems.length > 0) throw withProjectCause(new DeployProjectError(problems), refusalCause);", "sha": "b10981047d1b" }],
       "packages/agent-server/src/deploy/project-check.ts:165-179": [{ "text": "function checkLocalLangGraphEnv(root: string): void {", "sha": "43cbd28fa40e" }],

@@ -204,6 +204,8 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   getInterrupt: { resource: "runs", action: "read" }, getApproval: { resource: "runs", action: "read" },
   resolveInterrupt: { resource: "runs", action: "update" },
   resolveInterrupts: { resource: "runs", action: "update" }, decideApproval: { resource: "runs", action: "update" },
+  // A society control (pause, resume, stop or steer one member; hold or release new work) changes how its run goes on, like decideApproval.
+  controlSocietyMember: { resource: "runs", action: "update" }, controlSociety: { resource: "runs", action: "update" },
   listReceipts: { resource: "receipts", action: "search" },
   verifyReceipts: { resource: "receipts", action: "read" },
   listDatasets: { resource: "datasets", action: "search" },

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ChatBackgroundTask, ChatBackgroundWorktreeArtifact } from "./background-tasks.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
+import { isBackgroundWorktreePath } from "./background-worktrees.js";
 import { execGit } from "./git-exec.js";
 import { repositoryRootRedoCommand } from "./task-tree-run/until-done.js";
 import { createIdentifierSuffix } from "../identifiers.js";
@@ -461,7 +462,7 @@ export async function backgroundLaneMergeState(
   const checkout = worktree.path;
   try {
     const scope = await taskTreeWorkspaceScope(workspaceRoot);
-    if (scope === undefined || !existsSync(checkout)) return { applied: false, paths: [] };
+    if (scope === undefined || !isBackgroundWorktreePath(checkout) || !existsSync(checkout)) return { applied: false, paths: [] };
     const git = (...args: string[]) => gitText(scope.topLevel, args, GIT_SNAPSHOT_TIMEOUT_MS);
     const changedBetween = async (from: string, to: string): Promise<string[]> =>
       (await git("diff", "--no-renames", "--name-only", "-z", from, to)).split("\0").filter((file) => file.length > 0);

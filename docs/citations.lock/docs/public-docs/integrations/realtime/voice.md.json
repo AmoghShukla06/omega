@@ -17,7 +17,7 @@
       "packages/core/src/realtime.ts:2689-2691": [{ "text": "} catch (error) {", "sha": "1386e2e77c9d" }],
       "packages/core/src/realtime.ts:2817-2820": [{ "text": "onInterrupt: async (event, interruptOptions) => {", "sha": "814ecf671d48" }],
       "packages/core/src/realtime.ts:2822-2825": [{ "text": "send: async (message) => {", "sha": "82277b3fdfb8" }],
-      "packages/core/src/runtime.ts:10004-10036": [{ "text": "break;", "sha": "f48c8aaef4b0" }],
+      "packages/core/src/runtime.ts:10006-10038": [{ "text": "break;", "sha": "f48c8aaef4b0" }],
       "packages/core/src/speech-audio-parts.ts:74-157": [{ "text": "export function planAudioPartTranscription(parts: readonly ContentPart[], mode: OmegaAudioPartTranscription): AudioPartPlanStep[] {", "sha": "2b4f68c33efb" }],
       "packages/core/src/speech-segment-synthesis.ts:56-176": [{ "text": "export class OrderedSegmentSynthesis {", "sha": "81590f553aba" }],
       "packages/core/src/speech-text-segmenter.ts:11-43": [{ "text": "export interface OmegaSpeechSegmentationOptions {", "sha": "e53bf5b1397a" }],

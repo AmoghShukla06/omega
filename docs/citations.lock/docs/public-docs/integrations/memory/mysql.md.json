@@ -5,9 +5,9 @@
     "docs/public-docs/integrations/memory/mysql.md": {
       "examples/docs/integrations/memory/m06/mysql.docker.test.ts:45-60": [{ "text": "test(", "sha": "5ee90fedf604" }],
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10061-10124": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
-      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
-      "packages/core/src/runtime.ts:12288-12300": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
+      "packages/core/src/runtime.ts:10063-10126": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
+      "packages/core/src/runtime.ts:11093": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:12290-12302": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/memory/src/backends/memory-mysql-client.ts:123-130": [{ "text": "export function createMySqlClient(options: MySqlClientOptions = {}): MySqlQueryClient {", "sha": "57838fc7512d" }],
       "packages/memory/src/backends/memory-mysql-client.ts:287-358": [{ "text": "const ensureHandshake = (): Promise<void> => {", "sha": "8203b0d6c959" }],
       "packages/memory/src/backends/memory-mysql-client.ts:301-337": [{ "text": "const server = decodeMySqlHandshake(greeting.payload);", "sha": "214b2f9414b1" }],

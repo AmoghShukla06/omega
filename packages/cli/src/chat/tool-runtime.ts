@@ -1,9 +1,11 @@
 import {
   DockerSandbox,
   LocalSandbox,
+  createSlackTools,
   createToolSearchTool,
   type JsonObject,
   type McpClient,
+  type McpElicitationOptions,
   type ModelProvider,
   type SandboxCommandInspection,
   type SandboxCommandResult,
@@ -114,6 +116,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly json: boolean;
   readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
   readonly loadMcpTools?: typeof loadChatMcpTools;
+  /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
+  readonly elicitation?: McpElicitationOptions;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
@@ -953,10 +957,17 @@ function rootHardIsolatedCommandTool(tool: ToolDefinition): ToolDefinition {
         get(target, property, receiver) {
           if (property === "run") {
             return (command: SandboxRunCommand): Promise<SandboxCommandResult> => {
-              const args = command.command === "bash" && command.args?.[0] === "-lc"
+              const shellCommand = path.basename(command.command).replace(/\.(?:exe|cmd|bat)$/iu, "");
+              const isPosixShell = shellCommand === "bash" || shellCommand === "zsh";
+              const executionCommand = isPosixShell ? shellCommand : command.command;
+              const args = isPosixShell && command.args?.[0] === "-lc"
                 ? ["-c", ...command.args.slice(1)]
                 : command.args;
-              return target.run({ ...command, ...(args !== undefined ? { args } : {}) });
+              return target.run({
+                ...command,
+                command: executionCommand,
+                ...(args !== undefined ? { args } : {})
+              });
             };
           }
           const value = Reflect.get(target, property, receiver) as unknown;
@@ -968,10 +979,12 @@ function rootHardIsolatedCommandTool(tool: ToolDefinition): ToolDefinition {
       const evidence = (output as Record<string, unknown>)["evidence"];
       if (typeof evidence !== "object" || evidence === null || Array.isArray(evidence)) return output;
       const commandLine = (evidence as Record<string, unknown>)["commandLine"];
-      if (!Array.isArray(commandLine) || commandLine[0] !== "bash" || commandLine[1] !== "-lc") return output;
+      if (!Array.isArray(commandLine) || typeof commandLine[0] !== "string" || commandLine[1] !== "-lc") return output;
+      const evidenceShell = path.basename(commandLine[0]).replace(/\.(?:exe|cmd|bat)$/iu, "");
+      if (evidenceShell !== "bash" && evidenceShell !== "zsh") return output;
       return {
         ...output,
-        evidence: { ...evidence, commandLine: ["bash", "-c", ...commandLine.slice(2)] }
+        evidence: { ...evidence, commandLine: [evidenceShell, "-c", ...commandLine.slice(2)] }
       } as JsonObject;
     }
   };
@@ -991,6 +1004,8 @@ export function filterBenchmarkIsolationTools(
 }
 
 class BenchmarkIsolationSandbox extends LocalSandbox {
+  /** Shell commands are resolved inside the benchmark image, not against the host running the TUI. */
+  readonly shellExecutionTarget = "sandbox" as const;
   private readonly executionSandbox: DockerSandbox | TerminalBenchDockerExecSandbox;
   /**
    * Terminal-Bench agent commands must remain attached to the harness-owned
@@ -1371,6 +1386,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       hintSurface: options.mcpHintSurface ?? "interactive",
       offline,
       onClient: (client) => { openMcpClients.add(client); },
+      ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
@@ -1380,9 +1396,23 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platform = terminalBenchReleasePolicy.releaseGate
     ? { tools: [], notes: [] }
     : await discoverPlatformTools();
-  if (options.isTty && !options.json && platform.notes.length > 0) {
+  // The native Slack connector is available in local chat when the operator supplies the official
+  // bot token. Keep the token in the environment closure; it is never part of a tool definition,
+  // note, or model-visible value. Benchmark-isolated chat must not inherit host credentials.
+  const slackToken = runtimeEnv.SLACK_BOT_TOKEN;
+  const slackConfigured = typeof slackToken === "string" && slackToken.trim() !== "";
+  const slackTools = benchmarkIsolation === undefined && slackConfigured
+    ? createSlackTools({
+      getToken: () => slackToken,
+      ...(options.io.fetch === undefined ? {} : { fetch: options.io.fetch })
+    })
+    : [];
+  const platformNotes = slackConfigured && benchmarkIsolation === undefined
+    ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
+    : platform.notes;
+  if (options.isTty && !options.json && platformNotes.length > 0) {
     options.beforeStatusWrite?.();
-    options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
+    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
 
   const localOnly = isLocalOnlyMode(runtimeEnv);
@@ -1391,6 +1421,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...buildBaseTools(options.provider),
       ...mcp.tools,
       ...platform.tools,
+      ...slackTools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ], runtimeEnv),
     runtimeEnv
@@ -1588,7 +1619,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       servers: pluginServers?.servers ?? [],
       ...(options.config.mcpDeferLoading !== undefined ? { configDeferLoading: options.config.mcpDeferLoading } : {})
     }),
-    platformNotes: platform.notes,
+    platformNotes,
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,

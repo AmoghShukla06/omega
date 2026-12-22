@@ -5,8 +5,8 @@
     "examples/cookbook/29-explainable-recall/README.md": {
       "packages/core/src/contexts.ts:183-188": [{ "text": "const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);", "sha": "82a5563afa8b" }],
       "packages/core/src/contexts.ts:241-253": [{ "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }, { "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }],
-      "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
-      "packages/core/src/runtime.ts:11153-11158": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "a7c5df70d570" }],
+      "packages/core/src/runtime.ts:10232-10234": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11155-11160": [{ "text": "const systemContent = initial.renderSystem(contextPack);", "sha": "a7c5df70d570" }],
       "packages/core/src/semantic-goal.ts:21-29": [{ "text": "export function projectSemanticGoal(", "sha": "3330b807c996" }],
       "packages/core/src/semantic-goal.ts:3": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "d8836645e970" }],
       "packages/memory/src/graph/graph.ts:437-443": [{ "text": "let best = 0;", "sha": "2ddfcb1c768c" }],

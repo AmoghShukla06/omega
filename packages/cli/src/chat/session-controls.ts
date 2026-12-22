@@ -34,7 +34,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
-import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
+import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
@@ -102,6 +102,9 @@ const CHAT_TASK_TREE_RECEIPTS_METADATA_KEY = "taskTreeReceipts";
 const CHAT_WORKFLOW_RECEIPT_METADATA_KEY = "workflowReceipt";
 /** The metadata key under which per-tool instruction/skill/permission receipts are persisted. */
 export const CHAT_ACTION_RECEIPTS_METADATA_KEY = "actionReceipts";
+/** The TUI's held follow-up prompts, restored only as a visible local queue. */
+export const CHAT_TUI_TURN_QUEUE_METADATA_KEY = "tuiTurnQueue" as const;
+const tuiTurnQueueWrites = new WeakMap<DurableRunStore, Map<string, Promise<void>>>();
 /** The protocol tag stamped on a chat session's durable record (provenance; reuses the run store). */
 export const CHAT_SESSION_PROTOCOL = "omega-chat-session-transcript/v0";
 export const CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL = "omega-chat-team-artifact-provenance/v0" as const;
@@ -681,6 +684,28 @@ function serializeTaskTreeReceiptWrite<T>(
   return operation;
 }
 
+export function restoreTuiTurnQueue(record: DurableRunRecord): unknown {
+  return record.metadata?.[CHAT_TUI_TURN_QUEUE_METADATA_KEY];
+}
+
+export async function persistTuiTurnQueue(
+  store: DurableRunStore,
+  recordId: string,
+  queue: unknown
+): Promise<void> {
+  let byRecord = tuiTurnQueueWrites.get(store);
+  if (byRecord === undefined) {
+    byRecord = new Map();
+    tuiTurnQueueWrites.set(store, byRecord);
+  }
+  const previous = byRecord.get(recordId) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    await store.update(recordId, { metadata: { [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue as import("@omega/core").JsonValue } });
+  }).catch(() => undefined);
+  byRecord.set(recordId, next);
+  await next;
+}
+
 export function restoreWorkflowReceipt(record: DurableRunRecord): ChatWorkflowTurnReceipt | undefined {
   return parseWorkflowReceipt(record.metadata?.[CHAT_WORKFLOW_RECEIPT_METADATA_KEY]);
 }
@@ -918,10 +943,19 @@ export function openChatSessionStore(
   return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
 }
 
+/** Usage reported by a remote session, when the server includes it in a list or detail response. */
+export interface ChatSessionUsageSummary {
+  readonly totalTokens?: number;
+  readonly costUsd?: number;
+  readonly costPriced?: boolean;
+}
+
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */
 export interface ChatSessionSummary {
   readonly id: string;
   readonly turns: number;
+  /** Usage from a remote server; absent when that server does not report it. */
+  readonly usage?: ChatSessionUsageSummary;
   /**
    * True when the list this row came from carries no turn count (the hosted conversation lists):
    * `turns` is then a 0 placeholder, the picker shows no count, and the row is never taken for an
@@ -1209,7 +1243,7 @@ function sanitizeChatSessionId(value: string): string | undefined {
   if (trimmed.length === 0) {
     return undefined;
   }
-  const safe = trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "");
+  const safe = trimEdgeHyphens(trimmed.replace(/[^a-zA-Z0-9._:-]+/g, "-"));
   return safe.length > 0 ? boundIdentifier(safe, 80) : undefined;
 }
 
@@ -1843,6 +1877,8 @@ export type ChatSessionLoadResult =
       readonly title?: string;
       /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
       readonly usage?: ChatUsageAccounting;
+      /** Held TUI follow-ups, restored as a visible queue. */
+      readonly tuiTurnQueue?: unknown;
     }
   | { readonly ok: false };
 
@@ -1868,6 +1904,7 @@ export async function loadSessionTranscript(
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
+    tuiTurnQueue: restoreTuiTurnQueue(record),
     ...(title !== undefined ? { title } : {}),
     ...(usage !== undefined ? { usage } : {})
   };

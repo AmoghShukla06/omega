@@ -59,6 +59,7 @@ import { createBackgroundLaneLauncher } from "./orchestration-script-lanes.js";
 import { createOrchestrationScriptTool, type CreateOrchestrationScriptToolOptions } from "./orchestration-script-tool.js";
 import { createOrchestrationRunRegistry, type OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import type { ChatSubAgentDescriptor } from "./subagents.js";
+import { elasticStreamEvents } from "../society/elastic-stream-events.js";
 
 type ChatAutonomyBackgroundRuntime = Pick<
   ChatBackgroundRuntime,
@@ -117,6 +118,8 @@ export interface CreateChatAutonomyToolsOptions {
    */
   readonly getSocietyTaskTreeHooks?: () => SocietyLaneTreeHooks | undefined;
   readonly onSocietyTree?: (tree: SocietyTree) => Promise<void> | void;
+  /** The canonical events of a society or elastic node, as they happen (Society Watch's board). */
+  readonly onSocietyStreamEvent?: SocietyChatTurnInput["onStreamEvent"];
   readonly getElasticBrain?: () => ElasticChatTurnInput["brain"] | undefined;
   readonly getElasticSessionId?: () => string | undefined;
   readonly getElasticVerifyNode?: () => ElasticChatTurnInput["verifyNode"] | undefined;
@@ -189,6 +192,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
           }
         : {}),
       ...(options.onSocietyTree !== undefined ? { onTree: (tree: SocietyTree) => { void options.onSocietyTree?.(tree); } } : {}),
+      ...(options.onSocietyStreamEvent !== undefined ? { onStreamEvent: options.onSocietyStreamEvent } : {}),
     });
     await options.onSocietyTree?.(result.tree);
     return {
@@ -266,6 +270,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
       ...(options.onSocietyTree !== undefined
         ? { onTree: observeTree }
         : {}),
+      ...(options.onSocietyStreamEvent !== undefined ? { onEvent: elasticStreamEvents(options.onSocietyStreamEvent) } : {}),
     });
     // Final snapshot so the checklist reflects the settled state even if the last onTree was throttled.
     observeTree(result.tree);

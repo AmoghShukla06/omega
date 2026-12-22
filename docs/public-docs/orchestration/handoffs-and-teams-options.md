@@ -960,7 +960,7 @@ export async function scoreOnSociety(protocol: OmegaTeamProtocolInput, input: Co
 
 <details><summary>Source</summary>
 
-The five checks (`packages/core/src/workflow-evals.ts:978-1110`) and the trace events they read (`packages/core/src/workflow-evals.ts:4683-4821`); the builders (`packages/core/src/agent-communication.ts:436-493`) and the consolidation warning (`packages/core/src/agent-society-session.ts:844-857`).
+The five checks (`packages/core/src/workflow-evals.ts:978-1110`) and the trace events they read (`packages/core/src/workflow-evals.ts:4683-4821`); the builders (`packages/core/src/agent-communication.ts:455-512`) and the consolidation warning (`packages/core/src/agent-society-session.ts:844-857`).
 
 </details>
 
@@ -1769,7 +1769,7 @@ The quorum of the `society_quorum` check comes from the protocol's own `quorum`,
 
 <details><summary>Source</summary>
 
-The builders (`packages/core/src/agent-communication.ts:436-493`); what the checks read (`packages/core/src/workflow-evals.ts:978-1110`, `:4821-4868`, `:5074-5076`); the resolution plan and its quorum (`packages/core/src/agent-society-session.ts:327-357`, `:640-656`, `:1126-1143`), its issues (`packages/core/src/agent-society-session.ts:723-857`) and the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`). The stances, rules and statuses (`packages/core/src/agent-communication.ts:21-23`).
+The builders (`packages/core/src/agent-communication.ts:455-512`); what the checks read (`packages/core/src/workflow-evals.ts:978-1110`, `:4821-4868`, `:5074-5076`); the resolution plan and its quorum (`packages/core/src/agent-society-session.ts:327-357`, `:640-656`, `:1126-1143`), its issues (`packages/core/src/agent-society-session.ts:723-857`) and the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`). The stances, rules and statuses (`packages/core/src/agent-communication.ts:21-23`).
 
 </details>
 

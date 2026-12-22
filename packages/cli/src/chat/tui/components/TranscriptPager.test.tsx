@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { TranscriptPager } from "./TranscriptPager.js";
 import { defaultTuiTheme } from "../theme.js";
-import { buildTranscriptEntries, type TranscriptSource } from "../transcript-source.js";
+import { buildTranscriptEntries, pagerFooterHint, type TranscriptSource } from "../transcript-source.js";
 import type { TuiMessage } from "../types.js";
 
 let seq = 0;
@@ -88,6 +88,17 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     expect(lastFrame() ?? "").toContain("needle two");
   });
 
+  it("e selects the user entry under the cursor", async () => {
+    const onEdit = vi.fn();
+    const source = sourceOf([msg("user", "fix this"), msg("assistant", "done")]);
+    const { stdin, lastFrame } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={false} rows={10} onClose={noop} onToggleRaw={noop} onEdit={onEdit} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fix this"));
+    stdin.write("e");
+    await vi.waitFor(() => expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ rawText: "fix this", turn: 1 })));
+  });
+
   it("q closes and r toggles raw mode", async () => {
     const onClose = vi.fn();
     const onToggleRaw = vi.fn();
@@ -144,6 +155,10 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 4–8 of 31"));
     // the draft stays a bare "/…" prompt — the raw sequence was NOT typed into it
     expect(lastFrame() ?? "").toContain("/▌");
+  });
+
+  it("advertises the edit shortcut", () => {
+    expect(pagerFooterHint()).toContain("e edit");
   });
 
   it("shows the empty-state line when there is nothing to page", () => {

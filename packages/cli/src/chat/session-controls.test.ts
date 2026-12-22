@@ -636,6 +636,20 @@ describe("chat session project isolation", () => {
     expect(longSecond.sessionId).not.toBe(longFirst.sessionId);
   });
 
+  it("names a fork asked for with a long run of separators in linear time, trimmed as before", async () => {
+    const store = new InMemoryDurableRunStore();
+    // The old `/^-+|-+$/g` restarted its scan at every one of these hyphens: quadratic, seconds at this length.
+    const requested = `--a${"-".repeat(200_000)}b!!`;
+    const started = performance.now();
+    const fork = await createForkedSession(store, agent, "base", "project", [], requested);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(fork.ok).toBe(true);
+    expect(fork.sessionId.startsWith("a---")).toBe(true);
+    expect(fork.sessionId.length).toBe(80);
+    const short = await createForkedSession(store, agent, "base", "project", [], " --my fork!! ");
+    expect(short.sessionId).toBe("my-fork");
+  });
+
   it("rejects fractional token totals as malformed accounting", () => {
     const record = recordWithMetadata({
       chatUsageAccounting: {
