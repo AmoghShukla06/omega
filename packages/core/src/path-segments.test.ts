@@ -37,6 +37,7 @@ import {
   gcsObjectStorageClient,
   s3ObjectStorageClient,
 } from "./object-storage-loaders.js";
+import { vertexPath } from "./path-segment.js";
 import { createRequestsToolkit } from "./requests-toolkit.js";
 import { pollOmegaRuntimeAdapterInvocationStatus } from "./runtime-adapters.js";
 import { createSapAiCoreChatProvider } from "./sap-ai-core-chat.js";
@@ -554,6 +555,22 @@ describe("Vertex AI project and location", () => {
         }
     },
   );
+  // The other two check the project themselves when they are created.
+  it.each(calls.filter(([name]) => !/^Anthropic|^multimodal/.test(name)))(
+    "%s: a project read from an unset variable does not stop its creation",
+    async (_name, url, call) => {
+      const unset = undefined as unknown as string;
+      expect((await sentBy(call, unset, "us-east1")).sent[0]).toBe(url.replace("P", "undefined"));
+    },
+  );
+  it("an embedder that is only created, never called, accepts an unset project", () => {
+    const project = undefined as unknown as string;
+    expect(vertexPath(project, "us-east1")).toBe("projects/undefined/locations/us-east1");
+    expect(() => createVertexEmbedder({ project, getToken: async () => "token" })).not.toThrow();
+    expect(() => createVertexEmbedder({ project: "", getToken: async () => "token" })).toThrow(
+      "project must not be empty",
+    );
+  });
   it.each(calls)(
     "%s: refuses a project or location that is no segment",
     async (_name, _url, call) => {

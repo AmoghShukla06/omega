@@ -22,9 +22,9 @@ export function pathSegment(value: string, label: string): string {
  * read from a file often ends in one.
  */
 export function vertexPath(project: string, location: string): string {
-  const [projectId, place] = [project, location].map((value) => value.replace(/[\t\n\r]/g, "")) as [
-    string,
-    string,
-  ];
+  // `String`: a project read from an unset variable is undefined, and creating a provider must not fail on it; its call does.
+  const [projectId, place] = [project, location].map((value) =>
+    String(value).replace(/[\t\n\r]/g, ""),
+  ) as [string, string];
   return `projects/${pathSegment(projectId, "project").replaceAll("%3A", ":")}/locations/${pathSegment(place, "location")}`;
 }
