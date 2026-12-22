@@ -28,7 +28,6 @@ import { createForgeEmbedder } from "../testing/forge-embedder.js";
  */
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const CATALOG = "docs/memory/16-backends.md";
-const RECORD = "docs/programs/memory-eval/BACKENDS-2026-10-13.md";
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 /** A page's text with every run of whitespace made one space, so a phrase wrapped across lines still matches. */
 const flat = (text: string): string => text.replace(/\s+/g, " ");
@@ -140,7 +139,7 @@ const RETIRED_CLAIMS = [
 ];
 
 /**
- * Pinecone's hosted service passed its live test on 2026-10-13 (the record's row 21). These sentences
+ * Pinecone's hosted service passed its live test on 2026-10-13 (the catalog's Pinecone row). These sentences
  * said no such run existed. The nine other hosted stores' pages say it of themselves, rightly, so each
  * phrase is checked only on the page it was on.
  */
@@ -264,10 +263,11 @@ describe("no page claims more backend evidence than the catalog", () => {
     expect(found).toEqual([]);
   });
 
-  it("says, wherever a page says whether Pinecone's hosted live test ran, that it ran, as the record does", () => {
-    if (existsSync(join(ROOT, RECORD))) {
-      expect(flat(read(RECORD))).toMatch(/\| 21 \| Pinecone \|[^|]*\|[^|]*\| The hosted service, [^|]*a round trip 1\/1 and a verified erasure 1\/1/);
-    }
+  it("says, wherever a page says whether Pinecone's hosted live test ran, that it ran, as the catalog does", () => {
+    const pinecone = catalogRows(read(CATALOG)).find((row) => row.name === "Pinecone");
+    expect(pinecone?.provenAgainst).toContain("The hosted service passed a live round trip and a verified erasure on a throw-away index, 2026-10-13; the kit has not run against it");
+    const silent = [...new Set(PINECONE_RUN_DENIED.map(([page]) => page))].filter((page) => !flat(read(page)).includes("a round trip and a verified erasure, not the kit"));
+    expect(silent).toEqual([]);
     const found = PINECONE_RUN_DENIED.filter(([page, phrase]) => flat(read(page)).includes(phrase)).map(
       ([page, phrase]) => `${page}: "${phrase}"`
     );

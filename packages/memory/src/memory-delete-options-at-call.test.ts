@@ -83,8 +83,8 @@ const cases: ReadonlyArray<readonly [string, () => MemoryDeleteOptions]> = [
   ["an identity that is a string", () => ({ identity: "bob" }) as unknown as MemoryDeleteOptions],
   ["options inherited from a class", () => new ClassOptions() as MemoryDeleteOptions],
   [
-    "an own tenant-view mark",
-    () => ({ identity: BOB, [GUARD]: () => true }) as MemoryDeleteOptions,
+    "an own tenant-view mark whose guard denies",
+    () => ({ identity: BOB, [GUARD]: () => false }) as MemoryDeleteOptions,
   ],
   [
     "an inherited tenant-view mark",
