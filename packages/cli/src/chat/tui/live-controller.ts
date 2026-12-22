@@ -6125,7 +6125,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
       const onStartupTimeout = (): void => {
         if (startupTimedOut || startupReady || stopped) return;
-        startupTimedOut = true;
+        startupTimedOut = true; void closeBrowser(); // stops the MCP servers this start launched
         const timeout = formatTuiStartupTimeout(startupTimeoutMs);
         emitLifecycle("startup.error", `startup timed out after ${timeout} while ${startupStage}`);
         recordStartupFailure(h, {
@@ -6147,13 +6147,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
       armStartupTimeout();
       // MCP servers have their own time budget, so the time spent on them never counts against the startup deadline.
-      let connectingMcpServers: readonly ChatMcpConnectingServer[] = [];
+      let connectingMcpServers: readonly ChatMcpConnectingServer[] = []; const startupMcpClients: McpClient[] = [];
       const loadStartupMcpTools: typeof loadChatMcpTools = async (servers, io, bridgeOptions) => {
-        clearStartupTimeout();
+        if (stopped || startupTimedOut) return { tools: [], notes: [], diagnostics: [] }; clearStartupTimeout(); disposeToolRuntime = () => closeMcpClients(startupMcpClients); // until the runtime that owns them exists
         try {
           // Headless runs have nobody to tell that a server joined late: they wait for every server's own budget.
           const waitMs = options.mcpStartupWaitMs ?? (options.headless === true ? undefined : TUI_MCP_STARTUP_WAIT_MS);
-          const bridged = await sayWhenMcpWaitIsLong(loadChatMcpTools(servers, io, { ...bridgeOptions, ...(waitMs !== undefined ? { waitMs } : {}) }), waitMs, h);
+          const bridged = await sayWhenMcpWaitIsLong(loadChatMcpTools(servers, io, { ...bridgeOptions, onClient: (client) => { startupMcpClients.push(client); bridgeOptions?.onClient?.(client); }, ...(waitMs !== undefined ? { waitMs } : {}) }), waitMs, h);
           connectingMcpServers = bridged.connecting ?? [];
           return bridged;
         } finally {
@@ -9340,7 +9340,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (typeof schedulerTimer.unref === "function") schedulerTimer.unref(); // don't keep the process alive
         }
       } catch (err) {
-        if (startupTimedOut) return;
+        if (startupTimedOut) return; if (!ready) void closeBrowser(); // this session can never run, so its MCP servers end here
         emitLifecycle("startup.error", safeTuiLifecycleErrorDetail(err));
         // X-6 (c) — a startup failure says WHAT HAPPENED and WHAT TO DO. The old copy was
         // `safeTuiError`'s one-size tail ("Check the connection and configuration, then retry"),
@@ -14974,6 +14974,10 @@ async function sayWhenMcpWaitIsLong<T>(loading: Promise<T>, waitMs: number | und
   }
 }
 
+async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
+  await Promise.allSettled(clients.map(async (client) => client.close?.()));
+}
+
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
 import { pendingChatRelaunch } from "../chat-relaunch.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
@@ -14988,3 +14992,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import type { McpClient } from "@omega/core";

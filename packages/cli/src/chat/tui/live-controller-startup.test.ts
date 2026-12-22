@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -29,6 +29,17 @@ vi.mock("../session-runtime.js", async (importOriginal) => {
     ...actual,
     createChatSessionRuntime: (...args: Parameters<typeof actual.createChatSessionRuntime>) =>
       sessionStep.run?.() ?? actual.createChatSessionRuntime(...args),
+  };
+});
+
+/** The step after the MCP servers, still inside the creation of the tool runtime. */
+const platformStep = vi.hoisted(() => ({ run: undefined as (() => Promise<never>) | undefined }));
+vi.mock("../../agent-platform-tools.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../agent-platform-tools.js")>();
+  return {
+    ...actual,
+    discoverPlatformAgentTools: (...args: Parameters<typeof actual.discoverPlatformAgentTools>) =>
+      platformStep.run?.() ?? actual.discoverPlatformAgentTools(...args),
   };
 });
 
@@ -79,6 +90,48 @@ const silentServer = (name: string) => ({
   trusted: true,
 });
 
+/** Records its process id in `file`, answers `initialize` only if asked to, and stays up when its input closes. */
+const lingeringServer = (name: string, file: string, answers: boolean) => ({
+  name,
+  command: process.execPath,
+  trusted: true,
+  args: [
+    "-e",
+    `
+    require("node:fs").writeFileSync(${JSON.stringify(file)}, String(process.pid));
+    setInterval(() => {}, 1000);
+    require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const message = JSON.parse(line);
+      if (message.id === undefined || !${String(answers)}) return;
+      const result = message.method === "initialize"
+        ? { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } }
+        : { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object" } }] };
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\\n");
+    });`,
+  ],
+});
+const lingering: number[] = [];
+async function pidIn(file: string): Promise<number> {
+  const pid = await vi.waitFor(
+    async () => {
+      const read = Number(await readFile(file, "utf8"));
+      expect(read).toBeGreaterThan(0);
+      return read;
+    },
+    { timeout: 20_000 },
+  );
+  lingering.push(pid);
+  return pid;
+}
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const LONG_MESSAGE = `please look at the billing export and ${"check every row of the export, ".repeat(6)}then tell me what is wrong`;
 
 let root: string;
@@ -100,8 +153,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
   sessionStep.run = undefined;
+  platformStep.run = undefined;
   await controller?.shutdown?.();
   controller = undefined;
+  for (const pid of lingering.splice(0)) if (isRunning(pid)) process.kill(pid, "SIGKILL");
   http?.closeAllConnections();
   http?.close();
   http = undefined;
@@ -270,6 +325,47 @@ describe("chat startup with MCP servers that do not answer", () => {
     });
     await chat.started;
     expect(chat.text()).toContain("+ 1 tool from MCP server 'slow'");
+  }, 60_000);
+});
+
+describe("a chat startup that does not finish stops the MCP servers it launched", () => {
+  const unfinished = [
+    { name: "timed out", says: "startup timed out", run: () => new Promise<never>(() => {}) },
+    {
+      name: "failed",
+      says: "Startup failed",
+      run: () => Promise.reject(new Error("the platform tools broke")),
+    },
+  ];
+  it.each(unfinished)(
+    "when creating the chat tools $name",
+    async ({ says, run }) => {
+      platformStep.run = run;
+      const file = path.join(root, "server.pid");
+      const chat = await launch([lingeringServer("lingering", file, true)], {
+        startupTimeoutMs: 6_000,
+      });
+      const pid = await pidIn(file);
+      await vi.waitFor(() => expect(chat.live.hasStartupFailure?.()).toBe(true), {
+        timeout: 30_000,
+      });
+      expect(chat.text()).toContain(says);
+      // Nothing else ends it: the chat is still open, showing why it could not start.
+      await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 10_000 });
+    },
+    60_000,
+  );
+
+  it("when the chat is closed while they are still connecting", async () => {
+    const file = path.join(root, "server.pid");
+    const chat = await launch([lingeringServer("lingering", file, false)], {
+      mcpStartupWaitMs: 40_000,
+    });
+    const pid = await pidIn(file);
+    const closing = chat.live.shutdown?.();
+    // Long before the server's own 30-second limit, which a closing process does not wait for.
+    await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 10_000 });
+    await closing;
   }, 60_000);
 });
 
