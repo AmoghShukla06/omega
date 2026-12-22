@@ -204,7 +204,7 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(vErr).toMatchObject({ eventsReceived: 1, transportCut: true, cause: err });
   });
 
-  it("keeps the type of a transport error that already ruled on its replay, and never resends it", async () => {
+  it("keeps a transport error that already ruled on its replay as the cause, and never resends it", async () => {
     const ruled = Object.assign(new Error("response stream disconnected", { cause: Object.assign(new Error("destroyed"), { code: "ERR_HTTP2_INVALID_SESSION" }) }), {
       code: "TRANSPORT_STREAM_DISCONNECTED", phase: "stream", replaySafe: false,
     });
@@ -216,7 +216,9 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
         return cutStream('data: {"type":"response.created"}\n\n', () => ruled);
       }) as unknown as typeof fetch,
     });
-    expect(await collectModelStream(model().stream!(request)).catch((error: unknown) => error)).toBe(ruled);
+    expect(await collectModelStream(model().stream!(request)).catch((error: unknown) => error)).toMatchObject({
+      code: "MODEL_STREAM_INTERRUPTED", transportCut: true, cause: ruled,
+    });
     expect(calls).toBe(1);
 
     calls = 0;
@@ -228,7 +230,9 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     await expect(runtime.run(
       { id: "a", name: "A", model: "ruled", instructions: "Go", tools: [], sandbox: { mode: "none" } },
       { input: "hi" },
-    )).rejects.toMatchObject({ code: "TRANSPORT_STREAM_DISCONNECTED", replaySafe: false });
+    )).rejects.toMatchObject({
+      code: "MODEL_STREAM_INTERRUPTED", cause: { code: "TRANSPORT_STREAM_DISCONNECTED", replaySafe: false },
+    });
     expect(calls).toBe(1);
   });
 
