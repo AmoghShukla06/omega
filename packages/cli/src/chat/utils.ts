@@ -1,4 +1,5 @@
 import { formatOmegaShellArgv, type JsonObject, type JsonValue, type ModelStreamEvent, type RunOutput } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 
 export function valueAfter(args: readonly string[], flag: string): string | undefined {
@@ -73,6 +74,13 @@ export function numberField(content: JsonObject, key: string): number | undefine
 export function stringField(content: JsonObject, key: string): string | undefined {
   const value = content[key];
   return typeof value === "string" ? value : undefined;
+}
+
+/** The file's content after a `file_write`: the content, or for `mode: "append"` the current text plus it. */
+export function fileWriteResult(args: unknown, current: string | null): string {
+  const content = ownField(args, "content");
+  const text = typeof content === "string" ? content : "";
+  return ownField(args, "mode") === "append" ? (current ?? "") + text : text;
 }
 
 export function countLines(text: string): number {

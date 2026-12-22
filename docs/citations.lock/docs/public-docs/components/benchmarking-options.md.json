@@ -130,7 +130,7 @@
       "packages/core/src/command-output-view.ts:47-51": [{ "text": "export function viewCommandOutput(text: string, budget: number): CommandOutputView | undefined {", "sha": "2512b6f1dd6e" }],
       "packages/core/src/context-rot.ts:100-136": [{ "text": "* (`interactive ? \"pause\" : \"halt_needs_review\"`).", "sha": "fd7e64d730d9" }],
       "packages/core/src/embodiment-profile.ts:383-408": [{ "text": "/**", "sha": "508c9002cb06" }],
-      "packages/core/src/personal-tools.ts:1371-1381": [{ "text": "const stdout = await spillCommandOutput(context.sandbox, result.stdout, {", "sha": "2138ca9e9325" }],
+      "packages/core/src/personal-tools.ts:1381-1391": [{ "text": "const stdout = await spillCommandOutput(context.sandbox, result.stdout, {", "sha": "2138ca9e9325" }],
       "packages/core/src/personal-tools.ts:459-462": [{ "text": "export function createCorePersonalTools(options: CorePersonalToolOptions = {}): ToolDefinition[] {", "sha": "7255db81b766" }],
       "packages/core/src/runtime-curiosity.ts:1-24": [{ "text": "/**", "sha": "631ba28a09f8" }],
       "packages/core/src/runtime-tool-skill.ts:1-24": [{ "text": "/**", "sha": "b87494d0794a" }],

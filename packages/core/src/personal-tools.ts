@@ -1169,6 +1169,16 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
               evidence: { path: filePath }
             };
           }
+          // The append writes the whole file back from its decoded text, so a file whose bytes that text does not hold
+          // (Latin-1, UTF-16) would be changed.
+          if (mode === "append" && before.state === "read" && !Buffer.from(before.text, "utf8").equals(before.bytes)) {
+            return {
+              path: filePath,
+              ok: false,
+              error: `file_write: cannot append to ${filePath} because it is not UTF-8 text. The file was not changed. Append with a command or script that writes the file's own encoding.`,
+              evidence: { path: filePath }
+            };
+          }
           const nextContent = mode === "append" && before.state === "read"
             ? before.text + content
             : content;
