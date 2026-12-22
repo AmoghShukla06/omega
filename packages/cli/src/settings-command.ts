@@ -105,7 +105,7 @@ export async function settingsCommand(
   const err = io.stderr ?? process.stderr;
   const env = io.env ?? process.env;
   const sub = args[0];
-  if (sub === undefined || sub === "help" || sub === "--help" || sub === "-h") {
+  if (sub === undefined || sub === "help" || args.includes("--help") || args.includes("-h")) {
     out.write(`${SETTINGS_HELP}\n`);
     return 0;
   }

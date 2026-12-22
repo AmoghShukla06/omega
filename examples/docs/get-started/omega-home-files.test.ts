@@ -71,7 +71,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
-  [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
+  [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
@@ -97,6 +97,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
   // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
   [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
+  [cli("chat/session-groups.ts")]: { writes: ["session-groups.json"] },
   [cli("chat/directory-trust.ts")]: {
     writes: ["directory-trust", "decisions.json", "directory-trust.key"],
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
@@ -111,6 +112,11 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/pair-login.ts")]: { writes: ["pairing", "pairings.json", "pairing.key"], derived: ["pairings.json.corrupt-<time>"] },
   [cli("chat/profiles.ts")]: { writes: ["profiles.json", "profiles.key", "brain"], derived: ["profiles.json.corrupt-<time>"] },
   [cli("chat/profile-surface.ts")]: { writes: [] },
+  // plugins.json is only read; omega-settings.json is the bundle, written where the command runs.
+  [cli("settings-command.ts")]: {
+    writes: ["config.json", "models.json", "profiles.json", "settings-backups"],
+    other: ["plugins.json", "omega-settings.json"]
+  },
   // Read the profile's token files and registry to authenticate a remote call; they write nothing in the home.
   [cli("deploy-profile-connection.ts")]: { writes: [] },
   [cli("runs-remote.ts")]: { writes: [] },
@@ -126,7 +132,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: [],
     other: ["state-version.json", "memory.json", "chat-memory.json", "chat.config.json", "config.json", "connect.json"]
   },
-  [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
+  [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"], other: ["package.json"] },
   [cli("telemetry/config.ts")]: { writes: ["telemetry.json"], other: ["config.json", "chat.config.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
   [cli("chat/trajectdb-bridge.ts")]: {
@@ -146,6 +152,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
   [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
   [cli("skill-inventory.ts")]: { writes: [] },
+  // Names the home's credential stores to check a grant; its Docker client files go to a temporary directory.
+  "packages/core/src/sandbox.ts": { writes: [], other: ["config.json", "meta.json"] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {

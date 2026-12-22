@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -20,6 +28,19 @@ afterEach(() => {
 });
 
 describe("settings bundle", () => {
+  it("answers --help for the command and each subcommand without touching a file", async () => {
+    for (const args of [["--help"], ["export", "--help"], ["import", "-h"]]) {
+      let out = "";
+      const code = await settingsCommand(args, {
+        env: envFor(root),
+        stdout: { write: (text: string) => ((out += text), true) },
+      });
+      expect(code, args.join(" ")).toBe(0);
+      expect(out).toContain("omega settings export");
+    }
+    expect(readdirSync(root)).toEqual([]);
+  });
+
   it("exports portable settings without secret values or machine token paths", async () => {
     const env = envFor(root);
     mkdirSync(path.join(root, "profiles", "work"), { recursive: true });

@@ -376,6 +376,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "use", summary: "select the profile for the next launch" },
       { name: "connection", summary: "set, show or clear connection metadata" }
     ] },
+    { name: "settings", summary: "move local Omega setup between machines", subcommands: [
+      { name: "export", summary: "write the setup, without secrets, to a bundle" },
+      { name: "import", summary: "preview or apply a bundle" }
+    ] },
     { name: "datasets", summary: "Studio datasets", subcommands: [
       { name: "list", summary: "datasets on the Studio server" },
       { name: "get", summary: "one dataset and its rows" },
