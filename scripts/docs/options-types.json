@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13853
+    "fields": 13857
   },
   "types": [
     {
@@ -12565,6 +12565,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "holdsConversation",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "smokeContract",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
@@ -20231,6 +20236,7 @@
         "cacheWriteTtl",
         "billingSource",
         "keepsTurnHints",
+        "holdsConversation",
         "smokeContract",
         "generate",
         "stream",
@@ -26487,6 +26493,11 @@
         },
         {
           "name": "billing",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         }
@@ -36930,6 +36941,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },

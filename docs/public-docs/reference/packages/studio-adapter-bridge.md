@@ -16,7 +16,7 @@ npm install @future-agi/omega-studio-adapter-bridge@1.8.2
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-adapter-bridge` | An agent that is not Omega's own, in a process of its own speaking omega-bridge/1 (ANY-HARNESS B.1): the protocol's types and validator, the process Studio starts, its client, the run mapping, thread state and the `bridge` entry kind. | `packages/studio-adapter-bridge/src/index.ts` | `packages/studio-adapter-bridge/dist/index.js` | 132 |
+| `@omega/studio-adapter-bridge` | An agent that is not Omega's own, in a process of its own speaking omega-bridge/1 (ANY-HARNESS B.1): the protocol's types and validator, the process Studio starts, its client, the run mapping, thread state and the `bridge` entry kind. | `packages/studio-adapter-bridge/src/index.ts` | `packages/studio-adapter-bridge/dist/index.js` | 134 |
 | `@omega/studio-adapter-bridge/ambient-configurable` | No module comment. | `packages/studio-adapter-bridge/src/ambient-configurable.ts` | `packages/studio-adapter-bridge/dist/ambient-configurable.js` | 3 |
 | `@omega/studio-adapter-bridge/postgres-provision` | Postgres provisioning for one deployment, in Node: no Python helper and no helper interpreter. | `packages/studio-adapter-bridge/src/postgres-provision.ts` | `packages/studio-adapter-bridge/dist/postgres-provision.js` | 8 |
 
@@ -24,6 +24,7 @@ npm install @future-agi/omega-studio-adapter-bridge@1.8.2
 
 | Export | Kind | Summary | Declared in |
 | --- | --- | --- | --- |
+| `ASGI_LAUNCHER_MISSING_MESSAGE` | const | Fixed refusal when the installed Omega package does not contain the Python ASGI launcher. | `packages/studio-adapter-bridge/src/asgi.ts` |
 | `BRIDGE_CHILD_GID_VARIABLE` | const | — | `packages/studio-adapter-bridge/src/postgres-host.ts` |
 | `BRIDGE_CHILD_UID_VARIABLE` | const | Host configuration (never a request): the uid and gid the bridge child runs as. | `packages/studio-adapter-bridge/src/postgres-host.ts` |
 | `BRIDGE_DATA_VARIABLE` | const | — | `packages/studio-adapter-bridge/src/protocol.ts` |
@@ -145,6 +146,7 @@ npm install @future-agi/omega-studio-adapter-bridge@1.8.2
 | `projectChildEnvironment` | function | The one builder of a project child's environment, by name (graph children and the Python auth worker): the host's base names that are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and the server sets it, else the project's own value, else nothing; a refused name is left out, and a declared base name keeps the host's value. | `packages/studio-adapter-bridge/src/process.ts` |
 | `provisionBridgePostgres` | function | Provisions the deployment's own role and schema and writes its 0600 URI file in a fresh 0700 directory. | `packages/studio-adapter-bridge/src/postgres-host.ts` |
 | `readSubgraphCheckpoints` | function | Newest first across every child namespace; the caller caps the list. | `packages/studio-adapter-bridge/src/subgraph-checkpoints.ts` |
+| `resolveAsgiLauncher` | function | Resolves the trusted `_asgi_launch.py` inside the Omega installation holding `anchor`. | `packages/studio-adapter-bridge/src/asgi.ts` |
 | `spawnHandOff` | function | The second half: starts `argv` through setpriv, run as `owner` (Node's spawn {uid, gid}), in its own process group, then checks the child's /proc status (verifyChildPrivileges). | `packages/studio-adapter-bridge/src/process.ts` |
 | `startAsgiApplication` | function | Starts a project ASGI app on private loopback; HTTP bodies remain opaque bytes. | `packages/studio-adapter-bridge/src/asgi.ts` |
 | `startBridge` | function | Starts the process `source` names and reads what it serves. | `packages/studio-adapter-bridge/src/kind.ts` |
