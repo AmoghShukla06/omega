@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/erasure-and-retention.md": {
-      "packages/cli/src/memory-command.ts:729-773": [{ "text": "]", "sha": "15b2b9f0ed16" }],
+      "packages/cli/src/memory-command.ts:737-781": [{ "text": "]", "sha": "15b2b9f0ed16" }],
       "packages/memory/src/event-log/event-log.ts:551-561": [{ "text": "const scope = requireScope(input.scope);", "sha": "a71cbe0f864f" }],
       "packages/memory/src/event-log/event-log.ts:616-619": [{ "text": "private seal(base: Record<string, unknown>): MemoryEvent {", "sha": "fc2e0da61407" }],
       "packages/memory/src/event-log/validation.ts:53-64": [{ "text": "export function requireScope(scope: OmegaMemoryScopeRef): OmegaMemoryScopeRef {", "sha": "4460fa412e9c" }],
@@ -48,9 +48,9 @@
       "packages/memory/src/service/gate.ts:327-357": [{ "text": "write(input: ManagedMemoryGateWriteInput): MemoryEvent {", "sha": "4833facb03f7" }],
       "packages/memory/src/service/service.ts:230-259": [{ "text": "write(principal: MemoryPrincipal, node: string, input: MemoryWriteInput): MemoryEvent {", "sha": "0a24dcc7ad37" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:3049-3059": [{ "text": "/**", "sha": "68b711c5744e" }],
-      "packages/memory/src/stores/memory.ts:3701-3707": [{ "text": "}", "sha": "1606327a106f" }],
-      "packages/memory/src/stores/memory.ts:5097-5103": [{ "text": "", "sha": "a7b7d118bce0" }]
+      "packages/memory/src/stores/memory.ts:3068-3078": [{ "text": "/**", "sha": "68b711c5744e" }],
+      "packages/memory/src/stores/memory.ts:3708-3714": [{ "text": "}", "sha": "1606327a106f" }],
+      "packages/memory/src/stores/memory.ts:5104-5110": [{ "text": "", "sha": "a7b7d118bce0" }]
     }
   }
 }

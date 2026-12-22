@@ -19,7 +19,7 @@ import {
   planWorkflowFork, planWorkflowForkAsync, WorkflowForkError, WorkflowGraphChangedError, type AgentWorkflowCheckpoint, type AgentWorkflowRunInput, type JsonObject, type WorkflowForkPlan
 } from "@omega/core";
 import {
-  STUDIO_EXPERIMENT_METADATA_KEY, STUDIO_GRAPH_CHANGE_WARNING, STUDIO_NOT_REWOUND, StudioProtocolError, studioPresetRunOf, type StudioBreakpoints, type StudioForkPlan, type StudioForkRequest, type StudioRunView
+  isJsonObject, STUDIO_EXPERIMENT_METADATA_KEY, STUDIO_GRAPH_CHANGE_WARNING, STUDIO_NOT_REWOUND, StudioProtocolError, studioPresetRunOf, type StudioBreakpoints, type StudioForkPlan, type StudioForkRequest, type StudioRunView
 } from "@omega/studio-protocol";
 import { BRIDGE_ENTRY_KIND } from "@omega/studio-adapter-bridge";
 import type { IncomingMessage } from "node:http";
@@ -151,9 +151,11 @@ export async function planStudioFork(
   }
   const requestedBreakpoints = ownField(request, "breakpoints");
   if (requestedBreakpoints !== undefined) assertLiveBreakpoints(execution.fixture.workflow, requestedBreakpoints);
-  const plannedBreakpoints: StudioBreakpoints | undefined = requestedBreakpoints === undefined ? undefined : (() => {
-    const before = (requestedBreakpoints.before ?? []).filter((id) => bridge || core.willRun.includes(id));
-    const after = (requestedBreakpoints.after ?? []).filter((id) => bridge || core.willRun.includes(id));
+  // Edited bridge forks run via updateAndContinue, which rejects per-run breakpoints and never pauses at start.
+  const effectiveBreakpoints = isEditedBridgeFork(bridge, core.checkpoint) ? undefined : requestedBreakpoints;
+  const plannedBreakpoints: StudioBreakpoints | undefined = effectiveBreakpoints === undefined ? undefined : (() => {
+    const before = (effectiveBreakpoints.before ?? []).filter((id) => bridge || core.willRun.includes(id));
+    const after = (effectiveBreakpoints.after ?? []).filter((id) => bridge || core.willRun.includes(id));
     return before.length === 0 && after.length === 0 ? undefined : { ...(before.length > 0 ? { before } : {}), ...(after.length > 0 ? { after } : {}) };
   })();
   const plan: StudioForkPlan = {
@@ -172,7 +174,7 @@ export async function planStudioFork(
   };
   const carried = {
     ...(allowUnfingerprinted ? { allowUnfingerprintedCheckpoint: true as const } : {}),
-    ...(requestedBreakpoints === undefined ? {} : { breakpoints: requestedBreakpoints })
+    ...(effectiveBreakpoints === undefined ? {} : { breakpoints: effectiveBreakpoints })
   };
   if (request.preset === undefined) {
     // The fork keeps the preset its parent ran with, so it passes the decision a run start does on that one (a rerun's rule): a preset
@@ -248,4 +250,11 @@ function childLevel(parent: StudioRunView, nodeId: string): StudioProtocolError 
     `Forks start at the parent level: \`${nodeId}\` runs a child workflow inside this run, and Studio forks only the parent's steps. ` +
     `Edit \`${nodeId}\`'s output${at} or replay the parent from the step before it instead.`, 422,
     { nodeId, ...(finished === undefined ? {} : { step: finished.superstep + 1 }) });
+}
+
+/** True when a bridge fork carries a state edit (`updateAndContinue`), which cannot honour per-run breakpoints. */
+function isEditedBridgeFork(bridge: boolean, checkpoint: AgentWorkflowCheckpoint): boolean {
+  if (!bridge) return false;
+  const meta = ownField(checkpoint.state, "bridge");
+  return isJsonObject(meta) && ownField(meta, "studioFork") === "state-edit-continue";
 }

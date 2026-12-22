@@ -11,6 +11,7 @@ import {
 } from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { KEYLESS_FALLBACK_NOTICE, KEYLESS_FALLBACK_SCRIPT_NOTICE } from "../chat/backend-resolution.js";
 
 /**
  * `omega chat "hello"` at a terminal is one turn: chat reads no more input and exits after it (ChatCommandIo.oneShot).
@@ -65,12 +66,14 @@ class ScriptedProvider implements ModelProvider {
 async function oneShot(
   args: readonly string[],
   options: { readonly isTty: boolean; readonly provider?: ModelProvider; readonly memory?: InMemoryMemoryStore; readonly workspace?: string }
-): Promise<{ readonly code: number; readonly text: string; readonly workspace: string }> {
+  ): Promise<{ readonly code: number; readonly text: string; readonly stderr: string; readonly workspace: string }> {
   const workspace = options.workspace ?? mkdtempSync(path.join(scratch, "ws-"));
   const home = mkdtempSync(path.join(scratch, "home-"));
   const chunks: string[] = [];
+  const errors: string[] = [];
   const code = await chatCommand(args, {
     stdout: { write: (value: string) => (chunks.push(value), true) },
+    stderr: { write: (value: string) => (errors.push(value), true) },
     isTty: options.isTty,
     color: false,
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_NO_UPDATE_CHECK: "1" },
@@ -79,7 +82,7 @@ async function oneShot(
     sessionStore: new InMemoryDurableRunStore(),
     ...(options.provider !== undefined ? { provider: options.provider } : {})
   });
-  return { code, text: chunks.join(""), workspace };
+  return { code, text: chunks.join(""), stderr: errors.join(""), workspace };
 }
 
 /** The output with the workspace path taken out, so only commands can match {@link SLASH_COMMAND}. */
@@ -104,15 +107,26 @@ describe("a one-shot `omega chat <prompt>` names no slash command (injected TTY 
       expect(commandsIn(result), result.text).toEqual([]);
     }, 60_000);
 
-    it(`${where}: the keyless echo answer names shell commands, never /login or /getstarted`, async () => {
+    it(`${where}: a keyless echo launch fails before sending the prompt and prints one shell fix on stderr`, async () => {
       const result = await oneShot(["hello"], { isTty });
-      expect(result.code, result.text).toBe(0);
-      expect(result.text).toContain("Echo: hello");
-      // A terminal renders the backticks as inline code, so match the words.
-      expect(result.text).toMatch(/Connect one with `?omega login <vendor> --api-key`?, then pass --backend <vendor>\./u);
-      expect(result.text).toContain("no model connected — offline echo");
+      expect(result.code, result.text).toBe(1);
+      expect(result.text).not.toContain("Echo: hello");
+      expect(result.stderr).toContain("No model is connected, so this non-interactive run was not sent.");
+      expect(result.stderr).toContain("omega login <vendor> --api-key");
+      expect(result.stderr).toContain("omega chat --backend <vendor>");
       expect(commandsIn(result), result.text).toEqual([]);
     }, 60_000);
+
+    for (const selection of [["--backend", "echo"], ["--model", "echo"]] as const) {
+      it(`${where}: ${selection.join(" ")} is an explicit quiet offline choice`, async () => {
+        const result = await oneShot([...selection, "hello"], { isTty });
+        expect(result.code, result.text).toBe(0);
+        expect(result.text).toContain("Echo: hello");
+        expect(`${result.text}${result.stderr}`).not.toContain(KEYLESS_FALLBACK_NOTICE);
+        expect(`${result.text}${result.stderr}`).not.toContain(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+        expect(`${result.text}${result.stderr}`).not.toContain("Offline echo only");
+      }, 60_000);
+    }
 
     it(`${where}: recalled memory shows no [/memory] or [/why] bracket`, async () => {
       const memory = new InMemoryMemoryStore();

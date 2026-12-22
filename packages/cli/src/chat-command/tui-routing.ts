@@ -5,6 +5,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument } from "./launch-args.js";
+import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -62,6 +63,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // the chat's user inside the project (chat/chat-user-id.ts).
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
+  "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
 ];
 
 const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts", "--no-orchestration-scripts"];
@@ -103,7 +105,8 @@ export function unknownChatTuiFlags(args: readonly string[], env?: NodeJS.Proces
   const found: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
-    if (!token.startsWith("--") || token === "--") continue;
+    if (token === "--") break;
+    if (!token.startsWith("--")) continue;
     if (valuedOrchestrationToggle(token) !== undefined) {
       if (!found.includes(token)) found.push(token);
       continue;
@@ -198,30 +201,8 @@ export async function maybeRunChatTui(
     else writeOut(io, refusal.message);
     return refusal.exitCode;
   }
-  // Default unset NODE_ENV to production strictly while loading React/Ink so react-reconciler binds
-  // its production build (avoiding dev performance.measure leaks), then restore process.env before
-  // runChatTui executes so child processes that inherit the host environment never see a synthetic value.
-  const hadNodeEnv = Object.hasOwn(process.env, "NODE_ENV");
-  const previousNodeEnv = hadNodeEnv ? process.env["NODE_ENV"] : undefined;
-  const shouldDefaultProd =
-    !Object.hasOwn(process.env, "VITEST") &&
-    !Object.hasOwn(process.env, "NODE_TEST_CONTEXT") &&
-    (!hadNodeEnv || !previousNodeEnv);
-  if (shouldDefaultProd) {
-    process.env["NODE_ENV"] = "production";
-  }
-  let runChatTui: typeof import("../chat/tui/entry.js").runChatTui;
-  try {
-    ({ runChatTui } = await import("../chat/tui/entry.js"));
-  } finally {
-    if (shouldDefaultProd) {
-      if (hadNodeEnv && previousNodeEnv !== undefined) {
-        process.env["NODE_ENV"] = previousNodeEnv;
-      } else {
-        delete process.env["NODE_ENV"];
-      }
-    }
-  }
+  // React and Ink load with their production builds; see react-production-load.ts.
+  const { runChatTui } = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
   return await runChatTui(args, io);
 }
 
@@ -305,6 +286,7 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
   const missing: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
+    if (token === "--") break;
     const separator = token.indexOf("=");
     const flag = separator < 0 ? token : token.slice(0, separator);
     if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) || flag === "--continue") continue;

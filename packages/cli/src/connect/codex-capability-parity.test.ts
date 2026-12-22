@@ -41,7 +41,7 @@ describe("I9 — one derivation, two call sites", () => {
         supportsOriginalImageDetail: true,
         // Every allowlisted model reasons, so store:false requests ask for encrypted reasoning.
         reasoningModel: true,
-        store: false,
+        store: false, keepsTurnHints: true,
         requireStream: true,
         // The endpoint's pinned request field (builtin-providers.ts requestDefaults).
         parallelToolCalls: true

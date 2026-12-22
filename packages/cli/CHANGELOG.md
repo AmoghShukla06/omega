@@ -6,6 +6,8 @@ All notable changes to the Omega CLI are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-19
+
 ### Security
 - **The bundle never loads a package from the `@omega` npm scope.** That scope belongs to an
   unrelated third party. The bundle's startup pre-warm passed its two package names through a

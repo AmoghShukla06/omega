@@ -6,6 +6,7 @@ import type {
   AgentMailboxSessionPolicy,
   AgentMailboxSessionStatus
 } from "./agent-mailbox.js";
+import type { AgentEndpoint, AgentReference } from "./agent-communication.js";
 import { AgentMailboxGuardError, isTerminalAgentMailboxSessionStatus } from "./agent-mailbox-guards.js";
 import type { JsonObject } from "./types.js";
 
@@ -25,6 +26,9 @@ import type { JsonObject } from "./types.js";
  * - `requireAcknowledgement`: closing or archiving the session is refused while a delivery with
  *   `requiresAck` is still queued or claimed and unexpired (`agent_mailbox_acknowledgements_owed`).
  *   Pausing and reopening are not.
+ * - `allowedPeerEdges`: when set, only the listed directed sender-to-recipient routes are admitted. The built-in stores
+ *   also require a caller identity for send, claim and acknowledgement; message `from` and acknowledgement `by`
+ *   fields are claims, not authentication.
  *
  * A session without a policy, or a field left unset, keeps the store's plain behaviour. A stored number out of range is refused on load.
  */
@@ -51,6 +55,20 @@ export function assertValidAgentMailboxSessionPolicy(policy: AgentMailboxSession
   assertPolicyInteger(subject, "maxPendingDeliveries", policy.maxPendingDeliveries, 0);
   assertPolicyInteger(subject, "defaultClaimLeaseMs", policy.defaultClaimLeaseMs, 1);
   assertPolicyInteger(subject, "maxDeliveryAttempts", policy.maxDeliveryAttempts, 1);
+  if (policy.allowedPeerEdges !== undefined) {
+    if (!Array.isArray(policy.allowedPeerEdges)) {
+      throw new RangeError(`${subject} allowedPeerEdges must be an array.`);
+    }
+    for (const edge of policy.allowedPeerEdges) {
+      if (!isPeerId(edge?.fromId) || !isPeerId(edge?.toId)) {
+        throw new RangeError(`${subject} allowedPeerEdges must contain non-empty fromId and toId strings.`);
+      }
+    }
+  }
+}
+
+function isPeerId(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 function assertPolicyInteger(subject: string, name: string, value: unknown, min: number): void {
@@ -60,19 +78,148 @@ function assertPolicyInteger(subject: string, name: string, value: unknown, min:
   }
 }
 
+/** Whether this session has an explicit caller-authenticated peer policy. */
+export function agentMailboxSessionRequiresCaller(session: AgentMailboxSession): boolean {
+  return session.policy?.allowedPeerEdges !== undefined;
+}
+
+/**
+ * Refuses a caller that is not the identity it is trying to act as. This is deliberately separate from
+ * the message envelope: adapters must pass the identity they authenticated, rather than letting `--from`
+ * or `--by` serve as authentication.
+ */
+export function assertAgentMailboxCallerMatches(
+  expectedId: string,
+  caller: AgentReference | AgentEndpoint | undefined,
+  action: "send" | "claim" | "acknowledge",
+  required: boolean
+): void {
+  if (caller === undefined) {
+    if (required) {
+      throw new AgentMailboxGuardError(
+        "agent_mailbox_caller_required",
+        `Agent mailbox ${action} requires an authenticated caller; the requested identity is not authentication.`,
+        { action, expected: expectedId }
+      );
+    }
+    return;
+  }
+  if (caller.id !== expectedId) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_caller_mismatch",
+      `Agent mailbox ${action} caller ${caller.id} does not match requested identity ${expectedId}.`,
+      { action, caller: caller.id, expected: expectedId }
+    );
+  }
+}
+
+/**
+ * Enforces a session's directed peer policy and authenticated sender. An explicitly empty edge list
+ * admits no route. The recipient is checked even when the sender is a listed participant.
+ */
+export function assertAgentMailboxPeerEdgeAllowed(
+  session: AgentMailboxSession,
+  fromId: string,
+  toId: string
+): void {
+  const edges = session.policy?.allowedPeerEdges;
+  if (edges === undefined) return;
+  const participantIds = new Set(session.participants.map((participant) => participant.endpoint.id));
+  if (!participantIds.has(fromId) || !participantIds.has(toId) || !edges.some((edge) => edge.fromId === fromId && edge.toId === toId)) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_peer_not_allowed",
+      `Agent mailbox session ${session.id} does not allow the peer edge ${fromId} -> ${toId}.`,
+      { sessionId: session.id, fromId, toId, allowedPeerEdges: edges.map((edge) => `${edge.fromId}->${edge.toId}`) }
+    );
+  }
+}
+
+export function assertAgentMailboxPeerAuthorization(
+  session: AgentMailboxSession,
+  fromId: string,
+  toId: string,
+  caller: AgentReference | AgentEndpoint | undefined
+): void {
+  if (!agentMailboxSessionRequiresCaller(session)) return;
+  assertAgentMailboxCallerMatches(fromId, caller, "send", true);
+  assertAgentMailboxPeerEdgeAllowed(session, fromId, toId);
+}
+
+/**
+ * A protected session accepts only a fresh queued delivery through append. Claims and
+ * acknowledgements have dedicated operations, so an authenticated sender cannot forge either
+ * state by appending a pre-built delivery record.
+ */
+export function assertAgentMailboxDeliveryIsFreshForAppend(
+  session: AgentMailboxSession,
+  delivery: AgentMailboxDelivery
+): void {
+  if (!agentMailboxSessionRequiresCaller(session)) return;
+  const hasClaim = delivery.claimedBy !== undefined
+    || delivery.claimedAt !== undefined
+    || delivery.claimExpiresAt !== undefined;
+  if (delivery.status === "queued" && !hasClaim && delivery.acknowledgement === undefined) return;
+  throw new AgentMailboxGuardError(
+    "agent_mailbox_delivery_state_not_allowed",
+    `Agent mailbox session ${session.id} accepts only fresh queued deliveries; claims and acknowledgements must use their dedicated operations.`,
+    {
+      sessionId: session.id,
+      deliveryId: delivery.id,
+      status: delivery.status,
+      hasClaim,
+      hasAcknowledgement: delivery.acknowledgement !== undefined,
+      action: "append"
+    }
+  );
+}
+
 /**
  * Refuses a new delivery the session's policy does not admit. `sessionDeliveries` are the deliveries
  * the session already holds; the new delivery's `createdAt` is the time expiry is judged at.
  *
- * @throws AgentMailboxGuardError - `agent_mailbox_intent_not_allowed` or `agent_mailbox_pending_limit`.
+ * @throws AgentMailboxGuardError - `agent_mailbox_intent_not_allowed`, `agent_mailbox_pending_limit` or a peer-policy code.
  */
+export function assertAgentMailboxClaimAuthorized(
+  session: AgentMailboxSession,
+  recipientId: string | undefined,
+  claimerId: string,
+  caller: AgentReference | AgentEndpoint | undefined
+): void {
+  if (!agentMailboxSessionRequiresCaller(session)) return;
+  if (recipientId === undefined) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_peer_not_allowed",
+      `Agent mailbox session ${session.id} requires a recipient identity for a policy-protected claim.`,
+      { sessionId: session.id, action: "claim" }
+    );
+  }
+  assertAgentMailboxCallerMatches(recipientId, caller, "claim", true);
+  if (claimerId !== recipientId) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_caller_mismatch",
+      `Agent mailbox claim identity ${claimerId} does not match recipient ${recipientId}.`,
+      { sessionId: session.id, claimer: claimerId, recipient: recipientId, action: "claim" }
+    );
+  }
+  if (!session.participants.some((participant) => participant.endpoint.id === recipientId)) {
+    throw new AgentMailboxGuardError(
+      "agent_mailbox_peer_not_allowed",
+      `Agent mailbox session ${session.id} does not list ${recipientId} as a participant.`,
+      { sessionId: session.id, participantId: recipientId, action: "claim" }
+    );
+  }
+}
+
 export function assertAgentMailboxPolicyAdmitsDelivery(
   session: AgentMailboxSession,
   delivery: AgentMailboxDelivery,
-  sessionDeliveries: readonly AgentMailboxDelivery[]
+  sessionDeliveries: readonly AgentMailboxDelivery[],
+  caller?: AgentReference | AgentEndpoint
 ): void {
   const policy = session.policy;
   if (policy === undefined) return;
+  assertAgentMailboxDeliveryIsFreshForAppend(session, delivery);
+  assertAgentMailboxPeerAuthorization(session, delivery.message.from.id, delivery.message.to.id, caller);
   const intent: AgentMessageIntent = delivery.message.intent;
   const allowed = policy.allowedIntentKinds;
   if (allowed !== undefined && !allowed.includes(intent)) {

@@ -37,5 +37,8 @@ describe("live chat controller stream-cut resend grant", () => {
     await live.start(events);
     expect(createRetryingModelProvider).toHaveBeenCalled();
     expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).toMatchObject({ resendStreamCutBeforeOutput: true });
+    // The post-output resend is opted into per chat run (where the TUI replaces the cut text), never on the
+    // provider wrapper that lanes, the verifier and other organs share.
+    expect(vi.mocked(createRetryingModelProvider).mock.calls[0]![1]).not.toHaveProperty("resendStreamCutAfterOutput");
   }, 45_000);
 });

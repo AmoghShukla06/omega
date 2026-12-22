@@ -943,10 +943,6 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       try {
         const detail = await client.runs.get(resume.conversationId);
         if (stopped) return;
-        if (!isBusy(detail.conversation.status, detail.conversation.phase)) {
-          store.clear();
-          return;
-        }
         sequence = resume.sequence;
         attachDetail(detail);
       } catch (error) {

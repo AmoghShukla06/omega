@@ -21,6 +21,21 @@ export interface LearnConventionInput {
   readonly sessionId: string;
   readonly runId: string;
   readonly correction: DetectedCorrection;
+  readonly onRefusal?: (message: string) => void;
+}
+
+export const CHAT_MEMORY_POISON_REFUSAL =
+  "memory store refused instruction-shaped content; state it as a fact instead (for example, \"prefers pnpm\")";
+
+function isPoisonMemoryWriteBlocked(error: unknown): boolean {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")
+    || (error as { readonly code?: unknown }).code !== "MEMORY_WRITE_BLOCKED") {
+    return false;
+  }
+  const blockedBy = (error as { readonly blockedBy?: unknown }).blockedBy;
+  return Array.isArray(blockedBy) && blockedBy.some((detector) => (
+    typeof detector === "string" && detector.startsWith("poison.")
+  ));
 }
 
 export function resolveLearningEnabled(args: readonly string[]): boolean {
@@ -95,7 +110,10 @@ export async function learnConvention(input: LearnConventionInput): Promise<Chat
         gateProtocol: gate.protocol
       }
     }, { deduplicate: true });
-  } catch {
+  } catch (error) {
+    if (isPoisonMemoryWriteBlocked(error)) {
+      input.onRefusal?.(CHAT_MEMORY_POISON_REFUSAL);
+    }
     return undefined;
   }
 

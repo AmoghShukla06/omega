@@ -1,7 +1,7 @@
 // The connection-class backoff (`connectionBackoff`): a re-send that is replay-safe only because the attempt's only
 // request was refused at connect, was closed or reset before any response, or was answered and then cut before any
 // model output, waits a floor schedule instead of the base backoff:
-// - re-send n of a call (n = 0, 1, 2) waits floor_n + random * floor_n / 2, floor_n = 1000 ms * 2 ** n;
+// - re-send n of a call (n = 0, 1, 2) waits floor_n + random * floor_n / 2, floor_n = 1000 ms * 2 ** n, except that re-send 0 after a socket closed before any response waits random * 50 ms, at most floor_0;
 // - each wait is clamped to the caller's `maxDelayMs` and to the remaining `totalRetryBudgetMs`;
 // - at most 3 such re-sends per call, inside `maxRetries`, and each one counts against the run's budget;
 // - every wait ends on abort, and a re-send that is not sent is not charged;
@@ -171,24 +171,24 @@ describe.each(["stream", "generate"] as const)("connection-class backoff under t
     expect(total).toBeLessThanOrEqual(10_500);
   });
 
-  it("a socket closed before any response for 3 s, then 200: the call succeeds and each wait keeps its floor", async () => {
+  it("a socket closed before any response for 3 s, then 200: the first re-send goes at once and later waits keep their floor", async () => {
     const clock = virtualClock();
     const wire = outage(clock, mode, "reset", 3_000);
     const log = newLog();
     const { error } = await call(shipped(chat(wire.fetch), clock, log, () => 0), mode);
     expect(error).toBeUndefined();
-    expect(log.delays()).toEqual([1_000, 2_000]);
-    expect(log.classes()).toEqual(["reset", "reset"]);
+    expect(log.delays()).toEqual([1, 2_000, 4_000]);
+    expect(log.classes()).toEqual(["reset", "reset", "reset"]);
   });
 
-  it("a closed-before-response re-send gets the floor wait and counts within maxRetries", async () => {
+  it("a closed-before-response re-send gets the short first wait and counts within maxRetries", async () => {
     const clock = virtualClock();
     const wire = outage(clock, mode, "reset", 20_000);
     const log = newLog();
     const { error } = await call(shipped(chat(wire.fetch), clock, log, () => 0, { maxRetries: 1 }), mode);
     expect(isModelTransportFinal(error)).toBe(true);
     expect(wire.sent()).toBe(2);
-    expect(log.delays()).toEqual([1_000]);
+    expect(log.delays()).toEqual([1]);
     expect(log.classes()).toEqual(["reset"]);
   });
 
@@ -318,7 +318,7 @@ describe.each(["stream", "generate"] as const)("connection-class backoff under t
     let resends = 0;
     for (let index = 0; index < 6; index += 1) {
       const clock = virtualClock();
-      const wire = outage(clock, mode, "reset", 2_500);
+      const wire = outage(clock, mode, "reset", 1_500);
       const log = newLog();
       const provider = shipped(chat(wire.fetch), clock, log, () => 0);
       const { error } = await callInRun(run, provider, mode);
@@ -370,7 +370,7 @@ describe("connection-class backoff on the stream path", () => {
       const { error, events } = await call(shipped(chat(wire.fetch), clock, log, () => 0), "stream");
       expect(error).toBeUndefined();
       const resent = retracted(events).filter((metadata) => metadata.reason === "gateway_error_resend");
-      expect(resent.map((metadata) => [metadata.connection_class, metadata.wait_ms])).toEqual([[fault, 1_000]]);
+      expect(resent.map((metadata) => [metadata.connection_class, metadata.wait_ms])).toEqual(fault === "reset" ? [[fault, 1], [fault, 2_000]] : [[fault, 1_000]]);
     }
   });
 
@@ -427,5 +427,40 @@ describe("connection-class backoff on the stream path", () => {
         })
       ).toThrow(TypeError);
     }
+  });
+});
+
+describe.each(["stream", "generate"] as const)("connection-class backoff: the first re-send after a socket closed before any response / %s", (mode) => {
+  for (const sample of [0, 0.5, 0.999]) {
+    it(`a socket closed on every send: still 4 sends and a final error, and only the first wait is shortened (random ${sample})`, async () => {
+      const runs = [] as { delays: number[]; classes: unknown[]; sent: number; error: unknown }[];
+      for (const fault of ["reset", "refused"] as const) {
+        const clock = virtualClock();
+        const wire = outage(clock, mode, fault, 60_000);
+        const log = newLog();
+        const { error } = await call(shipped(chat(wire.fetch), clock, log, () => sample), mode);
+        runs.push({ delays: log.delays(), classes: log.classes(), sent: wire.sent(), error });
+      }
+      const [reset, refused] = runs as [(typeof runs)[number], (typeof runs)[number]];
+      expect(isModelTransportFinal(reset.error)).toBe(true);
+      expect(reset.sent).toBe(4);
+      expect(reset.sent).toBe(refused.sent);
+      expect(reset.classes).toEqual(["reset", "reset", "reset"]);
+      expect(reset.delays[0]).toBe(Math.max(1, Math.ceil(sample * 50)));
+      expect(reset.delays[0]).toBeLessThanOrEqual(50);
+      expect(reset.delays.slice(1)).toEqual([Math.ceil(2_000 + sample * 1_000), Math.ceil(4_000 + sample * 2_000)]);
+      expect(reset.delays.slice(1)).toEqual(refused.delays.slice(1));
+    });
+  }
+
+  it("floorMs: 0 keeps the first re-send at once, and a lower maxDelayMs caps its jitter", async () => {
+    const floorless = newLog();
+    const clock = virtualClock();
+    await call(shipped(chat(outage(clock, mode, "reset", 60_000).fetch), clock, floorless, () => 0.999, { connectionBackoff: { floorMs: 0 } }), mode);
+    expect(floorless.delays()).toEqual([1, 1, 1]);
+    const capped = newLog();
+    const cappedClock = virtualClock();
+    await call(shipped(chat(outage(cappedClock, mode, "reset", 60_000).fetch), cappedClock, capped, () => 0.999, { maxDelayMs: 10 }), mode);
+    expect(capped.delays()).toEqual([10, 10, 10]);
   });
 });

@@ -34,7 +34,7 @@ Each example on this page runs in CI with no key and no network, and its test as
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/types.ts:134-135`, `packages/memory/src/ingest/types.ts:186-187`, `packages/memory/src/ingest/pipeline.ts:453`, `packages/memory/src/ingest/pipeline.ts:508-528`, `packages/memory/src/temporal/event-envelope.ts:53-58`, `packages/memory/src/temporal/event-envelope.ts:110-121`, `packages/memory/src/temporal/relative-time.ts:159-185`.
+`packages/memory/src/ingest/types.ts:134-135`, `packages/memory/src/ingest/types.ts:186-187`, `packages/memory/src/ingest/pipeline.ts:454`, `packages/memory/src/ingest/pipeline.ts:509-529`, `packages/memory/src/temporal/event-envelope.ts:53-58`, `packages/memory/src/temporal/event-envelope.ts:110-121`, `packages/memory/src/temporal/relative-time.ts:159-185`.
 
 </details>
 
@@ -271,7 +271,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The three types are declared at `packages/memory/src/ingest/types.ts:94-160`. The binding rule is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:130-157`), the provenance check is at `packages/memory/src/ingest/pipeline.ts:171-180`, the title is the root of the heading path in `splitIntoBlocks` (`packages/memory/src/ingest/chunk.ts:155-157`), and the stored metadata is `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:451-490`). The importance bands are explained on `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:195-203`).
+The three types are declared at `packages/memory/src/ingest/types.ts:94-160`. The binding rule is `requireDocumentBinding` (`packages/memory/src/ingest/pipeline.ts:131-158`), the provenance check is at `packages/memory/src/ingest/pipeline.ts:172-181`, the title is the root of the heading path in `splitIntoBlocks` (`packages/memory/src/ingest/chunk.ts:155-157`), and the stored metadata is `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:452-491`). The importance bands are explained on `DEFAULT_INGEST_IMPORTANCE` (`packages/memory/src/ingest/types.ts:195-203`).
 
 </details>
 
@@ -305,7 +305,7 @@ The second argument of `ingestMemoryDocument`, and the base of [MemorySourceInge
 
 <details><summary>Source</summary>
 
-The declaration is `packages/memory/src/ingest/pipeline.ts:75-90`; callback inputs, validation and derived screening are at `packages/memory/src/ingest/pipeline.ts:252-296`, and sidecars are built before writes and merged into metadata at `packages/memory/src/ingest/pipeline.ts:445-463` and `packages/memory/src/ingest/pipeline.ts:518-542`.
+The declaration is `packages/memory/src/ingest/pipeline.ts:76-91`; callback inputs, validation and derived screening are at `packages/memory/src/ingest/pipeline.ts:253-297`, and sidecars are built before writes and merged into metadata at `packages/memory/src/ingest/pipeline.ts:446-464` and `packages/memory/src/ingest/pipeline.ts:519-543`.
 
 </details>
 
@@ -315,7 +315,7 @@ The declaration is `packages/memory/src/ingest/pipeline.ts:75-90`; callback inpu
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:75-80`, `packages/memory/src/ingest/pipeline.ts:335-380`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
+`packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:1014-1024`, `packages/memory/src/temporal/event-envelope.ts:9-51`, `packages/memory/src/temporal/event-envelope.ts:98-182`.
 
 </details>
 
@@ -511,7 +511,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options are declared at `packages/memory/src/ingest/pipeline.ts:67-121`. The replace step is `packages/memory/src/ingest/pipeline.ts:313-320` and `packages/memory/src/ingest/pipeline.ts:375`, with the rollback of a `put` that throws at `packages/memory/src/ingest/pipeline.ts:583-596`, the ontology default `packages/memory/src/ingest/pipeline.ts:241`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:405-412`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:246-249`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
+The options are declared at `packages/memory/src/ingest/pipeline.ts:84-133`. The replace step is `packages/memory/src/ingest/pipeline.ts:314-321` and `packages/memory/src/ingest/pipeline.ts:376`, with the rollback of a `put` that throws at `packages/memory/src/ingest/pipeline.ts:584-597`, the ontology default `packages/memory/src/ingest/pipeline.ts:242`, and the cascade call with `modelStage` `packages/memory/src/ingest/pipeline.ts:939-946`. The `writeGate` screen runs at `packages/memory/src/ingest/pipeline.ts:247-250`, before the replace step, and is `packages/memory/src/ingest/write-screen.ts:37-65`; its behaviour is tested in `packages/memory/src/memory-ingest-write-gate.test.ts`.
 
 </details>
 
@@ -769,7 +769,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The spec is declared at `packages/memory/src/ingest/connector-types.ts:186-229`, and its fields are copied into the document and provenance by `ingestMemorySource` and `connectorProvenance` (`packages/memory/src/ingest/connector-registry.ts:130-139`, `packages/memory/src/ingest/connector-types.ts:233-254`). The shared checks are `assertIngestableDocument` (`packages/memory/src/ingest/pipeline.ts:164-182`). The sub-documents that are chunked carry no title, so it is not in the breadcrumb (`packages/memory/src/ingest/chunk-segments.ts:83-93`); the title becomes a tag in `mergeTags` (`packages/memory/src/ingest/chunk-segments.ts:122-129`) and `metadata.ingest.title` in `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:656-658`).
+The spec is declared at `packages/memory/src/ingest/connector-types.ts:186-229`, and its fields are copied into the document and provenance by `ingestMemorySource` and `connectorProvenance` (`packages/memory/src/ingest/connector-registry.ts:130-139`, `packages/memory/src/ingest/connector-types.ts:233-254`). The shared checks are `assertIngestableDocument` (`packages/memory/src/ingest/pipeline.ts:165-183`). The sub-documents that are chunked carry no title, so it is not in the breadcrumb (`packages/memory/src/ingest/chunk-segments.ts:83-93`); the title becomes a tag in `mergeTags` (`packages/memory/src/ingest/chunk-segments.ts:122-129`) and `metadata.ingest.title` in `chunkMetadata` (`packages/memory/src/ingest/pipeline.ts:657-659`).
 
 </details>
 
@@ -804,7 +804,7 @@ The third argument of `ingestMemorySource` and `ingestMemoryFeed`: [MemoryIngest
 
 <details><summary>Source</summary>
 
-The option is inherited at `packages/memory/src/ingest/connector-registry.ts:99-106` from `packages/memory/src/ingest/pipeline.ts:75-90`; forwarding is at `packages/memory/src/ingest/connector-registry.ts:130-153`, and the shared reader and failure boundaries are `packages/memory/src/ingest/pipeline.ts:252-296` and `packages/memory/src/ingest/pipeline.ts:445-463`.
+The option is inherited at `packages/memory/src/ingest/connector-registry.ts:99-106` from `packages/memory/src/ingest/pipeline.ts:76-91`; forwarding is at `packages/memory/src/ingest/connector-registry.ts:130-153`, and the shared reader and failure boundaries are `packages/memory/src/ingest/pipeline.ts:253-297` and `packages/memory/src/ingest/pipeline.ts:446-464`.
 
 </details>
 
@@ -816,7 +816,7 @@ The recording anchor is the chunk's own instant, then the document's, then inges
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/connector-registry.ts:99-105`, `packages/memory/src/ingest/connector-registry.ts:130-153`, `packages/memory/src/ingest/pipeline.ts:75-80`, `packages/memory/src/ingest/pipeline.ts:524-528`, `packages/memory/src/temporal/event-envelope.ts:98-213`.
+`packages/memory/src/ingest/connector-registry.ts:99-105`, `packages/memory/src/ingest/connector-registry.ts:130-153`, `packages/memory/src/ingest/pipeline.ts:76-81`, `packages/memory/src/ingest/pipeline.ts:525-529`, `packages/memory/src/temporal/event-envelope.ts:98-213`.
 
 </details>
 

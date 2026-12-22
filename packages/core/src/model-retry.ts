@@ -78,6 +78,17 @@ const RETRYABLE_TLS_CODES = new Set([
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
 ]);
 
+/** Certificate verification cannot be repaired by waiting; surface it as setup, not a transient retry. */
+const DETERMINISTIC_TLS_VERIFICATION_CODES = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+]);
+
 const RETRYABLE_HTTP2_CODES = new Set([
   "ERR_HTTP2_GOAWAY_SESSION",
   "ERR_HTTP2_INVALID_SESSION",
@@ -322,6 +333,10 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
  */
 export function isTransientModelError(err: unknown): boolean {
   const chain = errorChain(err);
+
+  // A deterministic certificate-verification failure will not heal during backoff. Keep this
+  // terminal even when a wrapper also supplies a retryable-looking status or generic fetch message.
+  if (chain.some((error) => DETERMINISTIC_TLS_VERIFICATION_CODES.has(codeFrom(error) ?? ""))) return false;
 
   for (const error of chain) {
     if (isAbortError(error)) return false;
@@ -1190,7 +1205,7 @@ export interface ModelRetryOptions {
    * call whose model output started is not sent again.
    *
    * Connection-class resend n of a call (from 0) waits `floorMs * 2 ** n` plus a random share of up to half of that
-   * again (1-1.5 s, 2-3 s and 4-6 s with the default), clamped to `maxDelayMs` and to what is left of
+   * again (1-1.5 s, 2-3 s and 4-6 s with the default), except that the call's first resend after a socket closed or reset before any response (a stale kept-alive socket) waits a random 0-50 ms, at most that floor; each wait is clamped to `maxDelayMs` and to what is left of
    * `totalRetryBudgetMs`; a longer `Retry-After`, up to `maxRetryAfterMs`, is waited out instead. The request's abort
    * signal ends every wait. A call sends at most 3 of them, inside `maxRetries`: with `totalRetryBudgetMs` set and no
    * finite `maxRetries`, the cap of 3 decides; a lower `maxRetries` decides first, and it counts every retry of the call.
@@ -1211,7 +1226,7 @@ export interface ModelRetryOptions {
 export interface ModelConnectionBackoffOptions {
   /**
    * The first connection-class resend's floor wait in ms, a finite non-negative number, doubled for each later one of
-   * the call.
+   * the call. A call's first resend after a reset before any response waits a random 0-50 ms instead, at most this floor.
    *
    * @default 1000
    */
@@ -1284,10 +1299,10 @@ function connectionTicketKind(refused: boolean, connection: ConnectionResend | u
   return refused ? true : connection?.connectionClass === "reset" ? "reset" : false;
 }
 
-/** The floor wait of a connection-class resend, clamped to `maxDelayMs` and the remaining budget. */
+/** The floor wait of a connection-class resend (a 0-50 ms jitter, at most the floor, for a call's first resend after a reset), clamped to `maxDelayMs` and the remaining budget. */
 function connectionWaitMs(connection: ConnectionResend, maxDelayMs: number, remaining: number | undefined, random: () => number): number {
-  const floor = connection.floorMs * 2 ** connection.n;
-  return Math.min(floor + random() * (floor / 2), maxDelayMs, remaining === undefined ? Number.POSITIVE_INFINITY : Math.floor(remaining));
+  const floor = connection.floorMs * 2 ** connection.n; const sample = random(); const wait = connection.connectionClass === "reset" && connection.n === 0 ? Math.min(sample * RESET_FIRST_RESEND_JITTER_MS, floor) : floor + sample * (floor / 2);
+  return Math.min(wait, maxDelayMs, remaining === undefined ? Number.POSITIVE_INFINITY : Math.floor(remaining));
 }
 
 function connectionInfo(connection: ConnectionResend | undefined): { readonly connectionClass?: ModelConnectionClass } {
@@ -1349,3 +1364,11 @@ function additionalReplaySafety(
 }
 // Imported last so existing source line citations stay unchanged.
 import { carryModelProviderDefaults } from "./provider-defaults-report.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * The most a call's first resend after a socket closed or reset before any response waits, in ms. That failure is
+ * nearly always a stale kept-alive socket, and the resend opens a new connection, so the floor wait would only add
+ * dead time; the jitter keeps concurrent runs that lost their sockets at once from resending in the same millisecond.
+ */
+const RESET_FIRST_RESEND_JITTER_MS = 50;

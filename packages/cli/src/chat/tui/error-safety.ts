@@ -156,6 +156,7 @@ function safeTool(tool: TuiTool): TuiTool {
     ...tool,
     ...(tool.detail !== undefined ? { detail: safeTuiText(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: safeTuiText(tool.output) } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: safeTuiText(tool.executionTarget) } : {}),
     // `raw` is already sanitized at the preview seam and is valid JSON, where safeTuiText is idempotent.
     ...(tool.raw !== undefined ? { raw: safeTuiText(tool.raw) } : {})
   };
@@ -173,23 +174,26 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
         ? redactVisibleTextWithCount(request.origin, false)
         : safeTuiTextDetailed(request.origin, false))
     : undefined;
+  const executionTarget = request.executionTarget !== undefined ? safeTuiTextDetailed(request.executionTarget, false) : undefined;
   const maskedSpans =
     command.maskedSpans +
     risk.maskedSpans +
     (factor?.maskedSpans ?? 0) +
     (detail?.maskedSpans ?? 0) +
     (kind?.maskedSpans ?? 0) +
-    (origin?.maskedSpans ?? 0);
+    (origin?.maskedSpans ?? 0) +
+    (executionTarget?.maskedSpans ?? 0);
   const totalMaskedSpans = Math.max(request.maskedSpanCount ?? 0, maskedSpans);
   return {
     ...request,
-    ...(hasHiddenApprovalText([request.command, request.origin, request.risk, request.factor, request.detail, request.kind, request.takeover?.loginUrl])
+    ...(hasHiddenApprovalText([request.command, request.origin, request.executionTarget, request.risk, request.factor, request.detail, request.kind, request.takeover?.loginUrl])
       || hasHiddenApprovalText(request.takeover?.loginUrl, true)
       ? { hasHiddenControlCharacters: true } : {}),
     ...(totalMaskedSpans > 0 ? { maskedSpanCount: totalMaskedSpans } : {}),
     command: command.text,
     risk: risk.text,
     ...(origin !== undefined ? { origin: origin.text } : {}),
+    ...(executionTarget !== undefined ? { executionTarget: executionTarget.text } : {}),
     ...(factor !== undefined ? { factor: factor.text } : {}),
     // The card's body (an edit's diff, a server's context line) renders on screen too — it gets the
     // same escape stripping and secret/path redaction as the command above it.

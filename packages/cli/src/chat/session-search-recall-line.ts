@@ -44,11 +44,11 @@ export function formatSessionSearchClause(recall: SessionSearchRecall): string {
 
 /**
  * The TUI's recall line for a turn that ran `session_search`: the memories recalled for the turn (when any) and the
- * session-search clause, e.g. `💭 recalled 1 memory · session search found 2 earlier sessions`.
+ * session-search clause, e.g. `◇ recalled 1 memory · session search found 2 earlier sessions`.
  */
 export function formatTuiRecallSourcesLine(memories: number, recall: SessionSearchRecall): string {
   const parts = memories > 0 ? [`recalled ${memories} ${memories === 1 ? "memory" : "memories"}`] : [];
-  return `\u{1F4AD} ${[...parts, formatSessionSearchClause(recall)].join(" · ")}`;
+  return `◇ ${[...parts, formatSessionSearchClause(recall)].join(" · ")}`;
 }
 
 function parsedContent(content: unknown): Record<string, unknown> | undefined {

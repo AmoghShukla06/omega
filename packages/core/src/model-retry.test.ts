@@ -226,17 +226,23 @@ describe("isTransientModelError", () => {
     expect(isTransientModelError(new Error('{"status":"RESOURCE_EXHAUSTED"}'))).toBe(true);
   });
 
-  it("classifies typed network, TLS, and HTTP/2 codes", () => {
-    const codes = [
+  it("keeps transient transport codes retryable while making certificate verification terminal", () => {
+    const transientCodes = [
       "EAI_AGAIN", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "EPIPE", "ENETDOWN", "ENETUNREACH", "ENOTFOUND", "ERR_NETWORK", "ERR_SOCKET_CLOSED", "ETIMEDOUT",
       "UND_ERR_BODY_TIMEOUT", "UND_ERR_CONNECT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_SOCKET",
-      "CERT_HAS_EXPIRED", "CERT_NOT_YET_VALID", "DEPTH_ZERO_SELF_SIGNED_CERT", "ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", "ERR_SSL_WRONG_VERSION_NUMBER", "ERR_TLS_CERT_ALTNAME_INVALID", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+      "ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", "ERR_SSL_WRONG_VERSION_NUMBER",
       "ERR_HTTP2_GOAWAY_SESSION", "ERR_HTTP2_INVALID_SESSION", "ERR_HTTP2_OUT_OF_STREAMS", "ERR_HTTP2_SESSION_ERROR", "ERR_HTTP2_SOCKET_UNBOUND", "ERR_HTTP2_STREAM_ERROR"
     ];
-    for (const code of codes) expect(isTransientModelError({ code: code.toLowerCase() })).toBe(true);
+    for (const code of transientCodes) expect(isTransientModelError({ code: code.toLowerCase() })).toBe(true);
     expect(isTransientModelError({ code: "ERR_HTTP2_STREAM_CANCEL" })).toBe(true);
     expect(isTransientModelError({ code: "ERR_TLS_HANDSHAKE_TIMEOUT" })).toBe(true);
-    expect(isTransientModelError({ code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" })).toBe(true);
+    for (const code of [
+      "CERT_HAS_EXPIRED", "CERT_NOT_YET_VALID", "DEPTH_ZERO_SELF_SIGNED_CERT", "ERR_TLS_CERT_ALTNAME_INVALID",
+      "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"
+    ]) {
+      expect(isTransientModelError({ code: code.toLowerCase() })).toBe(false);
+    }
+    expect(isTransientModelError({ status: 503, cause: { code: "SELF_SIGNED_CERT_IN_CHAIN" } })).toBe(false);
     expect(isTransientModelError({ code: "ABORT_ERR" })).toBe(false);
   });
 
