@@ -43,7 +43,11 @@ describe("deploy subcommand usage with no control plane", () => {
       ],
       "omega deploy alerts create ",
     ],
-    ["alerts delete", ["alerts", "delete", "al_1", "--yes"], "omega deploy alerts delete "],
+    [
+      "alerts delete",
+      ["alerts", "delete", "alert-00000000-0000-0000-0000-000000000001", "--yes"],
+      "omega deploy alerts delete ",
+    ],
     ["previews", ["previews"], "omega deploy previews "],
     ["previews get", ["previews", "get", "12"], "omega deploy previews get "],
     ["previews rm", ["previews", "rm", "12", "--yes"], "omega deploy previews rm "],
@@ -58,6 +62,23 @@ describe("deploy subcommand usage with no control plane", () => {
     ],
     ["run-limits show", ["run-limits", "show"], "omega deploy run-limits show "],
     ["run-limits set", ["run-limits", "set", "--clear", "--yes"], "omega deploy run-limits set "],
+    ["alerts list with --name", ["alerts", "list", "--name", "demo"], "omega deploy alerts list "],
+    [
+      "alerts targets with --name",
+      ["alerts", "targets", "--name", "demo"],
+      "omega deploy alerts targets ",
+    ],
+    ["previews with --name", ["previews", "--name", "demo"], "omega deploy previews "],
+    [
+      "github status with --name",
+      ["github", "status", "--name", "demo"],
+      "omega deploy github status ",
+    ],
+    [
+      "run-limits show with --name",
+      ["run-limits", "show", "--name", "demo"],
+      "omega deploy run-limits show ",
+    ],
   ];
 
   it.each(cases)(
@@ -68,10 +89,54 @@ describe("deploy subcommand usage with no control plane", () => {
       const stderr = run.err.join("\n");
       expect(code).not.toBe(0);
       expect(stderr).not.toContain("omega deploy list");
-      expect(stderr).toContain(expectedPrefix);
+      expect(stderr).toContain(`${expectedPrefix}needs a control plane:`);
       expect(stderr).toContain("--control-plane");
     },
   );
+
+  const dataCases: ReadonlyArray<readonly [string, readonly string[], string]> = [
+    ["threads list", ["threads", "list", "--name", "demo"], "omega deploy threads list "],
+    ["threads get", ["threads", "get", "thr_1", "--name", "demo"], "omega deploy threads get "],
+    [
+      "threads history",
+      ["threads", "history", "thr_1", "--name", "demo"],
+      "omega deploy threads history ",
+    ],
+    ["threads export", ["threads", "export", "--name", "demo"], "omega deploy threads export "],
+    ["runs list", ["runs", "list", "--name", "demo"], "omega deploy runs list "],
+    ["runs get", ["runs", "get", "run_1", "--name", "demo"], "omega deploy runs get "],
+    ["runs export", ["runs", "export", "--name", "demo"], "omega deploy runs export "],
+  ];
+
+  it.each(dataCases)(
+    "%s prints its own missing-target guidance instead of omega deploy cron",
+    async (_label, args, expectedPrefix) => {
+      const run = capture();
+      const code = await deployCommand(args, run.io);
+      const stderr = run.err.join("\n");
+      expect(code).not.toBe(0);
+      expect(stderr).not.toContain("omega deploy cron");
+      expect(stderr).toContain(`${expectedPrefix}needs a deployment:`);
+      expect(stderr).toContain("--control-plane");
+    },
+  );
+
+  it("threads list and runs list name themselves when --name is missing with --control-plane", async () => {
+    for (const [resource, expected] of [
+      ["threads", "omega deploy threads list needs --name"],
+      ["runs", "omega deploy runs list needs --name"],
+    ] as const) {
+      const run = capture();
+      const code = await deployCommand(
+        [resource, "list", "--control-plane", "https://cp.example.com", "--token-file", "tok"],
+        run.io,
+      );
+      const stderr = run.err.join("\n");
+      expect(code).not.toBe(0);
+      expect(stderr).not.toContain("omega deploy cron");
+      expect(stderr).toContain(expected);
+    }
+  });
 });
 
 describe("deploy refusal cause forwarded to Studio onDeploy", () => {
