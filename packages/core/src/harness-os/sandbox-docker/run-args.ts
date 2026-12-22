@@ -201,7 +201,7 @@ export function projectEnvArgs(input: Pick<SandboxExecInput, "env" | "envPassthr
   const engine = containerSandboxEngine();
   for (const key of request.envPassthrough ?? []) {
     // The sandbox's own engine replaces the host's client settings, so none of them is passed into the container either.
-    if (engine !== undefined && HOST_ENGINE_KEYS.has(key)) continue;
+    if (engine !== undefined && namesHostEngine(key)) continue;
     // Explicit command values win over host passthrough, including empty strings.
     if (!capturedHasOwn(request.env ?? {}, key) && hostVariable(key) !== undefined) {
       args.push("--env", key);
@@ -227,7 +227,7 @@ export function buildCliEnv(
   const env: NodeJS.ProcessEnv = childEnvironment();
   const engine = containerSandboxEngine();
   for (const key of [...MINIMAL_CLI_ENV_KEYS, ...cliEnvKeys]) {
-    if (engine !== undefined && HOST_ENGINE_KEYS.has(key)) continue;
+    if (engine !== undefined && namesHostEngine(key)) continue;
     const value = hostVariable(key);
     if (value !== undefined) {
       env[key] = value;
@@ -393,3 +393,23 @@ import {
   DEFAULT_CONTAINER_PIDS_LIMIT,
   DEFAULT_CONTAINER_TMPFS_SIZE
 } from "./types.js";
+
+import { regExpTest } from "../../own-fields.js";
+import { PODMAN_STEERING_ENVIRONMENT } from "../../container-runtime-trust.js";
+
+/** Whether a host variable could point the CLI at another engine than the sandbox's own: Docker's names and Podman's. */
+function namesHostEngine(key: string): boolean {
+  return HOST_ENGINE_KEYS.has(key) || regExpTest(PODMAN_STEERING_ENVIRONMENT, key);
+}
+
+/** Podman does not read the sandbox's own engine, so it would run the containers locally instead: refused. */
+export function refusePodmanForOwnEngine(runtime: "docker" | "podman"): void {
+  const engine = containerSandboxEngine();
+  if (engine === undefined || runtime !== "podman") return;
+  const name = engine.key === "DOCKER_HOST" ? ENGINE_HOST_ENV : ENGINE_CONTEXT_ENV;
+  throw new ContainerSandboxError(
+    "invalid_config",
+    `${name} names a Docker engine for container sandboxes, but the container CLI here is Podman, which does not use it. ` +
+      `Install the Docker CLI, or unset ${name} to run the containers with Podman on this host.`
+  );
+}

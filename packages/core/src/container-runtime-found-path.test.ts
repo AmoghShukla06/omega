@@ -20,6 +20,8 @@ import {
   resolveDefaultContainerRuntimeExecutable,
 } from "./container-runtime.js";
 import { createContainerSandboxProvider } from "./harness-os/sandbox-docker/provider.js";
+import { buildCliEnv, projectEnvArgs } from "./harness-os/sandbox-docker/run-args.js";
+import { validateSensitiveEnvironment } from "./harness-os/sandbox/sensitive-environment.js";
 import { DockerSandbox } from "./sandbox.js";
 
 const NAMES = [
@@ -156,5 +158,59 @@ describe.skipIf(process.platform === "win32")("the container provider's runtime"
     process.env["PATH"] = folder("empty");
     const provider = createContainerSandboxProvider({ baseDir: folder("base") });
     expect(provider.isolationPolicy.binaryPath).toBe("docker");
+  });
+
+  it.each([
+    ["OMEGA_CONTAINER_SANDBOX_DOCKER_HOST", "unix:///run/omega-test.sock"],
+    ["OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT", "omega-test"],
+  ])("does not swap the engine %s names for local Podman", (name, value) => {
+    const podman = stub(folder("bin"), "podman");
+    process.env["PATH"] = path.dirname(podman);
+    process.env[name] = value;
+    const baseDir = folder("base");
+    expect(() => createContainerSandboxProvider({ baseDir })).toThrow(name);
+    expect(() => createContainerSandboxProvider({ baseDir, binaryPath: podman })).toThrow(name);
+    expect(() => createContainerSandboxProvider({ baseDir, binaryPath: "podman" })).toThrow(name);
+    expect(calls()).toEqual([]);
+
+    const docker = stub(path.dirname(podman), "docker");
+    expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(docker);
+    delete process.env[name];
+    rmSync(docker);
+    expect(createContainerSandboxProvider({ baseDir }).isolationPolicy.binaryPath).toBe(podman);
+  });
+});
+
+describe("names that steer Podman", () => {
+  it.each([
+    "CONTAINER_HOST",
+    "CONTAINER_CONNECTION",
+    "CONTAINERS_CONF",
+    "CONTAINERS_CONF_OVERRIDE",
+    "CONTAINERS_STORAGE_CONF",
+    "_CONTAINERS_USERNS_CONFIGURED",
+    "PODMAN_CONNECTIONS_CONF",
+    "REGISTRY_AUTH_FILE",
+    "STORAGE_DRIVER",
+    "STORAGE_OPTS",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+  ])("refuses %s as a sensitive variable, as it does DOCKER_HOST", (name) => {
+    const value = "omega-test-value";
+    const check = (key: string) =>
+      validateSensitiveEnvironment({ command: "true" }, [{ name: key, value }]);
+    expect(() => check(name)).toThrow("reserved variable name");
+    expect(() => check("DOCKER_HOST")).toThrow("reserved variable name");
+    expect(check("STORAGE_TOKEN").names).toEqual(["STORAGE_TOKEN"]);
+  });
+
+  it("passes no host value of them on when the sandbox has its own engine", () => {
+    process.env["CONTAINER_HOST"] = "unix:///run/omega-test-host.sock";
+    const request = { envPassthrough: ["CONTAINER_HOST"] };
+    expect(projectEnvArgs(request).cliEnvKeys).toEqual(["CONTAINER_HOST"]);
+    process.env["OMEGA_CONTAINER_SANDBOX_DOCKER_HOST"] = "unix:///run/omega-test.sock";
+    expect(projectEnvArgs(request)).toEqual({ args: [], cliEnvKeys: [] });
+    expect(buildCliEnv(["CONTAINER_HOST"])["CONTAINER_HOST"]).toBeUndefined();
   });
 });

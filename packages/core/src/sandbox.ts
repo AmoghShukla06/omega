@@ -7722,7 +7722,7 @@ function dockerHostValues(args: readonly string[]): DockerHostValues {
 }
 /** Whether a host value goes in the `--env-file` rather than the CLI's environment (see {@link dockerHostValues}). */
 function dockerHostValueInEnvFile(key: string): boolean {
-  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
+  return regExpTest(DOCKER_CLI_STEERING_ENVIRONMENT, key) || regExpTest(PODMAN_STEERING_ENVIRONMENT, key) || regExpTest(CODE_RUNNING_ENVIRONMENT, key);
 }
 
 /**
@@ -7734,8 +7734,8 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
   if (!dockerHostValueInEnvFile(key) || (ownField(policy, "secretEnv") ?? []).includes(key)) return true;
   return !regExpTest(/[\r\n]/, hostVariable(key) ?? "");
 }
-// Podman's own names steer it the same way: which host or storage it uses, its configuration and its credentials.
-const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|_?CONTAINERS?_\w*|PODMAN_\w*|STORAGE_(?:DRIVER|OPTS)|REGISTRY_AUTH_FILE|XDG_(?:RUNTIME_DIR|(?:CONFIG|DATA|CACHE)_HOME)|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
+import { PODMAN_STEERING_ENVIRONMENT } from "./container-runtime-trust.js"; // Podman's own names steer it the same way.
+const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */

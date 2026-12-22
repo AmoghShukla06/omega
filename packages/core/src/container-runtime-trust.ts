@@ -1,6 +1,13 @@
-/** What the container runtime lookup trusts. Internal: no package index exports it. */
+/** What the container runtime lookup trusts, and the variables that steer Podman. Internal: no package index exports it. */
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
+
+/**
+ * Variables that choose Podman's engine, storage, configuration, credentials or programs, as `DOCKER_HOST` and
+ * `DOCKER_CONFIG` do for Docker. One list for every place that keeps such a name away from the runtime.
+ */
+export const PODMAN_STEERING_ENVIRONMENT =
+  /^(?:_?CONTAINERS?_\w*|PODMAN_\w*|STORAGE_(?:DRIVER|OPTS)|REGISTRY_AUTH_FILE|XDG_(?:RUNTIME_DIR|(?:CONFIG|DATA|CACHE)_HOME))$/i;
 
 /** The lookup saw a runtime on PATH and skipped it, unlike a host that has none. */
 export class UntrustedContainerRuntimeError extends Error {
