@@ -499,3 +499,38 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
     expect(peakInFlight).toBe(64);
   });
 });
+
+describe("a plan with more parts than members loses no part", () => {
+  const PARTS = Array.from({ length: 10 }, (_, i) => `read area ${String.fromCharCode(97 + i)}`);
+  const assigned = async (parts: string[], options: { maxMembers?: number; splitByParts?: boolean }) => {
+    const given: string[] = [];
+    const memberRunner: ElasticMemberRunner = async ({ unit }) => {
+      given.push(unit.subtask);
+      return `solved: ${unit.id}`;
+    };
+    const result = await runElasticSocietyChatTurn({ text: "read every area", provider: new ElasticFixtureProvider(parts), memberRunner, ...options });
+    return { given, result };
+  };
+  const ownersOf = (given: readonly string[], part: string) => given.filter((subtask) => subtask.includes(part)).length;
+
+  it.each([1, 3, 4, 9])("split by parts: %i members own all 10 parts, each part once, evenly", async (maxMembers) => {
+    const { given, result } = await assigned(PARTS, { maxMembers, splitByParts: true });
+    expect(given).toHaveLength(maxMembers);
+    for (const part of PARTS) expect(ownersOf(given, part), part).toBe(1);
+    const sizes = given.map((subtask) => PARTS.filter((part) => subtask.includes(part)).length);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    expect(result.elasticPlan?.members).toBe(maxMembers);
+  });
+
+  it("chat's default 8 members keep all 10 parts, and the primary executor keeps its own task only", async () => {
+    const { given } = await assigned(PARTS, {});
+    expect(given).toHaveLength(8);
+    for (const part of PARTS) expect(ownersOf(given, part), part).toBe(1);
+    expect(given).toContain(PARTS[0]);
+  });
+
+  it("a plan that fits is given as it came, one part a member", async () => {
+    const { given } = await assigned(PARTS.slice(0, 3), { maxMembers: 3, splitByParts: true });
+    expect([...given].sort()).toEqual(PARTS.slice(0, 3));
+  });
+});

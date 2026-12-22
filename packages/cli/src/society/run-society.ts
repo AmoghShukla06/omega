@@ -206,7 +206,7 @@ export function resolveSocietyDepth(args: readonly string[]): number | undefined
 const DEFAULT_STEPS = 16;
 /** Enough candidates that the manager's span can overflow the engine's span-of-control (5) when depth>0. */
 const MIN_CANDIDATES = 7;
-const MAX_PARALLEL_TEAM_SEEDS = 4;
+const TEAMS_WITH_OWN_WIDTH = 4;
 
 function deriveCandidates(roles: readonly string[]): SocietyCandidate[] {
   const named: SocietyCandidate[] = roles.map((role, i) => ({ id: `agent-${i}-${role}`, name: role, capabilities: role }));
@@ -328,7 +328,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     authorityScope,
   };
   const teamCharters = initialTeamCharters({
-    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(cap.maxAgents), maxTeams: societyParallelTeams(opts, cap.maxAgents), authorityScope,
+    teams: opts.parallelTeams, maxDepth: cap.maxDepth, steps: societyNodeSteps(cap.maxAgents), maxTeams: opts.maxParallelTeams ?? Number.POSITIVE_INFINITY, authorityScope,
     parentTask: task.text, parentSuccessCriteria: charter.successCriteria,
   });
   // Runtime charters retain the context; the tree keeps the concise assigned team title.
@@ -717,7 +717,7 @@ function societyTreeSeatsOf(maxAgents: number, seededTeams: number): Partial<Run
 
 /** Parallel team seeds, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyRunOptions {
-  /** The most `parallelTeams` seeded as child teams: any whole number, or Infinity (default 4; every named team with unlimited members). */
+  /** The most `parallelTeams` seeded as child teams: any whole number. Unset, every named team is seeded; past 4 they share one width. */
   readonly maxParallelTeams?: number;
 }
 
@@ -744,7 +744,7 @@ export function societyNodeTermination(maxAgents: number): NonNullable<SocietyRu
 /**
  * The run-wide member limit (core `createSocietyRunLimiter`), only when the width was set on purpose: a caller's
  * `maxConcurrentSubtasks` (`--max-concurrent-subtasks`), `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, unlimited members, or more
- * seeded teams than the default 4, so more teams share one width instead of multiplying it.
+ * than 4 seeded teams, so more teams take turns within one width instead of multiplying it.
  * Then at most that many members work at once across every team and every society a member starts. Otherwise each
  * team runs its own width at once, as before.
  */
@@ -752,15 +752,11 @@ function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Part
   const explicit = opts.maxConcurrentSubtasks !== undefined ||
     (process.env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0 ||
     !Number.isFinite(maxAgents) ||
-    societyParallelTeams(opts, maxAgents) > MAX_PARALLEL_TEAM_SEEDS;
+    (opts.maxParallelTeams ?? opts.parallelTeams?.length ?? 0) > TEAMS_WITH_OWN_WIDTH;
   if (!explicit) return {};
   return { runLimiter: createSocietyRunLimiter(opts.maxConcurrentSubtasks ?? resolveSocietyFanOutConcurrency(process.env)) };
 }
 
-/** The most `parallelTeams` seeded: the host's `maxParallelTeams`; else 4, or every named team with unlimited members. */
-function societyParallelTeams(opts: SocietyRunOptions, maxAgents: number): number {
-  return opts.maxParallelTeams ?? (Number.isFinite(maxAgents) ? MAX_PARALLEL_TEAM_SEEDS : Number.POSITIVE_INFINITY);
-}
 
 /** The member time limit, merged into the `SocietyRunOptions` declared above (declared here so the lines above do not move). */
 export interface SocietyRunOptions {

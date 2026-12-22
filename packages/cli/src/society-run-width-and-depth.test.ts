@@ -36,9 +36,9 @@ const promptOf = (request: ModelRequest): string =>
     .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
     .join("\n");
 
-/** Plans PARTS independent parts; a member answers its part after `delayMs`, counted while it works. */
-function partsModel(delayMs = 4) {
-  const stats = { members: 0, inFlight: 0, peak: 0 };
+/** Plans `parts` independent parts; a member answers its part after `delayMs`, counted while it works. */
+function partsModel(delayMs = 4, parts = PARTS) {
+  const stats = { members: 0, inFlight: 0, peak: 0, prompts: [] as string[] };
   const provider: ModelProvider = {
     id: "scripted-parts",
     supports: ["text"],
@@ -49,7 +49,7 @@ function partsModel(delayMs = 4) {
           content: JSON.stringify({
             mode: "society",
             rationale: "independent packages",
-            subtasks: Array.from({ length: PARTS }, (_, i) => ({
+            subtasks: Array.from({ length: parts }, (_, i) => ({
               id: `pkg-${i + 1}`,
               objective: `Check package number ${i + 1} (part marker)`,
               role: "research",
@@ -68,6 +68,7 @@ function partsModel(delayMs = 4) {
         new Set(prompt.match(/Check package number \d+ \(part marker\)/gu) ?? []).size === 1;
       if (member) {
         stats.members += 1;
+        stats.prompts.push(prompt);
         stats.inFlight += 1;
         stats.peak = Math.max(stats.peak, stats.inFlight);
       }
@@ -237,6 +238,30 @@ describe("the run-wide width is used only when set on purpose", () => {
     expect(model.stats.peak).toBe(16);
   }, 120_000);
 
+  it("with no flags, more than four teams all finish every part, taking turns: 4 members at once across the run", async () => {
+    const model = partsModel(4, 3);
+    const teams = [...TEAMS, "team epsilon", "team zeta"];
+    const result = await runSociety(
+      { text: GOAL },
+      { provider: model.provider, parallelTeams: teams },
+      () => undefined,
+    );
+    expect(result.stoppedEarly).toBeUndefined();
+    // Every team did each of its 3 parts once; the fifth and sixth waited for a free place and were not dropped.
+    const done = teams.map((team) => [
+      team,
+      ...[1, 2, 3].map(
+        (n) =>
+          model.stats.prompts.filter(
+            (prompt) =>
+              prompt.includes(`: ${team}`) &&
+              prompt.includes(`Check package number ${n} (part marker)`),
+          ).length,
+      ),
+    ]);
+    expect(done).toEqual(teams.map((team) => [team, 1, 1, 1]));
+    expect(model.stats.peak).toBe(4);
+  }, 120_000);
   it("with the width set (--max-concurrent-subtasks 4), the same four teams share 4 at once", async () => {
     const model = partsModel(15);
     await runSociety(
@@ -249,7 +274,7 @@ describe("the run-wide width is used only when set on purpose", () => {
 });
 
 describe("team and message limits that grow with the host's settings", () => {
-  it("maxParallelTeams seeds any number of teams (12 here), every named team with unlimited members, 4 unless set", async () => {
+  it("seeds every named team (12 here) at any member count; only a host that sets maxParallelTeams seeds fewer", async () => {
     const teams = Array.from({ length: 12 }, (_, i) => `team number ${i + 1}`);
     const seeded = async (maxParallelTeams?: number, maxAgents?: number) => {
       const plans = new Set<string>();
@@ -268,8 +293,10 @@ describe("team and message limits that grow with the host's settings", () => {
       );
       return plans.size;
     };
-    expect(await seeded()).toBe(4);
+    expect(await seeded()).toBe(12);
+    expect(await seeded(undefined, 2)).toBe(12);
     expect(await seeded(12)).toBe(12);
+    expect(await seeded(3)).toBe(3);
     expect(await seeded(undefined, Number.POSITIVE_INFINITY)).toBe(12);
   }, 180_000);
 

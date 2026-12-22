@@ -50,7 +50,7 @@ export interface ElasticChatTurnInput {
   /** Mutable live fold for throttled consumers; call `snapshot()` only when an update is forwarded. */
   readonly onTreeModel?: (fold: SocietyTreeFold) => void;
   readonly onEvent?: (event: SocietyEvent) => void;
-  /** Most members, one per unit of the decomposition (default 8, the elastic engine's own); `Infinity` sets no limit. */
+  /** Most members (default 8, the elastic engine's own); `Infinity` sets no limit. Units past it are shared out among these members, never dropped. */
   readonly maxMembers?: number;
   /**
    * Minimum number of genuinely independent lanes once a caller has already earned the elastic
@@ -234,7 +234,7 @@ async function decompose(
       { providers: [provider] },
     );
     const text = typeof out.content === "string" ? out.content : "";
-    const subtasks = parseUnits(text).slice(0, cap); plan.why = splitByParts ? elasticPlanWhy(text) : undefined;
+    const subtasks = withinMemberCap(parseUnits(text), cap, splitByParts); plan.why = splitByParts ? elasticPlanWhy(text) : undefined;
     return subtasks.map((subtask, i) => ({ id: `u${i}`, subtask }));
   } catch {
     return []; // elastic falls back to a single "whole task" member
@@ -797,4 +797,19 @@ function elasticConcernStop(bound: ElasticExecutionBound, concerns: { readonly u
   const unable = elasticUnableStop(concerns.unable);
   bound.stop("members_unable", unable);
   return unable;
+}
+
+/**
+ * The plan's sub-tasks as at most `cap` members' work. A plan can name more than there are members, and each one is part
+ * of the answer, so the ones past the cap are shared out in turn among the members there are. Unless the request is
+ * split by parts, the first member is the primary executor and keeps its own task only (when there is another).
+ */
+function withinMemberCap(subtasks: readonly string[], cap: number, splitByParts: boolean): readonly string[] {
+  const members = Math.max(1, Math.floor(cap));
+  if (subtasks.length <= members) return subtasks;
+  const shares = subtasks.slice(0, members).map((subtask) => [subtask]);
+  const sharing = splitByParts || members === 1 ? shares : shares.slice(1);
+  subtasks.slice(members).forEach((subtask, i) => sharing[i % sharing.length]!.push(subtask));
+  return shares.map((share) => share.length === 1 ? share[0]! :
+    `Do all ${share.length} of these sub-tasks and report on each: ${share.map((subtask, i) => `(${i + 1}) ${subtask}`).join(" ")}`);
 }

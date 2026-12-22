@@ -695,7 +695,7 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
 
 /** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
 export interface SocietyChatTurnInput {
-  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number, or Infinity (default 4). */
+  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number (default: every named team). */
   readonly maxParallelTeams?: number;
 }
 
