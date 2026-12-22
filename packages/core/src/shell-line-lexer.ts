@@ -58,6 +58,8 @@ export type ShellToken =
 export interface ShellLexResult {
   readonly tokens: readonly ShellToken[];
   readonly anomalies: readonly string[];
+  /** Where each word of the line itself (not of a substitution) stands in it. */
+  readonly spans: ReadonlyMap<ShellWord, readonly [start: number, end: number]>;
 }
 
 const MAX_NESTING = 16;
@@ -69,7 +71,7 @@ const WORD_BREAK = new Set([" ", "\t", "\n", ";", "&", "|", "(", ")", "<", ">"])
 export function lexShellLine(line: string): ShellLexResult {
   const lexer = new Lexer(line, 0, []);
   const tokens = lexer.list(false);
-  return { tokens, anomalies: lexer.anomalies };
+  return { tokens, anomalies: lexer.anomalies, spans: lexer.spans };
 }
 
 interface PendingHeredoc {
@@ -82,6 +84,7 @@ interface PendingHeredoc {
 class Lexer {
   private i = 0;
   private pending: PendingHeredoc[] = [];
+  readonly spans = new Map<ShellWord, readonly [number, number]>();
 
   /**
    * `anomalies` is shared with every nested lexer, so one list reports the whole line; `closes`
@@ -141,7 +144,9 @@ class Lexer {
         tokens.push(this.redirect(redirect[1]!));
         continue;
       }
+      const start = this.i;
       const word = this.word();
+      this.spans.set(word, [start, this.i]);
       // `case … in pat)` inside `$(…)`: that `)` ends a pattern, not the substitution. Counted only at
       // a command position (first token, or after an operator), where `case`/`esac` are keywords.
       const previous = tokens[tokens.length - 1];

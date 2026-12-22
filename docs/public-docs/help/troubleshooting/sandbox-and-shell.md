@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:511-539`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6327-6330`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2392-2396`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:511-539`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6331-6334`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2392-2396`).
 
 </details>
 
@@ -93,7 +93,7 @@ export async function main(projectDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveInsideRoot` (`packages/core/src/sandbox.ts:1619-1625`).
+`resolveInsideRoot` (`packages/core/src/sandbox.ts:1620-1626`).
 
 </details>
 
@@ -118,7 +118,7 @@ realpath shared/notes.txt
 
 <details><summary>Source</summary>
 
-`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1642-1660`).
+`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1643-1661`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6531-6553`) and the guard's refusal (`packages/core/src/sandbox.ts:950-954`).
+The list check (`packages/core/src/sandbox.ts:6535-6557`) and the guard's refusal (`packages/core/src/sandbox.ts:950-954`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6545-6552`.
+`packages/core/src/sandbox.ts:6549-6556`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1717-1735`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1718-1736`).
 
 </details>
 
@@ -281,7 +281,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1669-1701`).
+`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1670-1702`).
 
 </details>
 
@@ -366,7 +366,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6028-6041`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:846`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6032-6045`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:846`).
 
 </details>
 
@@ -500,7 +500,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6872-6917`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6876-6921`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
 
 </details>
 
@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7853-7872`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7862-7881`).
 
 </details>
 
@@ -573,7 +573,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6331-6352`).
+`createSandbox` (`packages/core/src/sandbox.ts:6335-6356`).
 
 </details>
 
@@ -598,7 +598,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6340-6343`.
+`packages/core/src/sandbox.ts:6344-6347`.
 
 </details>
 

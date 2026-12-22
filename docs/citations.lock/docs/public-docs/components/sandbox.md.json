@@ -57,7 +57,7 @@
       "packages/core/src/sandbox.ts:687-701": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "9ae2421e2ad5" }],
       "packages/core/src/sandbox.ts:6874-6919": [{ "text": "}", "sha": "d9ebc4dd868d" }],
       "packages/core/src/sandbox.ts:895": [{ "text": "* disagree with the sandbox. Violations found here are not reported to `onViolation`: nothing ran.", "sha": "2e06157fa984" }],
-      "packages/core/src/sandbox.ts:906-971": [{ "text": "/**", "sha": "ac1048060354" }],
+      "packages/core/src/sandbox.ts:906-971": [{ "text": "/**", "sha": "2d6f46e2aba5" }],
       "packages/core/src/shell-line-git-writes.ts:118-192": [{ "text": "/**", "sha": "dd2bc5cb2022" }],
       "packages/core/src/shell-line-git-writes.ts:80-114": [{ "text": "/**", "sha": "68bde07b34d4" }],
       "packages/core/src/shell-line-git.ts:61-72": [{ "text": "if (!word.startsWith(\"-\")) {", "sha": "4fad6721ff31" }],

@@ -88780,6 +88780,7 @@ export interface ShellLineGuardPolicy {
     readonly onUnresolvableConstruct?: (detail: string) => void;
     readonly protectedGitDirectory?: string;
     readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
+    readonly protectedPaths?: readonly string[];
     readonly protectedTargets?: readonly {
         readonly path: string;
         readonly matched: string;
@@ -88809,6 +88810,7 @@ export interface ShellLineVerdict {
         readonly inWord?: boolean;
     };
     readonly shellLine: boolean;
+    readonly unmentioned: readonly string[];
     // (undocumented)
     readonly unresolved: readonly ShellLineUnresolved[];
 }
