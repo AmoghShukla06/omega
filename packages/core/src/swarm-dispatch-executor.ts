@@ -76,7 +76,10 @@ export interface SwarmDispatchHubClient {
   enqueue(request: SwarmDispatchRequest): unknown;
   /** Resolves with the member's result; rejects when the item failed for good or `signal` aborted. */
   waitForResult(
-    request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey" | "signal">,
+    request: Pick<
+      SwarmDispatchRequest,
+      "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal"
+    >,
   ): Promise<SwarmDispatchResult | string>;
   /** Routes the remote member's asks and delegations to `handler` until the returned function is called. */
   serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
