@@ -1,5 +1,6 @@
 import { classifyGitRunFailure, type ReviewDiffFailureCause } from "./git-diff-failure.js";
 import { execGit } from "./git-exec.js";
+import { CHANGED_NAMES_OPTIONS, type chatDiffPathspecs } from "./diff-exclusions.js";
 
 /**
  * Git-diff presets for `/review` (and `/code-review`). A premium code-review surface lets the operator
@@ -114,14 +115,14 @@ function gitArgsForScope(scope: ReviewScope): readonly string[] | undefined {
 
 /**
  * Compute the diff for a preset scope. `base` mode with no ref resolves the repo's default branch
- * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `exclusions` are git pathspecs to
- * leave out; a diff for a model prompt passes chat's protected paths.
+ * (origin/HEAD → main → master). Fail-soft: any error returns `{ ok: false, reason }`. `pathspecs`
+ * gives the git pathspecs of a diff; one for a model prompt leaves out chat's protected paths.
  */
 export async function computeReviewDiff(
   workspaceRoot: string,
   scope: ReviewScope,
   run: GitRunner = defaultGitRunner,
-  exclusions: readonly string[] = []
+  pathspecs?: typeof chatDiffPathspecs
 ): Promise<ReviewDiffResult> {
   if (scope.mode === "freeform") {
     return { ok: false, cause: "no-scope", reason: "no diff scope" };
@@ -134,7 +135,8 @@ export async function computeReviewDiff(
     }
     effectiveScope = { ...scope, ref: base };
   }
-  const scopeArgs = gitArgsForScope(effectiveScope), pathspec = exclusions.length > 0 ? ["--", ...exclusions] : [], args = scopeArgs && [...scopeArgs, ...pathspec];
+  const withPathspecs = async (diffArgs: readonly string[]): Promise<readonly string[]> => pathspecs === undefined ? diffArgs : [...diffArgs, "--", ...await pathspecs(workspaceRoot, async (matching) => run([...diffArgs, ...CHANGED_NAMES_OPTIONS, ...matching], workspaceRoot))];
+  const scopeArgs = gitArgsForScope(effectiveScope), args = scopeArgs && await withPathspecs(scopeArgs);
   if (args === undefined) {
     return { ok: false, cause: "missing-ref", reason: `scope '${scope.mode}' needs a ref` };
   }
@@ -156,7 +158,7 @@ export async function computeReviewDiff(
         try {
           await run(["rev-parse", "--is-inside-work-tree"], workspaceRoot);
           const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-          const diff = await run(["diff", EMPTY_TREE, ...pathspec], workspaceRoot);
+          const diff = await run(await withPathspecs(["diff", EMPTY_TREE]), workspaceRoot);
           const stat = computeStat(diff);
           return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat };
         } catch {

@@ -17,7 +17,7 @@
       "packages/cli/src/chat/privacy-surface.ts:150-160": [{ "text": "...(tracing === undefined", "sha": "5bb23bde3dfb" }],
       "packages/cli/src/chat/privacy-surface.ts:17-54": [{ "text": "* W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local", "sha": "6ea25f66ad88" }],
       "packages/cli/src/chat/reduced-run-stop.ts:113-133": [{ "text": "export function reducedRunStopFor(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">, input: ReducedRunStopInput): ReducedDirectoryRunStopped | undefined {", "sha": "90653aca4b09" }],
-      "packages/cli/src/chat/sandbox-policy.ts:18-75": [{ "text": "export const CHAT_DENIED_COMMANDS: readonly string[] = [\"rm\", \"sudo\", \"shutdown\", \"reboot\", \"mkfs\", \"dd\"];", "sha": "976a7da0d2e4" }],
+      "packages/cli/src/chat/sandbox-policy.ts:18-75": [{ "text": "export const CHAT_DENIED_COMMANDS: readonly string[] = [\"rm\", \"sudo\", \"shutdown\", \"reboot\", \"mkfs\", \"dd\"];", "sha": "9768aef3082a" }],
       "packages/cli/src/chat/sandbox-policy.ts:191-301": [{ "text": "/** What {@link chatSandboxReceipt} returns. */", "sha": "95793b0cbcc0" }],
       "packages/cli/src/chat/sandbox-policy.ts:275-287": [{ "text": "/**", "sha": "b42732fdd456" }],
       "packages/cli/src/chat/sandbox-policy.ts:334-351": [{ "text": "/**", "sha": "f6218d172ce0" }, { "text": "/**", "sha": "f6218d172ce0" }],

@@ -232,6 +232,48 @@ for (const engine of ["ripgrep", "grep"] as const) {
         }
       });
 
+      it("leaves out the variants of a forbidden name, and shows its templates", async () => {
+        const root = tempDir();
+        const templates = [".env.example", "src/.env.local.example", "src/.env.Sample"];
+        const others = [".envrc", "src/.environment", "src/.env.dist", "a.txt"];
+        const variants = [".env.local", "src/.env.production.local", "src/.env.d/x.txt"];
+        for (const file of [".env", "src/.env", ...templates, ...others, ...variants]) {
+          mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+          writeFileSync(path.join(root, file), `NEEDLE ${file}\n`);
+        }
+        const readable = [...templates, ...others].sort();
+        const sandbox = sandboxFor(root, bin(), {
+          antiLeak: { forbiddenNames: [".env", ".env.*"] },
+        });
+        const content = await search("grep", { pattern: "NEEDLE", ...ALL }, sandbox);
+        expect(content.engine).toBe(engine);
+        expect(filesShown(content.matches!)).toEqual(readable);
+        expect(content.protectedPathsSkipped).toEqual(
+          expect.arrayContaining([".env", ".env.local", "src/.env.production.local"]),
+        );
+        const wide = await search("grep", { pattern: "NEEDLE", glob: ".env.*", ...ALL }, sandbox);
+        expect(filesShown(wide.matches!)).toEqual(
+          readable.filter((file) => /\.env\./u.test(file)),
+        );
+        // As a command, a search that spells exactly a protected name is refused, as a pattern too.
+        for (const pattern of [".env", ".env.local"])
+          await expect(search("grep", { pattern, ...ALL }, sandbox)).rejects.toThrow(
+            `protected path: ${pattern}`,
+          );
+        for (const glob of [".env", ".env.local"])
+          await expect(
+            search("grep", { pattern: "NEEDLE", glob, ...ALL }, sandbox),
+          ).rejects.toThrow(`protected path: ${glob}`);
+        const names = await search("find_files", { name: "*", ...ALL }, sandbox);
+        expect([...names.paths!].sort()).toEqual(readable.map((file) => `./${file}`).sort());
+        const below = await search("grep", { pattern: "NEEDLE", path: "src", ...ALL }, sandbox);
+        expect(below.protectedPathsSkipped).toEqual([
+          "src/.env",
+          "src/.env.d",
+          "src/.env.production.local",
+        ]);
+      });
+
       it("keeps the rule when a glob names the file, and under every spelling of the search path", async () => {
         const { root } = workspace();
         const sandbox = sandboxFor(root, bin());

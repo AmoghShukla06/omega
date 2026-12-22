@@ -102,6 +102,47 @@ describe("antiLeak.forbiddenNames", () => {
     expect(shown.stdout).toBe("text of packages/api/.env.example\n");
   });
 
+  it("covers the variants of a name for reads, writes and commands, and not its templates", async () => {
+    const root = project();
+    const sandbox = local(root, { forbiddenNames: [".env", ".env.*"] });
+    for (const file of ["packages/api/.env.local", ".env.production"]) {
+      writeFileSync(path.join(root, file), "text\n");
+      const refusal = `protected path: ${file}`;
+      await expect(sandbox.readFile(file)).rejects.toThrow(refusal);
+      await expect(sandbox.writeFile(file, "x")).rejects.toThrow(refusal);
+      await expect(sandbox.run({ command: "cat", args: [file] })).rejects.toThrow(refusal);
+    }
+    await expect(
+      sandbox.run({ command: "sh", args: ["-c", "cat packages/api/.env.l*"] }),
+    ).rejects.toThrow("protected path: packages/api/.env.local");
+    await sandbox.writeFile("packages/api/.env.local.example", "NAME=\n");
+    for (const file of ["packages/api/.env.local.example", ".env.example"])
+      expect((await sandbox.run({ command: "cat", args: [file] })).stdout).not.toBe("");
+  });
+
+  it.each([
+    ["cat packages/api/.env.staging", "packages/api/.env.staging"],
+    ["cat .env.preview.local", ".env.preview.local"],
+    ["node --env-file=.env.local app.js", ".env.local"],
+    [`node -p "require('fs').readFileSync('.env.production','utf8')"`, ".env.production"],
+    ["docker run -v ./.env.ci:/app/x image", ".env.ci"],
+  ])("refuses a command that names a usual variant: %s", async (line, matched) => {
+    const sandbox = local(project(), { forbiddenNames: [".env", ".env.*"] });
+    const { refusal } = await sandbox.inspectCommand({ command: "sh", args: ["-c", line] });
+    expect(refusal).toContain(`protected path: ${matched}`);
+  });
+
+  it("does not take another word of a command for a variant, and the file tools still refuse it", async () => {
+    const root = project();
+    const sandbox = local(root, { forbiddenNames: [".env", ".env.*"] });
+    writeFileSync(path.join(root, ".env.acme"), "text\n");
+    await expect(sandbox.readFile(".env.acme")).rejects.toThrow("protected path: .env.acme");
+    for (const line of ["jq .env.PORT package.json", "echo .env.example", "cat .envrc"])
+      expect(
+        (await sandbox.inspectCommand({ command: "sh", args: ["-c", line] })).refusal,
+      ).toBeUndefined();
+  });
+
   it("leaves `forbiddenPaths` anchored at the root", async () => {
     const sandbox = local(project(), { forbiddenPaths: [".env"] });
     await expect(sandbox.readFile(".env")).rejects.toThrow("protected path: .env");

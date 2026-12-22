@@ -294,7 +294,7 @@ export interface SandboxAntiLeakPolicy {
    * canary/task-private data, and test fixtures the worker must never see.
    */
   readonly forbiddenPaths?: readonly string[];
-  /** Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). One name each, no path. A command is refused when it names such a path in a folder that exists. */
+  /** Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). `.env.*` refuses `.env.local` and the like, except templates (a last part of `example`, `sample`, `template` or `dist`). One name each, no path. A command is refused when it names such a path in a folder that exists; for `.env.*`, one of the usual variants (`local`, `production` and the like). */
   readonly forbiddenNames?: readonly string[];
   /**
    * Paths that may be read and executed but never written. Use this for the
@@ -7315,7 +7315,7 @@ async function matchAntiLeakPath(
       }
     }
   }
-  return names.length === 0 ? undefined : protectedNameOf(await antiLeakResolvedPathCandidates(root, root), resolvedCandidates, names);
+  return names.length === 0 ? undefined : protectedNameOf(await antiLeakResolvedPathCandidates(root, root), resolvedCandidates, createForbiddenNameTest(names));
 }
 
 /**
@@ -7325,6 +7325,7 @@ async function matchAntiLeakPath(
 function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[] = [], real: PathLookup<string> = pathLookup((absolute) => realpath(absolute))): (resolved: string) => Promise<string | undefined> {
   let protectedCandidates: Promise<Array<{ readonly matched: string; readonly candidates: readonly string[] }>> | undefined;
   const verdicts = new Map<string, Promise<string | undefined>>(); let roots: Promise<string[]> | undefined;
+  const forbiddenName = createForbiddenNameTest(names);
   const match = async (resolved: string): Promise<string | undefined> => {
     protectedCandidates ??= Promise.all(protectedPaths.filter((entry) => entry).map(async (entry) => {
       const protectedAbsolute = path.resolve(root, entry);
@@ -7340,7 +7341,7 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], na
         }
       }
     }
-    return names.length === 0 ? undefined : protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root, real)), resolvedCandidates, names);
+    return names.length === 0 ? undefined : protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root, real)), resolvedCandidates, forbiddenName);
   };
   return (resolved) => {
     let verdict = verdicts.get(resolved);
@@ -7879,6 +7880,7 @@ async function assertCommandEndedAndSnapshotsUnchanged(
 // Declared last (imports are hoisted) so the line numbers cited above stay where they are.
 import { namedPlaces } from "./shell-line-paths.js";
 import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";
+import { createForbiddenNameTest, forbiddenNamesInCommands } from "./forbidden-names.js";
 
 /**
  * {@link LocalSandbox.searchProtection}: the forbidden paths below `searchRoot`, and the read rule for any path a search
@@ -7904,27 +7906,31 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
       }
     }
   }));
+  if (names.length > 0) {
+    // What is directly in the folder searched is named, so the result can say it was left out.
+    const forbidden = createForbiddenNameTest(names);
+    for (const name of await readdir(searchRoot).catch((): string[] => [])) {
+      const fromRoot = path.relative(root, path.join(searchRoot, name)).split(path.sep).join("/");
+      if (forbidden(name) && !excluded.has(name)) excluded.set(name, { name: fromRoot, fromSearch: name, fromRoot });
+    }
+  }
   return { excluded: [...excluded.values()], ...(names.length > 0 ? { excludedNames: names } : {}), protectedPathOf: (found) => matches(path.resolve(root, found)) };
 }
 
-/** `antiLeak.forbiddenNames`. An entry that is not one name could never match, so it is an error rather than a rule that does nothing. */
+/** `antiLeak.forbiddenNames`, checked. */
 function forbiddenNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly string[] {
   const names = ownFieldOf(antiLeak, "forbiddenNames") ?? [];
-  const wrong = names.find((name) => name === "" || name === "." || name === ".." || /[\\/]/u.test(name));
-  if (wrong !== undefined) throw new Error(`Sandbox antiLeak.forbiddenNames takes single file or folder names, not ${JSON.stringify(wrong)}; use forbiddenPaths for a path.`);
+  createForbiddenNameTest(names);
   return names;
 }
 
 /** The outermost part of a path below the root that has a forbidden name, relative to the root. `roots` and `candidates` are both as written and with links resolved. */
-function protectedNameOf(roots: readonly string[], candidates: readonly string[], names: readonly string[]): string | undefined {
-  // A disk that ignores case opens the same file under another spelling.
-  const comparable = (name: string): string => process.platform === "darwin" || process.platform === "win32" ? name.toLowerCase() : name;
-  const wanted = new Set(names.map(comparable));
+function protectedNameOf(roots: readonly string[], candidates: readonly string[], forbidden: (name: string) => boolean): string | undefined {
   for (const candidate of candidates) {
     for (const root of roots) {
       if (!isPathInsideRoot(root, candidate)) continue;
       const parts = path.relative(root, candidate).split(path.sep);
-      const at = parts.findIndex((part) => wanted.has(comparable(part)));
+      const at = parts.findIndex(forbidden);
       if (at !== -1) return parts.slice(0, at + 1).join(path.sep);
     }
   }
@@ -7956,7 +7962,7 @@ function commandPathMatcher(root: string, protectedPaths: readonly string[], nam
   const real = pathLookup((absolute) => realpath(absolute)); // each path is read once for the command
   const listed = antiLeakPathMatcher(root, protectedPaths, [], real);
   if (names.length === 0) return listed;
-  const any = antiLeakPathMatcher(root, protectedPaths, names, real);
+  const any = antiLeakPathMatcher(root, protectedPaths, forbiddenNamesInCommands(names), real);
   return async (resolved) => {
     const matched = await any(resolved);
     if (matched === undefined) return undefined; // almost every word, after one look at the disk

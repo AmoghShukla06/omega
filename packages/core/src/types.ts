@@ -2946,7 +2946,7 @@ export interface SandboxProtectedSearchPath {
 export interface SandboxSearchProtection {
   /** The protected paths below the search path that exist now, so the search need not walk them. */
   readonly excluded: readonly SandboxProtectedSearchPath[];
-  /** File and folder names to leave out wherever they are below the search path; see `SandboxAntiLeakPolicy.forbiddenNames`. */
+  /** `SandboxAntiLeakPolicy.forbiddenNames` entries, to leave out wherever they are below the search path. An engine need not apply an entry such as `.env.*`: `protectedPathOf` still decides each result. */
   readonly excludedNames?: readonly string[];
   /** The protected path that `path` (relative to the sandbox root, or absolute) is or is inside, links resolved; `undefined` when a read of it is allowed. */
   readonly protectedPathOf: (path: string) => Promise<string | undefined>;

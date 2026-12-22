@@ -22654,6 +22654,9 @@ export function createFirecrawlSearchPort(options: {
 }): WebSearchPort;
 
 // @public
+export function createForbiddenNameTest(entries: readonly string[], ignoreCase?: boolean): (name: string) => boolean;
+
+// @public
 export function createForestRouter(options: ForestRouterOptions): ForestRouter;
 
 // @public
@@ -42481,6 +42484,9 @@ export function isExplicitDetachedServiceCommand(command: string): boolean;
 
 // @public
 export function isFailureDistillResult(value: unknown): value is FailureDistillResult;
+
+// @public
+export function isForbiddenNameFamily(entry: string): boolean;
 
 // @public
 export function isForgeDecision(value: BuildDecision): value is ForgeBuildDecision;

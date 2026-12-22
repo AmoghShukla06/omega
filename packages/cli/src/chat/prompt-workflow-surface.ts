@@ -14,7 +14,7 @@ import {
   type ReviewDiffResult,
   type ReviewScope
 } from "./git-diff.js";
-import { CHAT_DIFF_LEFT_OUT, chatDiffExclusions } from "./diff-exclusions.js";
+import { CHAT_DIFF_LEFT_OUT, chatDiffPathspecs } from "./diff-exclusions.js";
 import type { IndependentReviewRunner } from "./independent-review.js";
 
 /** Cap the diff embedded in the review prompt so a huge diff cannot blow the model context. */
@@ -65,7 +65,7 @@ async function buildDiffScopedReview(
   builder: (scope: string) => string
 ): Promise<ScopedReview> {
   const workspaceRoot = io.workspace ?? process.cwd();
-  const result: ReviewDiffResult = await computeReviewDiff(workspaceRoot, scope, undefined, chatDiffExclusions(workspaceRoot));
+  const result: ReviewDiffResult = await computeReviewDiff(workspaceRoot, scope, undefined, chatDiffPathspecs);
   const scopeLabel = scope.ref !== undefined ? `${scope.mode} ${scope.ref}` : scope.mode;
   if (!result.ok || result.diff === undefined || result.diff.trim().length === 0) {
     if (!json) {

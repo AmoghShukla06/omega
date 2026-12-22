@@ -14,7 +14,7 @@ beforeEach(() => {
   root = path.join(scratch, "app");
   vi.stubEnv("HOME", path.join(scratch, "home"));
   vi.stubEnv("OMEGA_HOME", path.join(scratch, "omega-home"));
-  for (const name of [".env", ".env.example"]) {
+  for (const name of [".env", ".env.local", ".env.example", ".env.local.example"]) {
     mkdirSync(path.join(root, "pkg"), { recursive: true });
     writeFileSync(path.join(root, name), `MARK ${name}\n`);
     writeFileSync(path.join(root, "pkg", name), `MARK pkg/${name}\n`);
@@ -69,8 +69,8 @@ async function turn(name: string, args: JsonObject): Promise<string> {
 }
 
 describe("omega web and the protected names", () => {
-  it("refuses them at any depth, and reads other names", { timeout: 60_000 }, async () => {
-    for (const file of ["pkg/.env", ".env"]) {
+  it("refuses them at any depth, and reads the templates", { timeout: 60_000 }, async () => {
+    for (const file of ["pkg/.env", "pkg/.env.local", ".env.local"]) {
       const result = await turn("file_read", { path: file });
       expect(result, file).toContain(`protected path: ${file}`);
       expect(result, file).not.toContain("MARK");
@@ -78,16 +78,16 @@ describe("omega web and the protected names", () => {
     expect(await turn("file_read", { path: "pkg/.env.example" })).toContain(
       "MARK pkg/.env.example",
     );
-    const written = await turn("file_write", { path: "pkg/.env", content: "new" });
-    expect(written).toContain("protected path: pkg/.env");
-    expect(readFileSync(path.join(root, "pkg/.env"), "utf8")).toBe("MARK pkg/.env\n");
+    const written = await turn("file_write", { path: "pkg/.env.local", content: "new" });
+    expect(written).toContain("protected path: pkg/.env.local");
+    expect(readFileSync(path.join(root, "pkg/.env.local"), "utf8")).toBe("MARK pkg/.env.local\n");
     const found = await turn("grep", {
       pattern: "MARK",
       includeHidden: true,
       includeIgnored: true,
     });
-    for (const file of [".env.example", "pkg/.env.example"])
+    for (const file of [".env.example", "pkg/.env.example", "pkg/.env.local.example"])
       expect(found).toContain(`MARK ${file}`);
-    expect(found).not.toMatch(/MARK (?:pkg\/)?\.env\\/u);
+    expect(found).not.toMatch(/MARK (?:pkg\/)?\.env(?:\.local)?\\/u);
   });
 });
