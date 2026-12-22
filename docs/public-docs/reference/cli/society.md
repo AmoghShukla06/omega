@@ -80,7 +80,8 @@ What it prints:
 - **Members:** each member's role, its id and how it ended. A member's role is the label the society tree shows. An `elastic` member is a part of the goal (`member 1/3`), not a role.
 - **Roles:** the distinct roles of the members (none on the `elastic` route).
 - **Usage:** the input and output tokens the model reported for the run's calls.
-- **Terminated:** `no` when the run delivered its result (`terminatedBy: null`). Otherwise why it stopped: a spent budget's `stopped at the token budget: ...` or `stopped at the cost budget: ...`, `stopped at the <n> s time limit (--max-seconds)` at the run's time limit on any route (`stopped at the 180 s time limit (--max-seconds)` for the tree's default), the tree's termination reason (such as `failed`), the `elastic` route's reason, or `the assembled answer read as working notes, not a final answer`. A partial result is still printed.
+- **Terminated:** `no` when the run delivered its result (`terminatedBy: null`). Otherwise why it stopped: a spent budget's `stopped at the token budget: ...` or `stopped at the cost budget: ...`, `stopped at the <n> s time limit (--max-seconds)` at the run's time limit on any route (`stopped at the 180 s time limit (--max-seconds)` for the tree's default), the tree's termination reason (such as `failed`), the `elastic` route's reason, `the run failed: <cause>`, or `the assembled answer read as working notes, not a final answer`. A partial result is still printed.
+- **Error:** when no member finished because the model calls failed, `--json` adds `error`, and `terminatedBy` and the result say the same: the host that could not be reached or the provider's own message, then the fix.
 
 ### Member copies
 

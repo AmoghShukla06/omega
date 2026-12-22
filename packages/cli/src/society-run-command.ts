@@ -295,7 +295,8 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
       ...(costBudgetUsd !== undefined ? { costUsd: costBudgetUsd } : {}) }, modelId)
     : undefined;
-  const capped = cap.tokens !== undefined ? withMaxOutputTokens(model.provider, cap.tokens) : model.provider;
+  const watched = watchSocietyModel(model.provider);
+  const capped = cap.tokens !== undefined ? withMaxOutputTokens(watched.provider, cap.tokens) : watched.provider;
   const provider = budget?.wrap(capped) ?? capped;
 
   let rootRollup: string | undefined;
@@ -341,6 +342,9 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     : outcome.deliverable ? undefined
     : atTimeLimit ? societyRunTimeLimitStop(limitSeconds) : runnerReason ?? "no deliverable";
   const members = membersOf(outcome.tree);
+  // No member finished and a model call failed: that failure is the reason, whatever the runner made of it.
+  const failure = outcome.deliverable || interrupted || budgetStop !== undefined || members.some((member) => member.status !== "failed") ? undefined : watched.lastFailure();
+  const error = failure !== undefined ? await societyModelFailureText(failure.error, { spec, model: modelId, env: io.env }) : undefined;
   const report: SocietyRunReport = {
     route,
     goal,
@@ -348,7 +352,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     members,
     // An elastic member is a lane of the goal ("member 1/3"), not a named role.
     roles: route === "elastic" ? [] : [...new Set(members.map((member) => member.role))],
-    result: outcome.text,
+    result: error !== undefined ? `No member got an answer from the model. ${error}` : outcome.text,
     deliverable: outcome.deliverable && budgetStop === undefined,
     ...(outcome.verification !== undefined
       ? {
@@ -358,7 +362,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: stoppedBy ?? null, ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
+    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -791,3 +795,11 @@ export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: 
   if (sandboxMode !== "auto") return sandboxMode;
   return env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
 }
+
+/** `error`, merged into the `SocietyRunReport` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyRunReport {
+  /** When no member finished because the model calls failed: what failed and the fix, in one line. */
+  readonly error?: string;
+}
+
+import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
