@@ -78,7 +78,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
-  [cli("chat/skill-files.ts")]: { writes: [] },
+  [cli("chat/skill-files.ts")]: { writes: [], other: ["skills-lock.json", "metadata.json"] },
   [cli("chat/tui/themes.ts")]: { writes: ["config.json", "tui-preferences.json"] },
   [cli("migrate/detect.ts")]: {
     writes: [],
@@ -86,6 +86,12 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
+  [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
+  [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
+  // The folder beside the home is where a plugin's confined server keeps its data.
+  [cli("chat/plugin-mcp-servers.ts")]: { writes: ["mcp-receipts"], derived: ["<server>.json", ".omega-mcp-state", "<server>"] },
+  [cli("chat/plugin-confinement.ts")]: { writes: [] },
+  [cli("receipt-command.ts")]: { writes: ["session-receipt-signing.key"], other: ["session-events.json"] },
   [cli("plugin-store.ts")]: {
     writes: [],
     spelledIn: { file: "packages/core/src/plugin-registry.ts", names: ["plugins.json"] },
@@ -145,7 +151,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json"]
   },
   [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
-  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
+  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json", "feature-reset-receipts.json"], other: ["chat.config.json"] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
   [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
