@@ -117,7 +117,9 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   onEvent: (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, reached: DelegatedWorkMailboxWorkerEventProgress) => Promise<void>,
   settleMs: number = DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS,
   /** Called once when a step that has no time limit has taken `settleMs`, also while the worker still runs. */
-  onEndlessStep?: (seconds: number) => void
+  onEndlessStep?: (seconds: number) => void,
+  /** Called as soon as it is clear that a stored event gets no complete answer, also while the worker still runs. */
+  onUnfinishedAnswer?: (event: DelegatedWorkMailboxWorkerEvent, reason: string) => void
 ): DelegatedWorkMailboxWorkerEventStreamParser {
   const prefixes = delegatedWorkMailboxWorkerEventPrefixes(args);
   const maxEvents = Math.max(1, optionalInt(args, "--worker-event-max") ?? 100);
@@ -168,7 +170,10 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         errors.push(failed);
         if (step === "sent") undelivered.push(failed);
         if (step === "answering") undeliveredAnswers.push(failed);
-        if (step === "stored") unfinishedAnswers.push(failed);
+        if (step === "stored") {
+          unfinishedAnswers.push(failed);
+          onUnfinishedAnswer?.(event, failed.reason);
+        }
       }
       waiting.delete(place);
       progressed();
@@ -272,7 +277,11 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
         errors.push(left);
         if (state === "queued" || state === "sent") undelivered.push(left);
         if (state === "answering") undeliveredAnswers.push(left);
-        if (state === "stored") unfinishedAnswers.push(left);
+        if (state === "stored") {
+          unfinishedAnswers.push(left);
+          const event = events.find((item) => item.source === place.source && item.lineNumber === place.lineNumber);
+          if (event !== undefined) onUnfinishedAnswer?.(event, reason);
+        }
       }
       giveUp.abort(new Error(`The worker events made no progress for ${seconds} s after the worker ended; gave up.`));
     }

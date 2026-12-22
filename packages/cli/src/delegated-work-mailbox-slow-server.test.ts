@@ -141,8 +141,8 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
             ),
           });
         } else {
-          const id = pathname.includes("/hosted-answer/") ? "hosted-answer" : "slow-server-work";
-          if (id === "slow-server-work") ack = body;
+          const id = pathname.split("/").at(-2)!;
+          if (id !== "hosted-answer") ack = body;
           reply(response, {
             delivery: agentMailboxDeliveryToJson(
               await mailbox.acknowledgeDelivery(id, body as never),
@@ -233,6 +233,20 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
       stored: rest.map((delivery) => delivery.message.content),
       ...(summary !== undefined ? { summary } : {}),
     };
+  }
+  /** Queues more of the same work, which the server then hands out one by one. */
+  async function queueMore(...ids: string[]): Promise<FileAgentMailboxStore> {
+    const mailbox = new FileAgentMailboxStore(path.join(dir, "mailbox.json"));
+    const [work] = (await mailbox.snapshot(SESSION)).deliveries;
+    for (const id of ids) {
+      await mailbox.appendDelivery({
+        id,
+        sessionId: SESSION,
+        message: { ...work!.message, id: `${id}-message` },
+        evidenceRefs: ["proof:work"],
+      });
+    }
+    return mailbox;
   }
   /** Makes the local mailbox refuse the turns of one kind. */
   function refuseLocally(kind: string): void {
@@ -416,7 +430,10 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(result).not.toHaveProperty("workerEventsUndelivered");
     expect(result).not.toHaveProperty("workerAnswersUndelivered");
     expect(result.workerEventParseErrors).toHaveLength(1);
-    expect(err).toContain(`1 answer to the worker was not completed. The first: ${reason}`);
+    expect(err).toContain(
+      `the question "which one?" of delivery slow-server-work was not completely answered, so this run will end with exit code 1. ${reason}`,
+    );
+    expect(err.split("\n"), "it is said once").toHaveLength(2);
     expect(result.acknowledgement.acknowledgement).toMatchObject({
       status: "handled",
       summary: expect.stringContaining("1 answer to the worker was not completed."),
@@ -494,6 +511,43 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(result.code).toBe(0);
   }, 30_000);
 
+  it("goes on with the next delivery of the server after a failed answer and ends with exit code 1", async () => {
+    const mailbox = await queueMore("work-2", "work-3");
+    const flags = answerWith("process.exitCode=3");
+    const { code, out, err } = await run(askAndEnd, ...flags, "--max-deliveries", "3");
+    expect(code).toBe(1);
+    const { results, stoppedReason } = JSON.parse(out);
+    expect(stoppedReason).toBe("max-deliveries");
+    expect(
+      results.map((result: Record<string, unknown>) => result.workerAnswersIncomplete),
+    ).toEqual([1, 1, 1]);
+    for (const id of ["slow-server-work", "work-2", "work-3"]) {
+      expect((await mailbox.getDelivery(id))?.status).toBe("acknowledged");
+      expect(err).toContain(`of delivery ${id} was not completely answered`);
+    }
+  }, 30_000);
+
+  it("stops when the server went silent over an answer, and leaves the next delivery queued", async () => {
+    limit.settleMs = 600;
+    hostedAnswers = true;
+    const mailbox = await queueMore("work-2");
+    replyAfterMs = (pathname) =>
+      pathname.includes("/hosted-answer/") ? Number.POSITIVE_INFINITY : 0;
+    const { code, out } = await run(askOnly, ...pollForAnswer, "--max-deliveries", "2");
+    expect(code).toBe(1);
+    expect(JSON.parse(out).stoppedReason).toBe("failure");
+    expect((await mailbox.getDelivery("work-2"))?.status).toBe("queued");
+  }, 30_000);
+
+  it("stops at an event the server refused, and leaves the next delivery queued", async () => {
+    const mailbox = await queueMore("work-2");
+    failDelivery = (nth) => (nth === 2 ? 503 : undefined);
+    const { code, out } = await run(worker(0, 0), "--json", "--max-deliveries", "2");
+    expect(code).toBe(1);
+    expect(JSON.parse(out).stoppedReason).toBe("failure");
+    expect((await mailbox.getDelivery("work-2"))?.status).toBe("queued");
+  }, 30_000);
+
   it("reports success when the worker gets an answer from the server and the server is told so", async () => {
     hostedAnswers = true;
     const { code, err } = await run(askOnly, ...pollForAnswer);
@@ -561,7 +615,7 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(code).toBe(1);
     const [{ reason }] = JSON.parse(out).results[0].workerEventParseErrors;
     expect(reason).toContain("E".repeat(5_000));
-    expect(err).toContain(`The first: ${reason.slice(0, 1_000)}...\n`);
+    expect(err).toContain(`exit code 1. ${reason.slice(0, 1_000)}...\n`);
   }, 30_000);
 
   it("prints no control sequences of the answer command, but keeps its lines", async () => {

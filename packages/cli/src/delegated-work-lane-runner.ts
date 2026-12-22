@@ -33,7 +33,8 @@ interface DelegatedWorkLaneJob {
 interface DelegatedWorkLaneRunOptions<TJob extends DelegatedWorkLaneJob> {
   readonly concurrency: number;
   readonly continueOnFailure: boolean;
-  readonly executeJob: (job: TJob) => Promise<number>;
+  /** Calls `goOn` when the job failed for a reason that says nothing about the next one: a question got no complete answer. */
+  readonly executeJob: (job: TJob, goOn: () => void) => Promise<number>;
   readonly toWorkerRun: (job: TJob, exitCode: number) => JsonObject;
 }
 
@@ -90,10 +91,11 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
   const workerRuns: JsonObject[] = new Array<JsonObject>(jobs.length);
   let nextIndex = 0;
   let failure = false;
+  let stop = false;
 
   async function runLane(): Promise<void> {
     while (true) {
-      if (failure && !options.continueOnFailure) {
+      if (stop && !options.continueOnFailure) {
         return;
       }
       const index = nextIndex;
@@ -106,8 +108,11 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
       // the whole dispatch: the other lanes' runs are kept and the failure policy decides what runs next.
       let exitCode: number;
       let error: string | undefined;
+      let goOn = false;
       try {
-        exitCode = await options.executeJob(job);
+        exitCode = await options.executeJob(job, () => {
+          goOn = true;
+        });
       } catch (caught) {
         exitCode = 1;
         error = maskCaughtErrorText(caught, caught instanceof Error ? caught.message : String(caught));
@@ -116,6 +121,7 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
       workerRuns[index] = error === undefined ? workerRun : { ...workerRun, error };
       if (exitCode !== 0) {
         failure = true;
+        if (!goOn) stop = true;
       }
     }
   }

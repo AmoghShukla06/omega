@@ -152,7 +152,7 @@ export interface DelegatedWorkMailboxRunCommandDeps {
   readonly claimRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, sessionId: string, input: JsonObject) => Promise<AgentMailboxDelivery | undefined>;
   readonly appendRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, sessionId: string, input: JsonObject) => Promise<AgentMailboxDelivery>;
   readonly acknowledgeRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, deliveryId: string, input: JsonObject) => Promise<AgentMailboxDelivery>;
-  readonly saveRemoteDelegatedWorkArtifactRecord: (serverUrl: string, auth: ServerAuth, input: JsonObject) => Promise<OmegaDelegatedWorkArtifactRecord>;
+  readonly saveRemoteDelegatedWorkArtifactRecord: (serverUrl: string, auth: ServerAuth, input: JsonObject) => Promise<OmegaDelegatedWorkArtifactRecord>; /** Called at the end of a run that failed only because questions got no complete answer. */ readonly onOnlyAnswersFailed?: () => void;
 }
 
 export async function delegatedWorkMailboxRunCommand(
@@ -214,7 +214,7 @@ export async function delegatedWorkMailboxRunCommand(
   const startedAt = new Date(startedAtMs).toISOString();
   let idlePolls = 0;
   let stopReason: DelegatedWorkMailboxStopReason = "idle";
-  let failure = false;
+  let failure = false, stops = false; // stops: a failure that may meet the next delivery too
 
   while (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries) {
     const session = await mailboxStore.getSession(sessionId);
@@ -314,7 +314,7 @@ export async function delegatedWorkMailboxRunCommand(
           if (answerDelivery !== undefined) {
             interactiveWorkerEventDeliveries.push(answerDelivery);
           }
-        }, workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery, seconds); })
+        }, workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery, seconds); }, (event, reason) => { warnOfUnfinishedAnswer(delivery, event.content, reason, subagentRedactionSecrets(args, worker.profile.env)); })
       : undefined;
     const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
       ? await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
@@ -480,14 +480,14 @@ export async function delegatedWorkMailboxRunCommand(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true;
-      if (!hasFlag(args, "--continue-on-failure")) {
+      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true;
+      if (stops && !hasFlag(args, "--continue-on-failure")) {
         stopReason = "failure";
         break;
       }
     }
   }
-  if (!failure && loop.maxDeliveries !== undefined && results.length >= loop.maxDeliveries) {
+  if (!stops && loop.maxDeliveries !== undefined && results.length >= loop.maxDeliveries) {
     stopReason = "max-deliveries";
   }
 
@@ -527,7 +527,7 @@ export async function delegatedWorkMailboxRunCommand(
       process.stdout.write(`Mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
     }
   }
-  return failure ? 1 : 0;
+  if (failure && !stops) deps.onOnlyAnswersFailed?.(); return failure ? 1 : 0;
 }
 
 async function delegatedWorkMailboxRunRemote(
@@ -582,7 +582,7 @@ async function delegatedWorkMailboxRunRemote(
   const startedAt = new Date(startedAtMs).toISOString();
   let idlePolls = 0;
   let stopReason: DelegatedWorkMailboxStopReason = "idle";
-  let failure = false;
+  let failure = false, stops = false; // stops: a failure that may meet the next delivery too
 
   while (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries) {
     const session = await getRemoteAgentMailboxSession(serverUrl, auth, sessionId);
@@ -714,7 +714,7 @@ async function delegatedWorkMailboxRunRemote(
               interactiveWorkerEventDeliveries.push(hostedAnswerDelivery);
             }
           }
-        }), workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery, seconds); })
+        }), workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery, seconds); }, (event, reason) => { warnOfUnfinishedAnswer(delivery, event.content, reason, subagentRedactionSecrets(args, worker.profile.env)); })
       : undefined;
     const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
       ? await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
@@ -885,14 +885,14 @@ async function delegatedWorkMailboxRunRemote(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true;
-      if (!hasFlag(args, "--continue-on-failure")) {
+      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true;
+      if (stops && !hasFlag(args, "--continue-on-failure")) {
         stopReason = "failure";
         break;
       }
     }
   }
-  if (!failure && loop.maxDeliveries !== undefined && results.length >= loop.maxDeliveries) {
+  if (!stops && loop.maxDeliveries !== undefined && results.length >= loop.maxDeliveries) {
     stopReason = "max-deliveries";
   }
 
@@ -931,7 +931,7 @@ async function delegatedWorkMailboxRunRemote(
       process.stdout.write(`Hosted mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
     }
   }
-  return failure ? 1 : 0;
+  if (failure && !stops) deps.onOnlyAnswersFailed?.(); return failure ? 1 : 0;
 }
 
 /** Binds the server requests made while one event is delivered to the parser's signal, so that giving up on the event stops them. */
@@ -970,11 +970,27 @@ function withNote(text: string, note: string): string {
   return note === "" ? text : `${text}${/[.!?]\s*$/u.test(text) ? "" : "."}${note}`;
 }
 
+/** Whether the mailbox refused or did not confirm an event or an answer. A question without an answer is no such case: it says nothing about the next delivery. */
+function mailboxRefused(parser: UndeliveredWorkerEvents | undefined): boolean {
+  return parser !== undefined && (parser.undelivered.length > 0 || parser.undeliveredAnswers.length > 0);
+}
+
+/** Said when it happens: the worker may still run for a long time, and the run goes on with the next delivery. */
+function warnOfUnfinishedAnswer(delivery: AgentMailboxDelivery, question: JsonValue, reason: string, remembered: readonly string[]): void {
+  const show = (text: string, max?: number): string => displayText(text.trim(), { ...(max !== undefined ? { max } : {}), suffix: "...", remembered, keepTab: true, keepNewline: true });
+  // On one line, and masked again then: a value broken over two lines is whole only now.
+  const asked = show(show(typeof question === "string" ? question : JSON.stringify(question)).replace(/\s+/gu, " "), 200);
+  process.stderr.write(
+    `omega delegated-work mailbox-run: the question "${asked}" of delivery ${delivery.id} was not completely answered, so this run will end with exit code 1. ` +
+    `${show(reason, 1_000)}\n`
+  );
+}
+
 /** Said at once, on stderr: the requests that follow may fail too, and the summary would then never be printed. */
 function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagentSessionId: string, storePath: string): void {
   const lost = new Set([...parser.undelivered, ...parser.undeliveredAnswers, ...parser.unfinishedAnswers]);
   const first = parser.errors.find((error) => lost.has(error)); // what came first caused the rest
-  if (first === undefined) return;
+  if (first === undefined || !mailboxRefused(parser)) return; // unfinished answers alone: each was reported when it happened
   process.stderr.write(
     `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${displayText(first.reason.trim(), { max: 1_000, suffix: "...", keepTab: true, keepNewline: true })}\n` +
     `The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`

@@ -140,7 +140,7 @@ export interface DelegatedWorkWorkerPoolCommandDeps {
   readonly executeDelegatedWorkLaneJob: (job: {
     readonly runArgs: readonly string[];
     readonly executor: DelegatedWorkLaneExecutor;
-  }) => Promise<number>;
+  }, goOn: () => void) => Promise<number>;
 }
 
 export async function delegatedWorkWorkerPoolCommand(
