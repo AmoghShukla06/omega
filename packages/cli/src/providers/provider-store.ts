@@ -250,7 +250,10 @@ export class OmegaProviderStore {
     });
   }
 
-  /** Replace a stored credential atomically. The caller must validate the replacement first. */
+  /**
+   * Replace a stored credential atomically. The caller must validate the replacement first. A different API key
+   * ends the old key's quota cooldown; refreshed sign-in tokens belong to the same plan, so theirs stays.
+   */
   async replaceSecret(accountId: string, material: ProviderSecretMaterial): Promise<ProviderAccount | undefined> {
     return await this.withLock(async () => {
       const current = await this.readNative();
@@ -260,6 +263,7 @@ export class OmegaProviderStore {
       const next: Record<string, unknown> = { ...account, authMethod: material.kind === "api-key" ? "api-key" : account.authMethod };
       if (hint === undefined) delete next.hint;
       else next.hint = hint;
+      if (material.kind === "api-key" && current.secrets[accountId]?.secret !== material.secret.reveal()) delete next.quotaExhaustedUntil;
       await this.writeNative({
         ...current,
         accounts: current.accounts.map((candidate) => candidate.id === accountId ? next as unknown as ProviderAccount : candidate),
