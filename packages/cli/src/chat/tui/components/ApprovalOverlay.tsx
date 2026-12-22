@@ -398,7 +398,10 @@ export function ApprovalOverlay({
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
   // The same sanitized line is measured and painted in every card tier and pager page.
   const originLine = originRedacted === undefined ? undefined : `from · ${originRedacted.text}`;
-  const queueBits = [originLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const executionTargetLine = request.executionTarget === undefined
+    ? undefined
+    : `on remote workspace ${sanitizeExternalTerminalText(request.executionTarget)}`;
+  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -636,7 +639,7 @@ export function ApprovalOverlay({
     }
   };
 
-  useInput((ch, key) => {
+  useInput((ch, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     // F24 review — a PASTE is never a keystroke. Ink hands this card a pasted `1` as three events
     // (`[200~`, `1`, `[201~`), and the marker-only event sanitizes to nothing below — so it is caught
     // here, before anything can return early: from the first marker on, digits are text for this card's
@@ -943,7 +946,7 @@ export function ApprovalOverlay({
     const position = `${viewLabel} · lines ${start + 1}–${Math.min(fullViewRows.length, start + count)} of ${fullViewRows.length}`;
     const chrome = [viewHeadline, ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
       ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
-      ...(originLine !== undefined ? [originLine] : []), position, viewHint];
+      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), position, viewHint];
     const body = fullViewRows.slice(start, start + count);
     const fits = panelWidth >= 7 && 2 + chrome.reduce((sum, text) => sum + wrappedRows(text, inner), 0)
       + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
@@ -1001,6 +1004,7 @@ export function ApprovalOverlay({
         {hidden ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(APPROVAL_HIDDEN_TEXT_WARNING, inner).join("\n")}</Text></Box> : null}
         {maskedSpanCount > 0 ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(formatApprovalMaskedNotice(maskedSpanCount), inner).join("\n")}</Text></Box> : null}
         {originLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(originLine, inner).join("\n")}</Text></Box> : null}
+        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}
         <Box width={inner} flexShrink={0}>
           <Text color={theme.dim}>{wrapApprovalText(viewPage.position, inner).join("\n")}</Text>
         </Box>
@@ -1058,3 +1062,4 @@ export function browserLoginDestination(value: string | undefined): string | und
 }
 
 import { approvalScriptFooterHint } from "./approval-script-compact.js";
+import { asConsentKey } from "../terminal-input-guard.js";

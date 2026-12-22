@@ -30,6 +30,8 @@ const model = functionModel({
     const order = asked.match(/[A-Z]-\d+/)?.[0] ?? "unknown";
     // A question that says "slowly" is answered after a pause, so an experiment on it is seen running.
     if (asked.includes("slowly")) await new Promise((resolve) => setTimeout(resolve, 1_500));
+    if (system.includes("only-a")) return order === "A-1001" ? `Order ${order} is on its way.` : "Your order is on its way.";
+    if (system.includes("only-b")) return order === "B-2002" ? `Order ${order} is on its way.` : "Your order is on its way.";
     return system.includes("name the order id") ? `Order ${order} is on its way.` : "Your order is on its way.";
   }
 });
@@ -117,5 +119,21 @@ describe("Compare two experiments (scripted, deterministic function model)", () 
     const busy = await refusal(api.compareExperiments(running.id, first.id));
     expect([busy.status, busy.code]).toEqual([409, "experiment_running"]);
     await settle(api, running.id);
+  }, 60_000);
+
+  it("labels offsetting per-row improvements and regressions as Mixed instead of Same", async () => {
+    const { api } = await serve();
+    await api.addDatasetRow("orders", { input: "Where is order A-1001?" });
+    await api.addDatasetRow("orders", { input: "Where is order B-2002?" });
+    const evals: StudioExperimentEvaluator[] = [{ kind: "output.regex", params: { pattern: "Order [A-Z]-\\d+" } }];
+    const onlyA = await api.createPreset("triage", { name: "OnlyA", config: { instructions: "only-a" } });
+    const onlyB = await api.createPreset("triage", { name: "OnlyB", config: { instructions: "only-b" } });
+    const base = await settle(api, (await api.startExperiment({ dataset: "orders", entry: "triage", preset: { id: onlyA.id }, evaluators: evals })).id);
+    const cand = await settle(api, (await api.startExperiment({ dataset: "orders", entry: "triage", preset: { id: onlyB.id }, evaluators: evals })).id);
+    expect(base.results.map((r) => r.passed)).toEqual([true, false]);
+    expect(cand.results.map((r) => r.passed)).toEqual([false, true]);
+    const comparison = await api.compareExperiments(cand.id, base.id);
+    expect(comparison.rows.map((r) => r.direction)).toEqual(["regressed", "improved"]);
+    expect(comparison.verdict).toBe("mixed");
   }, 60_000);
 });

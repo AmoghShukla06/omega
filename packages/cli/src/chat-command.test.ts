@@ -750,7 +750,7 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
             protocol: "omega-chat-status/v0",
             sessionId: "retry-start-ready",
             turns: 0,
-            provider: expect.stringContaining("claude")
+            provider: "anthropic"
           })
         }
       ]));
@@ -1867,7 +1867,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
     // /init reported the scan.
     expect(out.text()).toMatch(/initialized project memory/i);
-    expect(out.text()).toContain("Instructions: no AGENTS.md or CLAUDE.md detected; create AGENTS.md when needed.");
+    expect(out.text()).toContain("Instructions: no AGENTS.md or CLAUDE.md detected.");
+    expect(out.text()).toContain("AGENTS.md (proposed draft");
     expect(out.text()).toContain("Next: /instructions --json -> /onboarding --json -> /setup next --json");
     // It wrote a workspace-scoped record carrying the structure + signals…
     const records = await memory.list("workspace");
@@ -1946,6 +1947,12 @@ describe("chatCommand (X7 /init + command palette)", () => {
             skipped: 0,
             failed: 0,
             recordId: expect.any(String)
+          }),
+          agentsMd: expect.objectContaining({
+            path: "AGENTS.md",
+            existedBefore: true,
+            written: false,
+            status: "skipped-existing"
           })
         },
         instructions: {
@@ -1962,7 +1969,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         },
         counts: {
           created: 1,
-          skipped: 0,
+          skipped: 1,
           failed: 0
         },
         safety: {
@@ -2006,15 +2013,21 @@ describe("chatCommand (X7 /init + command palette)", () => {
           skipped: 1,
           failed: 0,
           recordId: initReceipts[0]?.projectInit.writes.memory.recordId
+        }),
+        agentsMd: expect.objectContaining({
+          path: "AGENTS.md",
+          existedBefore: true,
+          written: false,
+          status: "skipped-existing"
         })
       },
       counts: {
         created: 0,
-        skipped: 1,
+        skipped: 2,
         failed: 0
       }
     }));
-    expect(out.text()).toContain("Command not run: /init only accepts --json.");
+    expect(out.text()).toContain("Command not run: /init accepts only --json, --agents, --yes, or --overwrite.");
     expect(out.text()).toContain("Extra arguments: now");
     const errorLine = out.text().split("\n").find((line) => line.startsWith("{\"commandError\":"));
     expect(errorLine, "a /init invalid-args JSON line was emitted").toBeDefined();
@@ -2025,8 +2038,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/init",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/init --json"]
+        valid: ["--json", "--agents", "--write-agents", "--yes", "--overwrite"],
+        examples: ["/init --json", "/init --agents --yes"]
       })
     });
 
@@ -5511,7 +5524,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };
-    expect(healthParsed.health.model).toEqual({ model: "claude-test-model", provider: "claude-test-model" });
+    expect(healthParsed.health.model).toEqual({ model: "claude-test-model", provider: "anthropic" });
     expect(provider.lastUserInput).toBe("");
   });
 
@@ -11216,7 +11229,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
     expect(text).toContain("ide:");
     expect(text).toContain("ps:");
     expect(text).toContain("agent:");
-    expect(text).toContain("omega auth logout");
+    expect(text).toContain("Log out — nothing to sign out of");
+    expect(text).toContain("omega auth status");
     expect(provider.lastUserInput).toBe("");
   });
 

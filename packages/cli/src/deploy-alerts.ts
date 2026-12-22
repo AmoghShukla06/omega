@@ -111,7 +111,7 @@ async function runDeployAlerts(args: readonly string[], io: DeployCommandIo, out
   const connection = await resolveDeployProfileConnection((fallback, scopedEnv) => {
     let draft: DeployArgs;
     try { draft = parseDeployArgsWithConnection(["list", ...remote], process.cwd(), scopedEnv, fallback); managementName(draft); }
-    catch (error) { throw error instanceof ProfileTokenFileError ? error : new DeployAlertsUsageError(error instanceof Error ? error.message : String(error)); }
+    catch (error) { throw error instanceof ProfileTokenFileError ? error : alertsConnectionError(verb, error); }
     if (confirmation !== undefined) throw confirmation;
     return draft;
   }, io.env, `alerts ${verb}`);
@@ -278,4 +278,10 @@ export function safeLabel(text: string): string {
   label = regExpReplace(label, /\b(bearer|basic)\s+[^\s]+/gi, (_match: string, scheme: string) => `${scheme} [redacted]`);
   // Labels are human names, so hiding a 24+ character run (even letters only) costs at most a label, never a credential.
   return regExpReplace(label, /[A-Za-z0-9+/_=-]{24,}/g, () => "[redacted]");
+}
+
+function alertsConnectionError(verb: AlertsVerb, error: unknown): DeployAlertsUsageError {
+  const message = error instanceof Error ? error.message : String(error);
+  const usage = DEPLOY_ALERTS_USAGE[VERBS.indexOf(verb)]!;
+  return new DeployAlertsUsageError(message.startsWith("omega deploy list") ? `omega deploy alerts ${verb} needs a control plane: ${usage}` : message);
 }

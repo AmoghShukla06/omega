@@ -2,6 +2,7 @@ import { Box, Text, useInput } from "ink";
 import { useMemo, useState } from "react";
 import type { GatewayCatalogTool } from "../../../gateway-client.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface ToolsExplorerOverlayProps extends WithTheme {
   readonly tools: readonly GatewayCatalogTool[];
@@ -82,7 +83,7 @@ export function ToolsExplorerOverlay({
   }, { isActive: true });
 
   const totalLabel = (totalCatalogCount ?? tools.length).toLocaleString("en-US");
-  const maxWidth = columns !== undefined && columns > 20 ? Math.min(columns, 118) : undefined;
+  const maxWidth = boundedOverlayWidth(columns, 118);
 
   return (
     <Box

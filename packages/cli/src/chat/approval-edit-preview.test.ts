@@ -4,7 +4,8 @@ import {
   compactUnifiedDiff,
   editApprovalPreview,
   editRequestsFromArguments,
-  writeApprovalPreview
+  writeApprovalPreview,
+  writeApprovalPreviewWithCount
 } from "./approval-edit-preview.js";
 
 describe("approval edit previews", () => {
@@ -61,5 +62,43 @@ describe("approval edit previews", () => {
 
   it("an identical write says there is no change", () => {
     expect(writeApprovalPreview("a", "same\n", "same\n")).toBe("@@ no change — the content is identical to the file @@");
+  });
+
+  it("counts masked secret spans on new-file previews while leaving ordinary code and paths unmasked", () => {
+    const syntheticKey = ["sk", "proj", "syntheticFixture0123456789"].join("-");
+    const clean = writeApprovalPreviewWithCount(
+      "config.py",
+      undefined,
+      "api_key_set = 'OPENROUTER_API_KEY' in os.environ\nkey_path = '/home/alice/.ssh/authorized_keys'\n"
+    );
+    expect(clean.maskedSpanCount).toBe(0);
+    expect(clean.text).toContain("OPENROUTER_API_KEY");
+    expect(clean.text).toContain("/home/alice/.ssh/authorized_keys");
+    expect(clean.text).not.toContain("[redacted");
+
+    const singleSecret = writeApprovalPreviewWithCount(
+      "config.py",
+      undefined,
+      `api_key = "${syntheticKey}"\napi_key_set = "OPENROUTER_API_KEY" in os.environ\n`
+    );
+    expect(singleSecret.maskedSpanCount).toBe(1);
+    expect(singleSecret.text).not.toContain(syntheticKey);
+    expect(singleSecret.text).toContain("[redacted");
+    expect(singleSecret.text).toContain("OPENROUTER_API_KEY");
+
+    const multiSecret = writeApprovalPreviewWithCount(
+      "auth.env",
+      undefined,
+      `api_key = "${syntheticKey}"\nheader = "Bearer ${syntheticKey}"\n`
+    );
+    expect(multiSecret.maskedSpanCount).toBe(2);
+    expect(multiSecret.text).not.toContain(syntheticKey);
+
+    const existing = writeApprovalPreviewWithCount(
+      "config.py",
+      "debug = False\n",
+      `debug = False\napi_key = "${syntheticKey}"\n`
+    );
+    expect(existing.maskedSpanCount).toBe(0);
   });
 });

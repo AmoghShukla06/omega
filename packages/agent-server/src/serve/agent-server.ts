@@ -511,7 +511,7 @@ async function startWithProjectAuth(
           request?.activity === true ? { required: Object.hasOwn(toolJournalVariables, STUDIO_TOOL_JOURNAL_REQUIRED_ENV) } : undefined);
         const stopped = studio!.deploymentStop.state().stopped;
         return { ...health, body: { ...health.body, stopped: stopped === null ? null : { at: stopped.at, ...(stopped.reason === undefined ? {} : { reason: stopped.reason }) } } };
-      }, draining: () => draining, stopping: () => stopping, closingHoldMs: graceMs,
+      }, draining: () => draining, onAdmissionLost: onLost, stopping: () => stopping, closingHoldMs: graceMs,
       worker: () => ({ ...worker.info(), inFlight: worker.inFlight }), env: options.env ?? process.env,
       ...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),
         ...(omegaMemoryStore === undefined ? [] : [serveMemories(devStore, omegaMemoryStore, storePolicy)]), crons.mount, threadPruneMount, presetDeleteMount, createLocalDeploymentsMount({ projectRoot: root, project: () => worker.project.name, onReadError: (name, error) => { process.stderr.write(`omega serve: the local deployment record ${name} could not be read (${error instanceof Error ? `${error.name}: ${error.message}` : "error"})\n`); },

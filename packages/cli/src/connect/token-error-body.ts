@@ -179,29 +179,26 @@ export function screenTokenErrorBody(text: string, secretValues: readonly (strin
       // JSON with "/" escaped as "\/" (PHP's json_encode default).
       if (value.includes("/")) out = maskKnownSecretSpellings(out, secretValueSpellingsOf(value.replaceAll("/", "\\/")));
     }
-    const beforeGenericRedact = out;
+    const containsSecretInViews = (candidate: string): boolean => {
+      const views = decodedViews(candidate);
+      for (const value of values) {
+        let percent = value;
+        try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
+        for (const spelling of [value, percent, formSpelling(value)]) {
+          const folded = spelling.normalize("NFC").toLowerCase(), bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded); // r8 P2-4: the value as the normalised body and the stripped views hold it (core's twin)
+          if (views.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return true;
+        }
+      }
+      return false;
+    };
+    // Withhold before generic shape redaction can partially replace a prefix of an encoded echo and hide it from decodedViews.
+    if (containsSecretInViews(out)) return TOKEN_ERROR_BODY_WITHHELD;
     out = redactSecretsInText(out, { values });
-    if (out !== beforeGenericRedact && hasSecretInDecodedViews(beforeGenericRedact, values)) {
-      return TOKEN_ERROR_BODY_WITHHELD;
-    }
+    if (containsSecretInViews(out)) return TOKEN_ERROR_BODY_WITHHELD;
   } catch {
     return TOKEN_ERROR_BODY_WITHHELD;
   }
-  if (hasSecretInDecodedViews(out, values)) return TOKEN_ERROR_BODY_WITHHELD;
   return out;
-}
-
-function hasSecretInDecodedViews(text: string, values: readonly string[]): boolean {
-  const views = decodedViews(text);
-  for (const value of values) {
-    let percent = value;
-    try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
-    for (const spelling of [value, percent, formSpelling(value)]) {
-      const folded = spelling.normalize("NFC").toLowerCase(), bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded); // r8 P2-4: the value as the normalised body and the stripped views hold it (core's twin)
-      if (views.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return true;
-    }
-  }
-  return false;
 }
 
 /**

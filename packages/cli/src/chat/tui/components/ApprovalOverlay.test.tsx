@@ -22,7 +22,12 @@ import {
   formatApprovalWait
 } from "./ApprovalOverlay.js";
 import { approvalDiffHiddenLine, fitApprovalDiff } from "./approval-card-text.js";
+import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
 import { writeApprovalPreview } from "../../approval-edit-preview.js";
+import { makeChatApproveTool } from "../../approval-gate.js";
+import { asBuiltInCall } from "../../built-in-request.test-helper.js";
+import type { ChatConfirmRequest } from "../../types.js";
+import { safeTuiHandlers } from "../error-safety.js";
 import { APPROVAL_FULL_VIEW_HINT, APPROVAL_MIN_DIFF_ROWS, approvalCardRowBudget, planApprovalCard } from "./approval-card-layout.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
@@ -140,6 +145,17 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     expect(frame).toContain("session");
     expect(frame).toContain("always");
     expect(frame).toContain("deny");
+  });
+
+  it("shows the trusted remote execution target on an approval card", () => {
+    const { lastFrame } = render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{ ...baseRequest, executionTarget: "https://workspace.example" }}
+        onDecide={() => {}}
+      />
+    );
+    expect(lastFrame() ?? "").toContain("on remote workspace https://workspace.example");
   });
 
   it("renders every option in the same label cell shape (UXC-7: no width jump on the active row)", () => {
@@ -1757,6 +1773,17 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
+  it("the full-view pager counts the remote execution target in its row budget", async () => {
+    const request = { ...bigWrite, executionTarget: "https://workspace.example" };
+    const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={80} rows={24} />);
+    await sleep(ARMED_AFTER_MS);
+    stdin.write("v");
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change · lines 1–"), { timeout: 5_000 });
+    const frame = strip(lastFrame() ?? "");
+    expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(24));
+    expect(readable(frame)).toContain("on remote workspace https://workspace.example");
+  }, 30_000);
+
   it("v is text (kept for the draft) before the card is armed, after typing, and on a card that hides nothing", async () => {
     const onStray = vi.fn();
     const early = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} onStrayInput={onStray} columns={80} rows={24} />);
@@ -1961,5 +1988,149 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(pathFrame).toContain("~/.ssh/id_rsa");
     expect(pathFrame).not.toContain("[redacted");
     expect(pathFrame).not.toContain("Display masked");
+  });
+
+  it("discloses masked spans end-to-end on new-file file_write approvals while leaving ordinary code intact", async () => {
+    const syntheticKey = ["sk", "proj", "syntheticFixture0123456789"].join("-");
+    const prompts: ChatConfirmRequest[] = [];
+    const emptySandbox = {
+      async readFile(filePath: string): Promise<string> {
+        throw new Error(`ENOENT: ${filePath}`);
+      }
+    } as unknown as LocalSandbox;
+    const approve = makeChatApproveTool(
+      {
+        confirm: async (prompt) => {
+          prompts.push(prompt);
+          return false;
+        }
+      },
+      true,
+      emptySandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true
+    );
+
+    await approve(
+      asBuiltInCall({
+        id: "approval-new-file-secret",
+        toolName: "file_write",
+        callId: "call-new-file-secret",
+        arguments: {
+          path: "config.py",
+          content: [
+            `api_key = "${syntheticKey}"`,
+            "api_key_set = 'OPENROUTER_API_KEY' in os.environ",
+            "retries = 3",
+            ""
+          ].join("\n")
+        },
+        reason: "write new config",
+        risk: "high",
+        annotations: { destructive: true, risk: "high" }
+      } as ToolApprovalRequest)
+    );
+
+    expect(prompts).toHaveLength(1);
+    const confirmPrompt = prompts[0]!;
+    expect(confirmPrompt.kind).toBe("file_edit");
+    expect(confirmPrompt.maskedSpanCount).toBe(1);
+    expect(confirmPrompt.detail).not.toContain(syntheticKey);
+    expect(confirmPrompt.detail).toContain("OPENROUTER_API_KEY");
+    expect(confirmPrompt.detail).toContain("retries = 3");
+
+    const directRequest: TuiApprovalRequest = {
+      id: "req-new-file-secret-direct",
+      command: confirmPrompt.command,
+      risk: String(confirmPrompt.risk),
+      ...(confirmPrompt.factor !== undefined ? { factor: confirmPrompt.factor } : {}),
+      ...(confirmPrompt.kind !== undefined ? { kind: confirmPrompt.kind } : {}),
+      ...(confirmPrompt.detail !== undefined ? { detail: confirmPrompt.detail } : {}),
+      ...(confirmPrompt.maskedSpanCount !== undefined ? { maskedSpanCount: confirmPrompt.maskedSpanCount } : {})
+    };
+    const directFrame = readable(render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={directRequest}
+        onDecide={() => {}}
+        columns={110}
+        rows={36}
+      />
+    ).lastFrame() ?? "");
+    expect(directFrame).not.toContain(syntheticKey);
+    expect(directFrame).toContain("[redacted");
+    expect(directFrame).toContain("OPENROUTER_API_KEY");
+    expect(directFrame).toContain("retries = 3");
+    expect(directFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+
+    let safeRequest: TuiApprovalRequest | undefined;
+    const safe = safeTuiHandlers({
+      onMessage: () => {},
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: (req) => { safeRequest = req; },
+      onModelOptions: () => {},
+      onExit: () => {}
+    });
+    safe.onApproval({ ...directRequest, id: "req-new-file-secret-safe" });
+    expect(safeRequest?.maskedSpanCount).toBe(1);
+    const safeFrame = readable(render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={safeRequest!}
+        onDecide={() => {}}
+        columns={110}
+        rows={36}
+      />
+    ).lastFrame() ?? "");
+    expect(safeFrame).not.toContain(syntheticKey);
+    expect(safeFrame).toContain("OPENROUTER_API_KEY");
+    expect(safeFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+
+    await approve(
+      asBuiltInCall({
+        id: "approval-new-file-clean",
+        toolName: "file_write",
+        callId: "call-new-file-clean",
+        arguments: {
+          path: "plain.py",
+          content: "api_key_set = 'OPENROUTER_API_KEY' in os.environ\nretries = 3\n"
+        },
+        reason: "write clean config",
+        risk: "high",
+        annotations: { destructive: true, risk: "high" }
+      } as ToolApprovalRequest)
+    );
+    const cleanPrompt = prompts[1]!;
+    expect(cleanPrompt.maskedSpanCount).toBeUndefined();
+    const cleanFrame = readable(render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{
+          id: "req-new-file-clean",
+          command: cleanPrompt.command,
+          risk: String(cleanPrompt.risk),
+          ...(cleanPrompt.factor !== undefined ? { factor: cleanPrompt.factor } : {}),
+          ...(cleanPrompt.kind !== undefined ? { kind: cleanPrompt.kind } : {}),
+          ...(cleanPrompt.detail !== undefined ? { detail: cleanPrompt.detail } : {}),
+          ...(cleanPrompt.maskedSpanCount !== undefined ? { maskedSpanCount: cleanPrompt.maskedSpanCount } : {})
+        }}
+        onDecide={() => {}}
+        columns={110}
+        rows={36}
+      />
+    ).lastFrame() ?? "");
+    expect(cleanFrame).toContain("OPENROUTER_API_KEY");
+    expect(cleanFrame).toContain("retries = 3");
+    expect(cleanFrame).not.toContain("[redacted");
+    expect(cleanFrame).not.toContain("Display masked");
   });
 });

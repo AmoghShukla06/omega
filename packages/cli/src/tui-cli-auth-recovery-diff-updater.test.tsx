@@ -405,10 +405,13 @@ describe("Staged-diff card full totals and truncation notice through state reduc
     expect(fullDiff.length).toBeGreaterThan(MAX_SETTLED_TOOL_CARD_CHARS);
 
     const s0 = initialTuiState({ model: "echo", mode: "default", sandbox: false, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready" });
-    const s1 = applyTuiEvent(s0, {
-      type: "tool",
-      tool: { id: "diff-1", name: "diff", state: "ok", detail: "staged", output: fullDiff }
-    });
+    const s1 = applyTuiEvent(
+      applyTuiEvent(s0, {
+        type: "tool",
+        tool: { id: "diff-1", name: "diff", state: "ok", detail: "staged", output: fullDiff }
+      }),
+      { type: "streamEnd" }
+    );
     const toolMsg = s1.messages.find((m) => m.role === "tool");
     expect(toolMsg?.tool?.diffTruncated).toBe(true);
     expect(toolMsg?.tool?.diffSummary?.files.map((f) => f.path)).toEqual(["src/long.ts", "src/sum.ts"]);

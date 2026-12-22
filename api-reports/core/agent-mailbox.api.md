@@ -159,6 +159,9 @@ export interface AgentMailboxAcknowledgement {
 
 // @public (undocumented)
 interface AgentMailboxAcknowledgementGuardOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+    readonly requireCaller?: boolean;
+    readonly requireRecipientMatch?: boolean;
     // (undocumented)
     readonly takeover?: AgentMailboxClaimTakeover;
 }
@@ -168,6 +171,7 @@ export type AgentMailboxAcknowledgementStatus = "received" | "handled" | "declin
 
 // @public (undocumented)
 export interface AgentMailboxClaimOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
     // (undocumented)
     readonly leaseMs?: number;
     // (undocumented)
@@ -281,6 +285,11 @@ export interface AgentMailboxDeliveryFilter {
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
 // @public (undocumented)
+export interface AgentMailboxDeliveryOptions {
+    readonly caller?: AgentReference | AgentEndpoint;
+}
+
+// @public (undocumented)
 export type AgentMailboxDeliveryStatus = "queued" | "claimed" | "acknowledged" | "blocked" | "failed" | "cancelled" | "expired";
 
 // @public (undocumented)
@@ -333,6 +342,12 @@ export interface AgentMailboxParticipant {
 
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
+
+// @public (undocumented)
+export interface AgentMailboxPeerEdge {
+    readonly fromId: string;
+    readonly toId: string;
+}
 
 // @public (undocumented)
 export interface AgentMailboxSession {
@@ -388,6 +403,7 @@ export interface AgentMailboxSessionFilter {
 export interface AgentMailboxSessionPolicy {
     // (undocumented)
     readonly allowedIntentKinds?: readonly AgentMessageIntent[];
+    readonly allowedPeerEdges?: readonly AgentMailboxPeerEdge[];
     // (undocumented)
     readonly defaultClaimLeaseMs?: number;
     // (undocumented)
@@ -462,7 +478,7 @@ export interface AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -932,7 +948,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
@@ -965,7 +981,7 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
     // (undocumented)
     acknowledgeDelivery(id: string, acknowledgement: CreateAgentMailboxAcknowledgementInput, options?: AgentMailboxAcknowledgementGuardOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
-    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery>;
+    appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery, options?: AgentMailboxDeliveryOptions): Promise<AgentMailboxDelivery>;
     // (undocumented)
     claimNextDelivery(filter: AgentMailboxDeliveryFilter, claimer: AgentReference | AgentEndpoint, options?: AgentMailboxClaimOptions): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)

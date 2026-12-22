@@ -8,6 +8,7 @@ import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { studioThreadScope } from "../threads/thread-stamp.js";
 import { studioPresetDecisions } from "../presets/decision.js";
 import { compareStudioExperiments } from "./compare.js";
+import { importLocalStudioExperiment } from "./import.js";
 import { cancelStudioExperiment, startStudioExperiment } from "./runner.js";
 import { studioExperiments } from "./store.js";
 
@@ -15,6 +16,12 @@ async function start(context: StudioRouteContext): Promise<void> {
   const request = parseStudioExperimentCreate(parseJsonBody(await readBody(context.req, context.state.maxBodyBytes)));
   const experiment = startStudioExperiment(context.state, request, studioThreadScope(context), studioPresetDecisions(context));
   context.reply.json(202, experiment, { location: `/studio/v1/experiments/${encodeURIComponent(experiment.id)}` });
+}
+
+async function importLocal(context: StudioRouteContext): Promise<void> {
+  const body = parseJsonBody(await readBody(context.req, context.state.maxBodyBytes));
+  const { experiment, created } = importLocalStudioExperiment(context.state, body, studioThreadScope(context));
+  context.reply.json(created ? 201 : 200, experiment, { location: `/studio/v1/experiments/${encodeURIComponent(experiment.id)}` });
 }
 
 function list(context: StudioRouteContext): void {
@@ -30,6 +37,7 @@ function list(context: StudioRouteContext): void {
 
 export const experimentRoutes: readonly StudioRoute[] = [
   { method: "POST", path: "/studio/v1/experiments", group: "api", operationId: "startExperiment", handle: start },
+  { method: "POST", path: "/studio/v1/experiments/import", group: "api", operationId: "importExperiment", handle: importLocal },
   { method: "GET", path: "/studio/v1/experiments", group: "api", operationId: "listExperiments", handle: list },
   {
     method: "GET", path: "/studio/v1/experiments/{experimentId}", group: "api", operationId: "getExperiment",

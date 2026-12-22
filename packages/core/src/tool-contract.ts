@@ -55,7 +55,7 @@ export interface SchemaValidationOptions {
   readonly root?: JsonObject;
 }
 
-const MAX_VALIDATION_STEPS = 100_000;
+const MAX_VALIDATION_STEPS = 200_000;
 const SCHEMA_TOO_COMPLEX = Symbol("omega.schema.too_complex");
 
 /**

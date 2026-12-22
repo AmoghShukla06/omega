@@ -30,7 +30,7 @@ afterEach(() => {
 type WorkspaceKind = "git" | "plain";
 
 function createWorkspace(kind: WorkspaceKind): string {
-  const dir = mkdtempSync(path.join(tmpdir(), `omega-ome2316-${kind}-`));
+  const dir = mkdtempSync(path.join(tmpdir(), `omega-ref2316-${kind}-`));
   tempDirs.push(dir);
   writeFileSync(path.join(dir, "palette.txt"), "teal\n");
   writeFileSync(path.join(dir, "todo.txt"), "buy milk\n");

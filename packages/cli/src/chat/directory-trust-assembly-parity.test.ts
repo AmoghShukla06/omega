@@ -531,6 +531,11 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
       "chat/clth-fusion-runner.ts": "forwards",
       // `omega web` — the fourth assembly, over `options.workspace ?? process.cwd()`.
       "web-command.ts": "constructs",
+      // `omega run --review` / `--permission-store`: approves from the permission store, whose requests a person answers
+      // with `omega permissions approve`. A STANDING grant there is a remembered approval (and the store is an unsigned file
+      // in the workspace by default), so it covers a call only while the run's cwd is trusted; checked below, and pinned
+      // in run-mcp-approval.test.ts.
+      "cli-main.ts": "constructs",
       // `omega code-worker` — the FIFTH assembly, over `--sandbox-root ?? --cwd ?? process.cwd()`.
       // Reached through `buildGovernance`, which is why the `approveTool:` key alone could not see it.
       // By their own policy this lane's tools declare `approval: { mode: "never" }` and reach no handler; in a
@@ -587,6 +592,13 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
     expect(webGates).toHaveLength(1);
     expect(webGates[0]).toContain("directoryTrustAutoApprovalGate");
     expect(webGates[0]).toMatch(/workspaceRoot\s*,?/);
+
+    // `omega run`'s store-backed handler must be handed the SAME shared gate, keyed to the directory the run is in.
+    const run = withoutComments(readFileSync(path.join(SRC_ROOT, "cli-main.ts"), "utf8"));
+    const runGates = callArguments(run, "createRunMcpApprovalHandler");
+    expect(runGates).toHaveLength(1);
+    expect(runGates[0]).toContain("directoryTrustAutoApprovalGate");
+    expect(runGates[0]).toMatch(/workspaceRoot:\s*process\.cwd\(\)/);
 
     // The code-worker construction must consult the trust posture of the directory it was pointed at,
     // and must do it through the SHARED rule rather than a second hand-rolled copy of it.

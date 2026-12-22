@@ -30,7 +30,10 @@ export async function exerciseCostsAndKeys(
   if (sample.threadId !== undefined) await call("GET", `/studio/v1/threads/${enc(sample.threadId)}/totals`);
   await call("GET", "/studio/v1/threads/no-such-thread/totals");
   // A run's memory (available or the reason it is not), and a missing run's 404.
-  if (sample.runId !== undefined) await call("GET", `/studio/v1/runs/${enc(sample.runId)}/memory`);
+  if (sample.runId !== undefined) {
+    await call("GET", `/studio/v1/runs/${enc(sample.runId)}/memory`);
+    await call("GET", `/studio/v1/runs/${enc(sample.runId)}/memory?mode=invalid`);
+  }
   await call("GET", "/studio/v1/runs/no-such-run/memory");
   // A run's LangGraph entry Store reads (read-only; an unavailable reason for other entries), a bad bound's 400
   // (the run is looked up first) and a missing run's 404.

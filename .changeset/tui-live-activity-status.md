@@ -1,5 +1,0 @@
----
-"@omega/cli": minor
----
-
-Added: the full-screen chat shows one live activity line for the whole turn: an animated glyph (10 frames a second at most, a still `●` with no motion), what is happening (`thinking` with the latest reasoning summary, `reading 3 files`, `running tests`, `writing`, `retrying in 4s`), the elapsed time, a streamed-token estimate and how to stop it. When the model has sent nothing for 15 seconds the line says `no data for 15s` (and `waiting for provider` instead of `thinking` when no reasoning or answer is on screen), and at 30 seconds it becomes a warning with the way out (`esc to stop · ↑ to resend`); `OMEGA_TUI_STALL_NOTICE_MS` sets that threshold. A tray above the status line lists background lanes, the chat's shell commands, MCP servers that are connecting and slow session loads, with their clocks, their `✓`/`✗`/`↻` finish, and how to stop them (`/ps`, then `k`). The status line keeps how the last turn ended: `✓ done in 12s · 3 tools · ~1.2k tokens`, `✗ failed after 4s — <reason>` or `■ interrupted after 9s`. `OMEGA_REDUCED_MOTION=1`, or output that is not a terminal, starts the session with no motion.

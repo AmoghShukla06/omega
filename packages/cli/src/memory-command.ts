@@ -472,6 +472,13 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   ${MEMORY_DREAM_STATUS_USAGE}
   ${MEMORY_DREAM_HISTORY_USAGE}
   ${MEMORY_DREAM_ROLLBACK_USAGE}
+  omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]
+  omega memory doctor [--store .omega/memory.json] [--fix] [--json]
+  omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
+  omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
+  omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+  omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
+  omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 
 The default store is .omega/memory.json. Use repeated --tag, --agent-id, --scope, and --kind flags or comma-separated --tags, --agent-ids, --scopes, and --kinds values.
 `);
@@ -481,6 +488,7 @@ The default store is .omega/memory.json. Use repeated --tag, --agent-id, --scope
 const KEEP_PERSONAL_DATA = { redactPii: false } as const;
 /** The opt-in a masked `memory put` names (masking is never silent). */
 const CLI_KEEP_PERSONAL_DATA = "Pass --no-redact-pii to keep personal data as written; a detected secret pattern is still refused.";
+const CLI_UNGATED_WARNING = "WARNING: --no-write-gate bypasses secret, personal-data, and poison screening; content is stored as given.";
 
 async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const ungated = args.includes("--no-write-gate");
@@ -533,7 +541,14 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const { record, deduplicated } = await putMemoryRecordForCli(store, stamped, !args.includes("--allow-duplicate"));
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
-  output(io, args, { store: storePathFromArgs(args), record, ...(deduplicated ? { deduplicated: true } : {}), ...(masked !== undefined ? { masked } : {}) }, [
+  const ungatedWarning = ungated ? CLI_UNGATED_WARNING : undefined;
+  output(io, args, {
+    store: storePathFromArgs(args), record,
+    ...(deduplicated ? { deduplicated: true } : {}),
+    ...(masked !== undefined ? { masked } : {}),
+    ...(ungatedWarning !== undefined ? { warning: ungatedWarning } : {})
+  }, [
+    ...(ungatedWarning !== undefined ? [ungatedWarning] : []),
     `memory ${record.id} ${deduplicated ? "already stored" : "stored"} (${record.scope}${record.kind ? `/${record.kind}` : ""}) ${summarizeMemoryProvenance(record)}`,
     // The workspace a put took from the folder's name is named, with the flag that reads it back from anywhere else.
     ...(explicitWorkspaceId === undefined && workspaceId !== undefined
@@ -921,7 +936,7 @@ async function memoryBlockAttach(args: string[], io: MemoryCommandIo): Promise<v
     throw new Error("Usage: omega memory block attach <blockId> --agent-id <agentId>");
   }
   const store = memoryStoreFromArgs(args);
-  const block = await store.attachBlock(id, agentId, actorFromArgs(args));
+  const block = await store.attachBlock(await resolveMemoryBlockId(store, id), agentId, actorFromArgs(args));
   output(io, args, { store: storePathFromArgs(args), block }, [`block ${block.id} attached to ${agentId}`]);
 }
 
@@ -932,7 +947,7 @@ async function memoryBlockDetach(args: string[], io: MemoryCommandIo): Promise<v
     throw new Error("Usage: omega memory block detach <blockId> --agent-id <agentId>");
   }
   const store = memoryStoreFromArgs(args);
-  const block = await store.detachBlock(id, agentId, actorFromArgs(args));
+  const block = await store.detachBlock(await resolveMemoryBlockId(store, id), agentId, actorFromArgs(args));
   output(io, args, { store: storePathFromArgs(args), block }, [`block ${block.id} detached from ${agentId}`]);
 }
 
@@ -975,7 +990,7 @@ async function memoryLinkCreate(args: string[], io: MemoryCommandIo): Promise<vo
   };
   if (label !== undefined) input.label = label;
   if (metadata !== undefined) input.metadata = metadata;
-  const link = await store.createLink(input, actorFromArgs(args));
+  const link = await store.createLink(await validateMemoryLinkCreateInput(store, input), actorFromArgs(args));
   output(io, args, { store: storePathFromArgs(args), link }, [`link ${link.id} ${link.sourceId} -${link.kind}-> ${link.targetId}`]);
 }
 
@@ -3725,9 +3740,8 @@ interface MemoryBlockUpdateTarget {
 async function memoryBlockUpdateTarget(args: string[], io: MemoryCommandIo, given: string | undefined, verb: "updated" | "erased" = "updated"): Promise<MemoryBlockUpdateTarget | number> {
   const store = memoryStoreFromArgs(args);
   if (given !== undefined) {
-    if (!/^memblock_[0-9a-f]{8}$/u.test(given)) return { id: given, selected: false };
-    const widened = (await store.listBlocks()).filter((block) => block.id.startsWith(`${given}-`));
-    return { id: widened.length === 1 ? widened[0]!.id : given, selected: false };
+    const resolved = await resolveMemoryBlockId(store, given);
+    return { id: resolved, selected: false };
   }
   const label = valueAfter(args, "--label");
   if (label === undefined) return { id: undefined, selected: false };
@@ -3928,4 +3942,53 @@ async function putMemoryRecordForCli(
   const existingIds = deduplicate ? new Set((await store.list()).map((item) => item.id)) : undefined;
   const record = await store.put(recordInput, { deduplicate }).catch(withCliWriteGateHint);
   return { record, deduplicated: existingIds !== undefined && existingIds.has(record.id) };
+}
+
+/**
+ * Resolve a full or printed short block id (`memblock_<8 hex>` or bare `<8 hex>`) against the store.
+ * Returns the full id when unambiguous, throws on ambiguity, and falls back to `given` when 0 blocks match
+ * so callers preserve their existing not-found error or structured refusal.
+ */
+async function resolveMemoryBlockId(store: FileMemoryStore, given: string): Promise<string> {
+  const exact = (await store.listBlocks({ ids: [given] })).find((block) => block.id === given);
+  if (exact !== undefined) return exact.id;
+  const prefix = /^memblock_[0-9a-f]{8}$/u.test(given)
+    ? `${given}-`
+    : /^[0-9a-f]{8}$/u.test(given)
+      ? `memblock_${given}-`
+      : undefined;
+  if (prefix === undefined) return given;
+  const matches = (await store.listBlocks()).filter((block) => block.id.startsWith(prefix));
+  if (matches.length === 1) return matches[0]!.id;
+  if (matches.length > 1) {
+    const shown = matches.slice(0, 3).map((block) => block.id).join(", ");
+    throw new Error(`Ambiguous memory block id "${given}": matches ${matches.length} blocks (${shown}). Pass the full block id.`);
+  }
+  return given;
+}
+
+/**
+ * Validate that both endpoints of a memory link exist as memory records or memory blocks in the store
+ * (widening unambiguous short block ids first) before persisting the link.
+ */
+async function validateMemoryLinkCreateInput(
+  store: FileMemoryStore,
+  input: Mutable<MemoryLinkCreateInput>
+): Promise<MemoryLinkCreateInput> {
+  const sourceId = await resolveMemoryBlockId(store, input.sourceId);
+  const targetId = await resolveMemoryBlockId(store, input.targetId);
+  const [records, blocks] = await Promise.all([store.list(), store.listBlocks()]);
+  const knownIds = new Set<string>([...records.map((record) => record.id), ...blocks.map((block) => block.id)]);
+  const missingSource = !knownIds.has(sourceId);
+  const missingTarget = !knownIds.has(targetId);
+  if (missingSource && missingTarget) {
+    throw new Error(`Memory link source (${sourceId}) and target (${targetId}) not found.`);
+  }
+  if (missingSource) {
+    throw new Error(`Memory link source not found: ${sourceId}`);
+  }
+  if (missingTarget) {
+    throw new Error(`Memory link target not found: ${targetId}`);
+  }
+  return { ...input, sourceId, targetId };
 }

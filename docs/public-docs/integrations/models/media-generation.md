@@ -161,7 +161,7 @@ node --import tsx examples/docs/gaps/gap-work/media/vertex.ts
 
 <details><summary>Source</summary>
 
-Imagen (`packages/core/src/vertex-imagen.ts:14-93`); Veo, its durations and its polling (`packages/core/src/vertex-veo.ts:17-126`); Text-to-Speech and Lyria (`packages/core/src/vertex-tts.ts:16-100`), and the music request's unit test (`packages/core/src/vertex-tts.test.ts:48-60`); the token source (`packages/core/src/vertex-auth.ts:74-107`); the ports the engines read (`packages/core/src/harness-os/deliverables/types.ts:77-95`); how the engines degrade (`packages/core/src/harness-os/deliverables/image/generator.ts:37-71`, `packages/core/src/harness-os/deliverables/design/generator.ts:25-73`, `packages/core/src/harness-os/deliverables/video/generator.ts:38-50`, `packages/core/src/harness-os/deliverables/audio/generator.ts:30-45`).
+Imagen (`packages/core/src/vertex-imagen.ts:14-93`); Veo, its durations and its polling (`packages/core/src/vertex-veo.ts:17-126`); Text-to-Speech and Lyria (`packages/core/src/vertex-tts.ts:16-100`), and the music request's unit test (`packages/core/src/vertex-tts.test.ts:48-60`); the token source (`packages/core/src/vertex-auth.ts:89-167`); the ports the engines read (`packages/core/src/harness-os/deliverables/types.ts:77-95`); how the engines degrade (`packages/core/src/harness-os/deliverables/image/generator.ts:37-71`, `packages/core/src/harness-os/deliverables/design/generator.ts:25-73`, `packages/core/src/harness-os/deliverables/video/generator.ts:38-50`, `packages/core/src/harness-os/deliverables/audio/generator.ts:30-45`).
 
 </details>
 

@@ -160,12 +160,12 @@ describe("toolkit: terminal_exec limits", () => {
     const { call, root } = setup();
     const out = body(await call("terminal_exec", { command: "sh", args: ["-c", "head -c 300000 /dev/zero | tr '\\0' 'x'"] }));
     const stdout = String(out.stdout);
-    // One 300,000-character line: the head (80%) and tail are cut inside it, and the continuation starts at line 1.
+    // One 300,000-character line: the head (60%) and tail (40%) are cut inside it, and the continuation starts at line 1.
     const saved = String((out.evidence as JsonObject).stdoutFile);
     expect(stdout.startsWith("[Output too long to show whole: 299000 chars omitted (line 1 of 1).")).toBe(true);
     expect(stdout).toContain(`Continue with file_read {"path":"${saved}","offset":1}`);
-    expect(stdout).toContain(`]\n${"x".repeat(800)}\n[… 299000 chars omitted (line 1 of 1) …]\n${"x".repeat(200)}`);
-    expect(stdout.endsWith(`…]\n${"x".repeat(200)}`)).toBe(true);
+    expect(stdout).toContain(`]\n${"x".repeat(600)}\n[… 299000 chars omitted (line 1 of 1) …]\n${"x".repeat(400)}`);
+    expect(stdout.endsWith(`…]\n${"x".repeat(400)}`)).toBe(true);
     expect(stdout.length).toBeLessThan(1_600);
     expect(readFileSync(path.join(root, saved), "utf8")).toBe("x".repeat(300_000));
     expect((out.evidence as JsonObject).stdoutBytes).toBe(300_000);

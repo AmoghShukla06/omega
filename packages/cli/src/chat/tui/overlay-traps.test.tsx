@@ -196,7 +196,7 @@ describe("onboarding wizard", () => {
     stdin.write("i");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter runs /init now"));
     stdin.write("\r");
-    await vi.waitFor(() => expect(dispatchBackend).toHaveBeenCalledWith("/init"));
+    await vi.waitFor(() => expect(dispatchBackend).toHaveBeenCalledWith("/init", expect.any(AbortSignal)));
     expect(submitted).not.toHaveBeenCalledWith("/init");
   });
 });

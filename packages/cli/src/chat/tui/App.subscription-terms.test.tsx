@@ -166,7 +166,7 @@ describe("the first-run login menu in the TUI (X03)", () => {
     expect(menu).toContain("2. Sign in with a subscription / OAuth");
     expect(menu).toContain("3. Sign in to the Anthropic Console");
     expect(menu).toContain("4. Future AGI AI Gateway");
-    expect(menu).not.toContain("Reuse existing login");
+    expect(menu).toContain("Reuse existing login");
   });
 
   for (const columns of [80, 60]) {

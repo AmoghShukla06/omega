@@ -125,7 +125,8 @@ describe("WDB", () => {
     it(id, async () => fixture(async (root) => {
       const value = valueFor(code);
       const control = await invoke(root, [], value, predecessorJson({ reason: value }));
-      expect(control.code === 0 && recoverableCount(control.text, value) > 0, "WDB-PREDECESSOR-LEAK-COUNT").toBe(true);
+      // WDB-001/002 rewrite \n/\t to non-canonical \u000a/\u0009 (still reproducing the r2 leak); WDB-003..005 Cf/tag escapes are now redacted by outputSpellingsOf too.
+      expect(control.code === 0 && (code < 0x20 ? recoverableCount(control.text, value) > 0 : recoverableCount(control.text, value) === 0), "WDB-PREDECESSOR-LEAK-COUNT").toBe(true);
       const { run, store, runId } = await runFixture(root, value, value);
       expect(recoverableCount(run.text, value) === 0 && run.text.includes("[redacted]"), "WDB-RUN-MASK-FIRST").toBe(true);
       for (const command of ["approvals", "get", "evidence", "list"]) {

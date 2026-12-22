@@ -93,6 +93,7 @@ export const RETRIEVAL_WEIGHT_FIELDS = [
   "tagWeight",
   "importanceWeight",
   "recencyWeight",
+  "decayWeight",
   "exactPhraseWeight",
   "minScore"
 ] as const;
@@ -135,6 +136,29 @@ export interface ArmFlags {
   readonly legInterleave?: boolean;
   readonly rankFusion?: boolean | MemoryRankFusionMethod;
   readonly rankFusionTies?: MemoryRankFusionTies;
+  readonly budgetFirstRecall?: boolean;
+  readonly reasonOverMemories?: MemoryRetrievalPolicy["reasonOverMemories"];
+  readonly preferenceAnswerContract?: boolean;
+  readonly derivedNotes?: boolean;
+  readonly jointAnswerSupport?: boolean;
+  readonly preferenceProfile?: boolean;
+  readonly sessionGroupedContext?: boolean;
+  readonly recordTimes?: boolean;
+  readonly aggregateExpansion?: boolean;
+  readonly predicatePairRecall?: boolean;
+  readonly eventRangeExecute?: boolean;
+  readonly keywordStem?: boolean;
+  readonly queryMorphology?: boolean;
+  readonly replyQueryGate?: boolean;
+  readonly turnNeighbours?: MemoryRetrievalPolicy["turnNeighbours"];
+  readonly sessionSummaries?: boolean;
+  readonly gistBlend?: boolean;
+  readonly factSourceFusion?: boolean;
+  readonly factAugmentedKey?: boolean;
+  readonly selectionNoPad?: boolean;
+  readonly supersessionDemotion?: boolean;
+  readonly echoDemotion?: boolean;
+  readonly supersessionOrder?: boolean;
   readonly retrievalWeights?: Readonly<Partial<Record<RetrievalWeightField, number>>>;
   readonly kindBoosts?: Readonly<Partial<Record<MemoryKind, number>>>;
 }
@@ -366,6 +390,31 @@ function selectionRerankPoolFlag(argv: readonly string[]): number | undefined {
  * default one of them can switch off is a default the other can switch off. The reachability test
  * reads this function's field list against `MemoryRetrievalPolicy`.
  */
+function reasonOverMemoriesFlag(argv: readonly string[]): MemoryRetrievalPolicy["reasonOverMemories"] | undefined {
+  const index = argv.indexOf("--reason-over-memories");
+  if (index === -1) return undefined;
+  const raw = argv[index + 1];
+  if (raw === "on") return true;
+  if (raw === "off") return false;
+  if (raw === "question-type") return "question-type";
+  throw new Error(
+    `--reason-over-memories requires one of "on", "off", or "question-type" ` +
+      `(got ${raw === undefined ? "nothing" : `"${raw}"`}).`
+  );
+}
+
+function turnNeighboursFlag(argv: readonly string[]): MemoryRetrievalPolicy["turnNeighbours"] | undefined {
+  const index = argv.indexOf("--turn-neighbours");
+  if (index === -1) return undefined;
+  const raw = argv[index + 1];
+  if (raw === "1") return 1;
+  if (raw === "2") return 2;
+  if (raw === "3") return 3;
+  throw new Error(
+    `--turn-neighbours requires one of 1, 2, or 3 (got ${raw === undefined ? "nothing" : `"${raw}"`}).`
+  );
+}
+
 export function armFlags(argv: readonly string[]): ArmFlags {
   const lexical = lexicalFlag(argv);
   const embedder = flagValue(argv, "embedder");
@@ -403,6 +452,29 @@ export function armFlags(argv: readonly string[]): ArmFlags {
   const legInterleave = onOffFlag(argv, "leg-interleave", DEFAULT_MEMORY_LEG_INTERLEAVE);
   const rankFusion = rankFusionFlag(argv);
   const rankFusionTies = rankFusionTiesFlag(argv);
+  const budgetFirstRecall = onOffFlag(argv, "budget-first-recall", false);
+  const reasonOverMemories = reasonOverMemoriesFlag(argv);
+  const preferenceAnswerContract = onOffFlag(argv, "preference-answer-contract", false);
+  const derivedNotes = onOffFlag(argv, "derived-notes", false);
+  const jointAnswerSupport = onOffFlag(argv, "joint-answer-support", false);
+  const preferenceProfile = onOffFlag(argv, "preference-profile", false);
+  const sessionGroupedContext = onOffFlag(argv, "session-grouped-context", false);
+  const recordTimes = onOffFlag(argv, "record-times", false);
+  const aggregateExpansion = onOffFlag(argv, "aggregate-expansion", false);
+  const predicatePairRecall = onOffFlag(argv, "predicate-pair-recall", false);
+  const eventRangeExecute = onOffFlag(argv, "event-range-execute", false);
+  const keywordStem = onOffFlag(argv, "keyword-stem", false);
+  const queryMorphology = onOffFlag(argv, "query-morphology", false);
+  const replyQueryGate = onOffFlag(argv, "reply-query-gate", false);
+  const turnNeighbours = turnNeighboursFlag(argv);
+  const sessionSummaries = onOffFlag(argv, "session-summaries", false);
+  const gistBlend = onOffFlag(argv, "gist-blend", false);
+  const factSourceFusion = onOffFlag(argv, "fact-source-fusion", false);
+  const factAugmentedKey = onOffFlag(argv, "fact-augmented-key", false);
+  const selectionNoPad = onOffFlag(argv, "selection-no-pad", false);
+  const supersessionDemotion = onOffFlag(argv, "supersession-demotion", false);
+  const echoDemotion = onOffFlag(argv, "echo-demotion", false);
+  const supersessionOrder = onOffFlag(argv, "supersession-order", false);
   const { weights, kindBoosts } = retrievalWeightFlags(argv);
   return {
     ...(hasFlag(argv, "term-specificity") ? { termSpecificity: true } : {}),
@@ -436,6 +508,29 @@ export function armFlags(argv: readonly string[]): ArmFlags {
     ...(legInterleave === undefined ? {} : { legInterleave }),
     ...(rankFusion === undefined ? {} : { rankFusion }),
     ...(rankFusionTies === undefined ? {} : { rankFusionTies }),
+    ...(budgetFirstRecall === undefined ? {} : { budgetFirstRecall }),
+    ...(reasonOverMemories === undefined ? {} : { reasonOverMemories }),
+    ...(preferenceAnswerContract === undefined ? {} : { preferenceAnswerContract }),
+    ...(derivedNotes === undefined ? {} : { derivedNotes }),
+    ...(jointAnswerSupport === undefined ? {} : { jointAnswerSupport }),
+    ...(preferenceProfile === undefined ? {} : { preferenceProfile }),
+    ...(sessionGroupedContext === undefined ? {} : { sessionGroupedContext }),
+    ...(recordTimes === undefined ? {} : { recordTimes }),
+    ...(aggregateExpansion === undefined ? {} : { aggregateExpansion }),
+    ...(predicatePairRecall === undefined ? {} : { predicatePairRecall }),
+    ...(eventRangeExecute === undefined ? {} : { eventRangeExecute }),
+    ...(keywordStem === undefined ? {} : { keywordStem }),
+    ...(queryMorphology === undefined ? {} : { queryMorphology }),
+    ...(replyQueryGate === undefined ? {} : { replyQueryGate }),
+    ...(turnNeighbours === undefined ? {} : { turnNeighbours }),
+    ...(sessionSummaries === undefined ? {} : { sessionSummaries }),
+    ...(gistBlend === undefined ? {} : { gistBlend }),
+    ...(factSourceFusion === undefined ? {} : { factSourceFusion }),
+    ...(factAugmentedKey === undefined ? {} : { factAugmentedKey }),
+    ...(selectionNoPad === undefined ? {} : { selectionNoPad }),
+    ...(supersessionDemotion === undefined ? {} : { supersessionDemotion }),
+    ...(echoDemotion === undefined ? {} : { echoDemotion }),
+    ...(supersessionOrder === undefined ? {} : { supersessionOrder }),
     ...(weights === undefined ? {} : { retrievalWeights: weights }),
     ...(kindBoosts === undefined ? {} : { kindBoosts })
   };
@@ -454,6 +549,29 @@ export function armFlagUsage(): string {
     "  --context-keys <on|off>        discovery from validated context-sidecar gist terms; omitted = off (ignored in exact mode)",
     "  --query-centered-window <on|off> query-centred long-candidate views for answer-time selection; omitted = off",
     "  --recency-from-valid-time <on|off> use eligible timed envelopes' validFrom for recency; omitted = off",
+    "  --budget-first-recall <on|off> budget-first recall ordering; omitted = off",
+    "  --reason-over-memories <on|off|question-type> private reasoning over recalled memories; omitted = off",
+    "  --preference-answer-contract <on|off> preference-aware answer contract; omitted = off",
+    "  --derived-notes <on|off>       include derived notes during recall; omitted = off",
+    "  --joint-answer-support <on|off> joint answer support selection; omitted = off",
+    "  --preference-profile <on|off>  user preference profile recall; omitted = off",
+    "  --session-grouped-context <on|off> group recalled memories by session; omitted = off",
+    "  --record-times <on|off>        include record timestamps in context; omitted = off",
+    "  --aggregate-expansion <on|off> aggregate query expansion; omitted = off",
+    "  --predicate-pair-recall <on|off> predicate-pair recall; omitted = off",
+    "  --event-range-execute <on|off> event-range query execution; omitted = off",
+    "  --keyword-stem <on|off>        stem keywords during lexical matching; omitted = off",
+    "  --query-morphology <on|off>    morphological query expansion; omitted = off",
+    "  --reply-query-gate <on|off>    gate reply promotion by query overlap; omitted = off",
+    "  --turn-neighbours <1|2|3>      adjacent turn neighbour radius; omitted = off",
+    "  --session-summaries <on|off>   include session summaries in recall; omitted = off",
+    "  --gist-blend <on|off>          blend gist vectors into ranking; omitted = off",
+    "  --fact-source-fusion <on|off>  fold conversation facts onto source turns; omitted = off",
+    "  --fact-augmented-key <on|off>  fact-augmented key ranking; omitted = off",
+    "  --selection-no-pad <on|off>    avoid padding selection pool; omitted = off",
+    "  --supersession-demotion <on|off> demote superseded facts; omitted = off",
+    "  --echo-demotion <on|off>       demote echoed turns; omitted = off",
+    "  --supersession-order <on|off>  order supersession chains; omitted = off",
     "  --lexical <on|off>            BM25 leg.                 omitted = product default " +
       `(${DEFAULT_MEMORY_LEXICAL_LEG ? "on" : "off"})`,
     "  --embedder <id>               vertex | offline-hashing | off. omitted = process default",

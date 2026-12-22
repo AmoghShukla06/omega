@@ -28,7 +28,8 @@ function fixture(store: runs.DurableRunStore, generate: ModelProvider["generate"
   const runtime = new OmegaRuntime({
     trace,
     providers: new ProviderRegistry().register({ id: "script", supports: ["text"], generate }),
-    tools: new ToolRegistry()
+    tools: new ToolRegistry(),
+    modelRetry: false
   });
   return new runs.DurableRunController({ store, runtime, trace });
 }

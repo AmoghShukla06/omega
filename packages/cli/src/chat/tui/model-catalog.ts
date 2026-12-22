@@ -14,6 +14,7 @@ import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelIdsForVendor, catalogRatesForVendor, isNewCatalogModel } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
+import { checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import {
   isModelHidden,
   loadModelRegistry,
@@ -154,6 +155,8 @@ export interface ModelCatalogRow {
    * new row, or any row when costs are shown) instead of a figure. Never set for a priced model.
    */
   readonly priceUnknown?: true;
+  /** Present when managed settings make this row unavailable; the row stays visible so the reason is clear. */
+  readonly managedPolicyReason?: string;
 }
 
 /**
@@ -167,13 +170,21 @@ export function modelRowsForVendor(
   usageVolume?: UsageVolume,
   rates?: ModelRateTable,
   authMode?: "oauth" | "apiKey",
+  env?: NodeJS.ProcessEnv,
 ): readonly ModelCatalogRow[] {
   // Default the rate table to the vendor's models.dev-backed rates so a cost estimate can appear for
   // any priced model, not only the two hand-priced house entries. An explicit `rates` (e.g. the
   // ratified billing table) still wins.
   const rateTable = rates ?? ratesForVendor(vendor);
   const now = Date.now();
+  const managed = loadManagedSettings(env ?? process.env);
+  const managedPolicyReason = (id: string): string | undefined => {
+    if (managed.failClosed === true) return "Model switching is blocked because managed settings failed closed.";
+    const check = checkManagedModelPolicy(managed.settings, id, vendor);
+    return check.allowed ? undefined : check.reason;
+  };
   return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
+    const policyReason = isCustomModelEntry(id) ? undefined : managedPolicyReason(id);
     if (isCustomModelEntry(id)) {
       return { id, custom: true };
     }
@@ -185,7 +196,8 @@ export function modelRowsForVendor(
       custom: false,
       ...(cost !== undefined ? { cost } : {}),
       ...(isNewCatalogModel(vendor, id, now) ? { isNew: true as const } : {}),
-      ...(priced ? {} : { priceUnknown: true as const })
+      ...(priced ? {} : { priceUnknown: true as const }),
+      ...(policyReason !== undefined ? { managedPolicyReason: policyReason } : {})
     };
   });
 }

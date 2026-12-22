@@ -170,7 +170,7 @@ describe("(d) the trust table: project folders follow directory trust, user fold
     expect(set.projectWithheld).toBe(PROJECT_WITHHELD);
     expect(lines).toEqual([`Stored skills: none loaded. ${PROJECT_WITHHELD}. Skill files: 1 loaded for load_skill (commit-style).\n`]);
     expect(learnedSkillRows(set)).toEqual([
-      `📘 Stored skills: none loaded; ${PROJECT_WITHHELD}.`,
+      `◇ Stored skills: none loaded; ${PROJECT_WITHHELD}.`,
       header(1),
       `  • commit-style — Write commit messages in the house style.  [user skill file · ${path.join(box.omegaHome, "skills", "commit-style", "SKILL.md")}]`,
       "📄 Skill files withheld this session (1; project SKILL.md folders in a directory that is not trusted; the model does not see them):",
@@ -193,7 +193,7 @@ describe("(d) the trust table: project folders follow directory trust, user fold
       expect(set.projectWithheld).toBe(PROJECT_WITHHELD);
       expect(lines).toEqual([`Stored skills: none loaded. ${PROJECT_WITHHELD}. Skill files: 1 loaded for load_skill (commit-style).\n`]);
       expect(learnedSkillRows(set)).toEqual([
-        `📘 Stored skills: none loaded; ${PROJECT_WITHHELD}.`,
+        `◇ Stored skills: none loaded; ${PROJECT_WITHHELD}.`,
         header(1),
         `  • commit-style — Write commit messages in the house style.  [user skill file · ${path.join(box.omegaHome, "skills", "commit-style", "SKILL.md")}]`,
         "📄 Skill files withheld this session (1; project SKILL.md folders in a directory that is not trusted; the model does not see them):",
@@ -214,7 +214,7 @@ describe("(d) the trust table: project folders follow directory trust, user fold
     expect(set.projectWithheld).toBeUndefined();
     expect(lines).toEqual([]);
     expect(learnedSkillRows(set)).toEqual([
-      `📘 Stored skills: none loaded; ${BASE_TRUST_WITHHELD}.`,
+      `◇ Stored skills: none loaded; ${BASE_TRUST_WITHHELD}.`,
       "📄 Skill files withheld this session (1; project SKILL.md folders in a directory that is not trusted; the model does not see them):",
       "  ✗ release-notes — withheld, not loaded: this directory runs reduced (or its trust log does not verify), so its project skill folders are kept out of the index and load_skill  [project skill file · .claude/skills/release-notes/SKILL.md]"
     ]);

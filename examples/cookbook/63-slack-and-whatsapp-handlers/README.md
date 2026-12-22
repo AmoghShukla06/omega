@@ -279,7 +279,7 @@ The demo client signs Slack requests with the current time, so the check passes.
 
 <details><summary>Source</summary>
 
-The CLI's Telegram-only check (`packages/cli/src/gateway/gateway-config.ts:41-43`) and what `connect` writes (`packages/cli/src/gateway/gateway-manage.ts:117-122`); the registry answers first unless `ackFirst` is `false` (`packages/gateway/src/webhook-registry.ts:229`, `packages/gateway/src/webhook-registry.ts:234-235`), and refuses at `maxInFlight` (`packages/gateway/src/webhook-registry.ts:230`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`). A send the platform rejects is logged, pinned by the test (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:118-135`).
+The CLI's Telegram-only check (`packages/cli/src/gateway/gateway-config.ts:41-43`) and what `connect` writes (`packages/cli/src/gateway/gateway-manage.ts:124-129`); the registry answers first unless `ackFirst` is `false` (`packages/gateway/src/webhook-registry.ts:229`, `packages/gateway/src/webhook-registry.ts:234-235`), and refuses at `maxInFlight` (`packages/gateway/src/webhook-registry.ts:230`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`). A send the platform rejects is logged, pinned by the test (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:118-135`).
 
 </details>
 

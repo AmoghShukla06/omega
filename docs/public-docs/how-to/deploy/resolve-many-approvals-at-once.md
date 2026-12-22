@@ -270,7 +270,7 @@ Batch validation, starting one execution, and releasing the claims if the batch 
 
 <details><summary>Source</summary>
 
-Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:508-514`.
+Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:510-516`.
 
 </details>
 

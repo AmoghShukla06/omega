@@ -30,6 +30,8 @@ from validate import redact
 
 STORY_PROMPT = "story echo prompt"
 STORY_UNKNOWN_MODEL = "tui-depth-no-such-model"
+STORY_UNKNOWN_MODEL_RESPONSE = "isn't a known model — opening the picker"
+STORY_TRUST_RESPONSE = "Decide later: this session runs reduced (nothing saved). The next launch here asks again; /trust decides it."
 STORY_SCHEMA = "omega.tui-e2e.story.v1"
 
 
@@ -73,19 +75,16 @@ def story_actions() -> list[InputAction]:
 
 
 def _has(clean: str, *needles: str) -> bool:
-    lowered = clean.lower()
-    return all(needle.lower() in lowered for needle in needles)
+    # The TUI wraps long system lines at the terminal width and pads the break with spaces.
+    lowered = " ".join(clean.lower().split())
+    return all(" ".join(needle.lower().split()) in lowered for needle in needles)
 
 
 def classify_story_transcript(raw: str) -> list[Result]:
     """Score the echo story from rendered text. Order is not required — redraws interleave."""
     clean = clean_stream(raw)
     started = _has(clean, "trust check") or _has(clean, "new directory") or _has(clean, "type a task") or _has(clean, "omega")
-    trusted = (
-        _has(clean, "running untrusted")
-        or (_has(clean, "run reduced") and not _has(clean, "[r]"))
-        or (_has(clean, STORY_PROMPT) and not _has(clean, "trust check"))
-    )
+    trusted = _has(clean, STORY_TRUST_RESPONSE)
     typed = _has(clean, STORY_PROMPT)
     submitted = _has(clean, "echo:") or _has(clean, f"Echo: {STORY_PROMPT}") or _has(clean, "echo ·")
     # Do not match picker chrome ("esc cancel") or the busy hint ("to interrupt").
@@ -95,7 +94,7 @@ def classify_story_transcript(raw: str) -> list[Result]:
         or _has(clean, "cancel confirmed")
         or _has(clean, "managed cancel")
     )
-    errored = _has(clean, "isn't a known model") or _has(clean, STORY_UNKNOWN_MODEL)
+    errored = _has(clean, STORY_UNKNOWN_MODEL_RESPONSE)
     return [
         Result("story.start", "pass" if started else "fail", "trust card, composer, or branding visible"),
         Result("story.trust-esc", "pass" if trusted else "fail", "Esc reduced — not bare t/r"),

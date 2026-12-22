@@ -1,0 +1,21 @@
+{
+  "name": "pydantic-ai-starter",
+  "entries": [],
+  "bridge": {
+    "command": ["python3", "-I", "-B", "server.py"],
+    "env": ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL"]
+  },
+  "build": {
+    "systemPackages": ["python3", "python3-venv", "python3-pip"],
+    "install": [
+      "python3",
+      "-m",
+      "pip",
+      "install",
+      "--break-system-packages",
+      "--no-cache-dir",
+      "-r",
+      "requirements.txt"
+    ]
+  }
+}

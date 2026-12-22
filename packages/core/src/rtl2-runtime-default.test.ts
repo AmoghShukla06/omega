@@ -56,7 +56,7 @@ describe("runtime default memory recall", () => {
   it("NO_RETRIEVAL_GETS_RTL2", async () => {
     const ownUndefined = Object.defineProperty({ ...base }, "retrieval", { value: undefined });
     for (const policy of [base, ownUndefined]) {
-      expect((await assemble(policy)).calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+      expect((await assemble(policy)).calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
     }
   });
 
@@ -65,7 +65,7 @@ describe("runtime default memory recall", () => {
     expect(explicit.calls).toStrictEqual([[{ ...query, retrieval: {}, limit: 8 }]]);
     expect(explicit.onRecalled).toHaveBeenCalledWith(expect.objectContaining({ mode: "keyword" }));
     const omitted = await assemble(base);
-    expect(omitted.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+    expect(omitted.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
   });
 
   it("PER_FIELD_OPT_OUT", async () => {
@@ -74,7 +74,7 @@ describe("runtime default memory recall", () => {
       expect(explicit.calls).toStrictEqual([[{ ...query, retrieval, limit: 8 }]]);
     }
     // Dropping the last explicit field is not the same as dropping the entire policy object.
-    expect((await assemble(base)).calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+    expect((await assemble(base)).calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
   });
 
   it("TOPK_AND_MAXENTRIES_PRECEDENCE", async () => {
@@ -93,7 +93,7 @@ describe("runtime default memory recall", () => {
     const explicit = await assemble({ ...base, retrieval: { mode: "keyword", gistRescue: true } }, quoted);
     expect(explicit.calls).toStrictEqual([[{ ...query, retrieval: { mode: "exact" }, limit: 8 }]]);
     const omitted = await assemble(base, quoted);
-    expect(omitted.calls).toStrictEqual([[{ ...query, retrieval: { mode: "exact" }, limit: 10 }]]);
+    expect(omitted.calls).toStrictEqual([[{ ...query, retrieval: { mode: "exact" }, limit: 12 }]]);
     expect(omitted.onRecalled).toHaveBeenCalledWith(expect.objectContaining({ mode: "exact" }));
   });
 
@@ -115,10 +115,10 @@ describe("runtime default memory recall", () => {
       const app = createOmega({ providers: [host], memory });
       const agent = { id: "a", name: "Recall", instructions: "Answer.", model: "host", memory: policy };
       await app.runtime.run(agent, { input: text, workspaceId: "w", sessionId: "s" });
-      expect(search.mock.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerTimeSelection: true }, limit: 10 }, selected]]);
+      expect(search.mock.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerTimeSelection: true }, limit: 12 }, selected]]);
       const direct = await assemble(policy, { options: config.options });
       expect(getter).not.toHaveBeenCalled();
-      expect(direct.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+      expect(direct.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
       expect(direct.onRecalled).toHaveBeenCalledWith(expect.objectContaining({ mode: "hybrid" }));
       // W-ON-1: the answer arm is ON by default, so an absent (inherited/accessor) policy renders the contract.
       expect(direct.pack.answerPolicy).toEqual(expect.any(String));
@@ -129,7 +129,7 @@ describe("runtime default memory recall", () => {
     const explicit = await assemble({ ...base, retrieval: {} }, { runBound: true });
     expect(explicit.calls).toStrictEqual([[{ ...query, retrieval: { answerTimeSelection: true }, limit: 8 }, selected]]);
     const omitted = await assemble(base, { runBound: true });
-    expect(omitted.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerTimeSelection: true }, limit: 10 }, selected]]);
+    expect(omitted.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerTimeSelection: true }, limit: 12 }, selected]]);
   });
 
   it("RUNTIME_DEFAULT_RECALL_WITHOUT_EMBEDDER_FALLS_BACK", async () => {
@@ -178,11 +178,11 @@ describe("assembly-only retrieval keys keep the runtime default", () => {
   it("BUDGET_FIRST_ALONE_KEEPS_RTL2", async () => {
     // No finite budget: the flag is inert and recall is the default.
     const inert = await assemble({ ...base, retrieval: { budgetFirstRecall: true } });
-    expect(inert.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+    expect(inert.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
     expect(inert.onRecalled).toHaveBeenCalledWith(expect.objectContaining({ mode: "hybrid" }));
     // A small budget still widens from the default limit of 10, never from 8.
     const small = await assemble({ ...base, contextBudget: 300, retrieval: { budgetFirstRecall: true } });
-    expect(small.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+    expect(small.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
     // A larger budget widens recall to floor(budget / 60), as the top-level flag does.
     const wide = await assemble({ ...base, contextBudget: 1800, retrieval: { budgetFirstRecall: true } });
     expect(wide.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 30 }]]);
@@ -192,7 +192,7 @@ describe("assembly-only retrieval keys keep the runtime default", () => {
 
   it("ANSWER_FLAG_ALONE_KEEPS_RTL2", async () => {
     const nested = await assemble({ ...base, retrieval: { answerFromRecalledEvidence: true } }, { options: contract });
-    expect(nested.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerFromRecalledEvidence: true }, limit: 10 }]]);
+    expect(nested.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerFromRecalledEvidence: true }, limit: 12 }]]);
     expect(nested.onRecalled).toHaveBeenCalledWith(expect.objectContaining({ mode: "hybrid" }));
     // The answer arm still turns on, exactly as the assembly override does.
     expect(nested.pack.answerPolicy).toEqual(expect.any(String));
@@ -200,14 +200,14 @@ describe("assembly-only retrieval keys keep the runtime default", () => {
     expect(nested.calls).toStrictEqual(override.calls);
     expect(nested.pack.answerPolicy).toBe(override.pack.answerPolicy);
     const off = await assemble({ ...base, retrieval: { answerFromRecalledEvidence: false } }, { options: contract });
-    expect(off.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerFromRecalledEvidence: false }, limit: 10 }]]);
+    expect(off.calls).toStrictEqual([[{ ...query, retrieval: { ...rtl2, answerFromRecalledEvidence: false }, limit: 12 }]]);
     expect(off.pack.answerPolicy).toBeUndefined();
   });
 
   it("STRICT_SUPPORT_ALONE_KEEPS_RTL2", async () => {
     for (const strictAnswerSupport of [true, false]) {
       const strict = await assemble({ ...base, retrieval: { strictAnswerSupport } });
-      expect(strict.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+      expect(strict.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
       expect(strict.onRecalled).toHaveBeenCalledWith(expect.objectContaining({ mode: "hybrid" }));
     }
   });
@@ -252,7 +252,7 @@ describe("assembly-only retrieval keys keep the runtime default", () => {
     for (const policy of [inherited, accessor]) {
       const absent = await assemble(policy, { options: contract });
       expect(getter).not.toHaveBeenCalled();
-      expect(absent.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 10 }]]);
+      expect(absent.calls).toStrictEqual([[{ ...query, retrieval: rtl2, limit: 12 }]]);
       // W-ON-1: the answer arm is ON by default, so an absent (inherited/accessor) policy renders the contract.
       expect(absent.pack.answerPolicy).toEqual(expect.any(String));
     }
@@ -261,7 +261,7 @@ describe("assembly-only retrieval keys keep the runtime default", () => {
 
 describe("W-ON-1 product defaults turn ON", () => {
   it("NO_RETRIEVAL_SENDS_THE_FULL_ON_PROFILE", async () => {
-    expect((await assemble(base)).calls).toStrictEqual([[{ ...query, retrieval: ON_PROFILE, limit: 10 }]]);
+    expect((await assemble(base)).calls).toStrictEqual([[{ ...query, retrieval: ON_PROFILE, limit: 12 }]]);
   });
 
   it("EVERY_ON_KEY_OPTS_OUT_BY_AN_OWN_DATA_FALSE", async () => {
@@ -269,7 +269,7 @@ describe("W-ON-1 product defaults turn ON", () => {
       const out = await assemble({ ...base, retrieval: { [key]: false } as Policy["retrieval"] & object });
       if (key === "answerFromRecalledEvidence" || key === "sessionSummaries") {
         // These isolated switches retain the rest of the profile and travel to the store.
-        expect(out.calls, key).toStrictEqual([[{ ...query, retrieval: { ...ON_PROFILE, [key]: false }, limit: 10 }]]);
+        expect(out.calls, key).toStrictEqual([[{ ...query, retrieval: { ...ON_PROFILE, [key]: false }, limit: 12 }]]);
       } else if ((ASSEMBLY_ONLY as readonly string[]).includes(key)) {
         // Assembly-only: the default ranking stays, only that key is off.
         expect(out.calls[0]?.[0]?.retrieval, key).toMatchObject({ mode: "hybrid", gistRescue: true });
@@ -289,8 +289,8 @@ describe("W-ON-1 product defaults turn ON", () => {
     expect((await assemble({ ...base, retrieval: { answerFromRecalledEvidence: false } }, { options })).pack.answerPolicy).toBeUndefined();
     // budgetFirstRecall ON by default: a finite budget widens recall; own false keeps the plain limit.
     expect((await assemble({ ...base, contextBudget: 1800 })).calls[0]?.[0]?.limit).toBe(30);
-    expect((await assemble({ ...base, contextBudget: 1800, retrieval: { budgetFirstRecall: false } })).calls[0]?.[0]?.limit).toBe(10);
-    expect((await assemble({ ...base, contextBudget: 1800, budgetFirstRecall: false })).calls[0]?.[0]?.limit).toBe(10);
+    expect((await assemble({ ...base, contextBudget: 1800, retrieval: { budgetFirstRecall: false } })).calls[0]?.[0]?.limit).toBe(12);
+    expect((await assemble({ ...base, contextBudget: 1800, budgetFirstRecall: false })).calls[0]?.[0]?.limit).toBe(12);
   });
 
   it("HELD_ROWS_STAY_OFF_AND_OWN_DATA_STILL_WINS", async () => {

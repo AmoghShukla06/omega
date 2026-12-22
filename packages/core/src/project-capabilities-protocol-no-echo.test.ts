@@ -10,10 +10,10 @@ function refusal(value: unknown): string {
 
 describe("capabilities protocol refusal", () => {
   it.each([
-    ["an sk- token in the id shape", "sk-ome1286abcdefghijklmnopqrstuv/v1"],
-    ["a long mixed run in the id shape", "ome1286abcdef0123456789abcdef0123/v1"]
+    ["an sk- token in the id shape", "sk-ref1286abcdefghijklmnopqrstuv/v1"],
+    ["a long mixed run in the id shape", "ref1286abcdef0123456789abcdef0123/v1"]
   ])("%s is not shown", (_label, protocol) => {
-    expect(refusal({ protocol })).not.toContain("ome1286");
+    expect(refusal({ protocol })).not.toContain("ref1286");
   });
 
   it("guard: a documented protocol id is named", () => {

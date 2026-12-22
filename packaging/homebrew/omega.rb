@@ -26,7 +26,7 @@ class Omega < Formula
 
     (bin/"omega").write <<~SH
       #!/bin/bash
-      exec "#{node_bin}" "#{entry}" "$@"
+      exec "#{node_bin}" -- "#{entry}" "$@"
     SH
     chmod 0755, bin/"omega"
   end

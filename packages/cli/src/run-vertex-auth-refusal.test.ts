@@ -61,7 +61,7 @@ function serve(request: IncomingMessage, response: ServerResponse): void {
 }
 
 beforeAll(async () => {
-  scratch = mkdtempSync(path.join(tmpdir(), "omega-ome1012-auth-"));
+  scratch = mkdtempSync(path.join(tmpdir(), "omega-ref1012-auth-"));
   writeFileSync(path.join(scratch, "omega.agent.json"), JSON.stringify({ id: "t", name: "t", model: "echo", instructions: "Answer." }));
   server = createServer(serve);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -146,7 +146,7 @@ const ANSWERS: readonly Answer[] = [
 
 describe("omega run --backend vertex: Vertex AI refuses the access token", () => {
   for (const [index, each] of ANSWERS.entries()) {
-    it(`OME1012-AUTH-RED-${index + 1}: a ${each.status} ${each.form === "refused" ? "on the call" : "in a mid-stream chunk"} ends with the cause and the next command, masked and without a stack`, async () => {
+    it(`AUTH-RED-${index + 1}: a ${each.status} ${each.form === "refused" ? "on the call" : "in a mid-stream chunk"} ends with the cause and the next command, masked and without a stack`, async () => {
       answer = each;
       const run = await runVertex([]);
       expect(modelCalls, run.err).toBe(1);
@@ -157,7 +157,7 @@ describe("omega run --backend vertex: Vertex AI refuses the access token", () =>
     }, 120_000);
   }
 
-  it("OME1012-AUTH-RED-5: under --json the refused call carries code, cause and next on stdout", async () => {
+  it("AUTH-RED-5: under --json the refused call carries code, cause and next on stdout", async () => {
     answer = ANSWERS[0]!;
     const run = await runVertex(["--json"]);
     expect(run.code, run.err).toBe(1);
@@ -169,7 +169,7 @@ describe("omega run --backend vertex: Vertex AI refuses the access token", () =>
     expectNoSecretOrStack(`${run.out}${run.err}`);
   }, 120_000);
 
-  it("OME1012-AUTH-RED-6: under --json the mid-stream chunk carries the same code", async () => {
+  it("AUTH-RED-6: under --json the mid-stream chunk carries the same code", async () => {
     answer = ANSWERS[3]!;
     const run = await runVertex(["--json"]);
     expect(run.code, run.err).toBe(1);
@@ -177,7 +177,7 @@ describe("omega run --backend vertex: Vertex AI refuses the access token", () =>
     expectNoSecretOrStack(`${run.out}${run.err}`);
   }, 120_000);
 
-  it("OME1012-AUTH-RED-7: under --debug the next command leads the full error and the bearer stays masked", async () => {
+  it("AUTH-RED-7: under --debug the next command leads the full error and the bearer stays masked", async () => {
     answer = ANSWERS[2]!;
     const run = await runVertex(["--debug"]);
     expect(run.code, run.err).toBe(1);
@@ -186,7 +186,7 @@ describe("omega run --backend vertex: Vertex AI refuses the access token", () =>
     expect(run.err).not.toContain(TOKEN);
   }, 120_000);
 
-  it("OME1012-AUTH-8: a 400 that names no credential keeps the provider's own line", async () => {
+  it("AUTH-8: a 400 that names no credential keeps the provider's own line", async () => {
     answer = { form: "refused", status: 400, message: () => "Invalid JSON payload received. Unknown name \"foo\".", reason: "" };
     const run = await runVertex([]);
     expect(run.code, run.err).toBe(1);

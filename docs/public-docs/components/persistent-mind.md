@@ -180,7 +180,7 @@ When your data outgrows a file, move to Postgres, Redis or another store in that
 
 <details><summary>Source</summary>
 
-`packages/core/src/unified-mind.ts:136-158`, `packages/memory/src/stores/memory.ts:264-287`, `packages/memory/src/memory-backend.ts:119-146`, `packages/core/src/brain-memory.ts:397`, `packages/core/src/sqlite-brain-memory.ts:408`.
+`packages/core/src/unified-mind.ts:136-158`, `packages/memory/src/stores/memory.ts:265-288`, `packages/memory/src/memory-backend.ts:119-146`, `packages/core/src/brain-memory.ts:397`, `packages/core/src/sqlite-brain-memory.ts:408`.
 
 </details>
 
@@ -470,7 +470,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:265-272`, `packages/core/src/unified-mind.ts:55-77`, `packages/core/src/memory-layers.ts:280-409`, `packages/core/src/memory-lifecycle.ts:499-520`.
+`packages/memory/src/stores/memory.ts:266-273`, `packages/core/src/unified-mind.ts:55-77`, `packages/core/src/memory-layers.ts:280-409`, `packages/core/src/memory-lifecycle.ts:499-520`.
 
 </details>
 
@@ -487,7 +487,7 @@ Run the file directly, with `teach` and then `recall` and a directory, and it us
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4832-4924`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
+`packages/memory/src/stores/memory.ts:4981-5073`, `packages/core/src/learning.ts:169-180`, `packages/core/src/unified-mind.ts:72-93`, `packages/core/src/memory-layers.ts:478-499`.
 
 </details>
 

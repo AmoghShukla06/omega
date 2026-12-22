@@ -23,7 +23,7 @@ import { initCommand } from "./init-command.js";
 // and reports the blocked sandbox posture omega init recorded there: `blocked`, exit 1, not `ready`.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PAGE = path.resolve(here, "..", "..", "..", "docs", "public-docs", "get-started", "project-structure.md");
+const PAGE = path.resolve(here, "..", "..", "..", "docs", "public-docs", "get-started", "project-structure-reference.md");
 const CLI = ["node", "packages/cli/dist/index.js"];
 
 const RESTRICTED = () => ({
@@ -88,7 +88,7 @@ interface LaunchChecklistBlock {
 /** The `output-of:` block under "The launch checklist": `<cli> init … > /dev/null && <cli> first-run status …`. */
 function launchChecklistBlock(markdown: string, tmp: string): LaunchChecklistBlock {
   const lines = markdown.split("\n");
-  const heading = lines.indexOf("### The launch checklist");
+  const heading = lines.indexOf("## The launch checklist");
   expect(heading).toBeGreaterThan(-1);
   const markerAt = lines.findIndex((line, index) => index > heading && line.startsWith("<!-- output-of: "));
   const command = (/^<!-- output-of: (.+) -->$/u.exec(lines[markerAt] ?? "")?.[1] ?? "").replace(/(\s+(cwd|timeout)=\S+)+$/u, "");

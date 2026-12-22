@@ -392,7 +392,7 @@ describe("--demo says it is a scripted demo with no model", () => {
 });
 
 describe("the auth menu offers only sign-in methods that are proven", () => {
-  it("offers API key, Subscription/OAuth, Anthropic Console, and Gateway, with no Codex reuse row", async () => {
+  it("offers API key, Subscription/OAuth, Anthropic Console, Gateway, and Copilot reuse", async () => {
     expect(AUTH_METHODS.map((method) => method.method)).not.toContain("browser-openai");
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
@@ -403,8 +403,8 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     expect(frame).toContain("Sign in with a subscription / OAuth");
     expect(frame).toContain("Sign in to the Anthropic Console");
     expect(frame).toContain("Future AGI AI Gateway");
-    expect(frame).not.toContain("Reuse existing login");
-    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
+    expect(frame).toContain("Reuse existing login");
+    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse"]);
     expect(frame).not.toMatch(/experimental/i);
   });
 
@@ -438,12 +438,12 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     expect(switched).toEqual([]);
     expect(lastFrame() ?? "").toContain("session started with claude-code");
 
-    // Same recovery path for direct OAuth vendors (row 2 -> row 2 ChatGPT / Codex).
+    // Same recovery path for direct OAuth vendors (row 2 -> row 3 ChatGPT / Codex, after native Anthropic).
     await submitSlashLine(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Sign in with a subscription / OAuth"));
     stdin.write("2");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ChatGPT (OpenAI)"));
-    stdin.write("2");
+    stdin.write("3");
     await vi.waitFor(() => expect(retried).toEqual(["claude-code", "openai"]));
     expect(switched).toEqual([]);
     expect(lastFrame() ?? "").toContain("session started with openai");

@@ -5,18 +5,18 @@
     "examples/cookbook/26-document-qa-rag/README.md": {
       "packages/memory/src/ingest/connector-registry.ts:114-118": [{ "text": "* `charStart` written to the store resolves inside the string a reader can be handed.", "sha": "896911fb35ae" }],
       "packages/memory/src/ingest/connector-registry.ts:40-42": [{ "text": "export function defaultMemoryConnectors(options?: { readonly includeOoxml?: boolean }): MemorySourceConnector[] {", "sha": "80d2aba68330" }],
-      "packages/memory/src/ingest/pipeline.ts:134-168": [{ "text": "/**", "sha": "d3da7c37f2eb" }],
-      "packages/memory/src/ingest/pipeline.ts:170-193": [{ "text": "/**", "sha": "e55a9cf5a31a" }],
-      "packages/memory/src/ingest/pipeline.ts:313-320": [{ "text": "if (value === null || typeof value !== \"object\") continue;", "sha": "0c61275beb29" }],
-      "packages/memory/src/ingest/pipeline.ts:347-370": [{ "text": "if (live.some(speechRecordHasAccessor)) return written;", "sha": "9b9488751c39" }],
-      "packages/memory/src/ingest/pipeline.ts:375": [{ "text": "if (d && Object.hasOwn(d, \"value\")) result[key] = d.value;", "sha": "1cd03f1067c5" }],
-      "packages/memory/src/ingest/pipeline.ts:436-456": [{ "text": "if (field?.enumerable) derivedOptions[key] = Reflect.get(options, key);", "sha": "98e6958bbfbf" }],
-      "packages/memory/src/ingest/pipeline.ts:451-490": [{ "text": "await previous;", "sha": "047e73f7564a" }],
+      "packages/memory/src/ingest/pipeline.ts:135-169": [{ "text": "/**", "sha": "d3da7c37f2eb" }],
+      "packages/memory/src/ingest/pipeline.ts:171-194": [{ "text": "/**", "sha": "e55a9cf5a31a" }],
+      "packages/memory/src/ingest/pipeline.ts:314-321": [{ "text": "if (value === null || typeof value !== \"object\") continue;", "sha": "0c61275beb29" }],
+      "packages/memory/src/ingest/pipeline.ts:348-371": [{ "text": "if (live.some(speechRecordHasAccessor)) return written;", "sha": "9b9488751c39" }],
+      "packages/memory/src/ingest/pipeline.ts:376": [{ "text": "if (d && Object.hasOwn(d, \"value\")) result[key] = d.value;", "sha": "1cd03f1067c5" }],
+      "packages/memory/src/ingest/pipeline.ts:437-457": [{ "text": "if (field?.enumerable) derivedOptions[key] = Reflect.get(options, key);", "sha": "98e6958bbfbf" }],
+      "packages/memory/src/ingest/pipeline.ts:452-491": [{ "text": "await previous;", "sha": "047e73f7564a" }],
       "packages/memory/src/ingest/types.ts:203": [{ "text": "export const DEFAULT_INGEST_IMPORTANCE = 0.6;", "sha": "a3ab2104e162" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
-      "packages/memory/src/stores/memory.ts:11411-11416": [{ "text": "* This helper checks persistability but does not enforce readOnly; store update methods enforce that restriction.", "sha": "c98d4fb58b5c" }],
-      "packages/memory/src/stores/memory.ts:334-345": [{ "text": "* similarity to the lexical score.", "sha": "03b6310f8543" }],
-      "packages/memory/src/stores/memory.ts:4794-4811": [{ "text": "before: memoryVersionSnapshotToJson(before),", "sha": "ca6c704de750" }]
+      "packages/memory/src/stores/memory.ts:11560-11565": [{ "text": "* This helper checks persistability but does not enforce readOnly; store update methods enforce that restriction.", "sha": "c98d4fb58b5c" }],
+      "packages/memory/src/stores/memory.ts:335-346": [{ "text": "* similarity to the lexical score.", "sha": "03b6310f8543" }],
+      "packages/memory/src/stores/memory.ts:4943-4960": [{ "text": "before: memoryVersionSnapshotToJson(before),", "sha": "ca6c704de750" }]
     }
   }
 }

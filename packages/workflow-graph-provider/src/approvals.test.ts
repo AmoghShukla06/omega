@@ -37,7 +37,7 @@ const approvalWorkflow = {
   ],
   edges: [
     { id: "input-gate", source: "input", target: "gate" },
-    { id: "gate-final", source: "gate", target: "final" }
+    { id: "gate-final", source: "gate", target: "final", condition: { path: "output.approved", exists: true } }
   ]
 } satisfies AgentWorkflow & JsonObject;
 
