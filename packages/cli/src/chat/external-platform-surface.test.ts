@@ -1433,7 +1433,7 @@ describe("external platform slash commands", () => {
     ]);
   });
 
-  it("says /setup-bedrock sets up nothing: the chat has no Amazon Bedrock backend", async () => {
+  it("explains /setup-bedrock's supported chat route and static auth", async () => {
     const surface = createSurface();
 
     await expect(surface.registry.dispatch("/setup-bedrock --json", undefined)).resolves.toBe(true);
@@ -1441,16 +1441,17 @@ describe("external platform slash commands", () => {
       externalPlatform: { purpose: string; commands: { local: string[]; external: string[] }; next: string[] };
     }>;
     const bedrock = receipt!.externalPlatform;
-    expect(bedrock.purpose).toContain("the chat has no Amazon Bedrock backend");
-    expect(bedrock.commands.external.join(" ")).not.toMatch(/configure Bedrock credentials/);
-    expect(bedrock.commands.external.join(" ")).toContain("OpenAI-compatible");
-    expect(bedrock.commands.local).toEqual(expect.arrayContaining(["/models --json", "/login --json"]));
-    expect(surface.registry.resolve("/setup-bedrock")?.command.summary).toMatch(/no Amazon Bedrock backend/);
+    expect(bedrock.purpose).toContain("supports Amazon Bedrock through --backend bedrock --model <id>");
+    expect(bedrock.commands.external.join(" ")).toContain("static-key AWS profile");
+    expect(bedrock.commands.external.join(" ")).toContain("AWS_BEARER_TOKEN_BEDROCK");
+    expect(bedrock.commands.external.join(" ")).toContain("omega chat --backend bedrock --model <model id>");
+    expect(bedrock.commands.local).toEqual(expect.arrayContaining(["/models --json", "/setup verify --json"]));
+    expect(surface.registry.resolve("/setup-bedrock")?.command.summary).toMatch(/Bedrock chat setup posture/);
     // TUI-B09 (X19): retired, so it is no longer offered in the catalog; typed, it answers in one line.
     expect(new Map(CHAT_COMMAND_PALETTE).get("/setup-bedrock")).toBeUndefined();
     const human = createSurface();
     await expect(human.registry.dispatch("/setup-bedrock", undefined)).resolves.toBe(true);
-    expect(human.out.text()).toBe("  /setup-bedrock → there is no Amazon Bedrock backend; /models lists the providers you can use\n");
+    expect(human.out.text()).toBe("  /setup-bedrock → use omega chat --backend bedrock --model <id> with static AWS credentials or AWS_BEARER_TOKEN_BEDROCK and a region\n");
   });
 
   it("covers current provider, diagnostic, account, and skill-helper parity commands as no-turn posture receipts", async () => {

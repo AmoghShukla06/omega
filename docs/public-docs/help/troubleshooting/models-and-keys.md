@@ -333,13 +333,13 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 `omega run`, `omega web`, `omega mcp serve` and `omega chat` refuse such a name with exit code 2 before any request, naming the closest backends when one is close and listing the known ones.
 
-**Fix.** Use the name it suggests, or check the spelling against the list. For a vendor that only Omega's own routes reach, such as `cohere`, `bedrock` or `azure`, also pass `--model`; without it `omega run` says `unknown custom provider` and exits 1.
+**Fix.** Use the name it suggests, or check the spelling against the list. For a vendor that only Omega's own routes reach, such as `cohere` or `bedrock`, also pass `--model`; without it `omega run` exits 1 and says `unknown custom provider: cohere`, or `--backend bedrock needs a model`.
 
 **Related:** [Register from the CLI](../../components/models-and-providers.md#register-from-the-cli)
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1499-1500`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-72`; exit code 2: `packages/cli/src/cli-main.ts:1499-1500`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
 
 </details>
 

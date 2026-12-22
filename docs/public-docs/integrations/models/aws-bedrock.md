@@ -380,7 +380,7 @@ The region and credential errors: `packages/core/src/bedrock-provider.ts:356-360
 > - A request's `reasoningEffort` is not sent. Turn Claude's thinking on with `additionalModelRequestFields`; its text arrives as `model.stream.reasoning` events.
 > - A guardrail skips tool arguments, results and schemas.
 > - Prompt-cache points are on by default for the models that take them (see [Prompt caching](#prompt-caching)). Service tiers are not sent. Only the [embedder](#embeddings) uses the InvokeModel API.
-> - The terminal chat and `omega provider` do not list Bedrock; the `bedrock:` prefix is for the SDK.
+> - The terminal chat and `omega provider` do not list Bedrock; use `omega chat --backend bedrock --model <id>`.
 
 <details><summary>Source</summary>
 

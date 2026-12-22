@@ -517,9 +517,16 @@ export async function resolveChatBackend(
     ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
-  return custom.ok
-    ? { ok: true, provider: custom.provider, model: custom.model }
-    : { ok: false, message: custom.reason };
+  if (custom.ok) return { ok: true, provider: custom.provider, model: custom.model };
+  // Bedrock is @omega/core's own route, built as `omega run` builds it; a custom provider named bedrock wins above.
+  // No `model`: the provider registers as `bedrock:<id>`, so a caller that names the agent's model takes `provider.id`.
+  if (backendId === "bedrock" && custom.reason.startsWith("unknown custom provider:")) {
+    if (!requestedModel) return { ok: false, message: "--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0." };
+    const maxRetries = resolveExplicitMaxRetries(args);
+    const core = coreRouteProvider(backendId, requestedModel, io.env ?? process.env, { ...stallOptions, ...(maxRetries !== undefined ? { maxRetries } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+    return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
+  }
+  return { ok: false, message: custom.reason };
 }
 
 /**
@@ -658,3 +665,4 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { resolveExplicitMaxRetries } from "./retry-policy.js";
+import { coreRouteProvider } from "../run-spec-file.js";
