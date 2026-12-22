@@ -81531,8 +81531,8 @@ export interface ResolvedContainerRuntimeExecutable {
     readonly device: string;
     // (undocumented)
     readonly inode: string;
-    // (undocumented)
     readonly path: string;
+    readonly resolvedPath: string;
     // (undocumented)
     readonly runtime: ContainerRuntime;
 }

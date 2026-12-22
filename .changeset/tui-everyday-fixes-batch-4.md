@@ -20,7 +20,7 @@ Fixed: everyday problems in the `omega chat` TUI, the editor integrations and sa
 - Settled reasoning stays readable in the pager, `/copy` cannot freeze on Linux X11, and `--model=<id>` and `--backend=<id>` are honoured.
 - `omega acp` keeps editor sessions so a reloaded editor can list and resume them; secrets typed into a prompt are masked before a session is stored.
 
-Added: Podman support. Omega uses Docker when it is installed and Podman otherwise (`OMEGA_CONTAINER_RUNTIME=auto|docker|podman`), with the shared SELinux relabel on enforcing hosts. Orchestration scripts still run as nobody (65534) under Podman.
+Added: Podman support for container sandboxes and orchestration scripts. They use Docker when it is installed and Podman otherwise (`OMEGA_CONTAINER_RUNTIME=auto|docker|podman`), with the shared SELinux relabel on enforcing hosts. Orchestration scripts still run as nobody (65534) under Podman. The Docker isolation check in `omega chat`, the `omega society run` verifier and the network check in `omega init` still look for Docker only. A container sandbox pointed at its own Docker engine (`OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` or `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT`) stops with an error where only Podman is installed.
 
 Added: `/focus on|off|status` (with `--fullscreen`), `/effort off`, `/task <id> shell|open`, `@selection` from the connected editor, `v` to review every parked file edit at once, opening `file:line` answer links in the editor, host CPU, memory and disk use in the process panel, and `/model auto` escalation to a stronger model after a failed turn.
 

@@ -80,7 +80,7 @@ Agent tools use `Sandbox` through `context.sandbox`, supplied by policy or `sand
 
 ### Containers: a runtime and an image
 
-Install Docker, and pull the image your commands need. `DockerSandbox` runs the Docker CLI and has no default image. The container provider runs `docker` by default, or the CLI you name in `binaryPath`, such as `podman`, and uses `alpine:latest`.
+Install Docker, and pull the image your commands need. `DockerSandbox` runs the Docker CLI, or Podman where no Docker CLI is installed, and has no default image. The container provider chooses the same way, or runs the one in `binaryPath`, and uses `alpine:latest`.
 
 ```text title="Not run by CI"
 docker pull alpine:latest

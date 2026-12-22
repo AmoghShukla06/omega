@@ -2081,11 +2081,11 @@
     },
     "OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT": {
       "group": "Sandbox and skills",
-      "description": "Selects a named Docker context for container sandboxes instead of the host's Docker settings; setting it together with `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` is an error, and leaving both blank or unset keeps the host settings (`packages/core/src/harness-os/sandbox-docker/run-args.ts:43-49`)."
+      "description": "Selects a named Docker context for container sandboxes instead of the host's Docker settings; setting it together with `OMEGA_CONTAINER_SANDBOX_DOCKER_HOST` is an error, and leaving both blank or unset keeps the host settings; Podman does not use it, so a host with only Podman is refused (`packages/core/src/harness-os/sandbox-docker/run-args.ts:43-49`)."
     },
     "OMEGA_CONTAINER_SANDBOX_DOCKER_HOST": {
       "group": "Sandbox and skills",
-      "description": "Selects a local Docker socket for container sandboxes as `unix:///absolute/path` instead of using the host's Docker settings; use `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` for a remote engine and leave this variable unset when selecting a context (`packages/core/src/harness-os/sandbox-docker/run-args.ts:43-53`)."
+      "description": "Selects a local Docker socket for container sandboxes as `unix:///absolute/path` instead of using the host's Docker settings; use `OMEGA_CONTAINER_SANDBOX_DOCKER_CONTEXT` for a remote engine and leave this variable unset when selecting a context; Podman does not use it, so a host with only Podman is refused (`packages/core/src/harness-os/sandbox-docker/run-args.ts:43-53`)."
     },
     "OMEGA_SANDBOX_COMMAND_ENV": {
       "group": "Internal names (not settings)",

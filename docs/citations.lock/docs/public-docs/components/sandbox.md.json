@@ -6,7 +6,7 @@
       "packages/cli/src/chat/sandbox-policy.ts:151-189": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "b20096a7f492" }],
       "packages/core/src/baseline-bash-tools.ts:215": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/framework.ts:7668": [{ "text": "hash = BigInt.asUintN(64, hash * 0x100000001b3n);", "sha": "9bb9b6dcf1e2" }],
-      "packages/core/src/harness-os/sandbox-docker/provider.ts:292-356": [{ "text": "/**", "sha": "65ec6ae62092" }],
+      "packages/core/src/harness-os/sandbox-docker/provider.ts:292-356": [{ "text": "/**", "sha": "120bf45f5123" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:1-8": [{ "text": "/**", "sha": "b0f0372539d0" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:145-176": [{ "text": "", "sha": "ee00f736b056" }],
       "packages/core/src/harness-os/sandbox/types.ts:17-30": [{ "text": "export interface SandboxWorkspaceSpec {", "sha": "8e1f87dca6fd" }],
