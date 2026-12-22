@@ -117,3 +117,18 @@ export function expandBackendModelArgument(args: readonly string[]): readonly st
   }
   return [...args.slice(0, index), "--backend", match[1]!, "--model", match[2]!, ...args.slice(index + 2)];
 }
+/**
+ * `args` with every value flag given as `--flag=value` made into `--flag value`, the one form each reader knows. Left as
+ * typed: what follows `--`, a switch or an unknown flag, a value that starts with `--` (the launch check refuses it, as it
+ * does after a space), and `--continue`, whose word is optional and may be the prompt instead of a title.
+ */
+export function splitChatFlagValues(args: readonly string[]): readonly string[] {
+  const end = args.indexOf("--");
+  return args.flatMap((token, index) => {
+    const equals = token.indexOf("=");
+    if (equals < 0 || (end >= 0 && index > end)) return [token];
+    const flag = token.slice(0, equals), value = token.slice(equals + 1);
+    if (flag === "--continue" || value.startsWith("--") || !chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS)) return [token];
+    return [flag, value];
+  });
+}
