@@ -7,7 +7,7 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
-import { memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
+import { HeldMemoryFile, memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
 import { noteChatMemoryOpened } from "../user-data-migration.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
@@ -20,8 +20,9 @@ export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv =
   // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
   const hold = memoryFileHold(filePath, env);
   noteChatMemoryOpened(filePath, hold);
-  return hold === undefined || (hold === "folder-not-trusted" && !readBeforeTrust)
-    ? new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS)
+  if (hold === undefined) return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+  return hold === "folder-not-trusted" && !readBeforeTrust
+    ? new HeldMemoryFile(filePath, env, CHAT_MEMORY_STORE_OPTIONS)
     : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }
 

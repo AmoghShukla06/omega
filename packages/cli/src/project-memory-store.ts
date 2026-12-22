@@ -6,6 +6,12 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { FileMemoryStore } from "@omega/core";
 import {
+  MemoryFileHeldError,
+  MemoryFileReadOnlyError,
+  memoryFileRefusal,
+  type MemoryFileHeldUntil,
+} from "./memory-file-problem.js";
+import {
   memoryEncryptionHold,
   memoryEncryptionHoldNotice,
   type ProjectDataHold,
@@ -13,16 +19,6 @@ import {
 import { needsPlaintextMemoryMigration } from "./user-data-migration.js";
 
 type FileMemoryStoreOptions = NonNullable<ConstructorParameters<typeof FileMemoryStore>[1]>;
-
-/** A write to a memory file that is only read. */
-export class MemoryFileReadOnlyError extends Error {
-  constructor() {
-    super(
-      "This memory file is read-only here: it is not encrypted, and Omega does not change it. Nothing was saved or erased.",
-    );
-    this.name = "MemoryFileReadOnlyError";
-  }
-}
 
 /** Every public method of the store that changes its file. */
 const WRITES = [
@@ -51,6 +47,10 @@ export class ReadOnlyMemoryFile extends FileMemoryStore {
     super(filePath, { ...options, encryption: false, readLog: false });
   }
 
+  /** Why this file is not written (memory-file-problem.ts). */
+  fileRefusal(use: "read" | "write"): Error | undefined {
+    return use === "write" ? new MemoryFileReadOnlyError() : undefined;
+  }
   /** A snapshot, which an export is made from, without the line the store logs about it. */
   override async snapshot(
     options?: Parameters<FileMemoryStore["snapshot"]>[0],
@@ -68,6 +68,48 @@ for (const name of [...WRITES, "flush"])
     },
   });
 
+/**
+ * The memory file of a chat that started in a folder that was not trusted. While the file is still in clear text no read or write reaches it, and each
+ * fails with the reason. Once the folder is trusted and the file is encrypted, this is the store of that file.
+ */
+export class HeldMemoryFile extends FileMemoryStore {
+  private readonly held: {
+    readonly filePath: string;
+    readonly env: NodeJS.ProcessEnv;
+    until?: MemoryFileHeldUntil | "open";
+  };
+  constructor(filePath: string, env: NodeJS.ProcessEnv, options: FileMemoryStoreOptions = {}) {
+    super(filePath, options);
+    this.held = { filePath, env };
+  }
+  /** Why this file is not used now, or undefined once it is open. */
+  fileRefusal(): Error | undefined {
+    const { held } = this;
+    if (held.until === undefined || held.until === "trusted" || held.until === "chat-restart")
+      held.until = heldUntil(held.filePath, held.env);
+    return held.until === "open" ? undefined : new MemoryFileHeldError(held.until);
+  }
+}
+/** A tracked file keeps its answer for the rest of the chat, so git is asked once. */
+function heldUntil(filePath: string, env: NodeJS.ProcessEnv): MemoryFileHeldUntil | "open" {
+  if (!needsPlaintextMemoryMigration(filePath, env)) return "open";
+  const hold = memoryEncryptionHold(path.resolve(filePath), env);
+  if (hold === "folder-not-trusted") return "trusted";
+  if (hold === undefined) return "chat-restart"; // trusted elsewhere, and nothing has encrypted the file yet
+  return hold === "tracked-by-git" ? "next-start-tracked" : "next-start-git-cannot-tell";
+}
+// The store reads its file in `load` and writes it in `flush`, both private to it. A dream rollback writes past them: `/dream` asks `fileRefusal` first.
+for (const name of ["load", "flush"]) {
+  const { value } = Object.getOwnPropertyDescriptor(FileMemoryStore.prototype, name)!;
+  Object.defineProperty(HeldMemoryFile.prototype, name, {
+    configurable: true,
+    value: async function (this: HeldMemoryFile, ...args: unknown[]): Promise<unknown> {
+      const refusal = this.fileRefusal();
+      if (refusal !== undefined) throw refusal;
+      return (value as (...args: unknown[]) => Promise<unknown>).apply(this, args);
+    },
+  });
+}
 /** Why the memory file at `filePath` is only read, or undefined when it is opened as any other. */
 export function memoryFileHold(
   filePath: string,
@@ -123,6 +165,7 @@ export function heldServeMemory(
 }
 
 /** Before work that starts outside the store (a receipt, an image, a whole-file restore): refuses when the file is only read. */
-export function requireWritableMemory(store: FileMemoryStore): void {
-  if (store instanceof ReadOnlyMemoryFile) throw new MemoryFileReadOnlyError();
+export function requireWritableMemory(store: object): void {
+  const refusal = memoryFileRefusal(store, "write");
+  if (refusal !== undefined) throw refusal;
 }

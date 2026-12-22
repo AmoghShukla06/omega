@@ -6,12 +6,8 @@ import { FileMemoryStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 import { main } from "./cli-main.js";
-import {
-  heldServeMemory,
-  MemoryFileReadOnlyError,
-  openMemoryFile,
-  ReadOnlyMemoryFile,
-} from "./project-memory-store.js";
+import { MemoryFileReadOnlyError } from "./memory-file-problem.js";
+import { heldServeMemory, openMemoryFile, ReadOnlyMemoryFile } from "./project-memory-store.js";
 import { runMemoryStoreFromArgs } from "./run-context-repair-policies.js";
 
 const FACT = "The deploy region is eu-west-3.";
@@ -161,6 +157,29 @@ for (const trusted of [false, true])
     });
   });
 
+for (const trusted of [false, true])
+  it(`omega memory quarantine clear changes nothing beside a file it leaves as it is, folder ${trusted ? "trusted" : "not trusted"}`, async () => {
+    if (trusted) trust();
+    const damaged = `${file}.tombstones.json.damaged-0123456789abcdef`;
+    writeFileSync(damaged, "{");
+    const before = readFileSync(file);
+    const clear = ["memory", "quarantine", "clear", "--store", ".omega/memory.json"];
+    await main([...clear, "--dry-run"]);
+    expect(printed).toBe("quarantine: 1 damaged entries\n");
+    await expect(main(clear)).rejects.toThrow(MemoryFileReadOnlyError);
+    expect(said).toContain("nothing new is saved in it");
+    expect(readFileSync(file)).toEqual(before);
+    expect(readFileSync(damaged, "utf8")).toBe("{");
+    expect(readdirSync(path.dirname(file))).toHaveLength(2);
+  });
+it("omega memory key export makes no key for a clear-text file it leaves as it is", async () => {
+  const before = readFileSync(file);
+  await expect(main(["memory", "key", "export", "--store", ".omega/memory.json"])).rejects.toThrow(
+    "no key to export",
+  );
+  expect(readFileSync(file)).toEqual(before);
+  expect(readdirSync(path.dirname(file))).toEqual(["memory.json"]);
+});
 it("omega serve leaves a saved dream schedule alone while the memory file is not its to rewrite", () => {
   expect(heldServeMemory(folder, undefined)).toEqual({});
   writeFileSync(`${file}.dream-schedule.json`, "{}\n");

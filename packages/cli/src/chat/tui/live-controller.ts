@@ -378,7 +378,7 @@ import {
   type ImportApplySinks,
 } from "../../import/index.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "../scheduler-store.js";
-import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js"; import { upgradeChatMemoryFile } from "../../user-data-migration.js";
+import { createScheduleSurfaceBeaconWriter } from "../../schedule-daemon.js"; import { upgradeChatMemoryFile } from "../../user-data-migration.js"; import { memoryFileProblem } from "../../memory-file-problem.js"; import { answeredMemoryProblem } from "../memory-command-problem.js";
 import {
   closeSync,
   constants as fsConstants,
@@ -8157,7 +8157,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // cancel a `/setup wizard` question the user is still answering.
           if (slashDispatches.live().length <= 1) { slashQuestions.reset(); }
           const matched = await composition.registry.dispatch(line, autoCompactionSignal === undefined
-            ? composition.context : { ...composition.context, autoCompactionSignal });
+            ? composition.context : { ...composition.context, autoCompactionSignal }).catch((error: unknown) => { if (!answeredMemoryProblem(error, line, { io: captureIo, json: false, endsChat: false })) throw error; return true; });
           // D12 — an unregistered command used to fall silently to "(no output)". When the registry
           // reports no match AND nothing was written, surface the real unknown-command card ("did you
           // mean /x?") so typos and mode-only commands (/backend, /modelswitch, /eff, /connectors) tell
@@ -14289,8 +14289,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return formatTuiMemoryBoard(records, {
           ...(liveLivingMemory !== undefined ? { livingMemory: liveLivingMemory.telemetry() } : {})
         });
-      } catch {
-        return "💭 couldn't read memory just now.";
+      } catch (error) {
+        return `💭 ${memoryFileProblem(error)?.text ?? "couldn't read memory just now."}`;
       }
     },
 
@@ -14308,8 +14308,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(userId !== undefined ? { userId } : {})
         });
         return formatTuiMemorySearch(needle, hits);
-      } catch {
-        return "◇ couldn't search memory just now.";
+      } catch (error) {
+        return `◇ ${memoryFileProblem(error)?.text ?? "couldn't search memory just now."}`;
       }
     },
 
@@ -14361,8 +14361,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         const derivedIds = new Set(plan.derived.map((r) => r.id));
         return plan.all.map((r) => ({ content: r.content, derived: derivedIds.has(r.id) }));
-      } catch {
-        throw new Error(FORGET_READ_FAILED_NOTE);
+      } catch (error) {
+        throw memoryFileProblem(error) !== undefined ? error : new Error(FORGET_READ_FAILED_NOTE);
       }
     },
 
@@ -14382,8 +14382,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           lastRecallSig = "";
         }
         return report.erased;
-      } catch {
-        throw new Error(FORGET_READ_FAILED_NOTE);
+      } catch (error) {
+        throw memoryFileProblem(error) !== undefined ? error : new Error(FORGET_READ_FAILED_NOTE);
       }
     },
 

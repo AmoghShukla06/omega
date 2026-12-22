@@ -6,7 +6,7 @@ import {
 } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
-import { writeOut } from "./utils.js";
+import { writeOut } from "./utils.js"; import { memoryFileRefusal } from "../memory-file-problem.js";
 
 export interface DreamSlashCommandInput {
   readonly memory: MemoryStore;
@@ -52,6 +52,8 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
   });
   const scheduler = new DreamScheduler({ engine });
 
+  // A dream and its rollback write files of their own beside the store, so a file that is not used is refused before either starts.
+  const requireMemory = (use: "read" | "write"): void => { const refusal = memoryFileRefusal(input.memory, use); if (refusal !== undefined) throw refusal; };
   return {
     name: "/dream",
     summary: "run or preview a 4-phase memory sleep consolidation cycle (/dream [--dry-run|status|history|rollback <id>])",
@@ -125,7 +127,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
           );
           return;
         }
-        const result = await engine.rollbackDreamCycle(dreamId);
+        requireMemory("write"); const result = await engine.rollbackDreamCycle(dreamId);
         if (inlineJson) {
           writeOut(input.io, `${JSON.stringify(result, null, 2)}\n`);
         } else {
@@ -187,7 +189,7 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
         return;
       }
 
-      const receipt = await engine.runDreamCycle({
+      requireMemory(dryRun ? "read" : "write"); const receipt = await engine.runDreamCycle({
         dryRun,
         trigger: "tui",
         ...(maxCostUsd !== undefined ? { maxCostUsd } : {})
