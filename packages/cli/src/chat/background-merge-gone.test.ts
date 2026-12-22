@@ -93,7 +93,11 @@ describe("a task whose checkout is gone", () => {
         taskId: task.id,
         artifactId: task.artifact!.id,
         turn: 1,
-        deltas: Object.entries(written).map(([file, after]) => ({ path: file, before: null, after })),
+        deltas: Object.entries(written).map(([file, after]) => ({
+          path: file,
+          before: null,
+          after,
+        })),
       });
       expect(artifact?.mergeReceipts?.at(-1)).toMatchObject({
         status: "applied",

@@ -32,7 +32,11 @@ async function mergedLane(lane: (checkout: string) => void) {
   const merge = async (turn: number, files: Readonly<Record<string, string>>) => {
     const deltas = Object.entries(files).map(([file, after]) => {
       const target = path.join(workspace, file);
-      return { path: file, before: existsSync(target) ? readFileSync(target, "utf8") : null, after };
+      return {
+        path: file,
+        before: existsSync(target) ? readFileSync(target, "utf8") : null,
+        after,
+      };
     });
     writeFiles(workspace, files);
     return runtime.recordMergeReceipt({

@@ -173,7 +173,11 @@ describe("a merge turn's file edits count however they were made", () => {
 
   it.each([
     ["one turn settled a conflict and the next merges the rest", [], undefined],
-    ["a rewind took the settled conflict back in between", ["/rewind 1 --files --yes"], "1 file not merged yet (math.js)"],
+    [
+      "a rewind took the settled conflict back in between",
+      ["/rewind 1 --files --yes"],
+      "1 file not merged yet (math.js)",
+    ],
   ] as const)(
     "%s",
     async (_name, between, left) => {

@@ -104,7 +104,12 @@ describe("/merge-task: the merge turn reads the lane's new files from its checko
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
       stdin: (async function* () {
-        for (const line of ["/background coder add the files", "/tasks", "/merge-task bg-1", "/exit"])
+        for (const line of [
+          "/background coder add the files",
+          "/tasks",
+          "/merge-task bg-1",
+          "/exit",
+        ])
           yield line;
       })(),
       confirm: async () => true,
