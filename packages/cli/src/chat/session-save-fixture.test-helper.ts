@@ -19,7 +19,7 @@ import { vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import { collector, type SettleCollector } from "./tui/settle-fixture.test-helper.js";
-import type { ChatTuiController } from "./tui/types.js";
+import type { ChatTuiController, TuiMessage } from "./tui/types.js";
 
 export type Reply = string | ModelResponse | Error;
 
@@ -175,6 +175,8 @@ export async function openWindow(
 ): Promise<{
   readonly controller: ChatTuiController;
   readonly seen: SettleCollector;
+  /** The rows of the last whole-transcript repaint. */
+  repainted(): readonly TuiMessage[];
   ask(text: string): Promise<void>;
 }> {
   const controller = createLiveTuiController({
@@ -195,10 +197,15 @@ export async function openWindow(
   seen.handlers.onApproval = (request) => {
     controller.resolveApproval(request.id, "once");
   };
+  let repainted: readonly TuiMessage[] = [];
+  seen.handlers.onTranscriptLoad = (messages) => {
+    repainted = messages;
+  };
   await controller.start(seen.handlers);
   return {
     controller,
     seen,
+    repainted: () => repainted,
     async ask(text) {
       const settled = seen.status.filter((status) => status.settledTurn === true).length;
       controller.submit(text);

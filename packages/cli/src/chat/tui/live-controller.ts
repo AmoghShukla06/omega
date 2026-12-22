@@ -12949,10 +12949,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: persisted.warning ?? "the edited branch could not be saved; the original branch is still intact." };
       }
       switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId });
-      handlers?.onTranscriptLoad?.(history.flatMap((message, index) => {
-        if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string") return [];
-        return [{ id: `edited-${index}`, role: message.role, text: message.content }];
-      }));
+      handlers?.onTranscriptLoad?.(resumedTranscriptMessages(history));
       handlers?.onStatus({ turn });
       return { ok: true, text };
     },

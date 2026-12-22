@@ -62,6 +62,21 @@ describe("a failed turn in the conversation", () => {
     );
   });
 
+  it("editing a later message keeps the failure card, not the note a model reads", async () => {
+    const window = await openWindow(sessionWorkspace(), failsOnce());
+    await window.ask("first question");
+    await window.ask("second question");
+    const card = window.seen.messages.find((message) => message.text.includes("TUI-TURN-001"))!;
+
+    const edited = await window.controller.editTranscriptTurn!(2);
+
+    expect(edited).toEqual({ ok: true, text: "second question" });
+    expect(window.repainted().map(({ role, text }) => ({ role, text }))).toEqual([
+      { role: "user", text: "first question" },
+      { role: "system", text: card.text },
+    ]);
+  });
+
   it("the next request says what had run and what the independent check objected to", async () => {
     const record = await createFailedTurnRecord({
       error: new Error("fetch failed"),
