@@ -2093,7 +2093,7 @@
     },
     "OMEGA_MEMORY_FILE_ENCRYPTION": {
       "group": "Stores and paths",
-      "description": "Decides whether `omega` encrypts a clear-text memory file from an older release when it opens it. Unset: yes in a [trusted folder](../chat/sandbox-and-safety-trust.md), unless git tracks the file. `true` includes a file git tracks. `false` leaves every such file as it is. `FileMemoryStore` does not read this variable."
+      "description": "Decides whether `omega` encrypts a clear-text memory file from an older release when it opens it. Unset: yes in a [trusted folder](../chat/sandbox-and-safety-trust.md), unless git tracks the file. A file it leaves in clear text is read, not written, by the commands you point at it. `true` includes a file git tracks. `false` leaves every such file as it is. `FileMemoryStore` does not read this variable."
     },
     "OMEGA_MEMORY_FILE_KEY": {
       "group": "Stores and paths",

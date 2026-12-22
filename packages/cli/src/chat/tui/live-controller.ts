@@ -6345,7 +6345,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         if (options.io.memory === undefined) { upgradeLiveMemory = () => upgradeChatMemoryFile(resolveMemoryStorePath(options.args, options.workspaceRoot), options.io.env ?? process.env, (text) => handlers?.onMessage({ id: `memory-upgrade-${createIdentifierSuffix()}`, role: "system", text })); if (!shouldRunDirectoryTrustCeremony({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })) await upgradeLiveMemory(); } /* undecided: the card asks first, and its answer runs this */ const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
           options.io.memory === undefined
-            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot))
+            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot), options.io.env ?? process.env)
             : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );

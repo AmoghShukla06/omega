@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5092,
+    "filesScanned": 5093,
     "variables": 651,
     "documented": 522,
     "undocumented": 129,
@@ -1777,7 +1777,7 @@
         "packages/cli/src/chat/auth-actions.ts:105",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:286",
-        "packages/cli/src/memory-multimodal.ts:125",
+        "packages/cli/src/memory-multimodal.ts:124",
         "packages/cli/src/model-resolver.ts:87",
         "packages/core/src/builder.ts:312"
       ],
@@ -1820,7 +1820,7 @@
         "packages/cli/src/chat/auth-actions.ts:109",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:287",
-        "packages/cli/src/memory-multimodal.ts:125",
+        "packages/cli/src/memory-multimodal.ts:124",
         "packages/cli/src/model-resolver.ts:87",
         "packages/core/src/builder.ts:312"
       ],
@@ -5082,12 +5082,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/project-data-gate.ts:105",
+        "packages/cli/src/project-data-gate.ts:115",
         "packages/cli/src/user-data-migration.ts:236",
         "packages/cli/src/user-data-migration.ts:468"
       ],
       "named": [
-        "packages/cli/src/project-data-gate.ts:104",
+        "packages/cli/src/project-data-gate.ts:114",
         "packages/cli/src/user-data-migration-probe.ts:54"
       ],
       "literals": []
@@ -5128,7 +5128,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/memory-living-command.ts:383"
+        "packages/cli/src/memory-living-command.ts:382"
       ],
       "named": [],
       "literals": []
@@ -8968,7 +8968,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:915",
-        "packages/cli/src/memory-multimodal.ts:132",
+        "packages/cli/src/memory-multimodal.ts:131",
         "packages/core/src/builder.ts:313"
       ],
       "named": [

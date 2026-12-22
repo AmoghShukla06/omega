@@ -7,6 +7,8 @@
  */
 import { FileMemoryStore, type MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
+import { memoryFileHold, ReadOnlyMemoryFile } from "../project-memory-store.js";
+import { noteChatMemoryOpened } from "../user-data-migration.js";
 
 export const CHAT_MEMORY_STORE_OPTIONS = {
   graph: true,
@@ -14,8 +16,13 @@ export const CHAT_MEMORY_STORE_OPTIONS = {
 } as const;
 
 /** Default durable store used by both line-mode chat and the TUI. */
-export function createChatMemoryStore(filePath: string): FileMemoryStore {
-  return new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS);
+export function createChatMemoryStore(filePath: string, env: NodeJS.ProcessEnv = process.env): FileMemoryStore {
+  // A clear-text file git tracks is read, not written, in a trusted folder; before that a chat reads nothing from it.
+  const hold = memoryFileHold(filePath, env);
+  noteChatMemoryOpened(filePath, hold);
+  return hold === undefined || hold === "folder-not-trusted"
+    ? new FileMemoryStore(filePath, CHAT_MEMORY_STORE_OPTIONS)
+    : new ReadOnlyMemoryFile(filePath, CHAT_MEMORY_STORE_OPTIONS);
 }
 
 /**

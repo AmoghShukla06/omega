@@ -11,14 +11,19 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { FileMemoryStore, isSealedMemoryFile } from "@omega/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadChatConfigWithDiagnostics } from "./chat/config.js";
 import {
   recordDirectoryTrustDecision,
   type DirectoryTrustDecision,
 } from "./chat/directory-trust.js";
 import { main } from "./cli-main.js";
-import { memoryEncryptionHold, projectConfigHold } from "./project-data-gate.js";
+import { ensureOmegaDirGitignore } from "./chat/omega-dir-gitignore.js";
+import {
+  memoryEncryptionHold,
+  memoryEncryptionHoldNotice,
+  projectConfigHold,
+} from "./project-data-gate.js";
 import {
   createScheduleSurfaceBeaconWriter,
   resolveScheduleSurfaceBeaconPath,
@@ -30,6 +35,15 @@ import {
   upgradeChatMemoryFile,
 } from "./user-data-migration.js";
 
+/** What the first release that wrote `.omega/.gitignore` put in it. */
+const EARLY_GITIGNORE = [
+  "# Written by Omega. Everything in .omega/ is private runtime state (chat transcripts, memory,",
+  "# permissions, history, caches) and is ignored by default, so `git add -A` never commits it.",
+  "# Shareable project files are re-included below. Omega never rewrites this file: edit it freely,",
+  "# e.g. add `!/chat.config.json` to share the project chat config with your team.",
+  ...["/*", "!/team-policy.md", "!/skills/", "!/agents/", "!/slash-commands/"],
+  ...["!/first-run.json", "!/first-run-evidence.json", "!/framework/"],
+];
 let top: string;
 let home: string;
 let folder: string;
@@ -119,12 +133,46 @@ describe("a project folder's files before it is trusted", () => {
       expect(filesOf(folder)).toEqual(before);
       expect(lines).toEqual([
         expect.stringMatching(
-          /chat-memory\.json is not encrypted.*trust the folder: omega permissions trust-directory trusted$/,
+          /chat-memory\.json is not encrypted\. Its memory is not used\. .*trust the folder with `omega permissions trust-directory trusted` \(run it in /,
         ),
       ]);
       expect(existsSync(path.join(home, "backups"))).toBe(false);
       expect(shouldStepAsideForChatFastBoot([], env, folder)).toBe(false);
     });
+
+  it("a memory file git tracks: the first line has both steps, and the folder when it is another one", () => {
+    git("init", "-q");
+    git("add", ".omega/memory.json");
+    const say = (): string =>
+      memoryEncryptionHoldNotice(inFolder("memory.json"), "folder-not-trusted", "not-used", env);
+    expect(say()).toMatch(
+      /git tracks it\. .* trust the folder with .* \(run it in .*project\), and then either run .*OMEGA_MEMORY_FILE_ENCRYPTION=true .*git rm --cached/,
+    );
+    const cwd = process.cwd();
+    process.chdir(folder);
+    try {
+      expect(say()).not.toContain("run it in");
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  it("a committed .gitignore of an early release is repaired only after trust", () => {
+    const early = `${EARLY_GITIGNORE.join("\n")}\n`;
+    writeFileSync(inFolder(".gitignore"), early);
+    git("init", "-q");
+    git("add", "-f", ".omega/.gitignore");
+    vi.stubEnv("OMEGA_HOME", home);
+    try {
+      expect(ensureOmegaDirGitignore(path.join(folder, ".omega"))).toBe(false);
+      expect(readFileSync(inFolder(".gitignore"), "utf8")).toBe(early);
+      decide("trusted");
+      expect(ensureOmegaDirGitignore(path.join(folder, ".omega"))).toBe(true);
+      expect(readFileSync(inFolder(".gitignore"), "utf8")).toContain("!/agents/*.json");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("the version missing from the config does not change what it says", () => {
     expect(loadChatConfigWithDiagnostics(folder, env).config.verifyMode).toBe("fast");
@@ -197,7 +245,7 @@ describe("a trusted project folder", () => {
     expect(readFileSync(inFolder("chat-memory.json"), "utf8")).toBe(plain);
     expect(existsSync(inFolder("chat-memory.json.key"))).toBe(false);
     expect(lines.at(-1)).toMatch(
-      /chat-memory\.json is not encrypted and git tracks it.*OMEGA_MEMORY_FILE_ENCRYPTION=true/,
+      /chat-memory\.json is not encrypted and git tracks it\. Its memory is read, but nothing new.*OMEGA_MEMORY_FILE_ENCRYPTION=true/,
     );
     expect(isSealedMemoryFile(readFileSync(inFolder("memory.json"), "utf8"))).toBe(true); // not tracked
     expect(shouldStepAsideForChatFastBoot([], env, folder)).toBe(false);
@@ -212,7 +260,10 @@ describe("a trusted project folder", () => {
     decide("trusted");
     expect(memoryEncryptionHold(inFolder("memory.json"), env)).toBeUndefined();
     writeFileSync(path.join(folder, ".git"), "gitdir: missing\n");
-    expect(memoryEncryptionHold(inFolder("memory.json"), env)).toBe("tracked-by-git");
+    expect(memoryEncryptionHold(inFolder("memory.json"), env)).toBe("git-cannot-tell");
+    expect(
+      memoryEncryptionHoldNotice(inFolder("memory.json"), "git-cannot-tell", "read-only", env),
+    ).toContain("git could not say whether it tracks it");
     expect(projectConfigHold(inFolder("chat.config.json"), env)).toBeUndefined();
   });
 
@@ -220,7 +271,10 @@ describe("a trusted project folder", () => {
     git("init", "-q");
     git("add", ".omega/memory.json");
     decide("trusted");
-    env.GIT_DIR = path.join(top, "elsewhere");
+    const other = path.join(top, "other");
+    mkdirSync(other);
+    execFileSync("git", ["init", "-q"], { cwd: other, stdio: "ignore" });
+    env.GIT_DIR = path.join(other, ".git"); // a real repository, which does not track the file
     expect(memoryEncryptionHold(inFolder("memory.json"), env)).toBe("tracked-by-git");
   });
 });

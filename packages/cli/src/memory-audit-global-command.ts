@@ -141,7 +141,7 @@ async function readStore(file: string): Promise<StoreRead> {
       await db.close();
     }
   }
-  const store = new FileMemoryStore(file);
+  const store = openMemoryFile(file);
   const records = await store.list("global", { allTenants: true });
   return { format: "json", records, operations: await store.listOperations() };
 }
@@ -310,4 +310,4 @@ function describeWrite(write: MemoryGlobalRecordWrite): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { noReadRefusal } from "./environment-variable-name.js";
+import { noReadRefusal } from "./environment-variable-name.js"; import { openMemoryFile } from "./project-memory-store.js";

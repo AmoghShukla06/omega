@@ -11,8 +11,11 @@ import path from "node:path";
 import { directoryTrustAllowsRelaxations } from "./chat/directory-trust.js";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 
-/** Why an upgrade leaves a project file as it is. */
-export type ProjectDataHold = "folder-not-trusted" | "tracked-by-git";
+/** Why an upgrade leaves a project file as it is. `git-cannot-tell`: a repository git could not be asked about, taken as one that tracks the file. */
+export type ProjectDataHold = "folder-not-trusted" | "tracked-by-git" | "git-cannot-tell";
+
+/** What a command does with a memory file it leaves as it is. */
+export type HeldMemoryUse = "not-used" | "read-only" | "read-only-from-next-start";
 
 const GIT_CHECK_TIMEOUT_MS = 5_000;
 
@@ -47,13 +50,19 @@ function projectFolderOf(filePath: string, env: NodeJS.ProcessEnv): string | und
   return undefined;
 }
 
-/** Whether git tracks `filePath`. In a repository where git cannot answer (no git, a repository git refuses to read), the file counts as tracked. */
-function trackedByGit(filePath: string, env: NodeJS.ProcessEnv): boolean {
+/**
+ * Whether git tracks `filePath`: undefined when it does not. The repository is the one whose `.git` is in a folder above the file, so one whose git
+ * folder is kept elsewhere (`--git-dir` with `--work-tree`) is not seen.
+ */
+function trackedByGit(
+  filePath: string,
+  env: NodeJS.ProcessEnv,
+): Exclude<ProjectDataHold, "folder-not-trusted"> | undefined {
   const directory = realPathOr(path.dirname(path.resolve(filePath)));
   let at = directory;
   while (!existsSync(path.join(at, ".git"))) {
     const above = path.dirname(at);
-    if (above === at) return false;
+    if (above === at) return undefined;
     at = above;
   }
   // GIT_DIR and its like would point git at another repository.
@@ -75,10 +84,11 @@ function trackedByGit(filePath: string, env: NodeJS.ProcessEnv): boolean {
       ],
       { cwd: directory, env: gitEnv, stdio: "ignore", timeout: GIT_CHECK_TIMEOUT_MS },
     );
-    return true;
+    return "tracked-by-git";
   } catch (error) {
     const answered = error as { readonly status?: unknown };
-    return !(Object.hasOwn(answered, "status") && answered.status === 1); // 1: git answered, and the file is not in the index
+    const untracked = Object.hasOwn(answered, "status") && answered.status === 1; // git answered, and the file is not in its index
+    return untracked ? undefined : "git-cannot-tell";
   }
 }
 
@@ -105,17 +115,56 @@ export function memoryEncryptionHold(
     env.OMEGA_MEMORY_FILE_ENCRYPTION?.trim().toLowerCase() === "true"
   )
     return undefined;
-  return trackedByGit(filePath, env) ? "tracked-by-git" : undefined;
+  return trackedByGit(filePath, env);
 }
 
-/** The one line that says why the memory file was left as it is, and what to do. */
-export function memoryEncryptionHoldNotice(filePath: string, hold: ProjectDataHold): string {
-  const relative = path.relative(process.cwd(), path.resolve(filePath));
-  const name =
-    relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-      ? relative
-      : path.resolve(filePath);
-  return hold === "folder-not-trusted"
-    ? `[omega] ${name} is not encrypted, and Omega changes no file in a folder you have not trusted, so its memory is not used. To back it up, encrypt it and use it, trust the folder: omega permissions trust-directory trusted`
-    : `[omega] ${name} is not encrypted and git tracks it, so its memory is not used: encrypted with this machine's key, nobody else who pulls it could read it. To encrypt it anyway, run once with OMEGA_MEMORY_FILE_ENCRYPTION=true. To keep it to yourself, run git rm --cached on it first.`;
+/** Whether `filePath` is a file git tracks in a folder that is not trusted: it came with the folder, and is not rewritten. */
+export function cameWithUntrustedFolder(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    projectConfigHold(filePath, env) !== undefined && trackedByGit(filePath, env) !== undefined
+  );
+}
+
+const USE_SENTENCE: Readonly<Record<HeldMemoryUse, string>> = {
+  "not-used": "Its memory is not used.",
+  "read-only": "Its memory is read, but nothing new is saved in it.",
+  "read-only-from-next-start":
+    "This session does not use its memory; from the next start on it is read, but nothing new is saved in it.",
+};
+
+/** The one line that says why the memory file was left as it is, what that means now, and every step that changes it. */
+export function memoryEncryptionHoldNotice(
+  filePath: string,
+  hold: ProjectDataHold,
+  use: HeldMemoryUse,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const file = path.resolve(filePath);
+  const here = realPathOr(process.cwd());
+  const relative = path.relative(process.cwd(), file);
+  const inside = relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  const shown = inside ? relative : file;
+  const folder = realPathOr(projectFolderOf(file, env) ?? path.dirname(file));
+  const git = hold === "folder-not-trusted" ? trackedByGit(file, env) : hold;
+  const why =
+    git === "tracked-by-git"
+      ? " and git tracks it"
+      : git === "git-cannot-tell"
+        ? ", and git could not say whether it tracks it"
+        : "";
+  const trust =
+    hold === "folder-not-trusted"
+      ? `trust the folder with \`omega permissions trust-directory trusted\`${folder === here ? "" : ` (run it in ${folder})`}`
+      : undefined;
+  const save = `either run \`omega memory list --store ${/\s/u.test(shown) ? JSON.stringify(shown) : shown}\` once with OMEGA_MEMORY_FILE_ENCRYPTION=true (nobody else who pulls the file can read it then), or keep it to yourself with \`git rm --cached\``;
+  const steps =
+    git === undefined
+      ? `To back it up, encrypt it and use it in full, ${trust}.`
+      : trust === undefined
+        ? `To save in it too, ${save}.`
+        : `To use it in full, ${trust}, and then ${save}.`;
+  return `[omega] ${shown} is not encrypted${why}. ${USE_SENTENCE[use]} ${steps}`;
 }

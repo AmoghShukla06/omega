@@ -32,7 +32,7 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/co
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
-import { cliVersion, isNewerRelease } from "./cli-version.js"; import { memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold } from "./project-data-gate.js";
+import { cliVersion, isNewerRelease } from "./cli-version.js"; import { memoryEncryptionHold, memoryEncryptionHoldNotice, projectConfigHold, type HeldMemoryUse, type ProjectDataHold } from "./project-data-gate.js";
 
 /** Current `~/.omega/` state schema version. */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
@@ -490,6 +490,8 @@ export async function ensureMemoryStoreMigrated(
     readonly now?: () => Date;
     readonly notice?: (line: string) => void;
     readonly release?: string;
+    /** What the caller does with a file that is left as it is. Default: a chat's use, which reads none before the folder is trusted. */
+    readonly heldUse?: (hold: ProjectDataHold) => HeldMemoryUse;
   } = {}
 ): Promise<OmegaUserDataMigrationResult> {
   const env = options.env ?? process.env;
@@ -510,8 +512,9 @@ export async function ensureMemoryStoreMigrated(
       notice: noticeLine
     };
   }
-  if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git") {
-    options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason));
+  if (res.reason === "folder-not-trusted" || res.reason === "tracked-by-git" || res.reason === "git-cannot-tell") {
+    const use = options.heldUse ?? ((hold) => chatUseOf(filePath, hold));
+    options.notice?.(memoryEncryptionHoldNotice(filePath, res.reason, use(res.reason), env));
   }
   return {
     migrated: false,
@@ -541,6 +544,20 @@ export function newerUserDataWarning(
   const schema = newerSchema ? ` (state schema ${receipt.schemaVersion}; this CLI reads ${OMEGA_USER_DATA_SCHEMA_VERSION})` : "";
   const backup = receipt.backupDir !== undefined ? `; the pre-upgrade backup is ${receipt.backupDir}` : "";
   return `[omega] Warning: ${omegaHome} was upgraded by ${writer}${schema}, newer than this CLI (v${release}). Update omega if something looks wrong${backup}.`;
+}
+
+/** The memory files a chat of this process opened before their folder was trusted: it reads nothing from them until it opens them again. */
+const openedBeforeTrust = new Set<string>();
+
+function chatUseOf(filePath: string, hold: ProjectDataHold): HeldMemoryUse {
+  if (hold === "folder-not-trusted") return "not-used";
+  return openedBeforeTrust.has(path.resolve(filePath)) ? "read-only-from-next-start" : "read-only";
+}
+
+/** Notes how a chat opens its memory file, for the line that says what is done with it. */
+export function noteChatMemoryOpened(filePath: string, hold: ProjectDataHold | undefined): void {
+  if (hold === "folder-not-trusted") openedBeforeTrust.add(path.resolve(filePath));
+  else openedBeforeTrust.delete(path.resolve(filePath));
 }
 
 /** The chat's memory file, upgraded when it may be; `say` gets the line that tells what was done, or why it was left as it is. Never throws. */

@@ -15,6 +15,7 @@
  */
 import { constants, chmodSync, closeSync, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
+import { cameWithUntrustedFolder } from "../project-data-gate.js";
 
 export const OMEGA_DIR_NAME = ".omega";
 
@@ -76,6 +77,7 @@ function repairLegacyOmegaDirGitignore(file: string): boolean {
     const info = lstatSync(file);
     if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1) return false;
     if (readFileSync(file, "utf8") !== LEGACY_OMEGA_DIR_GITIGNORE_CONTENT) return false;
+    if (cameWithUntrustedFolder(file)) return false; // committed by the project: repaired once the folder is trusted
     descriptor = openSync(file, constants.O_RDWR | (constants.O_NOFOLLOW ?? 0));
     const opened = fstatSync(descriptor);
     if (!opened.isFile() || opened.nlink !== 1 || readFileSync(descriptor, "utf8") !== LEGACY_OMEGA_DIR_GITIGNORE_CONTENT) return false;
