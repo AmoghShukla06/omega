@@ -17,7 +17,7 @@
 
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, also supporting the packaging comparison below. These are source references, not runtime-test results.
 
-- **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:918-977`; `packages/cli/src/dev/dev-command.ts:320-328`.
+- **Local development:** `packages/cli/src/init-command.ts:236-265`; `packages/cli/src/cli-main.ts:931-992`; `packages/cli/src/dev/dev-command.ts:320-328`.
 - **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1398`; `packages/agent-server/src/deploy/dockerfile.ts:170-193`; `packages/agent-server/src/serve/agent-server.ts:420-431`.
 - **Image build and export:** `packages/cli/src/deploy-build.ts:124-148`; `packages/cli/src/deploy-dockerfile.ts:19-71`.
 - **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:90-164`; `packages/agent-server/src/deploy/control-plane.ts:352-406`.
@@ -91,7 +91,7 @@ The webhook, JavaScript runtime SDK, authentication and custom-route references 
 - **JavaScript runtime SDK:** `packages/sdk/src/index.ts:97-103`.
 - **Custom authentication:** `packages/studio-protocol/src/manifest.ts:123-143`; `packages/agent-server/src/serve/auth/project-auth.ts:46-119`; `packages/agent-server/src/serve/agent-server.ts:139-142`; `packages/agent-server/src/serve/agent-server.ts:250-267`; `packages/agent-server/src/serve/auth/actions.ts:278-328`; `packages/agent-server/src/serve/front-server.ts:510-517`.
 - **A2A:** `packages/agent-server/src/serve/mounts/a2a.ts:792-798`; `packages/agent-server/src/serve/mounts/a2a.ts:890-903`; `packages/agent-server/src/serve/mounts/a2a.ts:1055-1066`; `packages/agent-server/src/serve/mounts/a2a.ts:1219-1220`; `packages/agent-server/src/serve/mounts/a2a.ts:1347`.
-- **Custom routes:** `packages/agent-server/src/serve/mounts/custom.ts:12-50`; `packages/agent-server/src/serve/mounts/custom.ts:159-454`; `packages/agent-server/src/serve/front-server.ts:1084-1086`; `packages/agent-server/src/serve/front-server.ts:1109-1111`. The mount wiring is in the custom-authentication serving setup above.
+- **Custom routes:** `packages/agent-server/src/serve/mounts/custom.ts:12-50`; `packages/agent-server/src/serve/mounts/custom.ts:159-458`; `packages/agent-server/src/serve/front-server.ts:1084-1086`; `packages/agent-server/src/serve/front-server.ts:1109-1111`. The mount wiring is in the custom-authentication serving setup above.
 - **Metrics:** `packages/agent-server/src/serve/mounts/metrics.ts:9-25`; `packages/agent-server/src/serve/mounts/metrics.ts:45-74`; `packages/agent-server/src/serve/mounts/metrics.ts:76-165`; `packages/agent-server/src/serve/mounts/index.ts:15-25`. The runtime run-list route is cited above.
 
 Recorded served acceptance for the synchronous Python callable is scoped to readiness and two turns at `6c715b5e88f0d128c61f41deb9371773f16689ed`; it is not full framework or runtime acceptance, nor a runtime verification of the implementation revision cited here.

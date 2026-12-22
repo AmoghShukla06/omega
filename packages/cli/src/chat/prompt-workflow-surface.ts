@@ -14,6 +14,7 @@ import {
   type ReviewDiffResult,
   type ReviewScope
 } from "./git-diff.js";
+import { CHAT_DIFF_LEFT_OUT, chatDiffExclusions } from "./diff-exclusions.js";
 import type { IndependentReviewRunner } from "./independent-review.js";
 
 /** Cap the diff embedded in the review prompt so a huge diff cannot blow the model context. */
@@ -64,7 +65,7 @@ async function buildDiffScopedReview(
   builder: (scope: string) => string
 ): Promise<ScopedReview> {
   const workspaceRoot = io.workspace ?? process.cwd();
-  const result: ReviewDiffResult = await computeReviewDiff(workspaceRoot, scope);
+  const result: ReviewDiffResult = await computeReviewDiff(workspaceRoot, scope, undefined, chatDiffExclusions(workspaceRoot));
   const scopeLabel = scope.ref !== undefined ? `${scope.mode} ${scope.ref}` : scope.mode;
   if (!result.ok || result.diff === undefined || result.diff.trim().length === 0) {
     if (!json) {
@@ -92,7 +93,7 @@ async function buildDiffScopedReview(
   const cappedDiff = result.diff.length > REVIEW_DIFF_PROMPT_CHAR_CAP
     ? `${result.diff.slice(0, REVIEW_DIFF_PROMPT_CHAR_CAP)}\n… (diff truncated; use governed git tools to read the rest)`
     : result.diff;
-  const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}):\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
+  const prompt = `${builder(focus)}\n\nThe diff under review (${statLabel}; changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n\`\`\`diff\n${cappedDiff}\n\`\`\``;
   return { prompt, args: `${scopeLabel} (${statLabel})` };
 }
 

@@ -125,7 +125,7 @@ A Python LangGraph project can serve its own HTTP routes beside the graph API. S
 - The graph bridge validates without importing: `sdks/python/omega_bridge/registry.py:850-858`.
 - Module-file guard and routes table: `sdks/python/omega_bridge/_asgi_launch.py:20-48`.
 - Built-in paths, route matching and collisions: `packages/agent-server/src/serve/mounts/custom.ts:20`; `packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:14-86`; the `/deployment` control aliases: `packages/agent-server/src/serve/front-server.ts:367-372`.
-- Caller credentials removed before the app: `packages/agent-server/src/serve/mounts/custom.ts:331`.
+- Caller credentials removed before the app: `packages/agent-server/src/serve/mounts/custom.ts:335`.
 - Root mount, inline `env` and `GET /studio/v1/info`: `packages/agent-server/src/serve/mounts/custom-langgraph-app.ts:20-32`; `packages/agent-server/src/serve/mounts/custom.ts:219-220`; `packages/agent-server/src/serve/mounts/custom.ts:282-287`.
 - Tests: `packages/studio/src/project/langgraph-http-app.test.ts`; `sdks/python/omega_bridge/test_langgraph_http_app.py`; `packages/agent-server/src/serve/mounts/custom-langgraph-app.test.ts`.
 

@@ -180,7 +180,8 @@ export interface GlobBudget {
 /**
  * Expand the pattern against the filesystem, from `base` (`/` for an absolute pattern), the way bash
  * would. Literal segments (`..` too, never normalised: `wb/..` is the link's real parent) are joined without checking
- * they exist. Returns the matching paths (unnormalised) or `overflow` once the budget of directory entries is spent.
+ * they exist. Returns the matching paths (unnormalised) or `overflow` once the budget of directories and their entries is
+ * spent.
  */
 export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow"> {
   let current = [base];
@@ -193,11 +194,12 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
     const next: string[] = [];
     for (const dir of current) {
       if (budget.signal?.aborted === true) return "overflow";
+      budget.entries += 1; // a directory that cannot be read costs a step too
       let names: string[];
       try {
         names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
       } catch {
-        continue;
+        names = [];
       }
       budget.entries += names.length;
       if (budget.entries > budget.maxEntries) return "overflow";
@@ -231,7 +233,7 @@ export function procLinkPatterns(segments: readonly GlobSegment[], cwds: readonl
   const out: GlobSegment[][] = [];
   const queue = [{ segments, cwdLinks: 0 }];
   for (let steps = 0, next = queue.shift(); next !== undefined; steps += 1, next = queue.shift()) {
-    if (steps > PROC_LINK_STEPS) return "overflow";
+    if (steps + queue.length > PROC_LINK_STEPS) return "overflow"; // each queued pattern takes a step
     const parts = next.segments.filter((segment) => !(segment.length === 1 && segment[0]!.kind === "char" && segment[0]!.ch === "."));
     const named = (index: number, name: string): boolean => parts[index] !== undefined && matchGlobSegment(parts[index]!, name, false, false);
     const linked: { segments: readonly GlobSegment[]; cwdLinks: number }[] = [];
