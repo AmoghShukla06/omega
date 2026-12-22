@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   decorateTurnError,
   isAuthError,
@@ -255,5 +258,68 @@ describe("providerTurnDiagnostic", () => {
       "Diagnosis: route=custom · status=HTTP 500 · cause=temporary_provider_error · next=retry after checking provider status"
     );
     expect(Date.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("provider text in a turn error", () => {
+  // Fake values made of plain words: no known key prefix and no generated-looking run, so only the exact value identifies them.
+  const ENVIRONMENT_VALUE = "maple-otter-lantern-quill-harbor";
+  const STORED_VALUE = "cedar-falcon-pebble-violet-meadow";
+  let home = "";
+
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-auth-hint-"));
+    writeFileSync(
+      path.join(home, "connect.json"),
+      JSON.stringify({ version: 1, tosAcknowledged: false, credentials: { mistral: { vendor: "mistral", authMode: "apiKey", secret: STORED_VALUE } } }),
+      { mode: 0o600 }
+    );
+    vi.stubEnv("OMEGA_HOME", home);
+    vi.stubEnv("OMEGA_PROFILE", undefined);
+    vi.stubEnv("FIXTURE_PROVIDER_API_KEY", ENVIRONMENT_VALUE);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const jsonError = (status: number, message: string): string => `Model provider fixture failed: ${status} ${JSON.stringify({ error: { message } })}`;
+  const held = [
+    { source: "environment", value: ENVIRONMENT_VALUE },
+    { source: "store", value: STORED_VALUE }
+  ];
+
+  it.each(held)("masks a held $source value in a 403 reason, JSON or plain text", ({ value }) => {
+    for (const message of [jsonError(403, `Project ${value} has no access`), `Model provider fixture failed: 403 Project ${value} has no access`]) {
+      const out = decorateTurnError(message);
+      expect(out).toContain("Provider reason: Project [redacted] has no access");
+      expect(out).not.toContain(value);
+    }
+  });
+
+  it.each(held)("masks a held $source value in a 429 message", ({ value }) => {
+    const out = decorateTurnError(jsonError(429, `Too many requests for ${value} today`));
+    expect(out).toContain("Provider: Too many requests for [redacted] today");
+    expect(out).not.toContain(value);
+  });
+
+  it.each(held)("masks a held $source value before the text is shortened", ({ value }) => {
+    for (const [status, limit] of [[403, 160], [429, 180]] as const) {
+      // One unbroken word, so the text is cut three characters into the value rather than at a space.
+      const out = decorateTurnError(jsonError(status, `${"/".repeat(limit - 4)}${value}${"/".repeat(40)}`));
+      expect(out).toMatch(/^Provider(?: reason)?: \//mu);
+      expect(out).not.toContain(`/${value.slice(0, 3)}`);
+    }
+  });
+
+  it("shows no provider text when the credential was rejected or revoked, and keeps the allowance", () => {
+    for (const code of ["invalid_api_key", "token_revoked"]) {
+      const body = JSON.stringify({ error: { message: "Fixture provider wording", code, resets_at: "2030-01-02T03:04:05.000Z" } });
+      const out = decorateTurnError(`Model provider fixture failed: 401 ${body}`);
+      expect(out).not.toContain("Provider:");
+      expect(out).not.toContain("Fixture provider wording");
+      expect(out).toContain("Allowance: reset at 2030-01-02T03:04:05.000Z");
+      expect(out.split("\n").at(-1)).toBe("Details withheld.");
+    }
   });
 });

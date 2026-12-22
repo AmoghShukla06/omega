@@ -268,6 +268,14 @@ function providerReasonFromPayload(value: unknown, depth = 0): string | undefine
   return undefined;
 }
 
+/**
+ * Provider-written text as one display line: saved keys and credential-named environment values are masked in the whole
+ * text, before it is cut to `maxChars`, so a cut never leaves part of one.
+ */
+function providerDisplayText(text: string, maxChars: number): string {
+  return safeTuiDetailText(maskEchoedValue(safeTuiDetailText(text, Number.POSITIVE_INFINITY)), maxChars);
+}
+
 /** Extract only a provider's reason field; never render a request or the raw error envelope. */
 function providerReasonExcerpt(message: string): string {
   const start = message.indexOf("{");
@@ -275,7 +283,7 @@ function providerReasonExcerpt(message: string): string {
   if (start >= 0 && end > start) {
     try {
       const reason = providerReasonFromPayload(JSON.parse(message.slice(start, end + 1)));
-      if (reason !== undefined) return safeTuiDetailText(reason, 160);
+      if (reason !== undefined) return providerDisplayText(reason, 160);
     } catch {
       // Fall through to the first-line fallback for non-JSON provider errors.
     }
@@ -287,7 +295,7 @@ function providerReasonExcerpt(message: string): string {
     .replace(/^(?:HTTP\s*)?\d{3}\s*/iu, "")
     .replace(/^[:,-]\s*/u, "")
     .trim();
-  return safeTuiDetailText(
+  return providerDisplayText(
     reason.length > 0 && !/^[{[]/u.test(reason) ? reason : "the provider did not include a readable reason",
     160,
   );
@@ -583,7 +591,7 @@ function providerShortMessage(message: string): string | undefined {
   };
   visit(payload, 0);
   if (found === undefined) return undefined;
-  return safeTuiDetailText(found.trim(), 180);
+  return providerDisplayText(found.trim(), 180);
 }
 
 export function formatProviderUsageStatus(status: ProviderUsageStatus, now: number = Date.now()): string {
@@ -613,6 +621,7 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
 /**
  * Decorate a turn-error message: what happened in plain words first, the one fix action second,
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
+ * A rejected or revoked credential shows none of the provider's text.
  */
 export function decorateTurnError(message: string, metadata?: ProviderUsageStatus): string {
   const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
@@ -620,13 +629,13 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.revoked,
       "Fix: type /login to sign in again, then resend."
-    ], message, status);
+    ], undefined, status);
   }
   if (isAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.auth,
       "Fix: type /login to sign in again or choose an API key."
-    ], message, status);
+    ], undefined, status);
   }
   if (isSafetyRefusalError(message)) {
     return withDetails([
@@ -702,3 +711,4 @@ const TLS_CERTIFICATE_VERIFICATION_MESSAGES: readonly RegExp[] = [
   /hostname\/(?:ip )?does not match certificate/iu
 ];
 import { regExpTest } from "../own-fields.js";
+import { maskEchoedValue } from "../environment-variable-name.js";
