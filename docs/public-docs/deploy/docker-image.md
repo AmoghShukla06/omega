@@ -61,7 +61,7 @@ The test (`examples/docs/deploy/docker/container-command.test.ts`) checks the st
 | Ports and health check | None declared. The default `help` command opens no listener; `omega web`, `omega serve` and `omega dev` open one |
 | Left out | `.git`, `.github`, your `node_modules` and `dist/`, `.env` files other than the root `.env.example`, `backup.json`, `memory-backup.json`, `*-backup.json` and every `.omega/` |
 
-To update, rebuild the image from a newer checkout. The container is not a git checkout. With no valid release source from `OMEGA_RELEASE_BASE_URL`, the user config's `releaseBaseUrl` or an accepted installer record, `omega update` prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1.
+To update, rebuild the image from a newer checkout. The container is not a git checkout. With no release source from `OMEGA_RELEASE_BASE_URL`, the user config's `releaseBaseUrl` or an accepted installer record, `omega update` prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1.
 
 <details><summary>Source</summary>
 

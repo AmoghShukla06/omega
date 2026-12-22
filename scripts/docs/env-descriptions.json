@@ -353,7 +353,7 @@
     },
     "OMEGA_RELEASE_BASE_URL": {
       "group": "Network and updates",
-      "description": "Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request."
+      "description": "Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. `omega update` stops at a value it cannot use."
     },
     "OMEGA_ALLOW_INTRINSIC_MUTATION": {
       "group": "Process hardening",
@@ -361,7 +361,7 @@
     },
     "OMEGA_RELEASE_CHANNEL": {
       "group": "Network and updates",
-      "description": "Release channel for `omega update`. It wins over `releaseChannel` in the config. The default is `stable`."
+      "description": "Release channel for `omega update`. It wins over `releaseChannel` in the config. The default is `stable`. `omega update` stops at a value it cannot use."
     },
     "OMEGA_TRACE_EXPORT_MODE": {
       "group": "Tracing",

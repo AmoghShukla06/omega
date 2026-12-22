@@ -379,6 +379,49 @@ export function resolveReleaseSource(env: NodeJS.ProcessEnv = process.env): {
   return { baseUrl, channel, manifestUrl: latestManifestUrl(baseUrl, channel) };
 }
 
+/**
+ * What is wrong with the release settings, in words, or undefined. The resolvers above skip a value they cannot use,
+ * so a typo would send an update to another server or channel, or to none. A blank value counts as not set, and a
+ * setting in the config counts only where the environment does not replace it.
+ */
+export function releaseSourceProblem(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const isSet = (value: unknown): boolean =>
+    typeof value === "string" ? value.trim().length > 0 : value !== undefined && value !== null;
+  const wrong = (name: string, value: unknown, rule: string): string | undefined => {
+    const usable = typeof value === "string" && (rule === URL_RULE ? normalizeBaseUrl(value) !== undefined : isValidChannel(value));
+    return !isSet(value) || usable ? undefined : `${name} is ${shownSetting(value)}, which is not ${rule}`;
+  };
+  const baseUrl = env[RELEASE_BASE_URL_ENV];
+  const channel = env[RELEASE_CHANNEL_ENV];
+  const fromEnv = wrong(RELEASE_BASE_URL_ENV, baseUrl, URL_RULE) ?? wrong(RELEASE_CHANNEL_ENV, channel, CHANNEL_RULE);
+  if (fromEnv !== undefined) return fromEnv;
+
+  const file = releaseConfigPath(env);
+  let config: unknown;
+  try {
+    config = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (isSet(baseUrl) || code === "ENOENT" || code === "ENOTDIR") return undefined;
+    return code === undefined ? `${file} is not a JSON object` : `${file} cannot be read (${code})`;
+  }
+  if (config === null || typeof config !== "object" || Array.isArray(config)) {
+    return isSet(baseUrl) ? undefined : `${file} is not a JSON object`;
+  }
+  const { releaseBaseUrl, releaseChannel } = config as Record<string, unknown>;
+  return (isSet(baseUrl) ? undefined : wrong(`"releaseBaseUrl" in ${file}`, releaseBaseUrl, URL_RULE))
+    ?? (isSet(channel) ? undefined : wrong(`"releaseChannel" in ${file}`, releaseChannel, CHANNEL_RULE));
+}
+
+const URL_RULE = "an http:// or https:// address";
+const CHANNEL_RULE = 'a channel name such as "stable"';
+
+/** A setting as a message shows it: without the login and the query of an address, and with keys masked. */
+function shownSetting(value: unknown): string {
+  if (typeof value !== "string") return "not text";
+  return JSON.stringify(maskEchoedSpan(value.trim().replace(/^.*@/su, "…@").replace(/[?#].*$/su, "")));
+}
+
 function describe(value: unknown): string {
   if (typeof value === "string") {
     return JSON.stringify(value);
@@ -387,4 +430,4 @@ function describe(value: unknown): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { maskCaughtErrorText, maskEchoedSpan } from "../environment-variable-name.js";

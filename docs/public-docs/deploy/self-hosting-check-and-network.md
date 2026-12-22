@@ -87,7 +87,7 @@ The file listing shows only the run store. The `omega serve` command serves a St
 
 Beyond configured model endpoints, tools and collectors, `omega chat` automatically checks for updates and refreshes its model list (the models.dev catalog and each connected provider's own model list, at most every 6 hours). Neither request runs for `omega run`, `omega worker`, `omega web` or `omega gateway`. Set `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` on servers anyway; see [Installation](../get-started/installation.md#what-omega-contacts-on-its-own). Setting both `FI_API_KEY` and `FI_SECRET_KEY` opts every run into [Future AGI tracing](../integrations/observability/futureagi.md); without them, nothing goes there.
 
-Outside git checkouts, including Docker images, `omega update` uses a valid `OMEGA_RELEASE_BASE_URL` first, then `releaseBaseUrl` in the user config (`~/.omega/config.json` by default), then an installer-recorded release source when the install ownership check accepts it. There is no default release server. If none supplies a valid URL, it prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1.
+Outside git checkouts, including Docker images, `omega update` uses `OMEGA_RELEASE_BASE_URL` first, then `releaseBaseUrl` in the user config (`~/.omega/config.json` by default), then an installer-recorded release source when the install ownership check accepts it. There is no default release server. If none supplies one, it prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1. If one of these settings holds a value that is not an http(s) address, it names that setting, makes no request and exits 1.
 
 <details><summary>Source</summary>
 

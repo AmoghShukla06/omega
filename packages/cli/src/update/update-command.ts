@@ -21,7 +21,7 @@ import type { ChatCommandIo } from "../chat/types.js";
 import { behindCount, decideUpdateAction, gitFetch, gitPullFfOnly, hasUpstream, isGitRepo, rebuildCli, repoToplevel, shortSha } from "./git-update.js";
 import { cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState, updateCheckDue, type UpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate, performBundleUpdate, type BundleUpdateOutcome, type BundleUpdatePlan, type BundleUpdateSeams } from "./bundle-update.js";
-import { isNewerVersion, resolveReleaseSource } from "./release-source.js";
+import { isNewerVersion, releaseSourceProblem, resolveReleaseSource } from "./release-source.js";
 import { readInstallerReleaseSource, withInstallerReleaseSource, type InstallerReleaseSource } from "./installer-release-source.js";
 import { currentProcessCommand } from "@omega/studio";
 import { parseReleaseIdentity } from "../release-identity.js";
@@ -443,6 +443,14 @@ async function runBundleUpdate(input: {
       }
       return 0;
     }
+  }
+  const problem = releaseSourceProblem(input.env);
+  if (problem !== undefined) {
+    if (!background) {
+      writeOut(io, `omega update — ${problem}, so nothing was checked or changed.\n  Correct it or remove it, then re-run.\n`);
+    }
+    persistUpdateCheckState(withSkipped({ lastCheck: Date.now() }, input.env), input.env); // cadence honored
+    return background ? 0 : 1;
   }
   // The environment and ~/.omega/config.json win; otherwise the server the installer recorded beside its
   // install (installer-release-source.ts), read only for an install whose receipt the update accepts.
@@ -1005,7 +1013,7 @@ function ownedByPackageManager(detectMethod: () => InstallMethod): boolean {
 function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod): boolean {
   try {
     const kind = detectMethod().kind;
-    if (resolveReleaseSource(env).baseUrl.length > 0) {
+    if (resolveReleaseSource(env).baseUrl.length > 0 && releaseSourceProblem(env) === undefined) {
       return false;
     }
     return kind !== "git-checkout";

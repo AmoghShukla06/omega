@@ -534,6 +534,60 @@ describe("F-123 — no default release server: a bundle install makes no network
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it.each<[string, Record<string, string>, string | undefined, string]>([
+    ["an address without its scheme", { OMEGA_RELEASE_BASE_URL: "r.example/omega" }, undefined, 'OMEGA_RELEASE_BASE_URL is "r.example/omega"'],
+    ["a scheme with a typo, with a good address in the config", { OMEGA_RELEASE_BASE_URL: "htps://r.example" }, '{"releaseBaseUrl":"https://other.example"}', "OMEGA_RELEASE_BASE_URL is"],
+    ["a channel with a slash", { OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_RELEASE_CHANNEL: "beta/2" }, undefined, 'OMEGA_RELEASE_CHANNEL is "beta/2"'],
+    ["an address in the config", {}, '{"releaseBaseUrl":"r.example"}', '"releaseBaseUrl" in'],
+    ["an address in the config that is no text", {}, '{"releaseBaseUrl":["https://r.example"]}', '"releaseBaseUrl" in'],
+    ["a channel in the config", { OMEGA_RELEASE_BASE_URL: "https://r.example" }, '{"releaseChannel":"be ta"}', '"releaseChannel" in'],
+    ["a config that is not JSON", {}, '{"releaseBaseUrl":"https://r.example",}', "is not a JSON object"],
+    ["a config that is a list", {}, "[]", "is not a JSON object"],
+  ])("names a release setting it cannot use, and asks no server: %s", async (_label, set, config, problem) => {
+    const fetchSpy = manifestFetchSpy();
+    vi.stubGlobal("fetch", fetchSpy);
+    const env = { ...tempHomeEnv(), ...set };
+    if (config !== undefined) writeFileSync(path.join(env.OMEGA_HOME!, "config.json"), config);
+    for (const args of [[], ["--check"], ["--yes"]]) {
+      const { io, text } = captureOut(env);
+      expect(await runUpdateCommand(args, io, BUNDLE)).toBe(1);
+      expect(text()).toContain(problem);
+      expect(text()).toContain("nothing was checked or changed");
+    }
+    const background = captureOut(env);
+    expect(await runUpdateCommand(["--check", "--background"], background.io, BUNDLE)).toBe(0);
+    expect(background.text()).toBe("");
+    // A launch starts no check that cannot ask a server.
+    const spawnSpy = makeSpawnSpy();
+    maybeShowUpdateNotice(captureOut(env).io, tmpdir(), env, { spawn: spawnSpy, detectMethod: () => BUNDLE });
+    expect(spawnSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not print a password that is in an address it cannot use", async () => {
+    const { io, text } = captureOut({ ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "htps://me:pwFAKE@r.example/x?token=pwFAKE" });
+    expect(await runUpdateCommand(["--check"], io, BUNDLE)).toBe(1);
+    expect(text()).toContain("OMEGA_RELEASE_BASE_URL");
+    expect(text()).not.toContain("pwFAKE");
+  });
+
+  it.each<[string, Record<string, string>, string | undefined]>([
+    ["blank settings beside a config", { OMEGA_RELEASE_BASE_URL: " ", OMEGA_RELEASE_CHANNEL: "" }, '{"releaseBaseUrl":"https://r.example"}'],
+    ["blank and null settings in the config", { OMEGA_RELEASE_BASE_URL: "https://r.example" }, '{"releaseBaseUrl":"","releaseChannel":null}'],
+    ["a wrong address in the config that the environment replaces", { OMEGA_RELEASE_BASE_URL: "https://r.example" }, '{"releaseBaseUrl":"nope"}'],
+    ["a wrong channel in the config that the environment replaces", { OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_RELEASE_CHANNEL: "stable" }, '{"releaseChannel":"be ta"}'],
+    ["a broken config beside an address in the environment", { OMEGA_RELEASE_BASE_URL: "https://r.example" }, "{"],
+  ])("still asks the server that is set: %s", async (_label, set, config) => {
+    const fetchSpy = manifestFetchSpy();
+    vi.stubGlobal("fetch", fetchSpy);
+    const env = { ...tempHomeEnv(), ...set };
+    if (config !== undefined) writeFileSync(path.join(env.OMEGA_HOME!, "config.json"), config);
+    const { io, text } = captureOut(env);
+    expect(await runUpdateCommand(["--check"], io, BUNDLE)).toBe(0);
+    expect(text()).toContain("omega 0.2.0 is available");
+    expect(String(fetchSpy.mock.calls[0]![0])).toBe("https://r.example/stable/latest.json");
+  });
+
   it("a project's registry copy gets the npm command only: no request, and --yes changes nothing", async () => {
     const fetchSpy = manifestFetchSpy();
     vi.stubGlobal("fetch", fetchSpy);

@@ -75,7 +75,7 @@ pnpm build
 
 ## Update a copy installed by install.sh
 
-`install.sh` installs a packed copy of the CLI under `~/.local/share/omega`, which does not point back at your checkout. `omega update` on that copy downloads a release only from a server you name with `OMEGA_RELEASE_BASE_URL`, or `releaseBaseUrl` in `~/.omega/config.json`. There is no default server, so without one it prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1.
+`install.sh` installs a packed copy of the CLI under `~/.local/share/omega`, which does not point back at your checkout. `omega update` on that copy downloads a release only from a server you name with `OMEGA_RELEASE_BASE_URL`, or `releaseBaseUrl` in `~/.omega/config.json`. There is no default server, so without one it prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1. It names a setting it cannot use, such as an address without `https://`, and makes no request.
 
 With a server named, `omega update --yes` downloads the newer release, checks it against the sha256 the server publishes, and swaps it in. It keeps the copy it replaced beside the new one, in a sibling `.cli.previous` directory, so that `omega update rollback` can put it back ([Go back](#go-back-to-an-earlier-commit)). The next update replaces the kept copy, so it costs the disk of one more copy of the CLI. Only one update or rollback runs at a time: a second one, say in another window, changes nothing and asks you to run it again.
 
