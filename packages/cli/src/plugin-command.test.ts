@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { PassThrough } from "node:stream";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
@@ -429,6 +430,38 @@ describe("omega plugins enable / disable / remove", () => {
     expect(payload.resolvedServers).toHaveLength(1);
   });
 
+  it("hides a secret while it is typed at a terminal, and shows an ordinary setting", async () => {
+    const root = writePlugin({
+      config: [
+        { name: "ACME_TOKEN", description: "the token", required: true, secret: true },
+        { name: "ACME_PROJECT", description: "project", required: true, secret: false }
+      ]
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    let screen = "";
+    stdout.on("data", (chunk: Buffer) => { screen += chunk.toString("utf8"); });
+    const original = { stdin: Object.getOwnPropertyDescriptor(process, "stdin")!, stdout: Object.getOwnPropertyDescriptor(process, "stdout")! };
+    Object.defineProperty(process, "stdin", { configurable: true, value: stdin });
+    Object.defineProperty(process, "stdout", { configurable: true, value: stdout });
+    try {
+      const enabled = pluginCommand(["enable", "acme.wordcount"], { ...h.io, isTty: true });
+      await vi.waitFor(() => { expect(screen).toContain("ACME_TOKEN (the token): "); });
+      stdin.write("typed-secret");
+      stdin.write("-value\r");
+      await vi.waitFor(() => { expect(screen).toContain("ACME_PROJECT (project): "); });
+      stdin.write("my-project\r");
+      expect(await enabled).toBe(0);
+    } finally {
+      Object.defineProperty(process, "stdin", original.stdin);
+      Object.defineProperty(process, "stdout", original.stdout);
+    }
+    expect(screen).not.toMatch(/typed|value/u);
+    expect(screen).toContain("my-project");
+    expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).toContain("typed-secret-value");
+  });
   it("stores non-secret settings in config, not the credential store", async () => {
     const root = writePlugin({
       config: [{ name: "ACME_PROJECT", description: "project", required: true, secret: false }],

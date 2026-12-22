@@ -27,6 +27,8 @@ import {
   type InstalledOmegaPlugin
 } from "@omega/core";
 
+import { closeInteractivePrompt, PromptInterruptedError, readLine } from "./auth-command.js";
+import { printableName } from "./chat/directory-trust-preview.js";
 import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
 import { ownField, regExpTest } from "./own-fields.js";
@@ -661,10 +663,16 @@ async function promptPluginConfig(
 ): Promise<boolean> {
   const env = io.env ?? process.env;
   const settings = resolvePluginSettings(plugin, env);
+  const label = (entry: InstalledOmegaPlugin["manifest"]["config"][number]): string =>
+    `${entry.name}${entry.description.length > 0 ? ` (${printableName(entry.description)})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `;
   for (const entry of plugin.manifest.config) {
     const current = settings.values[entry.name];
     if (typeof current === "string" && current.trim().length > 0) continue;
-    const value = await askValue(io, `${entry.name}${entry.description.length > 0 ? ` (${entry.description})` : ""}${entry.required ? "" : " [optional, press Enter to skip]"}: `, entry.secret);
+    const value = await askValue(io, label(entry), entry.secret);
+    if (value === undefined) {
+      out(`Stopped before ${entry.name} was set; ${plugin.id} was not enabled.\n`);
+      return false;
+    }
     if (value.trim().length === 0) {
       if (entry.required) {
         out(`Cannot enable ${plugin.id}: ${entry.name} is required.\n`);
@@ -682,7 +690,8 @@ async function promptPluginConfig(
   return true;
 }
 
-async function askValue(io: PluginCommandIo, question: string, masked: boolean): Promise<string> {
+/** One setting from the terminal, a secret one with the typing hidden; `undefined` when the user stopped (Ctrl-C, end of input). */
+async function askValue(io: PluginCommandIo, question: string, masked: boolean): Promise<string | undefined> {
   if (io.prompt !== undefined) return io.prompt(question);
   const tty = io.isTty ?? process.stdin.isTTY === true;
   if (!tty) {
@@ -691,17 +700,13 @@ async function askValue(io: PluginCommandIo, question: string, masked: boolean):
     );
     return "";
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   try {
-    const answer = rl.question(question);
-    if (masked) {
-      (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
-        if (/^\r?\n$/u.test(value)) process.stdout.write(value);
-      };
-    }
-    return await answer;
+    return await readLine(question, { masked });
+  } catch (error) {
+    if (error instanceof PromptInterruptedError) return undefined;
+    throw error;
   } finally {
-    rl.close();
+    closeInteractivePrompt();
   }
 }
 
