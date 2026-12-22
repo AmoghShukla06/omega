@@ -335,7 +335,7 @@ export function nodeTerminalBackgroundIo(
 ): TerminalBackgroundIo {
   return {
     isTTY: stdin.isTTY === true && stdout.isTTY === true,
-    write: (data) => { stdout.write(data); },
+    write: (data) => { writeTtyControlSequence(stdout, data); }, // past the output mask, which would hold back the DA1 `c`
     subscribe: (listener) => {
       const wasRaw = stdin.isRaw === true;
       if (stdin.isTTY === true && !wasRaw) stdin.setRawMode(true);
@@ -351,3 +351,6 @@ export function nodeTerminalBackgroundIo(
     unread: (text) => { stdin.unshift(Buffer.from(text, "latin1")); },
   };
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { writeTtyControlSequence } from "./terminal-input.js";
