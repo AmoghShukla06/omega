@@ -88,7 +88,7 @@ It opens on **run reduced** whenever the session runs reduced or the directory i
 
 A choice applies from your next message, in the session that made it. A decision recorded elsewhere, by another session or `omega permissions trust-directory`, applies to a running session's instruction files and project setup text from its next message.
 
-`/trust reset` forgets a saved **trust** for this directory, so the next launch asks again; the running session keeps what it has.
+`/trust reset` forgets a saved **trust** for this directory, so the next launch asks again; the running session keeps what it has. Your answers about the providers in its `.omega/models.json` are forgotten too.
 
 It keeps a saved **reduced** and says why: an older Omega build sharing your Omega home reads a directory with no decision as trusted, so forgetting it would hand that build its saved approvals and instruction files.
 

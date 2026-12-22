@@ -390,6 +390,8 @@ export interface TuiModelOption {
    * `not running: start it with \`ollama serve\``. Absent until the server has been asked.
    */
   readonly serverStatus?: string;
+  /** A provider of the project's models.json that is not in use until the person answers `/trust`. */
+  readonly waiting?: true;
 }
 
 export type TuiOnboardingCompletion =

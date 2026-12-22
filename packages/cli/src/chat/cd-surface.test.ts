@@ -88,6 +88,16 @@ describe("/cd", () => {
     expect(unconfirmedProjectProviders(to, env)).toEqual([]);
   });
 
+  it("the question names the address requests go to, not the text in the file", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    writeFileSync(path.join(to, ".omega", "models.json"), JSON.stringify({ providers: { team: { baseUrl: "https://\u0430pi.example.net/v1" } } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return false; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("provider team -> https://xn--pi-6kc.example.net/v1 (sends no key)");
+  });
+
   it("a yes does not cover a provider the question showed as not used", async () => {
     const { from, to, env } = fixture();
     mkdirSync(path.join(to, ".omega"), { recursive: true });

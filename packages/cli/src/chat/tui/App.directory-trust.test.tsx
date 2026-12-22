@@ -23,7 +23,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
-import { unconfirmedProjectProviders } from "../../connect/project-provider-boundary.js";
+import { setModelRegistryProjectRoot } from "../../connect/model-registry-overlay.js";
+import { confirmProjectProviders, projectProviderEntries, unconfirmedProjectProviders } from "../../connect/project-provider-boundary.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -608,5 +609,136 @@ describe("ChatApp — /trust over a session that runs reduced opens on 'run redu
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted")));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
+  });
+});
+
+describe("ChatApp — a models.json provider that waits for an answer", () => {
+  const TEAM = { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" }, defaultModel: "t1" };
+  /** A folder trusted before its models.json was confirmed: the usual state after an update. */
+  const open = (options: { readonly failed?: boolean; readonly baseUrl?: string; readonly columns?: number } = {}) => {
+    const { ws, env } = setup();
+    recordDirectoryTrustDecision({ workspaceRoot: ws, decision: "trusted", sessionId: "s", env });
+    mkdirSync(path.join(ws, ".omega"), { recursive: true });
+    writeFileSync(path.join(ws, ".omega", "models.json"), JSON.stringify({ providers: { team: { ...TEAM, baseUrl: options.baseUrl ?? TEAM.baseUrl } } }));
+    setModelRegistryProjectRoot(ws);
+    let failed = options.failed === true;
+    const retryStart = vi.fn(async () => {
+      failed = unconfirmedProjectProviders(ws, env).length > 0;
+      return failed ? { ok: false, reason: "provider team is not in use" } : { ok: true };
+    });
+    const switchModel = vi.fn(async (vendor: string) => ({ ok: true as const, vendor, model: "t1" }));
+    const mock = createMockTuiController({ schedule: () => {} });
+    const controller = {
+      ...mock,
+      start: async (handlers: Parameters<ChatTuiController["start"]>[0]) => {
+        await mock.start(handlers);
+        handlers.onModelOptions([
+          { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: true, via: "env" },
+          { vendor: "team", label: "team", defaultModel: "t1", configured: false, via: "none", waiting: true },
+        ]);
+      },
+      applyDirectoryTrust: vi.fn(() => []),
+      hasStartupFailure: () => failed,
+      retryStart,
+      switchModel,
+      refreshModelOptions: () => {},
+    } as unknown as ChatTuiController;
+    return { ws, env, retryStart, switchModel, ...render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={options.columns ?? 120} rows={60} workspaceRoot={ws} env={env} />
+    ) };
+  };
+  afterEach(() => setModelRegistryProjectRoot(undefined));
+  const answer = async (ui: ReturnType<typeof open>, remember = false): Promise<void> => {
+    await submitLine(ui.stdin, ui.lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team -> "), { timeout: 4_000 });
+    await sleep(750);
+    if (remember) {
+      ui.stdin.write(" ");
+      await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("[x] remember (space)"));
+    }
+    ui.stdin.write("\r");
+    await vi.waitFor(() => expect(ui.lastFrame() ?? "").not.toMatch(/trust check/i));
+  };
+
+  it("/trust with the default answer starts a chat whose start was refused", async () => {
+    const ui = open({ failed: true });
+    await answer(ui);
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("session started — ready for prompts."));
+    expect(ui.retryStart).toHaveBeenCalledTimes(1);
+    expect(flat(ui.lastFrame())).toContain("It also needs your answer about team again: turn on remember in /trust to keep it.");
+  });
+
+  it("with remember on it starts too, and does not promise another question", async () => {
+    const ui = open({ failed: true });
+    await answer(ui, true);
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("session started — ready for prompts."));
+    expect(flat(ui.lastFrame())).not.toContain("turn on remember");
+  });
+
+  it("starts it too when the card had no room to show the provider and it was confirmed in another terminal", async () => {
+    const ui = open({ failed: true, columns: 44 });
+    confirmProjectProviders({ workspaceRoot: ui.ws, entries: projectProviderEntries(ui.ws, ui.env), save: true, env: ui.env });
+    await submitLine(ui.stdin, ui.lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("models and providers"), { timeout: 4_000 });
+    expect(flat(ui.lastFrame())).not.toContain("TEAM_LLM_KEY");
+    await sleep(50);
+    ui.stdin.write("\r");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("session started"));
+  });
+
+  it("a yes that did not cover it says so, and that the chat has not started", async () => {
+    const ui = open({ failed: true, columns: 44 });
+    await submitLine(ui.stdin, ui.lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("models and providers"), { timeout: 4_000 });
+    await sleep(50);
+    ui.stdin.write("\r");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("still not started: provider team is not in use"));
+    expect(flat(ui.lastFrame())).toContain("Not in use from this folder's .omega/models.json: team");
+    expect(flat(ui.lastFrame())).toContain("omega permissions trust-directory trusted");
+  });
+
+  it("does not restart a chat that is running (control)", async () => {
+    const ui = open();
+    await answer(ui);
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Directory trusted for this session"));
+    expect(ui.retryStart).not.toHaveBeenCalled();
+  });
+
+  it.each(["/model team", "/model team t1", "/model team/t1", "/model team:t1"])("%s says it waits and what to do, and switches after the yes", async (typed) => {
+    const ui = open();
+    await submitLine(ui.stdin, ui.lastFrame, typed);
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team is not in use:"));
+    expect(flat(ui.lastFrame())).toContain("confirm with /trust");
+    expect(flat(ui.lastFrame())).not.toContain("isn't a known model");
+    expect(ui.switchModel).not.toHaveBeenCalled();
+    await answer(ui);
+    await submitLine(ui.stdin, ui.lastFrame, typed);
+    await vi.waitFor(() => expect(ui.switchModel).toHaveBeenCalled());
+    expect(ui.switchModel.mock.calls[0]![0]).toBe("team");
+  });
+
+  it("the picker lists it as waiting, and picking it says what to do", async () => {
+    const ui = open();
+    await submitLine(ui.stdin, ui.lastFrame, "/model");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("team waiting for your answer: /trust"));
+    await sleep(50);
+    ui.stdin.write("2");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team is not in use:"));
+    expect(ui.switchModel).not.toHaveBeenCalled();
+  });
+
+  it("the card shows the address requests go to", async () => {
+    const ui = open({ baseUrl: "https://\u0430pi.example.net/v1" });
+    await submitLine(ui.stdin, ui.lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team -> https://xn--pi-6kc.example.net/v1 (sends $TEAM_LLM_KEY)"), { timeout: 4_000 });
+  });
+
+  it("/trust reset forgets the answer about it too", async () => {
+    const ui = open();
+    await answer(ui, true);
+    expect(unconfirmedProjectProviders(ui.ws, ui.env)).toEqual([]);
+    await submitLine(ui.stdin, ui.lastFrame, "/trust reset");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Your answers about its .omega/models.json providers were forgotten (team)."));
+    expect(unconfirmedProjectProviders(ui.ws, ui.env).map((entry) => entry.id)).toEqual(["team"]);
   });
 });

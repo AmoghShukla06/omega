@@ -216,7 +216,7 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
   return {
     decisionInHand: adopted.decision,
     error: `${DIRECTORY_TRUST_ARGV_FLAG} ${adopted.decision} applies to this session, but it could not be saved `
-      + `(${adopted.error}); the next launch here will ask again`
+      + `(${adopted.error}); the next launch here will ask again${connects !== undefined ? ` · ${connects}` : ""}`
   };
 }
 

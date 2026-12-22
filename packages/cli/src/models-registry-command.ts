@@ -37,6 +37,7 @@ import {
   COMPACTION_STRATEGIES,
   REASONING_EFFORTS,
   baseUrlProblem,
+  connectedAddress,
   effectiveCompactionSettings,
   findOverlayModel,
   formatTokenCount,
@@ -1217,7 +1218,7 @@ async function addProvider(
         ? `key stored as ${credential}`
         : "keyless";
   if (!out.json) {
-    out.line(`Added provider ${id} (${provider.baseUrl}, ${authText}) to ${overlay.path}`);
+    out.line(`Added provider ${id} (${connectedAddress(provider.baseUrl)}, ${authText}) to ${overlay.path}`);
     if (authEnv !== undefined && !env[authEnv]?.trim())
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
     noteUntrustedProject(layer, io, out);
@@ -1447,7 +1448,7 @@ async function removeProvider(
 function refusedProviderLines(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): string[] {
   return registry.refusedProviders.map(
     ({ id, baseUrl }) =>
-      `not used: the project's entry for ${id} (${baseUrl}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
+      `not used: the project's entry for ${id} (${connectedAddress(baseUrl)}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
   );
 }
 
@@ -1472,7 +1473,7 @@ export function customProvidersListLines(io: ModelRegistryCommandIo = {}): strin
       provider.headers !== undefined ? providerVariables({ headers: provider.headers }) : [];
     const headers = inHeaders.length > 0 ? `  headers read ${inHeaders.join(", ")}` : "";
     lines.push(
-      `    ${provider.id}  ${provider.baseUrl}  ${auth}${headers}  ${models} model(s)  [${provider.layer}]${inactive !== undefined ? `  inactive: ${inactive}` : ""}`,
+      `    ${provider.id}  ${connectedAddress(provider.baseUrl)}  ${auth}${headers}  ${models} model(s)  [${provider.layer}]${inactive !== undefined ? `  inactive: ${inactive}` : ""}`,
     );
   }
   for (const line of refusedProviderLines(registry, env)) lines.push(`    ${line}`);

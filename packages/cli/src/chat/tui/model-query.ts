@@ -19,11 +19,11 @@ import type { TuiModelOption } from "./types.js";
  *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie)
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
  *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
- *   anything else            → the picker, with a note that says why
+ *   anything else            → the picker, with a note that says why; a provider not in use → its reason and the step
  */
 export type TypedModelTarget =
   | { readonly kind: "switch"; readonly vendor: string; readonly modelId?: string }
-  | { readonly kind: "picker"; readonly note?: string };
+  | { readonly kind: "picker"; readonly note?: string } | { readonly kind: "not-in-use"; readonly note: string };
 
 /** The catalog lookup, injectable so the resolver is tested without the models.dev snapshot. */
 export type VendorModels = (option: TuiModelOption) => readonly string[];
@@ -37,10 +37,10 @@ const defaultVendorModels: VendorModels = (option) =>
  */
 export function resolveTypedModelTarget(
   query: string | undefined,
-  options: readonly TuiModelOption[],
+  allOptions: readonly TuiModelOption[],
   vendorModels: VendorModels = defaultVendorModels,
-  activeVendor?: string,
-): TypedModelTarget {
+  activeVendor?: string, notInUse: (vendor: string) => string | undefined = () => undefined, // why a models.json provider is not in use
+): TypedModelTarget { const options = allOptions.filter((option) => option.waiting !== true || notInUse(option.vendor) === undefined); // the list may be older than the answer
   const tokens = (query ?? "").trim().split(/\s+/).filter((token) => token.length > 0);
   if (tokens.length === 0) {
     return { kind: "picker" };
@@ -56,7 +56,7 @@ export function resolveTypedModelTarget(
       ? { kind: "switch", vendor: vendor.vendor, modelId: tokens[1]! }
       : { kind: "switch", vendor: vendor.vendor };
   }
-  if (tokens.length === 1) {
+  const waiting = notInUse(head); if (waiting !== undefined) return { kind: "not-in-use", note: `${waiting}.` }; if (tokens.length === 1) {
     // BUG-015: Accept `<vendor>/<model>` and `<vendor>:<model>` syntax alongside `<vendor> <model>`,
     // matching CLI commands like `omega provider check anthropic/claude-sonnet-5-5`.
     const sepIndex = head.search(/[/:]/u);
@@ -108,7 +108,7 @@ export function resolveTypedModelTarget(
     if (slashMatch !== undefined) {
       return slashMatch;
     }
-    const shorthand = activeVendorShorthand(head, options, activeVendor);
+    const waitingPrefix = sepIndex > 0 ? notInUse(head.slice(0, sepIndex)) : undefined; if (waitingPrefix !== undefined) return { kind: "not-in-use", note: `${waitingPrefix}.` }; const shorthand = activeVendorShorthand(head, options, activeVendor);
     if (shorthand !== undefined) {
       return shorthand;
     }

@@ -1016,7 +1016,7 @@ function savedReceiptsForDirectory(entries: readonly DirectoryTrustEntry[], work
  * the volume ignores it (macOS's default), unlike `realpathSync`, which keeps the case it was given. `path.resolve`
  * when it cannot be read. Used only to MATCH a directory's receipts for `/trust reset`, never as a store key.
  */
-function onDiskDirectoryIdentity(dir: string): string {
+export function onDiskDirectoryIdentity(dir: string): string {
   const resolved = path.resolve(dir);
   try {
     return realpathSync.native(resolved);

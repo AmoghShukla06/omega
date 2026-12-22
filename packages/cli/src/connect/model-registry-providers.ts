@@ -76,6 +76,29 @@ export function overlayBackendUnavailable(
   return reason !== undefined ? `provider ${wanted} is not in use: ${reason}` : undefined;
 }
 
+/** A provider of the project's models.json that only waits for the person: the folder is not trusted, or it is not confirmed. */
+export interface WaitingOverlayProvider {
+  readonly id: string;
+  readonly defaultModel: string;
+}
+
+/** The project's providers a yes at `/trust` would put in use. One that may never be used is not among them. */
+export function waitingOverlayProviders(
+  env: NodeJS.ProcessEnv = process.env,
+): readonly WaitingOverlayProvider[] {
+  const registry = loadModelRegistry({ env });
+  return registry.providers
+    .filter(
+      (provider) =>
+        overlayProviderRefusal(provider, registry, env) !== undefined &&
+        projectProviderConflict(provider.id, provider, registry, env) === undefined,
+    )
+    .map(({ id, defaultModel }) => ({
+      id,
+      defaultModel: defaultModel ?? overlayModelsForVendor(id, registry)[0]?.id ?? "",
+    }));
+}
+
 /** The overlay's usable providers, as custom provider definitions. */
 export function overlayCustomProviders(
   env: NodeJS.ProcessEnv = process.env,

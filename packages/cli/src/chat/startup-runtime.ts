@@ -341,7 +341,7 @@ export function buildChatStartupActionableFailure(input: {
     };
   }
   // A models.json provider that is not in use: the detail says why and what to change, and signing in would not help.
-  if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [{ label: "next", text: "omega providers list" }] };
+  if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [...(/\/trust\b/u.test(detail) ? [{ label: "next", text: CONFIRM_PROVIDER_FIX }] : []), { label: detail.includes("/trust") ? "list" : "next", text: "omega providers list" }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);
@@ -764,3 +764,6 @@ export function chatBackendNameForCard(backend: string, shown: (name: string) =>
   return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
+
+/** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
+export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";

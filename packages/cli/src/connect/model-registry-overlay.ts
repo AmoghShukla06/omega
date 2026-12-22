@@ -302,8 +302,26 @@ function validateCompaction(
   return out;
 }
 
+/** White space, control and invisible characters, and a backslash: URL parsing drops or rewrites each of them. */
+const REWRITTEN_URL_CHARACTER = /[\s\\\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}]/u;
+
+/**
+ * The address requests to `baseUrl` go to, as text: parsed, so a host with letters outside ASCII is in its `xn--` form
+ * and an escaped character in the host is the character it stands for. Every screen that names a provider's address
+ * prints this, not the text from the file.
+ */
+export function connectedAddress(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).href.replace(/\/+$/, "");
+  } catch {
+    return baseUrl;
+  }
+}
+
 /** `https://`, or `http://` to a loopback host; no user info. Returns an error text, or undefined when acceptable. */
 export function baseUrlProblem(raw: string): string | undefined {
+  if (regExpTest(REWRITTEN_URL_CHARACTER, raw.trim()))
+    return "must not contain spaces, invisible characters or a backslash";
   let parsed: URL;
   try {
     parsed = new URL(raw);

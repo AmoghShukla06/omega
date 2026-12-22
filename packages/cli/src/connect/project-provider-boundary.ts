@@ -18,9 +18,14 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { isProviderCredentialEnvName } from "@omega/core";
 import { loadCustomProviders as loadProvidersFile } from "../chat/custom-providers/load.js";
-import { directoryTrustStorePath, resolveDirectoryKey } from "../chat/directory-trust.js";
+import {
+  directoryTrustStorePath,
+  onDiskDirectoryIdentity,
+  resolveDirectoryKey,
+} from "../chat/directory-trust.js";
 import { withFileLock } from "../chat/directory-trust-lock.js";
 import {
+  connectedAddress,
   keepsConnection,
   loadModelRegistry,
   type MergedModelRegistry,
@@ -94,6 +99,7 @@ export function projectProviderConflict(
 /** One provider of a project's models.json, as the trust question shows it. */
 export interface ProjectProviderEntry {
   readonly id: string;
+  /** The address requests go to ({@link connectedAddress}), not the text in the file. */
   readonly baseUrl: string;
   readonly variables: readonly string[];
   /** Over every field that decides where a request goes or what it carries; not the label or the default model. */
@@ -139,7 +145,7 @@ export function projectProviderEntries(
     const conflict = projectProviderConflict(id, provider, registry, env);
     return {
       id,
-      baseUrl: provider.baseUrl,
+      baseUrl: connectedAddress(provider.baseUrl),
       variables: providerVariables(provider),
       digest: projectProviderDigest(id, provider),
       ...(conflict !== undefined ? { conflict } : {}),
@@ -234,14 +240,22 @@ export function confirmProjectProviders(input: {
   settle(next);
   inHand.set(held, next);
   if (!input.save) return true;
+  return updateConfirmed(env, (folders) => {
+    const digests = new Map(Object.entries(folders[dir] ?? {}));
+    settle(digests);
+    folders[dir] = Object.fromEntries(digests);
+  });
+}
+
+/** Read, change and write the saved confirmations under their lock. False when they could not be written. */
+function updateConfirmed(env: NodeJS.ProcessEnv, change: (folders: Confirmed) => void): boolean {
+  const file = projectProvidersStorePath(env);
   const tmp = `${file}.tmp-${process.pid.toString(36)}`;
   try {
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     withFileLock(`${file}.lock`, () => {
       const folders = readConfirmed(env);
-      const digests = new Map(Object.entries(folders[dir] ?? {}));
-      settle(digests);
-      folders[dir] = Object.fromEntries(digests);
+      change(folders);
       writeFileSync(tmp, `${JSON.stringify({ version: 1, folders }, null, 2)}\n`, { mode: 0o600 });
       renameSync(tmp, file);
     });
@@ -250,6 +264,52 @@ export function confirmProjectProviders(input: {
     rmSync(tmp, { force: true });
     return false;
   }
+}
+
+/** What {@link forgetProjectProviders} dropped, and whether the Omega home took the change. */
+export interface ForgottenProjectProviders {
+  readonly ids: readonly string[];
+  readonly saved: boolean;
+}
+
+/**
+ * Drop every confirmation of the folder's providers, saved or held by this process, under any spelling of its path:
+ * `/trust reset` asks about the folder again, so it asks about them again too. A chat already bound to one goes on.
+ */
+export function forgetProjectProviders(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): ForgottenProjectProviders {
+  const dir = resolveDirectoryKey(workspaceRoot);
+  const onDisk = onDiskDirectoryIdentity(workspaceRoot);
+  const same = (saved: string): boolean =>
+    saved === dir ||
+    resolveDirectoryKey(saved) === dir ||
+    onDiskDirectoryIdentity(saved) === onDisk;
+  const ids = new Set<string>();
+  const store = `${projectProvidersStorePath(env)}\u0000`;
+  for (const [held, providers] of [...inHand]) {
+    if (!held.startsWith(store) || !same(held.slice(store.length))) continue;
+    for (const id of providers.keys()) ids.add(id);
+    inHand.delete(held);
+  }
+  const mine = Object.entries(readConfirmed(env)).filter(([saved]) => same(saved));
+  for (const [, providers] of mine) for (const id of Object.keys(providers)) ids.add(id);
+  const saved =
+    mine.length === 0 ||
+    updateConfirmed(env, (folders) => {
+      for (const [folder] of mine) delete folders[folder];
+    });
+  return { ids: [...ids].sort(), saved };
+}
+
+/** The end of a `/trust reset` answer about the folder's providers; empty when none was confirmed. */
+export function forgottenProvidersNote({ ids, saved }: ForgottenProjectProviders): string {
+  if (!saved)
+    return ` Your answers about its .omega/models.json providers (${ids.join(", ")}) could not be removed: the Omega home could not be written. Run /trust reset again.`;
+  return ids.length > 0
+    ? ` Your answers about its .omega/models.json providers were forgotten (${ids.join(", ")}).`
+    : "";
 }
 
 /** What an unconfirmed provider's refusal, and a trust screen, says to do. */
