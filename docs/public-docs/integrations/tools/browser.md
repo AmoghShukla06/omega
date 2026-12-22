@@ -741,6 +741,8 @@ The options (`packages/core/src/runtime.ts:1639-1642`); the per-run binding (`pa
 
 `threadStore` is unset by default, so there is no history replay or transcript write; an explicit `history`, including `[]`, skips loading stored history. After a successful core run, the store appends the checked user turn and answer, but not after failure, cancellation, a guardrail block or an unresolved handoff. A failed `load` rejects before execution, and a failed `append` rejects after execution; cancellation while loading rejects with the signal's reason.
 
+`GovernedBrowserRunOptions.threadHistoryMode` sets what a completed run appends to `threadStore`. The default, `"summary"`, appends the user request and the final answer. `"full"` appends the whole turn, including the assistant's tool calls and the tool results, so a later run with the same `sessionId` can see what the tools returned; the stored history, and each later prompt, grow faster. It applies to the main run and to the completion-repair run. Without a `threadStore` it has no effect, and any value other than `"full"` is read as `"summary"`, with no error.
+
 A completion-repair run gets the same options, including `run: { sessionId }`, so the store can hold both the initial turn and the repair turn.
 
 <details><summary>Source</summary>

@@ -214,6 +214,8 @@ MISTRAL_API_KEY=<your key> node --import tsx --test examples/docs/integrations/m
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+
 `CreateProviderFromModelOptions.reasoningEffort` is unset by default. Set it (for example to `"low"`) to send `reasoning_effort` on every request of this provider, for a model that reasons; an agent's `reasoningEffort` and a run's `modelSettings.reasoningEffort` win over it. `CreateProviderFromModelOptions.reasoningModel` applies to `openai:` only, and this prefix ignores it. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
 `providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off; a field this provider does not use is ignored, and any other value throws a `TypeError`.

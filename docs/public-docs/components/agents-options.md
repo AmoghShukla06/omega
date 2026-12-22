@@ -169,6 +169,8 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 `RunAgentOptions.threadStore` passes a conversation store to the app that `runAgent` builds for that call. It is unset by default, with no automatic replay or writes; reuse the same store across calls and pass a stable `sessionId` in the input or `run` options when you want the conversation to continue. Explicit `history`, including `[]`, overrides loading, while a successful call still appends its checked user turn and final answer. Failed or cancelled runs, guardrail blocks and unresolved handoffs append nothing, and a load or append error rejects `runAgent`, even if the agent finished before the append failed.
 
+`RunAgentOptions.threadHistoryMode` sets what a completed run appends to `threadStore`. The default, `"summary"`, appends the user request and the final answer. `"full"` appends the whole turn, including the assistant's tool calls and the tool results, so a later run with the same `sessionId` can see what the tools returned; the stored history, and each later prompt, grow faster. Without a `threadStore` it has no effect, and any value other than `"full"` is read as `"summary"`, with no error.
+
 <details><summary>Source</summary>
 
 `packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2888-2901`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1762`, `packages/core/src/framework.ts:1880-1902`.
@@ -381,6 +383,8 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 </details>
 
 `OmegaAppOptions.threadStore` lets you replay completed conversation turns in `app.run`, `app.runJson` and their session equivalents when the input carries a `sessionId`. It is unset by default, so there is no automatic replay or transcript write; supply an `InMemoryThreadStore` or your own store when later calls should remember earlier turns. Explicit `history`, including `[]`, skips loading but still allows the successful new user/final-assistant pair to be appended. A failed run, cancellation, guardrail block or unresolved handoff appends nothing; a store load or append error rejects the call, including an append error after the agent has already finished.
+
+`OmegaAppOptions.threadHistoryMode` sets what a completed run appends to `threadStore`. The default, `"summary"`, appends the user request and the final answer. `"full"` appends the whole turn, including the assistant's tool calls and the tool results, so a later run with the same `sessionId` can see what the tools returned; the stored history, and each later prompt, grow faster. Without a `threadStore` it has no effect, and any value other than `"full"` is read as `"summary"`, with no error.
 
 <details><summary>Source</summary>
 

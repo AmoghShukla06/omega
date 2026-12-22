@@ -213,6 +213,8 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 <details><summary>Source</summary>

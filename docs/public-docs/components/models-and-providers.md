@@ -1236,6 +1236,7 @@ omega models list --provider my-vllm
 
 | What happened | What you get |
 | --- | --- |
+| A stream stalls | It stops at `firstByteTimeoutMs` and `streamIdleTimeoutMs` (local: 300 s). |
 | No registered provider has the agent's `model` as its id | `Agent contract blocked: $.model: No provider is registered for model '<model>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`, before any call |
 | An unknown `vendor:` prefix | `Unknown model vendor '<prefix>' in '<model>'. Known: …`, when the run starts |
 | A models.dev provider Omega has no route for, such as `vercel:` | `Model vendor '<prefix>' (<name>) in '<model>' has no route in Omega: <reason>. Pass an explicit provider.`, when the run starts |

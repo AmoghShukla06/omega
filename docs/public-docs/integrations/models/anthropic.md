@@ -265,6 +265,8 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <!-- /fields -->
 
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+
 `CreateProviderFromModelOptions.reasoningEffort` and `CreateProviderFromModelOptions.reasoningModel` are unset by default and set a provider-wide reasoning effort for `openai:` and the built-in Chat Completions prefixes. `anthropic:` ignores both, so leave them unset and set the effort on the agent (`agent({ reasoningEffort })`) or on the run (`modelSettings.reasoningEffort`) instead. A `reasoningEffort` that is not a non-empty string, or a `reasoningModel` that is not `true` or `false`, throws a `TypeError`.
 
 `CreateProviderFromModelOptions.openRouter` is unset by default and configures provider selection and native model fallbacks only for direct `openrouter:` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.

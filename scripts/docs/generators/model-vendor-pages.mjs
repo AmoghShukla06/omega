@@ -382,6 +382,8 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 
 <!-- /fields -->
 
+\`firstByteTimeoutMs\` limits the wait for the first streamed answer byte and \`streamIdleTimeoutMs\` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+
 \`CreateProviderFromModelOptions.openRouter\` is unset by default and configures provider selection and native model fallbacks only for direct \`openrouter:\` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 \`CreateProviderFromModelOptions.reasoningEffort\` sets a default effort on \`openai:\` and supported built-in Chat Completions prefixes. \`CreateProviderFromModelOptions.reasoningModel\` marks an \`openai:\` model as a reasoning model even without an effort setting. Neither option configures this vendor. To request an effort from a model that supports it, set \`reasoningEffort\` on the agent or \`modelSettings.reasoningEffort\` on the run. If provider creation throws \`TypeError\` for either option, omit it for this vendor; a supplied effort must be a non-empty string and a supplied model flag must be a boolean.
