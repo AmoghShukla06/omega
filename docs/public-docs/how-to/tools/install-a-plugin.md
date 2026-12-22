@@ -177,7 +177,7 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 > [!WARNING]
 > **Limits.**
-> - Plugins install from a local directory, or switched off from an approved Hub entry with `omega hub add <name> --install`.
+> - Plugins install from a local directory or an approved Hub entry (`omega plugins add hub:<publisher>/<name>`), not from other URLs.
 > - The fingerprint shows that files changed after you approved them. It says nothing about files you approved without reading.
 > - `.omega`, `.git`, `.hg` and `.svn` are left out. In `node_modules`, links are recorded by their target and not followed. Over 2,000 packages, 20,000 files, 256 MiB or 12 levels is refused.
 > - A record made before dependencies were covered is checked without them unless you run `omega plugins verify --repin`, which trusts what `node_modules` holds then.

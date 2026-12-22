@@ -34,9 +34,9 @@ test("the docs list every canonical skill root and the supported Hub plugin inst
   assert.deepEqual(rootRows.map((line) => line.split("|")[2]?.replace(/`/g, "").trim()), SKILL_FILE_ROOTS.map(skillFileRootLabel));
 
   const pluginsPage = readFileSync(join(REPO, "docs/public-docs/integrations/plugins-and-packs.md"), "utf8");
-  assert.match(pluginsPage, /Install a plugin from an approved Hub registry entry \| yes/);
-  assert.match(pluginsPage, /`omega hub add <name> --install` copies and installs it switched off for review/);
-  assert.match(pluginsPage, /Direct plugin installation accepts local directories only/);
+  assert.match(pluginsPage, /Install a plugin from the Hub \| yes \| `omega plugins add hub:<publisher>\/<name>`/);
+  assert.match(pluginsPage, /`omega hub add <name> --install` installs one switched off/);
+  assert.match(pluginsPage, /Install a plugin from an arbitrary URL \| no/);
 });
 
 test("the model is offered forge_tool and improve_tool only with --forge-tools, with or without directory trust", async () => {

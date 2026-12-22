@@ -10,7 +10,7 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 | --- | --- | --- |
 | Install a plugin from a local directory | yes | `omega plugins add <dir>`, after you confirm what it will run |
 | Search reviewed community plugins | yes | `omega plugins search <words>` queries the approved Omega Hub index |
-| Install a plugin from the Hub | yes | `omega plugins add hub:<publisher>/<name>`, with the Hub bundle and plugin fingerprint verified |
+| Install a plugin from the Hub | yes | `omega plugins add hub:<publisher>/<name>`, with the Hub bundle and plugin fingerprint verified; `omega hub add <name> --install` installs one switched off |
 | Plugin code inside the Omega process | no | A plugin's only executable part is an MCP server: its own process, or an HTTPS URL |
 | Plugin configuration from the environment | yes | Read when the server starts; not written to the registry at any point |
 | Refuse a plugin whose files changed after approval | yes | A sha256 fingerprint of the manifest and every file |
