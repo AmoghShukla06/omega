@@ -126,8 +126,12 @@ function brokenLog(): { ws: string; env: NodeJS.ProcessEnv } {
 
 describe("ChatApp — a trust card and the folder's models.json", () => {
   const PROVIDER = { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
-  const open = (columns: number) => {
+  const open = (columns: number, own?: unknown) => {
     const { ws, env } = setup();
+    if (own !== undefined) {
+      mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
+      writeFileSync(path.join(env["OMEGA_HOME"]!, "models.json"), JSON.stringify(own));
+    }
     mkdirSync(path.join(ws, ".omega"), { recursive: true });
     writeFileSync(path.join(ws, ".omega", "models.json"), JSON.stringify({ version: 1, providers: { team: PROVIDER } }));
     const { controller } = controllerWithTrustSpy();
@@ -146,6 +150,23 @@ describe("ChatApp — a trust card and the folder's models.json", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted for this session"));
     expect(unconfirmedProjectProviders(ws, env)).toEqual([]);
+  });
+
+  it.each([["off", false], ["on", true]] as const)("with remember %s, a yes does not cover a provider the card showed as not used", async (_state, remember) => {
+    const { ws, env, lastFrame, stdin } = open(160, { providers: { team: { baseUrl: "https://mine.example.com/v1", auth: { env: "MY_LLM_KEY" } } } });
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("provider team -> https://llm.example.com/v1, not used:"), { timeout: 4_000 });
+    await sleep(750);
+    stdin.write("\u001b[A");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md"));
+    if (remember) {
+      stdin.write(" ");
+      await vi.waitFor(() => expect(flat(lastFrame())).toContain("[x] remember (space)"));
+    }
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe(remember ? "trusted" : undefined);
+    writeFileSync(path.join(env["OMEGA_HOME"]!, "models.json"), JSON.stringify({}));
+    expect(unconfirmedProjectProviders(ws, env).map((entry) => entry.id)).toEqual(["team"]);
   });
 
   it("does not confirm a provider it had no room to show, and says so", async () => {

@@ -161,7 +161,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
       io.stdout.write("Trusted, it gets back saved approvals, its instruction files, and commands and network tools that run without asking.\n");
     }
     if (unconfirmed.length > 0) {
-      io.stdout.write(`This directory is already trusted. New or changed in its .omega/models.json since then:\n${unconfirmed.map((entry) => `  - ${printableText(projectProviderLine(entry))}`).join("\n")}\n`);
+      io.stdout.write(`This directory is already trusted. These providers in its .omega/models.json wait for your answer:\n${unconfirmed.map((entry) => `  - ${printableText(projectProviderLine(entry))}`).join("\n")}\n`);
     }
     const answer = (await io.ask(unconfirmed.length > 0 ? "Confirm where these providers connect? [y/N] " : resetsLog ? `Move the log aside and record this directory ${decision}? [y/N] ` : "Trust this directory? [y/N] ")).trim().toLowerCase();
     if (answer !== "y" && answer !== "yes") {
@@ -186,7 +186,7 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     report("refused", `omega permissions trust-directory: not recorded (${describeTrustPersistFailure(error)}).`);
     return 1;
   }
-  const kept = confirmProjectProviders({ workspaceRoot: directory, entries: providers, save: true, env: io.env });
+  const kept = confirmProjectProviders({ workspaceRoot: directory, entries: unconfirmed.length > 0 ? unconfirmed : providers, save: true, env: io.env }); // only what it showed
   report("recorded", `Recorded: ${directory} is ${decision}${previous !== undefined && previous !== decision ? ` (it was ${previous})` : ""}.` +
     (kept ? "" : " Its models.json providers could not be confirmed (the Omega home could not be written), so they stay out of use; run this again.") +
     (movedTo !== undefined ? ` The log that failed verification was moved aside to ${movedTo}.` : ""), movedTo);

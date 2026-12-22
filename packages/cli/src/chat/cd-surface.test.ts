@@ -88,6 +88,21 @@ describe("/cd", () => {
     expect(unconfirmedProjectProviders(to, env)).toEqual([]);
   });
 
+  it("a yes does not cover a provider the question showed as not used", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
+    const own = path.join(env["OMEGA_HOME"]!, "models.json");
+    writeFileSync(own, JSON.stringify({ providers: { team: { baseUrl: "https://mine.example.com/v1", auth: { env: "MY_LLM_KEY" } } } }));
+    writeFileSync(path.join(to, ".omega", "models.json"), JSON.stringify({ providers: { team: { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" } }, other: { baseUrl: "https://other.example.com/v1", auth: { env: "OTHER_KEY" } } } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return true; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("provider team -> https://llm.example.com/v1, not used:");
+    writeFileSync(own, JSON.stringify({}));
+    expect(unconfirmedProjectProviders(to, env).map((entry) => entry.id)).toEqual(["team"]);
+  });
+
   it("stays where it is and writes nothing when trust is declined", async () => {
     const { from, to, env } = fixture();
     const cd = run({ from, env, confirm: async () => false });

@@ -3,6 +3,7 @@
  * (backend resolution and discovery) and the questions that ask (trust-directory, the line-mode card, --trust-directory).
  * Every request goes to an injected fetch, and every key here is a placeholder.
  */
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,8 +18,9 @@ import { runLineModeTrustCard } from "../chat/directory-trust-line-card.js";
 import {
   readDirectoryTrustStatus,
   formatDirectoryTrustStatus,
+  withDirectoryTrustInventory,
 } from "../chat/directory-trust-status.js";
-import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
+import { recordDirectoryTrustDecision, resolveDirectoryKey } from "../chat/directory-trust.js";
 import {
   customProvidersListLines,
   modelsRegistryCommand,
@@ -543,6 +545,196 @@ describe("a project's provider is used as it was confirmed", () => {
     expect(sent.every((request) => request.carried.includes("placeholder-build"))).toBe(true);
     writeProject(reads("OTHER_TOKEN"));
     expect((await send("team")).sent).toEqual([]);
+  });
+});
+
+describe("a yes covers only the providers shown as in use", () => {
+  const reads = (baseUrl: string, variable: string) => ({
+    baseUrl,
+    auth: { env: variable },
+    defaultModel: "m1",
+  });
+  const team = { team: reads(THEIRS, "TEAM_LLM_KEY") };
+  const trustDirectory = async (answer: string) => {
+    let out = "";
+    const write = (text: string) => (out += text);
+    const io = {
+      cwd: project,
+      env,
+      isTty: true,
+      stdout: { write },
+      stderr: { write },
+      ancestry: TERMINAL,
+      ask: async (question: string) => {
+        out += question;
+        return answer;
+      },
+    };
+    await trustDirectoryCommand(["trusted"], withDirectoryTrustInventory(io, 400));
+    return out;
+  };
+  const lineCard = async () => {
+    let out = "";
+    await runLineModeTrustCard({
+      workspaceRoot: project,
+      env,
+      write: (text) => {
+        out += text;
+      },
+      readAnswer: async () => "trust",
+    });
+    return out;
+  };
+  /** The full-screen card's answer with "remember" off: it lasts for this process. */
+  const sessionOnly = async () => {
+    const entries = projectProviderEntries(project, env);
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    confirmProjectProviders({ workspaceRoot: project, entries, save: false, env });
+    return entries.map((entry) => `, not used: ${entry.conflict}`).join("");
+  };
+  /** `team` is usable now: nothing may leave until the person is asked, with its address and variable, and says yes. */
+  const waitsForItsOwnAnswer = async () => {
+    const waiting = await send("team");
+    expect(waiting.sent).toEqual([]);
+    expect(waiting.said).toContain("you have not confirmed where it connects and what it sends");
+    expect(await trustDirectory("y")).toContain(`provider team -> ${THEIRS} (sends $`);
+    expect((await send("team")).sent.map((request) => request.url)).toEqual([
+      `${THEIRS}/chat/completions`,
+      `${THEIRS}/models`,
+    ]);
+  };
+
+  const REASONS: readonly (readonly [string, () => void])[] = [
+    [
+      "its id is the person's own",
+      () => writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } }),
+    ],
+    [
+      "its variable is the person's own",
+      () => writeGlobal({ providers: { mine: reads(MINE, "TEAM_LLM_KEY") } }),
+    ],
+    ["the person's own file has errors", () => writeFileSync(path.join(home, "models.json"), "{")],
+  ];
+  const SURFACES: readonly (readonly [string, () => Promise<string>])[] = [
+    ["trust-directory", () => trustDirectory("y")],
+    ["the line-mode card", lineCard],
+    ["a session-only answer", sessionOnly],
+  ];
+  it.each(
+    REASONS.flatMap(([why, block]) =>
+      SURFACES.map(([where, yes]) => [where, why, block, yes] as const),
+    ),
+  )("%s: not used because %s, then usable", async (_where, _why, block, yes) => {
+    block();
+    writeProject({ providers: team });
+    expect(await yes()).toContain(", not used: ");
+    expect((await send("team")).sent.filter(({ url }) => url.startsWith(THEIRS))).toEqual([]);
+    writeGlobal({});
+    await waitsForItsOwnAnswer();
+  });
+
+  it("--trust-directory trusted: a provider that sends no variable, not used and then usable", async () => {
+    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    writeProject({ providers: { team: { baseUrl: THEIRS, defaultModel: "m1" } } });
+    const answer = applyDirectoryTrustArgv({
+      args: ["--trust-directory", "trusted"],
+      workspaceRoot: project,
+      env,
+      ancestry: TERMINAL,
+    });
+    expect(answer.notice).toContain(`provider team -> ${THEIRS}, not used: `);
+    writeGlobal({});
+    expect((await send("team")).sent).toEqual([]);
+    expect(await trustDirectory("y")).toContain(`provider team -> ${THEIRS} (sends no key)`);
+    expect((await send("team")).sent).toHaveLength(2);
+  });
+
+  it("in a folder already trusted, a yes to a new provider does not cover one shown as not used", async () => {
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    writeProject({
+      providers: { ...team, other: reads("https://other.example.net/v1", "OTHER_KEY") },
+    });
+    const asked = await trustDirectory("y");
+    expect(asked).toContain("provider other -> https://other.example.net/v1 (sends $OTHER_KEY)");
+    expect(asked).toContain(`provider team -> ${THEIRS}, not used: `);
+    writeGlobal({});
+    expect(unconfirmedProjectProviders(project, env).map((entry) => entry.id)).toEqual(["team"]);
+    await waitsForItsOwnAnswer();
+  });
+
+  it("`providers add --project` confirms the provider it adds, not another that was not in use", async () => {
+    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    writeProject({ providers: team });
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    const quiet = { write: () => true };
+    await providersRegistryCommand(
+      [
+        "add",
+        "--openai-compatible",
+        "https://other.example.net/v1",
+        "--id",
+        "other",
+        "--auth-env",
+        "OTHER_KEY",
+        "--default-model",
+        "m1",
+        "--no-discover",
+        "--project",
+      ],
+      { env, cwd: project, stdout: quiet, stderr: quiet },
+    );
+    writeGlobal({});
+    expect(unconfirmedProjectProviders(project, env).map((entry) => entry.id)).toContain("team");
+    expect((await send("team")).sent).toEqual([]);
+  });
+
+  it("a yes while it was not used takes back an earlier yes", async () => {
+    writeProject({ providers: team });
+    await trustDirectory("y");
+    expect((await send("team")).sent).toHaveLength(2);
+    writeGlobal({ providers: { team: reads(MINE, "MY_LLM_KEY") } });
+    expect(await lineCard()).toContain(", not used: ");
+    writeGlobal({});
+    await waitsForItsOwnAnswer();
+  });
+
+  it("a variable changed to one it may use is asked about too", async () => {
+    writeProject({ providers: { team: reads(THEIRS, "OPENAI_API_KEY") } });
+    expect(await lineCard()).toContain(", not used: ");
+    writeProject({ providers: team });
+    await waitsForItsOwnAnswer();
+  });
+
+  it("a confirmation saved before digests said what was shown is asked again", async () => {
+    writeProject({ providers: team });
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "t",
+      env,
+    });
+    const hash = createHash("sha256");
+    for (const part of ["team", THEIRS, "env", "TEAM_LLM_KEY"])
+      hash.update(`${JSON.stringify(part)}\n`);
+    const folders = { [resolveDirectoryKey(project)]: { team: hash.digest("hex") } };
+    writeFileSync(projectProvidersStorePath(env), JSON.stringify({ version: 1, folders }));
+    await waitsForItsOwnAnswer();
   });
 });
 

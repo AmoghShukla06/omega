@@ -8,9 +8,10 @@
  * A project provider also takes effect only as it was when the person trusted the folder. Each trust question shows
  * where the project's providers connect and which variables they read ({@link projectProviderEntries}); the answer keeps
  * a digest of those fields in the Omega home ({@link confirmProjectProviders}), and an entry that is new or different
- * since then stays inactive until it is confirmed. The digests are a file of their own, not a field of the trust log:
- * an older Omega sharing the home would read an unknown field there as damage. The file is not keyed, because whoever can
- * write the Omega home can already define a provider in the global models.json; a repository can write neither.
+ * since then stays inactive until it is confirmed. An entry the question showed as not used is not covered by the answer:
+ * if it becomes usable later, it waits for an answer of its own. The digests are a file of their own, not a field of the
+ * trust log: an older Omega sharing the home would read an unknown field there as damage. The file is not keyed, because
+ * whoever can write the Omega home can already define a provider in the global models.json; a repository can write neither.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -100,10 +101,14 @@ export interface ProjectProviderEntry {
   readonly conflict?: string;
 }
 
-/** The digest a confirmation keeps for a provider entry: each part hashed as one JSON string, so no two entries run together. */
+/**
+ * The digest a confirmation keeps for a provider entry: each part hashed as one JSON string, so no two entries run
+ * together. The first part says what was confirmed: an entry shown as in use. A saved digest without that part does not
+ * say so, so it matches nothing and the person is asked once more.
+ */
 export function projectProviderDigest(id: string, provider: OverlayProvider): string {
   const { auth, headers } = provider;
-  const parts = [id, provider.baseUrl];
+  const parts = ["shown in use", id, provider.baseUrl];
   if (auth === undefined || "none" in auth) parts.push("none", "");
   else if ("env" in auth) parts.push("env", auth.env);
   else parts.push("credential", auth.credential);
@@ -203,9 +208,11 @@ export function unconfirmedProjectProviders(
 
 /**
  * Keep the person's confirmation of `entries`: what the question showed, read before it was asked, so an edit made while
- * it was open is not confirmed with it. `save` writes it for later launches; otherwise it lasts for this process. Only
- * an answer to a trust question, or the person's own `omega providers add --project`, calls this. Returns false when a
- * save was asked for and failed; the confirmation then lasts for this process.
+ * it was open is not confirmed with it. An entry shown as not used (one with a `conflict`) is never confirmed, and an
+ * earlier confirmation kept in the same place is dropped, so it is asked about again if it becomes usable. `save` writes
+ * the answer for later launches; otherwise it lasts for this process. Only an answer to a trust question, or the person's
+ * own `omega providers add --project`, calls this. Returns false when a save was asked for and failed; the confirmation
+ * then lasts for this process.
  */
 export function confirmProjectProviders(input: {
   readonly workspaceRoot: string;
@@ -219,7 +226,12 @@ export function confirmProjectProviders(input: {
   const dir = resolveDirectoryKey(input.workspaceRoot);
   const held = `${file}\u0000${dir}`;
   const next = new Map(inHand.get(held) ?? []);
-  for (const entry of input.entries) next.set(entry.id, entry.digest);
+  const settle = (confirmed: Map<string, string>): void => {
+    for (const { id, digest, conflict } of input.entries)
+      if (conflict === undefined) confirmed.set(id, digest);
+      else confirmed.delete(id);
+  };
+  settle(next);
   inHand.set(held, next);
   if (!input.save) return true;
   const tmp = `${file}.tmp-${process.pid.toString(36)}`;
@@ -227,12 +239,9 @@ export function confirmProjectProviders(input: {
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     withFileLock(`${file}.lock`, () => {
       const folders = readConfirmed(env);
-      const digests = Object.assign(
-        Object.create(null) as Record<string, string>,
-        folders[dir] ?? {},
-      );
-      for (const entry of input.entries) digests[entry.id] = entry.digest;
-      folders[dir] = digests;
+      const digests = new Map(Object.entries(folders[dir] ?? {}));
+      settle(digests);
+      folders[dir] = Object.fromEntries(digests);
       writeFileSync(tmp, `${JSON.stringify({ version: 1, folders }, null, 2)}\n`, { mode: 0o600 });
       renameSync(tmp, file);
     });
@@ -247,14 +256,14 @@ export function confirmProjectProviders(input: {
 export const PROJECT_PROVIDER_UNCONFIRMED =
   "you have not confirmed where it connects and what it sends; check it and confirm with /trust, or omega permissions trust-directory trusted";
 
-/** After a trust answer: the folder's providers it did not cover, when there are any (the card had no room to show them). */
+/** After a trust answer: the folder's providers it did not cover, when there are any (such as ones the card had no room for). */
 export function unconfirmedProvidersNotice(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
   const ids = unconfirmedProjectProviders(workspaceRoot, env).map((entry) => entry.id);
   return ids.length > 0
-    ? `Not in use from this folder's .omega/models.json: ${ids.join(", ")}. The card could not show where ${ids.length === 1 ? "it connects" : "they connect"}; review and confirm with omega permissions trust-directory trusted.`
+    ? `Not in use from this folder's .omega/models.json: ${ids.join(", ")}. Your answer does not cover ${ids.length === 1 ? "it" : "them"}; review where ${ids.length === 1 ? "it connects" : "they connect"} and confirm with omega permissions trust-directory trusted.`
     : undefined;
 }
 
