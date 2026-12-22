@@ -248,7 +248,7 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
-import { canSaveSubmittedMessage, sessionExitLine, unansweredMessageNote } from "./chat/session-saves.js";
+import { canSaveSubmittedMessage, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
@@ -1743,7 +1743,8 @@ async function runChatCommand(
     setupConfigured: setupCompleted,
     keylessFallback,
     notSavedReason: sessionStoreUnavailableReason(sessionStore),
-    unansweredNote: unansweredMessageNote(history)
+    unansweredNote: unansweredMessageNote(history),
+    ...(oneShot ? {} : { openElsewhereNote: sessionOpenElsewhereNote(sessionId, io.env ?? process.env) })
   });
   if (!json && isTty && restoredTurns === 0 && io.oneShot !== true) {
     // Fresh startup, before the first command: one Sandbox: line, only where chat's own shell runs here without a mount
@@ -2570,6 +2571,8 @@ async function runChatCommand(
     // `history` gets the message with its answer, at the turn's own checkpoint.
     if (canSaveSubmittedMessage(lastWorkflowReceipt)) {
       await persistTranscript(sessionStore, sessionRecord.id, [...history, withChatTurnAuthor({ role: "user", content: prompt }, userId)]);
+      const sharedNotice = json || oneShot ? undefined : takeSharedSessionNotice(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecord.id));
+      if (sharedNotice !== undefined) writeOut(io, `  ${sharedNotice}\n`);
     }
 
     // S5 Glass Mind — PER-RUN TRACE SINK (item 2): snapshot the shared trace event count BEFORE the
@@ -3557,7 +3560,7 @@ function createCapturingTraceSink(
 }
 
 // (appended so no line above moves): `omega chat --worktree <name>`, the live session view and the `/cd` relaunch.
-import { registerLiveSession } from "./chat/live-sessions.js";
+import { registerLiveSession, sessionOpenElsewhereNote } from "./chat/live-sessions.js";
 import { pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat/chat-relaunch.js";
 import { chatWorktreeArg, formatChatWorktreeNotice, prepareChatWorktree, withoutWorktreeAndWorkspaceArgs } from "./chat/chat-worktree.js";
 

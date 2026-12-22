@@ -511,7 +511,8 @@ import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
-import { canSaveSubmittedMessage, unansweredMessageNote } from "../session-saves.js";
+import { sessionOpenElsewhereNote } from "../live-sessions.js";
+import { canSaveSubmittedMessage, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
 import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
@@ -4297,6 +4298,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // A session with no record at all said so at launch.
     const news = result.warning !== undefined && result.warning !== lastSaveWarning && sessionStoreUnavailableReason(args[0]) === undefined;
     lastSaveWarning = result.warning;
+    const shared = stopped ? undefined : takeSharedSessionNotice(args[0], args[1]);
+    if (shared !== undefined) handlers?.onMessage({ id: `sys-shared-session-${createIdentifierSuffix()}`, role: "system", text: shared });
     if (news && !stopped) handlers?.onMessage({ id: `sys-not-saved-${createIdentifierSuffix()}`, role: "system", text: result.warning! });
   };
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
@@ -8943,6 +8946,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
+        const openElsewhere = sessionOpenElsewhereNote(activeSessionId, options.io.env ?? process.env);
+        if (openElsewhere !== undefined) h.onMessage({ id: `sys-open-elsewhere-${createIdentifierSuffix()}`, role: "system", text: openElsewhere });
         // A session with no saved record says so here, not first at exit.
         const notSavedReason = sessionStoreUnavailableReason(session.sessionStore);
         if (notSavedReason !== undefined) {

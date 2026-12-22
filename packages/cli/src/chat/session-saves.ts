@@ -17,6 +17,23 @@ const savesByRecord = new Map<string, SessionSaveState>();
 
 const userRows = (rows: readonly Pick<Message, "role">[]): number => rows.filter((row) => row.role === "user").length;
 
+const noticesByStore = new WeakMap<object, Map<string, string | undefined>>();
+
+/** Another window saved turns in this session. Queued once per record; the chat prints it with `takeSharedSessionNotice`. */
+export function noteTurnsFromAnotherWindow(store: object, recordId: string, sessionId: string): void {
+  const noticesByRecord = noticesByStore.get(store) ?? new Map<string, string | undefined>();
+  noticesByStore.set(store, noticesByRecord);
+  if (noticesByRecord.has(recordId)) return;
+  noticesByRecord.set(recordId, `Another window is also saving to this session. Both windows' turns are kept, but this chat does not see the other's: /resume ${sessionId} loads them all, /fork <name> continues here on its own.`);
+}
+
+/** The notice to print now; undefined when there is none or it was already printed. */
+export function takeSharedSessionNotice(store: object, recordId: string): string | undefined {
+  const notice = noticesByStore.get(store)?.get(recordId);
+  if (notice !== undefined) noticesByStore.get(store)?.set(recordId, undefined);
+  return notice;
+}
+
 /** The record holds exactly these rows: they were just read from it or written to it. */
 export function noteTranscriptOnDisk(recordId: string, rows: readonly Pick<Message, "role">[]): void {
   savesByRecord.set(recordId, { messages: userRows(rows) });

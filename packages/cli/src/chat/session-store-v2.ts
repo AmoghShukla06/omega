@@ -144,6 +144,28 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return this.mutateRecord(id, (current) => patchDurableRunRecord(current, patch));
   }
 
+  /**
+   * Read, change and write one record under the store lock, so a change computed from the record cannot overwrite what
+   * another process saved in between. Returns the record as it reads back: masked values included.
+   */
+  async updateFrom(id: string, patch: (current: DurableRunRecord) => DurableRunPatch): Promise<DurableRunRecord> {
+    await this.ensureReady();
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const current = await this.requireRecordLocked(id);
+      const next = patchDurableRunRecord(current, patch(current));
+      try {
+        await this.writeRecordLocked(next);
+      } catch (error) {
+        // The record file is written before its index row. Once the change is on disk it is saved: a caller that
+        // retried it would add its rows twice. The next lookup repairs the index.
+        const onDisk = await this.readRecordFile(chatSessionRecordFileName(id));
+        if (onDisk === undefined || onDisk.updatedAt === current.updatedAt || onDisk.updatedAt !== next.updatedAt) throw error;
+        return onDisk;
+      }
+      return this.requireRecordLocked(id);
+    });
+  }
+
   async checkpoint(id: string, checkpoint: Omit<DurableRunCheckpoint, "id" | "createdAt">): Promise<DurableRunRecord> {
     return this.mutateRecord(id, (current) => checkpointDurableRunRecord(current, checkpoint));
   }

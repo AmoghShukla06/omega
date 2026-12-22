@@ -2,6 +2,7 @@ import path from "node:path"; import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUM
 import { parseBackgroundExecutionReceipt, type BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import type {
   AgentSpec,
+  DurableRunPatch,
   DurableRunRecord,
   DurableRunStore,
   JsonObject,
@@ -32,7 +33,8 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
-import { noteTranscriptNotSaved, noteTranscriptOnDisk } from "./session-saves.js";
+import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
+import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
 import { noteSessionStoreAvailable, noteSessionStoreUnavailable, saveFailureReason } from "./save-failure.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier } from "../identifiers.js";
 import { ownField } from "../own-fields.js";
@@ -367,24 +369,24 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  const messages: Message[] = [];
-  for (const entry of raw) {
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      continue;
-    }
-    const entryObj = entry as Record<string, unknown>;
-    const role = entryObj.role;
-    const content = entryObj.content;
-    if ((role === "user" || role === "assistant") && typeof content === "string") {
-      const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
-      const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
-      const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
-      messages.push(restoreTranscriptMessage(
-        message,
-        compactedTurns, ownField(entryObj, "author"), failedTurn));
-    }
+  return raw.flatMap((entry) => restoreTranscriptRow(entry) ?? []);
+}
+
+/** One saved row as a chat message; undefined for a row that is not one. */
+function restoreTranscriptRow(entry: unknown): Message | undefined {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+    return undefined;
   }
-  return messages;
+  const entryObj = entry as Record<string, unknown>;
+  const role = entryObj.role;
+  const content = entryObj.content;
+  if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+    return undefined;
+  }
+  const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
+  const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
+  const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
+  return restoreTranscriptMessage(message, compactedTurns, ownField(entryObj, "author"), failedTurn);
 }
 
 /** Whether a transcript write reached the session store, and the line the turn prints when it did not. */
@@ -409,12 +411,13 @@ export async function persistTranscript(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting,
+  options?: TranscriptPersistOptions
 ): Promise<TranscriptPersistResult> {
   // W1-12: persistence follows the LIVE session — a pre-switch record id redirects to it, so a
   // call site still holding the startup record keeps writing to the record `/resume`/`/fork`
   // switched to ("new turns save there" stays true without re-threading every seam).
-  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage);
+  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage, options);
 }
 
 /**
@@ -433,30 +436,116 @@ export async function persistTranscriptToRecord(
   store: DurableRunStore,
   recordId: string,
   history: readonly Message[],
-  usage?: ChatUsageAccounting
+  usage?: ChatUsageAccounting,
+  options?: TranscriptPersistOptions
 ): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
-  const result = await writeTranscript(store, recordId, transcript, usage);
-  if (result.saved) noteTranscriptOnDisk(recordId, transcript);
-  else noteTranscriptNotSaved(recordId, result.warning ?? "write failed");
-  return result;
+  // One save of a record at a time: each one builds on the rows the save before it left.
+  const saves = transcriptSaves(store, recordId);
+  const run = saves.queue.then(async () => {
+    if (options?.replace === true) saves.sync = undefined;
+    const result = await writeTranscript(store, recordId, transcript, usage, saves);
+    if (result.saved) noteTranscriptOnDisk(recordId, transcript);
+    else noteTranscriptNotSaved(recordId, result.warning ?? "write failed");
+    return result;
+  });
+  saves.queue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+export interface TranscriptPersistOptions {
+  /** Write exactly this history, without rows another window added (`/delete confirm`). */
+  readonly replace?: boolean;
+}
+
+interface TranscriptSaves {
+  queue: Promise<void>;
+  /** Absent until this process has loaded or saved the transcript; the first save then writes it whole. */
+  sync: TranscriptSync | undefined;
+}
+
+const savesByStore = new WeakMap<DurableRunStore, Map<string, TranscriptSaves>>();
+
+function transcriptSaves(store: DurableRunStore, recordId: string): TranscriptSaves {
+  const byRecord = savesByStore.get(store) ?? new Map<string, TranscriptSaves>();
+  savesByStore.set(store, byRecord);
+  const saves = byRecord.get(recordId) ?? { queue: Promise.resolve(), sync: undefined };
+  byRecord.set(recordId, saves);
+  return saves;
+}
+
+const savedRows = (record: DurableRunRecord): readonly JsonValue[] => {
+  const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
+  return Array.isArray(raw) ? raw : [];
+};
+
+/** This chat now continues `record`'s conversation: later saves add to these rows instead of replacing them. */
+export function adoptSavedTranscript(store: DurableRunStore, record: DurableRunRecord): void {
+  const rows = savedRows(record);
+  const mine: string[] = [];
+  const at: number[] = [];
+  rows.forEach((row, index) => {
+    const message = restoreTranscriptRow(row);
+    for (const own of message === undefined ? [] : transcriptMessages([message])) {
+      mine.push(JSON.stringify(own));
+      at.push(index);
+    }
+  });
+  transcriptSaves(store, record.id).sync = { mine, at, disk: rows.map((row) => JSON.stringify(row)) };
+  noteTranscriptOnDisk(record.id, restoreTranscript(record));
+}
+
+/** A store that can change a record from its current content in one step (session-store-v2.ts). */
+type ReadModifyWriteStore = DurableRunStore & {
+  updateFrom(id: string, patch: (current: DurableRunRecord) => DurableRunPatch): Promise<DurableRunRecord>;
+};
+
+const canReadModifyWrite = (store: DurableRunStore): store is ReadModifyWriteStore =>
+  typeof (store as Partial<ReadModifyWriteStore>).updateFrom === "function";
+
+async function storeTranscript(
+  store: DurableRunStore,
+  recordId: string,
+  transcript: readonly PersistedTranscriptMessage[],
+  metadata: JsonObject,
+  saves: TranscriptSaves
+): Promise<void> {
+  const own = transcript as unknown as JsonValue[];
+  if (!canReadModifyWrite(store)) {
+    await store.update(recordId, { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: own } });
+    return;
+  }
+  const mine = own.map((row) => JSON.stringify(row));
+  let at: readonly (number | undefined)[] = mine.map((_, index) => index);
+  let fromAnotherWindow = false;
+  let sessionId: string | undefined;
+  const written = await store.updateFrom(recordId, (current) => {
+    let rows: JsonValue[] = own;
+    if (saves.sync !== undefined) {
+      const disk = savedRows(current);
+      const merged = mergeTranscript(saves.sync, disk.map((row) => JSON.stringify(row)), mine, (index) => restoreTranscriptRow(disk[index])?.role === "user");
+      rows = merged.rows.map((row) => ("disk" in row ? disk[row.disk]! : own[row.mine]!));
+      at = merged.at;
+      fromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
+      sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
+    }
+    return { metadata: { ...metadata, [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
+  });
+  saves.sync = { mine, at, disk: savedRows(written).map((row) => JSON.stringify(row)) };
+  if (fromAnotherWindow && sessionId !== undefined) noteTurnsFromAnotherWindow(store, recordId, sessionId);
 }
 
 async function writeTranscript(
   store: DurableRunStore,
   recordId: string,
   transcript: readonly PersistedTranscriptMessage[],
-  usage: ChatUsageAccounting | undefined
+  usage: ChatUsageAccounting | undefined,
+  saves: TranscriptSaves
 ): Promise<TranscriptPersistResult> {
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      await store.update(recordId, {
-        metadata: {
-          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
-          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
-        }
-      });
+      await storeTranscript(store, recordId, transcript, usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}, saves);
       return { saved: true };
     } catch (error) {
       if (attempt < maxAttempts - 1 && isTransientTranscriptStoreError(error)) {
@@ -1730,7 +1819,7 @@ export async function loadSessionTranscript(
   }
   const title = restoreSessionTitle(record);
   const usage = restoreChatUsageAccounting(record);
-  return {
+  const loaded: ChatSessionLoadResult = {
     ok: true,
     history: restoreTranscript(record),
     recordId: record.id,
@@ -1738,6 +1827,16 @@ export async function loadSessionTranscript(
     ...(title !== undefined ? { title } : {}),
     ...(usage !== undefined ? { usage } : {})
   };
+  loadedRecords.set(loaded, record);
+  return loaded;
+}
+
+const loadedRecords = new WeakMap<ChatSessionLoadResult, DurableRunRecord>();
+
+/** `adoptSavedTranscript` for a loaded session: the record exactly as it was read, not as another window left it since. */
+export function adoptLoadedTranscript(store: DurableRunStore, loaded: ChatSessionLoadResult): void {
+  const record = loadedRecords.get(loaded);
+  if (record !== undefined) adoptSavedTranscript(store, record);
 }
 
 async function boundSessionProjectId(store: DurableRunStore): Promise<string | null | undefined> {

@@ -109,11 +109,11 @@ for (const mode of ["latch", "ordinary", "io-error"] as const) {
     let checkpointDone = false;
     let entered = false;
     let heldFile = "";
-    const update = store.update.bind(store);
-    vi.spyOn(store, "update").mockImplementation(async (...args) => {
-      if (!settled || args[1].metadata?.["transcript"] === undefined) return update(...args);
+    const updateFrom = store.updateFrom.bind(store); // only transcript saves use it
+    vi.spyOn(store, "updateFrom").mockImplementation(async (...args) => {
+      if (!settled) return updateFrom(...args);
       checkpointActive = true;
-      try { return await update(...args); } finally { checkpointDone = true; }
+      try { return await updateFrom(...args); } finally { checkpointDone = true; }
     });
     const { readFile: read } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     const gate = new Promise<void>((resolve) => { releaseIo = resolve; });

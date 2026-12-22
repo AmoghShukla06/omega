@@ -15,6 +15,7 @@ import { chatWelcome } from "./welcome-surface.js";
 import { resolveChatColor } from "./theme.js";
 import {
   openChatSessionStore,
+  adoptSavedTranscript,
   persistTranscriptToRecord,
   renderResumeMarker,
   resolveSessionRecord,
@@ -24,7 +25,6 @@ import {
   type ChatUsageAccounting
 } from "./session-controls.js";
 import { sessionNotSavedNotice } from "./save-failure.js";
-import { noteTranscriptOnDisk } from "./session-saves.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
   latestAssistantMessageText,
@@ -116,6 +116,8 @@ export interface RenderChatSessionStartOptions {
   readonly keylessFallback?: boolean;
   /** The restored transcript ends in a message nobody answered (session-saves.ts `unansweredMessageNote`). */
   readonly unansweredNote?: string | undefined;
+  /** Another running chat has this session open (live-sessions.ts `sessionOpenElsewhereNote`). */
+  readonly openElsewhereNote?: string | undefined;
   /** Why this session has no saved record (save-failure.ts); printed before the first turn. */
   readonly notSavedReason?: string | undefined;
 }
@@ -128,7 +130,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ?? openChatSessionStore(options.args, options.workspaceRoot);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
   const restored = restoreTranscript(sessionRecord);
-  noteTranscriptOnDisk(sessionRecord.id, restored);
+  adoptSavedTranscript(sessionStore, sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -387,6 +389,7 @@ export function renderChatSessionStart(options: RenderChatSessionStartOptions): 
     if (options.notSavedReason !== undefined) {
       writeOut(options.io, `  ${sessionNotSavedNotice(options.notSavedReason)}\n`);
     }
+    if (options.openElsewhereNote !== undefined) writeOut(options.io, `  ${options.openElsewhereNote}\n`);
     if (resumedSomething(options)) {
       writeOut(options.io, renderResumeMarker(options.sessionId, resumeTurnCount(options), options.durableRunId));
       if (options.unansweredNote !== undefined) writeOut(options.io, `  ${options.unansweredNote}\n\n`);
