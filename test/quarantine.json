@@ -650,7 +650,7 @@
       "tests": [
         "the generative bare-cut census every candidate is classified, with its count; none is new"
       ],
-      "reason": "Fails on main (1 of 11 tests fail): the census lists 7 bare cuts of typed or read text that reach output without the display helper (connect/model-registry-import.ts x3, models-registry-command.ts --header, startup-fast-path.ts x3); each needs cutForDisplay or a masked sink before it can be classified.",
+      "reason": "Fails on main (1 of 11 tests fail): the census lists 8 bare cuts of typed or read text that reach output without the display helper (chat-command.ts failed-turn lesson, connect/model-registry-import.ts x3, models-registry-command.ts --header, startup-fast-path.ts x3); each needs cutForDisplay or a masked sink before it can be classified.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"

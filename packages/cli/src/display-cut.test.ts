@@ -2237,8 +2237,6 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["agent-mailbox-command.ts", "const fromId = value.slice(0, separator).trim();", "not-display", 1, ["BC-353"]],
 // auth-command.ts:592: the project backend name is masked whole (maskEchoedSpan) before the 64-character cut.
 ["auth-command.ts", "const safeBackend = maskEchoedSpan(projectBackend.replace(/[\\p{Cc}\\p{Cf}]/gu, \"\")).slice(0, 64);", "masked-before-cut", 1, ["BC-354"]],
-// chat-command.ts:2923: caps a failed turn's message as a stored trajectory lesson (model-facing record), not printed here.
-["chat-command.ts", "lessons: [message.slice(0, 200)],", "not-display", 1, ["BC-355"]],
 // chat-command.ts:3071: keeps the first three verify findings for the trajectory lessons; slices an array to whole items; no text is cut.
 ["chat-command.ts", "? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)", "not-display", 1, ["BC-356"]],
 // chat-command.ts:3089: keeps the first two verify findings for the trajectory lessons; slices an array to whole items; no text is cut.
