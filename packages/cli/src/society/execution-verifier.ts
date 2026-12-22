@@ -25,7 +25,7 @@
  *   model as a seat belt for trusted code, not a boundary against malicious code.
  * - **python and bash**: no runner keeps their reads in their folder, so outside a `docker` or `remote` caller sandbox
  *   they run only with {@link OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV} set to `1`, which chat announces at startup
- *   ({@link societyVerifyUnconfinedNotice}). Then python runs in a temp folder under macOS seatbelt (writes stay there
+ *   ({@link societyVerifyUnconfinedNotice}). Then python runs in a temp folder under macOS Seatbelt or Linux Landlock (writes stay there
  *   and in the temp folders; reads and network are not confined; elsewhere it is not run), and bash runs in the
  *   caller's sandbox after its guard.
  * - **A `docker` or `remote` caller sandbox** is the isolation: a bash or python block, and a node block the runner
@@ -129,7 +129,7 @@ export interface VerifierSandbox {
    * Optional so a fake can omit it: on every branch that runs in this sandbox, a sandbox that cannot be
    * inspected (or whose guard throws) is treated as un-vettable, and the block is not run and is left
    * unverified, `{ ok: false, verified: false }` (fail closed). A node block the confined runner takes, and
-   * a python block run under the opt-in on macOS when this sandbox is not isolated, run in a temp folder of their own,
+   * a python block run under the opt-in when this sandbox is not isolated, run in a temp folder of their own,
    * never in this one.
    */
   inspectCommand?(command: { command: string; args?: string[] }): Promise<{ readonly refusal?: string; readonly unresolved: readonly { readonly factor: string; readonly detail: string }[] }>;
@@ -321,7 +321,7 @@ function commandFor(block: RunnableBlock): { command: string; args: string[] } {
  *   `sandbox` after its guard if that is a container or remote sandbox; otherwise not run;
  * - a python block: in `sandbox` after its guard if that is a container or remote sandbox, which confines more than
  *   the opt-in's temp folder; otherwise under {@link OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV} on a host that can confine
- *   its writes (macOS), in its own temp folder; otherwise not run;
+ *   its writes (macOS, Linux 5.13 or later), in its own temp folder; otherwise not run;
  * - a bash block: in `sandbox` after its guard, when that is a container or remote sandbox or under the opt-in;
  *   otherwise not run.
  *

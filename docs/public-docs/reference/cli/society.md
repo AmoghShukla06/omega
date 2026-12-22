@@ -52,9 +52,11 @@ See the existing [opt-in warning and host-specific behavior](../../chat/backgrou
 
 > `1` lets the execution check run `bash` and `python` answers, with no approval, and chat says so at startup (on stderr with `--json`). They inherit only `PATH`, `HOME` and temp variables, and have network.
 
-> `python` runs on macOS only, in its own temp folder: it reads any file you can and writes only there and in temp folders. With `0`, empty or unset, they are not run and the answer stays unverified.
+> `python` runs on macOS and Linux 5.13+ only, in its own temp folder: it reads any file you can and writes only there and in temp folders. With `0`, empty or unset, they are not run and the answer stays unverified.
 
 `verified: true` means that the answer's own code block ran and exited 0. It ran in an empty folder, without your project's files, so test the code on your own data. The report's `verification.note` says the same.
+
+With `--sandbox auto`, the default, a running Docker is used even when the opt-in is set; `--sandbox local` checks on this machine.
 
 An unverified answer is not an exit-code check. A block that runs and fails makes the node fail, so the run can stop without its result.
 

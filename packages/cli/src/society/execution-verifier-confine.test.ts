@@ -147,7 +147,7 @@ describe("the opt-in for bash and python answers (configuration)", () => {
       "network",
       `the home folders ${SANDBOX_DEFAULT_HOME_SECRET_PATHS.slice(0, -1).join(", ")} and ${SANDBOX_DEFAULT_HOME_SECRET_PATHS.at(-1)}, unless OMEGA_SHELL_CONFINEMENT=off`,
       "write the workspace and temp folders",
-      "python runs on macOS only",
+      "python runs on macOS and Linux 5.13 or later only",
       "node answers still run only confined (where the host can hold that)"
     ]) expect(text, phrase).toContain(phrase);
   });

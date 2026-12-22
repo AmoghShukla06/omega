@@ -435,13 +435,9 @@ function createTreeVerifierSandbox(
   if (sandboxMode === "docker") {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
-  if (
-    sandboxMode === "auto"
-    && env.OMEGA_SOCIETY_VERIFY_UNCONFINED !== "1"
-    && env.OMEGA_SOCIETY_SANDBOX !== "local"
-    && env.VITEST === undefined
-    && isDockerDaemonReachable()
-  ) {
+  // `auto` takes a running Docker, with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 too: a container confines an answer's code
+  // more than this host does, so the opt-in only decides what runs without one.
+  if (societyTreeSandboxKind(sandboxMode, env) === "docker") {
     return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
   return new LocalSandbox(policy);
@@ -450,7 +446,7 @@ function createTreeVerifierSandbox(
 function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict): SocietyRunVerificationReport {
   if (verdict.verified === false) {
     const hint = lang === "python"
-      ? "Pass --sandbox docker (when Docker is running) to execute python code blocks; OMEGA_SOCIETY_VERIFY_UNCONFINED=1 runs python locally on macOS only."
+      ? "Pass --sandbox docker (when Docker is running) to execute python code blocks; OMEGA_SOCIETY_VERIFY_UNCONFINED=1 runs python locally on macOS and Linux 5.13+ only."
       : "Pass --sandbox docker (when Docker is running) or set OMEGA_SOCIETY_VERIFY_UNCONFINED=1 to execute bash/js code blocks.";
     return {
       status: "unverified",
@@ -786,3 +782,12 @@ export interface SocietyRunVerificationReport {
 }
 
 const SOCIETY_RUN_VERIFIED_SCOPE = "the check ran the answer's own code in an empty folder, not against this project's files";
+
+/**
+ * Where `--route tree` checks bash and python answers: `docker` when it is named, and in `auto` when a daemon answers;
+ * `local` otherwise, or when `OMEGA_SOCIETY_SANDBOX=local`. The daemon is asked only when its answer decides.
+ */
+export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: NodeJS.ProcessEnv, dockerReachable: () => boolean = isDockerDaemonReachable): "docker" | "local" {
+  if (sandboxMode !== "auto") return sandboxMode;
+  return env.OMEGA_SOCIETY_SANDBOX !== "local" && env.VITEST === undefined && dockerReachable() ? "docker" : "local";
+}
