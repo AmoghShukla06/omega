@@ -3,8 +3,8 @@
  * A summary that looks live while the command is a receipt is a lie.
  * `/yolo` must never advertise turning confirmations off, and must never grant full-access.
  * TUI-B09 (X19; lead ruling 147): a command that does nothing is not offered at all. `/yolo`, `/enable`, `/disable`,
- * `/heapdump`, `/image`, `/cd`, `/voice` and `/upgrade` left the palette; typed, each still reaches the backend and
- * answers with one line naming the real way.
+ * `/heapdump`, `/image` and `/upgrade` left the palette; typed, each still reaches the backend and answers with one
+ * line naming the real way. `/voice` is now a discoverable setup path for web microphone input and terminal dictation.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -127,8 +127,13 @@ describe("HF-P0 palette honesty", () => {
     expect(resolveTuiSlash("/cd ../next")).toEqual({ kind: "passthrough", text: "/cd ../next" });
   });
 
-  it("HF-P0-07 /voice is not offered, and starts no dictation", async () => {
-    await retiredOnly("/voice", /voice dictation/i, /there is no voice input/);
+  it("HF-P0-07 /voice is discoverable and names the supported input paths", async () => {
+    const summary = paletteSummary("/voice");
+    expect(summary).toMatch(/voice prompt/i);
+    expect(summary).toContain("OMEGA_SPEECH_BASE_URL");
+    expect((await allSlashCommandEntries()).find((entry) => entry.name === "/voice")).toBeDefined();
+    expect(formatRetiredChatCommandLine("/voice")).toBeUndefined();
+    expect(resolveTuiSlash("/voice")).toEqual({ kind: "passthrough", text: "/voice" });
   });
 
   it("HF-P0-08 /upgrade is not offered, and opens no billing", async () => {

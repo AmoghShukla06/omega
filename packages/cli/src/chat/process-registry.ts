@@ -38,8 +38,6 @@ export interface RunningProcess {
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
   readonly detail?: string;
-  /** The newest redacted output line from a shell job, shown in the process panel/tray. */
-  readonly output?: string;
 }
 
 /** A background task as it appears in a snapshot (decoupled from the runtime's `ChatBackgroundTask`). */
@@ -55,19 +53,12 @@ export interface SnapshotBackgroundTask {
 /** A governed `!cmd` / shell job in a snapshot. */
 export interface SnapshotShellJob {
   readonly id: string;
-  /** Short fallback command name, used when the full command line is unavailable. */
   readonly command: string;
-  /** Redacted command line used to distinguish retained jobs in the process panel. */
-  readonly commandLine?: string;
   /** When omitted, treated as still running. */
   readonly state?: string;
-  /** Exit status for an exited job; zero is a successful completion. */
-  readonly exitCode?: number;
   readonly startedAt?: string;
   /** Seam-supplied origin (e.g. "! shell", "shell tool · this turn"); shown as the row's detail. */
   readonly detail?: string;
-  /** Redacted cumulative output; the aggregator keeps only its latest non-empty line for display. */
-  readonly output?: string;
 }
 
 /** A scheduled / recurring job in a snapshot. */
@@ -195,13 +186,6 @@ export function mcpLifecycleStatus(state: McpLifecycleState): ProcessStatus {
   return state === "dead" ? "failed" : "running";
 }
 
-/** Keep the newest useful shell output visible even when the source retains a cumulative buffer. */
-export function latestProcessOutput(output: string): string {
-  const latest = [...output.split(/\r?\n/u)].reverse().find((line) => line.trim().length > 0)?.trim() ?? "";
-  const maxChars = 240;
-  return latest.length > maxChars ? `…${latest.slice(-(maxChars - 1))}` : latest;
-}
-
 /** Compose the truthful `/processes` detail line for a supervised MCP server. */
 function mcpLifecycleDetail(entry: SnapshotMcpServer, state: McpLifecycleState): string {
   const parts: string[] = [state];
@@ -254,16 +238,13 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
   }
 
   for (const job of snapshot.shellJobs ?? []) {
-    const output = job.output !== undefined ? latestProcessOutput(job.output) : "";
-    const state = job.state === "exited" && job.exitCode === 0 ? "done" : job.state;
     out.push({
       id: job.id,
       kind: "shell",
-      label: job.commandLine ?? job.command,
-      status: normalizeStatus(state),
+      label: job.command,
+      status: normalizeStatus(job.state),
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
-      ...(job.detail !== undefined ? { detail: job.detail } : {}),
-      ...(output.length > 0 ? { output } : {})
+      ...(job.detail !== undefined ? { detail: job.detail } : {})
     });
   }
 

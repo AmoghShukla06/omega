@@ -286,7 +286,7 @@ describe("answer-time selection — the seams", () => {
     expect(reply.inputTokens).toBe(11);
     expect(reply.model).toBe("fake-1");
     expect(seen[0]?.temperature).toBe(0);
-    expect(seen[0]?.maxOutputTokens).toBe(2048);
+    expect(seen[0]?.maxOutputTokens).toBe(4096);
     expect(seen[0]?.agent.model).toBe("");
     expect(seen[0]?.messages[0]?.role).toBe("system");
     expect(seen[0]?.messages[1]?.content).toContain('{"id":"a1","content":"one"}');

@@ -336,7 +336,7 @@ The `AgentMessage` records that `sendTo` and `broadcast` return, and those queue
 
 <details><summary>Source</summary>
 
-The log reads only the injected clock and id generator (`packages/core/src/interaction-room.ts:361-381`); messages use `createAgentMessage`, which mints its own id and time (`packages/core/src/agent-communication.ts:344-363`).
+The log reads only the injected clock and id generator (`packages/core/src/interaction-room.ts:361-381`); messages use `createAgentMessage`, which mints its own id and time (`packages/core/src/agent-communication.ts:363-382`).
 
 </details>
 
@@ -590,7 +590,7 @@ An Omega room gives you routing, permissions, the floor, the mailbox and a repla
 
 <details><summary>Source</summary>
 
-`runSociety` builds its own room for dispatch, the peer review rounds and `ask_member` (`packages/core/src/society-runtime.ts:4000-4016`, `packages/core/src/society-runtime.ts:4728-4764`, `packages/core/src/society-member-ask.ts:159-259`); the mesh bus (`packages/core/src/society-mesh-bus.ts:154`), which a tree builds only when `mesh.enabled` is `true` (`packages/core/src/society-tree.ts:2130`).
+`runSociety` builds its own room for dispatch, the peer review rounds and `ask_member` (`packages/core/src/society-runtime.ts:4091-4107`, `packages/core/src/society-runtime.ts:4825-4861`, `packages/core/src/society-member-ask.ts:159-259`); the mesh bus (`packages/core/src/society-mesh-bus.ts:154`), which a tree builds only when `mesh.enabled` is `true` (`packages/core/src/society-tree.ts:2548`).
 
 </details>
 

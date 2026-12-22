@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   InMemoryTraceSink, LocalSandbox, OmegaRuntime, ProviderRegistry, ToolRegistry, VERIFY_GATE_NUDGE_TEXT, createBaselineBashTools,
-  createRunShellJobs,
   type AgentSpec, type JsonObject, type Message, type ModelRequest, type ModelResponse, type RuntimePendingToolTurn,
   type ToolCall, type ToolDefinition
 } from "./index.js";
@@ -84,19 +83,6 @@ describe("run-end reap of background jobs and blocking-call orphans", () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ command: "sleep" });
     expect(typeof events[0]!.pid).toBe("number");
-  });
-
-  it("5d: a persistent shell-job table survives the runtime run and keeps the full redacted command", async () => {
-    const jobs = createRunShellJobs({ persistent: true });
-    const f = realRun(async (index) => index === 0
-      ? turn(toolCall("shell", { command: "printf retained; sleep 2", background: true }))
-      : done);
-    await f.run({ shellJobs: jobs });
-    const listed = jobs.list();
-    expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ state: "running", command: "printf", commandLine: "printf retained; sleep 2", pid: expect.any(Number) });
-    await jobs.stop(listed[0]!.jobId);
-    await jobs.reap({ timeoutMs: 5_000 });
   });
 
   it("5c: a run that suspends for approval kills its job, and the resumed run starts with an empty table", async () => {

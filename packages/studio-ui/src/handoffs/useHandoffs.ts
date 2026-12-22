@@ -18,5 +18,12 @@ export function useHandoffGraph(entryId: string, enabled: boolean) {
 
 /** The delegations `runId` has made so far, in the order they were stored; empty while `enabled` is false. */
 export function useHandoffDelegations(runId: string | undefined, enabled: boolean): readonly StudioHandoffDelegation[] {
-  return useFrameItems({ runId, enabled, mode: "events", read: studioHandoffDelegationOfFrame, same: (a, b) => a.taskId === b.taskId }).items;
+  return useFrameItems({
+    runId,
+    enabled,
+    mode: "events",
+    read: studioHandoffDelegationOfFrame,
+    key: (item) => item.taskId,
+    same: (a, b) => a.taskId === b.taskId,
+  }).items;
 }

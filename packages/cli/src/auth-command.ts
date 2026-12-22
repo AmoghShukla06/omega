@@ -1,16 +1,17 @@
 import { lstatSync, readFileSync } from "node:fs";
-import { resolveOneKeyGateway } from "@omega/core";
+import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
+  connectHomeDir,
   isTosAcknowledgedForVendor,
-  isUnusedClaudeToken,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
+import { scrubConnectBackups } from "./user-data-migration.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import {
   persistDefaultUserChatBackend,
@@ -23,8 +24,11 @@ import { getProviderCredential, normalizeProviderId, removeProviderCredential } 
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
+  configuredOAuthProviderLabel,
   normalizeEnterpriseHost,
-  resolveOAuthProviderConfig
+  oauthProviderVendors,
+  resolveOAuthProviderConfig,
+  resolveOAuthProviderConfigAsync
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "./chat/managed-settings.js";
@@ -35,9 +39,12 @@ import {
   runCodePasteLogin,
   runDeviceCodeLogin,
   runOAuthLogin,
+  revokeOAuthToken,
   type DevicePromptInfo
 } from "./connect/oauth-flow.js";
-import { readCodexCredential, readOpenCodeCredential } from "./connect/foreign-readers.js";
+import { readAzureCliCredential } from "./connect/azure-cli.js";
+import { readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential, readQwenCredential } from "./connect/foreign-readers.js";
+import { resolveGoogleAdcCredential } from "./connect/vertex-adc.js";
 import type { ClaudeCodeBinaryLookup } from "@omega/code-worker-adapter";
 import {
   CLAUDE_CODE_BACKEND,
@@ -47,7 +54,6 @@ import {
   type RunClaudeCodeLoginResult
 } from "./chat/claude-code-backend.js";
 import {
-  NO_CLAUDE_BROWSER_LOGIN,
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
@@ -55,7 +61,6 @@ import {
   readAnthropicConsoleKey,
   removeUnusedClaudeToken,
   replaceUnusedClaudeTokenWithApiKey,
-  UNUSED_CLAUDE_TOKEN_STATUS,
   type ClaudeRouteContext
 } from "./auth-claude-routes.js";
 
@@ -85,13 +90,27 @@ export interface AuthCommandIo {
   readonly sleep?: (ms: number) => Promise<void>;
   readonly pollIntervalMs?: number;
   readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
+  /** Test seam for the read-only gcloud ADC fallback. */
+  readonly execGcloud?: (args: readonly string[]) => Promise<string>;
   /** Project/workspace root for setup flows that need chat config parity. */
   readonly workspaceRoot?: string;
-  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
+  /** Test seam: the host probe behind setup's project sandbox readiness gate. */
+  readonly sandboxNetworkHost?: SandboxNetworkNoneHostInput;
+  readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string; clientId?: string };
   /** Codex credential reader override (tests inject fixtures instead of the real file). */
   readonly readCodex?: typeof readCodexCredential;
+  /** Claude Code credential reader override (tests inject fixtures instead of the real file). */
+  readonly readClaudeCode?: typeof readClaudeCodeCredential;
   /** OpenCode credential reader override (tests inject fixtures instead of the real file). */
   readonly readOpenCode?: typeof readOpenCodeCredential;
+  /** Gemini CLI credential reader override (tests inject fixtures instead of the real file). */
+  readonly readGemini?: typeof readGeminiCredential;
+  /** GitHub Copilot editor credential reader override (tests inject fixtures instead of the real file). */
+  readonly readCopilot?: typeof readCopilotAppsCredential;
+  /** Azure CLI credential reader override (tests inject a fixture instead of invoking `az`). */
+  readonly readAzureCli?: typeof readAzureCliCredential;
+  /** Qwen Code credential reader override (tests inject fixtures instead of the real file). */
+  readonly readQwen?: typeof readQwenCredential;
   /** False when `prompt` only handles terms cards (TUI) and cannot read a pasted OAuth code. */
   readonly supportsCodePastePrompt?: boolean;
   /**
@@ -105,7 +124,7 @@ export interface AuthCommandIo {
   readonly runClaudeCodeLogin?: () => Promise<RunClaudeCodeLoginResult>;
 }
 
-const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
+const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "vertex"];
 
 function writeOut(io: AuthCommandIo, text: string): void {
   io.stdout.write(text);
@@ -139,14 +158,14 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
  * Returns the vendor, or `undefined` when the operator named one that does not exist — the caller
  * must then refuse before touching the store. An absent vendor is still the documented default.
  */
-function vendorFromArgs(args: readonly string[]): ConnectVendor | undefined {
-  const resolved = resolveVendorArgument(args);
+function vendorFromArgs(args: readonly string[], env: NodeJS.ProcessEnv = process.env): ConnectVendor | undefined {
+  const resolved = resolveVendorArgument(args, undefined, env);
   return resolved.kind === "unknown" ? undefined : resolved.kind === "vendor" ? resolved.vendor : "anthropic";
 }
 
 /** The token the operator typed in vendor position when it names no known vendor. */
-function unknownVendorToken(args: readonly string[]): string | undefined {
-  const resolved = resolveVendorArgument(args);
+function unknownVendorToken(args: readonly string[], env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const resolved = resolveVendorArgument(args, undefined, env);
   return resolved.kind === "unknown" ? resolved.token : undefined;
 }
 
@@ -263,7 +282,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     }
     if (sub === "login") {
       const code = await authLogin(io, store, env, rest);
-      const vendor = vendorFromArgs(rest);
+      const vendor = vendorFromArgs(rest, env);
       const method = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
         ? "oauth-device"
         : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse")
@@ -293,7 +312,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--org"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--account", "--org", "--resource"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",
@@ -304,6 +323,7 @@ const LOGIN_BOOL_FLAGS = new Set([
   "--device",
   "--headless",
   "--browser",
+  "--adc",
   "--default",
   "--set-default",
   "--help",
@@ -412,10 +432,19 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
   }
 
+  // Keep the legacy no-vendor shorthand as the local Claude Code route. The explicit
+  // `omega auth login --anthropic --reuse` form is the read-only credential import.
+  const initialVendorArgument = resolveVendorArgument(args);
+  if (hasFlag(args, "--reuse") && initialVendorArgument.kind === "none") {
+    const env = io.env ?? process.env;
+    const store = io.store ?? new OmegaConnectStore({ env });
+    return await runClaudeCodeLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"), args);
+  }
+
   // A token in vendor position that names no vendor is refused HERE, before the method flag can
   // carry it into `auth login` as the default vendor. `omega login invalid-vendor --api-key --key X`
   // used to arrive at `auth login --anthropic --api-key --key X` and overwrite the real credential.
-  const vendorArgument = resolveVendorArgument(args);
+  const vendorArgument = resolveVendorArgument(args, undefined, io.env ?? process.env);
   if (vendorArgument.kind === "unknown") {
     writeErr(io, unknownVendorMessage(vendorArgument.token, "login", vendorNameFlag(args)));
     return UNKNOWN_VENDOR_EXIT_CODE; // 2, a usage error naming the closest vendors
@@ -424,11 +453,13 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   // Explicit forms delegate straight to `auth login` (which auto-opens the browser or device flow for --oauth).
   const explicitVendor = vendorArgument.kind === "vendor" ? vendorArgument.vendor : undefined;
   const implicitOAuth =
+    hasFlag(args, "--adc") ||
     hasFlag(args, "--device") ||
     hasFlag(args, "--headless") ||
     hasFlag(args, "--browser") ||
     hasFlag(args, "--accept-subscription-terms") ||
-    valueAfter(args, "--enterprise-url") !== undefined;
+    valueAfter(args, "--enterprise-url") !== undefined ||
+    valueAfter(args, "--account") !== undefined;
   const explicitMethod = hasFlag(args, "--api-key")
     ? "--api-key"
     : hasFlag(args, "--reuse")
@@ -450,9 +481,16 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   if (explicitVendor !== undefined || explicitMethod !== undefined) {
     const vendorFlag = `--${explicitVendor ?? "anthropic"}`;
     const keyValue = valueAfter(args, "--key");
-    const method = explicitMethod ?? (keyValue !== undefined ? "--api-key" : (explicitVendor === "github-copilot" || explicitVendor === "opencode") ? "--oauth" : "--api-key");
+    const method = explicitMethod ?? (keyValue !== undefined
+      ? "--api-key"
+      : explicitVendor === "azure"
+        ? "--reuse"
+        : (explicitVendor === "github-copilot" || explicitVendor === "opencode" || explicitVendor === "openai-chatgpt" || explicitVendor === "gitlab")
+          ? "--oauth"
+          : "--api-key");
     const enterpriseUrl = valueAfter(args, "--enterprise-url");
     const clientId = valueAfter(args, "--client-id");
+    const account = valueAfter(args, "--account");
     return await authCommand(
       [
         "login",
@@ -461,11 +499,14 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
         ...(keyValue !== undefined ? ["--key", keyValue] : []),
         ...(enterpriseUrl !== undefined ? ["--enterprise-url", enterpriseUrl] : []),
         ...(clientId !== undefined ? ["--client-id", clientId] : []),
+        ...(valueAfter(args, "--resource") !== undefined ? ["--resource", valueAfter(args, "--resource")!] : []),
+        ...(account !== undefined ? ["--account", account] : []),
         ...(hasFlag(args, "--yes") ? ["--yes"] : []),
         ...(hasFlag(args, "--accept-subscription-terms") ? ["--accept-subscription-terms"] : []),
         ...(hasFlag(args, "--device") ? ["--device"] : []),
         ...(hasFlag(args, "--headless") ? ["--headless"] : []),
         ...(hasFlag(args, "--browser") ? ["--browser"] : []),
+        ...(hasFlag(args, "--adc") ? ["--adc"] : []),
         ...(hasFlag(args, "--default") ? ["--default"] : []),
         ...(hasFlag(args, "--set-default") ? ["--set-default"] : [])
       ],
@@ -595,13 +636,13 @@ function vendorMaybe(args: readonly string[]): ConnectVendor | undefined {
 
 function loginHelp(): string {
   return [
-    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--device | --headless | --browser] [--enterprise-url <url>] [--accept-subscription-terms] [--yes]",
+    "omega login [<vendor>] [--api-key | --oauth | --reuse] [--key <value>] [--resource <name>] [--device | --headless | --browser] [--enterprise-url <url>] [--account <account>] [--accept-subscription-terms] [--yes]",
     "",
     "The quick way to connect a model. With no arguments it offers a choice:",
     "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker",
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
-    "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google",
+    "  4) Sign in with OAuth / subscription — Claude Pro/Max, ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, Vertex AI, GitLab Duo, Snowflake Cortex, Poe",
     "  5) Other vendor API key — any supported model provider",
     "",
     "  omega login [--device | --api-key <key>] [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json; default: device-code)\n  omega login --provider <id> [--api-key <k> | --oauth | --device] [--base-url <url>]  multi-provider keyring login",
@@ -611,9 +652,9 @@ function loginHelp(): string {
     "                            Claude subscription via your own local Claude Code (`claude auth status` / `claude auth login`);",
     "                            reads and stores no Claude token; ready for `omega chat --backend claude-code`",
     "  omega login <vendor> --oauth [--device|--headless|--browser] [--accept-subscription-terms]",
-    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")}`,
+    `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")} (vertex uses --adc)`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
-    "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST)",
+    "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST; Snowflake Cortex accepts --account <account> or SNOWFLAKE_ACCOUNT)",
     "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
@@ -673,14 +714,14 @@ async function authStatus(
           expiry = ` · expires ${d.toISOString()}`;
         }
       }
-      // A Claude subscription token an earlier version stored is quarantined and skipped by every route.
-      const quarantineNote = isUnusedClaudeToken(vendor, cred.authMode) ? UNUSED_CLAUDE_TOKEN_STATUS : "";
       const hostNote = cred.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
       const flowNote = cred.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
       writeOut(
         io,
-        `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}${quarantineNote}\n`
+        `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}\n`
       );
+    } else if (vendor === "vertex") {
+      writeOut(io, "  vertex: not configured (run `omega auth login --vertex --adc`)\n");
     } else {
       const envFallback = vendorEnvApiKey(vendor, env);
       if (envFallback !== undefined) {
@@ -717,7 +758,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       const remaining = await store.load().catch(() => undefined);
       if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
         const fallbackVendor = VENDORS.find(
-          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode)
+          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined
         );
         repairDefaultUserChatBackendOnLogout(
           store.dir,
@@ -730,9 +771,9 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     }
     return code;
   }
-  const vendor = vendorFromArgs(rest);
+  const vendor = vendorFromArgs(rest, env);
   if (vendor === undefined) {
-    writeErr(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "auth logout", vendorNameFlag(rest)));
+    writeErr(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "auth logout", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
   const loaded = await store.load();
@@ -744,24 +785,21 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   let removedProviderAccounts = 0;
   let removedFromKeyring = false;
   if (stored !== undefined) {
-    if (isUnusedClaudeToken(vendor, stored.authMode)) {
-      // Quarantined Claude subscription token: remove only that entry after confirmation or --yes.
-      const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
-      const code = await confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
-      if (code === 0 && repairStaleDefault) {
-        const remaining = await store.load().catch(() => undefined);
-        if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
-          const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
-          repairDefaultUserChatBackendOnLogout(
-            store.dir,
-            vendor,
-            fallbackVendor !== undefined
-              ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
-              : undefined
-          );
-        }
+    let oauthProvider: ReturnType<typeof resolveOAuthProviderConfig>;
+    if (stored.authMode === "oauth") {
+      try {
+        oauthProvider = resolveOAuthProviderConfig(vendor, {
+          env,
+          ...(stored.meta?.snowflakeAccount !== undefined ? { account: stored.meta.snowflakeAccount } : {}),
+          ...(stored.meta?.enterpriseHost !== undefined ? { enterpriseUrl: stored.meta.enterpriseHost } : {})
+        });
+      } catch {
+        // Logout must always clear stored credentials even if provider env or config is missing/invalid.
+        oauthProvider = undefined;
       }
-      return code;
+    }
+    if (oauthProvider?.revokeUrl !== undefined) {
+      await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
     }
     await store.clearCredential(vendor);
     removedFromConnect = true;
@@ -774,7 +812,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (authProviderId !== undefined) {
     removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
   }
-  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring) {
+  const scrubbedBackups = scrubConnectBackups(connectHomeDir(env), vendor);
+  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring && scrubbedBackups === 0) {
     // Nothing to remove: say so rather than report a removal that did not happen. (An env-var key
     // such as OPENAI_API_KEY is not stored here, so logout never affects it.)
     writeOut(io, `No ${vendor} credential stored; nothing removed.\n`);
@@ -782,7 +821,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   }
   // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
   const remaining = await store.load();
-  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined);
   if (fallbackVendor === undefined) {
     for (const candidate of VENDORS) {
       if (candidate === vendor) continue;
@@ -793,7 +832,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
       const candidateAuthId = normalizeProviderId(candidate);
       const keyringCred = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
-      if (keyringCred !== undefined && !isUnusedClaudeToken(candidate, keyringCred.authMethod === "oauth_pkce" || keyringCred.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+      if (keyringCred !== undefined) {
         fallbackVendor = candidate;
         break;
       }
@@ -823,9 +862,9 @@ async function authLogin(
   // Vendor validation is the FIRST thing this function does: an unknown vendor must not reach the
   // key prompt, the ToS gate, or `store.setCredential`. Falling back to the default here is how a
   // mistyped provider silently overwrote a real credential (OMEGA-QA-033).
-  const vendor = vendorFromArgs(rest);
+  const vendor = vendorFromArgs(rest, env);
   if (vendor === undefined) {
-    writeOut(io, unknownVendorMessage(unknownVendorToken(rest) ?? "", "login", vendorNameFlag(rest)));
+    writeOut(io, unknownVendorMessage(unknownVendorToken(rest, env) ?? "", "login", vendorNameFlag(rest)));
     return UNKNOWN_VENDOR_EXIT_CODE;
   }
   const loadedManaged = loadManagedSettings(env);
@@ -835,7 +874,7 @@ async function authLogin(
   }
   const attemptMethod: ManagedLoginMethod = hasFlag(rest, "--device") || hasFlag(rest, "--headless")
     ? "oauth-device"
-    : hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined
+    : hasFlag(rest, "--adc") || hasFlag(rest, "--oauth") || hasFlag(rest, "--browser") || hasFlag(rest, "--reuse") || valueAfter(rest, "--enterprise-url") !== undefined || valueAfter(rest, "--account") !== undefined
       ? "oauth-browser"
       : "api-key";
   const attemptOrg = valueAfter(rest, "--org") ?? env["OMEGA_ORG_ID"]?.trim();
@@ -850,14 +889,18 @@ async function authLogin(
   }
   const prompt = io.prompt ?? readLine;
 
-  // --- Claude subscription routes (`--anthropic --reuse` or `--anthropic --oauth`): use local unmodified `claude` CLI. ---
+  // --- OAuth paths: vendor support is validated BEFORE any terms gate. ---
   const wantsOAuth =
+    hasFlag(rest, "--adc") ||
     hasFlag(rest, "--oauth") ||
     hasFlag(rest, "--device") ||
     hasFlag(rest, "--headless") ||
     hasFlag(rest, "--browser") ||
-    valueAfter(rest, "--enterprise-url") !== undefined;
-  if (vendor === "anthropic" && (hasFlag(rest, "--reuse") || wantsOAuth)) {
+    valueAfter(rest, "--enterprise-url") !== undefined ||
+    valueAfter(rest, "--account") !== undefined;
+  // `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical
+  // no-vendor form as the local Claude Code route; explicit `--anthropic --reuse` is the import.
+  if (hasFlag(rest, "--reuse") && resolveVendorArgument(rest).kind === "none") {
     return await runClaudeCodeLoginAndPersist(
       io,
       store,
@@ -866,25 +909,51 @@ async function authLogin(
       rest
     );
   }
+  // Azure CLI is an official Entra sign-in, not a browser OAuth flow. Both `--oauth` and `--reuse`
+  // select the read-only Azure CLI token importer so the shell and TUI use the same path.
+  if (vendor === "azure" && (wantsOAuth || hasFlag(rest, "--reuse"))) {
+    return await reuseForeignCredential(io, store, env, vendor, {
+      ...(valueAfter(rest, "--resource") !== undefined ? { resourceName: valueAfter(rest, "--resource") } : {})
+    });
+  }
+  if (hasFlag(rest, "--reuse")) {
+    return await reuseForeignCredential(io, store, env, vendor, {
+      acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
+      yesPassed: hasFlag(rest, "--yes")
+    });
+  }
 
   // --- Subscription / OAuth paths: vendor support is validated BEFORE any terms gate! ---
-  if (wantsOAuth || hasFlag(rest, "--reuse")) {
-    if (hasFlag(rest, "--reuse")) {
-      return await reuseForeignCredential(io, store, env, vendor, {
-        acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
-        yesPassed: hasFlag(rest, "--yes")
-      });
-    }
+  if (wantsOAuth) {
     const enterpriseUrl = valueAfter(rest, "--enterprise-url");
     const clientId = valueAfter(rest, "--client-id");
+    // An editor login is the least-friction Copilot sign-in. Prefer importing it before starting
+    // device OAuth, but fall through silently when the editor has no saved GitHub token.
+    if (
+      vendor === "github-copilot" &&
+      !hasFlag(rest, "--device") &&
+      !hasFlag(rest, "--headless") &&
+      !hasFlag(rest, "--browser")
+    ) {
+      const reused = await reuseForeignCredential(io, store, env, vendor, {
+        acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
+        yesPassed: hasFlag(rest, "--yes"),
+        silentIfMissing: true,
+        ...(enterpriseUrl !== undefined ? { enterpriseHost: enterpriseUrl } : {})
+      });
+      if (reused !== -1) return reused;
+    }
+    const account = valueAfter(rest, "--account");
     return await oauthLogin(io, store, vendor, {
       env,
       acceptSubscriptionTerms: hasFlag(rest, "--accept-subscription-terms"),
       yesPassed: hasFlag(rest, "--yes"),
       forceDevice: hasFlag(rest, "--device") || hasFlag(rest, "--headless"),
       forceBrowser: hasFlag(rest, "--browser"),
+      forceAdc: hasFlag(rest, "--adc"),
       ...(enterpriseUrl !== undefined ? { enterpriseUrl } : {}),
-      ...(clientId !== undefined ? { clientId } : {})
+      ...(clientId !== undefined ? { clientId } : {}),
+      ...(account !== undefined ? { account } : {})
     });
   }
 
@@ -946,7 +1015,12 @@ async function storeApiKey(
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
-  const resolved = await resolveConnectBackend({ vendor, store, env });
+  // A vendor that also needs its resource or account (Azure, Snowflake Cortex) cannot build a backend
+  // yet; the key is stored all the same, and the note below names the missing setting.
+  const resolved = await resolveConnectBackend({ vendor, store, env }).catch((error: unknown) => ({
+    ok: false as const,
+    reason: error instanceof Error ? error.message : String(error)
+  }));
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   const defaultUpdated = persistDefaultUserChatBackend(
@@ -1078,8 +1152,11 @@ export interface OAuthLoginInvocationOptions {
   readonly yesPassed?: boolean;
   readonly forceDevice?: boolean;
   readonly forceBrowser?: boolean;
+  readonly forceAdc?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
+  /** Account identifier used to build account-scoped OAuth endpoints (Snowflake Cortex). */
+  readonly account?: string;
   /**
    * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
    * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
@@ -1119,9 +1196,6 @@ export async function loginViaOAuth(
 
 /** Format the exact refusal line when a vendor does not support direct Connect OAuth sign-in. */
 export function unsupportedOAuthVendorMessage(vendor: string): string {
-  if (vendor.trim().toLowerCase() === "anthropic") {
-    return NO_CLAUDE_BROWSER_LOGIN;
-  }
   const safe = maskEchoedSpan(vendor);
   return `OAuth sign-in isn't available for ${safe}; use \`omega login ${safe} --api-key\`.\n`;
 }
@@ -1139,10 +1213,12 @@ async function oauthLogin(
   // Never display another vendor's terms notice (e.g. ChatGPT's) for a vendor without OAuth.
   let provider;
   try {
-    provider = resolveOAuthProviderConfig(vendor, {
+    provider = await resolveOAuthProviderConfigAsync(vendor, {
       env,
       ...(options.enterpriseUrl !== undefined ? { enterpriseUrl: options.enterpriseUrl } : {}),
-      ...(options.clientId !== undefined ? { clientId: options.clientId } : {})
+      ...(options.clientId !== undefined ? { clientId: options.clientId } : {}),
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      ...(options.account !== undefined ? { account: options.account } : {})
     });
   } catch (error) {
     writeErr(io, `${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
@@ -1152,12 +1228,51 @@ async function oauthLogin(
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
+  if (vendor === "vertex" && options.forceAdc === true) {
+    const adc = await resolveGoogleAdcCredential({ env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(io.now !== undefined ? { now: io.now } : {}), ...(io.execGcloud !== undefined ? { execGcloud: io.execGcloud } : {}) });
+    if (!adc.ok) {
+      writeErr(io, `Google Vertex AI sign-in failed: ${adc.reason}\n`);
+      return 1;
+    }
+    const projectId = env.GOOGLE_CLOUD_PROJECT?.trim() || adc.projectId || adc.authorizedUser?.quotaProjectId;
+    const credential: ConnectCredential = {
+      vendor,
+      authMode: "oauth",
+      secret: new RedactedSecret(adc.token.accessToken, "vertex-oauth"),
+      ...(adc.token.refreshToken !== undefined || adc.authorizedUser !== undefined
+        ? { refreshToken: new RedactedSecret(adc.token.refreshToken ?? adc.authorizedUser!.refreshToken, "vertex-refresh") }
+        : {}),
+      expiresAt: adc.token.expiresAt,
+      source: "login",
+      meta: {
+        adcPath: adc.path,
+        ...(projectId !== undefined ? { projectId } : {})
+      }
+    };
+    await store.setCredential(credential);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, "oauth"), { onlyIfUnset: true });
+    writeOut(io, `Stored ${vendor} ADC OAuth credential (${credential.secret.preview()}) in ${store.file}.\n`);
+    return 0;
+  }
   if (options.forceBrowser === true && provider.supportsBrowserPkce === false) {
     writeErr(
       io,
       `Browser PKCE OAuth is not supported for ${vendor}; run \`omega login ${vendor} --oauth\` (device-code flow) instead.\n`
     );
     return 2;
+  }
+  if (vendor === "gitlab") {
+    const host = options.enterpriseUrl?.trim() || env["GITLAB_HOST"]?.trim() || env["GITLAB_INSTANCE_URL"]?.trim();
+    const enterprise = normalizeEnterpriseHost(host, "gitlab.com");
+    const bundled = CONNECT_OAUTH_PROVIDERS.gitlab?.clientId;
+    if (enterprise !== undefined && provider.clientId === bundled) {
+      writeErr(
+        io,
+        "GitLab self-managed OAuth needs a public GitLab OAuth application. Register the exact callback " +
+          "http://127.0.0.1:8080/callback with the `api` scope, then pass `--client-id <id>` or set `GITLAB_OAUTH_CLIENT_ID`.\n"
+      );
+      return 2;
+    }
   }
 
   // STEP 2: Vendor-specific terms gate (uses ONLY this vendor's `provider.termsNotice`).
@@ -1253,18 +1368,39 @@ async function oauthLogin(
     if (result.accountId !== undefined) {
       meta.chatgptAccountId = result.accountId;
     }
+    if (result.clientId !== undefined) {
+      meta.oauthClientId = result.clientId;
+    }
     if (provider.supportsEnterpriseHost) {
-      const enterprise = normalizeEnterpriseHost(options.enterpriseUrl ?? env["GH_HOST"]);
+      const enterpriseRaw = vendor === "gitlab"
+        ? options.enterpriseUrl ?? env["GITLAB_HOST"] ?? env["GITLAB_INSTANCE_URL"]
+        : options.enterpriseUrl ?? env["GH_HOST"];
+      const enterprise = normalizeEnterpriseHost(enterpriseRaw, vendor === "gitlab" ? "gitlab.com" : "github.com");
       if (enterprise !== undefined) {
-        meta.enterpriseHost = enterprise.host;
+        if (vendor === "gitlab") meta.gitlabInstanceUrl = enterprise.origin;
+        else meta.enterpriseHost = enterprise.host;
       }
     }
     if (vendor === "openrouter") {
       meta.oauthFlow = "openrouter-pkce";
     }
+    if (vendor === "google") {
+      meta.oauthFlow = "google-code-assist-pkce";
+    }
+    if (vendor === "snowflake-cortex") {
+      const account = options.account ?? env["SNOWFLAKE_ACCOUNT"]?.trim();
+      if (account !== undefined && account.length > 0) meta.snowflakeAccount = account;
+    }
     // The token was issued to this client: a refresh must send the same client ID, not the built-in one.
-    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId) {
+    if (provider.clientId !== CONNECT_OAUTH_PROVIDERS[vendor]?.clientId && result.clientId === undefined) {
       meta.oauthClientId = provider.clientId;
+    }
+    // Config-declared providers keep discovered endpoints in non-secret credential metadata so
+    // refresh works without repeating discovery on every model request.
+    if (CONNECT_OAUTH_PROVIDERS[vendor] === undefined) {
+      meta.oauthAuthorizeUrl = provider.authorizeUrl;
+      meta.oauthTokenUrl = provider.tokenUrl;
+      if (provider.deviceAuthorizationUrl !== undefined) meta.oauthDeviceAuthorizationUrl = provider.deviceAuthorizationUrl;
     }
     const credential: ConnectCredential = {
       vendor,
@@ -1295,10 +1431,12 @@ async function oauthLogin(
     }
     const replaceQuarantinedAnthropic =
       vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
-      onlyIfUnset: true,
-      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
-    });
+    if (CONNECT_OAUTH_PROVIDERS[vendor] !== undefined) {
+      persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+        onlyIfUnset: true,
+        ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+      });
+    }
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
@@ -1328,10 +1466,28 @@ async function reuseForeignCredential(
   store: OmegaConnectStore,
   env: NodeJS.ProcessEnv,
   vendor: ConnectVendor,
-  options: { readonly acceptSubscriptionTerms?: boolean; readonly yesPassed?: boolean } = {}
+  options: {
+    readonly acceptSubscriptionTerms?: boolean;
+    readonly yesPassed?: boolean;
+    /** Internal auto-import path: do not print a miss because OAuth will run next. */
+    readonly silentIfMissing?: boolean;
+    readonly enterpriseHost?: string;
+    readonly resourceName?: string | undefined;
+  } = {}
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
-  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode")) {
+  if (vendor === "azure") {
+    const result = await (io.readAzureCli ?? readAzureCliCredential)({ env, ...(options.resourceName !== undefined ? { resourceName: options.resourceName } : {}) });
+    if (!result.ok || result.credential === undefined) {
+      writeErr(io, `Could not reuse Azure CLI credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
+      return 1;
+    }
+    await store.setCredential(result.credential);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
+    writeOut(io, `Imported azure oauth credential from ${result.origin ?? "Azure CLI"} (${result.credential.secret.preview()}; read-only, the source was not modified).\n`);
+    return 0;
+  }
+  if (provider === undefined || (vendor !== "openai" && vendor !== "opencode" && vendor !== "anthropic" && vendor !== "google" && vendor !== "github-copilot" && vendor !== "qwen")) {
     writeErr(io, unsupportedOAuthVendorMessage(vendor));
     return 2;
   }
@@ -1347,8 +1503,20 @@ async function reuseForeignCredential(
   }
   const result = vendor === "opencode"
     ? await (io.readOpenCode ?? readOpenCodeCredential)({ env })
-    : await (io.readCodex ?? readCodexCredential)({});
+    : vendor === "anthropic"
+      ? await (io.readClaudeCode ?? readClaudeCodeCredential)({ env })
+    : vendor === "google"
+      ? await (io.readGemini ?? readGeminiCredential)({ env })
+    : vendor === "github-copilot"
+      ? await (io.readCopilot ?? readCopilotAppsCredential)({
+          env,
+          ...(options.enterpriseHost !== undefined ? { enterpriseHost: options.enterpriseHost } : {})
+        })
+    : vendor === "qwen"
+      ? await (io.readQwen ?? readQwenCredential)({ env })
+      : await (io.readCodex ?? readCodexCredential)({});
   if (!result.ok || result.credential === undefined) {
+    if (options.silentIfMissing === true) return -1;
     writeErr(io, `Could not reuse ${maskEchoedSpan(vendor)} credentials: ${maskEchoedValue(result.reason ?? "unknown reason")}\n`);
     return 1;
   }
@@ -1378,13 +1546,16 @@ function authHelp(): string {
     "          --device | --headless            force headless device-code or code-paste OAuth flow",
     "                                           (auto-defaulted over SSH, CI, and containers)",
     "          --browser                        force browser loopback PKCE S256 flow",
-    "          --enterprise-url <url>           GitHub Enterprise Server URL for --github-copilot (or GH_HOST)",
+    "          --enterprise-url <url>           Enterprise URL for --github-copilot (GH_HOST) or --gitlab (GITLAB_HOST/GITLAB_INSTANCE_URL)",
+    "          --resource <name>                Azure OpenAI resource name for --azure --reuse (or set AZURE_OPENAI_RESOURCE)",
+    "          --account <account>              Snowflake Cortex account (or set SNOWFLAKE_ACCOUNT)",
     "          --client-id <id>                 override the public OAuth client id",
     "          --accept-subscription-terms      acknowledge the vendor's subscription/OAuth terms non-interactively",
     "                                           (--yes alone does not accept vendor subscription terms)",
-    "          --reuse                          --openai / --opencode: import the local CLI login, READ-ONLY;",
-    "                                           --anthropic: connect your local Claude Code CLI (`claude auth status` / `claude auth login`)",
-    "                                           for `omega chat --backend claude-code` (reads and stores no Claude token)",
+    "          --reuse                          --openai / --opencode / --anthropic / --google / --github-copilot: import the local CLI/editor login, READ-ONLY;",
+    "                                           --anthropic reads Claude Code's existing OAuth credential file (or macOS Keychain)",
+    "                                           into ~/.omega/connect.json; the source is never modified",
+    "                                           use the interactive Claude Code choice for `omega chat --backend claude-code`",
     "  status  [--json]                         show configured backends without printing secrets",
     "  logout  [--<vendor> | <vendor>] [--yes]  remove a stored credential",
     "  logout  --claude-token [--yes]           remove only a stored Anthropic OAuth token; asks first (type y), or --yes",
@@ -1455,7 +1626,7 @@ async function runInteractiveLoginPicker(
   writeOut(io, "  1) Claude subscription — sign in via your local Claude Code (`claude`) for `omega chat --backend claude-code` and code-worker\n");
   writeOut(io, "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)\n");
   writeOut(io, "  3) OpenAI API key\n");
-  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google\n");
+  writeOut(io, "  4) Sign in with OAuth / subscription — ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Qwen Code, Kimi, OpenRouter, Google, GitLab Duo, Snowflake Cortex, Poe\n");
   writeOut(io, "  5) Other vendor API key — any supported model provider\n");
   const choice = (await prompt("Choose [1-5] or type a vendor name: ")).trim();
   if (choice === "1" || /^(?:claude-code|claude-sub|claude-subscription|claude\s+(?:--)?oauth|anthropic\s+(?:--)?oauth)$/iu.test(choice)) {
@@ -1473,12 +1644,13 @@ async function runInteractiveLoginPicker(
   }
   if (choice === "4") {
     writeOut(io, "Sign in with OAuth / subscription:\n");
-    for (let i = 0; i < CONNECT_OAUTH_VENDORS.length; i += 1) {
-      const v = CONNECT_OAUTH_VENDORS[i]!;
+    const oauthVendors = oauthProviderVendors(io.env ?? process.env);
+    for (let i = 0; i < oauthVendors.length; i += 1) {
+      const v = oauthVendors[i]!;
       const cfg = CONNECT_OAUTH_PROVIDERS[v];
-      writeOut(io, `  ${i + 1}) ${cfg?.label ?? v} (${v})\n`);
+      writeOut(io, `  ${i + 1}) ${cfg?.label ?? configuredOAuthProviderLabel(v, io.env ?? process.env) ?? v} (${v})\n`);
     }
-    const pick = (await prompt(`Choose provider [1-${CONNECT_OAUTH_VENDORS.length}] or name: `)).trim();
+    const pick = (await prompt(`Choose provider [1-${oauthVendors.length}] or name: `)).trim();
     if (pick.length === 0) {
       writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
       return 0;
@@ -1490,11 +1662,11 @@ async function runInteractiveLoginPicker(
       return await runClaudeCodeLoginAndPersist(io, store, env, false);
     }
     const chosenVendor: ConnectVendor | undefined =
-      Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= CONNECT_OAUTH_VENDORS.length
-        ? CONNECT_OAUTH_VENDORS[idx - 1]
-        : vendorForBackend(pick);
-    if (chosenVendor === undefined || CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined) {
-      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${CONNECT_OAUTH_VENDORS.join(", ")}.\n`);
+      Number.isInteger(idx) && String(idx) === pick && idx >= 1 && idx <= oauthVendors.length
+        ? oauthVendors[idx - 1]
+        : (oauthVendors.find((candidate) => candidate === pick) ?? vendorForBackend(pick));
+    if (chosenVendor === undefined || (!oauthVendors.includes(chosenVendor) && CONNECT_OAUTH_PROVIDERS[chosenVendor] === undefined)) {
+      writeErr(io, `Invalid OAuth provider "${maskEchoedSpan(pick)}". Supported: ${oauthVendors.join(", ")}.\n`);
       return 2;
     }
     return await authCommand(["login", `--${chosenVendor}`, "--oauth"], { ...io, prompt });

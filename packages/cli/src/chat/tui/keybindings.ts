@@ -55,7 +55,8 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       // CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.
       { keys: "⌃A", action: "watch the society — per-member activity (while a society runs)" },
       // W2-18 — the App's global handler steps reasoning effort down/up (routes through /effort).
-      { keys: "⌥, · ⌥.", action: "reasoning effort — lower · deeper" }
+      { keys: "⌃,", action: "reasoning effort — lower (⌥, also)", rebind: "effort-down" },
+      { keys: "⌃.", action: "reasoning effort — deeper (⌥. also)", rebind: "effort-up" }
     ]
   },
   {

@@ -24,7 +24,7 @@ export interface ResponsesTransportFlags {
   /** The model reasons, so an unstored request asks for its encrypted reasoning to replay it. */
   readonly reasoningModel: boolean;
   /** The endpoint's pinned `parallel_tool_calls` (`EndpointRequestDefaults`); absent ⇒ no field. */
-  readonly parallelToolCalls?: boolean;
+  readonly parallelToolCalls?: boolean; readonly keepsTurnHints?: true; // Set on every Responses route: a turn hint stays in `input` where shown.
 }
 
 /**
@@ -44,7 +44,7 @@ export function responsesTransportFlags(
     supportsTemperature: capabilities.temperature.value === "yes",
     supportsOriginalImageDetail: capabilities.originalImageDetail.value === "yes",
     reasoningModel: capabilities.reasoning.value === "yes",
-    store: capabilities.serverSidePersistence.value === "yes",
+    store: capabilities.serverSidePersistence.value === "yes", keepsTurnHints: true,
     // The route refuses a non-streaming POST, so generate() must drain its own stream().
     requireStream: capabilities.nonStreaming.value !== "yes",
     ...(parallelToolCalls !== undefined ? { parallelToolCalls } : {})
@@ -161,8 +161,23 @@ export function hostedChatRouteReadsImages(vendor: string, model: string): boole
       return /^accounts\/fireworks\/(models|routers)\/(kimi-k3|kimi-latest|kimi-fast-latest|ember-|inkling|glm-5p3-flash|glm-flash-latest|qwen3p8-max|qwen-max-latest|deepseek-v4p1-flash|deepseek-flash-latest)/.test(id);
     case "openrouter":
       // A gateway: the id is `<maker>/<model>`, and only a maker's multimodal lines are listed.
-      return /^(openai\/(gpt-4o|gpt-4\.1|gpt-5)|anthropic\/claude|google\/gemini|x-ai\/grok-([4-9]|\d{2,}))/.test(id);
+      return /^(openai\/(gpt-4o|gpt-4\.1|gpt-5)|anthropic\/claude|google\/gemini|x-ai\/grok-([4-9]|\d{2,})|deepseek\/deepseek-v4|qwen\/qwen[^/]*(?:vl|3\.[6-9])|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-[^/]*(?:v|vision|5\.[2-9]))/.test(id);
     default:
       return false;
   }
+}
+
+/**
+ * Whether an unprefixed or gateway-routed model id supports multimodal image inputs (for example
+ * `deepseek/deepseek-v4.1-flash-1214`, `claude-*`, `gpt-5*`, `gemini-*`, `grok-4+`), enabling tool-result
+ * image bridging (`view_image` and image `file_read`). Runtime media fallback degrades cleanly to text
+ * if a particular endpoint rejects image parts.
+ */
+export function gatewayRouteReadsImages(model: string): boolean {
+  const id = model.trim().toLowerCase();
+  if (!id) return false;
+  if (id.includes("/")) {
+    return hostedChatRouteReadsImages("openrouter", id);
+  }
+  return /^(gemini-|claude-|gpt-(?:4o|4\.1|5)|grok-(?:[4-9]|\d{2,})|deepseek-v4|kimi-k(?:2\.[5-9]|3)|qwen[^/]*(?:vl|3\.[6-9]))/.test(id);
 }

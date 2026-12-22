@@ -86,7 +86,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The flag and its default: `packages/memory/src/types.ts:525-531`. The keyword law, `matched x 2 + importance + recency`, and its signals: `packages/memory/src/stores/memory.ts:14943-14974`.
+The flag and its default: `packages/memory/src/types.ts:525-531`. The keyword law, `matched x 2 + importance + recency`, and its signals: `packages/memory/src/stores/memory.ts:14950-14981`.
 
 </details>
 
@@ -232,7 +232,7 @@ Wrap the store with `createExplainableMemoryStore` to call `store.explain(query)
 
 <details><summary>Source</summary>
 
-The runtime calls `assembleContextPack` without extra assembly options through `assembleRunContextPack` when no promoted context repair policy applies (`packages/core/src/runtime.ts:10519-10540`, `packages/core/src/contexts.ts:4211-4243`). Assembly searches with the run identity and builds a pack using the entry and token budgets (`packages/core/src/contexts.ts:243-255`, `packages/core/src/contexts.ts:333-338`). `memoriesRecalled`, when present, contains the pack's entry records (`packages/core/src/runtime.ts:9740-9742`). The recall planner is `packages/memory/src/stores/memory.ts:11698-11712`, and the explainable-store wrapper is `packages/memory/src/memory-explain.ts:176-187`.
+The runtime calls `assembleContextPack` through `assembleRunContextPack` when no promoted context repair policy applies (`packages/core/src/runtime.ts:11046-11067`, `packages/core/src/contexts.ts:4219-4251`). Assembly searches with the run identity and builds a pack using the entry and token budgets (`packages/core/src/contexts.ts:242-254`, `packages/core/src/contexts.ts:332-337`). `memoriesRecalled`, when present, contains the pack's entry records (`packages/core/src/runtime.ts:10232-10234`). The recall planner is `packages/memory/src/stores/memory.ts:11797-11821`, and the explainable-store wrapper is `packages/memory/src/memory-explain.ts:176-187`.
 
 </details>
 

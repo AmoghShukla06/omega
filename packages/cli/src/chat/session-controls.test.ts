@@ -527,6 +527,26 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
       { role: "assistant", content: "hello" }
     ]);
   });
+
+  it("rejects oversized failed-turn evidence instead of expanding the pager budget", () => {
+    const rec = recordWithMetadata({
+      chatSessionId: "sess-failed",
+      transcript: [{
+        role: "assistant",
+        content: "failure",
+        failedTurn: {
+          protocol: "omega-chat-failed-turn/v1",
+          version: 1,
+          partialText: "x".repeat(4_001),
+          error: "provider failed",
+          toolCalls: [],
+          toolResults: [],
+          outputs: []
+        }
+      }] as unknown as JsonValue
+    });
+    expect(restoreTranscript(rec)[0]?.metadata).toBeUndefined();
+  });
 });
 
 describe("chat session project isolation", () => {
@@ -614,6 +634,20 @@ describe("chat session project isolation", () => {
     expect(longFirst.sessionId.length).toBe(80);
     expect(longSecond.sessionId.length).toBe(80);
     expect(longSecond.sessionId).not.toBe(longFirst.sessionId);
+  });
+
+  it("names a fork asked for with a long run of separators in linear time, trimmed as before", async () => {
+    const store = new InMemoryDurableRunStore();
+    // The old `/^-+|-+$/g` restarted its scan at every one of these hyphens: quadratic, seconds at this length.
+    const requested = `--a${"-".repeat(200_000)}b!!`;
+    const started = performance.now();
+    const fork = await createForkedSession(store, agent, "base", "project", [], requested);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(fork.ok).toBe(true);
+    expect(fork.sessionId.startsWith("a---")).toBe(true);
+    expect(fork.sessionId.length).toBe(80);
+    const short = await createForkedSession(store, agent, "base", "project", [], " --my fork!! ");
+    expect(short.sessionId).toBe("my-fork");
   });
 
   it("rejects fractional token totals as malformed accounting", () => {

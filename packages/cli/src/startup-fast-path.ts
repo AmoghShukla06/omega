@@ -218,6 +218,7 @@ export function renderFastTopLevelHelp(): string {
     "",
     "Build & run agents:",
     "  omega init [dir]                       scaffold an agent project (spec, workflow, eval)",
+    "  omega project export|import <archive> [--json]  move local chat state as a portable snapshot",
     "  omega export --definition <omega-agent.json> --out <dir> [--json]  export an archive as a runnable project",
     "  omega run --spec <file> --input \"...\"  run an agent spec",
     "  omega validate --spec <file>           validate an agent spec",

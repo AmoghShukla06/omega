@@ -124,7 +124,7 @@ export function checkout(order: Order, journal: OmegaDurableTaskJournalStore, ta
 
 <details><summary>Source</summary>
 
-The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1750-1758`.
+The epoch runner, the replay of succeeded activities and the journal writes: `packages/core/src/durable-task.ts:862-1068`. The key: `packages/core/src/durable-task.ts:2293-2304`. The file journal: `packages/core/src/durable-task-journal-store.ts:150-170`. The SQLite journal: `packages/core/src/sqlite.ts:1745-1753`.
 
 </details>
 

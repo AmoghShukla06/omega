@@ -34,7 +34,7 @@ import { parseShellEvents } from "./shell-line-commands.js";
 import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import {
   COMMAND_WRAPPERS,
-  SHELL_PROGRAMS,
+  isShellProgram,
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
@@ -49,6 +49,15 @@ import {
   type OmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
+import {
+  ShellReadBudget,
+  ShellReadingTooLarge,
+  TOO_LARGE_TO_GRADE,
+  omegaShellCommandWords,
+  spendShellReading,
+  withinShellReadBudget,
+  type OmegaShellCommandWords
+} from "./worker-command-segments.js";
 
 const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
   low: 0,
@@ -59,7 +68,7 @@ const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
 
 /**
  * Non-shell interpreters and code-reading tools that execute code supplied on standard input.
- * Combined with {@link SHELL_PROGRAMS} and `xargs` for C0747 stdin grading.
+ * Combined with {@link isShellProgram} and `xargs` for C0747 stdin grading.
  */
 export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
   "python",
@@ -223,7 +232,7 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
   if (effective === undefined) return false;
   return (
     isCodeReadingInterpreterName(effective.program) ||
-    SHELL_PROGRAMS.has(effective.program) ||
+    isShellProgram(effective.program) ||
     effective.program === "xargs"
   );
 }
@@ -305,7 +314,7 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
       }
       continue;
     }
-    if (arg === "-C" || arg === "--git-dir" || arg === "--work-tree" || arg === "--namespace" || arg === "--super-prefix") {
+    if (arg === "-C" || arg === "--git-dir" || arg === "--work-tree" || arg === "--namespace" || arg === "--super-prefix" || arg === "--attr-source") {
       i += 1;
       continue;
     }
@@ -313,6 +322,138 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
     return { subcommand: arg.toLowerCase(), rest: args.slice(i + 1), hasHookConfig };
   }
   return undefined;
+}
+
+const GIT_LOCAL_DISCARD_FACTOR = "git_destructive_local";
+
+function hasGitShortFlag(args: readonly string[], flag: string): boolean {
+  return args.some((arg) => arg.length > 1 && arg[0] === "-" && arg[1] !== "-" && arg.slice(1).includes(flag));
+}
+
+function hasGitLongFlagPrefix(args: readonly string[], full: string, minPrefix: string): boolean {
+  return args.some((arg) => {
+    const eq = arg.indexOf("=");
+    const flag = (eq >= 0 ? arg.slice(0, eq) : arg).toLowerCase();
+    return matchesLongFlagPrefix(flag, full, minPrefix);
+  });
+}
+
+function firstGitPositional(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--") return args[i + 1];
+    if (!arg.startsWith("-")) return arg;
+    if (arg === "-m" || arg === "--message" || arg === "--pathspec-from-file") i += 1;
+  }
+  return undefined;
+}
+
+/** The only options a staged-only `git restore` may carry, each written alone. */
+const GIT_RESTORE_STAGED_ONLY_OPTIONS: ReadonlySet<string> = new Set(["-S", "--staged", "-q", "--quiet"]);
+
+/**
+ * Whether `git restore` touches only the index. Only a direct, fully literal argv counts: every word up
+ * to the pathspecs is `exact` (the shell passes it to Git as read), and every option is `-S`, `--staged`,
+ * `-q` or `--quiet` written alone. Words after `--` or `--end-of-options` are pathspecs. Anything else
+ * (a cluster such as `-qS`, a value such as `-s X`, `-sX` or `--source=X`, an abbreviation, an expansion
+ * or a glob) is where a reader that is not Git can miss a `-W`/`--worktree`, so it counts as a full
+ * discard. Without `exact` (Git's argv is not fully known) nothing counts as staged-only.
+ */
+function isGitRestoreStagedOnly(args: readonly string[], exact: readonly boolean[] | undefined): boolean {
+  if (exact === undefined) return false;
+  let staged = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (exact[i] !== true) return false;
+    if (arg === "--" || arg === "--end-of-options") return staged;
+    if (!arg.startsWith("-")) continue;
+    if (!GIT_RESTORE_STAGED_ONLY_OPTIONS.has(arg)) return false;
+    staged ||= arg === "-S" || arg === "--staged";
+  }
+  return staged;
+}
+
+/**
+ * Detect local Git operations that can discard uncommitted work or remove recoverable refs. A
+ * subcommand that is an expansion or a glob (`git $X .`) can be any of them.
+ */
+function collectGitLocalDiscardHits(subcommand: string, args: readonly string[], exact?: readonly boolean[]): SegmentRiskHit[] {
+  const force = hasGitShortFlag(args, "f") || hasGitLongFlagPrefix(args, "--force", "--fo") ||
+    hasGitLongFlagPrefix(args, "--discard-changes", "--di");
+  const hasSeparator = args.includes("--");
+  const operation = firstGitPositional(args);
+
+  if (/[$`*?[{]/.test(subcommand) ||
+    (subcommand === "checkout" && (hasSeparator || force || operation === ".")) ||
+    (subcommand === "restore" && !isGitRestoreStagedOnly(args, exact)) ||
+    (subcommand === "switch" && force) ||
+    (subcommand === "reset" && hasGitLongFlagPrefix(args, "--hard", "--ha")) ||
+    (subcommand === "clean" && force) ||
+    (subcommand === "branch" && (hasGitShortFlag(args, "D") || (hasGitShortFlag(args, "d") && force) ||
+      (hasGitLongFlagPrefix(args, "--delete", "--de") && force))) ||
+    (subcommand === "stash" && (operation === "drop" || operation === "clear")) ||
+    (subcommand === "worktree" && operation === "remove" && force)) {
+    return [{ level: "high", factor: GIT_LOCAL_DISCARD_FACTOR }];
+  }
+  return [];
+}
+
+/**
+ * Classify only local Git operations that can discard work or recoverable refs. The broader hardened
+ * classifier uses this parser so `git -C repo reset HEAD~1 --hard` cannot escape through a different
+ * command surface or a reordered flag list. It reads the shell's own words, never re-split text:
+ * `git restore ':!x -S'` passes Git one pathspec, not `-S`.
+ *
+ * Git started any other way counts too: a `git` word anywhere in a command (`xargs git …`,
+ * `find -exec git …`, `env git …`, `git bisect run git …`), an argument that holds a command line
+ * (`eval '…'`, `sh -c '…'` under `find`, `git submodule foreach '…'`), and an alias for Git.
+ * A program word the shell expands (`$G restore .`) can be Git as well. Only a line that is one
+ * plain `git` command shows Git's whole argv; anything else can add words
+ * (`echo -W | xargs git restore -S .`) or redefine `git`, so it never counts as staged-only. Nor does
+ * a line with a `$`, a backquote, a backslash, a `~`, a `;`, a `|`, a parenthesis, a control character
+ * or `&>`: they expand, start another command, or shells read them differently (`$'\' -W . #\''` is
+ * one word in Bash but `$\`, `-W`, `.` and a comment in dash, and `git restore . &>f --staged` runs
+ * `git restore .` in dash), so its words are never known for sure.
+ */
+function classifyGitLocalOperationRisk(command: string): OmegaCommandRiskAssessment {
+  let level: OmegaCommandRiskLevel = "low";
+  const factors = new Set<string>();
+  const raise = (hits: readonly SegmentRiskHit[]): void => {
+    for (const hit of hits) {
+      factors.add(hit.factor);
+      if (RISK_ORDER[hit.level] > RISK_ORDER[level]) level = hit.level;
+    }
+  };
+  const scan = ({ words, exact }: OmegaShellCommandWords, sole: boolean, depth: number): void => {
+    const alias = programBasename(words[0] ?? "") === "alias";
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i]!;
+      // A program word the shell still expands (`$G`, `$(…)`, `/usr/bin/gi?`) can be Git; it is read
+      // as Git only when a literal discard subcommand follows.
+      const literalGit = programBasename(word) === "git";
+      if (literalGit || (i === 0 && exact[0] === false)) {
+        spendShellReading(words.length - i); // each `git` word reads the rest of its command: charged to the judgement
+        const args = words.slice(i + 1);
+        const git = findGitSubcommand(args);
+        if (git === undefined || (!literalGit && /[$`*?[{]/.test(git.subcommand))) continue;
+        const start = i + 1 + args.length - git.rest.length;
+        const known = sole && i === 0 && exact.slice(0, start).every(Boolean) ? exact.slice(start) : undefined;
+        raise(collectGitLocalDiscardHits(git.subcommand, git.rest, known));
+      } else if (i > 0 && depth < 4 && (alias || /[\s;&|]/.test(word))) {
+        const inner = omegaShellCommandWords(alias ? word.slice(word.indexOf("=") + 1) : word);
+        // An alias's call site supplies Git's subcommand, so an alias for Git can be any of them.
+        if (alias && inner.some((entry) => entry.words.some((w) => programBasename(w) === "git"))) {
+          raise([{ level: "high", factor: GIT_LOCAL_DISCARD_FACTOR }]);
+        } else {
+          for (const entry of inner) scan(entry, false, depth + 1);
+        }
+      }
+    }
+  };
+  const commands = omegaShellCommandWords(command);
+  const literal = !/[\0-\x08\n-\x1f\x7f$`\\~;|()]|&>/.test(command);
+  for (const entry of commands) scan(entry, literal && commands.length === 1, 0);
+  return { level, factors: [...factors] };
 }
 
 const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
@@ -655,7 +796,7 @@ function walkForRemoteInitializer(
       if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
       const program = programBasename(word);
       const args = words.slice(start + 1);
-      if (SHELL_PROGRAMS.has(program)) {
+      if (isShellProgram(program)) {
         const scan = scanShellInvocation(args, 0);
         const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
         return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
@@ -1469,10 +1610,22 @@ export interface HardenedCommandRiskInput {
  * - C0749 (remote-code runners, network egress/upload, DNS, ad-hoc servers, inline eval/escapes)
  */
 export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
+  const stdin = ownField(input, "stdin");
+  try {
+    return withinShellReadBudget(new ShellReadBudget(input.command.length + (stdin?.length ?? 0)), () => classifyHardenedWithinBudget(input));
+  } catch (error) {
+    if (!(error instanceof ShellReadingTooLarge)) throw error;
+    return { level: "high", factors: [TOO_LARGE_TO_GRADE] }; // not read to the end: asked about, never rated low
+  }
+}
+
+/** {@link classifyHardenedCommandRisk}, spending its reading from the judgement's budget (`worker-command-segments.ts`). */
+function classifyHardenedWithinBudget(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
   const command = input.command;
   const stdin = ownField(input, "stdin");
   const segments = splitOmegaShellCommandSegments(command);
   const candidates = [...new Set([command, ...segments.all])];
+  spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
 
   let level: OmegaCommandRiskLevel = "low";
   const factorSet = new Set<string>();
@@ -1488,6 +1641,8 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
       raise(hit.level, hit.factor);
     }
   }
+  const localGit = classifyGitLocalOperationRisk(command);
+  for (const factor of localGit.factors) raise(localGit.level, factor);
   if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
 
   if (typeof stdin === "string" && stdin.trim().length > 0) {
@@ -1547,14 +1702,17 @@ export function gradeSandboxCommandApproval(
   const command = input.command;
   const stdin = ownField(input, "stdin");
   const policy = ownField(input, "policy");
-  const base = createOmegaWorkerCommandApproval({
+  // One reading budget for both gradings, or the enclosing judgement's (a sandbox grading every program of a line).
+  const budget = new ShellReadBudget(command.length + (stdin?.length ?? 0));
+  const base = withinShellReadBudget(budget, () => createOmegaWorkerCommandApproval({
     command,
     ...(policy !== undefined ? { policy } : {})
-  });
-  const hardened = classifyHardenedCommandRisk({
+  }));
+  const hardened = withinShellReadBudget(budget, () => classifyHardenedCommandRisk({
     command,
     ...(stdin !== undefined ? { stdin } : {})
-  });
+  }));
+  const tooLarge = hardened.factors.includes(TOO_LARGE_TO_GRADE);
 
   const mergedLevel: OmegaCommandRiskLevel =
     RISK_ORDER[hardened.level] > RISK_ORDER[base.riskLevel] ? hardened.level : base.riskLevel;
@@ -1574,11 +1732,11 @@ export function gradeSandboxCommandApproval(
   let matchedRule = base.matchedRule;
   const reasons = base.reasons.filter((r) => !r.startsWith("risk factors: "));
 
-  if (decision === "allowed" && RISK_ORDER[mergedLevel] > RISK_ORDER[maxRisk]) {
+  if (decision === "allowed" && (tooLarge || RISK_ORDER[mergedLevel] > RISK_ORDER[maxRisk])) {
     decision = "requires_approval";
     matchedRule = undefined;
     reasons.length = 0;
-    reasons.push(`risk ${mergedLevel} exceeds auto-approve max ${maxRisk}`);
+    reasons.push(tooLarge ? "the command is too large or too deeply chained to grade, so it is asked about" : `risk ${mergedLevel} exceeds auto-approve max ${maxRisk}`);
   }
   if (mergedFactors.length > 0) {
     reasons.push(`risk factors: ${mergedFactors.join(", ")}`);

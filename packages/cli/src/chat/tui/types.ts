@@ -10,10 +10,13 @@ import type { rememberVerifiedUserFact } from "../memory-operator.js";
 import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
+import type { McpToolChecklistItem, McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
-import type { ChatSessionSummary } from "../session-controls.js";
+import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
+import type { SocietyTreeStreamEvent } from "@omega/core";
 import type { SocietyTree } from "../../society/contract.js";
+import type { SocietyBoardEvent } from "@omega/studio-protocol";
 import type { RunningProcess } from "../process-registry.js";
 import type { ChatPermissionMode } from "../operator-state.js";
 import type { ChatRequestedModel } from "../session-model-label.js";
@@ -42,6 +45,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export interface TuiCompactionSummary {
@@ -62,6 +67,8 @@ export interface TuiMessage {
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
    */
   readonly compactionSummary?: TuiCompactionSummary;
+  /** A durable failed-turn card, with bounded evidence available to the pager/copy surface. */
+  readonly failedTurn?: ChatFailedTurnRecord;
   /** For a `tool` card: the tool that ran and its outcome (persisted into the transcript). */
   readonly tool?: TuiToolCard;
   /** Consecutive successful read-only tools, coalesced into one transcript entry. */
@@ -101,6 +108,8 @@ export interface TuiTool {
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
   readonly elapsedMs?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
@@ -124,7 +133,7 @@ export interface TuiStatus {
   readonly vendor?: string;
   /**
    * True only when chat silently fell back to the offline echo provider because NOTHING requested a
-   * backend (no flag, no config, no login) — the HUD renders that as "no model — /login". An EXPLICIT
+   * backend (no flag, no config, no login) — the HUD renders that as "offline echo — /login". An EXPLICIT
    * `--backend echo` run keeps this false and shows "echo" honestly. Mirrors
    * `ChatBackendResolution.keylessFallback` (backend-resolution.ts).
    */
@@ -132,6 +141,11 @@ export interface TuiStatus {
   readonly branch?: string;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
+  /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
+  readonly temporaryPermissionMode?: {
+    readonly mode: ChatPermissionMode;
+    readonly restoreTo: ChatPermissionMode;
+  } | undefined;
   /** Native reasoning effort in use: "low" · "medium" · "high" · "xhigh" · "max" (from operator state; change with `/effort`). */
   readonly effort?: string;
   /**
@@ -327,6 +341,8 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** Trusted controller-provided host where this approval will execute. */
+  readonly executionTarget?: string;
   readonly risk: string;
   readonly factor?: string;
   /** Server or gate context that supplements the actionable command preview. */
@@ -430,6 +446,12 @@ export type TuiControllerIdentity =
   | { readonly kind: "local" }
   | { readonly kind: "remote"; readonly origin: string };
 
+export interface TuiTranscriptEditResult {
+  readonly ok: boolean;
+  readonly text?: string;
+  readonly reason?: string;
+}
+
 /**
  * The backend bridge. The React app calls `start` once with handlers, then renders whatever flows in.
  * A real controller wraps the existing chat backend (agent runtime, slash registry, tools); a mock
@@ -444,6 +466,15 @@ export interface ChatTuiController {
   start(handlers: TuiEventHandlers): void | Promise<void>;
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
+  /**
+   * Submit a prompt from a local automation client without touching the visible composer. The reply is
+   * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
+   */
+  submitExternal?(text: string): {
+    readonly accepted: boolean;
+    readonly turnId?: string;
+    readonly error?: string;
+  };
   /** Ctrl-C / interrupt the active turn. Remote controllers may wait for server acknowledgement. */
   interrupt(): void | Promise<void>;
   /** RESUME-AFTER-CANCEL: re-run the most-recently-cancelled turn (e.g. a society run stopped by Esc).
@@ -476,6 +507,8 @@ export interface ChatTuiController {
    * `/…` commands here so stateful commands mutate the same session as turns.
    */
   dispatchSlash?(line: string): void;
+  /** Fork the current session, rewind through a selected user turn, and return its text for editing. */
+  editTranscriptTurn?(turn: number): Promise<TuiTranscriptEditResult>;
   /** Run a `!cmd` quick-shell through the governed sandbox, rendering output to the transcript. */
   runShell?(cmd: string): void;
   /** Pick a model from the model picker (vendor id). */
@@ -518,6 +551,8 @@ export interface ChatTuiController {
    * without a credential, with `reason` as the one line to show.
    */
   loginOAuth?(vendor: string, hooks?: TuiOAuthLoginWaitHooks): Promise<TuiOAuthLoginResult>;
+  /** Phase AUTH — import the current official Azure CLI Entra token read-only. */
+  loginAzureCli?(): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /**
    * Stop the browser or device login that is waiting: its callback listener closes (or polling stops), nothing
    * is stored, and its `loginOAuth` settles with `cancelled`. `cancelled: false` when no login was waiting.
@@ -535,6 +570,16 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** List and persist one server's per-tool selection, then re-bridge live. */
+  mcpToolSelection?(target: string): Promise<{
+    readonly ok: boolean;
+    readonly note: string;
+    readonly server?: string;
+    readonly items?: readonly McpToolChecklistItem[];
+    readonly selection?: McpToolSelectionConfig;
+  }>;
+  /** Apply a checklist selection to one server and re-bridge it live. */
+  setMcpToolSelection?(target: string, selection: McpToolSelectionConfig): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** Phase MCP 3b — store a server secret (by env var) to the governed 0600 store; injected at next start. */
   storeMcpSecret?(envVarName: string, value: string): void;
   /** Phase IMPORT.2 — copy provider keys from another CLI (hermes/openclaw) into the connect store (no echo). */
@@ -640,10 +685,18 @@ export interface ChatTuiController {
   listForgedSkills?(): readonly { readonly name: string; readonly description: string }[];
   /** SW-TOOLS-11: the `/skills` rows of the learned skills and runbooks this session loaded (each marked LEARNED, with its source and admission), and those a store holds that did not load. */
   listLearnedSkills?(): readonly string[];
+  /** Bare, slash-safe names the composer may offer as `@skill` mentions. */
+  listSkillMentionNames?(): readonly string[];
   /** The current named permission mode (Phase Y): default | auto-edit | plan | full-access. */
   permissionMode?(): ChatPermissionMode;
   /** Set the named permission mode (Phase Y) — drives the approval-gate policy + HUD tag. */
   setPermissionMode?(mode: ChatPermissionMode): void;
+  /**
+   * Operator-only `/mode full-access --task`: full access until the current (or next) task ends,
+   * then the session mode returns. Refused from plan mode, by managed settings, or by an untrusted
+   * directory; the string is the reason.
+   */
+  setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
   /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
   cyclePermissionMode?(): ChatPermissionMode;
   /** Current browser-autonomy posture. */
@@ -684,8 +737,14 @@ export interface TuiEventHandlers {
   /** Remote-controller hook for a matching approval resolved by another client or a server acknowledgement. */
   onApprovalResolved?(id: string): void;
   onModelOptions(options: readonly TuiModelOption[]): void;
+  /** Replace the visible transcript after a session edit or resume. */
+  onTranscriptLoad?(messages: readonly TuiMessage[]): void;
+  /** Canonical SocietyTreeStreamEvent for the incremental board model. */
+  onSocietyBoardEvent?(event: SocietyBoardEvent): void;
   /** Society live tree update (Phase F) — fired per event during a society turn; undefined when no tree. */
   onSocietyTree?(tree: SocietyTree | undefined): void;
+  /** Canonical society stream event, preserved for board consumers before the legacy tree view is derived. */
+  onSocietyEvent?(event: SocietyTreeStreamEvent): void;
   /**
    * F2 — the command registry had no command for this dispatched slash line (its "Unknown command"
    * card is already on the way). Lets the TUI give a sentence that merely began with `/` back to the

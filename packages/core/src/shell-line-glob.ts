@@ -173,36 +173,85 @@ export interface GlobBudget {
   readonly maxEntries: number;
   /** A cancelled command stops the walk (reported as `overflow`); the sandbox then never spawns it. */
   readonly signal?: AbortSignal;
+  /** Where `directory` (`..` kept) is listed when it is not the host directory of that name (a container's path, or one through a link it follows). */
+  readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
 }
 
 /**
  * Expand the pattern against the filesystem, from `base` (`/` for an absolute pattern), the way bash
- * would. Literal segments (including `..`) are joined without checking they exist. Returns the
- * matching paths (unnormalised) or `overflow` once the budget of directory entries is spent.
+ * would. Literal segments (`..` too, never normalised: `wb/..` is the link's real parent) are joined without checking
+ * they exist. Returns the matching paths (unnormalised) or `overflow` once the budget of directories and their entries is
+ * spent.
  */
 export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow"> {
   let current = [base];
   for (const segment of segments) {
     if (!segmentHasWildcard(segment)) {
       const text = segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
-      current = current.map((dir) => path.join(dir, text));
+      current = current.map((dir) => joinKept(dir, text));
       continue;
     }
     const next: string[] = [];
     for (const dir of current) {
       if (budget.signal?.aborted === true) return "overflow";
+      budget.entries += 1; // a directory that cannot be read costs a step too
       let names: string[];
       try {
-        names = await readdir(dir);
+        names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
       } catch {
-        continue;
+        names = [];
       }
       budget.entries += names.length;
       if (budget.entries > budget.maxEntries) return "overflow";
-      for (const name of names) if (matchGlobSegment(segment, name, leadingDot, false)) next.push(path.join(dir, name));
+      for (const name of names) if (matchGlobSegment(segment, name, leadingDot, false)) next.push(joinKept(dir, name));
     }
     current = next;
     if (current.length === 0) return [];
   }
   return current;
+}
+
+/** `dir/name` with no `..` resolved away: `path.join` would read `wb/..` lexically, where the kernel leaves the link's real parent. */
+function joinKept(dir: string, name: string): string {
+  return dir.endsWith(path.sep) ? `${dir}${name}` : `${dir}${path.sep}${name}`;
+}
+
+/** The segments of a literal path (`/a/b` -> `a`, `b`), each matching only itself. */
+export function literalSegments(text: string): GlobSegment[] {
+  return text.split("/").filter(Boolean).map((part) => [...part].map((ch) => ({ kind: "char" as const, ch })));
+}
+
+/**
+ * The other spellings an absolute, unnormalised pattern has through a process's `/proc` links: under `/proc/P/root`
+ * (P a pid, `self` or `thread-self`; also `/proc/P/task/T/root`) the rest is named from `/`, and under `/proc/P/cwd`
+ * from each of `cwds`, so `/proc/self/root/w/s*`, `/proc/1/root/../w/s*` and `/proc/self/cwd/s*` are also read as
+ * `/w/s*` and `CWD/s*`. Links are followed until none is left (root links however deep, cwd links up to 4 deep), and each
+ * result is absolute and unnormalised: `..` after a root link stays at `/`, as the kernel keeps it. A pattern that needs
+ * more than {@link PROC_LINK_STEPS} steps is `overflow`.
+ */
+export function procLinkPatterns(segments: readonly GlobSegment[], cwds: readonly string[]): GlobSegment[][] | "overflow" {
+  const out: GlobSegment[][] = [];
+  const queue = [{ segments, cwdLinks: 0 }];
+  for (let steps = 0, next = queue.shift(); next !== undefined; steps += 1, next = queue.shift()) {
+    if (steps + queue.length > PROC_LINK_STEPS) return "overflow"; // each queued pattern takes a step
+    const parts = next.segments.filter((segment) => !(segment.length === 1 && segment[0]!.kind === "char" && segment[0]!.ch === "."));
+    const named = (index: number, name: string): boolean => parts[index] !== undefined && matchGlobSegment(parts[index]!, name, false, false);
+    const linked: { segments: readonly GlobSegment[]; cwdLinks: number }[] = [];
+    for (const link of named(0, "proc") && parts[1] !== undefined ? (named(2, "task") && parts[3] !== undefined ? [2, 4] : [2]) : []) {
+      const rest = parts.slice(link + 1);
+      if (named(link, "root")) linked.push({ segments: rest, cwdLinks: next.cwdLinks });
+      if (named(link, "cwd") && next.cwdLinks < 4) for (const cwd of cwds) linked.push({ segments: [...literalSegments(cwd), ...rest], cwdLinks: next.cwdLinks + 1 });
+    }
+    if (linked.length === 0 && next.segments !== segments) out.push([...next.segments]);
+    queue.push(...linked);
+  }
+  return out;
+}
+export const PROC_LINK_STEPS = 4096;
+
+/** {@link procLinkPatterns} for a literal path: the absolute paths it also names (unnormalised, `..` kept). */
+export function procLinkPaths(absolute: string, cwds: readonly string[]): string[] | "overflow" {
+  const text = (segment: GlobSegment): string => segment.map((token) => (token.kind === "char" ? token.ch : "")).join("");
+  const patterns = procLinkPatterns(literalSegments(absolute), cwds);
+  return patterns === "overflow" ? patterns : patterns.map((segments) => `/${segments.map(text).join("/")}`);
 }

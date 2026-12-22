@@ -1,6 +1,10 @@
 import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
+  resolveShellForTarget,
+  shellExecutableForSandbox,
+  shellResolutionTarget,
+  zshCommandLineDivergence,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -59,6 +63,7 @@ import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
+  quotedCommandLineFromArgs,
   stringField,
   writeOut
 } from "./utils.js";
@@ -371,7 +376,7 @@ async function approveOrchestrationScript(
   const remote = remoteApprovals !== undefined && typeof script === "string" && currentLaneApprovalScope() === undefined
     && (runsEnv.OMEGA_RUNS_SERVER ?? "").trim() !== "" && (runsEnv.OMEGA_RUNS_TOKEN_FILE ?? "").trim() !== ""
     && (io.confirm !== undefined || hasInteractiveApprovalInput(io, isTty))
-    ? await remoteApprovals.register({ sessionId: owner.sessionId, script })
+    ? await remoteApprovals.register({ sessionId: owner.sessionId, script: detail }) // the whole card: args, limits and run target too
     : undefined;
   let approved: boolean;
   let cause: ChatConfirmDeclineCause | undefined;
@@ -385,7 +390,7 @@ async function approveOrchestrationScript(
   } else {
     const raced = await raceOrchestrationScriptApproval({
       approval: remote,
-      currentScript: () => script,
+      currentScript: () => detail,
       terminal: (signal) => {
         const control = confirmationIo.getControlPromptSignal?.();
         return requestChatConfirmationOutcome(confirmationIo, isTty, {
@@ -831,7 +836,7 @@ function makeChatApproveToolBase(
     // sat prompting for 3m45s on the same screen (RELEASE-READINESS-200.md BLOCKER 4). Only
     // `terminal_exec` gets to consult the REMEMBERED approvals (session prefixes, durable "always"
     // rules) though: it is a structured binary+argv call the sandbox execs directly (no shell
-    // evaluation), so a prefix/rule earned there is narrow by construction. `shell` runs `bash -lc
+    // evaluation), so a prefix/rule earned there is narrow by construction. `shell` runs the resolved POSIX shell with `-lc
     // <command>` — it can pipe, redirect, and chain — so an approval earned by one must never silently
     // authorize the other (see the isolation test "does not let session command prefixes approve
     // non-terminal tools" in approval-gate.test.ts, which this change keeps green by construction: the
@@ -848,7 +853,10 @@ function makeChatApproveToolBase(
         const rawArgv = Array.isArray(cmdArgs["args"]) ? cmdArgs["args"].filter((a): a is string => typeof a === "string") : [];
         const shellLine = builtIn !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
         const inspection = await sandbox.inspectCommand?.(
-          shellLine ? { command: "bash", args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
+          shellLine ? { command: shellExecutableForSandbox(
+            resolveShellForTarget({}, shellResolutionTarget(sandbox)),
+            shellResolutionTarget(sandbox)
+          ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
           return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
@@ -911,7 +919,7 @@ export const SHELL_LINE_ESCALATIONS = {
   // structurally cannot, so it is the one thing this widened classification must escalate
   // ADDITIONALLY beyond what `terminal_exec` already checks.
   escalateCommandSubstitution: true,
-  // `shell` runs `bash -lc <line>`: its redirects redirect. GATE-CT-018.
+  // `shell` runs the resolved POSIX shell with `-lc <line>`: its redirects redirect. GATE-CT-018.
   escalateFileWrites: true,
   shellEvaluatesCommand: true
 } as const satisfies TerminalCommandEscalationOptions;
@@ -933,23 +941,28 @@ export type TerminalCommandEscalation =
 
 /**
  * The process a shell-like tool call will ask the sandbox to spawn: `terminal_exec`'s own planner and spawn shape, or
- * the `shell` tool's `bash -lc <command>`. A tool that is not Omega's own and carries a command line runs elsewhere, so
- * it is inspected as `bash -lc <line>`, the widest reading: Omega's own tools' refusals and asks are its floor.
+ * the `shell` tool's `<shell> -lc <command>`. A tool that is not Omega's own and carries a command line runs elsewhere, so
+ * it is inspected as `<shell> -lc <line>`, the widest reading: Omega's own tools' refusals and asks are its floor.
  */
-function sandboxSpawnForRequest(request: ToolApprovalRequest): SandboxRunCommand | undefined {
+function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSandbox): SandboxRunCommand | undefined {
   const builtIn = builtInToolCallName(request), ownTool = builtIn === "shell" || builtIn === "terminal_exec", line = commandLineFromArgs(request.arguments);
   const command = stringField(request.arguments, "command");
   const stdin = stringField(request.arguments, "stdin");
+  const shellExecutable = (): string => {
+    const target = sandbox === undefined ? "sandbox" : shellResolutionTarget(sandbox);
+    return shellExecutableForSandbox(resolveShellForTarget({}, target), target);
+  };
   if (builtIn === undefined && command !== undefined && line.trim().length > 0) {
-    return { command: "bash", args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
+    return { command: shellExecutable(), args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
   }
   if (!ownTool || command === undefined || command.trim().length === 0) return undefined;
   const cwd = stringField(request.arguments, "cwd") ?? ".";
-  if (builtIn === "shell") return { command: "bash", args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
+  if (builtIn === "shell") return { command: shellExecutable(), args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
   if (builtIn !== "terminal_exec") return undefined;
   const rawArgs = request.arguments["args"];
   const args = Array.isArray(rawArgs) ? rawArgs.filter((arg): arg is string => typeof arg === "string") : [];
-  const argv = terminalExecSpawnArgv(planTerminalExecCommand(command, args));
+  const plan = planTerminalExecCommand(command, args);
+  const argv = terminalExecSpawnArgv(plan, plan.kind === "shell" ? shellExecutable() : undefined);
   return argv[0] === undefined ? undefined : { command: argv[0], args: argv.slice(1), cwd, ...(stdin !== undefined ? { stdin } : {}) };
 }
 
@@ -960,7 +973,7 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest): SandboxRunCommand
  * say (a test double, an imported tool).
  */
 export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<SandboxCommandInspection | undefined> {
-  const spawn = sandboxSpawnForRequest(request);
+  const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
   return sandbox.inspectCommand(spawn);
 }
@@ -1028,7 +1041,7 @@ export const QUICK_SHELL_ESCALATIONS = {
 } as const satisfies TerminalCommandEscalationOptions;
 
 /**
- * F32 — the escalation seam the `!` quick shell hands `handleQuickShell`. A line bash evaluates is
+ * F32 — the escalation seam the `!` quick shell hands `handleQuickShell`. A line the selected shell evaluates is
  * graded with {@link QUICK_SHELL_ESCALATIONS} (command substitution escalates; an operator redirect to
  * a normal file does not); a plain word list, spawned directly with no shell, keeps the quick shell's
  * historical safety net.
@@ -1106,7 +1119,7 @@ async function approveTerminalCommand(
     ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
   ].join("\n");
-  const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request) : undefined;
+  const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request, sandbox) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
   const grantCommand = canonicalArgv === undefined ? rawCommand : commandApprovalPrefix(canonicalArgv);
   if (command.length === 0) {
@@ -1123,7 +1136,12 @@ async function approveTerminalCommand(
     // (persona sim cautious-delete: the answer blamed a prompt the operator never saw).
     return { approved: false, reason: sandboxPolicyRefusalReason(inspection.refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
-  const unresolved = inspection?.unresolved[0];
+  // A zsh line outside the subset zsh and bash read the same way is never vouched for, whether or not
+  // this sandbox can inspect lines: Docker and remote sandboxes with no policy skip the line guard.
+  const spawn = sandboxSpawnForRequest(request, sandbox);
+  const zshDivergence = spawn === undefined ? undefined : zshCommandLineDivergence([spawn.command, ...(spawn.args ?? [])]);
+  const unresolved = inspection?.unresolved[0]
+    ?? (zshDivergence !== undefined ? { factor: "unresolvable_shell_construct" as const, detail: zshDivergence } : undefined);
   // `rm` under kernel confinement: asked EVERY time, named as itself on the card, once/deny only.
   const confinedDelete = inspection?.unresolved.find((entry) => entry.factor === "confined_file_delete");
   const baseAssessment = classifyOmegaCommandRisk(command);
@@ -1131,9 +1149,11 @@ async function approveTerminalCommand(
     command,
     ...(stdin !== undefined ? { stdin } : {})
   });
+  const argvLine = quotedCommandLineFromArgs(request.arguments);
+  const argvAssessment = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
   const assessment = {
-    level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+    level: maxOmegaRisk(maxOmegaRisk(baseAssessment.level, hardenedAssessment.level), argvAssessment?.level ?? "low"),
+    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors, ...(argvAssessment?.factors ?? [])])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
@@ -1536,7 +1556,7 @@ const SENSITIVE_ARGUMENT_PATTERN = /(?:api[_-]?key|authorization|credential|pass
  * low/moderate for these — verified). The chat safety net escalates any low/moderate command matching
  * one of these to the confirmation gate ("unknown destructive → gate"). Each pattern targets a verb +
  * flag combination that is hard to reverse (mass delete, in-place wipe, raw-device/disk write); benign
- * commands (cat/ls/echo/grep/node/npm/git status/git push without --force) match none of them. This
+ * commands (cat/ls/echo/grep/node/npm/git status) match none of them. This
  * only escalates an already-auto-approvable command; it never downgrades the classifier's verdict.
  */
 const UNCLASSIFIED_DESTRUCTIVE_PATTERNS: readonly RegExp[] = [
@@ -2104,7 +2124,7 @@ export function outsideWorkspacePathForWorkspace(
   return undefined;
 }
 
-// B4 follow-through: `shell` runs its `command` string through `bash -lc`; `terminal_exec` execs a
+// B4 follow-through: `shell` runs its `command` string through the resolved POSIX shell with `-lc`; `terminal_exec` execs a
 // binary+argv directly and never evaluates shell syntax at all. `$(...)`/backtick command substitution
 // is therefore a payload the string-level classifier above cannot see into ON THE SHELL PATH ONLY —
 // `echo $(cat ~/.aws/credentials)` matches none of the patterns above (it is, textually, just `echo`
@@ -2207,7 +2227,7 @@ export function summarizeShellHeredocs(command: string): string | undefined {
 
 const COMMAND_SUBSTITUTION_PATTERN = /\$\(|`[^`]*`/;
 
-/** True when a command hides a payload inside bash command substitution — gate it (shell-like tools only;
+/** True when a command hides a payload inside shell command substitution — gate it (shell-like tools only;
  *  meaningless for `terminal_exec`, which never evaluates shell syntax). */
 export function looksLikeCommandSubstitution(command: string): boolean {
   return COMMAND_SUBSTITUTION_PATTERN.test(command);

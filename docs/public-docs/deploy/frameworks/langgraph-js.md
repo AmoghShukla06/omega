@@ -14,7 +14,7 @@ The build installs production dependencies from the lockfile. The Node bridge, t
 <details><summary>Source</summary>
 
 - Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:351-401`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
-- Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:810-819`; `packages/cli/src/deploy-command.ts:1016-1022`.
+- Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:2188-2215`; `packages/cli/src/deploy-command.ts:2612-2618`.
 - Health failure: `packages/agent-server/src/deploy/local-docker.ts:2145-2152`.
 
 </details>
@@ -97,10 +97,10 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 
 <details><summary>Source</summary>
 
-- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:248-266`; `packages/cli/scripts/bundle.mjs:785-813`.
+- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:280-298`; `packages/cli/scripts/bundle.mjs:764-792`.
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:264-277`; `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
-- Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:159-184`.
-- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:474-486`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
+- Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
+- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
 - Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:15-24`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:157-169`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:185-195`.
 - Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1212-1215`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1227-1263`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:916-926`.
 

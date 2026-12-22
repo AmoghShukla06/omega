@@ -11,7 +11,8 @@ const echo = (answer: unknown) => decidedWords(interrupt, answered(answer));
 
 describe("the answered card's echo masks by key name", () => {
   it("ECHO-MASKS-SENSITIVE-KEYS masks the values of an object answer's sensitive keys and keeps the others readable", () => {
-    const values = { password: "hunter2", api_key: "abc123", apiKey: "q9z8y7", authorization: "Basic dXNlcjpw", token: "t0k3n", secret: "s3cr3t" };
+    const values = { password: "hunter2", api_key: "abc123", apiKey: "q9z8y7", authorization: "Basic dXNlcjpw", token: "t0k3n", secret: "s3cr3t",
+      privateKey: "pk-fake-1", signing_key: "sig-fake-2" };
     for (const [key, value] of Object.entries(values)) {
       const words = echo({ [key]: value, plan: "pro" });
       expect(words, key).not.toContain(value);
@@ -22,6 +23,8 @@ describe("the answered card's echo masks by key name", () => {
     const nested = echo({ db: { db_password: "pw-42x" }, seats: 3 });
     expect(nested).not.toContain("pw-42x");
     expect(nested).toContain("seats");
+    expect(echo({ publicKey: "pub-fake-3", privateKeyId: "kid-4" })).toContain("pub-fake-3");
+    expect(echo({ publicKey: "pub-fake-3", privateKeyId: "kid-4" })).toContain("kid-4");
   });
 
   it("ECHO-MASKS-AFTER-WORDS masks the text after those words in a typed answer", () => {

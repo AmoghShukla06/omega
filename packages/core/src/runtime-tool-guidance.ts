@@ -190,7 +190,7 @@ function contentLooksLikeError(content: unknown): boolean {
 }
 
 function recordLooksLikeError(record: Record<string, unknown>): boolean {
-  if (record.ok === false || record.success === false || record.isError === true) return true;
+  if (record.ok === false || record.success === false || record.isError === true || record.timedOut === true) return true;
   if (typeof record.exitCode === "number" && record.exitCode !== 0) return true;
   if (typeof record.error === "string" && record.error.trim().length > 0) return true;
   if (isPlainRecord(record.error) && Object.keys(record.error).length > 0) return true;

@@ -8,6 +8,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, type DOMElement } fro
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
 import { Branding } from "./components/Branding.js";
+import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
 import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen-transcript.js";
@@ -24,6 +25,7 @@ import { InsufficientCreditsCard, type InsufficientCreditsInfo } from "./compone
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const GatewayModelPicker = lazy(() => import("./components/GatewayModelPicker.js").then((m) => ({ default: m.GatewayModelPicker })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
+const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
 const MigrateWizardOverlay = lazy(() => import("./components/MigrateWizardOverlay.js").then((m) => ({ default: m.MigrateWizardOverlay })));
 const SubscribeCardOverlay = lazy(() => import("./components/SubscribeCardOverlay.js").then((m) => ({ default: m.SubscribeCardOverlay })));
 const AuthProvidersOverlay = lazy(() => import("./components/AuthProvidersOverlay.js").then((m) => ({ default: m.AuthProvidersOverlay })));
@@ -68,10 +70,16 @@ import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
 import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
-import { SocietyActivityPanel } from "./components/SocietyActivityPanel.js";
+import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
 const SocietyWatchOverlay = lazy(() => import("./components/SocietyWatchOverlay.js").then((m) => ({ default: m.SocietyWatchOverlay })));
 import { EMPTY_WATCH_LEDGER, foldSocietyWatch, type SocietyWatchLedger } from "./society-watch-ledger.js";
+import { tuiSocietyControlOf } from "./society-control.js";
+import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
+
+/** How often the live society board's stall watchdog is checked while members run. */
+const SOCIETY_WATCHDOG_INTERVAL_MS = 15_000;
+import { type SocietyBoardEvent } from "@omega/studio-protocol"; import { SocietyTurnBoard } from "./society-turn-board.js";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -81,11 +89,12 @@ import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
-import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
+import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
+import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
 import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
 import { ElicitationForm } from "./components/ElicitationForm.js";
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
@@ -121,7 +130,9 @@ import {
   applyKeymapCommand,
   bindingMatches,
   describeTuiKeymap,
+  effortDirectionForKeymap,
   fileTuiKeymapStore,
+  metaChordActs,
   resolveTuiKeymap,
   type TuiKeymapStore
 } from "./keymap.js";
@@ -257,8 +268,14 @@ import {
   resolveCodeBlockCopyTarget,
   resolveCopyTarget,
   type CopyDelivery,
+  type TranscriptEntry,
   type TranscriptSource,
 } from "./transcript-source.js";
+
+/** Ink flushes a lone trailing ESC in its own immediate; submit only after that immediate runs. */
+export function deferControllerSubmitUntilInkFlush(submit: () => void): void {
+  queueMicrotask(() => { setImmediate(submit); });
+}
 
 const BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
 const BRACKETED_PASTE_DISABLE = "\x1b[?2004l";
@@ -352,6 +369,8 @@ export interface ChatAppProps {
   readonly initialSubmits?: readonly { readonly text: string; readonly options?: ComposerSubmitOptions }[];
   /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
   readonly motionOverride?: MotionLevel;
+  /** Reports a render crash; the presentation boundary uses its first call for one in-session reset. */
+  readonly onRenderCrash?: (detail: string, error?: unknown, recoverable?: boolean) => void;
 }
 
 interface AppBridgeTicket {
@@ -408,8 +427,7 @@ function safeProcessRow(process: RunningProcess): RunningProcess {
   return {
     ...process,
     label: safeTuiText(process.label),
-    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {}),
-    ...(process.output !== undefined ? { output: safeTuiText(process.output) } : {})
+    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {})
   };
 }
 
@@ -433,7 +451,7 @@ function uniqueTuiMessage(message: TuiMessage, usedIds: Set<string>): TuiMessage
  *  fallback) there is nothing to keep, and its internal provider name must never be shown as a model. */
 function modelKeptLine(status: TuiStatus, modelId: string): string {
   return status.keylessFallback === true
-    ? "no model connected — /login or /model <vendor> <model> to choose one"
+    ? "offline echo — /login or /model <vendor> <model> to choose one"
     : `model unchanged — kept ${modelId}`;
 }
 
@@ -562,7 +580,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   );
 });
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -606,7 +624,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // threaded to the animated components below so `/access on` (and a saved `motion`) yields a still surface.
   const [motionLevel, setMotionLevel] = useState<MotionLevel>(motionOverride ?? seeded.motionLevel);
   // The hardware cursor option (durable): the terminal's own cursor stays at the composer's insertion
-  // point for screen magnifiers. `/access on` turns it on; `/access off` restores the earlier value.
+  // point so IME candidate windows follow the caret. It is on by default; `/ime` controls it independently,
+  // while `/access` still snapshots and restores it with the accessibility profile.
   const [hardwareCursor, setHardwareCursor] = useState<boolean>(seeded.hardwareCursor);
   // W2-12 — the notify-settings store `/access` narrows to "focus-only". Same file the live controller's
   // notify router reads per event (so the mute is immediate); file store on real launches, memory on bare
@@ -901,6 +920,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly loading: boolean;
     readonly initialQuery?: string;
   } | undefined>(undefined);
+  const [mcpToolsChecklist, setMcpToolsChecklist] = useState<{
+    /** Distinct per open: a second probe's result mounts a new checklist, never one already armed. */
+    readonly opened: number;
+    readonly server: string;
+    readonly items: readonly McpToolChecklistItem[];
+    /** The configured selection the checklist opened with: its mode (allowlist or blocklist) is kept. */
+    readonly selection?: McpToolSelectionConfig;
+  } | undefined>(undefined);
+  const mcpToolsChecklistOpens = useRef(0);
   const [insufficientCredits, setInsufficientCredits] = useState<InsufficientCreditsInfo | undefined>(undefined);
   const [migrateOverlay, setMigrateOverlay] = useState<{
     readonly plan: MigrationPlan;
@@ -1091,6 +1119,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     steerControllerRef.current = tuiSteerOf(controller);
   }
   const steerController = steerControllerRef.current;
+  const societyControl = tuiSocietyControlOf(controller);
   // I10 — queue PREVIEW: a state mirror of the queue's items so the panel above the composer re-renders
   // on change (the queue stays the source of truth for the run-next logic; count drives the indicator).
   const [queuedItems, setQueuedItems] = useState<readonly ChatActiveTurnQueueItem[]>(() => [...turnQueue.snapshot().items]);
@@ -1155,15 +1184,55 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
+  // Society Watch v2's board. Events are applied to the CURRENT board at call time (the stream handler is registered
+  // once), a new board starts when the turn's tree clears, and re-renders are coalesced behind the
+  // same 120 ms trailing window as the tree throttle, so a 5,000-member swarm does not re-render once per event.
+  const societyBoardRef = useRef(new SocietyTurnBoard());
+  const societyBoard = societyBoardRef.current.model;
+  const [, bumpSocietyBoard] = useState(0);
+  const societyBoardRender = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const renderSocietyBoard = (): void => {
+    if (societyBoardRender.current !== undefined) return;
+    societyBoardRender.current = setTimeout(() => {
+      societyBoardRender.current = undefined;
+      bumpSocietyBoard((version) => version + 1);
+    }, SOCIETY_TREE_THROTTLE_MS);
+  };
+  useEffect(() => () => clearTimeout(societyBoardRender.current), []);
+  const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
+    societyBoardRef.current.apply(event);
+    renderSocietyBoard();
+  };
+  const hadSocietyTree = useRef(false);
   useEffect(() => {
     const tree = state.societyTree;
     if (tree?.rootId === undefined) {
       setSocietyWatch(EMPTY_WATCH_LEDGER);
+      if (hadSocietyTree.current) {
+        hadSocietyTree.current = false;
+        societyBoardRef.current = new SocietyTurnBoard();
+        bumpSocietyBoard((version) => version + 1);
+      }
       setSocietyWatchOpen(false);
       return;
     }
+    hadSocietyTree.current = true;
     setSocietyWatch((prev) => foldSocietyWatch(prev, tree));
   }, [state.societyTree]);
+  // A swarm that stops producing events triggers no render, so the stall watchdog is also checked on a coarse timer
+  // while the live tree has running members; the summary line then shows the no-progress alarm.
+  const societyRunning = useMemo(
+    () => state.societyTree !== undefined && societyCounts(state.societyTree).running > 0,
+    [state.societyTree],
+  );
+  useEffect(() => {
+    if (!societyRunning) return;
+    const timer = setInterval(() => {
+      societyBoardRef.current.model.updateWatchdog();
+      bumpSocietyBoard((version) => version + 1);
+    }, SOCIETY_WATCHDOG_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [societyRunning]);
   // W3-02 — the open MCP elicitation, if any. Mounted like every overlay (local state, not the
   // reducer). The controller both durably queues the request and surfaces it here; answering in the
   // form and answering out-of-band via `omega permissions` are two doors onto one queue record.
@@ -1217,13 +1286,43 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         pagerLoadingRef.current = false;
       });
   };
+  const editTranscriptEntry = (entry: TranscriptEntry): void => {
+    if (state.status.busy) {
+      dispatch({ type: "system", text: "a turn is running — stop it first, then edit a prior message." });
+      return;
+    }
+    setPagerSource(undefined);
+    if (entry.turn === undefined) {
+      return;
+    }
+    const editTurn = controller.editTranscriptTurn;
+    if (editTurn === undefined) {
+      restoreRecalledPastes(entry.rawText);
+      setMessageDraft(undefined);
+      setInput(entry.rawText);
+      dispatch({ type: "system", text: `loaded turn ${entry.turn} into the composer; fork first if you need to keep the old branch.` });
+      return;
+    }
+    void editTurn(entry.turn)
+      .then((result) => {
+        if (!result.ok || result.text === undefined) {
+          dispatch({ type: "system", text: result.reason ?? "couldn't edit that turn — the conversation was unchanged." });
+          return;
+        }
+        restoreRecalledPastes(result.text);
+        setMessageDraft(undefined);
+        setInput(result.text);
+        dispatch({ type: "system", text: `forked before turn ${entry.turn}; edit it and press Enter to continue.` });
+      })
+      .catch(() => dispatch({ type: "system", text: "couldn't edit that turn — the conversation was unchanged." }));
+  };
   // Raw source → the terminal: the OSC-52 escape first (SSH/tmux-safe; skipped over its size cap),
   // then the OS clipboard bridges (pbcopy/xclip/…). Returns which delivery actually LANDED — the
   // receipt claims exactly that. Tests inject `copyToClipboard` so they never touch a real clipboard.
   // OMEGA-QA-043 — the same probe `/copy-context` uses, so the two copy paths cannot report
   // different clipboards in one terminal.
   const deliverCopy = copyToClipboard ?? ((text: string): CopyDelivery =>
-    deliverClipboardText(text, { writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
+    deliverClipboardText(text, { env: env ?? process.env, writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
 
   // I3 — Ctrl-G: hand the draft to $VISUAL/$EDITOR, then reload the edited text into the composer.
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
@@ -1626,6 +1725,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (typeof status.busy === "boolean") {
           const wasBusy = controllerBusyRef.current;
           controllerBusyRef.current = status.busy;
+          if (pendingTurnSubmitRef.current) {
+            // Any explicit controller status ends the submit-to-status window. A normal busy edge
+            // clears the optimistic paint before the real busy frame; an immediate idle edge means
+            // the controller rejected the submit without starting a turn.
+            pendingTurnSubmitRef.current = false;
+            setPendingTurnSubmit(false);
+          }
           if (wasBusy && !status.busy) {
             // Once a busy turn interrupted by Ctrl-C settles cleanly, disarm both App-level and
             // inputGuard-level double-Ctrl-C timers so a single Ctrl-C on the next turn (or back at
@@ -1667,6 +1773,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         approvalSubmission.clear(id);
       },
       onModelOptions: (options) => { flushStream(); dispatch({ type: "modelOptions", options }); },
+      onTranscriptLoad: (messages) => {
+        flushStream();
+        setTranscriptKey((key) => key + 1);
+        dispatch({ type: "loadTranscript", messages: messages.map(reserveMessageId) });
+      },
+      onSocietyBoardEvent: (event) => {
+        applySocietyBoardEvent(event);
+      },
       onSocietyTree: (tree) => {
         flushStream();
         dispatch({ type: "societyTree", tree });
@@ -2034,7 +2148,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2098,6 +2212,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return true; // clicks have no target in the transcript; nothing reaches the composer as text
     },
+    // Esc and the next key read as one Alt+key event stay Alt+key only when that chord acts;
+    // otherwise the guard delivers Esc, then the key. The LIVE draft decides (a submit in the same read
+    // has already emptied it before React repaints).
+    metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, draft: liveInput(), keymap: resolvedKeymap }),
     onListenerError: (error) => {
       const text = safeTuiError("TUI-INPUT-001", "Handling that key", error);
       if (reportedInputErrorsRef.current.has(text)) { return; }
@@ -2384,7 +2502,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ? sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
         : "";
       if (text.length === 0) {
-        dispatch({ type: "system", text: "/paste — the clipboard is empty or unreadable here; nothing to paste" });
+        dispatch({ type: "system", text: content.kind === "empty" && content.reason === "ssh_remote_clipboard"
+          ? "/paste — remote clipboard is unavailable; use your terminal's paste"
+          : "/paste — the clipboard is empty or unreadable here; nothing to paste" });
         return;
       }
       const collapsed = collapsePaste(text, liveInput());
@@ -2495,11 +2615,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // before React re-renders still sees the busy:false a successful interrupt emitted, and stays put.
   const lastBusyCtrlCRef = useRef(0);
   const controllerBusyRef = useRef(initialStatus.busy === true);
+  const [pendingTurnSubmit, setPendingTurnSubmit] = useState(false);
   const busyCtrlCHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A model submit can synchronously start setup before its first busy status reaches React. Keep
+  // the turn-owned state in refs so an Esc coalesced with that submit still interrupts the new turn.
+  const pendingTurnSubmitRef = useRef(false);
+  const pendingTurnSubmitSeqRef = useRef(0);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
+    pendingTurnSubmitRef.current = false;
+    setPendingTurnSubmit(false);
     cancelBridgedCommands();
     // Return only the work that was already held when Esc arrived. A follow-up submitted after Esc
     // belongs to the next turn and must stay queued while the interrupted turn is flushed.
@@ -2551,17 +2678,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       return;
     }
-    // W2-18 — alt+, / alt+. step the reasoning effort down/up one rung. It routes through the same
-    // `/effort` path so the operator state, its receipt, and the HUD chip all update live; at a ladder
-    // boundary it prints an honest "already at the … effort" notice instead of a silent no-op.
-    if (key.meta && (_input === "," || _input === ".")) {
+    // W2-18 — step reasoning effort with the active keymap. Ctrl punctuation is the portable default:
+    // it works when macOS Option produces characters instead of sending Meta. Keep the original Alt
+    // chords as backwards-compatible aliases for existing muscle memory.
+    const effortDirection = effortDirectionForKeymap(resolvedKeymap, _input, key);
+    if (effortDirection !== undefined) {
       // Model-aware: step through the levels THIS model takes; a model with none says so.
       const levels = state.status.effortLevels?.filter(isChatNativeEffortLevel);
       if (levels !== undefined && levels.length === 0) {
         dispatch({ type: "system", text: `${state.status.model ?? "this model"} takes no effort setting, so there is no level to step. /effort says more.` });
         return;
       }
-      const outcome = stepChatEffort(state.status.effort, _input === "." ? "up" : "down", levels);
+      const outcome = stepChatEffort(state.status.effort, effortDirection, levels);
       if (outcome.changed && controller.dispatchSlash !== undefined) {
         controller.dispatchSlash(`/effort ${outcome.to}`);
       } else {
@@ -2658,7 +2786,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // submitted message back into the composer for editing (single Esc primes the rewind).
     if (key.escape) {
       cancelIdleEscClear();
-      if (state.status.busy) {
+      if (state.status.busy || pendingTurnSubmitRef.current || controllerBusyRef.current) {
         lastEscRef.current = 0;
         const escAt = Date.now();
         const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
@@ -2669,9 +2797,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The Composer closed a menu / left vim INSERT with this Esc, or the turn settled on its
           // own inside the window (stopping it now would only fake an "interrupted" and pull the
           // queue back out from under the drain).
-          if (composerClaimedEscSince(escAt) || !busyRef.current) {
+          if (composerClaimedEscSince(escAt) || (!busyRef.current && !controllerBusyRef.current && !pendingTurnSubmitRef.current)) {
             return;
           }
+          pendingTurnSubmitRef.current = false;
           stopTurnAndFlushHeldWork(queuedAtEsc);
         }, COMPOSER_ALT_ENTER_MS);
         return;
@@ -2890,7 +3019,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (liveSlashAnswer() !== undefined) return;
     // Restore the held part before any command (including synchronous /paste and exit) runs.
     const submittedDraft = composerDraft.take(text);
-    const line = submittedDraft.trim();
+    const sanitizedDraft = sanitizeUserMessageText(submittedDraft);
+    const line = sanitizedDraft.text.trim();
+    if (sanitizedDraft.changed) {
+      const notice = formatUserMessageSanitizationNotice(sanitizedDraft);
+      if (notice !== undefined) dispatch({ type: "system", text: notice });
+    }
     if (messageDraft === undefined) {
       unknownSlashRestoreConsumedRef.current = false;
     }
@@ -2980,8 +3114,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         return;
       }
+      // Paint the composer as busy in the same batch as the local echo. Otherwise the deferred
+      // submit briefly renders the idle prompt, and PTY drivers that wait for that prompt can send
+      // the next command while this turn is only queued on the event loop.
+      const submitSeq = ++pendingTurnSubmitSeqRef.current;
+      pendingTurnSubmitRef.current = true;
+      setPendingTurnSubmit(true);
       dispatch({ type: "localEcho", text: echo });
-      controller.submit(payload);
+      // Ink holds a trailing ESC for one turn of the event loop so it can join an Alt chord. A
+      // synchronous provider submit can keep that flush from running, causing the next letter to
+      // arrive as Alt+letter and disappear. Let Ink flush its pending escape before starting work;
+      // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
+      deferControllerSubmitUntilInkFlush(() => {
+        try {
+          controller.submit(payload);
+        } catch (error) {
+          dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
+        } finally {
+          // The optimistic busy paint must never outlive the submit call. A started turn has already
+          // reported busy (onStatus cleared this); a refused or held submit ("Not sent — no working
+          // backend", "still starting up", managed daemon unavailable) reports only a message, and
+          // a chained controller reports busy one microtask later. Either way, end it here.
+          queueMicrotask(() => {
+            if (pendingTurnSubmitSeqRef.current === submitSeq && pendingTurnSubmitRef.current) {
+              pendingTurnSubmitRef.current = false;
+              setPendingTurnSubmit(false);
+            }
+          });
+        }
+      });
     };
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
     // sentence, so it bypasses every slash route below.
@@ -3441,6 +3602,21 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: next
           ? `vim mode ON — Esc = NORMAL (h l w b 0 $ · x D dd dw · i a A I o O), i = INSERT, /vim off to turn off${savedSuffix(saveOk)}`
           : `vim mode off${savedSuffix(saveOk)}` });
+      },
+      hardwareCursor: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (mode === "status") {
+          dispatch({ type: "system", text: `IME cursor ${hardwareCursor ? "on" : "off"} — /ime on · /ime off` });
+          return;
+        }
+        const next = mode === "toggle" ? !hardwareCursor : mode === "on";
+        if (next === hardwareCursor && mode !== "toggle") {
+          dispatch({ type: "system", text: `IME cursor is already ${next ? "on" : "off"}.` });
+          return;
+        }
+        setHardwareCursor(next);
+        const saveOk = persistPreference({ hardwareCursor: next });
+        dispatch({ type: "system", text: `✓ IME cursor ${next ? "on — candidate windows follow the input caret" : "off"}${savedSuffix(saveOk)}` });
       },
       motion: (level) => {
         // W2-12 / SC-015 — set the animation motion level (durable, like /indicator). No arg → show current + options.
@@ -4162,6 +4338,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
           return;
         }
+        if (resolved.kind === "set-for-task") {
+          const result = controller.setTaskPermissionMode?.(resolved.mode) ?? { ok: false, reason: "task-only full access is unavailable in this controller." };
+          if (!result.ok) dispatch({ type: "system", text: result.reason });
+          return;
+        }
         controller.setPermissionMode?.(resolved.mode);
         dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
@@ -4222,6 +4403,24 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const res = controller.addMcpServer(parsed.entry);
         dispatch({ type: "system", text: safeTuiText(res.note ?? (res.ok ? "MCP server added." : "could not add MCP server.")) });
+      },
+      mcpTools: (target) => {
+        dispatch({ type: "localEcho", text: `/mcp tools ${target}` });
+        if (controller.mcpToolSelection === undefined) {
+          dispatch({ type: "system", text: "MCP tool selection isn't available yet (still starting up)." });
+          return;
+        }
+        dispatch({ type: "system", text: `loading tools for "${target}"…` });
+        void controller.mcpToolSelection(target)
+          .then((result) => {
+            if (!result.ok || result.server === undefined || result.items === undefined) {
+              dispatch({ type: "system", text: safeTuiText(result.note) });
+              return;
+            }
+            mcpToolsChecklistOpens.current += 1;
+            setMcpToolsChecklist({ opened: mcpToolsChecklistOpens.current, server: result.server, items: result.items, ...(result.selection !== undefined ? { selection: result.selection } : {}) });
+          })
+          .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-007", "MCP tool selection") }); });
       },
       mcpReconnect: (target) => {
         // MCP.4 — `/mcp reconnect [name]`: a REAL in-session re-bridge via the controller (no restart). Async
@@ -4397,6 +4596,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
+  // Keep the rendered prompt busy during the one event-loop turn between Enter and the controller's
+  // first status callback. This is a paint-only guard; key ownership still reads the synchronous refs.
+  const composerBusy = state.status.busy || pendingTurnSubmit;
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -4529,10 +4731,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const activeConfigurator = configurator !== undefined ? buildConfigurator(configurator) : undefined;
 
   return (
-    // R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
-    // flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
-    // + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript.
-    <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+    <TuiCrashBoundary
+      recoverOnce
+      {...(onRenderCrash !== undefined ? { onCrash: onRenderCrash } : {})}
+    >
+      {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
+          flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
+          + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
+      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -4616,7 +4822,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             </Box>
           </Box>
         ) : (
-          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} />
+          <SocietySummaryLine theme={theme} tree={state.societyTree} motion={motionLevel} swarmAlarm={societyBoard.swarmAlarm} />
         )
       )}
 
@@ -5018,6 +5224,34 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           }}
           onClose={() => setAuthProvidersOverlay(undefined)}
         /></Suspense>
+      ) : mcpToolsChecklist !== undefined ? (
+        <Suspense fallback={null}><McpToolsChecklistOverlay
+          key={mcpToolsChecklist.opened}
+          theme={theme}
+          server={mcpToolsChecklist.server}
+          items={mcpToolsChecklist.items}
+          columns={cols}
+          onToggle={(index) => setMcpToolsChecklist((current) => current === undefined ? current : { ...current, items: toggleMcpChecklistItem(current.items, index) })}
+          onSave={() => {
+            const current = mcpToolsChecklist;
+            if (current === undefined) return;
+            setMcpToolsChecklist(undefined);
+            const selection: McpToolSelectionConfig = selectionFromMcpChecklist(current.items, current.selection);
+            if (sameMcpToolSelection(selection, current.selection ?? {})) {
+              dispatch({ type: "system", text: `"${current.server}" tool selection unchanged.` });
+              return;
+            }
+            if (controller.setMcpToolSelection === undefined) {
+              dispatch({ type: "system", text: "MCP tool selection cannot be saved in this session." });
+              return;
+            }
+            dispatch({ type: "system", text: `saving "${current.server}" tool selection…` });
+            void controller.setMcpToolSelection(current.server, selection)
+              .then((result) => { dispatch({ type: "system", text: safeTuiText(result.note) }); })
+              .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-008", "MCP tool selection save") }); });
+          }}
+          onClose={() => setMcpToolsChecklist(undefined)}
+        /></Suspense>
       ) : toolsExplorer !== undefined ? (
         <Suspense fallback={null}><ToolsExplorerOverlay
           theme={theme}
@@ -5053,6 +5287,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <ModelPicker
           theme={theme}
           options={state.modelOptions}
+          {...(env !== undefined ? { env } : {})}
           // F31 — `vendor` names the picker row; `providerId` is a provider INSTANCE id (the model id on
           // the OpenAI route), kept only as the fallback for controllers that do not report a vendor.
           // The implicit fallback is not a bound model: start at entry 1 even though echo is
@@ -5302,9 +5537,44 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 type: "system",
                 text: "Future AGI AI Gateway: run `omega login --device` or `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
               });
+            } else if (method === "oauth-azure") {
+              if (controller.loginAzureCli === undefined) {
+                reopenAfterFailure("Azure CLI sign-in is only available in live local chat. Run `az login`, then `omega auth login --azure --reuse`.");
+                return;
+              }
+              const notice = "Azure CLI signs in with your Microsoft Entra ID session and sends a bearer token to your Azure OpenAI or AI Services resource. Usage follows your Azure subscription, resource configuration, and Microsoft terms.";
+              setTermsCard({
+                request: { vendor: "azure", notice },
+                answer: (accepted) => {
+                  if (!accepted) {
+                    dispatch({ type: "system", text: "Azure sign-in terms not acknowledged; nothing changed." });
+                    return;
+                  }
+                  dispatch({ type: "system", text: "reading your Azure CLI Entra ID session (`az account get-access-token`)..." });
+                  void controller.loginAzureCli!().then(async (r) => {
+                    const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                    if (completed?.ok) {
+                      dispatch({ type: "onboarding", show: false });
+                      dispatch({ type: "system", text: "✓ setup complete — connected to Azure OpenAI / AI Services." });
+                      return;
+                    }
+                    if (completed !== undefined && !completed.ok) {
+                      dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
+                      return;
+                    }
+                    if (r.ok) {
+                      await recoverOrSwitchAfterAuth(r.vendor, "✓ connected to Azure OpenAI / AI Services. Starting session...", "✓ connected to Azure OpenAI / AI Services. Switching to it...");
+                      return;
+                    }
+                    reopenAfterFailure(signInFailureText(r.reason, "Azure CLI sign-in did not complete."));
+                  }).catch(() => {
+                    reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Reading the Azure CLI sign-in"));
+                  });
+                }
+              });
             } else if (oauthMethodToVendor(method) !== undefined) {
               const vendor = oauthMethodToVendor(method)!;
-              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? vendor;
+              const name = CONNECT_OAUTH_PROVIDERS[vendor]?.label ?? configuredOAuthProviderLabel(vendor) ?? vendor;
               // The vendor's own subscription/OAuth terms are acknowledged on a card first, and
               // "opening your browser" / device instructions appear only after acceptance. While the
               // browser or device step waits, one status line says so (with its elapsed time), and Esc or
@@ -5531,13 +5801,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           rows={Math.max(6, rows - 8)}
           onClose={() => setPagerSource(undefined)}
           onToggleRaw={() => setRawSourceMode((v) => !v)}
+          onEdit={editTranscriptEntry}
         />
       ) : quickHelpOpen ? (
         // W2-13 — the `?`-on-empty-composer sheet: state-aware keys (busy vs idle) + the commands
         // this user under-uses, from the live registry so nothing advertised is missing.
         <QuickHelp
           theme={theme}
-          mode={state.status.busy ? "busy" : "idle"}
+          mode={composerBusy ? "busy" : "idle"}
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}
           columns={cols}
@@ -5551,6 +5822,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).
         <Suspense fallback={null}><SocietyWatchOverlay
           theme={theme}
+          board={societyBoard}
+          viewportRows={Math.max(8, rows - 8)}
+          {...(societyControl !== undefined ? { control: societyControl } : {})}
           ledger={societyWatch}
           motion={motionLevel}
           onClose={() => setSocietyWatchOpen(false)}
@@ -5587,8 +5861,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
+            skillMentionNames: controller.listSkillMentionNames?.() ?? [],
             onQuickHelp: stableQuickHelp,
-            onPasteCollapsed: stablePasteCollapsed
+            onPasteCollapsed: stablePasteCollapsed,
+            pasteLedger: composerDraft.pastes
           } : {})}
           readClipboard={readClipboard}
           slashArgChoiceOverrides={modelAwareSlashArgChoices(state.status)}
@@ -5597,14 +5873,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
-          busy={state.status.busy}
+          busy={composerBusy}
           columns={cols}
           placeholder={
             // OMEGA-QA-011 — an open question owns the composer. Saying "working… Esc to interrupt"
             // while the command is waiting on the user is the exact inversion of what is happening.
             slashQuestion !== undefined
               ? "type your answer · ⏎ submit · esc cancel"
-              : state.status.busy
+              : composerBusy
               ? `working…${queuedCount > 0 ? ` (${queuedCount} queued)` : ""} Esc or Ctrl-C to interrupt`
               : addressee !== undefined
                 ? `talking to ${addressee} · type a message (/talk all to clear)`
@@ -5635,6 +5911,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {pendingLogin.view !== undefined ? (
         <PendingLoginLine theme={theme} view={pendingLogin.view} escCancels={!vimEnabled} motion={motionLevel} />
       ) : null}
+      {/* The idle tip: above the status bar (the frame's last row), hidden while the draft holds text. */}
+      <TipsBar
+        theme={theme}
+        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
+        draftStore={composerDraft} turnCount={state.turnsSettled}
+        motion={motionLevel} columns={cols}
+      />
       <StatusBar
         theme={theme}
         status={effectiveStatus}
@@ -5651,21 +5934,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* W4-01 — the ambient crew strip, pinned under the status area. Only a genuine multi-agent turn
           (>1 agent) yields a model; a solo turn renders nothing (zero height). */}
       {crewStrip !== undefined ? <CrewStrip theme={theme} model={crewStrip} /> : null}
-      <TipsBar
-        theme={theme}
-        visible={tipsEnabled && state.status.statusline !== false && !overlayActive && rows > 12}
-        turnCount={state.turnsSettled}
-        motion={motionLevel}
-        columns={cols}
-      />
       </Box>{/* end of the chrome group below the live block */}
-    </Box>
+      </Box>
+    </TuiCrashBoundary>
   );
 }
 
 // NT03: render a value-free command outcome plus the registry-owned refusal, never its cause.
 // Kept below the component so the unrelated model-picker hunk keeps its citation lines.
-import { isMcpCredentialAdmissionError } from "@omega/core";
+import { formatUserMessageSanitizationNotice, isMcpCredentialAdmissionError, sanitizeUserMessageText } from "@omega/core";
 import { assertHeldSecretAdmission } from "../../connect/known-secret-values.js";
 
 function mcpCommandFailureText(error: unknown, code: string, action: string): string {

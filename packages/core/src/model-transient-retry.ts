@@ -152,6 +152,11 @@ function isStreamInterruptedEntry(entry: unknown): boolean {
     || (entry instanceof Error && readProp(entry, "code") === MODEL_STREAM_INTERRUPTED_ERROR_CODE);
 }
 
+/** A typed mid-stream cut of the transport (`transportCut: true`), the only failure resendStreamCutAfterOutput resends. */
+function isTransportCutInterruption(error: unknown): boolean {
+  return error instanceof ModelStreamInterruptedError && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
+}
+
 function safeHttpStatus(chain: readonly unknown[]): number | undefined {
   for (const entry of chain) {
     if (isAbortEntry(entry) || isTimeoutEntry(entry) || isStreamInterruptedEntry(entry)) return undefined;
@@ -379,7 +384,11 @@ export async function retryTransientModelCall<T>(
         if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
         const dispatched = modelRequestDispatchState(error);
         if (dispatched === true || dispatched === "unknown") throw error;
-        if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
+        if (isModelTransportRetriesExhausted(error)) throw error;
+        // An inner retry wrapper rules a mid-stream transport cut after output final without spending a retry when its own
+        // policy does not resend after output. resendStreamCutAfterOutput here opts in to that resend, so this layer may still
+        // resend it within its own maxRetries; canRetryError applies the opt-in and the resend vetoes, and spent inner retries are never stacked.
+        if (isModelTransportFinal(error) && !(policy.resendStreamCutAfterOutput && isTransportCutInterruption(error))) throw error;
         if (canRetryError !== undefined && !canRetryError(error)) throw error;
         errorClass = transientModelErrorClass(error);
       } catch {

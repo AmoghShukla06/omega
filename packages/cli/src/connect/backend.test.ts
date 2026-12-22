@@ -1742,7 +1742,8 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
 
     const failure = await rejectionOf(res.provider.generate(request));
     expect(transports).toEqual(["pooled"]);
-    expect(failure).toMatchObject({
+    expect(failure).toMatchObject({ code: "MODEL_STREAM_INTERRUPTED", transportCut: true, eventsReceived: 1 });
+    expect((failure as Error).cause).toMatchObject({
       code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
       phase: "stream",
       attempts: 1,
@@ -1953,9 +1954,13 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       modalities: ["text"]
     }));
     expect(calls).toBe(1);
-    expect(failure).toBeInstanceOf(CodexTransportError);
-    if (!isCodexTransportError(failure)) return;
-    expect(failure).toMatchObject({
+    // The run sees the provider-neutral interruption; the transport's own error, with its replay facts, is the cause.
+    expect(failure).toMatchObject({ code: "MODEL_STREAM_INTERRUPTED", transportCut: true, eventsReceived: 1 });
+    expect((failure as Error).message).not.toContain("private-stream-secret");
+    const transport = (failure as Error).cause;
+    expect(transport).toBeInstanceOf(CodexTransportError);
+    if (!isCodexTransportError(transport)) return;
+    expect(transport).toMatchObject({
       code: "CODEX_TRANSPORT_STREAM_DISCONNECTED",
       phase: "stream",
       attempts: 1,
@@ -1963,11 +1968,11 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       retryable: false,
       causeCode: "UND_ERR_SOCKET"
     });
-    expect(failure.cause).toBe(streamFailure);
-    expect(failure.message).toContain("after response headers");
-    expect(failure.message).toMatch(/body_bytes=\d+ input_items=1 tools=0 instructions_chars=\d+/);
-    expect(failure.message).toContain("socket terminated");
-    expect(failure.message).not.toContain("private-stream-secret");
+    expect(transport.cause).toBe(streamFailure);
+    expect(transport.message).toContain("after response headers");
+    expect(transport.message).toMatch(/body_bytes=\d+ input_items=1 tools=0 instructions_chars=\d+/);
+    expect(transport.message).toContain("socket terminated");
+    expect(transport.message).not.toContain("private-stream-secret");
   });
 
   it("aborts a Codex pre-header retry wait without another fetch", async () => {
@@ -2082,7 +2087,7 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(result.model).toBe(VENDOR_PROFILES.openai.defaultModel); // gpt-4o — unchanged for api-key
   });
 
-  it("any stored anthropic OAuth token (legacy or anthropic-pkce) is quarantined, never sent or refreshed, and falls back to ANTHROPIC_API_KEY", async () => {
+  it("uses a stored anthropic OAuth token as the native subscription credential", async () => {
     const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
     await store.acknowledgeTos("2026-12-15T00:00:00.000Z", "anthropic");
     await store.setCredential({
@@ -2090,29 +2095,20 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
       authMode: "oauth",
       secret: new RedactedSecret("stale-access", "anthropic-oauth"),
       refreshToken: new RedactedSecret("rotating-refresh", "anthropic-refresh"),
-      expiresAt: Date.now() - 10_000,
+      expiresAt: Date.now() + 60_000,
       source: "login",
       meta: { oauthFlow: "anthropic-pkce" }
     });
-    const fallback = await resolveConnectBackend({
+    const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       store,
-      env: { ANTHROPIC_API_KEY: "sk-ant-api03-FALLBACK" } as NodeJS.ProcessEnv
+      env: {} as NodeJS.ProcessEnv
     });
-    expect(fallback.ok).toBe(true);
-    if (fallback.ok) {
-      expect(fallback.authMode).toBe("apiKey");
-      expect(fallback.source).toBe("env");
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      expect(resolved.authMode).toBe("oauth");
+      expect(resolved.source).toBe("store");
     }
-
-    const urls: string[] = [];
-    const fakeFetch = (async (url: string) => {
-      urls.push(String(url));
-      throw new Error("quarantined token must never trigger network calls");
-    }) as unknown as typeof fetch;
-    const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
-    expect(resolved.ok).toBe(false);
-    expect(urls).toEqual([]);
   });
 
   it("an OpenAI API key still uses the standard /responses endpoint (not the ChatGPT backend)", async () => {

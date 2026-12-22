@@ -81,7 +81,6 @@ export function trayEntriesFromProcesses(
         id: `shell:${p.id}`,
         kind: "shell",
         label: p.label,
-        ...(p.output !== undefined && p.output.trim().length > 0 ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
         status: "running",
       });
@@ -233,7 +232,7 @@ export function trayView(state: TrayState, now: number, columns: number): TrayVi
       glyph: glyphFor(e.status),
       tone: e.status,
       tag: tag.trim().length > 0 ? tag : "",
-      text: clipCells(`${e.label}${e.detail !== undefined ? ` · ${e.detail}` : ""}${reason}`, Math.max(6, free)),
+      text: clipCells(`${e.label}${reason}`, Math.max(6, free)),
       time,
     };
   });

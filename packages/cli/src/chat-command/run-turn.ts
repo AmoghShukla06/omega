@@ -9,7 +9,8 @@ import {
   type TraceEvent,
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
-import { isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
+import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../chat/retry-policy.js";
+import { TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
   renderToolResultCard,
@@ -69,6 +70,10 @@ export interface ChatCommandTurnRuntimeInput {
   readonly turnLiveStream: boolean;
   readonly verboseTools: boolean;
   readonly maxRetries: number;
+  /** Opt-in post-budget window for trace-free transient provider failures. */
+  readonly retryWindowMs?: number;
+  /** Injectable clock for deterministic retry-window fixtures. */
+  now?(): number;
   readonly sleep: (ms: number) => Promise<void>;
 }
 
@@ -76,6 +81,8 @@ export interface ChatCommandTurnRuntimeResult {
   readonly attempt: number;
   readonly events: readonly JsonObject[];
   readonly toolCalls: readonly ChatToolCallRecord[];
+  /** Raw results observed at the tool boundary, retained for failed-turn recovery. */
+  readonly toolResults: readonly ToolResult[];
   readonly streamed: string;
   readonly completedContent: string;
   readonly output?: RunOutput;
@@ -87,20 +94,32 @@ export async function runChatCommandTurnRuntime(
 ): Promise<ChatCommandTurnRuntimeResult> {
   const events: JsonObject[] = [];
   const toolCalls: ChatToolCallRecord[] = [];
+  const toolResults: ToolResult[] = [];
   let streamed = "";
   let completedContent = "";
   let output: RunOutput | undefined;
   let runError: unknown;
   let attempt = 0;
+  let retryWindowStartedAt: number | undefined;
+  const now = input.now ?? Date.now;
+  const retryWindowMs = Math.max(0, input.retryWindowMs ?? 0);
 
-  while (true) {
-    attempt += 1;
+  // Tool results are not attempt data: they record tools that really ran, so they outlive a retry.
+  const clearAttemptRecord = (): void => {
     events.length = 0;
     toolCalls.length = 0;
     streamed = "";
     completedContent = "";
-    runError = undefined;
     output = undefined;
+  };
+
+  while (true) {
+    attempt += 1;
+    clearAttemptRecord();
+    // Keep every result observed before the terminal failure, including results from retry attempts.
+    // The final successful RunOutput remains the authoritative success receipt.
+    if (attempt === 1) toolResults.length = 0;
+    runError = undefined;
 
     // The caller painted waiting first. A held stream supplies no started event until release,
     // so start the live clock at the run boundary instead. Later live/held started is a no-op.
@@ -224,7 +243,11 @@ export async function runChatCommandTurnRuntime(
           }
         },
         onToolResult: (result) => {
-          if (!activeAttempt || input.controller.signal.aborted) {
+          if (!activeAttempt) {
+            return;
+          }
+          toolResults.push(result);
+          if (input.controller.signal.aborted) {
             return;
           }
           if (!input.json) {
@@ -249,20 +272,54 @@ export async function runChatCommandTurnRuntime(
     if (input.controller.signal.aborted) {
       break;
     }
-    if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError)) {
+    const transientFailure = runError !== undefined && isTransientChatError(runError);
+    const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
+    const traceFreeFailure = streamed.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
+    const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
+    const withinRetryWindow = retryWindowFailure
+      && traceFreeFailure
+      && retryWindowMs > 0
+      && input.maxRetries > 0
+      && (attempt > input.maxRetries || !transientFailure);
+    if (withinNormalBudget || withinRetryWindow) {
       input.activity.stop();
       const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
+      let delayMs = retryDelayMs(attempt);
+      let windowRemainingMs: number | undefined;
+      if (withinRetryWindow) {
+        const failedAt = now();
+        retryWindowStartedAt ??= failedAt;
+        const elapsedMs = Math.max(0, failedAt - retryWindowStartedAt);
+        windowRemainingMs = retryWindowMs - elapsedMs;
+        if (windowRemainingMs <= 0) {
+          runError = new TurnRetryWindowExpiredError(elapsedMs, runError);
+          break;
+        }
+        delayMs = Math.min(delayMs, windowRemainingMs);
+      }
       if (!input.json) {
-        writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${attempt}/${input.maxRetries}…\n  `);
+        const progress = windowRemainingMs === undefined ? `${attempt}/${input.maxRetries}` : `${attempt}`;
+        const countdown = windowRemainingMs === undefined ? "" : ` (${(windowRemainingMs / 1000).toFixed(1)}s left)`;
+        writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${progress}${countdown}…\n  `);
       }
       input.activity.set({
         phase: "retrying",
         attempt: attempt + 1,
         detail,
       });
-      await input.sleep(retryDelayMs(attempt));
-      // Legacy turn records clear failed-attempt data at the next loop boundary.
-      if (input.eventStream !== undefined && input.controller.signal.aborted) break;
+      await input.sleep(delayMs);
+      if (input.controller.signal.aborted) {
+        // Stop without another attempt. A legacy turn record still drops the failed attempt's data.
+        if (input.eventStream === undefined) clearAttemptRecord();
+        break;
+      }
+      if (withinRetryWindow && retryWindowStartedAt !== undefined) {
+        const elapsedMs = Math.max(0, now() - retryWindowStartedAt);
+        if (elapsedMs >= retryWindowMs) {
+          runError = new TurnRetryWindowExpiredError(elapsedMs, runError);
+          break;
+        }
+      }
       input.activity.set({
         phase: "waiting",
         attempt: attempt + 1,
@@ -276,6 +333,7 @@ export async function runChatCommandTurnRuntime(
     attempt,
     events,
     toolCalls,
+    toolResults,
     streamed,
     completedContent,
     ...(output !== undefined ? { output } : {}),

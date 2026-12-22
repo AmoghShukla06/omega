@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkResponse, type StudioJsonSchema } from "@omega/studio-protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startAgentServer, type AgentServerHandle } from "../serve/agent-server.js";
 import { mintServeToken } from "../serve/token.js";
@@ -174,6 +175,16 @@ describe("local deployments API on omega serve", { timeout: 60_000 }, () => {
       { at: alphaEvents().at(-1)!.at, kind: "deployment.stopped", message: "Deployment stopped at revision 2.", actor: "other", actorDisplayName: null }
     ] });
     expect(JSON.stringify(page.body).includes(STOP_BY)).toBe(false);
+  });
+
+  it("answers each read with a body the served OpenAPI document accepts (the shape suite has no record to read on its fixture)", async () => {
+    const headers = { authorization: `Bearer ${token}` };
+    const document = await (await fetch(`${handle.url}/studio/v1/openapi.json`, { headers })).json() as StudioJsonSchema;
+    for (const pathname of ["/studio/v1/deployments", "/studio/v1/deployments/alpha", "/studio/v1/deployments/beta", "/studio/v1/deployments/alpha/events?limit=1"]) {
+      const response = await fetch(`${handle.url}${pathname}`, { headers });
+      const { violations } = checkResponse(document, "get", pathname, response.status, response.headers.get("content-type") ?? "", await response.text());
+      expect({ pathname, status: response.status, violations }).toEqual({ pathname, status: 200, violations: [] });
+    }
   });
 
   it("puts no env value, token, release command, stop text or host path in any body", async () => {

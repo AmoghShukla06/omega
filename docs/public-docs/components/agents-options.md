@@ -70,7 +70,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `approvalRequired` | `(tool, call) => …` | No | — | Requires approval for a call that the tool's own policy would let run without asking (an `approval: { mode: "never" }` policy, a risk below `approvalRiskThreshold`, or no annotations). Return a reason to send the call to `approveTool`, or `undefined` to leave the tool's policy in charge. |
 | `unannotatedTools` | `"allow"` \| `"ask"` | No | `"allow"` | What happens to a call of a registered tool that has no `annotations` at all. `"allow"` runs it without asking. `"ask"` sends it to `approveTool` like a destructive tool, so with no handler, or one that refuses, it does not run. |
 | `redactToolResultSecrets` | `boolean` | No | `true` | Screens every tool result for secrets before the model reads it. A scalar under a secret-like field name (`apiKey`, `password`, `token`, ...) becomes `[redacted]`, and a secret-shaped span in any string (an `sk-...` key, an AWS access key id, a JWT, a private key, a password in a URL) becomes `[REDACTED:<detector>]`. The trace records `tool.result.redacted` with the count. The `ToolResult` on `RunOutput.toolResults` keeps the original. On by default; `false` sends tool results to the model as they are. |
-| `screenUntrustedToolResults` | `boolean` | No | `true` | Screens the results of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` and MCP tools for prompt injection. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results. |
+| `screenUntrustedToolResults` | `boolean` | No | `true` | Screens every tool result for prompt injection, including results from `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many`, MCP tools and ordinary first-party or user tools. Recognised web and MCP sources keep their source label; other tools use `undetermined`. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results. |
 | `memoryWriteGate` | `boolean` \| `MemoryWriteGate` \| [`MemoryWriteGateOptions`](../memory/write-guards.md#creatememorywritegate-options) | No | `true` | Screens every record the agent loop writes to `memory` (the automatic conversation writes, `context.remember` and learning promotions) with the `@omega/memory` write gate before it is stored. The default, like `true`, uses the gate's defaults: a value matching a configured secret detector refuses the write, and personal data (email addresses, phone numbers, card numbers) is masked as `[REDACTED:<detector>]`. Pass `MemoryWriteGateOptions` or your own gate to change that, or `false` to turn this screen off. A refused write is traced as `memory.write.rejected`; an automatic write is then skipped, a refused learning promotion is skipped and its learning item stays unpromoted, and `remember` throws. A built-in store's own `writeGate` screens again on `put` unless that store was built with `writeGate: false`; the store the runtime creates when `memory` is omitted follows this option. Only the store's gate screens the memory writes of `app.learnFromTrace` and `app.learnFromTraceTrend`, and nothing screens the learning store's items. |
 | `contractPolicy` | [`AgentContractPolicy`](#agentcontractpolicy) | No | — | Release policy checked against each agent's contract before the first model call. A refusal fails the run and is traced. When absent, only the contract's own readiness is checked: the model, tools and skills must be registered. |
 | `knownAgents` | [`AgentSpec[]`](#agentspec) \| `() => AgentSpec[]` | No | — | The agents a handoff may name, read at the start of each run. Under a `contractPolicy` that sets `requireResolvedHandoffs` (the built-in `release` and `enterprise` policies do), each target in an agent's `handoffs` is checked against this list: a listed agent counts as resolved, and a target missing from it fails the contract with `handoff.missing_agent`. `createOmega` passes its registered agents. When absent, or under any other policy or none, handoff targets are not checked. |
@@ -103,6 +103,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `standingDirectivesSection` | `boolean` | No | `false` | Show each run owner's live standing directives in a section before the memory section. |
 | `workflowNodeCache` | `WorkflowNodeCache` \| `false` | No | `an in-memory cache per app` | The cache that `runWorkflow` and `resumeWorkflow` use for a step that sets `cache`. When absent, the app keeps one in-memory cache, which no other app shares and which holds each entry apart per `orgId`, `userId`, `workspaceId` and explicit `sessionId` of the run. A cache you pass is used as given: it keys by workflow id, step id and input, and gets the run's ids as `scope`. The built-in caches hold entries apart by `scope`; share a cache that ignores it only across runs that may see each other's outputs. `false` turns caching off for the app. A run's own `nodeCache` takes precedence. |
 | `threadStore` | `ThreadStore` | No | — | Opt-in conversation history for app/session run and runJson with a sessionId. Loads earlier turns unless history is explicit (including []); appends the checked user turn and final answer after success, not failure, cancellation, a guardrail block or an unresolved handoff. Unset: no replay or transcript writes. Use InMemoryThreadStore or provide a ThreadStore. |
+| `threadHistoryMode` | `"summary"` \| `"full"` | No | — | Controls what each completed run appends to `threadStore`. - `"summary"` (default): appends only the user request and final assistant reply. - `"full"`: appends the complete turn transcript (user request, assistant tool calls, tool results, and final assistant reply) so multi-turn event-driven sessions retain grounded tool observations and preserve prompt-cache prefixes across turns. |
 | `threadMutations` | `boolean` | No | — | Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an app gives each principal session ids of its own. While edits are enabled, an edit waits for in-flight transcript-loading runs on its session (each holds its place from load to append) and then runs alone. A run that arrives during an edit's store call waits with the reader batch, after the active edit and edits already queued when that batch started. A top-level run rejects edits still queued behind it with an error when it is admitted. At most 32 edits queue per session; a further edit rejects. Runs do not wait for each other, and an edit from inside a transcript-loading run rejects. A run that awaits an edit of its own session issued from another async context hangs, because the edit waits for that run; abort the run, pass explicit history or set false. A timer or detached task created by a run counts as inside it only while that run is in progress; after the run returns, its edits and runs are ordered like top-level calls. Runs with explicit history or the `tool` strategy take no part. The ordering is per process and store object; set false to remove it. |
 | `controller` | [`OmegaAppControllerOptions`](#controller) | No | — | Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. |
 | `askAgents` | `false` \| [`AskAgentAppOptions`](#askagentappoptions) | No | — | Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. |
@@ -118,7 +119,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2879-2891`, `packages/core/src/models.ts:7100`, `packages/core/src/models.ts:7136`, `packages/core/src/models.ts:7172-7186`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7185`, `packages/core/src/models.ts:7221`, `packages/core/src/models.ts:7257-7271`.
 
 </details>
 
@@ -126,7 +127,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:2270`, `packages/core/src/runtime.ts:9880-9912`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3078-3092`.
+`packages/core/src/runtime.ts:2453`, `packages/core/src/runtime.ts:10445-10473`, `packages/core/src/openai-responses-state.ts:107-133`, `packages/core/src/models.ts:3154-3168`.
 
 </details>
 
@@ -134,7 +135,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:9114`, `packages/core/src/runtime.ts:12362-12376`, `packages/core/src/runtime.ts:12388-12402`, `packages/memory/src/memory-maintenance.ts:22-34`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:63-80`.
+`packages/core/src/runtime.ts:9189`, `packages/core/src/runtime.ts:12884-12898`, `packages/core/src/runtime.ts:12910-12924`, `packages/memory/src/memory-maintenance.ts:22-34`, `packages/memory/src/memory-maintenance.ts:70-97`, `packages/memory/src/memory-decay-eviction.ts:63-80`.
 
 </details>
 
@@ -146,7 +147,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1637-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1739-1743`.
+`packages/core/src/runtime.ts:1639-1642`, `packages/core/src/runtime.ts:2757-2762`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1739-1743`.
 
 </details>
 
@@ -154,7 +155,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2860-2873`, `packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-431`, `packages/core/src/runtime.ts:4577-4605`, `packages/core/src/runtime.ts:6045-6097`, `packages/core/src/runtime.ts:6018-6026`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/framework.ts:2888-2901`, `packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-431`, `packages/core/src/runtime.ts:4583-4611`, `packages/core/src/runtime.ts:6065-6117`, `packages/core/src/runtime.ts:6038-6046`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 
@@ -162,7 +163,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2860-2865`, `packages/core/src/framework.ts:2958-2978`, `packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-141`.
+`packages/core/src/framework.ts:2888-2893`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/runtime.ts:1706-1707`, `packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-141`.
 
 </details>
 
@@ -170,7 +171,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2860-2873`, `packages/core/src/framework.ts:2958-2978`, `packages/core/src/framework.ts:1714`, `packages/core/src/framework.ts:1751`, `packages/core/src/framework.ts:1869-1891`.
+`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:2888-2901`, `packages/core/src/framework.ts:2986-3006`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1762`, `packages/core/src/framework.ts:1880-1902`.
 
 </details>
 
@@ -180,7 +181,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2958-2978`, `packages/core/src/runtime.ts:2860-2866`, `packages/core/src/runtime.ts:9889-9902`, `packages/core/src/scoped-session-state.ts:26-49`, `packages/core/src/scoped-session-state.ts:71-153`, `packages/core/src/scoped-session-state.ts:266-275`.
+`packages/core/src/framework.ts:2986-3006`, `packages/core/src/runtime.ts:2864-2870`, `packages/core/src/runtime.ts:9978-9991`, `packages/core/src/scoped-session-state.ts:26-49`, `packages/core/src/scoped-session-state.ts:71-153`, `packages/core/src/scoped-session-state.ts:266-275`.
 
 </details>
 
@@ -188,7 +189,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2958-2978`, `packages/core/src/runtime.ts:1650-1651`, `packages/core/src/runtime.ts:2365`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
+`packages/core/src/framework.ts:2986-3006`, `packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime.ts:2369`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
 
 </details>
 
@@ -202,7 +203,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1916-1924`, `packages/core/src/runtime.ts:6178-6187`, `packages/core/src/runtime.ts:943-963`, `packages/memory/src/ingest/pipeline.ts:606-640`, `packages/memory/src/ingest/pipeline.ts:847-853`.
+`packages/core/src/runtime.ts:1920-1928`, `packages/core/src/runtime.ts:6203-6213`, `packages/core/src/runtime.ts:945-965`, `packages/memory/src/ingest/pipeline.ts:607-641`, `packages/memory/src/ingest/pipeline.ts:848-854`.
 
 </details>
 
@@ -210,7 +211,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1656-1657`, `packages/memory/src/ingest/pipeline.ts:241-255`, `packages/memory/src/ingest/pipeline.ts:644-684`.
+`packages/core/src/runtime.ts:1658-1659`, `packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:645-685`.
 
 </details>
 
@@ -218,7 +219,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1658-1659`, `packages/core/src/runtime.ts:9587-9589`, `packages/memory/src/extract/conversation-facts.ts:93-136`.
+`packages/core/src/runtime.ts:1660-1661`, `packages/core/src/runtime.ts:9676-9678`, `packages/memory/src/extract/conversation-facts.ts:93-136`.
 
 </details>
 
@@ -228,7 +229,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1701-1707`, `packages/core/src/runtime.ts:2381`, `packages/core/src/runtime.ts:4518-4527`, `packages/core/src/runtime.ts:6264`, `packages/core/src/runtime-turn-limit.test.ts:38-63`.
+`packages/core/src/runtime.ts:1703-1709`, `packages/core/src/runtime.ts:2385`, `packages/core/src/runtime.ts:4522-4531`, `packages/core/src/runtime.ts:6290`, `packages/core/src/runtime-turn-limit.test.ts:38-63`.
 
 </details>
 
@@ -248,6 +249,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 | `agents` | `OmegaAgentLike[]` | No | — | Agents to register, as `agent()` results or plain specs. Their tool definitions are registered on the app. The first one becomes the default agent unless `defaultAgent` is set. |
 | `defaultAgent` | `string` | No | — | Id of the agent `app.run(input)` runs when no agent id is given. When absent, the first registered agent is the default. |
 | `threadStore` | `ThreadStore` | No | — | Opt-in conversation history for app/session run and runJson with a sessionId. Loads earlier turns unless history is explicit (including []); appends the checked user turn and final answer after success, not failure, cancellation, a guardrail block or an unresolved handoff. Unset: no replay or transcript writes. Use InMemoryThreadStore or provide a ThreadStore. |
+| `threadHistoryMode` | `"summary"` \| `"full"` | No | — | Controls what each completed run appends to `threadStore`. - `"summary"` (default): appends only the user request and final assistant reply. - `"full"`: appends the complete turn transcript (user request, assistant tool calls, tool results, and final assistant reply) so multi-turn event-driven sessions retain grounded tool observations and preserve prompt-cache prefixes across turns. |
 | `threadMutations` | `boolean` | No | — | Set false (an own data property; a getter or an inherited false is ignored) to disable session.rewind and session.clear without disabling transcript replay. An edit reaches only this app's threadStore entry for the session id, not memory records, journals, traces or other sessions; that key holds no userId or orgId, so an app gives each principal session ids of its own. While edits are enabled, an edit waits for in-flight transcript-loading runs on its session (each holds its place from load to append) and then runs alone. A run that arrives during an edit's store call waits with the reader batch, after the active edit and edits already queued when that batch started. A top-level run rejects edits still queued behind it with an error when it is admitted. At most 32 edits queue per session; a further edit rejects. Runs do not wait for each other, and an edit from inside a transcript-loading run rejects. A run that awaits an edit of its own session issued from another async context hangs, because the edit waits for that run; abort the run, pass explicit history or set false. A timer or detached task created by a run counts as inside it only while that run is in progress; after the run returns, its edits and runs are ordered like top-level calls. Runs with explicit history or the `tool` strategy take no part. The ordering is per process and store object; set false to remove it. |
 | `controller` | [`OmegaAppControllerOptions`](#controller) | No | — | Stable receipt semantics for the canonical runtime controller. These settings do not change how runs execute. |
 | `askAgents` | `false` \| [`AskAgentAppOptions`](#askagentappoptions) | No | — | Agents asking agents. On by default: every registered agent with another agent that takes its asks is offered the `ask_agent` and `ask_agent_result` tools, and an asked agent answers in a run of its own (its own memory, tools, sandbox and approvals) under the asking run's user, org and workspace. `false` offers no ask tools; an object sets the limits (`timeoutMs`, `maxRunMs`, `maxDepth`, `maxConcurrent`, `maxPerRun`) and `handles`, the store that keeps asks for `ask_agent_result`. See `ask-agent.ts`. |
@@ -295,7 +297,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 | `approvalRequired` | `(tool, call) => …` | No | — | Requires approval for a call that the tool's own policy would let run without asking (an `approval: { mode: "never" }` policy, a risk below `approvalRiskThreshold`, or no annotations). Return a reason to send the call to `approveTool`, or `undefined` to leave the tool's policy in charge. |
 | `unannotatedTools` | `"allow"` \| `"ask"` | No | `"allow"` | What happens to a call of a registered tool that has no `annotations` at all. `"allow"` runs it without asking. `"ask"` sends it to `approveTool` like a destructive tool, so with no handler, or one that refuses, it does not run. |
 | `redactToolResultSecrets` | `boolean` | No | `true` | Screens every tool result for secrets before the model reads it. A scalar under a secret-like field name (`apiKey`, `password`, `token`, ...) becomes `[redacted]`, and a secret-shaped span in any string (an `sk-...` key, an AWS access key id, a JWT, a private key, a password in a URL) becomes `[REDACTED:<detector>]`. The trace records `tool.result.redacted` with the count. The `ToolResult` on `RunOutput.toolResults` keeps the original. On by default; `false` sends tool results to the model as they are. |
-| `screenUntrustedToolResults` | `boolean` | No | `true` | Screens the results of `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many` and MCP tools for prompt injection. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results. |
+| `screenUntrustedToolResults` | `boolean` | No | `true` | Screens every tool result for prompt injection, including results from `fetch_url`, `web_search`, `web_fetch`, `web_fetch_many`, MCP tools and ordinary first-party or user tools. Recognised web and MCP sources keep their source label; other tools use `undetermined`. After a flagged result, later risky calls in the same run ask `approveTool`, with a reason that starts with `injection-content:`. A risky call is one to a tool that is not read-only with a risk below `high`, a destructive or mutating tool, a tool with no annotations, or a URL fetcher. With no `approveTool`, such a call is refused. The taint does not clear within a run. `false` turns off the screen and the escalation, and `optOutUntrustedResultScreen(tool)` turns both off for one tool's results. |
 | `memoryWriteGate` | `boolean` \| `MemoryWriteGate` \| [`MemoryWriteGateOptions`](../memory/write-guards.md#creatememorywritegate-options) | No | `true` | Screens every record the agent loop writes to `memory` (the automatic conversation writes, `context.remember` and learning promotions) with the `@omega/memory` write gate before it is stored. The default, like `true`, uses the gate's defaults: a value matching a configured secret detector refuses the write, and personal data (email addresses, phone numbers, card numbers) is masked as `[REDACTED:<detector>]`. Pass `MemoryWriteGateOptions` or your own gate to change that, or `false` to turn this screen off. A refused write is traced as `memory.write.rejected`; an automatic write is then skipped, a refused learning promotion is skipped and its learning item stays unpromoted, and `remember` throws. A built-in store's own `writeGate` screens again on `put` unless that store was built with `writeGate: false`; the store the runtime creates when `memory` is omitted follows this option. Only the store's gate screens the memory writes of `app.learnFromTrace` and `app.learnFromTraceTrend`, and nothing screens the learning store's items. |
 | `contractPolicy` | [`AgentContractPolicy`](#agentcontractpolicy) | No | — | Release policy checked against each agent's contract before the first model call. A refusal fails the run and is traced. When absent, only the contract's own readiness is checked: the model, tools and skills must be registered. |
 | `knownAgents` | [`AgentSpec[]`](#agentspec) \| `() => AgentSpec[]` | No | — | The agents a handoff may name, read at the start of each run. Under a `contractPolicy` that sets `requireResolvedHandoffs` (the built-in `release` and `enterprise` policies do), each target in an agent's `handoffs` is checked against this list: a listed agent counts as resolved, and a target missing from it fails the contract with `handoff.missing_agent`. `createOmega` passes its registered agents. When absent, or under any other policy or none, handoff targets are not checked. |
@@ -340,7 +342,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:499-560`, `packages/core/src/runtime.ts:9361-9369`, `packages/core/src/runtime.ts:12362-12376`.
+`packages/core/src/framework.ts:499-568`, `packages/core/src/runtime.ts:9450-9458`, `packages/core/src/runtime.ts:12884-12898`.
 
 </details>
 
@@ -352,7 +354,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1637-1640`, `packages/core/src/runtime.ts:2753-2758`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1739-1743`.
+`packages/core/src/runtime.ts:1639-1642`, `packages/core/src/runtime.ts:2757-2762`, `packages/core/src/artifact-service.ts:472-493`, `packages/core/src/types.ts:1739-1743`.
 
 </details>
 
@@ -366,7 +368,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:496-499`, `packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-431`, `packages/core/src/runtime.ts:6178-6187`, `packages/core/src/runtime.ts:5113-5121`, `packages/core/src/runtime.ts:1916-1924`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/framework.ts:496-499`, `packages/core/src/runtime-middleware.ts:257-272`, `packages/core/src/runtime-middleware.ts:413-431`, `packages/core/src/runtime.ts:6203-6213`, `packages/core/src/runtime.ts:5123-5131`, `packages/core/src/runtime.ts:1920-1928`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 
@@ -374,7 +376,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:499`, `packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-141`.
+`packages/core/src/framework.ts:499`, `packages/core/src/runtime.ts:1706-1707`, `packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-141`.
 
 </details>
 
@@ -382,7 +384,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:1714`, `packages/core/src/framework.ts:1735`, `packages/core/src/framework.ts:2141-2171`, `packages/core/src/framework.ts:1882-1891`.
+`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:1722`, `packages/core/src/framework.ts:1744`, `packages/core/src/framework.ts:2152-2182`, `packages/core/src/framework.ts:1893-1902`.
 
 </details>
 
@@ -392,7 +394,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1648-1649`, `packages/core/src/runtime.ts:2860-2866`, `packages/core/src/runtime.ts:9889-9902`, `packages/core/src/scoped-session-state.ts:26-49`, `packages/core/src/scoped-session-state.ts:71-153`, `packages/core/src/scoped-session-state.ts:266-275`.
+`packages/core/src/runtime.ts:1650-1651`, `packages/core/src/runtime.ts:2864-2870`, `packages/core/src/runtime.ts:9978-9991`, `packages/core/src/scoped-session-state.ts:26-49`, `packages/core/src/scoped-session-state.ts:71-153`, `packages/core/src/scoped-session-state.ts:266-275`.
 
 </details>
 
@@ -400,7 +402,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1650-1651`, `packages/core/src/runtime.ts:2365`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
+`packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime.ts:2369`, `packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`.
 
 </details>
 
@@ -408,7 +410,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1654-1655`, `packages/core/src/runtime.ts:9578-9598`, `packages/core/src/runtime.ts:9685-9692`, `packages/memory/src/ingest/pipeline.ts:606-640`, `packages/memory/src/ingest/pipeline.ts:847-853`.
+`packages/core/src/runtime.ts:1656-1657`, `packages/core/src/runtime.ts:9667-9687`, `packages/core/src/runtime.ts:9774-9781`, `packages/memory/src/ingest/pipeline.ts:607-641`, `packages/memory/src/ingest/pipeline.ts:848-854`.
 
 </details>
 
@@ -416,7 +418,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1656-1657`, `packages/memory/src/ingest/pipeline.ts:241-255`, `packages/memory/src/ingest/pipeline.ts:644-684`.
+`packages/core/src/runtime.ts:1658-1659`, `packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:645-685`.
 
 </details>
 
@@ -424,7 +426,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1658-1659`, `packages/core/src/runtime.ts:9587-9589`, `packages/memory/src/extract/conversation-facts.ts:93-136`.
+`packages/core/src/runtime.ts:1660-1661`, `packages/core/src/runtime.ts:9676-9678`, `packages/memory/src/extract/conversation-facts.ts:93-136`.
 
 </details>
 
@@ -434,7 +436,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1701-1707`, `packages/core/src/runtime.ts:2381`, `packages/core/src/runtime.ts:4518-4527`, `packages/core/src/runtime.ts:6264`, `packages/core/src/runtime-turn-limit.test.ts:38-63`.
+`packages/core/src/runtime.ts:1703-1709`, `packages/core/src/runtime.ts:2385`, `packages/core/src/runtime.ts:4522-4531`, `packages/core/src/runtime.ts:6290`, `packages/core/src/runtime-turn-limit.test.ts:38-63`.
 
 </details>
 
@@ -658,7 +660,7 @@ export async function unbounded() {
 
 `maxTurns` is the number of model turns that may call tools, 8 when omitted. At the limit:
 
-1. On the last two tool turns, the runtime adds a `[BUDGET]` notice to the request's system message: `2 turns remain`, then `1 turn remain`.
+1. On the last two tool turns, the runtime adds a `[BUDGET]` notice to the request: `2 turns remain`, then `1 turn remain`.
 2. When the last tool turn still asks for a tool, the runtime makes one more call with `tool_choice: "none"` and a `[FINAL RESPONSE REQUIRED]` notice.
 3. If the model calls a tool on that call too, the runtime refuses it and retries the call once.
 4. Then the run throws `OmegaFinalResponseRequiredError` (`code` `OMEGA_FINAL_RESPONSE_REQUIRED`, `reason` `tool_call_during_finalization`). A model that asks for tools on every turn gets `maxTurns + 2` calls.
@@ -677,7 +679,7 @@ request 3 (tool_choice: none) adds:
 [FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.
 ```
 
-Each notice goes on one request and is not kept in the conversation. Their wording is fixed: the budget notice speaks of file deliverables and verifiers as well as answers, whatever the agent does. With `maxTurns: 1` there is no budget notice.
+The example's `openai:` route keeps turn hints: each notice is a `developer` message placed where it was shown, and it stays in the conversation, so later requests carry it too. The block shows what each request added. Anthropic and Bedrock Claude with prompt caching on keep them the same way. On other routes, or with the agent's `promptCaching: false`, each notice goes on one request only and is not kept. Their wording is fixed: the budget notice speaks of file deliverables and verifiers as well as answers, whatever the agent does. With `maxTurns: 1` there is no budget notice.
 
 Setting `unboundedTurns: true` removes the limit, the notices and the final call. Use it only when something else bounds the run, such as a `spendBudget` or a `signal`. Raise `maxTurns` for agents that chain many tool calls; lower it to cap cost on agents that should answer in one or two steps. To cap tool calls instead, pass `maxToolCalls` to `app.run` or `runAgent({ run })`; it applies to each agent run, so each hop of a routed handoff gets the full cap.
 
@@ -1097,7 +1099,7 @@ Pair `requireApprovalAtOrAbove` with the same `approvalRiskThreshold` on the run
 
 <details><summary>Source</summary>
 
-The built-in policies are at `packages/core/src/agent-contract.ts:261-301` and `resolveAgentContractPolicy` at `packages/core/src/agent-contract.ts:336-345`. `parseAgentContractPolicy` refuses unknown fields and values (`packages/core/src/agent-contract.ts:347-401`) and waivers without a reason or without a code or path (`packages/core/src/agent-contract.ts:771-801`). Each field's check is in `evaluateAgentContractPolicy` (`packages/core/src/agent-contract.ts:485-651`), waivers apply at `packages/core/src/agent-contract.ts:812-858`, and a tool counts as requiring approval by `toolRequiresApproval` (`packages/core/src/agent-contract.ts:1192-1197`). The contract's warnings are at `packages/core/src/agent-contract.ts:420-435` and `packages/core/src/agent-contract.ts:1145-1176`, and an unset `reviewRequiredFor` counts as `safety` and `procedure` at `packages/core/src/agent-contract.ts:1135-1143`. Under a policy that sets `requireResolvedHandoffs` a run builds the contract with the run option `agents`, or else its `knownAgents`, and under any policy it checks the contract before the first model call (`packages/core/src/runtime.ts:3083-3133`); `app.run` passes its registered agents for an agent with `handoffs` (`packages/core/src/framework.ts:5215-5228`), `createOmega` sets `knownAgents` to them (`packages/core/src/framework.ts:1751`), and handoff targets resolve at `packages/core/src/agent-contract.ts:1059-1080`.
+The built-in policies are at `packages/core/src/agent-contract.ts:261-301` and `resolveAgentContractPolicy` at `packages/core/src/agent-contract.ts:336-345`. `parseAgentContractPolicy` refuses unknown fields and values (`packages/core/src/agent-contract.ts:347-401`) and waivers without a reason or without a code or path (`packages/core/src/agent-contract.ts:771-801`). Each field's check is in `evaluateAgentContractPolicy` (`packages/core/src/agent-contract.ts:485-651`), waivers apply at `packages/core/src/agent-contract.ts:812-858`, and a tool counts as requiring approval by `toolRequiresApproval` (`packages/core/src/agent-contract.ts:1192-1197`). The contract's warnings are at `packages/core/src/agent-contract.ts:420-435` and `packages/core/src/agent-contract.ts:1145-1176`, and an unset `reviewRequiredFor` counts as `safety` and `procedure` at `packages/core/src/agent-contract.ts:1135-1143`. Under a policy that sets `requireResolvedHandoffs` a run builds the contract with the run option `agents`, or else its `knownAgents`, and under any policy it checks the contract before the first model call (`packages/core/src/runtime.ts:3087-3137`); `app.run` passes its registered agents for an agent with `handoffs` (`packages/core/src/framework.ts:5243-5256`), `createOmega` sets `knownAgents` to them (`packages/core/src/framework.ts:1762`), and handoff targets resolve at `packages/core/src/agent-contract.ts:1059-1080`.
 
 </details>
 
@@ -1196,7 +1198,7 @@ Pass the same registries the app uses, so the contract matches what a run would 
 
 <details><summary>Source</summary>
 
-The options and `createAgentContract`: `packages/core/src/agent-contract.ts:116-122`, `packages/core/src/agent-contract.ts:407-475`. The resolvers: `packages/core/src/agent-contract.ts:978-1080`. The status rule: `packages/core/src/agent-contract.ts:1199-1207`. The contract a run builds: `packages/core/src/runtime.ts:3096-3101`.
+The options and `createAgentContract`: `packages/core/src/agent-contract.ts:116-122`, `packages/core/src/agent-contract.ts:407-475`. The resolvers: `packages/core/src/agent-contract.ts:978-1080`. The status rule: `packages/core/src/agent-contract.ts:1199-1207`. The contract a run builds: `packages/core/src/runtime.ts:3100-3105`.
 
 </details>
 
@@ -1568,7 +1570,7 @@ export async function main(detector: keyof typeof detectors) {
 
 <details><summary>Source</summary>
 
-The options and their defaults are at `packages/core/src/context-rot.ts:89-113`. The detector runs the schema check first, then the empty-result check on a successful result only, then the dangling-reference check only when the call's arguments and the earlier outputs are given; `plan_divergence` returns nothing (`packages/core/src/context-rot.ts:136-207`). Emptiness is decided at `packages/core/src/context-rot.ts:232-240`. The runtime passes the detector the result, the call id, the turn and the tool, traces each signal, and stops the loop on `pause` or `halt_needs_review` (`packages/core/src/runtime.ts:8985-9010`, `packages/core/src/context-rot.ts:227-230`).
+The options and their defaults are at `packages/core/src/context-rot.ts:89-113`. The detector runs the schema check first, then the empty-result check on a successful result only, then the dangling-reference check only when the call's arguments and the earlier outputs are given; `plan_divergence` returns nothing (`packages/core/src/context-rot.ts:136-207`). Emptiness is decided at `packages/core/src/context-rot.ts:232-240`. The runtime passes the detector the result, the call id, the turn and the tool, traces each signal, and stops the loop on `pause` or `halt_needs_review` (`packages/core/src/runtime.ts:9060-9085`, `packages/core/src/context-rot.ts:227-230`).
 
 </details>
 
@@ -1594,7 +1596,7 @@ The last seven share one example, [Adaptive helpers](runtime-and-context-options
 
 <details><summary>Source</summary>
 
-The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1556-2044`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:252-295`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1729-1734`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5473-5499`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5598-5607`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1819-1829`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2961-2967`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4933-4947` and `packages/core/src/runtime.ts:5659-5667`, and both notices are added to one request only (`packages/core/src/runtime.ts:5135-5213`). The check order is at `packages/core/src/runtime.ts:7155-7174`, `packages/core/src/runtime.ts:7605-7609`, `packages/core/src/runtime.ts:7713-7722` and `packages/core/src/runtime.ts:7775-7777`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11226-11259`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7775-7823`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4155-4163`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4190-4198`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2544-2554`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:9994-9996`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5207-5228`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8613-8634`. The controller's defaults and checks are at `packages/core/src/framework.ts:1748-1765` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
+The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1680-2185`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:252-295`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2384`, `packages/core/src/runtime.ts:4943-4957` and `packages/core/src/runtime.ts:5675-5686`, and both notices are added to one request only (`packages/core/src/runtime.ts:5145-5223`). The check order is at `packages/core/src/runtime.ts:7229-7248`, `packages/core/src/runtime.ts:7680-7684`, `packages/core/src/runtime.ts:7788-7797` and `packages/core/src/runtime.ts:7850-7852`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11726-11759`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7850-7898`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4159-4167`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4194-4202`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2517-2527`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10499-10501`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8688-8709`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
 
 </details>
 
@@ -1628,7 +1630,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1479-1485`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/runtime.ts:3073`, `packages/core/src/otel-genai-spans.ts:92-109`, `packages/core/src/trace-context/carrier.ts:42-53`.
+`packages/core/src/types.ts:1479-1485`, `packages/core/src/runtime.ts:2740-2741`, `packages/core/src/runtime.ts:3077`, `packages/core/src/otel-genai-spans.ts:92-109`, `packages/core/src/trace-context/carrier.ts:42-53`.
 
 </details>
 
@@ -1636,7 +1638,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1522-1529`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:10302-10306`, `packages/core/src/contexts.ts:381-392`, `packages/core/src/contexts.ts:598-607`, `packages/core/src/contexts.ts:4953-4981`.
+`packages/core/src/types.ts:1522-1529`, `packages/core/src/runtime.ts:2490-2498`, `packages/core/src/runtime.ts:11052`, `packages/core/src/contexts.ts:380-391`, `packages/core/src/contexts.ts:597-606`, `packages/core/src/contexts.ts:4961-4989`.
 
 </details>
 
@@ -1802,7 +1804,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:8888-8893`, `packages/core/src/framework.ts:2008-2013`, `packages/core/src/framework-handoff-pending.ts:20-42`.
+`packages/core/src/framework.ts:8916-8921`, `packages/core/src/framework.ts:2019-2024`, `packages/core/src/framework-handoff-pending.ts:20-42`.
 
 </details>
 
@@ -1812,7 +1814,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:643-644`, `packages/core/src/types.ts:1479-1485`, `packages/core/src/framework.ts:5449-5456`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/types.ts:1479-1485`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2740-2741`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -1820,7 +1822,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:604-606`, `packages/core/src/framework.ts:643-644`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4530-4536`, `packages/core/src/runtime.ts:5272`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1600-1602`, `packages/core/src/models.ts:5315-5330`, `packages/core/src/models.ts:5073-5078`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1460-1465`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5426`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1675-1677`, `packages/core/src/models.ts:5478-5493`, `packages/core/src/models.ts:3341-3343`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1828,7 +1830,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:650-656`, `packages/core/src/framework.ts:2004-2006`, `packages/core/src/framework.ts:2019-2040`, `packages/core/src/framework.ts:5145-5172`.
+`packages/core/src/framework.ts:658-664`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5173-5200`.
 
 </details>
 
@@ -1855,7 +1857,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-Handoff validation and shape: `packages/core/src/framework.ts:8640-8681`; hop accounting: `packages/core/src/framework.ts:1929-1935`. Selected-plan contract and immutable copy: `packages/core/src/runtime-selected-tool-plan.ts:7-55`; dispatch order: `packages/core/src/runtime.ts:6763-6767`. Receipt checkpoint contract: `packages/core/src/runtime.ts:1322-1345`; normalization: `packages/core/src/society-receipt-carry.ts:93-105`, `packages/core/src/society-receipt-carry.ts:173-186`. Initial-agent forwarding and JSON refusal: `packages/core/src/framework.ts:1876-1882`, `packages/core/src/framework.ts:1908-1914`, `packages/core/src/framework.ts:2204-2205`.
+Handoff validation and shape: `packages/core/src/framework.ts:8668-8709`; hop accounting: `packages/core/src/framework.ts:1940-1946`. Selected-plan contract and immutable copy: `packages/core/src/runtime-selected-tool-plan.ts:7-55`; dispatch order: `packages/core/src/runtime.ts:6837-6841`. Receipt checkpoint contract: `packages/core/src/runtime.ts:1324-1347`; normalization: `packages/core/src/society-receipt-carry.ts:93-105`, `packages/core/src/society-receipt-carry.ts:173-186`. Initial-agent forwarding and JSON refusal: `packages/core/src/framework.ts:1887-1893`, `packages/core/src/framework.ts:1919-1925`, `packages/core/src/framework.ts:2232-2233`.
 
 </details>
 
@@ -1865,7 +1867,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:604-621`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:4658-4664`, `packages/core/src/runtime.ts:5625-5630`, `packages/core/src/runtime.ts:5734-5741`, `packages/core/src/runtime-model-refusal.test.ts:55-87`.
+`packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:4686-4692`, `packages/core/src/runtime.ts:5637-5642`, `packages/core/src/runtime.ts:5754-5761`, `packages/core/src/runtime-model-refusal.test.ts:55-87`.
 
 </details>
 
@@ -1873,7 +1875,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1361-1366`, `packages/core/src/framework.ts:4737-4743`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:934-940`.
+`packages/core/src/runtime.ts:1363-1368`, `packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:934-940`.
 
 </details>
 
@@ -1881,7 +1883,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4737-4743`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -1899,7 +1901,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:8981-8989`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4953-4981`. `outputTruncation`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2248-2256`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:12184-12201`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7685-7687`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:12204-12211`.
+`currentDate`: `packages/core/src/framework.ts:2034-2037`, `packages/core/src/framework.ts:5467-5470`, `packages/core/src/framework.ts:9009-9017`, `packages/core/src/runtime.ts:2490-2494`, `packages/core/src/contexts.ts:4961-4989`. `outputTruncation`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:2276-2284`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2607-2609`, `packages/core/src/runtime.ts:12950-12966`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2493-2494`, `packages/core/src/runtime.ts:3045-3047`, `packages/core/src/runtime.ts:7760-7762`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:12970-12976`.
 
 </details>
 
@@ -1966,7 +1968,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2720-2733`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework-handoff-pending.ts:26-42`.
+`packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework-handoff-pending.ts:26-42`.
 
 </details>
 
@@ -1974,7 +1976,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:604-606`, `packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/framework.ts:600-603`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework.ts:1874-1882`, `packages/core/src/framework.ts:4607-4613`, `packages/core/src/runtime.ts:5272`, `packages/core/src/models.ts:5073-5078`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1460-1465`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5426`, `packages/core/src/models.ts:5233-5238`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1982,7 +1984,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:643-644`, `packages/core/src/framework.ts:680-686`, `packages/core/src/types.ts:1479-1485`, `packages/core/src/framework.ts:2721-2733`, `packages/core/src/framework.ts:2759-2766`, `packages/core/src/framework.ts:2780-2787`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/framework.ts:2193-2204`, `packages/core/src/framework.ts:5449-5456`, `packages/core/src/runtime.ts:2736-2737`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/types.ts:1479-1485`, `packages/core/src/framework.ts:2749-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:2221-2232`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2740-2741`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -1990,7 +1992,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:675-677`, `packages/core/src/framework.ts:2266-2269`, `packages/core/src/framework.ts:2252-2263`, `packages/core/src/framework.ts:2001-2018`, `packages/core/src/framework.ts:5145-5172`, `packages/core/src/framework.ts:2720-2733`.
+`packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5173-5200`, `packages/core/src/framework.ts:2748-2761`.
 
 </details>
 
@@ -1998,7 +2000,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:2252-2262`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/runtime.ts:5625-5630`, `packages/core/src/runtime-model-refusal.test.ts:69-87`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:5637-5642`, `packages/core/src/runtime-model-refusal.test.ts:69-87`.
 
 </details>
 
@@ -2006,7 +2008,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:2252-2262`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:934-940`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1363-1368`, `packages/core/src/tools.ts:934-940`.
 
 </details>
 
@@ -2014,7 +2016,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:2720-2733`, `packages/core/src/framework.ts:2806-2824`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/tools.ts:684-691`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -2053,7 +2055,7 @@ Three more inherited fields are absent by default and apply only to an individua
 
 <details><summary>Source</summary>
 
-Inherited options: `packages/core/src/framework.ts:604-621`. The constructor stores identity only, and per-call options reach the app: `packages/core/src/framework.ts:2720-2733`, `packages/core/src/framework.ts:2752-2796`. Option behavior and failures are cited under `OmegaAppRunOptions` above.
+Inherited options: `packages/core/src/framework.ts:612-629`. The constructor stores identity only, and per-call options reach the app: `packages/core/src/framework.ts:2748-2761`, `packages/core/src/framework.ts:2780-2824`. Option behavior and failures are cited under `OmegaAppRunOptions` above.
 
 </details>
 
@@ -2065,7 +2067,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2706-2722`); per-call forwarding (`packages/core/src/framework.ts:2749-2756`, `packages/core/src/framework.ts:2770-2777`, `packages/core/src/framework.ts:2796-2813`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:5439-5442`); validation and runtime behavior (`packages/core/src/contexts.ts:4953-4981`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:12204-12211`.
+Session construction stores identity only (`packages/core/src/framework.ts:2734-2750`); per-call forwarding (`packages/core/src/framework.ts:2777-2784`, `packages/core/src/framework.ts:2798-2805`, `packages/core/src/framework.ts:2824-2841`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/framework.ts:5467-5470`); validation and runtime behavior (`packages/core/src/contexts.ts:4961-4989`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:12970-12976`.
 
 </details>
 
@@ -2119,7 +2121,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-tool-allowlist.ts:98-121`, `packages/core/src/agent-tool-allowlist.ts:130-141`, `packages/core/src/runtime.ts:2707-2721`, `packages/core/src/runtime.ts:6890-6894`.
+`packages/core/src/agent-tool-allowlist.ts:98-121`, `packages/core/src/agent-tool-allowlist.ts:130-141`, `packages/core/src/runtime.ts:2711-2725`, `packages/core/src/runtime.ts:6964-6968`.
 
 </details>
 
@@ -2127,7 +2129,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:227-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:9067-9095`, `packages/core/src/schema.ts:1424-1445`.
+`packages/core/src/types.ts:227-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1132-1242`, `packages/core/src/runtime.ts:2708-2709`, `packages/core/src/runtime.ts:9142-9170`, `packages/core/src/schema.ts:1424-1445`.
 
 </details>
 
@@ -2135,7 +2137,7 @@ Use `deniedTools` to exclude named tools from one agent, even with `toolAccess: 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5141`, `packages/core/src/models.ts:5186-5192`, `packages/core/src/models.ts:5408-5417`; retained hints: `packages/core/src/runtime.ts:12189-12208`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaults: `packages/core/src/models.ts:5221`, `packages/core/src/models.ts:5266-5272`, `packages/core/src/models.ts:5488-5497`; retained hints: `packages/core/src/runtime.ts:12711-12721`; validation: `packages/core/src/schema.ts:1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -2143,7 +2145,7 @@ Declaration: `packages/core/src/types.ts:1132-1136`; marker selection and defaul
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1115-1120`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2618-2623`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:9490-9503`, `packages/core/src/runtime.ts:12184-12195`, `packages/core/src/output-byte-cap.ts:10-21`.
+`packages/core/src/types.ts:1115-1120`, `packages/core/src/schema.ts:326-329`, `packages/core/src/schema.ts:2618-2623`, `packages/core/src/runtime.ts:2607-2609`, `packages/core/src/runtime.ts:9579-9592`, `packages/core/src/runtime.ts:12950-12960`, `packages/core/src/output-byte-cap.ts:10-21`.
 
 </details>
 
@@ -2283,7 +2285,7 @@ A guardrail is enforced when a check is attached to its `id`: by the item's `che
 
 <details><summary>Source</summary>
 
-`packages/core/src/guardrails.ts:167-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8584-8586`, `packages/core/src/runtime.ts:3681-3684`.
+`packages/core/src/guardrails.ts:167-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3685-3688`.
 
 </details>
 
@@ -2306,7 +2308,7 @@ An item of `agent()`'s `guardrails`. `agent()` copies `id`, `description`, `seve
 
 <details><summary>Source</summary>
 
-`packages/core/src/guardrails.ts:168-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8584-8586`, `packages/core/src/runtime.ts:3681-3684`.
+`packages/core/src/guardrails.ts:168-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3685-3688`.
 
 </details>
 
@@ -2314,7 +2316,7 @@ A check passed in `guardrailChecks`. It runs for every agent that declares a gua
 
 <details><summary>Source</summary>
 
-`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1095-1263`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:444-454`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1478-1531`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11394-11466`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11495-11505`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:8077-8123`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:13828-13860`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:643-686`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5425-5441`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:623-641`, `packages/core/src/framework.ts:4713-4720`), and `app.session()` refuses one (`packages/core/src/framework.ts:8314-8318`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:9008-9038`.
+`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1095-1263`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:444-454`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1478-1531`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11942-12048`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:12077-12087`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3840-3861`, `packages/core/src/runtime.ts:8152-8198`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:13873-13899`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:651-694`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5453-5469`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:4741-4748`), and `app.session()` refuses one (`packages/core/src/framework.ts:8342-8346`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:9083-9113`.
 
 </details>
 

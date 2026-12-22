@@ -30,6 +30,8 @@ export interface ResolveCustomProviderBackendOptions {
   readonly fetch?: typeof fetch;
   /** The wall-clock limit of each model call (`totalTimeoutMs`); the chat passes its client default. */
   readonly totalTimeoutMs?: number;
+  readonly firstByteTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
   readonly read?: (path: string) => string;
 }
 
@@ -68,7 +70,9 @@ export async function resolveCustomProviderBackend(
         token: () => key ?? "",
         ...(definition.baseUrl !== undefined ? { baseUrl: definition.baseUrl } : {}),
         // The provider refuses a named tool_choice and disable_parallel_tool_use unless baseUrl is Anthropic's own API.
-        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+          ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+          ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       })
     : useAdaptiveResponses
       ? createOpenAIAdaptiveProvider({
@@ -83,6 +87,8 @@ export async function resolveCustomProviderBackend(
           keepsTurnHints: true,
           ...(/gemini/iu.test(model) ? { thoughtSignatureFallback: true } : {}),
           ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+          ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+          ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
           ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         })
       : new ChatCompletionsCompatibleProvider({
@@ -99,7 +105,9 @@ export async function resolveCustomProviderBackend(
           // fallback fills the documented bypass sentinel for unsigned calls only; scoped to
           // gemini-model ids so other OpenAI-compatible endpoints see byte-identical requests.
           ...(/gemini/iu.test(model) ? { thoughtSignatureFallback: true } : {}),
-          ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+          ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+          ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+          ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
         });
   return {
     ok: true,

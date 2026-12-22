@@ -4,22 +4,22 @@
   "docs": {
     "docs/public-docs/how-to/multi-agent/let-a-model-delegate.md": {
       "packages/core/src/delegate-society-tool.ts:1000-1041": [{ "text": "...(executionSucceeded ? {} : {", "sha": "22b1584c3324" }],
-      "packages/core/src/delegate-society-tool.ts:1186-1255": [{ "text": "function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode): JsonObject {", "sha": "d630c620c2a3" }],
-      "packages/core/src/delegate-society-tool.ts:124": [{ "text": "export const DELEGATE_SOCIETY_MAX_DEPTH = 3;", "sha": "3b097094dc16" }],
-      "packages/core/src/delegate-society-tool.ts:1382-1392": [{ "text": "if (decision.kind === \"solve\") {", "sha": "e7853a426d6d" }],
-      "packages/core/src/delegate-society-tool.ts:1417-1424": [{ "text": "const uncheckable = children.filter((child) => !societyCriterionIsMachineCheckable(child.successCriterion));", "sha": "a4c8a8301b9e" }],
-      "packages/core/src/delegate-society-tool.ts:190": [{ "text": "const DEFAULT_DEPTH = 2;", "sha": "c4172ae273e9" }],
-      "packages/core/src/delegate-society-tool.ts:298-311": [{ "text": "/**", "sha": "f988f8c621d6" }],
-      "packages/core/src/delegate-society-tool.ts:484-560": [{ "text": "export function createDelegateSocietyTool(", "sha": "3a52b8bc8ab3" }],
-      "packages/core/src/delegate-society-tool.ts:585-588": [{ "text": ": \"Proactively delegate to an automatically bounded society when a task has 2+ independent \" +", "sha": "331b6bd9197a" }],
-      "packages/core/src/delegate-society-tool.ts:659-666": [{ "text": "if (admittedDelegationId !== undefined) {", "sha": "55b41f0cef7d" }],
-      "packages/core/src/delegate-society-tool.ts:784-842": [{ "text": "// ----- Forward the providers so MEMBERS actually run. -----", "sha": "8a8de498e295" }],
+      "packages/core/src/delegate-society-tool.ts:1186-1257": [{ "text": "function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bounds: DelegateSocietyBounds): JsonObject {", "sha": "9a5f633a93fa" }],
+      "packages/core/src/delegate-society-tool.ts:123": [{ "text": "export const DELEGATE_SOCIETY_MAX_DEPTH = 3;", "sha": "3b097094dc16" }],
+      "packages/core/src/delegate-society-tool.ts:1385-1395": [{ "text": "if (decision.kind === \"solve\") {", "sha": "e7853a426d6d" }],
+      "packages/core/src/delegate-society-tool.ts:1420-1427": [{ "text": "const uncheckable = children.filter((child) => !societyCriterionIsMachineCheckable(child.successCriterion));", "sha": "a4c8a8301b9e" }],
+      "packages/core/src/delegate-society-tool.ts:189": [{ "text": "const DEFAULT_DEPTH = 2;", "sha": "c4172ae273e9" }],
+      "packages/core/src/delegate-society-tool.ts:297-310": [{ "text": "/**", "sha": "f988f8c621d6" }],
+      "packages/core/src/delegate-society-tool.ts:483-559": [{ "text": "export function createDelegateSocietyTool(", "sha": "93bc34f169bf" }],
+      "packages/core/src/delegate-society-tool.ts:584-587": [{ "text": ": \"Proactively delegate to an automatically bounded society when a task has 2+ independent \" +", "sha": "331b6bd9197a" }],
+      "packages/core/src/delegate-society-tool.ts:658-665": [{ "text": "if (admittedDelegationId !== undefined) {", "sha": "55b41f0cef7d" }],
+      "packages/core/src/delegate-society-tool.ts:784-842": [{ "text": "// ----- Forward the providers so MEMBERS actually run. -----", "sha": "f53a94e8dab7" }],
       "packages/core/src/delegate-society-tool.ts:978-985": [{ "text": "const executionSucceeded = rootResult.succeeded &&", "sha": "61065d58ebb6" }],
       "packages/core/src/fan-out-limits.ts:48": [{ "text": "export const OMEGA_FAN_OUT_MAX_CONCURRENCY = 32;", "sha": "19ef6082e73c" }],
-      "packages/core/src/runtime.ts:9656-9658": [{ "text": "progressed,", "sha": "8beaf5ce4af1" }],
+      "packages/core/src/runtime.ts:9745-9747": [{ "text": "progressed,", "sha": "8beaf5ce4af1" }],
       "packages/core/src/society-answer-qualification.ts:389-391": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
-      "packages/core/src/society-runtime.ts:3045-3049": [{ "text": "// The planner defaults to the worker model, as the bidder does: a society given a model plans with it.", "sha": "59bf136ede39" }],
-      "packages/core/src/society-runtime.ts:3341-3394": [{ "text": "// The fallback emits exactly `minimumSubtasks` lanes (at most 3), each a materially different stage", "sha": "f8074a3de976" }]
+      "packages/core/src/society-runtime.ts:3134-3138": [{ "text": "// The planner defaults to the worker model, as the bidder does: a society given a model plans with it.", "sha": "59bf136ede39" }],
+      "packages/core/src/society-runtime.ts:3431-3484": [{ "text": "// The fallback emits exactly `minimumSubtasks` lanes (at most 3), each a materially different stage", "sha": "f8074a3de976" }]
     }
   }
 }

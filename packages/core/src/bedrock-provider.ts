@@ -199,7 +199,7 @@ export class BedrockConverseProvider implements ModelProvider {
     const caching: unknown = Object.hasOwn(this.options, "promptCaching") ? this.options.promptCaching : undefined;
     if (caching !== undefined && caching !== true && caching !== false) {
       throw new TypeError("createBedrockProvider: promptCaching must be true or false.");
-    }
+    } declareKeepsTurnHints(this, this.promptCacheSupport === "claude" && caching !== false);
     if (cacheTtl === "1h" && (this.promptCacheSupport === "nova" || (this.promptCacheSupport === "claude" && !bedrockPromptCacheOneHour(options.model)))) {
       throw new TypeError(`Model provider ${this.id} promptCacheTtl "1h" is not available on this model: it caches for five minutes.`);
     }
@@ -544,4 +544,14 @@ function novaSkippedPoints(request: ModelRequest): ("tools" | "lastMessage")[] {
     }
   }
   return skipped;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * Declares `keepsTurnHints` on a Claude model with prompt caching on: the runtime then keeps a shown turn hint in the
+ * transcript, and the Converse body sends it where it was shown (inside the user turn it follows) instead of in
+ * `system`, so the cached system, tools and history prefix stays the same from one request to the next.
+ */
+function declareKeepsTurnHints(provider: BedrockConverseProvider, keeps: boolean): void {
+  if (keeps) Object.defineProperty(provider, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
 }

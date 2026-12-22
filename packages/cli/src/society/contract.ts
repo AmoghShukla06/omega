@@ -7,6 +7,16 @@
 
 export type SocietyStatus = "running" | "ok" | "failed";
 
+export type SocietyControlAction =
+  | "paused"
+  | "resumed"
+  | "held"
+  | "released"
+  | "steered"
+  | "stopping"
+  | "stopped"
+  | "abandoned";
+
 /**
  * One progress event from a society run. The adapter emits these as the engine works; the UI consumes only
  * these. (Phase-A engine streams `plan`/`agent.start`/`agent.end`/`rollup`/`final`; `agent.delta` carries live
@@ -17,6 +27,7 @@ export type SocietyEvent =
   | { readonly kind: "plan"; readonly nodeId: string; readonly parentId?: string; readonly title: string; readonly at?: number }
   | { readonly kind: "agent.start"; readonly nodeId: string; readonly agentId: string; readonly label: string; readonly task?: string; readonly at?: number }
   | { readonly kind: "agent.delta"; readonly nodeId: string; readonly agentId: string; readonly text: string }
+  | { readonly kind: "agent.control"; readonly nodeId: string; readonly action: SocietyControlAction; readonly actor: string; readonly scope: string; readonly taskId?: string; readonly reason: string; readonly at?: number }
   | { readonly kind: "tool"; readonly nodeId: string; readonly agentId: string; readonly name: string; readonly state: SocietyStatus; readonly detail?: string }
   | { readonly kind: "agent.tool"; readonly nodeId: string; readonly agentId: string; readonly toolName: string; readonly ok: boolean; readonly executed?: boolean; readonly at?: number }
   | { readonly kind: "agent.end"; readonly nodeId: string; readonly agentId: string; readonly ok: boolean; readonly summary?: string; readonly at?: number }
@@ -93,3 +104,9 @@ export interface SocietyTree {
 }
 
 export const EMPTY_SOCIETY_TREE: SocietyTree = { nodes: new Map(), totalAgents: 0, totalTools: 0 };
+
+/** A member's attempts, merged into the `SocietyTreeAgent` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyTreeAgent {
+  /** How many times the member started, when more than once: a failed member whose part was run again. */
+  readonly attempts?: number;
+}

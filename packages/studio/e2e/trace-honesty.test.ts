@@ -42,7 +42,9 @@ describe("omega dev trace honesty (built CLI, real worker; function model (deter
     const started = await dev.client.run({ entry: "support-tools", input: NOTE }, { background: true });
     await pendingOf(dev, started.id);
     const live = await getRunTrace(dev.client, started.id);
-    expect((await dev.client.getRun(started.id)).status).toBe("running");
+    // The run read says waiting, like the trace; the run index row still says running.
+    expect((await dev.client.getRun(started.id)).status).toBe("waiting");
+    expect((await dev.client.listRuns()).runs.find((item) => item.id === started.id)?.status).toBe("running");
     expect(rows(live).filter(([, , status]) => status === "running")).toEqual([]);
     expect(rows(live).filter(([, , status]) => status === "waiting"))
       .toEqual([["run", started.id, "waiting"], ["step", "assist", "waiting"], ["tool", "write_file", "waiting"]]);

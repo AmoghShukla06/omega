@@ -39,9 +39,9 @@
  *
  * ## Mechanisms
  *
- * - `macos-seatbelt` — `/usr/bin/sandbox-exec -p <profile>`, kernel-enforced. The only mechanism
- *   implemented here, because it is the only one this module can honestly claim: an unverified
- *   Linux/Windows path that silently failed open would recreate exactly the bug this module fixes.
+ * - `macos-seatbelt` — `/usr/bin/sandbox-exec -p <profile>`, kernel-enforced, on macOS.
+ * - `linux-landlock` — Landlock (Linux 5.13+, `sandbox-linux-landlock.ts`), kernel-enforced writes. No
+ *   other platform is claimed: an unverified path that failed open would recreate the bug fixed here.
  * - `none` — no mechanism. `mode:"auto"` still runs the command, and the report says
  *   `writeConfinement:"unenforced"`; `mode:"required"` refuses to run at all (fail closed).
  */
@@ -785,8 +785,10 @@ function scanStore(store: string, writableRoots: readonly string[], holds: boole
 }
 
 /**
- * Wrap a command in the resolved mechanism. A no-op when confinement is inactive, and idempotent
- * when the command is already the mechanism's own driver, so a nested sandbox cannot double-wrap.
+ * Wrap a command in the resolved mechanism. A no-op when confinement is inactive. A command that is
+ * already the seatbelt driver with exactly this plan's profile, then the command, is left as it is;
+ * any other driver line (another profile, or more options after it) is wrapped like every command, so the
+ * caller's profile never replaces this one. An active plan this function cannot apply throws.
  */
 export function applySandboxShellConfinement(
   confinement: SandboxShellConfinement,
@@ -804,16 +806,14 @@ export function applySandboxShellConfinement(
       args
     });
   }
-  if (confinement.mechanism !== "macos-seatbelt") {
+  const profile = confinement.mechanism === "macos-seatbelt" ? confinement.profile : undefined;
+  if (profile === undefined) {
+    throw new Error(`Sandbox shell confinement ${String(confinement.mechanism)} is active but cannot be applied, so the command was refused.`);
+  }
+  if (command === MACOS_SEATBELT_EXECUTABLE && args[0] === "-p" && args[1] === profile && args[2] !== undefined && !args[2].startsWith("-")) {
     return { command, args };
   }
-  if (command === MACOS_SEATBELT_EXECUTABLE) {
-    return { command, args };
-  }
-  return {
-    command: MACOS_SEATBELT_EXECUTABLE,
-    args: ["-p", confinement.profile!, command, ...args]
-  };
+  return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", profile, command, ...args] };
 }
 
 /**

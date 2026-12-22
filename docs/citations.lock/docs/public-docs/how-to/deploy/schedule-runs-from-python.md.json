@@ -18,7 +18,7 @@
       "packages/studio-protocol/src/history.ts:16-20": [{ "text": "/** One checkpoint, with the run it belongs to. */", "sha": "2cf25790fc82" }],
       "packages/studio-protocol/src/stream-modes.ts:139": [{ "text": "export const STUDIO_MAX_AFTER_SECONDS = 3_155_760_000;", "sha": "371006ff46db" }],
       "packages/studio/src/fork/fork-plan.ts:109-120": [{ "text": "const driftAt = child === undefined ? request.checkpointId : child.parentCheckpointId;", "sha": "6982aed291a8" }],
-      "packages/studio/src/fork/fork-plan.ts:184-187": [{ "text": "return { parent, entryId, threadId: parent.threadId, execution, core, plan, ...carried };", "sha": "0bd98b736bcc" }],
+      "packages/studio/src/fork/fork-plan.ts:186-189": [{ "text": "return { parent, entryId, threadId: parent.threadId, execution, core, plan, ...carried };", "sha": "0bd98b736bcc" }],
       "packages/studio/src/fork/fork-plan.ts:59": [{ "text": "const STATUS: Partial<Record<WorkflowForkError[\"code\"], number>> = { checkpoint_not_forkable: 409 };", "sha": "4990cc66c7a5" }],
       "packages/studio/src/fork/fork-plan.ts:99-103": [{ "text": "const ranOn = stored?.workflow ?? indexed?.workflow;", "sha": "3a5fe3f2e335" }],
       "packages/studio/src/fork/routes.ts:46-127": [{ "text": "const dryRun = url.searchParams.get(\"dryRun\") === \"1\" || url.searchParams.get(\"dryRun\") === \"true\";", "sha": "4b4060b67622" }],

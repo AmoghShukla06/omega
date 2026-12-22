@@ -1,7 +1,8 @@
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+// No static import of `@omega/core` here: the chat help page and the first screen load this file (see withLock).
 import { RedactedSecret } from "./redacted-secret.js";
 
 /**
@@ -13,9 +14,11 @@ import { RedactedSecret } from "./redacted-secret.js";
 export type ConnectVendor =
   | "anthropic"
   | "openai"
+  | "openai-chatgpt"
   | "google"
   | "groq"
   | "openrouter"
+  | "poe"
   | "xai"
   | "deepseek"
   | "mistral"
@@ -44,14 +47,17 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot" | "opencode";
+  | "github-copilot" | "opencode"
+  | "vertex" | "azure" | "gitlab" | "snowflake-cortex" | "digitalocean";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
   "openai",
+  "openai-chatgpt",
   "google",
   "groq",
   "openrouter",
+  "poe",
   "xai",
   "deepseek",
   "mistral",
@@ -80,7 +86,8 @@ const CONNECT_VENDOR_IDS = [
   "telnyx",
   "apertis",
   "doubleword",
-  "github-copilot", "opencode"
+  "github-copilot", "opencode",
+  "vertex", "azure", "gitlab", "snowflake-cortex", "digitalocean"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */
@@ -125,8 +132,30 @@ const STORE_DIR = ".omega";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const LOCK_FILE = "connect.lock";
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
+const STALE_LOCK_MS = 15_000;
+
+export class InvalidOmegaProfileError extends Error {
+  readonly rawValue: string;
+  constructor(rawValue: string) {
+    super(
+      `Invalid ${OMEGA_PROFILE_ENV} value "${rawValue}": profile names must start with a letter or digit and use only lower-case letters, digits, "-" or "_" (max 64 characters). Fix or unset ${OMEGA_PROFILE_ENV}.`
+    );
+    this.name = "InvalidOmegaProfileError";
+    this.rawValue = rawValue;
+  }
+}
+
+/** Validate `$OMEGA_PROFILE` when set; returns canonical slug or undefined when unset. Throws on invalid values. */
+export function validateOmegaProfileEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = env[OMEGA_PROFILE_ENV]?.trim();
+  if (raw === undefined || raw.length === 0) return undefined;
+  const slug = profileSlug(raw);
+  if (slug === undefined) {
+    throw new InvalidOmegaProfileError(raw);
+  }
+  return slug;
+}
 
 /**
  * The stable OAuth identity used to guard a refresh write. These values are redacted in memory and
@@ -175,7 +204,7 @@ export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string
 /**
  * The scoped home for a profile: the base home for `default` (or an unsafe name — fail-safe, never a
  * traversal), else `<base>/profiles/<slug>`. Pure; both {@link connectHomeDir} and the profile
- * registry derive scoped paths through it so they always agree.
+ * registry derive scoped paths through it so they always agree with `@omega/core`'s `omegaUserConfigPath`.
  */
 export function profileHomeDir(base: string, name: string): string {
   const slug = profileSlug(name);
@@ -187,8 +216,8 @@ export function profileHomeDir(base: string, name: string): string {
 
 /**
  * Resolve the machine-global Connect home, SCOPED to the active profile named by `$OMEGA_PROFILE`.
- * With no active profile this is exactly {@link connectBaseHomeDir} (unchanged legacy behavior); with
- * one, it is that profile's isolated subtree.
+ * CLI entrypoints validate `$OMEGA_PROFILE` strictly via {@link validateOmegaProfileEnv}; this
+ * path helper stays fail-safe so it always matches `@omega/core`'s `omegaUserConfigPath`.
  */
 export function connectHomeDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = connectBaseHomeDir(env);
@@ -357,23 +386,10 @@ export class OmegaConnectStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) throw new Error(`Timed out acquiring Connect store lock: ${this.lockFile}`);
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return (await import("./core-file-lock.js")).withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse symlinks, FIFOs/non-regular files, and group/other-accessible secret files without blocking. */
@@ -481,7 +497,7 @@ function parseConfig(raw: string): ConnectConfig {
   };
   const credentials: Partial<Record<ConnectVendor, ConnectCredential>> = {};
   for (const [vendor, value] of Object.entries(parsed.credentials ?? {})) {
-    if (!isConnectVendor(vendor)) {
+    if (!isStoredVendorKey(vendor)) {
       continue;
     }
     const secretRaw = typeof value.secret === "string" ? value.secret : undefined;
@@ -509,7 +525,7 @@ function parseConfig(raw: string): ConnectConfig {
   if (parsed.tosAcknowledgedVendors !== undefined && typeof parsed.tosAcknowledgedVendors === "object" && parsed.tosAcknowledgedVendors !== null) {
     const valid: Partial<Record<ConnectVendor, string>> = {};
     for (const [vendor, ts] of Object.entries(parsed.tosAcknowledgedVendors)) {
-      if (isConnectVendor(vendor) && typeof ts === "string" && ts.length > 0) {
+      if (isStoredVendorKey(vendor) && typeof ts === "string" && ts.length > 0) {
         valid[vendor] = ts;
       }
     }
@@ -526,8 +542,14 @@ function parseConfig(raw: string): ConnectConfig {
   };
 }
 
+/** A built-in Connect vendor id. Config-declared OAuth provider ids are not built-in vendors. */
 export function isConnectVendor(value: string): value is ConnectVendor {
   return (CONNECT_VENDOR_IDS as readonly string[]).includes(value);
+}
+
+/** A credential key the store keeps: a built-in vendor, or a well-formed config-declared OAuth provider id. */
+function isStoredVendorKey(value: string): value is ConnectVendor {
+  return isConnectVendor(value) || /^[a-z0-9][a-z0-9._-]{1,63}$/u.test(value);
 }
 
 /**
@@ -546,18 +568,12 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 }
 
 /**
- * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
- * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
- * consumer Claude plan credentials, so Omega quarantines it: it is never sent to any API, never
- * counts as ready, and can be cleared cleanly via `omega auth logout --claude-token`. To use a
- * Claude subscription, run the unmodified local Claude Code CLI (`omega login --reuse`, then
- * `omega chat --backend claude-code`).
- */
-export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
-  return vendor === "anthropic" && authMode === "oauth";
+/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */
+export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
+  return false;
 }
 
-/** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */
+/** Whether the store holds a credential Omega can use. */
 export function hasUsableStoredCredential(config: ConnectConfig): boolean {
   return Object.entries(config.credentials).some(
     ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode)

@@ -18,12 +18,12 @@
       "packages/core/src/model-http-fetch.ts:268-275": [{ "text": "if (", "sha": "24a363010a9b" }],
       "packages/core/src/model-http-fetch.ts:288-293": [{ "text": "return closeDelimited && result === false ? true : result;", "sha": "db233ded4b74" }],
       "packages/core/src/test-fetch-mark.ts:25-28": [{ "text": "export function markTestFetch<F extends typeof fetch>(fetchImpl: F): F {", "sha": "dd77bbb07e64" }],
-      "packages/studio-ui/src/app/EntryView.tsx:474-486": [{ "text": "}, [shownView, route, entryId, navigate]);", "sha": "65b5712cfdff" }],
+      "packages/studio-ui/src/app/EntryView.tsx:487-499": [{ "text": "}, [shownView, route, entryId, navigate]);", "sha": "65b5712cfdff" }],
       "packages/studio-ui/src/home/HomeSections.tsx:78": [{ "text": "{live ? <a data-testid=\"recent-newest\" href={routeHash({ kind: \"thread\", threadId: rows[0]!.threadId, runId: undefined, xray: 0 })}>Open newest chat</a> : null}", "sha": "75d208378420" }],
       "packages/studio-ui/src/render/AnswerFiles.tsx:60-71": [{ "text": "/** Per file, why a channel reply holds it back (10 files, 20 MiB each, 25 MiB in all), or \"\" when it goes out. */", "sha": "4979eafe93b0" }],
       "packages/studio-ui/src/run/StartedBy.tsx:15-40": [{ "text": "export function starterWho(starter: StudioRunStarter): string {", "sha": "5acf9c27726d" }],
       "packages/studio-ui/src/story/HeldNote.tsx:16-28": [{ "text": "export function HeldNote({ view }: { readonly view: StudioRunView | undefined }) {", "sha": "23a4f5f545ec" }],
-      "packages/studio-ui/src/story/StoryColumn.tsx:421": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/studio-ui/src/story/StoryColumn.tsx:257-262": [{ "text": "// \"Turn 1 of 2 (older)\" or \"Turn 2 of 2 (latest)\", so an earlier turn is never taken for the newest; a branch is named", "sha": "c2b4eb7d792c" }],
       "packages/studio-ui/src/story/TurnView.tsx:267-269": [{ "text": "{failed !== undefined && view?.metadata?.channelStartedBy !== undefined && (", "sha": "cd5d0b16daa0" }],
       "packages/studio-ui/src/story/channel-role.ts:1-10": [{ "text": "// What the serve recorded of a channel run's delivery, in words. Self-contained so a run list can use it without the turn view.", "sha": "27bd585b805e" }],
       "packages/studio-ui/src/story/read-turn.ts:30-38": [{ "text": "const say = () => {", "sha": "788731bc0a73" }],
@@ -32,8 +32,8 @@
       "packages/studio/src/runs/agent-run-tap.ts:26-37": [{ "text": "/** Wraps `trace.record` so the agent runs tool steps start are stored in their Studio run's log through `emit`. */", "sha": "7e440249ef73" }],
       "packages/studio/src/worker/launch-policy.ts:100-104": [{ "text": "const EXECUTABLE: ReadonlySet<string> = new Set([", "sha": "92a31605db74" }],
       "packages/studio/src/worker/launch-policy.ts:325-367": [{ "text": "/**", "sha": "66e5911e4f13" }],
-      "packages/studio/src/worker/spawn.ts:238-253": [{ "text": "const filtered = options.startupMode === \"serve\" ?", "sha": "2edc94c316fa" }],
-      "packages/studio/src/worker/spawn.ts:277-279": [{ "text": "generationId: options.generationId, sessionRevision: options.sessionRevision, execArgv, env,", "sha": "5758cfc522c7" }]
+      "packages/studio/src/worker/spawn.ts:249-264": [{ "text": "const filtered = options.startupMode === \"serve\" ?", "sha": "2edc94c316fa" }],
+      "packages/studio/src/worker/spawn.ts:288-290": [{ "text": "generationId: options.generationId, sessionRevision: options.sessionRevision, execArgv, env,", "sha": "5758cfc522c7" }]
     }
   }
 }

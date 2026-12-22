@@ -2088,8 +2088,12 @@ function matchesPerCallGrantForConsume(
   request: PermissionRequestRecord | undefined
 ): boolean {
   if (fieldOf(grant, "duration") !== "per-call") return false;
-  if (boundField(grant, "userId") !== undefined && boundField(grant, "userId") !== input.userId) return false;
-  if (boundField(grant, "workspaceId") !== undefined && boundField(grant, "workspaceId") !== input.workspaceId) return false;
+  const userId = boundField(grant, "userId");
+  const inputUserId = Object.hasOwn(input, "userId") ? input.userId : undefined;
+  if (userId !== undefined && userId !== inputUserId) return false;
+  const workspaceId = boundField(grant, "workspaceId");
+  const inputWorkspaceId = Object.hasOwn(input, "workspaceId") ? input.workspaceId : undefined;
+  if (workspaceId !== undefined && workspaceId !== inputWorkspaceId) return false;
   if (!grantCoversArguments(grant, input.arguments)) return false;
   if (input.match !== undefined && !input.match(grant, request)) return false;
   return true;

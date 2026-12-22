@@ -157,12 +157,12 @@ Slack files.completeUploadExternal {"files":[{"id":"FLOOPREPORT","title":"report
 POST /channels/slack/desk [Hold this run] -> 200 {"ok":true}
 POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":true}}
 Studio held run: running -> cancelled
-Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by Deployment token; the running reply was cancelled."}
+Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by operator key; the running reply was cancelled."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"This request was stopped before it finished. Send your message again the same way to run it."}
 POST /channels/slack/desk [New post while stopped] -> 200 {"ok":true}
-Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"This agent is stopped by Deployment token. It will answer after it is resumed."}
+Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"This agent is stopped by operator key. It will answer after it is resumed."}
 POST /deployment/resume -> 200 {"stopped":null}
-Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by Deployment token."}
+Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by operator key."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"The desk is open."}
 POST /channels/slack/desk [Break the report] -> 200 {"ok":true}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"I could not finish this request because one of my tools failed. Send your message again the same way to retry.\n\nStudio shows the failed step and its error in run <run id>."}
@@ -178,10 +178,10 @@ POST /channels/slack/desk [Hold the first request] -> 200 {"ok":true}
 POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true}
 POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true} (duplicate delivery)
 POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":false}}
-Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by Deployment token."}
+Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by operator key."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The first held request finished."}
 POST /deployment/resume -> 200 {"stopped":null}
-Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by Deployment token."}
+Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by operator key."}
 Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The queued request ran once after the resume."}
 Studio held run: ran after resume (channelHeldByStop recorded)
 Studio held run delivery: {"duplicatesDropped":1}
@@ -318,11 +318,11 @@ The 8th planner call (`Hold the first request`) waits for the `SERVE_SLACK_LOOPB
 printf 'release\n' > "${SERVE_SLACK_LOOPBACK_HELD_RELEASE:-.omega/serve-slack-loopback/held-release}"
 ```
 
-The map's head reads `Turn N · vM` for the turn it shows; while nothing is open it follows the newest turn, and a click on a turn moves it there.
+The map's head reads `Turn N of T (latest)` or `(older)`, plus `· Branch M of K` for a turn with several versions (`Turn N` alone for a single turn); it follows the newest turn until you click one.
 
 <details><summary>Source</summary>
 
-The turn's agents: `packages/studio/src/runs/agent-run-tap.ts:26-37`, `packages/studio-ui/src/team/turn-team.tsx:21-52` and `packages/studio-ui/src/team/team-lines.ts:14-33`. The held note: `packages/studio-ui/src/story/HeldNote.tsx:16-28`. Started by: `packages/studio-ui/src/run/StartedBy.tsx:15-40`. The failed-turn line: `packages/studio-ui/src/story/TurnView.tsx:267-269`. The not-sent file card: `packages/studio-ui/src/render/AnswerFiles.tsx:60-71`. Home link: `packages/studio-ui/src/home/HomeSections.tsx:78`. Run labels: `packages/studio-ui/src/story/channel-role.ts:1-10`. Sign-in lines: `packages/cli/src/serve-command.ts:355-361`. Recipe stopping `omega serve`: `examples/docs/integrations/channels/serve-slack-loopback.ts:310-314`. Recipe serve flags and environment, `post` mode and serve flags: `examples/docs/integrations/channels/serve-slack-loopback.ts:118-134`, `examples/docs/integrations/channels/serve-slack-loopback.ts:337-353`, `examples/docs/integrations/channels/serve-slack-loopback.ts:375-411`, `examples/docs/integrations/channels/serve-slack-loopback.ts:414-428`, `examples/docs/integrations/channels/serve-slack-loopback.ts:431-448` and `packages/cli/src/serve-command.ts:79-81`. Scripted planner call order: `examples/docs/integrations/channels/serve-slack-loopback.project/entry.ts:43-91`; the held call's 45-second wait: `examples/docs/integrations/channels/serve-slack-loopback.project/entry.ts:58-64`. Worker `NODE_OPTIONS` filtering and stderr line: `packages/studio/src/worker/spawn.ts:238-253`, `packages/studio/src/worker/spawn.ts:277-279`, `packages/studio/src/worker/launch-policy.ts:100-104` and `packages/studio/src/worker/launch-policy.ts:325-367`. Held-request release file: `examples/docs/integrations/channels/serve-slack-loopback.project/entry.ts:81-88` and `examples/docs/integrations/channels/serve-slack-loopback.ts:278`. The map head and the turn it follows: `packages/studio-ui/src/story/StoryColumn.tsx:421`, `packages/studio-ui/src/app/EntryView.tsx:474-486` and `packages/studio-ui/src/story/read-turn.ts:30-38`.
+The turn's agents: `packages/studio/src/runs/agent-run-tap.ts:26-37`, `packages/studio-ui/src/team/turn-team.tsx:21-52` and `packages/studio-ui/src/team/team-lines.ts:14-33`. The held note: `packages/studio-ui/src/story/HeldNote.tsx:16-28`. Started by: `packages/studio-ui/src/run/StartedBy.tsx:15-40`. The failed-turn line: `packages/studio-ui/src/story/TurnView.tsx:267-269`. The not-sent file card: `packages/studio-ui/src/render/AnswerFiles.tsx:60-71`. Home link: `packages/studio-ui/src/home/HomeSections.tsx:78`. Run labels: `packages/studio-ui/src/story/channel-role.ts:1-10`. Sign-in lines: `packages/cli/src/serve-command.ts:355-361`. Recipe stopping `omega serve`: `examples/docs/integrations/channels/serve-slack-loopback.ts:310-314`. Recipe serve flags and environment, `post` mode and serve flags: `examples/docs/integrations/channels/serve-slack-loopback.ts:118-134`, `examples/docs/integrations/channels/serve-slack-loopback.ts:337-353`, `examples/docs/integrations/channels/serve-slack-loopback.ts:375-411`, `examples/docs/integrations/channels/serve-slack-loopback.ts:414-428`, `examples/docs/integrations/channels/serve-slack-loopback.ts:431-448` and `packages/cli/src/serve-command.ts:79-81`. Scripted planner call order: `examples/docs/integrations/channels/serve-slack-loopback.project/entry.ts:43-91`; the held call's 45-second wait: `examples/docs/integrations/channels/serve-slack-loopback.project/entry.ts:58-64`. Worker `NODE_OPTIONS` filtering and stderr line: `packages/studio/src/worker/spawn.ts:249-264`, `packages/studio/src/worker/spawn.ts:288-290`, `packages/studio/src/worker/launch-policy.ts:100-104` and `packages/studio/src/worker/launch-policy.ts:325-367`. Held-request release file: `examples/docs/integrations/channels/serve-slack-loopback.project/entry.ts:81-88` and `examples/docs/integrations/channels/serve-slack-loopback.ts:278`. The map head and the turn it follows: `packages/studio-ui/src/story/StoryColumn.tsx:257-262`, `packages/studio-ui/src/app/EntryView.tsx:487-499` and `packages/studio-ui/src/story/read-turn.ts:30-38`.
 
 </details>
 

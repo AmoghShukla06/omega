@@ -134,8 +134,8 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("no model — /login");
-    expect(frame).not.toContain("echo");
+    expect(frame).toContain("offline echo — /login");
+    expect(frame).toContain("/login");
   });
 
   it("an EXPLICIT --backend echo run shows 'echo' honestly — never 'no model'", () => {
@@ -166,6 +166,17 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
       <StatusBar theme={defaultTuiTheme} status={baseStatus({ sandbox: true })} columns={120} />
     ).lastFrame() ?? "");
     expect(on).not.toContain("sandbox");
+  });
+
+  it("shows the temporary task posture and its restore target", () => {
+    const { lastFrame } = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({
+        mode: "full-access",
+        temporaryPermissionMode: { mode: "full-access", restoreTo: "plan" }
+      })} columns={120} />
+    );
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).toContain("full access · this task → plan");
   });
 
   it("keeps the FULL-ACCESS danger tag always-on — it screams with ⚠ + plain words", () => {
@@ -252,7 +263,7 @@ describe("context figure labelling (WOW-4)", () => {
     expect(frame).toContain("ctx 42% (42k / 100k)");
   });
 
-  it("BUG-014: hides ctx% when running in keylessFallback ('no model — /login') mode", () => {
+  it("BUG-014: hides ctx% when running in keylessFallback ('offline echo — /login') mode", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -261,7 +272,7 @@ describe("context figure labelling (WOW-4)", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("no model — /login");
+    expect(frame).toContain("offline echo — /login");
     expect(frame).not.toContain("ctx");
   });
 });

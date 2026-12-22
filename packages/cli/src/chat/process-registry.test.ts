@@ -136,25 +136,6 @@ describe("aggregateProcesses (normalize a mixed snapshot)", () => {
     expect(scheduled?.detail).toBe("next 02:00");
   });
 
-  it("shows a successful exited shell as done and keeps only its newest output line", () => {
-    const list = aggregateProcesses({
-      shellJobs: [{
-        id: "job-ok",
-        command: "echo",
-        commandLine: "echo progress-line-19",
-        state: "exited",
-        exitCode: 0,
-        output: "progress-line-1\nprogress-line-2\nprogress-line-19\n"
-      }]
-    });
-    expect(list[0]).toMatchObject({
-      id: "job-ok",
-      status: "done",
-      label: "echo progress-line-19",
-      output: "progress-line-19"
-    });
-  });
-
   it("returns an empty list for an empty snapshot (minimal session)", () => {
     expect(aggregateProcesses({})).toEqual([]);
   });

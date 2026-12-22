@@ -6,7 +6,7 @@ import { unsupportedChatSpendFlags } from "./spend-cap-guard.js";
 
 /** Every flag `omega chat` accepts: the CLI reference is generated from this screen, so none may drop out. */
 const CHAT_FLAGS = [
-  "--backend", "--model", "--session", "--continue", "--workspace", "--project", "--workspace-id", "--user", "--user-id", "--memory-store",
+  "--backend", "--model", "--session", "--continue", "--image", "--attach", "--workspace", "--project", "--workspace-id", "--user", "--user-id", "--memory-store",
   "--session-store", "--no-learning", "--learning off", "--rsi", "--forge-tools", "--forge-tools-in-process",
   "--no-forge-tools", "--forge-governed", "--forged-tool-store", "--no-learned-skills", "--token-budget", "--cost-budget-usd", "--max-turns",
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--json", "--plain", "--tui", "--no-tui", "--classic",
@@ -139,7 +139,8 @@ const ALIASES: Readonly<Record<string, string>> = {
   "--conversation-id": "--workspace-conversation", "--workspace-api-key-env": "--workspace-api-key",
   "--server": "--url", "--server-url": "--url", "--tui-workspace-transport": "--workspace-transport",
   "--workspace-server-url": "--workspace-server", "--workspace-server-api-key-env": "--workspace-api-key",
-  "--server-api-key-env": "--workspace-api-key", "--api-key": "--workspace-api-key", "--user-id": "--user"
+  "--server-api-key-env": "--workspace-api-key", "--api-key": "--workspace-api-key", "--user-id": "--user",
+  "--reasoning-effort": "--effort"
 };
 /** Accepted by the launch check, then refused before any session starts by chat/spend-cap-guard.ts (exit 1, naming code-worker). */
 const REFUSED = ["--spend-default-ceiling", "--spend-max-tokens", "--spend-max-usd", "--spend-warn"];

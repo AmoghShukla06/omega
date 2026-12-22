@@ -136,6 +136,8 @@ async function agentMailboxSend(args: string[]): Promise<number> {
     ...(valueAfter(args, "--expected-response-by") !== undefined ? { expectedResponseBy: valueAfter(args, "--expected-response-by")! } : {}),
     evidenceRefs: valuesAfter(args, "--evidence-ref"),
     ...(jsonObjectArg(args, "--metadata-json") !== undefined ? { metadata: jsonObjectArg(args, "--metadata-json")! } : {})
+  }, {
+    ...(valueAfter(args, "--caller") !== undefined ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) } : {})
   });
   printAgentMailboxDelivery({ storePath, delivery, json: hasFlag(args, "--json") });
   return 0;
@@ -199,7 +201,8 @@ async function agentMailboxClaim(args: string[]): Promise<number> {
   }, agentMailboxReference(claimerId, valueAfter(args, "--claimer-kind")), {
     ...(optionalInt(args, "--lease-ms") !== undefined ? { leaseMs: optionalInt(args, "--lease-ms")! } : {}),
     ...(valueAfter(args, "--now") !== undefined ? { now: valueAfter(args, "--now")! } : {}),
-    ...(jsonObjectArg(args, "--metadata-json") !== undefined ? { metadata: jsonObjectArg(args, "--metadata-json")! } : {})
+    ...(jsonObjectArg(args, "--metadata-json") !== undefined ? { metadata: jsonObjectArg(args, "--metadata-json")! } : {}),
+    ...(valueAfter(args, "--caller") !== undefined ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) } : {})
   });
   if (delivery === undefined) {
     if (hasFlag(args, "--json")) {
@@ -245,7 +248,10 @@ async function agentMailboxAcknowledge(args: string[]): Promise<number> {
       evidenceRefs: valuesAfter(args, "--evidence-ref"),
       artifactRefs: valuesAfter(args, "--artifact-ref"),
       ...(jsonObjectArg(args, "--metadata-json") !== undefined ? { metadata: jsonObjectArg(args, "--metadata-json")! } : {})
-    }, takeoverReason !== undefined ? { takeover: { reason: takeoverReason } } : {})
+    }, {
+      ...(takeoverReason !== undefined ? { takeover: { reason: takeoverReason } } : {}),
+      ...(valueAfter(args, "--caller") !== undefined ? { caller: agentMailboxReference(valueAfter(args, "--caller")!, valueAfter(args, "--caller-kind")) } : {})
+    })
   );
   printAgentMailboxDelivery({ storePath, delivery, json: hasFlag(args, "--json") });
   return delivery.status === "failed" || delivery.status === "blocked" ? (hasFlag(args, "--check") ? 1 : 0) : 0;
@@ -301,7 +307,8 @@ const AGENT_MAILBOX_OPEN_VALUE_FLAGS = [
   "--allowed-intent",
   "--evidence-ref",
   "--metadata-json",
-  "--policy-metadata-json"
+  "--policy-metadata-json",
+  "--peer-edge"
 ] as const;
 
 const AGENT_MAILBOX_GET_VALUE_FLAGS = [
@@ -345,7 +352,9 @@ const AGENT_MAILBOX_SEND_VALUE_FLAGS = [
   "--trace-ref",
   "--evidence-ref",
   "--metadata-json",
-  "--message-metadata-json"
+  "--message-metadata-json",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 const AGENT_MAILBOX_DELIVERY_GET_VALUE_FLAGS = [
@@ -371,7 +380,9 @@ const AGENT_MAILBOX_CLAIM_VALUE_FLAGS = [
   "--intent",
   "--thread-id",
   "--now",
-  "--metadata-json"
+  "--metadata-json",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 const AGENT_MAILBOX_ACK_VALUE_FLAGS = [
@@ -390,7 +401,9 @@ const AGENT_MAILBOX_ACK_VALUE_FLAGS = [
   "--artifact-ref",
   "--takeover",
   "--takeover-reason",
-  "--metadata-json"
+  "--metadata-json",
+  "--caller",
+  "--caller-kind"
 ] as const;
 
 const AGENT_MAILBOX_CLOSE_VALUE_FLAGS = [
@@ -489,12 +502,14 @@ export function agentMailboxPolicyFromArgs(args: string[]): AgentMailboxSession[
   const defaultClaimLeaseMs = optionalInt(args, "--claim-lease-ms");
   const maxDeliveryAttempts = optionalInt(args, "--max-attempts");
   const allowedIntentKinds = valuesAfter(args, "--allowed-intent").map(agentMessageIntentFromCli);
+  const allowedPeerEdges = valuesAfter(args, "--peer-edge").map(agentMailboxPeerEdgeFromCli);
   const metadata = jsonObjectArg(args, "--policy-metadata-json");
   if (
     maxPendingDeliveries === undefined &&
     defaultClaimLeaseMs === undefined &&
     maxDeliveryAttempts === undefined &&
     allowedIntentKinds.length === 0 &&
+    allowedPeerEdges.length === 0 &&
     !hasFlag(args, "--require-ack") &&
     !hasFlag(args, "--no-require-ack") &&
     metadata === undefined
@@ -508,6 +523,7 @@ export function agentMailboxPolicyFromArgs(args: string[]): AgentMailboxSession[
     ...(defaultClaimLeaseMs !== undefined ? { defaultClaimLeaseMs } : {}),
     ...(maxDeliveryAttempts !== undefined ? { maxDeliveryAttempts } : {}),
     ...(allowedIntentKinds.length > 0 ? { allowedIntentKinds } : {}),
+    ...(allowedPeerEdges.length > 0 ? { allowedPeerEdges } : {}),
     ...(metadata !== undefined ? { metadata } : {})
   };
 }
@@ -567,6 +583,19 @@ export async function agentMailboxContentFromArgs(args: string[]): Promise<strin
     return content;
   }
   throw new Error("omega agent-mailbox send requires --content, --content-json, --content-file, --stdin, or --message-file.");
+}
+
+export function agentMailboxPeerEdgeFromCli(value: string): { readonly fromId: string; readonly toId: string } {
+  const separator = value.indexOf("->");
+  if (separator <= 0 || separator === value.length - 2) {
+    throw new Error(`Invalid --peer-edge value: ${value}. Expected sender->recipient.`);
+  }
+  const fromId = value.slice(0, separator).trim();
+  const toId = value.slice(separator + 2).trim();
+  if (!fromId || !toId) {
+    throw new Error(`Invalid --peer-edge value: ${value}. Expected sender->recipient.`);
+  }
+  return { fromId, toId };
 }
 
 export function agentMailboxReference(id: string, kindValue: string | undefined): AgentReference {
