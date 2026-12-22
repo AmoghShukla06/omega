@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13853
+    "fields": 13854
   },
   "types": [
     {
@@ -17010,7 +17010,8 @@
         "onListChanged",
         "onResourceUpdated",
         "onLog",
-        "logLevel"
+        "logLevel",
+        "beforeStart"
       ]
     },
     {

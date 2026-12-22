@@ -37,17 +37,9 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
+import { mcpNameClashReason, mcpServerNameClashes, mcpServerToolPrefix, sameMcpServerNameIgnoringCase } from "./mcp-server-names.js";
 
-/**
- * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
- * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
- * `[A-Za-z0-9_.-]` to `_` on the FINAL name (server "café" bridges tools as
- * `caf__<tool>`, not `café_<tool>`), so every prefix match against live tool names must use this
- * normalized form — raw-name matching silently misses exotic server names.
- */
-export function mcpServerToolPrefix(serverName: string): string {
-  return `${serverName.replace(/[^A-Za-z0-9_.-]/g, "_")}_`;
-}
+export { mcpServerToolPrefix };
 
 // the execution-layer truth behind `/mcp disable`. The core app registry only ever
 // ADDS tool definitions (`registerToolIfMissing`), so splicing a disabled server's tools out of
@@ -60,7 +52,11 @@ export function mcpServerToolPrefix(serverName: string): string {
 const disabledMcpServersLive = new Set<string>();
 const liveMcpExecutors = new Map<string, ToolDefinition["execute"]>();
 const liveMcpAvailability = new Map<string, NonNullable<ToolDefinition["isAvailable"]>>();
-const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[] }>();
+/** The tool names each loaded server had when it was last loaded, by live key. */
+const liveMcpToolNames = new Map<string, readonly string[]>();
+const liveMcpStdioTools = new Map<string, { client: McpStdioClient; bridgedNames: readonly (readonly [string, string])[]; pluginId?: string }>();
+/** Why the last start of a plugin's server was refused; a start that was allowed removes it. */
+const refusedPluginStarts = new WeakMap<McpClient, string>();
 // the per-TOOL sibling of the server gate above, keyed by the bridged (prefixed) tool
 // name: when a re-bridge runs with a tool newly deselected, the tool's schema is dropped but the
 // ORIGINAL executor is still reachable through a stale registry closure — this set makes that
@@ -94,6 +90,10 @@ export interface ChatMcpToolOutage {
   readonly server: string;
   readonly state: "dead" | "restarting";
   readonly withheldTools: readonly string[];
+  /** The plugin that brings the server: `/mcp reconnect` does not know it, and the chat starts it again by itself. */
+  readonly pluginId?: string;
+  /** Why the server is not started again. */
+  readonly refusal?: string;
 }
 
 /** Read the last observed bridge state without spawning or probing a server. */
@@ -101,16 +101,21 @@ export function mcpBridgeToolOutages(diagnostics: readonly ChatMcpBridgeDiagnost
   const outages: ChatMcpToolOutage[] = [];
   for (const { name, toolNames } of diagnostics) {
     const lifecycle = mcpServerStateReader?.(name);
+    const stdio = liveMcpStdioTools.get(mcpServerLiveKey(name));
+    const refusal = stdio === undefined ? undefined : refusedPluginStarts.get(stdio.client);
+    const plugin = {
+      ...(stdio?.pluginId !== undefined ? { pluginId: stdio.pluginId } : {}),
+      ...(refusal !== undefined ? { refusal } : {})
+    };
     if (lifecycle === "dead" || lifecycle === "restarting") {
-      outages.push({ server: name, state: lifecycle, withheldTools: [...toolNames].sort() });
+      outages.push({ server: name, state: lifecycle, withheldTools: [...toolNames].sort(), ...plugin });
       continue;
     }
-    const stdio = liveMcpStdioTools.get(mcpServerLiveKey(name));
     if (stdio === undefined) continue;
     const down = new Set(stdio.client.getWithheldToolNames());
     if (down.size === 0) continue;
     const names = stdio.bridgedNames.filter(([raw]) => down.has(raw)).map(([, bridged]) => bridged).sort();
-    outages.push({ server: name, state: "restarting", withheldTools: names });
+    outages.push({ server: name, state: "restarting", withheldTools: names, ...plugin });
   }
   return outages;
 }
@@ -154,6 +159,7 @@ function reportMcpTransportError(serverName: string, error: unknown): void {
 /** Live-disable a server's bridged executors (the `/mcp disable` unload path calls this). */
 export function markMcpServerDisabledLive(serverName: string): void {
   disabledMcpServersLive.add(mcpServerLiveKey(serverName));
+  liveMcpStdioTools.delete(mcpServerLiveKey(serverName));
 }
 
 /** Whether a server's bridged executors currently refuse at call time. */
@@ -192,6 +198,7 @@ export function resetMcpLiveGateForTests(): void {
   disabledMcpServersLive.clear();
   liveMcpExecutors.clear();
   liveMcpAvailability.clear();
+  liveMcpToolNames.clear();
   liveMcpStdioTools.clear();
   deselectedMcpToolsLive.clear();
   mcpRuntimeFailureSink = undefined;
@@ -441,7 +448,7 @@ export interface ChatMcpBridgeOptions {
    * (the tool runtime) keeps them so session exit can close them; without it a line-mode chat leaves
    * the child's pipes holding the event loop open.
    */
-  readonly onClient?: (client: McpClient) => void;
+  readonly onClient?: (client: McpClient, serverName: string) => void;
   /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
   readonly onListChanged?: (serverName: string, kind: "tools" | "resources" | "prompts") => void;
   readonly onResourceUpdated?: (serverName: string, uri: string) => void;
@@ -449,6 +456,13 @@ export interface ChatMcpBridgeOptions {
   readonly elicitation?: McpElicitationOptions;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
+  /**
+   * A shorter wait for remote (`url`) servers, for a caller that loads a late one again in the background. A local
+   * command keeps the full wait, since its first start may download a package, and so does a plugin's server.
+   */
+  readonly httpStartupTimeoutMs?: number;
+  /** Tool names a running chat already has: a server added to it does not take one over. */
+  readonly takenToolNames?: ReadonlySet<string>;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -578,6 +592,7 @@ async function bridgeChatMcpServer(
       }
     };
   }
+  let client: McpClient | undefined;
   try {
     options.supervisor?.observeAttempt(server.name);
     const clientCallbacks: ChatMcpClientCallbacks = {
@@ -589,15 +604,15 @@ async function bridgeChatMcpServer(
         : {}),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
     };
-    const client: McpClient = io.mcpClientFactory?.(server)
+    client = io.mcpClientFactory?.(server)
       ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
     openedClients.push(client);
-    options.onClient?.(client);
+    options.onClient?.(client, server.name);
     const imported = await importMcpToolsWithStartupBudget(
       client,
       server.name,
       trusted,
-      options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
+      options.startupTimeoutMs ?? (serverUrl && server.pluginId === undefined ? options.httpStartupTimeoutMs : undefined) ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
     // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.
@@ -605,7 +620,7 @@ async function bridgeChatMcpServer(
     const deselected = imported.filter((tool) => !selected.includes(tool));
     const key = mcpServerLiveKey(server.name);
     if (client instanceof McpStdioClient) {
-      liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]) });
+      liveMcpStdioTools.set(key, { client, bridgedNames: selected.map((tool) => [rawMcpToolName(tool, server.name), tool.name]), ...(server.pluginId !== undefined ? { pluginId: server.pluginId } : {}) });
     } else {
       liveMcpStdioTools.delete(key);
     }
@@ -614,7 +629,8 @@ async function bridgeChatMcpServer(
     clearMcpReauthNoticeFor(server.name);
     for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
     for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
-    const bridgedTools = selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+    // Not live yet: the caller first settles which server owns each tool name.
+    const bridgedTools = selected.map((tool) => wrapMcpReauth(server.name, tool));
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const note = deselected.length === 0
       ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
@@ -644,6 +660,8 @@ async function bridgeChatMcpServer(
       latchMcpCredentialAdmissionRefusal(error);
       throw error;
     }
+    // No tool will use this client: stop its process or connection now, not when the chat ends.
+    void Promise.resolve(client?.close?.()).catch(() => undefined);
     const raw = error instanceof Error ? error.message : String(error);
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
@@ -724,14 +742,19 @@ export async function loadChatMcpTools(
   // inline values before any concurrent client or callback can persist them.
   for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
-  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
-    server,
-    io,
-    options,
-    env,
-    openedClients,
-    storedSecretNamesCache
-  )));
+  // Decided from the config, before anything starts: a tool name always reaches the same server, also when it is down.
+  const nameClashes = mcpServerNameClashes(activeServers.filter((server) => server.enabled !== false));
+  const settled = await Promise.allSettled(activeServers.map((server) => {
+    const kept = nameClashes.get(server);
+    return kept !== undefined ? clashingServerOutcome(server, kept) : bridgeChatMcpServer(
+      server,
+      io,
+      options,
+      env,
+      openedClients,
+      storedSecretNamesCache
+    );
+  }));
   for (const result of settled) {
     if (result.status === "rejected") {
       for (const opened of openedClients) {
@@ -741,24 +764,37 @@ export async function loadChatMcpTools(
     }
   }
   // allSettled preserved the configured server order while allowing every import to start together.
+  const toolOwners = new Map<string, string>();
   for (const result of settled) {
     if (result.status !== "fulfilled") continue;
     const outcome = result.value;
     notes.push(outcome.note);
     if (outcome.kind === "imported") {
-      tools.push(...outcome.tools);
-      // Context tools are named after the bridge finishes so their names avoid every tool bridged so far.
+      const { serverName, client, diagnostic } = outcome;
+      const isTaken = (tool: ToolDefinition): boolean => toolOwners.has(tool.name) || options.takenToolNames?.has(tool.name) === true;
+      const own = outcome.tools.filter((tool) => !isTaken(tool));
+      const taken = outcome.tools.filter(isTaken);
+      notes.push(...taken.map((tool) => takenToolNote(serverName, tool.name, toolOwners.get(tool.name))));
+      for (const tool of own) toolOwners.set(tool.name, serverName);
+      // Context tools are named after the bridge finishes so their names avoid every tool loaded so far.
       const contextTools = createMcpContextTools(
-        outcome.serverName,
-        outcome.client,
-        new Set(tools.map((tool) => tool.name)),
-        outcome.diagnostic.trusted,
+        serverName,
+        client,
+        new Set([...(options.takenToolNames ?? []), ...toolOwners.keys()]),
+        diagnostic.trusted,
         // enabledTools and disabledTools choose them by these names, as they choose the server's own tools.
-        (rawToolName) => isMcpToolSelected(serverByName.get(outcome.serverName) ?? {}, rawToolName)
-      ).map((tool) => guardBridgedMcpTool(outcome.serverName, wrapMcpReauth(outcome.serverName, tool)));
-      tools.push(...contextTools);
+        (rawToolName) => isMcpToolSelected(serverByName.get(serverName) ?? {}, rawToolName)
+      ).map((tool) => wrapMcpReauth(serverName, tool));
+      for (const tool of contextTools) toolOwners.set(tool.name, serverName);
+      const offered = [...own, ...contextTools];
+      tools.push(...offered.map((tool) => guardBridgedMcpTool(serverName, tool)));
+      withdrawToolsNoLongerOffered(serverName, offered.map((tool) => tool.name));
+      diagnostics.push(taken.length === 0
+        ? diagnostic
+        : { ...diagnostic, toolCount: own.length, toolNames: own.map((tool) => tool.name).sort() });
+    } else if (outcome.kind !== "disabled") {
+      diagnostics.push(outcome.diagnostic);
     }
-    if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
   }
   const smartRouting = computeMcpSmartRoutingPlan({
     mcpTools: tools,
@@ -841,13 +877,17 @@ export function createChatMcpClient(
   // shell-set `NOTION_TOKEN` reaches it only when named here. An empty placeholder (`{NOTION_TOKEN: ""}`) is filled
   // from the shell, then the in-chat secret store; one still unset is left out rather than sent as an empty value.
   const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;
-  return new McpStdioClient({
+  const pluginId = server.pluginId;
+  const client: McpStdioClient = new McpStdioClient({
     command: server.command ?? "",
     ...(server.args ? { args: server.args } : {}),
     ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(resolvedEnv && Object.keys(resolvedEnv).length > 0 ? { env: resolvedEnv } : {}),
+    // A plugin's server starts again by itself after it dies: every start checks the plugin, not only the first.
+    ...(pluginId !== undefined ? { beforeStart: () => checkPluginStart(client, pluginId, env) } : {}),
     ...callbacks
   });
+  return client;
 }
 
 /**
@@ -1044,3 +1084,59 @@ function heldMcpBearer(bearer: string): string {
 
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { ownField } from "../own-fields.js";
+import { assertPluginMayStart } from "./plugin-mcp-servers.js";
+
+/** What happens to a server whose tools would share the names of an earlier server's: it is not started, and both are named. */
+async function clashingServerOutcome(server: ChatMcpServerConfig, kept: ChatMcpServerConfig): Promise<ChatMcpServerBridgeOutcome> {
+  const note = `  ⚠ MCP "${server.name}" not loaded — ${mcpNameClashReason(server.name, kept.name, (name) => `"${name}"`)}. ` +
+    "Rename one of them: omega mcp remove, then omega mcp add under another name";
+  // Live state is kept by lower-cased name: a report about "Echo" would replace the one about a running "echo".
+  if (sameMcpServerNameIgnoringCase(server.name, kept.name)) return { kind: "disabled", note };
+  return {
+    kind: "unavailable",
+    note,
+    diagnostic: {
+      name: server.name,
+      transport: ownField(server, "url") ? "http" : "stdio",
+      trusted: server.trusted === true,
+      status: "unavailable",
+      toolCount: 0,
+      toolNames: [],
+      note,
+      error: `tool names clash with "${kept.name}"`,
+      failure: "unavailable"
+    }
+  };
+}
+
+function takenToolNote(serverName: string, toolName: string, owner: string | undefined): string {
+  const by = owner === undefined ? "another loaded tool" : `a tool of "${owner}"`;
+  return `  ⚠ MCP "${serverName}": ${toolName} not loaded — ${by} already has this name`;
+}
+
+/**
+ * The agent registry keeps every tool it was ever given. One that the server had before and does not have now would
+ * still run on the closed client and start the server a second time, so it refuses instead.
+ */
+function withdrawToolsNoLongerOffered(serverName: string, offered: readonly string[]): void {
+  const key = mcpServerLiveKey(serverName);
+  for (const name of liveMcpToolNames.get(key) ?? []) {
+    if (offered.includes(name)) continue;
+    liveMcpAvailability.set(name, () => false);
+    liveMcpExecutors.set(name, () => {
+      throw new Error(`MCP server "${serverName}" no longer offers the tool "${name}".`);
+    });
+  }
+  liveMcpToolNames.set(key, offered);
+}
+
+/** Refuses the start of a plugin's server that may not run, and keeps the reason for `/mcp`. */
+function checkPluginStart(client: McpClient, pluginId: string, env: NodeJS.ProcessEnv): void {
+  refusedPluginStarts.delete(client);
+  try {
+    assertPluginMayStart(pluginId, env);
+  } catch (error) {
+    refusedPluginStarts.set(client, error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+}

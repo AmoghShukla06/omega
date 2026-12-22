@@ -66,7 +66,7 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
 }
 
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
-function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
+export function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
   const trimmed = command.trim();
   if (trimmed.length === 0) {
     return false;

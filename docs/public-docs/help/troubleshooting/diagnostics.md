@@ -73,6 +73,7 @@ The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages
 ```text
 $ omega mcp add search no-such-mcp-server
 Added MCP server 'search' (user scope, gated). Run 'omega chat' to use its tools.
+note: command "no-such-mcp-server" was not found on PATH. Install it, or correct the entry; omega mcp test search checks it.
 
 $ omega mcp add files node "<path to server.mjs>"
 Added MCP server 'files' (user scope, gated). Run 'omega chat' to use its tools.
@@ -88,7 +89,7 @@ $ omega doctor
 (exit status 1)
 ```
 
-**Why.** `omega mcp add` saves an entry even when its command does not exist, so the mistake shows up only when the server is started. The doctor checks every saved entry.
+**Why.** `omega mcp add` saves an entry even when its command does not exist, with a note that it was not found, so you can install the command later. The doctor checks every saved entry.
 
 **Fix.** Install the command, or correct the entry: `omega mcp get <name>` shows it, and `omega mcp remove <name>` deletes it. Then probe it with [`omega mcp test`](#omega-mcp-test-probes-one-server).
 
@@ -253,6 +254,7 @@ MCP probe "notes" (user scope)
 
 $ omega mcp add search no-such-mcp-server
 Added MCP server 'search' (user scope, gated). Run 'omega chat' to use its tools.
+note: command "no-such-mcp-server" was not found on PATH. Install it, or correct the entry; omega mcp test search checks it.
 
 $ omega mcp test search
 MCP probe "search" (user scope)

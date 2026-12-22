@@ -11,6 +11,7 @@ import type {
   MigrationDetectionReport,
   MigrationSourceId
 } from "./types.js";
+import { createMcpSecretPlaceholders, withoutSecretsInTexts, type McpSecretPlaceholders } from "./mcp-secrets.js";
 
 const SOURCE_LABELS: Readonly<Record<MigrationSourceId, string>> = {
   "claude-code": "Claude Code",
@@ -104,7 +105,7 @@ function displayRelPath(filePath: string, workspaceRoot: string, homeDir: string
  * - Secret-looking keys or raw credential values are NEVER copied literally; they become `${KEY}`.
  * - Benign non-secret values (like `NODE_ENV=production`) are preserved safely.
  */
-function sanitizeEnvMap(rawEnv: unknown): {
+function sanitizeEnvMap(rawEnv: unknown, secrets: McpSecretPlaceholders): {
   readonly envKeys: readonly string[];
   readonly safeEnv: Readonly<Record<string, string>>;
 } {
@@ -120,7 +121,7 @@ function sanitizeEnvMap(rawEnv: unknown): {
     } else if (SECRET_KEY_RE.test(key) || trimmed.length >= 20 || /^(sk-|ghp_|gho_|xoxb-|AIza|AKIA)/i.test(trimmed)) {
       safeEnv[key] = `\${${key}}`;
     } else {
-      safeEnv[key] = trimmed;
+      safeEnv[key] = secrets.text(trimmed);
     }
   }
   return { envKeys: keys, safeEnv };
@@ -158,17 +159,30 @@ function extractMcpServersFromRecord(
         ? "sse"
         : "http"
       : "stdio";
-    const { envKeys, safeEnv } = sanitizeEnvMap(rawEntry["env"] ?? rawEntry["environment"]);
+    const rawEnv = rawEntry["env"] ?? rawEntry["environment"];
+    const secrets = createMcpSecretPlaceholders(name, isRecord(rawEnv) ? Object.keys(rawEnv) : []);
+    const safeCommand = command !== undefined ? secrets.command(command) : undefined;
+    const safeArgs = args !== undefined ? secrets.args(args) : undefined;
+    const safeUrl = url !== undefined ? secrets.url(url) : undefined;
+    const { envKeys, safeEnv } = sanitizeEnvMap(rawEnv, secrets);
+    // A shell fills in the names in its own line; every other one reaches the server as it is written.
+    const literal = [safeUrl ?? "", ...(safeArgs ?? []).filter((_, index) => !/^-[a-z]*c$/u.test(safeArgs?.[index - 1] ?? "")), ...Object.values(safeEnv)];
+    const references = literal.flatMap((value) => [
+      ...(/^\$(\w+)$/u.exec(value)?.slice(1) ?? []),
+      ...value.split(/\$\{([^{}]+)\}/u).filter((_, index) => index % 2 === 1)
+    ]);
+    const byHand = [...new Set([...secrets.names, ...references])];
     out.push({
       sourceId,
       sourcePath,
       name,
       transport,
-      ...(command !== undefined ? { command } : {}),
-      ...(args !== undefined ? { args } : {}),
-      ...(url !== undefined ? { url } : {}),
+      ...(safeCommand !== undefined ? { command: safeCommand } : {}),
+      ...(safeArgs !== undefined ? { args: safeArgs } : {}),
+      ...(safeUrl !== undefined ? { url: safeUrl } : {}),
       envKeys,
-      safeEnv
+      safeEnv,
+      ...(byHand.length > 0 ? { secretPlaceholders: byHand } : {})
     });
   }
   return out;
@@ -311,7 +325,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigra
           kind: "hook",
           name: hookEvent,
           summary: `Claude Code hook (${hookEvent})`,
-          payload: { event: hookEvent, spec: hookSpec }
+          payload: { event: hookEvent, spec: withoutSecretsInTexts(hookSpec) }
         });
       }
     }
@@ -325,7 +339,7 @@ function detectClaudeCode(workspaceRoot: string, homeDir: string): DetectedMigra
           kind: "permission",
           name: "claude-permissions",
           summary: `${allow.length} allow / ${deny.length} deny rules`,
-          payload: { allow, deny }
+          payload: { allow: withoutSecretsInTexts(allow), deny: withoutSecretsInTexts(deny) }
         });
       }
     }

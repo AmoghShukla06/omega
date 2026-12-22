@@ -1,11 +1,11 @@
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ToolDefinition } from "@omega/core";
+import type { McpClient, ToolDefinition } from "@omega/core";
 import {
   TOOL_SEARCH_TOOL_NAME,
   formatMcpDisabledNote,
@@ -338,6 +338,8 @@ describe("full-screen MCP withdrawal", () => {
     provider?: ReturnType<typeof functionModel>;
     memory?: InMemoryMemoryStore;
     client?: McpStdioClient;
+    newClient?: () => McpStdioClient;
+    clientFor?: (serverName: string) => McpClient;
   } = {}) {
     const messages: TuiMessage[] = [];
     const cards: TuiTool[] = [];
@@ -350,7 +352,7 @@ describe("full-screen MCP withdrawal", () => {
     const live = createLiveTuiController({
       io: { env, workspace, provider: options.provider ?? functionModel({ id: "fixture", respond: () => "Ready." }),
         memory: options.memory ?? new InMemoryMemoryStore(),
-        mcpClientFactory: () => options.client ?? ({
+        mcpClientFactory: (server: { readonly name: string }) => options.clientFor?.(server.name) ?? options.newClient?.() ?? options.client ?? ({
           listTools: async () => [{ name: "lookup", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } }], callTool
         }) },
       args: ["--model", "fixture", "--no-society-auto", "--project", workspaceId], workspaceRoot: workspace
@@ -395,6 +397,155 @@ describe("full-screen MCP withdrawal", () => {
     expect.soft(card?.output).toBe("Tool stub_lookup: tool withdrawn. Check /mcp or /tools before retrying.");
     expect.soft(card?.output).not.toContain("TUI-TOOL-001");
     expect(callTool).not.toHaveBeenCalled();
+  }, 30000);
+
+  it("loads a remote server that was too slow for the start once it answers, and says so", async () => {
+    addMcpServer({ name: "late", url: "https://mcp.test/x" }, "user", { env, cwd: workspace });
+    let lateStarts = 0;
+    const tools = async () => [{ name: "lookup", inputSchema: { type: "object" as const } }];
+    const { live, messages } = await start({ clientFor: (name) => ({
+      async listTools() {
+        if (name !== "late") return await tools();
+        lateStarts += 1;
+        if (lateStarts === 1) throw new Error("MCP HTTP request timed out.");
+        return await tools();
+      },
+      async callTool() { return {}; }
+    }) });
+    await vi.waitFor(() => expect(messages.map(({ text }) => text).join("\n")).toMatch(/MCP "late" answered after the chat started: 1 tool loaded/u), { timeout: 5_000 });
+    expect(lateStarts).toBe(2);
+    expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("1 tool unloaded");
+  }, 30_000);
+
+  /** Remote servers that miss the startup wait; each later load waits until the test answers it. */
+  async function startWithLateServers(names: readonly string[], provider?: ReturnType<typeof functionModel>) {
+    for (const name of names) addMcpServer({ name, url: `https://mcp.test/${name}` }, "user", { env, cwd: workspace });
+    const loads = new Map<string, { answer(): void; closed: boolean }[]>(names.map((name) => [name, []]));
+    const started = new Set<string>();
+    const lookup = [{ name: "lookup", inputSchema: { type: "object" as const } }];
+    const { live, messages } = await start({ ...(provider === undefined ? {} : { provider }), clientFor: (name) => {
+      if (!loads.has(name)) return { listTools: async () => lookup, callTool: async () => ({}) };
+      if (!started.has(name)) {
+        started.add(name);
+        return { listTools: async () => { throw new Error("MCP HTTP request timed out."); }, callTool: async () => ({}) };
+      }
+      let answer!: () => void;
+      let end!: (error: Error) => void;
+      const answered = new Promise<void>((resolve, reject) => { answer = resolve; end = reject; });
+      answered.catch(() => undefined);
+      const load = { answer, closed: false };
+      loads.get(name)!.push(load);
+      return {
+        listTools: async () => { await answered; return lookup; },
+        callTool: async () => ({}),
+        close: async () => { load.closed = true; end(new Error("MCP HTTP connection was closed.")); }
+      };
+    } });
+    const loadsOf = async (name: string, count: number) => {
+      await vi.waitFor(() => expect(loads.get(name)).toHaveLength(count), { timeout: 5_000 });
+      return loads.get(name)!;
+    };
+    return { live, messages, loadsOf };
+  }
+
+  it("lets a reconnect wait for the load that is already waiting for the same server", async () => {
+    const provider = functionModel({ id: "fixture", stream: true, respond: () => "Done." });
+    const { live, messages, loadsOf } = await startWithLateServers(["late"], provider);
+    const [background] = await loadsOf("late", 1);
+    const typed = [live.reconnectMcp!("late"), live.reconnectMcp!("LATE")];
+    background!.answer();
+    (await loadsOf("late", 2))[1]!.answer();
+    (await loadsOf("late", 3))[2]!.answer();
+    for (const result of await Promise.all(typed)) expect(result).toMatchObject({ ok: true, note: expect.stringContaining("+1 tool ") });
+    expect((await loadsOf("late", 3)).map(({ closed }) => closed)).toEqual([true, true, false]);
+    expect(messages.map(({ text }) => text).join("\n")).toMatch(/MCP "late" answered after the chat started: 1 tool loaded/u);
+
+    live.submit("Inspect the tools for this turn.");
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 8_000 });
+    expect(provider.requests[0]!.tools.filter(({ name }) => name === "late_lookup")).toHaveLength(1);
+    expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("1 tool unloaded");
+  }, 30_000);
+
+  it("ends a load that is still waiting when its server is disabled", async () => {
+    const { live, messages, loadsOf } = await startWithLateServers(["late"]);
+    const loads = await loadsOf("late", 1);
+    const typed = live.reconnectMcp!("late");
+    expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("no tools were loaded this session");
+    expect(await typed).toMatchObject({ ok: false, note: expect.stringContaining('"late" is disabled') });
+    expect(loads.map(({ closed }) => closed)).toEqual([true]);
+    expect(messages.map(({ text }) => text).join("\n")).not.toContain("answered after the chat started");
+  }, 30_000);
+
+  it("does not load a late server again when a reconnect was first", async () => {
+    const { live, messages, loadsOf } = await startWithLateServers(["late", "later"]);
+    const [background] = await loadsOf("late", 1);
+    const typed = live.reconnectMcp!("later");
+    const [reconnect] = await loadsOf("later", 1);
+    background!.answer();
+    await vi.waitFor(() => expect(messages.map(({ text }) => text).join("\n")).toContain('MCP "late" answered'), { timeout: 5_000 });
+    reconnect!.answer();
+    expect(await typed).toMatchObject({ ok: true });
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    expect((await loadsOf("later", 1)).map(({ closed }) => closed)).toEqual([false]);
+  }, 30_000);
+
+  it("stops the server's process on disable, on reconnect and at the end of the session", async () => {
+    const server = fileURLToPath(new URL("../../../../agent-harness/src/agents/fixtures/mcp-records-server.mjs", import.meta.url));
+    const clients: McpStdioClient[] = [];
+    const pid = (at: number): number => (clients[at] as unknown as { child: ChildProcess }).child.pid!;
+    const alive = (process_: number): boolean => { try { process.kill(process_, 0); return true; } catch { return false; } };
+    const { live } = await start({ newClient: () => {
+      const client = new McpStdioClient({ command: process.execPath, args: [server, path.join(dir, "state.json"), path.join(dir, "events.jsonl")], requestTimeoutMs: 5_000 });
+      clients.push(client);
+      return client;
+    } });
+    const first = pid(0);
+    expect(alive(first)).toBe(true);
+    expect((await live.reconnectMcp!(serverName)).ok).toBe(true);
+    const second = pid(1);
+    await vi.waitFor(() => expect([first, second].map(alive)).toEqual([false, true]), { timeout: 5_000 });
+
+    expect((await tuiMcpToggleOf(live)!(serverName, false)).ok).toBe(true);
+    await vi.waitFor(() => expect(alive(second)).toBe(false), { timeout: 5_000 });
+
+    expect((await tuiMcpToggleOf(live)!(serverName, true)).ok).toBe(true);
+    const third = pid(2);
+    expect(alive(third)).toBe(true);
+    await live.shutdown!();
+    controller = undefined;
+    await vi.waitFor(() => expect(alive(third)).toBe(false), { timeout: 5_000 });
+  }, 60_000);
+
+  it("keeps a loaded server's tools when a server whose name differs only in case is toggled", async () => {
+    const config = path.join(env.OMEGA_HOME!, "config.json");
+    await writeFile(config, JSON.stringify({ mcpServers: [{ name: serverName, command: "one" }, { name: "Stub", command: "two" }] }));
+    const provider = functionModel({ id: "fixture", stream: true, respond: () => "Done." });
+    const { live } = await start({ provider });
+    const toggle = tuiMcpToggleOf(live)!;
+
+    expect(await toggle("Stub", false)).toMatchObject({ ok: true, note: expect.stringContaining("no tools were loaded this session") });
+    expect(readServers(config).map((server) => server.enabled)).toEqual([undefined, false]);
+    const enabled = await toggle("Stub", true);
+    expect(enabled.ok).toBe(false);
+    expect(enabled.note).toMatch(/enabled "Stub" in config.*"stub".*capital letters/u);
+    expect((await live.reconnectMcp!("Stub")).ok).toBe(false);
+    expect((await live.reconnectMcp!()).note).toContain("already connected");
+
+    live.submit("Inspect the tools for this turn.");
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(provider.requests[0]!.tools.map(({ name }) => name)).toContain(toolName);
+
+    expect((await toggle(serverName, false)).note).toContain("1 tool unloaded");
+    expect(readServers(config).map((server) => server.enabled)).toEqual([false, undefined]);
+  }, 30000);
+
+  it("refuses /mcp add for a name whose tools would be named like a configured server's", async () => {
+    const { live } = await start();
+    const other = await live.probeAddMcpServer!({ name: "a b", command: "x" });
+    expect(other.ok).toBe(true);
+    const refused = await live.probeAddMcpServer!({ name: "a_b", command: "x" });
+    expect(refused).toMatchObject({ ok: false, connected: false });
+    expect(refused.note).toMatch(/"a_b".*"a b".*a_b_<tool>/u);
   }, 30000);
 
   it("drops failure cautions for a server's restored tools", async () => {

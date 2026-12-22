@@ -69,7 +69,7 @@ describe("McpHttpClient tool-list cache connection generations", () => {
       call: async () => { started.open(); await finish.promise; return missing(); }
     }, true);
     await client.listTools();
-    const late = expect(client.callTool("late", {})).rejects.toThrow("status 404");
+    const late = expect(client.callTool("late", {})).rejects.toThrow("MCP HTTP connection was closed.");
     await started.promise;
     try {
       await client.close();

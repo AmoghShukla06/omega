@@ -53,6 +53,7 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `onResourceUpdated` | `(uri: string) => void` | No | — | Called for `notifications/resources/updated` about a URI this client subscribed to with `subscribeResource`; others are ignored. A throwing callback is caught and dropped. |
 | `onLog` | `McpLogHandler` | No | — | Receives the server's log messages. See `McpLogEntry`. |
 | `logLevel` | `"debug"` \| `"info"` \| `"notice"` \| `"warning"` \| `"error"` \| `"critical"` \| `"alert"` \| `"emergency"` | No | — | Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. |
+| `beforeStart` | `() => void \| Promise<void>` | No | — | Called before each start of the server process: the first, and every later one after the process ended. When it throws or rejects, no process starts and the request that needed it fails with that error; the next request asks again. |
 
 <!-- /fields -->
 
@@ -212,7 +213,7 @@ its stderr: Error: Cannot find module
 chatty server: Invalid MCP JSON-RPC message
 ```
 
-`close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running.
+`close()` stops the process and rejects any pending request with `MCP stdio client closed.` The next request after `close()` starts a new process, so call `close()` when you are done, or the child keeps your program running. `beforeStart` runs before each of these starts; throw from it to refuse one, for example when the server's files changed since you checked them.
 
 <details><summary>Source</summary>
 
@@ -357,7 +358,7 @@ export async function main(url: string) {
 1. Records `initialize`, `notifications/initialized` and `tools/list`, in that order.
 2. Hands the request on untouched.
 
-`close()` on the HTTP client sends nothing: it marks the client uninitialized, so the next call runs `initialize` again.
+`close()` on the HTTP client sends a `DELETE` for the session the server opened, if any, and rejects requests that still wait for an answer with `MCP HTTP connection was closed.` It marks the client uninitialized, so the next call runs `initialize` again.
 
 #### `webSocket`
 
