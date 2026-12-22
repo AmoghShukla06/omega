@@ -1084,7 +1084,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     for (const state of ["queued", "leased", "done", "failed", "dead"] as const)
       for (const item of queue.list({ state })) {
         const tenantId = tenantOf(item);
-        if (tenantId?.startsWith(SHARD_PREFIX) === true && !kept.has(item.id)) tenants.add(tenantId);
+        if (tenantId?.startsWith(SHARD_PREFIX) === true && !kept.has(item.id))
+          tenants.add(tenantId);
       }
     for (const tenantId of tenants) {
       const { swarm, shard } = shardOfTenant(tenantId);
