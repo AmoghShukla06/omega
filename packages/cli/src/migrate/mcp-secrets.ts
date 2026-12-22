@@ -87,6 +87,7 @@ export function createMcpSecretPlaceholders(
 ): McpSecretPlaceholders {
   const byName = new Map<string, string | undefined>(taken.map((name) => [name, undefined]));
   const names: string[] = [];
+  let depth = 0;
 
   const placeholder = (label: string, value: string): string => {
     if (value === "" || REFERENCE.test(value)) return value;
@@ -107,8 +108,10 @@ export function createMcpSecretPlaceholders(
 
   /** The value of a secret name. The quotes around it stay, and so does `Bearer ` or `Basic ` in front of it. */
   const credential = (name: string, value: string): string => {
-    const [, quote = "", quoted = ""] = /^(["'])([\s\S]*)\1$/u.exec(value) ?? [];
-    if (quote !== "") return quote + credential(name, quoted) + quote;
+    let edge = 0;
+    while (value.length - 2 * edge >= 2 && isQuotedFrom(value, edge)) edge += 1;
+    if (edge > 0)
+      return value.slice(0, edge) + credential(name, value.slice(edge, -edge)) + value.slice(-edge);
     if (value.startsWith("$(")) return text(value);
     const [, scheme = "", rest = ""] = /^((?:bearer|basic|token)\s+)?([\s\S]*)$/iu.exec(value)!;
     return isSecretValue(name, rest) ? scheme + placeholder(name, rest) : value;
@@ -203,6 +206,17 @@ export function createMcpSecretPlaceholders(
 
   /** `name` is the flag, variable or field that `value` belongs to, if there is one. */
   const text = (value: string, name = ""): string => {
+    // Commands inside commands: nobody writes this many, and the calls below would run out of stack.
+    if (depth >= MAX_DEPTH) return placeholder("arg", value);
+    depth += 1;
+    try {
+      return textAtDepth(value, name);
+    } finally {
+      depth -= 1;
+    }
+  };
+
+  const textAtDepth = (value: string, name: string): string => {
     if (REFERENCE.test(value)) return value;
     const [, substituted] = /^\$\(([\s\S]*)\)$/u.exec(value) ?? [];
     if (substituted !== undefined) return `$(${text(substituted, "-c")})`;
@@ -219,10 +233,21 @@ export function createMcpSecretPlaceholders(
     const parsed = json(value);
     if (parsed !== undefined) return parsed;
     const words = shellWords(value);
-    if (words.length === 1 || !isShellLine(value, name)) {
-      const assigned = /^(-{0,2}[A-Za-z][\w.-]*)=([\s\S]*)$/u.exec(value);
-      if (assigned !== null)
-        return `${assigned[1]}=${isSecretName(assigned[1]!) ? credential(assigned[1]!, assigned[2]!) : text(assigned[2]!, assigned[1])}`;
+    // The names in front of `A=B=value`. A loop: one call for each name would run out of stack on a long run of them.
+    const runsProgram = words.length > 1 && RUNS_PROGRAM.test(value);
+    const assigned = /(-{0,2}[A-Za-z][\w.-]*)=/uy;
+    let from = 0;
+    let label = name;
+    while (words.length === 1 || !isShellLine(value, label, from, runsProgram)) {
+      assigned.lastIndex = from;
+      const found = assigned.exec(value);
+      if (found === null) break;
+      label = found[1]!;
+      from = assigned.lastIndex;
+      if (isSecretName(label)) return value.slice(0, from) + credential(label, value.slice(from));
+    }
+    if (from > 0) return value.slice(0, from) + text(value.slice(from), label);
+    if (words.length === 1 || !isShellLine(value, name, 0, runsProgram)) {
       const headed = /^([A-Za-z][\w-]*)(:\s*)(?!\/\/)([\s\S]*)$/u.exec(value);
       if (headed !== null && isSecretName(headed[1]!))
         return headed[1]! + headed[2]! + credential(headed[1]!, headed[3]!);
@@ -260,6 +285,14 @@ export function createMcpSecretPlaceholders(
   return { text, command: (command) => text(command, "-c"), args, url, names };
 }
 
+const MAX_DEPTH = 50;
+
+/** Whether the text between `edge` characters on both sides starts and ends with the same quote. */
+function isQuotedFrom(text: string, edge: number): boolean {
+  const first = text.charAt(edge);
+  return (first === '"' || first === "'") && text.charAt(text.length - 1 - edge) === first;
+}
+
 const SEPARATOR = /^[\s;|&<>()]*$/u;
 /** Runs of separators, and the words between them with their quotes; joined, they are the text again. */
 const SHELL_WORDS =
@@ -269,19 +302,17 @@ function shellWords(text: string): readonly string[] {
   return regExpMatch(text, SHELL_WORDS) ?? [text];
 }
 
+/** An option or a program after the first word. */
+const RUNS_PROGRAM =
+  /\s(?:-{1,2}[A-Za-z]|(?:exec|node|npx|bunx?|deno|pnpm|yarn|uvx?|python[\d.]*|pipx|docker|podman|bash|cmd|pwsh)(?:\s|$))/u;
+
 /**
- * Whether `text` is a command line, in which a value ends at the next space. It is after `sh -c`; elsewhere a
- * program or an option after the first word says so. `PASSWORD=two words` is one value.
+ * Whether `text`, read from `from`, is a command line, in which a value ends at the next space. It is after `sh -c`;
+ * elsewhere `runsProgram` says so: a program or an option after the first word. `PASSWORD=two words` is one value.
  */
-function isShellLine(text: string, flag: string): boolean {
+function isShellLine(text: string, flag: string, from: number, runsProgram: boolean): boolean {
   if (/^(?:-[a-z]*c|-command)$/iu.test(flag)) return true;
-  return (
-    !text.startsWith("-") &&
-    !/^(?:-e|--env)$/u.test(flag) &&
-    /\s(?:-{1,2}[A-Za-z]|(?:exec|node|npx|bunx?|deno|pnpm|yarn|uvx?|python[\d.]*|pipx|docker|podman|bash|cmd|pwsh)(?:\s|$))/u.test(
-      text,
-    )
-  );
+  return runsProgram && !text.startsWith("-", from) && !/^(?:-e|--env)$/u.test(flag);
 }
 
 /** Whether an argument is an option of its own, and not the value of the flag before it. */

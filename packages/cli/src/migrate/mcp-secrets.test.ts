@@ -277,6 +277,36 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     expect(lines).toEqual([expect.stringContaining("replace by hand: ${TEAM}, ${env:KEY} (")]);
   });
 
+  it.each([
+    ["names in front of a value", "a=".repeat(10_000), "", "PASSWORD=pwFAKE"],
+    ["names in front of a value with spaces", "a=".repeat(10_000), " two", "PASSWORD=pwFAKE"],
+    ["quotes around a value", `PASSWORD=${"'".repeat(10_000)}`, "'".repeat(10_000), "pwFAKE"],
+    ["commands inside commands", "K=$(".repeat(10_000), ")".repeat(10_000), "PASSWORD=pwFAKE"],
+    [
+      "quoted commands inside commands",
+      'KEY="$('.repeat(10_000),
+      ')"'.repeat(10_000),
+      "PASSWORD=pwFAKE",
+    ],
+  ])(
+    "replaces a credential behind a very long run of %s",
+    async (_what, open, close, value) => {
+      servers({ s: { command: "npx", args: [open + value + close] } });
+      const shown = (await migrate("detect", "--json")) + (await migrate("apply", "--json"));
+      expect(shown).not.toContain("pwFAKE");
+      expect(shown).toContain("${S_");
+      expect(JSON.stringify(written())).not.toContain("pwFAKE");
+    },
+    60_000,
+  );
+
+  it("keeps a very long run of names without a credential as it was", async () => {
+    const args = [`${"a=".repeat(10_000)}b`, `--x=${"y=".repeat(10_000)}z --port 80`];
+    servers({ s: { command: "npx", args } });
+    await migrate("apply", "--json");
+    expect(written().s!.args).toEqual(args);
+  });
+
   it("keeps a command that is a shell line whole", async () => {
     servers({ s: { command: "API_TOKEN=pwFAKE srv --port 80" } });
     await migrate("apply");
