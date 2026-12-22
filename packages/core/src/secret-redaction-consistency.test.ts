@@ -332,12 +332,26 @@ describe("Future AGI content", () => {
 });
 
 describe("model-bound tool results", () => {
-  it("masks JSON text inside a string result by key", () => {
-    const screened = screenToolResultSecrets({
-      stdout: `{\n  "smtp": {"password": "${SPACED}"},\n  "client_secret": "${PLAIN}"\n}`,
-    });
-    expect(JSON.stringify(screened.value)).not.toContain(SPACED);
-    expect(JSON.stringify(screened.value)).not.toContain(PLAIN);
+  // The model reads this text back and edits files by exact match: JSON held as text is never re-serialized here
+  // (key-based masking of JSON text belongs to the surfaces that send or store content).
+  it("keeps every byte of JSON text a tool printed, a secret-named key included", () => {
+    const text = [
+      "{",
+      '    "id": 12345678901234567890,',
+      '    "price": 1.50,',
+      '    "name": "caf\\u00e9",',
+      '    "auth": "none",',
+      '    "tokenizer": "cl100k",',
+      '    "pageToken": "abc",',
+      `    "password": "${SPACED}"`,
+      "}",
+    ].join("\n");
+    // Every line but the password's is kept as written (the scanner may still mask that value's own span).
+    const kept = (value: string): string[] =>
+      value.split("\n").filter((line) => !line.includes('"password"'));
+    const screened = screenToolResultSecrets({ stdout: text }).value as { stdout: string };
+    expect(kept(screened.stdout)).toEqual(kept(text));
+    expect(screened.stdout.split("\n")).toHaveLength(text.split("\n").length);
   });
 });
 

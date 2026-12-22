@@ -1,7 +1,7 @@
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
 import { ownField, regExpReplace } from "./own-fields.js";
-import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { redactSecretsInJsonText } from "./json-text-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
+import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
 import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
 /**
@@ -137,7 +137,7 @@ export interface ToolResultSecretScreen {
  */
 function redactStringLeaves(value: JsonValue, counter: LeafCounter): JsonValue {
   if (typeof value === "string") {
-    const findings = scanSecretsAndPii(value).filter((finding) => finding.class === "secret"); const redacted = redactSecretsInJsonText(findings.length === 0 ? value : redactFindings(value, findings)); // then JSON held as text, by key
+    const findings = scanSecretsAndPii(value).filter((finding) => finding.class === "secret"); const redacted = findings.length === 0 ? value : redactFindings(value, findings);
     const pending = counter.preRedacted?.get(value) ?? 0;
     if (pending > 0) {
       counter.preRedacted!.set(value, pending - 1);

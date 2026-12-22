@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REDACTED_PLACEHOLDER as R } from "@omega/core";
+import { REDACTED_PLACEHOLDER as R, UNWALKABLE_JSON_MARKER } from "@omega/core";
 import { redactedSnapshot, servedSnapshot } from "./snapshot.js";
 
 // Unprefixed, with no vendor shape and in no manifest: only a field name at or above it marks it a secret.
@@ -134,6 +134,51 @@ describe("run share snapshot: secrets held in data, text and other container nam
       bearer: R,
       "http.request.header.authorization": R,
     });
+  });
+});
+
+describe("run share snapshot: the text rules read JSON text whole, keys included", () => {
+  // Joined at run time so no scanner reads a credential-shaped literal in this file.
+  const join = (...parts: string[]): string => parts.join("");
+  const PEM_BODY = [join("MIIEfake", "BODY0123456789abcdef"), join("Zq8fake", "KEY4v9w2mN7xR0123")];
+  const PEM = [
+    join("-----BEGIN ", "RSA PRIVATE KEY-----"),
+    ...PEM_BODY,
+    join("-----END ", "RSA PRIVATE KEY-----"),
+  ].join("\n");
+  const PROJECT_KEY = join("sk-proj-", "a1B2c3D4e5F6g7H8i9J0k1L2");
+  const GITHUB_TOKEN = join("ghp_", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789");
+  const DB_PASS = join("fakedb", "pass42");
+  const DB_URL = join("postgres://app:", DB_PASS, "@db.example.test:5432/app");
+  // Both ways a share's tree is redacted: at creation, and again on every read of the stored copy.
+  const both = (tree: Record<string, unknown>): string[] => [
+    redactedSnapshot(tree, undefined),
+    JSON.stringify(servedSnapshot(JSON.stringify(tree), undefined)),
+  ];
+
+  it("masks a private key split over the lines of a JSON array", () => {
+    for (const out of both({ answer: JSON.stringify({ lines: PEM.split("\n") }) })) {
+      expect(out).not.toContain("BEGIN RSA PRIVATE KEY");
+      expect(out).not.toContain("END RSA PRIVATE KEY");
+      for (const line of PEM_BODY) expect(out).not.toContain(line);
+    }
+  });
+
+  it("masks token-shaped and credential-URL keys, in JSON text and in the tree", () => {
+    const keyed = { [PROJECT_KEY]: 1, [GITHUB_TOKEN]: "x", [DB_URL]: true };
+    for (const out of both({ answer: JSON.stringify(keyed), spans: [{ attributes: keyed }] })) {
+      expect(out).not.toContain(PROJECT_KEY);
+      expect(out).not.toContain(GITHUB_TOKEN);
+      expect(out).not.toContain(DB_PASS);
+      expect(out).toContain("db.example.test");
+    }
+  });
+
+  it("withholds JSON text too deep to walk behind the core's marker instead of refusing the share", () => {
+    const deep = `{"password":"opensesame","d":${"[".repeat(20_000)}${"]".repeat(20_000)}}`;
+    for (const out of both({ answer: deep, title: "kept" })) {
+      expect(JSON.parse(out)).toEqual({ answer: UNWALKABLE_JSON_MARKER, title: "kept" });
+    }
   });
 });
 

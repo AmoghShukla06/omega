@@ -101623,6 +101623,9 @@ export interface UntrustedToolResultScreen {
     readonly value: JsonValue;
 }
 
+// @public
+export const UNWALKABLE_JSON_MARKER = "[redacted deeply nested JSON]";
+
 // @public (undocumented)
 export interface UpdateOmegaRuntimeAdapterInvocationInput {
     // (undocumented)

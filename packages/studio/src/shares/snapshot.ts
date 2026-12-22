@@ -1,7 +1,7 @@
 // What a public share link may show: one concern. The snapshot is the trace-tree answer, redacted once at creation and
 // again on every read (so a secret Studio learned since is masked too). Redaction that throws is a refusal, never a pass.
 
-import { isSensitiveSecretFieldName, redactSecretsInJsonText, redactSecretsInText, REDACTED_PLACEHOLDER, secretPairName, type JsonValue } from "@omega/core";
+import { isSensitiveSecretFieldName, redactSecretsInJsonText, redactSecretsInText, REDACTED_PLACEHOLDER, secretPairName, UNWALKABLE_JSON_MARKER, type JsonValue } from "@omega/core";
 import type { StudioSecretSet } from "../http/redaction.js";
 import { redactStudioValue } from "../http/redaction.js";
 
@@ -13,23 +13,34 @@ const WITHHELD_CONTAINER = /(?:headers?|cookies?|env|envvars?|environment|enviro
 /** The largest JSON text read as JSON; larger JSON text is withheld. */
 const JSON_TEXT_MAX_CHARS = 262_144;
 
+/** `walk()`, or the core's marker when the JSON it walks nests too deep for the stack; any other throw is a refusal. */
+function walkable<T>(walk: () => T): T | typeof UNWALKABLE_JSON_MARKER {
+  try { return walk(); } catch (error) { if (error instanceof RangeError) return UNWALKABLE_JSON_MARKER; throw error; }
+}
+
 function withheld(key: string): boolean {
   return WITHHELD.test(key) || WITHHELD_CONTAINER.test(key.toLowerCase().replace(/[^a-z0-9]/g, ""));
 }
 
-/** Text as the share shows it: JSON held as text is scrubbed by the share's own rules inside it, other text by the text rules. */
+/**
+ * Text as the share shows it. The text rules read the whole text first (a private key split over JSON lines, a
+ * secret-shaped key); JSON held in it is then scrubbed by the share's own rules and its serialization read by the text
+ * rules again (a key `scrub` keeps). JSON too deep to walk is withheld behind the core's marker.
+ */
 function scrubText(text: string): JsonValue | undefined {
-  const trimmed = text.trim();
+  const masked = redactSecretsInText(text);
+  const trimmed = masked.trim();
   if (trimmed[0] === "{" || trimmed[0] === "[") {
-    if (text.length > JSON_TEXT_MAX_CHARS) return undefined;
+    if (masked.length > JSON_TEXT_MAX_CHARS) return undefined;
     let parsed: unknown;
-    try { parsed = JSON.parse(trimmed); } catch { parsed = undefined; }
+    try { parsed = JSON.parse(trimmed); } catch { parsed = undefined; } // not JSON (core's pass below withholds JSON too deep to parse)
     if (parsed !== undefined) {
-      const scrubbed = JSON.stringify(scrub(parsed) ?? null);
-      return scrubbed === JSON.stringify(parsed) ? text : scrubbed;
+      const scrubbed = walkable(() => [JSON.stringify(scrub(parsed) ?? null), JSON.stringify(parsed)] as const);
+      if (scrubbed === UNWALKABLE_JSON_MARKER) return scrubbed;
+      return scrubbed[0] === scrubbed[1] ? masked : redactSecretsInText(scrubbed[0]);
     }
   }
-  return redactSecretsInJsonText(redactSecretsInText(text));
+  return redactSecretsInJsonText(masked);
 }
 
 /**
@@ -57,7 +68,7 @@ function scrub(value: unknown, key?: string, secretAbove = false): JsonValue | u
     const pair = secretPairName(value);
     for (const [name, item] of Object.entries(value)) {
       const kept = scrub(item, pair !== undefined && name === pair.slot ? pair.name : name, secret);
-      if (kept !== undefined) out[name] = kept;
+      if (kept !== undefined) out[redactSecretsInText(name)] = kept; // a key is text too (a token-shaped map key)
     }
     return out;
   }
