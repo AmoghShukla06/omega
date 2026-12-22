@@ -119,9 +119,9 @@ export function unknownProviderMessage(input: {
   readonly lead: string;
   /** The flag the name came from (`--provider`, `--backend`); a name from no flag is `provider` or `backend`. */
   readonly flag: string;
-  /** Where the name came from, after a shown name, when not `(<flag>)` (`""` for none): `(the backend saved in the chat config)`. */
+  /** Where the name came from, after a shown name, when not `(<flag>)` (`""` for none): `(the backend saved in .omega/chat.config.json)`. */
   readonly source?: string;
-  /** What stands for a name not shown, when not {@link providerNameNotShown}: `the backend name saved in the chat config (not shown)`. */
+  /** What stands for a name not shown, when not {@link providerNameNotShown}: `the backend name saved in .omega/chat.config.json (not shown)`. */
   readonly notShown?: string;
   readonly typed: string;
   readonly known: readonly KnownProviderName[];

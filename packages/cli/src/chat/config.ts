@@ -549,7 +549,7 @@ export function loadChatConfigWithDiagnostics(
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
     : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
   const project = trustWithheld.project;
-  const merged = mergeChatConfigs(user, project); recordUserModelChoice(merged.config, user);
+  const merged = mergeChatConfigs(user, project); recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
   const withheldNote = projectAsRead.setup?.projectInstructions;
   if (project !== projectAsRead && withheldNote !== undefined) recordWithheldProjectSetupInstructions(merged.config, user.setup?.projectInstructions, withheldNote);

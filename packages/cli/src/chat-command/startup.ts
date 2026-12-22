@@ -175,11 +175,11 @@ function closeStartupInput(stdin: AsyncIterable<string> | undefined): void {
  * plain fields and says so with its own protocol.
  */
 export function oneShotSetupRequiredRecord(
-  context: Pick<ChatStartupFailureContext, "backend" | "model" | "projectId" | "workspaceRoot" | "guidance">,
+  context: Pick<ChatStartupFailureContext, "backend" | "model" | "projectId" | "workspaceRoot" | "guidance" | "savedIn">,
 ): { readonly setupRequired: Record<string, unknown> } {
   const guidance = context.guidance, backend = guidance?.backend ?? context.backend;
   // An unknown backend name is shown only as the card shows it: never a key given in its place.
-  const unknown = chatStartupFailureExitCode(context) === 2 ? chatBackendNameForCard(backend, () => backend, (text) => text) : backend;
+  const unknown = chatStartupFailureExitCode(context) === 2 ? chatBackendNameForCard(backend, () => backend, (text) => text, context.savedIn) : backend;
   return {
     setupRequired: {
       protocol: "omega-chat-one-shot-setup-required/v0",

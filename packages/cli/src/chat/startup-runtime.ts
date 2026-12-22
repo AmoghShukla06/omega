@@ -195,6 +195,8 @@ export interface ChatStartupFailureContext {
   readonly liveTerminalUx: ChatStartupLiveTerminalUx;
   /** The setup receipt the failure printed; a one-shot's `--json` keeps only its plain fields (chat-command/startup.ts). */
   readonly guidance?: ChatSetupRequiredGuidance;
+  /** The config file that saves the backend, as a card shows it; absent when a flag named the backend. */
+  readonly savedIn?: string;
 }
 
 /**
@@ -325,17 +327,19 @@ export function buildChatStartupActionableFailure(input: {
   readonly backend: string;
   readonly model: string;
   readonly detail: string; /** Read for the providers the user added; without it a card names Omega's own only. */ readonly env?: NodeJS.ProcessEnv;
+  /** The config file that saves the backend, when no flag named it. */ readonly savedIn?: string;
 }): ChatStartupActionableFailure {
   const detail = input.detail.trim().split("\n")[0]?.trim() ?? "";
   if (UNKNOWN_BACKEND_DETAIL.test(detail)) {
     const suggestion = closestBackendName(input.backend);
     return {
-      summary: chatBackendNameForCard(input.backend, (shown) => `no backend named "${shown}"`, (notShown) => `no backend: ${notShown}`),
+      summary: chatBackendNameForCard(input.backend, (shown) => `no backend named "${shown}"`, (notShown) => `no backend: ${notShown}`, input.savedIn),
       fixes: [
         suggestion !== undefined
           ? { label: "next", text: `start again with --backend ${suggestion}   (closest match)` }
           : { label: "next", text: "start again with --backend <name>, one of:" },
         { label: "backends", text: backendChoicesLine(72) },
+        ...(input.savedIn !== undefined ? [{ label: "saved in", text: `${input.savedIn}   (change "backend" there)` }] : []),
         { label: "custom", text: "declare any other name in OMEGA_PROVIDERS_FILE" }
       ]
     };
@@ -459,6 +463,7 @@ export async function resolveChatStartupRuntime(
       ?? customProviderDefaultModel(setupBackend, io.env)
       ?? chatProviderDefaultModel(setupBackend);
     const projectId = resolveProjectId(cfgArgs, workspaceRoot);
+    const savedIn = savedBackendFile(args, cfgArgs, config, { workspaceRoot, env: io.env ?? process.env });
     const startupFailureKind = UNKNOWN_BACKEND_DETAIL.test(backend.message)
       ? "startup-unknown-backend" as const
       : isUnknownModelResolutionMessage(backend.message)
@@ -488,7 +493,7 @@ export async function resolveChatStartupRuntime(
     const actionable = buildChatStartupActionableFailure({
       backend: setupBackend,
       model: setupModel,
-      detail: backend.message, env: io.env ?? process.env
+      detail: backend.message, env: io.env ?? process.env, ...(savedIn !== undefined ? { savedIn } : {})
     });
     const formatted = formatChatStartupFailureMessage(guidance, json, liveTerminalUx, actionable).trim();
     const unknown = extractUnknownModelLine(backend.message);
@@ -510,7 +515,8 @@ export async function resolveChatStartupRuntime(
         backend: setupBackend,
         model: setupModel,
         liveTerminalUx,
-        guidance
+        guidance,
+        ...(savedIn !== undefined ? { savedIn } : {})
       }
     };
   }
@@ -759,12 +765,13 @@ export function chatStartupFailureExitCode(context: Pick<ChatStartupFailureConte
  * a word within a typo of a backend the catalog lists, else `notShown("the backend name given (not shown)")`, so a key
  * or a passphrase given as `--backend`, or saved as the backend, is never repeated.
  */
-export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string): string {
+export function chatBackendNameForCard(backend: string, shown: (name: string) => string, notShown: (text: string) => string, savedIn?: string): string {
   const name = shownProviderName(backend, chatProviderCatalog().map((entry) => ({ name: entry.backend, aliases: entry.aliases })));
-  return name !== undefined ? shown(name) : notShown(providerNameNotShown("backend"));
+  return name !== undefined ? shown(name) : notShown(savedIn !== undefined ? savedBackendNotShown(savedIn) : providerNameNotShown("backend"));
 }
 import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; // L4k, appended so no line above moves
 import { addedProviderChoices } from "./added-provider-model.js";
+import { savedBackendFile, savedBackendNotShown } from "./config-model-choice.js";
 
 /** The card for a `--model` with no backend, when the user added providers: which one lists it, and the flags to use. */
 function addedProviderModelCard(model: string, added: NonNullable<ReturnType<typeof addedProviderChoices>>): ChatStartupActionableFailure {

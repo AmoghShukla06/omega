@@ -15,8 +15,8 @@ import type { ChatCommandIo } from "../chat/types.js";
 import { valueAfter, writeOut } from "../chat/utils.js";
 
 const LEAD = "omega chat did not start: it has no backend";
-const SAVED_SOURCE = "(the backend saved in the chat config)";
-const SAVED_NOT_SHOWN = "the backend name saved in the chat config (not shown)";
+const savedSource = (file: string) => `(the backend saved in ${file})`;
+const savedHint = (file: string) => `Pass --backend <name> for this launch, or change "backend" in ${file}. `;
 const HINT = "Declare any other name in OMEGA_PROVIDERS_FILE.";
 
 /**
@@ -39,8 +39,8 @@ export function chatUnknownBackendText(args: readonly string[], io: ChatCommandI
   if (backend === undefined || backend.trim() === "" || backend.startsWith("-") || isChatBackendName(backend, env)) return undefined;
   const model = valueAfter(cfgArgs, "--model");
   if (model !== undefined && model.toLowerCase().startsWith(`${chatProviderBackendId(backend)}/`)) return undefined;
-  const saved = valueAfter(args, "--backend") === undefined;
-  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, ...(saved ? { source: SAVED_SOURCE, notShown: SAVED_NOT_SHOWN } : {}), hint: HINT })}\n`;
+  const saved = savedBackendFile(args, cfgArgs, config, { workspaceRoot, env });
+  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, ...(saved !== undefined ? { source: savedSource(saved), notShown: savedBackendNotShown(saved), hint: savedHint(saved) + HINT } : { hint: HINT }) })}\n`;
 }
 
 /** Writes {@link chatUnknownBackendText} and returns exit code 2 when it applies, else `undefined` (the start goes on). */
@@ -58,3 +58,5 @@ export function refuseUnknownChatBackend(args: readonly string[], io: ChatComman
   }
   return UNKNOWN_PROVIDER_EXIT_CODE;
 }
+
+import { savedBackendFile, savedBackendNotShown } from "../chat/config-model-choice.js"; // appended so no line above moves

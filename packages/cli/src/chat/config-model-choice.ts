@@ -6,8 +6,11 @@
  * or another control character is therefore not a name: it is left out when the file is read, so no surface has to
  * clean it, and the load reports which key was ignored without repeating its value.
  */
+import { homedir } from "node:os";
+import path from "node:path";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { chatProviderBackendId } from "./provider-catalog-data.js";
+import { valueAfter } from "./utils.js";
 import type { ChatConfig, ChatConfigDiagnostic, ChatConfigDiagnosticSource } from "./config.js";
 
 /** True for one line of text with no control character, escape sequence or bidirectional mark. */
@@ -47,9 +50,32 @@ export function withoutModelOfAnotherBackend(user: ChatConfig, project: ChatConf
 // The user file's own backend and model, by the merged config a project file may have replaced them in.
 const userModelChoices = new WeakMap<ChatConfig, Pick<ChatConfig, "backend" | "model">>();
 
-/** Keep the user file's own pair with the merged config, for {@link userModelForBackend}. */
-export function recordUserModelChoice(merged: ChatConfig, user: ChatConfig): void {
+/** Keep the user file's own pair with the merged config, for {@link userModelForBackend}, and the file of its backend. */
+export function recordUserModelChoice(merged: ChatConfig, user: ChatConfig, backendFile?: string): void {
   userModelChoices.set(merged, user);
+  if (backendFile !== undefined) backendFiles.set(merged, backendFile);
+}
+
+// The config file the merged config's backend was read from.
+const backendFiles = new WeakMap<ChatConfig, string>();
+
+/**
+ * The file that saves the backend a launch runs on, as a message shows it, or `undefined` when the backend came from
+ * `--backend` or from the provider named in `--model`. `cfgArgs` are the launch arguments after the config was applied.
+ */
+export function savedBackendFile(
+  args: readonly string[],
+  cfgArgs: readonly string[],
+  config: ChatConfig,
+  where: { readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv }
+): string | undefined {
+  const file = backendFiles.get(config);
+  if (file === undefined || args.includes("--backend") || valueAfter(cfgArgs, "--backend") !== config.backend) return undefined;
+  const inProject = path.relative(where.workspaceRoot, file);
+  const home = where.env["HOME"] ?? homedir();
+  const shown = !inProject.startsWith("..") && !path.isAbsolute(inProject) ? inProject
+    : home.length > 1 && file.startsWith(`${home}${path.sep}`) ? `~${file.slice(home.length)}` : file;
+  return sanitizeExternalTerminalText(shown).replace(/[\t\n]+/gu, " ");
 }
 
 /**
@@ -64,4 +90,9 @@ export function userModelForBackend(merged: ChatConfig, backend: string | undefi
 
 function sameBackend(a: string, b: string): boolean {
   return chatProviderBackendId(a) === chatProviderBackendId(b);
+}
+
+/** What stands for a saved backend's name that a refusal does not show: where to read it. */
+export function savedBackendNotShown(file: string): string {
+  return `the backend name saved in ${file} (not shown)`;
 }
