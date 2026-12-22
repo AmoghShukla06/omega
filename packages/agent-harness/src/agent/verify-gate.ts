@@ -529,7 +529,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
 
   /** The kind of runner a matched check is: it picks the evidence `testsRan` reads. */
   type CheckKind = "pytest" | "unittest" | "pyfile" | "tox" | "script" | "go" | "cargo" | "jstest" | "typecheck";
-  interface Check { readonly kind: CheckKind; /** The line ended in `2>&1`: stderr is in stdout. */ readonly merged: boolean }
+  interface Check { readonly kind: CheckKind; /** The line ended in `2>&1`: stderr is in stdout. */ readonly merged: boolean; /** A pipe, `;` or `||` can hide the runner's exit code. */ readonly exitHidden?: true }
 
   /** Each option at most once; the key of a repeated one refuses. */
   const once = (seen: Set<string>, key: string): boolean => { if (seen.has(key)) return false; seen.add(key); return true; };
@@ -906,10 +906,11 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
         continue;
       }
       const exact = matchLine(candidate, cwd);
+      const exitHidden = candidate !== part || /[;\n]|\|\|/u.test(command);
       // A typecheck's evidence is its exit code, which a filter pipe, `;` or `||` would hide.
-      if (exact?.kind === "typecheck" && (candidate !== part || /[;\n]|\|\|/u.test(command))) continue;
+      if (exact?.kind === "typecheck" && exitHidden) continue;
       if (exact !== undefined) {
-        matchedCheck = pipeStripped.merged ? { ...exact, merged: true } : exact;
+        matchedCheck = { ...exact, ...(pipeStripped.merged ? { merged: true } : {}), ...(exitHidden ? { exitHidden } : {}) };
       }
     }
     return matchedCheck;
@@ -1092,6 +1093,15 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return vitest || jest || mocha || ctest;
   }
 
+  /**
+   * For a JS run whose exit code is hidden: a summary line counts a failed file or test or an unhandled error, or the
+   * `Tests` line stands without the `Test Files` line that counts files that never ran (a `tail` cut it off).
+   */
+  function jsFailedOrCut(lines: readonly string[]): boolean {
+    if (lines.some((line) => /^\s*(?:Test Files|Test Suites:|Tests:?)\s.*\b[1-9]\d* failed\b|^\s*Errors\s+[1-9]\d* errors?\b|^\s*[1-9]\d* failing\b/u.test(line))) return true;
+    return lines.some((line) => /^\s*Tests:?\s.*\bpassed\b/u.test(line)) && !lines.some((line) => /^\s*Test (?:Files|Suites:)\s/u.test(line));
+  }
+
   const TRIVIAL_FALLBACK_COMMANDS = new Set([
     "ls", "ll", "la", "pwd", "cat", "head", "tail", "stat", "wc", "echo", "printf", "true", "find",
     "grep", "egrep", "fgrep", "rg", "env", "printenv", "whoami", "id", "date", "uname", "which",
@@ -1180,6 +1190,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
       const lines = nonEmpty(out);
       return !lines.some(pytestFailed) && lines.some(pytestPassed) && TOX_DONE.test(lines.at(-1) ?? "");
     }
+    if (check.exitHidden === true && (check.kind === "script" || check.kind === "jstest") && jsFailedOrCut([...out, ...err])) return false;
     if (check.kind === "script") {
       const all = [...out, ...err];
       if (all.some(pytestFailed)) return false;

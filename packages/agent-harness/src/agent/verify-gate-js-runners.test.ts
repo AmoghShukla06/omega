@@ -134,6 +134,39 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
     expect(createVerifyGate(bare, HEADLESS).invokesEntryPoint(shell("npx vitest run"))).toBe(false);
   });
 
+  it("does not count a JS run whose exit code is hidden when its output shows a failure or lacks the file count", () => {
+    const dir = monorepo();
+    const gate = createVerifyGate(dir, HEADLESS);
+    const cli = join(dir, "packages/cli");
+    const passed = VITEST_PASS.split("\n");
+    const failedFile = VITEST_PASS.replace("Files  1 passed (1)", "Files  1 failed | 1 passed (2)");
+    const unhandled = VITEST_PASS.replace("   Start at", "     Errors  1 error\n   Start at");
+    const jest = (suites: string) =>
+      `Test Suites: ${suites}\nTests:       5 passed, 5 total\nTime:        1.2 s\n`;
+    for (const command of [
+      "npx vitest run 2>&1 | tail -8",
+      "npx vitest run; true",
+      "npx vitest run || true",
+    ]) {
+      expect(gate.testsRan!(shell(command, cli), result(failedFile)), command).toBe(false);
+      expect(gate.testsRan!(shell(command, cli), result(unhandled)), command).toBe(false);
+    }
+    const piped = shell("npx vitest run src/schedule.test.ts 2>&1 | tail -8", cli);
+    expect(qualifies(gate, piped, passed.slice(-8).join("\n"))).toBe(true);
+    // The cut left only the `Tests` line, which does not count the files that failed to load.
+    expect(qualifies(gate, piped, passed.slice(-4).join("\n"))).toBe(false);
+    // The same through the package's own test script.
+    const script = shell("npm test 2>&1 | tail -8", dir);
+    expect(qualifies(gate, script, passed.slice(-8).join("\n"))).toBe(true);
+    expect(qualifies(gate, script, failedFile)).toBe(false);
+    expect(qualifies(gate, script, unhandled)).toBe(false);
+    expect(qualifies(gate, script, `${failedFile}\n${VITEST_PASS}`)).toBe(false);
+    expect(qualifies(gate, script, jest("1 failed, 1 passed, 2 total"))).toBe(false);
+    expect(qualifies(gate, script, jest("2 passed, 2 total"))).toBe(true);
+    // With its exit code in view, a passing script keeps counting whatever its last lines are.
+    expect(qualifies(gate, shell("npm test", dir), passed.slice(-4).join("\n"))).toBe(true);
+  });
+
   it("the default gate keeps its strict grammar: no direct runners and no read-only hook", () => {
     const dir = monorepo();
     const gate = createVerifyGate(dir);
