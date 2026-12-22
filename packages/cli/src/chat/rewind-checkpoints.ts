@@ -816,6 +816,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   // Its writes cannot be told apart from the user's own edits, so a restore reports them and leaves them alone
   // unless the caller asks for `includeUnscoped`.
   let untrackedMutationSeen = false;
+  // Set once a tool named a path no checkpoint holds: outside the workspace, or untracked before the session.
+  // Its write is known, so it does not widen the scope of the paths the agent named; on its own it names nothing to restore.
+  let unheldWriteSeen = false;
   const initialBaselineUntracked = new Set<string>();
   let baselineInitialized = false;
   let nextTurnIndex = 0;
@@ -1118,7 +1121,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         }
       }
 
-      if (untrackedMutationSeen && !includeUnscoped && !explicitlyTrackedPaths.has(relPath)) {
+      if ((untrackedMutationSeen || unheldWriteSeen) && !includeUnscoped && !explicitlyTrackedPaths.has(relPath)) {
         const snapFile = await readSnapshotBytes(snapshot, relPath);
         const changed = snapFile === undefined
           ? existsNow && !snapshot.baselineUntracked.has(relPath)
@@ -1378,9 +1381,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         sessionManagedPaths.add(rel);
         explicitlyTrackedPaths.add(rel);
       } else {
-        // Outside the workspace, or a file that was untracked before the session: no checkpoint holds it.
-        // The turn still mutated something, so the restore must not widen to the whole workspace.
-        untrackedMutationSeen = true;
+        unheldWriteSeen = true;
       }
     },
     noteUntrackedMutation(): void {
@@ -1465,6 +1466,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       sessionManagedPaths.clear();
       explicitlyTrackedPaths.clear();
       untrackedMutationSeen = false;
+      unheldWriteSeen = false;
       initialBaselineUntracked.clear();
       baselineInitialized = false;
       lastPreRestoreSnapshot = undefined;

@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
   appendFileSync,
 } from "node:fs";
@@ -15,7 +16,7 @@ import path from "node:path";
 import type { Message } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
-import { createRewindCheckpointStore, type RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { createRewindCheckpointMiddleware, createRewindCheckpointStore, type RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import type { ChatConfirmRequest, ChatEditDelta } from "./types.js";
 
@@ -424,3 +425,38 @@ describe.each<WorkspaceKind>(["plain", "git"])(
     });
   },
 );
+
+describe("rewind after a named write and a write no checkpoint holds", () => {
+  const unheldPaths = [
+    ["a file untracked before the session", "draft.txt"],
+    ["a file outside the workspace", path.join(tmpdir(), "outside-the-workspace.txt")],
+  ] as const;
+
+  it.each(
+    unheldPaths.flatMap(([label, unheld]) => (["--files", "--both"] as const).map((mode) => [label, mode, unheld] as const)),
+  )("%s: %s restores the named file and keeps the user's edit, in a repository with a tracked symlink", async (_label, mode, unheld) => {
+    const dir = createWorkspace("git");
+    symlinkSync("todo.txt", path.join(dir, "link.txt"));
+    execFileSync("git", ["add", "link.txt"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "link"], { cwd: dir });
+    writeFileSync(path.join(dir, "draft.txt"), "my draft\n");
+
+    const harness = createHarness(dir, undefined);
+    const middleware = createRewindCheckpointMiddleware({ store: harness.store, tools: [] });
+    const context = { agent: { id: "chat" } } as never;
+    await middleware.beforeAgent?.({ agentId: "chat" } as never);
+    await middleware.beforeTool?.({ id: "call-1", name: "edit_file", arguments: { path: "palette.txt" } }, context);
+    writeFileSync(path.join(dir, "palette.txt"), "coral\n");
+    await middleware.beforeTool?.({ id: "call-2", name: "edit_file", arguments: { path: unheld } }, context);
+    userEdits(dir);
+
+    await harness.run(`/rewind 1 ${mode} --yes`);
+
+    expect(harness.out()).not.toContain("Rewind aborted");
+    expect(read(dir, "palette.txt")).toBe("teal\n");
+    expect(read(dir, "todo.txt")).toBe("buy milk\ncall mom\n");
+    expect(read(dir, "notes.txt")).toBe("my notes\n");
+    expect(read(dir, "draft.txt")).toBe("my draft\n");
+    expect(harness.history).toHaveLength(mode === "--both" ? 0 : 2);
+  });
+});
