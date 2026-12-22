@@ -128,4 +128,16 @@ describe("a signed release means the same to `omega update` and to the installer
     }
     expect(release.requests).toEqual([]);
   });
+
+  it("treats a set but blank key as an error, never as no key: nothing is requested or installed", async () => {
+    const release = await signedRelease(() => "not a signature\n");
+    for (const key of ["", "   ", "\n"]) {
+      expect(await release.check(key)).toMatchObject({ kind: "error", reason: expect.stringContaining("OMEGA_RELEASE_PUBLIC_KEY is set but blank") });
+      for (const { code, text } of await release.install(key)) {
+        expect(code, text).toBe(1);
+        expect(text).toContain("OMEGA_RELEASE_PUBLIC_KEY is set but blank");
+      }
+    }
+    expect(release.requests).toEqual([]);
+  });
 });

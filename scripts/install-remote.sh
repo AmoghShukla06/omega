@@ -389,6 +389,7 @@ trap 'exit 130' HUP INT TERM
 # OMEGA_RELEASE_PUBLIC_KEY pins the release key. Its rules are `omega update`'s too
 # (packages/cli/src/update/release-signature.ts), so one setting and one signature work for both: the key is an
 # Ed25519 public key in PEM form, the same with its line ends written as \n, or the path of a file that holds one;
+# a set but blank value is an error, never "no check";
 # the signature covers the published file's exact bytes; the .sig file is the 64 signature bytes or their base64.
 # No message repeats the value: a private key pasted by mistake must not reach a terminal or a log.
 pinned_public_key() {
@@ -396,6 +397,7 @@ pinned_public_key() {
   openssl pkeyutl -help 2>&1 | grep -q -e -rawin || die "OMEGA_RELEASE_PUBLIC_KEY is set, but this openssl ($(openssl version 2>/dev/null)) cannot check an Ed25519 signature; install OpenSSL 3.0 or later"
   _wanted="it must be an Ed25519 public key in PEM form (-----BEGIN PUBLIC KEY-----), or the path of a file that holds one"
   _key="$(printf '%s\n' "${OMEGA_RELEASE_PUBLIC_KEY}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  [ -n "${_key}" ] || die "OMEGA_RELEASE_PUBLIC_KEY is set but blank, so no signature can be checked; unset it to install without one, or ${_wanted}"
   case "${_key}" in
     *-----BEGIN*) printf '%s\n' "${_key}" > "${TMP}/pinned.txt" ;;
     *)
@@ -422,7 +424,7 @@ verify_pinned_signature() {
     || die "Ed25519 signature verification failed for $2 — refusing to install"
   ok "verified Ed25519 signature for $2"
 }
-if [ -n "${OMEGA_RELEASE_PUBLIC_KEY:-}" ]; then pinned_public_key; fi
+if [ -n "${OMEGA_RELEASE_PUBLIC_KEY+set}" ]; then pinned_public_key; fi
 
 # ── 4. Fetch the manifest / SHA256SUMS.txt (channel head or pinned version) ───
 # The file is kept as downloaded: what is parsed here is what a signature check below reads, byte for byte.
@@ -487,7 +489,7 @@ fi
 # Note on checksum origin: SHA256SUMS.txt / latest.json is fetched over HTTPS from the release origin.
 # For out-of-band cryptographic verification, set OMEGA_RELEASE_PUBLIC_KEY (pinned_public_key above; verifies
 # <manifest>.sig via openssl pkeyutl) or OMEGA_VERIFY_COSIGN=1 (verifies via cosign).
-if [ -n "${OMEGA_RELEASE_PUBLIC_KEY:-}" ]; then
+if [ -n "${OMEGA_RELEASE_PUBLIC_KEY+set}" ]; then
   verify_pinned_signature "${TMP}/manifest.raw" "${SIGNED_URL}"
 elif [ "${OMEGA_VERIFY_COSIGN:-0}" = "1" ]; then
   command -v cosign >/dev/null 2>&1 || die "OMEGA_VERIFY_COSIGN=1 is set but cosign is not installed"

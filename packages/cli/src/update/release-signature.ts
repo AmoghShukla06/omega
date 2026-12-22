@@ -4,6 +4,7 @@
  *
  * The rules are the installer's too (scripts/install-remote.sh `pinned_public_key` and `verify_pinned_signature`), so one
  * key setting and one signature work for both:
+ *   - the setting counts as soon as it is set, so a blank value is an error, never "no check";
  *   - the key is a public key in PEM form, the same with its line ends written as `\n` (how a .env file holds one), or
  *     the path of a file that holds one;
  *   - the signature covers the published file's exact bytes, its last newline included;
@@ -26,8 +27,12 @@ export type PinnedReleaseKey =
 /** The key `OMEGA_RELEASE_PUBLIC_KEY` pins, or why the value cannot be used. */
 export function pinnedReleaseKey(env: NodeJS.ProcessEnv): PinnedReleaseKey {
   const value = env["OMEGA_RELEASE_PUBLIC_KEY"]?.trim();
-  if (value === undefined || value.length === 0) {
+  if (value === undefined) {
     return { kind: "unset" };
+  }
+  if (value.length === 0) {
+    // What a failed `$(cat key.pem)` leaves behind: the user asked for the check, so it must not be skipped.
+    return unusable(`is set but blank, so no signature can be checked; unset it to update without one, or ${WANTED}`);
   }
   const text = value.includes("-----BEGIN") ? value : readKeyFile(value);
   if (text === undefined) {
