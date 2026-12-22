@@ -55,6 +55,17 @@ describe("a background shell in the tray", () => {
     expect(view([[shell({})], [shell({ status: "done" })]])).toMatchObject({ glyph: "✓" });
     expect(view([[shell({ status: "failed", ended: "exit 1" })]])).toBeUndefined();
   });
+
+  it("claims nothing about one that is gone when its source reports how work ends", () => {
+    expect(view([[shell({ reportsEnd: true })], []])).toBeUndefined();
+    expect(view([[shell({})], []])).toMatchObject({ glyph: "✓" });
+  });
+
+  it("keeps how it ended on screen beside a long command line", () => {
+    const row = view([[shell({ label: "x".repeat(200) })], [shell({ label: "x".repeat(200), status: "failed", ended: "exit 3" })]]);
+    expect(row?.text).toMatch(/^x+… — exit 3$/u);
+    expect(`✗ shell ${row?.text} · ${row?.time}`.length).toBeLessThanOrEqual(100);
+  });
 });
 
 describe("trayEntriesFromProcesses", () => {

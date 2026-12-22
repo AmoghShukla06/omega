@@ -89,7 +89,10 @@ function ProcessRow({
   // S2: ONE outer `truncate-end` Text wrapping the colored segments (like SessionPicker / ModelPickerRow) — a
   // long label/detail then CLIPS at the row width instead of wrapping the fixed-width prefix columns onto a
   // second line and breaking the column alignment.
-  const row = (
+  const detail = proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null;
+  // How a shell ended must stay on screen, so there a long command line is what gives way.
+  const split = proc.kind === "shell" && proc.ended !== undefined;
+  const line = (
     <Text wrap="truncate-end">
       <Text color={selected ? theme.accentBright : theme.dim}>{selected ? "▸ " : "  "}</Text>
       <Text color={statusColor(theme, proc.status)}>{`${statusGlyph(proc.status)} `}</Text>
@@ -97,9 +100,15 @@ function ProcessRow({
       <Text color={selected ? theme.accentBright : theme.text} bold={selected} inverse={selected}>
         {proc.label.replace(/\s+/gu, " ").trim()}
       </Text>
-      {proc.detail !== undefined ? <Text color={theme.dim}>{`  · ${proc.detail.replace(/\s+/gu, " ").trim()}`}</Text> : null}
+      {split ? null : detail}
     </Text>
   );
+  const row = split ? (
+    <Box>
+      <Box flexShrink={1} minWidth={20}>{line}</Box>
+      <Box flexShrink={0}>{detail}</Box>
+    </Box>
+  ) : line;
   // The selected background shell also shows the newest line it wrote.
   if (!selected || proc.output === undefined) return row;
   return (

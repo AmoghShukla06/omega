@@ -14,8 +14,10 @@ import { createSessionShellJobs, type SessionShellJobs, type ShellJobView } from
 import { readProcessTable, type PsProcessRow } from "../kill-tree.js";
 import type { SnapshotShellJob } from "../process-registry.js";
 
-/** Finished jobs `/ps` keeps showing, over all sessions. */
+/** Finished jobs `/ps` keeps showing, over all sessions: the ones that ended last. */
 const SHOWN_FINISHED_JOBS = 5;
+/** A job that ended this recently is always shown: the tray reads the rows every 10 s and must see how each one ended. */
+const JUST_ENDED_MS = 20_000;
 /** Sessions left behind whose finished jobs stay readable after a `/resume` back. */
 const KEPT_IDLE_SESSIONS = 4;
 
@@ -28,8 +30,8 @@ export interface ChatShellJobs {
   setAside(sessionId: string): void;
   /** Turns were taken out of the conversation of `sessionId`. */
   rewound(sessionId: string): void;
-  /** `/ps` rows: everything that runs, then the newest finished jobs. */
-  rows(currentSessionId: string): SnapshotShellJob[];
+  /** `/ps` rows: everything that runs, then the jobs that ended last. */
+  rows(currentSessionId: string, now?: number): SnapshotShellJob[];
   /** The process rows that belong to no running job: a job has its own `/ps` row. */
   withoutJobs(processes: readonly PsProcessRow[]): PsProcessRow[];
   /** For a kill aimed at one turn's commands: it never sees a job, not even one with the same command line. */
@@ -41,6 +43,7 @@ export interface ChatShellJobs {
 }
 
 const runs = (job: ShellJobView): boolean => job.state === "running" || job.leftRunning === true;
+const endedAt = (job: ShellJobView): number => Date.parse(job.endedAt ?? job.startedAt);
 
 function endOf(job: ShellJobView): string | undefined {
   switch (job.state) {
@@ -106,32 +109,35 @@ export function createChatShellJobs(): ChatShellJobs {
     rewound(sessionId) {
       tables.get(sessionId)?.resetReads();
     },
-    rows(currentSessionId) {
+    rows(currentSessionId, now = Date.now()) {
       const current = tables.get(currentSessionId);
       const jobs = all().flatMap((table) =>
         table.view().map((job) => ({ job, here: table === current })),
       );
       const finished = jobs
         .filter(({ job }) => !runs(job))
-        .sort((a, b) => a.job.startedAt.localeCompare(b.job.startedAt));
-      return [...jobs.filter(({ job }) => runs(job)), ...finished.slice(-SHOWN_FINISHED_JOBS)].map(
-        ({ job, here }) => {
-          const ended = endOf(job);
-          return {
-            id: job.jobId,
-            command: job.commandLine,
-            state: runs(job)
-              ? "running"
-              : job.state === "exited" && job.exitCode === 0
-                ? "done"
-                : "failed",
-            startedAt: job.startedAt,
-            detail: here ? "background shell" : "background shell of another chat",
-            ...(ended !== undefined ? { ended } : {}),
-            ...(job.lastLine !== undefined ? { output: job.lastLine } : {}),
-          };
-        },
+        .sort((a, b) => endedAt(a.job) - endedAt(b.job));
+      const shown = finished.filter(
+        ({ job }, index) =>
+          index >= finished.length - SHOWN_FINISHED_JOBS || now - endedAt(job) < JUST_ENDED_MS,
       );
+      return [...jobs.filter(({ job }) => runs(job)), ...shown].map(({ job, here }) => {
+        const ended = endOf(job);
+        return {
+          id: job.jobId,
+          command: job.commandLine,
+          state: runs(job)
+            ? "running"
+            : job.state === "exited" && job.exitCode === 0
+              ? "done"
+              : "failed",
+          startedAt: job.startedAt,
+          detail: here ? "background shell" : "background shell of another chat",
+          reportsEnd: true as const,
+          ...(ended !== undefined ? { ended } : {}),
+          ...(job.lastLine !== undefined ? { output: job.lastLine } : {}),
+        };
+      });
     },
     withoutJobs,
     turnOnly: { listProcessTable: () => withoutJobs(readProcessTable()) },

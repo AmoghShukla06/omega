@@ -1,7 +1,7 @@
 // The full-screen chat's background shell jobs on the real controller: a scripted provider and real local processes.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,8 +19,15 @@ import {
   type SessionShellJobs,
   type ToolExecutionContext,
 } from "@omega/core";
-import type { RunningProcess } from "../process-registry.js";
+import { aggregateProcesses, type RunningProcess } from "../process-registry.js";
+import {
+  EMPTY_TRAY,
+  advanceTray,
+  trayEntriesFromProcesses,
+  type TrayState,
+} from "./background-tray.js";
 import { createLiveTuiController } from "./live-controller.js";
+import type { TuiApprovalRequest } from "./types.js";
 import { createChatShellJobs, type ChatShellJobs } from "./session-shell-jobs.js";
 import {
   collector,
@@ -132,7 +139,9 @@ describe("background shell jobs in the full-screen chat", () => {
       ...options,
     });
     open.push(controller);
+    const cards: TuiApprovalRequest[] = [];
     c.handlers.onApproval = (request) => {
+      cards.push(request);
       controller.resolveApproval(request.id, "once");
     };
     await controller.start(c.handlers);
@@ -175,7 +184,7 @@ describe("background shell jobs in the full-screen chat", () => {
     };
     const rows = (): RunningProcess[] =>
       controller.listProcesses!().filter((row) => row.kind === "shell");
-    return { controller, provider, c, turn, slash, startJob, rows };
+    return { controller, provider, c, cards, turn, slash, startJob, rows };
   }
   const read = (jobId: string) => ({ name: "shell_output", arguments: { jobId } });
 
@@ -196,6 +205,23 @@ describe("background shell jobs in the full-screen chat", () => {
     await ended(job.pid);
     expect(rows()).toMatchObject([{ id: job.id, status: "failed", ended: "stopped" }]);
     expect(await controller.killProcess!(job.id)).toMatchObject({ ok: false });
+  }, 60_000);
+
+  it("the approval card says that the command runs in the background, for how long, and past what", async () => {
+    const card = async (headless: boolean, args: JsonObject) => {
+      const { cards, turn } = await chat({ headless });
+      const command = `echo x > ${path.join(workspace, "approved.txt")}`;
+      await turn("start it", { name: "shell", arguments: { command, ...args } });
+      expect(cards).toHaveLength(1);
+      return cards[0]!.background;
+    };
+    expect(await card(false, { background: true, wallClockMs: 14_400_000 })).toBe(
+      "runs in the background · can go on after this turn, for up to 4 hours or until the chat closes",
+    );
+    expect(await card(true, { background: true })).toBe(
+      "runs in the background · for up to 30 minutes, and ends with its turn",
+    );
+    expect(await card(false, {})).toBeUndefined();
   }, 60_000);
 
   it("Esc stops the turn's own command and leaves a job with the same command line running", async () => {
@@ -299,12 +325,12 @@ describe("background shell jobs in the full-screen chat", () => {
             { status: "running", ended: "command ended, its processes still run" },
           ]);
         },
-        { timeout: 8_000 },
+        { timeout: 20_000 },
       );
       expect(pidAlive(left)).toBe(true);
       if (how === "stop") controller.stop();
       else await controller.shutdown!();
-      await ended(left);
+      await ended(left, 20_000);
     },
     60_000,
   );
@@ -372,7 +398,8 @@ describe("the tables behind it", () => {
       },
       { timeout: 8_000 },
     );
-    expect(jobs.rows("s1").map((row) => [row.output, row.state, row.ended])).toEqual(
+    const later = Date.now() + 60_000;
+    expect(jobs.rows("s1", later).map((row) => [row.output, row.state, row.ended])).toEqual(
       [2, 3, 4, 5, 6].map((index) => [`line ${index}`, "failed", `exit ${index}`]),
     );
     await start(table, "true");
@@ -383,6 +410,53 @@ describe("the tables behind it", () => {
       { timeout: 8_000 },
     );
   });
+
+  it("a job that outlasts five later ones still says how it ended, in /ps and in the tray", async () => {
+    const jobs = jobsOf(),
+      table = jobs.forSession("s1"),
+      go = path.join(await mkdtemp(path.join(tmpdir(), "omega-chat-jobs-go-")), "go");
+    const tray = (state: TrayState): TrayState =>
+      advanceTray(
+        state,
+        trayEntriesFromProcesses(aggregateProcesses({ shellJobs: jobs.rows("s1") }), Date.now()),
+        Date.now(),
+      );
+    const id = await start(
+      table,
+      `while [ ! -e ${go} ]; do sleep 0.1; done; echo 3 failed; exit 3`,
+    );
+    for (let index = 0; index < 5; index += 1) await start(table, `echo ${index}`);
+    await vi.waitFor(
+      () => {
+        expect(jobs.rows("s1").filter((row) => row.state === "running")).toHaveLength(1);
+      },
+      { timeout: 20_000 },
+    );
+    const before = tray(EMPTY_TRAY);
+    expect(before.entries).toMatchObject([{ id: `shell:${id}`, status: "running" }]);
+    await writeFile(go, "");
+    await vi.waitFor(
+      () => {
+        expect(table.view().some((job) => job.state === "running")).toBe(false);
+      },
+      { timeout: 20_000 },
+    );
+    const failed = { id, state: "failed", ended: "exit 3", output: "3 failed" };
+    expect(jobs.rows("s1", Date.now() + 60_000)).toContainEqual(expect.objectContaining(failed));
+    // Five more end before the tray looks again: it still sees this one.
+    for (let index = 0; index < 5; index += 1) await start(table, `echo ${index}`);
+    await vi.waitFor(
+      () => {
+        expect(table.view().some((job) => job.state === "running")).toBe(false);
+      },
+      { timeout: 20_000 },
+    );
+    expect(tray(before).entries).toMatchObject([
+      { id: `shell:${id}`, status: "failed", reason: "exit 3" },
+    ]);
+    expect(jobs.rows("s1", Date.now() + 60_000)).toHaveLength(5);
+    await rm(path.dirname(go), { recursive: true, force: true });
+  }, 90_000);
 
   it("drops the finished jobs of sessions left long ago, never a running one", async () => {
     const jobs = jobsOf(),

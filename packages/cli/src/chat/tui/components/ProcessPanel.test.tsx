@@ -56,6 +56,14 @@ describe("ProcessPanel (Phase U — pure consumer of process-registry)", () => {
     expect(render(<ProcessPanel theme={defaultTuiTheme} processes={processes} />).lastFrame() ?? "").not.toContain("listening");
   });
 
+  it("keeps how a background shell ended on screen beside a long command line", () => {
+    const processes = aggregateProcesses({ shellJobs: [{ id: "job_1", command: "long ".repeat(60), state: "failed", detail: "background shell", ended: "exit 3" }] });
+    const rows = (render(<ProcessPanel theme={defaultTuiTheme} processes={processes} />).lastFrame() ?? "").split("\n").filter((line) => line.includes("long"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain("✗ [shell] long long");
+    expect(rows[0]).toContain("· background shell · exit 3");
+  });
+
   it("highlights the selected row marker", () => {
     const frame = render(
       <ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} selectedId="bt-run" />
