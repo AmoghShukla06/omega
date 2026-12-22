@@ -78,7 +78,7 @@ pnpm build
 
 With a server named, `omega update --yes` downloads the newer release, checks it against the sha256 the server publishes, and swaps it in. It keeps the copy it replaced beside the new one, in a sibling `.cli.previous` directory, so that `omega update rollback` can put it back ([Go back](#go-back-to-an-earlier-commit)). The next update replaces the kept copy, so it costs the disk of one more copy of the CLI.
 
-A download that fails one of these checks is refused, and the installed copy stays as it is: the bytes differ from the published sha256, the archive cannot be read, a file is missing, or the new copy does not start and report the expected version.
+A download that fails one of these checks is refused, and the installed copy stays as it is: the bytes differ from the published sha256, the archive cannot be read, a required file is missing, or the new copy does not start and report the expected version.
 
 An older installed copy can refuse a good release behind an HTTP proxy, with a Node warning such as `EnvHttpProxyAgent is experimental` as the reason. The installed copy does the check, so run `NODE_NO_WARNINGS=1 omega update --yes` once to move to a later version. After that, `omega update --yes` needs nothing extra.
 
