@@ -2,13 +2,13 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { getProviderCredential, maskSecret, normalizeProviderId } from "./auth/keyring.js";
+import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
-  clearGatewayAuth,
   loadGatewayAuth,
   normalizeGatewayUrl,
   redactGatewayAuth,
+  resolveGatewayAuthPath,
   saveGatewayAuth,
   updateStoredGatewayBalance
 } from "./gateway-auth-store.js";
@@ -345,7 +345,19 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     accessToken: existing.accessToken,
     ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
   });
-  const removedLocal = clearGatewayAuth(env);
+  let removedLocal = false;
+  try {
+    removedLocal = removeGatewayCredentialOnly(env);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    const msg = `Could not update auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
 
   if (json) {
     writeOut(io, `${JSON.stringify({ ok: true, loggedOut: true, revokedRemote, removedLocal })}\n`);
@@ -354,6 +366,12 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
       io,
       `✓ Logged out from ${existing.org.name} (${existing.user.email}). Local credentials removed.\n`
     );
+    if (!revokedRemote) {
+      writeErr(
+        io,
+        "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+      );
+    }
   }
   return 0;
 }

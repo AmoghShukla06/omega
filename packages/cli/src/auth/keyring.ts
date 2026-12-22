@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   DEFAULT_GATEWAY_URL,
@@ -420,6 +420,28 @@ export function removeProviderCredential(
   };
   writeKeyringAtomic(nextKeyring, env);
   return { ok: true, removed: true, activeProvider: nextActive };
+}
+
+/**
+ * Remove only the Future AGI Gateway (`future-agi`) credential from `~/.omega/auth.json`.
+ * Preserves any other provider keys stored in `auth.json` (`openai`, `custom`, etc.); unlinks the
+ * file only when no other provider remains. Lets filesystem errors propagate so callers never
+ * report a failed removal as "nothing stored".
+ */
+export function removeGatewayCredentialOnly(env: NodeJS.ProcessEnv = process.env): boolean {
+  const keyring = loadAuthKeyring(env);
+  if (!keyring.providers["future-agi"]) {
+    return false;
+  }
+  const otherProviders = Object.keys(keyring.providers).filter((id) => id !== "future-agi");
+  if (otherProviders.length > 0) {
+    return removeProviderCredential("future-agi", env).removed;
+  }
+  const filePath = resolveGatewayAuthPath(env);
+  if (existsSync(filePath)) {
+    unlinkSync(filePath);
+  }
+  return true;
 }
 
 /** Return secret-free status summaries for all 7 supported providers. */

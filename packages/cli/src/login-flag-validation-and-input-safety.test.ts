@@ -6,8 +6,9 @@ import { authCommand, loginCommand, type AuthCommandIo } from "./auth-command.js
 import { setupCommand } from "./setup-command.js";
 import { providersRegistryCommand } from "./models-registry-command.js";
 import { providersCommand } from "./providers/providers-command.js";
-import { shouldRouteLogoutToAuth } from "./gateway-cli-commands.js";
+import { gatewayLogoutCommand, shouldRouteLogoutToAuth } from "./gateway-cli-commands.js";
 import { loadGatewayAuth, saveGatewayAuth } from "./gateway-auth-store.js";
+import { logoutGatewaySession } from "./gateway-client.js";
 import { getProviderCredential, saveProviderCredential } from "./auth/keyring.js";
 import { resolveMcpHttpAuthToken } from "./chat/mcp-bridge.js";
 import { loadMcpTokens, mcpTokenStorePath, setMcpToken } from "./chat/mcp-token-store.js";
@@ -155,8 +156,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       {
         server: "docs",
         accessToken: new RedactedSecret(fakeKey("tok", "mcp", "existing", "123456")),
-        tokenType: "Bearer",
-        obtainedAt: new Date().toISOString(),
+        tokenUrl: "https://auth.example.com/oauth/token",
+        clientId: "omega-test-client",
+        updatedAt: new Date().toISOString(),
+        source: "login",
       },
       existingEnv,
     );
@@ -168,8 +171,10 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
         {
           server: "docs",
           accessToken: new RedactedSecret(fakeKey("tok", "mcp", "second", "654321")),
-          tokenType: "Bearer",
-          obtainedAt: new Date().toISOString(),
+          tokenUrl: "https://auth.example.com/oauth/token",
+          clientId: "omega-test-client",
+          updatedAt: new Date().toISOString(),
+          source: "login",
         },
         existingEnv,
       ),
@@ -266,13 +271,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     const gwEnv = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
     saveGatewayAuth(
       {
-        version: 1,
         gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
         accessToken: fakeKey("gw", "access", "token", "123456"),
-        tokenType: "Bearer",
         savedAt: new Date().toISOString(),
         user: { id: "u1", email: "user@example.com", name: "User" },
-        org: { id: "o1", name: "Org" },
+        org: { id: "o1", name: "Org", plan: "pro" },
       },
       gwEnv,
     );
@@ -296,13 +300,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     // --all clears all stored vendor credentials including config-declared OAuth providers and revokes gateway session.
     saveGatewayAuth(
       {
-        version: 1,
         gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
         accessToken: fakeKey("gw", "all", "token", "654321"),
-        tokenType: "Bearer",
         savedAt: new Date().toISOString(),
         user: { id: "u1", email: "user@example.com", name: "User" },
-        org: { id: "o1", name: "Org" },
+        org: { id: "o1", name: "Org", plan: "pro" },
       },
       gwEnv,
     );
@@ -569,5 +572,264 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
     expect(err.text()).toContain("Did you mean `omega auth status`?");
     expect(err.text()).not.toContain("--key <value>");
     expect(err.text()).toContain("omega providers add");
+  });
+
+  it("removes only the gateway entry from auth.json on `auth logout gateway` and `omega logout`, preserving openai and custom keys", async () => {
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const openaiKey = fakeKey("openai", "keep", "in", "keyring", "1111");
+    const customKey = fakeKey("custom", "keep", "in", "keyring", "2222");
+    saveProviderCredential(
+      { provider: "openai", authMethod: "api_key", accessToken: openaiKey },
+      env,
+    );
+    saveProviderCredential(
+      { provider: "custom", authMethod: "api_key", accessToken: customKey },
+      env,
+    );
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: fakeKey("gw", "only", "token", "3333"),
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      env,
+    );
+    expect(loadGatewayAuth(env)).toBeDefined();
+    expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
+    expect(getProviderCredential("custom", env)?.accessToken).toBe(customKey);
+
+    const okFetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+    const authOut = capture();
+    const authErr = capture();
+    const authCode = await authCommand(
+      ["logout", "gateway"],
+      makeIo({ stdout: authOut.stdout, stderr: authErr.stdout, env, fetch: okFetch }),
+    );
+    expect(authCode).toBe(0);
+    expect(authOut.text()).toContain("Removed stored credentials for: gateway.");
+    expect(authErr.text()).toBe("");
+    expect(loadGatewayAuth(env)).toBeUndefined();
+    expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
+    expect(getProviderCredential("custom", env)?.accessToken).toBe(customKey);
+
+    // Same guarantee for `omega logout` / `omega logout gateway` (`gatewayLogoutCommand`).
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: fakeKey("gw", "only", "token", "4444"),
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      env,
+    );
+    const gwOut = capture();
+    const gwErr = capture();
+    const gwCode = await gatewayLogoutCommand(["gateway"], {
+      stdout: gwOut.stdout,
+      stderr: gwErr.stdout,
+      env,
+      fetchImpl: okFetch,
+    });
+    expect(gwCode).toBe(0);
+    expect(gwErr.text()).toBe("");
+    expect(loadGatewayAuth(env)).toBeUndefined();
+    expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
+    expect(getProviderCredential("custom", env)?.accessToken).toBe(customKey);
+  });
+
+  it("removes only the custom keyring entry on `omega auth logout custom` and reports when absent", async () => {
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const openaiKey = fakeKey("openai", "stay", "custom", "test", "1111");
+    const customKey = fakeKey("custom", "remove", "only", "test", "2222");
+    saveProviderCredential(
+      { provider: "openai", authMethod: "api_key", accessToken: openaiKey },
+      env,
+    );
+    saveProviderCredential(
+      { provider: "custom", authMethod: "api_key", accessToken: customKey },
+      env,
+    );
+
+    const out1 = capture();
+    const err1 = capture();
+    const code1 = await authCommand(
+      ["logout", "custom"],
+      makeIo({ stdout: out1.stdout, stderr: err1.stdout, env }),
+    );
+    expect(code1).toBe(0);
+    expect(out1.text()).toContain("Removed stored credentials for: custom.");
+    expect(getProviderCredential("custom", env)).toBeUndefined();
+    expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
+
+    const out2 = capture();
+    const code2 = await authCommand(
+      ["logout", "custom"],
+      makeIo({ stdout: out2.stdout, env }),
+    );
+    expect(code2).toBe(0);
+    expect(out2.text()).toContain("No custom credential stored; nothing removed.");
+  });
+
+  it("reports store errors and exits non-zero when providers.json is unreadable/damaged or home is unwritable", async () => {
+    const provStore = new OmegaProviderStore({ dir: home });
+    await provStore.addAccount({
+      providerId: "mistral",
+      label: "Mistral",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(fakeKey("mistral", "secret", "store", "123456"), "mistral-api-key"),
+      },
+      makeDefault: true,
+    });
+
+    // Mode 0644 on providers.json: --all and bare logout must name providers.json and exit non-zero.
+    chmodSync(provStore.file, 0o644);
+    try {
+      const allOut = capture();
+      const allErr = capture();
+      const allCode = await authCommand(
+        ["logout", "--all"],
+        makeIo({ stdout: allOut.stdout, stderr: allErr.stdout }),
+      );
+      expect(allCode).not.toBe(0);
+      expect(allOut.text()).not.toContain("No stored credentials; nothing removed.");
+      expect(allErr.text()).toContain("providers.json");
+
+      const bareOut = capture();
+      const bareErr = capture();
+      const bareCode = await authCommand(
+        ["logout"],
+        makeIo({ stdout: bareOut.stdout, stderr: bareErr.stdout }),
+      );
+      expect(bareCode).toBe(1);
+      expect(bareErr.text()).not.toContain("No stored vendor credentials found.");
+      expect(bareErr.text()).toContain("providers.json");
+    } finally {
+      chmodSync(provStore.file, 0o600);
+    }
+
+    // Malformed JSON in providers.json: --all and bare logout must fail closed and name providers.json.
+    writeFileSync(provStore.file, "{not-json", { mode: 0o600 });
+    const badAllOut = capture();
+    const badAllErr = capture();
+    const badAllCode = await authCommand(
+      ["logout", "--all"],
+      makeIo({ stdout: badAllOut.stdout, stderr: badAllErr.stdout }),
+    );
+    expect(badAllCode).not.toBe(0);
+    expect(badAllOut.text()).not.toContain("No stored credentials; nothing removed.");
+    expect(badAllErr.text()).toContain("providers.json");
+
+    const badBareErr = capture();
+    const badBareCode = await authCommand(
+      ["logout"],
+      makeIo({ stderr: badBareErr.stdout }),
+    );
+    expect(badBareCode).toBe(1);
+    expect(badBareErr.text()).not.toContain("No stored vendor credentials found.");
+    expect(badBareErr.text()).toContain("providers.json");
+
+    // Unwritable home on `omega auth logout gateway`: must name auth.json and exit non-zero.
+    const roHome = path.join(home, "ro-home");
+    mkdirSync(roHome, { recursive: true, mode: 0o700 });
+    const roEnv = { OMEGA_HOME: roHome } as NodeJS.ProcessEnv;
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: fakeKey("gw", "ro", "token", "7777"),
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      roEnv,
+    );
+    chmodSync(roHome, 0o500);
+    try {
+      const roOut = capture();
+      const roErr = capture();
+      const roCode = await authCommand(
+        ["logout", "gateway"],
+        makeIo({
+          stdout: roOut.stdout,
+          stderr: roErr.stdout,
+          env: roEnv,
+          store: new OmegaConnectStore({ dir: roHome }),
+          fetch: (async () => new Response("{}", { status: 200 })) as typeof fetch,
+        }),
+      );
+      expect(roCode).not.toBe(0);
+      expect(roOut.text()).not.toContain("No gateway credential stored; nothing removed.");
+      expect(roErr.text()).toContain("auth.json");
+    } finally {
+      chmodSync(roHome, 0o700);
+    }
+  });
+
+  it("warns when remote gateway session revocation fails and enforces a short timeout on hanging servers", async () => {
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const failFetch = (async () => new Response("error", { status: 500 })) as typeof fetch;
+
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: fakeKey("gw", "warn", "token", "8888"),
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      env,
+    );
+    const out1 = capture();
+    const err1 = capture();
+    const code1 = await authCommand(
+      ["logout", "gateway"],
+      makeIo({ stdout: out1.stdout, stderr: err1.stdout, env, fetch: failFetch }),
+    );
+    expect(code1).toBe(0);
+    expect(out1.text()).toContain("Removed stored credentials for: gateway.");
+    expect(err1.text()).toContain("remote session revocation failed");
+    expect(loadGatewayAuth(env)).toBeUndefined();
+
+    // Same warning on `omega logout --all` and `gatewayLogoutCommand`.
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: fakeKey("gw", "warn", "all", "9999"),
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      env,
+    );
+    const out2 = capture();
+    const err2 = capture();
+    const code2 = await authCommand(
+      ["logout", "--all"],
+      makeIo({ stdout: out2.stdout, stderr: err2.stdout, env, fetch: failFetch }),
+    );
+    expect(code2).toBe(0);
+    expect(out2.text()).toContain("gateway");
+    expect(err2.text()).toContain("remote session revocation failed");
+    expect(loadGatewayAuth(env)).toBeUndefined();
+
+    // Hanging server times out promptly instead of waiting indefinitely.
+    const started = Date.now();
+    const revoked = await logoutGatewaySession({
+      gatewayUrl: "https://gateway.example.com",
+      accessToken: fakeKey("gw", "hang", "token", "0000"),
+      timeoutMs: 50,
+      fetchImpl: (() => new Promise<Response>(() => {})) as unknown as typeof fetch,
+    });
+    expect(revoked).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });

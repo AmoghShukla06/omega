@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
-import { clearGatewayAuth, gatewayCompletionsBaseUrl, loadGatewayAuth } from "./gateway-auth-store.js";
+import { gatewayCompletionsBaseUrl, loadGatewayAuth, resolveGatewayAuthPath } from "./gateway-auth-store.js";
 import { logoutGatewaySession } from "./gateway-client.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser } from "./open-browser.js";
@@ -19,7 +19,7 @@ import {
   repairDefaultUserChatBackendOnLogout
 } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { ALL_AUTH_PROVIDERS, getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
+import { ALL_AUTH_PROVIDERS, getProviderCredential, normalizeProviderId, removeGatewayCredentialOnly, removeProviderCredential } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
@@ -827,17 +827,30 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     return code;
   }
   const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, dir: store.dir });
+  const formatStoreError = (action: string, label: string, filePath: string, error: unknown): string =>
+    `Could not ${action} ${label} (${filePath}): ${error instanceof Error ? error.message : String(error)}`;
   if (hasFlag(rest, "--all")) {
-    const loaded = await store.load();
+    const storeErrors: string[] = [];
+    let credentialsById: Partial<Record<string, ConnectCredential>> = {};
+    try {
+      const loaded = await store.load();
+      credentialsById = loaded.credentials as Partial<Record<string, ConnectCredential>>;
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+    }
     const removedVendors: string[] = [];
-    const credentialsById = loaded.credentials as Partial<Record<string, typeof loaded.credentials[ConnectVendor]>>;
-    const allProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
-      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
-    );
+    let allProviderAccounts: Awaited<ReturnType<OmegaProviderStore["list"]>>["accounts"] = [];
+    try {
+      allProviderAccounts = (await providerStore.list()).accounts.filter(
+        (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+      );
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
+    }
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
-      ...Object.keys(loaded.credentials),
+      ...Object.keys(credentialsById),
       ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
       ...allProviderAccounts.map((a) => a.providerId)
     ]));
@@ -862,16 +875,30 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         if (oauthProvider?.revokeUrl !== undefined) {
           await revokeOAuthToken({ provider: oauthProvider, accessToken: stored.secret.reveal(), fetch: io.fetch ?? fetch }).catch(() => undefined);
         }
-        await store.clearCredential(candidate as ConnectVendor);
-        removedAny = true;
-      }
-      for (const acct of providerAccounts) {
-        if (await providerStore.removeAccount(acct.id).catch(() => false)) {
+        try {
+          await store.clearCredential(candidate as ConnectVendor);
           removedAny = true;
+        } catch (error) {
+          storeErrors.push(formatStoreError("update", "connect store", store.file, error));
         }
       }
-      if (authProviderId !== undefined && removeProviderCredential(authProviderId, env).removed) {
-        removedAny = true;
+      for (const acct of providerAccounts) {
+        try {
+          if (await providerStore.removeAccount(acct.id)) {
+            removedAny = true;
+          }
+        } catch (error) {
+          storeErrors.push(formatStoreError("update", "providers store", providerStore.file, error));
+        }
+      }
+      if (authProviderId !== undefined) {
+        try {
+          if (removeProviderCredential(authProviderId, env).removed) {
+            removedAny = true;
+          }
+        } catch (error) {
+          storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+        }
       }
       if (removedAny) {
         removedVendors.push(candidate);
@@ -879,36 +906,66 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       }
     }
     const storedGateway = loadGatewayAuth(env);
+    let gatewayRemoteRevoked = true;
+    let removedGateway = false;
     if (storedGateway !== undefined) {
-      await logoutGatewaySession({
+      gatewayRemoteRevoked = await logoutGatewaySession({
         gatewayUrl: storedGateway.gatewayUrl,
         accessToken: storedGateway.accessToken,
         ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {})
-      }).catch(() => false);
+      });
+      try {
+        removedGateway = removeGatewayCredentialOnly(env);
+      } catch (error) {
+        storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+      }
     }
-    const removedGateway = storedGateway !== undefined && clearGatewayAuth(env);
     if (removedGateway) {
       removedVendors.push("gateway");
     }
+    if (removedVendors.length > 0) {
+      writeOut(io, `Removed stored credentials for: ${removedVendors.join(", ")}.\n`);
+    }
+    if (removedGateway && !gatewayRemoteRevoked) {
+      writeErr(
+        io,
+        "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+      );
+    }
+    if (storeErrors.length > 0) {
+      for (const errLine of storeErrors) {
+        writeErr(io, `${errLine}\n`);
+      }
+      return 1;
+    }
     if (removedVendors.length === 0) {
       writeOut(io, "No stored credentials; nothing removed.\n");
-      return 0;
     }
-    writeOut(io, `Removed stored credentials for: ${removedVendors.join(", ")}.\n`);
     return 0;
   }
   const resolvedVendor = resolveVendorArgument(rest, undefined, env);
   if (resolvedVendor.kind === "none") {
-    const loaded = await store.load();
+    const storeErrors: string[] = [];
+    let credentialsById: Partial<Record<string, ConnectCredential>> = {};
+    try {
+      const loaded = await store.load();
+      credentialsById = loaded.credentials as Partial<Record<string, ConnectCredential>>;
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "connect store", store.file, error));
+    }
     const storedNames: string[] = [];
-    const credentialsById = loaded.credentials as Partial<Record<string, typeof loaded.credentials[ConnectVendor]>>;
-    const allProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
-      (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
-    );
+    let allProviderAccounts: Awaited<ReturnType<OmegaProviderStore["list"]>>["accounts"] = [];
+    try {
+      allProviderAccounts = (await providerStore.list()).accounts.filter(
+        (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+      );
+    } catch (error) {
+      storeErrors.push(formatStoreError("read", "providers store", providerStore.file, error));
+    }
     const logoutCandidates = Array.from(new Set<string>([
       ...VENDORS,
       ...configuredOAuthProviderIds(env),
-      ...Object.keys(loaded.credentials),
+      ...Object.keys(credentialsById),
       ...ALL_AUTH_PROVIDERS.filter((id) => id !== "future-agi"),
       ...allProviderAccounts.map((a) => a.providerId)
     ]));
@@ -926,8 +983,14 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     }
     if (storedNames.length > 0) {
       writeErr(io, `Stored credentials: ${storedNames.join(", ")}.\n`);
-    } else {
+    } else if (storeErrors.length === 0) {
       writeErr(io, "No stored vendor credentials found.\n");
+    }
+    if (storeErrors.length > 0) {
+      for (const errLine of storeErrors) {
+        writeErr(io, `${errLine}\n`);
+      }
+      return 1;
     }
     writeErr(io, "Specify a vendor to log out: omega auth logout <vendor>  (or omega auth logout --all; for custom providers, run omega providers remove <id>).\n");
     return UNKNOWN_VENDOR_EXIT_CODE;
@@ -940,20 +1003,39 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         writeOut(io, "No gateway credential stored; nothing removed.\n");
         return 0;
       }
-      await logoutGatewaySession({
+      const revokedRemote = await logoutGatewaySession({
         gatewayUrl: storedGateway.gatewayUrl,
         accessToken: storedGateway.accessToken,
         ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {})
-      }).catch(() => false);
-      if (clearGatewayAuth(env)) {
+      });
+      let removedGateway = false;
+      try {
+        removedGateway = removeGatewayCredentialOnly(env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      if (removedGateway) {
         writeOut(io, "Removed stored credentials for: gateway.\n");
+        if (!revokedRemote) {
+          writeErr(
+            io,
+            "Warning: local gateway credential removed, but remote session revocation failed; the session may still be active on the server.\n"
+          );
+        }
       } else {
         writeOut(io, "No gateway credential stored; nothing removed.\n");
       }
       return 0;
     }
     if (tokenLower === "custom") {
-      const removedCustom = removeProviderCredential("custom", env).removed;
+      let removedCustom = false;
+      try {
+        removedCustom = removeProviderCredential("custom", env).removed;
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
       if (removedCustom) {
         writeOut(io, "Removed stored credentials for: custom.\n");
       } else {
