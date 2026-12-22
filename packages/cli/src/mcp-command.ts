@@ -177,6 +177,12 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(clash);
       return 2;
     }
+    const problem = (url !== undefined ? mcpUrlProblem(url) ?? mcpKeyValueProblem(pre, "--header") : undefined)
+      ?? mcpKeyValueProblem(pre, "--env") ?? (url === undefined && positional[1]?.trim() === "" ? "the command is empty" : undefined);
+    if (problem !== undefined) {
+      out(`Nothing was added: ${problem}.\n`);
+      return 2;
+    }
     if (url) {
       // Remote (Streamable HTTP) server.
       const headers = collectKeyVals(pre, "--header");
@@ -213,7 +219,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       ...(pre.includes("--trusted") ? { trusted: true } : {})
     };
     upsert(addFile, entry);
-    out(`Added MCP server '${name}' (${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
+    out(`Added MCP server '${name}' (${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${addScopeTail(addScope)}${await missingCommandNote(entry, io)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
     return 0;
   }
 
@@ -231,6 +237,11 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const url = urlFlag ?? pos.find((a) => /^https?:\/\//i.test(a));
     if (!url) {
       out(`usage: omega mcp connect --url <https://…/mcp> [--name <name>] [--auth bearer|oauth] [--auth-token-env ENV] [--transport http|sse|auto] [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const problem = mcpUrlProblem(url) ?? mcpKeyValueProblem(rest, "--header");
+    if (problem !== undefined) {
+      out(`Nothing was connected: ${problem}.\n`);
       return 2;
     }
     const name = valueAfter(rest, "--name") ?? pos.find((a) => !/^https?:\/\//i.test(a)) ?? "future-agi-mcp";
@@ -297,8 +308,9 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`Invalid JSON: ${maskCaughtErrorText(error, (error as Error).message)}\n`);
       return 2;
     }
-    if (typeof parsed.command !== "string") {
-      out(`add-json requires a "command" string.\n`);
+    const checked = mcpJsonEntryFields(parsed);
+    if ("problem" in checked) {
+      out(`Nothing was added: ${checked.problem}.\n`);
       return 2;
     }
     const clash = nameClashRefusal(file, name, "added");
@@ -308,13 +320,10 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     const entry: McpServerEntry = {
       name,
-      command: parsed.command,
-      ...(Array.isArray(parsed.args) ? { args: parsed.args.filter((a): a is string => typeof a === "string") } : {}),
-      ...(parsed.env && typeof parsed.env === "object" ? { env: parsed.env as Record<string, string> } : {}),
-      ...(parsed.trusted === true ? { trusted: true } : {})
+      ...checked.fields
     };
     upsert(file, entry);
-    out(`Added MCP server '${name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
+    out(`Added MCP server '${name}' from JSON (${scope} scope).${trustedServerNote(entry.trusted)}${scope === "project" ? addScopeTail(scope) : "\n"}${await missingCommandNote(entry, io)}`); writeShortMcpCredentialWarnings("omega mcp add-json", entry, io.env ?? process.env, false);
     return 0;
   }
 
@@ -932,4 +941,13 @@ function nameClashRefusal(file: string, name: string, outcome: "added" | "connec
     `Use another name, or remove '${other}' first.\n`;
 }
 
+/** A line for a saved server whose command is not installed: it is added anyway, since it can be installed later. */
+async function missingCommandNote(entry: McpServerEntry, io: McpCommandIo): Promise<string> {
+  const env = io.env ?? process.env;
+  if (entry.command === undefined || env.PATH === undefined) return "";
+  const { commandOnPath } = await import("./doctor/doctor-command.js");
+  return commandOnPath(entry.command, env) ? "" : `note: command "${entry.command}" was not found${/[\\/]/u.test(entry.command) ? "" : " on PATH"}. Install it, or correct the entry; omega mcp test ${entry.name} checks it.\n`;
+}
+
+import { mcpJsonEntryFields, mcpKeyValueProblem, mcpUrlProblem } from "./mcp-entry-check.js";
 import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";

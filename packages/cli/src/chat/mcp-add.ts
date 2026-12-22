@@ -12,6 +12,7 @@
  * a permissive default; its tools require approval.
  */
 import type { McpServerEntry } from "../mcp-command.js";
+import { mcpUrlProblem } from "../mcp-entry-check.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
 
 export type McpAddParse =
@@ -67,7 +68,7 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return fail(`${arg} needs K=V. ${USAGE}`);
       const eq = value.indexOf("=");
-      if (eq <= 0) return fail(`${arg} expects K=V, got "${value}".`);
+      if (eq <= 0) return fail(`${arg} expects K=V, and one value has no K= in front.`);
       const key = value.slice(0, eq);
       const val = value.slice(eq + 1);
       if (arg === "--env") env[key] = val;
@@ -87,6 +88,8 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
   }
 
   if (url !== undefined) {
+    const problem = mcpUrlProblem(url);
+    if (problem !== undefined) return fail(`${problem}.`);
     if (rest.length > 0) return fail("a --url (http) server takes no command; remove the extra arguments.");
     const entry: McpServerEntry = {
       name,
