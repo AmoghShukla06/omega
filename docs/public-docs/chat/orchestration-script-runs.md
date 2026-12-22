@@ -104,7 +104,7 @@ The test passes on either checkpoint. `sandbox_unavailable` does not mean the sc
 
 <details><summary>Source</summary>
 
-Fixture and checkpoints: `examples/docs/chat/ch1/orchestration-script.ts:36-64` and `examples/docs/chat/ch1/orchestration-script.test.ts:19-33`. Linux probe diagnostics: `packages/cli/src/chat/orchestration-script-launcher.ts:708-719` and `packages/cli/src/chat/orchestration-script-launcher.ts:750-764`. Docker lookup and pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:45-48` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:568-572`.
+Fixture and checkpoints: `examples/docs/chat/ch1/orchestration-script.ts:36-64` and `examples/docs/chat/ch1/orchestration-script.test.ts:19-33`. Linux probe diagnostics: `packages/cli/src/chat/orchestration-script-launcher.ts:755-766` and `packages/cli/src/chat/orchestration-script-launcher.ts:797-811`. Docker lookup and pinned image: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:45-48` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:568-572`.
 
 </details>
 

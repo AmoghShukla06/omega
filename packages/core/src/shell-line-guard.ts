@@ -73,6 +73,8 @@ export interface ShellLineGuardPolicy {
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
   /** The command's cancellation: a cancelled command stops the glob walk early (it is never spawned). */
   readonly signal?: AbortSignal;
+  /** Where a directory a glob walks, or a path read through `..`, is on the host (a Docker run's workspace, seen as the container sees it). */
+  readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
   /**
    * The root's `.git` (absolute), when it is a protected path: a `git` subcommand that writes it is
    * denied before it runs, unless the command is aimed at another repository.
