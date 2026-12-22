@@ -1654,6 +1654,8 @@ export class LocalSandbox implements Sandbox {
   }
 
   private resolveReadablePath(inputPath: string): { readonly resolved: string; readonly allowedRoot: string } {
+    const shorthand = sandboxHomeShorthandRefusal(inputPath);
+    if (shorthand !== undefined) throw new Error(shorthand);
     const resolved = path.resolve(this.root, inputPath);
     if (isPathInsideRoot(this.root, resolved)) {
       return { resolved, allowedRoot: this.root };
