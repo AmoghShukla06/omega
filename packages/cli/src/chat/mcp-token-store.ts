@@ -7,6 +7,7 @@ import {
   assertPrivateDirectory, assertPrivateFileWriteSupported, PrivateFileUnsupportedPlatformError,
   PrivateFileWriteError, readPrivateFile, writePrivateFileAtomic
 } from "./private-file-write.js";
+import { prepareSecretsHome } from "./mcp-secrets.js";
 
 /**
  * W3-01 — the durable side of MCP OAuth: the 0600 token store AND its hash-chained receipt ledger.
@@ -215,7 +216,12 @@ interface McpTokenState {
 
 function loadTokenState(env: NodeJS.ProcessEnv): McpTokenState {
   const empty = (): McpTokenState => ({ records: new Map(), generation: 0 });
-  const raw = readPrivateFile(mcpTokenStorePath(env));
+  const file = mcpTokenStorePath(env);
+  prepareSecretsHome(file);
+  if (process.platform !== "win32" && lstatSync(file, { throwIfNoEntry: false }) === undefined) {
+    return empty();
+  }
+  const raw = readPrivateFile(file);
   if (raw === undefined) return empty();
   let parsed: { servers?: unknown; generation?: unknown } | null;
   try { parsed = JSON.parse(raw); } catch { return empty(); }
@@ -279,6 +285,7 @@ function tokenTransaction<T>(env: NodeJS.ProcessEnv, operation: () => T): T {
     const file = mcpTokenStorePath(env);
     const directory = path.dirname(file);
     try { mkdirSync(directory, { recursive: true, mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
+    prepareSecretsHome(file);
     assertPrivateDirectory(directory); // Refuse an unsafe parent before any lock mutation; read the store only under the lock.
     const lock = `${file}.lock`;
     try { mkdirSync(lock, { mode: 0o700 }); } catch { throw new PrivateFileWriteError(); }
@@ -414,6 +421,10 @@ function isReceiptShape(value: unknown): value is McpOAuthReceipt {
 /** Load the append-only receipt ledger (oldest first). Missing/corrupt ⇒ empty. */
 export function loadMcpOAuthReceipts(env: NodeJS.ProcessEnv = process.env): McpOAuthReceipt[] {
   const file = mcpOAuthReceiptsPath(env);
+  prepareSecretsHome(file);
+  if (process.platform !== "win32" && lstatSync(file, { throwIfNoEntry: false }) === undefined) {
+    return [];
+  }
   const raw = readPrivateFile(file);
   if (raw === undefined) return [];
   let parsed: unknown;

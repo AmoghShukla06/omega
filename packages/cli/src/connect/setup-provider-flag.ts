@@ -28,7 +28,9 @@ export type SetupProviderFlag =
   | { readonly kind: "missing" }
   | { readonly kind: "vendor"; readonly vendor: ConnectVendor }
   | { readonly kind: "claude-code" }
-  | { readonly kind: "unknown"; readonly token: string };
+  | { readonly kind: "unknown"; readonly token: string; readonly flag?: string };
+
+const SETUP_VALUE_FLAGS = new Set(["--provider", "--answers", "--client-id", "--enterprise-url", "--org"]);
 
 export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {
   for (let index = 0; index < args.length; index += 1) {
@@ -41,7 +43,25 @@ export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {
       return { kind: "claude-code" };
     }
     const vendor = vendorForBackend(value);
-    return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
+    return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value, flag: "--provider" };
+  }
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index] ?? "";
+    if (token === "--") break;
+    if (token.startsWith("-")) {
+      if (SETUP_VALUE_FLAGS.has(token)) {
+        index += 1;
+      }
+      continue;
+    }
+    const trimmed = token.trim();
+    if (trimmed.length === 0) continue;
+    const normalized = trimmed.toLowerCase();
+    if (normalized === "claude-code" || normalized === "claude-sub" || normalized === "claude-subscription") {
+      return { kind: "claude-code" };
+    }
+    const vendor = vendorForBackend(trimmed);
+    return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: trimmed, flag: "vendor" };
   }
   return { kind: "none" };
 }
@@ -56,7 +76,7 @@ export function setupVendorLoginCommand(vendor: ConnectVendor): string {
  * unknown-vendor refusal), no name after `--provider`, or a vendor with `--json` or a headless flag (`receiptOrHeadless`).
  */
 export function setupProviderRefusal(named: SetupProviderFlag, receiptOrHeadless: boolean): string | undefined {
-  if (named.kind === "unknown") return unknownVendorMessage(named.token, "login", "--provider");
+  if (named.kind === "unknown") return unknownVendorMessage(named.token, "login", named.flag ?? "--provider");
   if (named.kind === "missing") {
     return "omega setup: --provider needs a vendor name after it, such as openai, so nothing was run. " +
       "Leave it out to choose one, or run: omega setup --provider <vendor>\n";
