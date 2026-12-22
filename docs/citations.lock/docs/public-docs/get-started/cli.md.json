@@ -12,7 +12,7 @@
       "packages/cli/src/connect/store.ts:129-132": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
       "packages/cli/src/run-spec-file.ts:102-119": [{ "text": "/**", "sha": "d163ced183f2" }],
       "packages/cli/src/run-spec-file.ts:9-19": [{ "text": "/**", "sha": "1f0a4b45a9da" }],
-      "packages/cli/src/strict-flag-tables.ts:10-38": [{ "text": "/**", "sha": "e5f422ffdba2" }]
+      "packages/cli/src/strict-flag-tables.ts:10-38": [{ "text": "/**", "sha": "09695178077c" }]
     }
   }
 }

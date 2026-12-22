@@ -46,6 +46,10 @@ Line-mode chat starts no queued turn or slash command once shutdown begins. In a
 
 On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal or the 2 s deadline can drop or truncate the final record.
 
+## Model retries
+
+With `--backend`, a model request the vendor refuses before doing any work, such as a 429, is sent again, waiting at least what `Retry-After` asks. `--max-retries N` sets how many times (`0` turns that retry off); without it the backend's own default applies. A request on the Future AGI gateway route that `AGENTCC_API_KEY` opens is never sent again after a refusal, whatever the count. `omega run` exits 2 and sends nothing when the value is not a number from 0 up, or when `--max-retries` is given without `--backend`. `OMEGA_MODEL_RETRY=off` turns the retry off too: see [environment variables](../env.md). `--retries` is a different setting, the [run-level retry](#durable-runs) of a durable run.
+
 ## Durable runs
 
 `--retries N` and `--retry-backoff-ms N` store a run-level retry policy on a `--durable` run: `--retries N` allows N more attempts after the first (at most 10), and `--retry-backoff-ms N` sets the wait before the first retry (default 1000 ms, at most 600000 ms). Each later wait doubles, up to 60 s; a `--retry-backoff-ms` above 60000 raises that cap to its own value. `--retries 0` stores no policy. Only a failure core classes as retryable earns another attempt: see [Run-level retry](../../orchestration/durable-runs-options.md#run-level-retry).

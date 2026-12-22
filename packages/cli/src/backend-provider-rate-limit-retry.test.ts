@@ -8,7 +8,7 @@ import { createServer, type Server } from "node:http";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { isRetryingModelProvider, type ModelProvider, type ModelRequest } from "@omega/core";
 import { resolveBackendProvider, wrapCliModelRetry } from "./backend-provider.js";
 import { resolveSocietyModel } from "./society-run-command.js";
@@ -26,11 +26,18 @@ afterAll(async () => {
 
 const servers: Server[] = [];
 afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  await Promise.all(
+    servers
+      .splice(0)
+      .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+  );
 });
 
 /** A stand-in that answers the first `limited` model requests 429 with `Retry-After: retryAfter`, then a chat completion. */
-async function rateLimitedStandIn(limited: number, retryAfter: string): Promise<{ readonly baseUrl: string; readonly hits: () => number; readonly at: number[] }> {
+async function rateLimitedStandIn(
+  limited: number,
+  retryAfter: string,
+): Promise<{ readonly baseUrl: string; readonly hits: () => number; readonly at: number[] }> {
   let hits = 0;
   const at: number[] = [];
   const server = createServer((req, res) => {
@@ -40,7 +47,11 @@ async function rateLimitedStandIn(limited: number, retryAfter: string): Promise<
       at.push(Date.now());
       if (hits <= limited) {
         res.writeHead(429, { "content-type": "application/json", "retry-after": retryAfter });
-        res.end(JSON.stringify({ error: { message: "Rate limit reached, retry later", type: "rate_limit_error" } }));
+        res.end(
+          JSON.stringify({
+            error: { message: "Rate limit reached, retry later", type: "rate_limit_error" },
+          }),
+        );
         return;
       }
       if (req.url?.endsWith("/responses") === true) {
@@ -49,13 +60,21 @@ async function rateLimitedStandIn(limited: number, retryAfter: string): Promise<
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({
-        id: "chatcmpl-standin",
-        object: "chat.completion",
-        model: "standin",
-        choices: [{ index: 0, message: { role: "assistant", content: "ok after 429" }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 }
-      }));
+      res.end(
+        JSON.stringify({
+          id: "chatcmpl-standin",
+          object: "chat.completion",
+          model: "standin",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "ok after 429" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+        }),
+      );
     });
   });
   servers.push(server);
@@ -66,32 +85,61 @@ async function rateLimitedStandIn(limited: number, retryAfter: string): Promise<
 }
 
 /** A fresh home and workspace with no saved config, pointed at the stand-in. */
-async function standInEnv(baseUrl: string): Promise<{ readonly env: NodeJS.ProcessEnv; readonly workspace: string }> {
+async function standInEnv(
+  baseUrl: string,
+): Promise<{ readonly env: NodeJS.ProcessEnv; readonly workspace: string }> {
   const base = await mkdtemp(path.join(root, "home-"));
   const omegaHome = path.join(base, ".omega");
   const workspace = path.join(base, "work");
   await mkdir(omegaHome, { recursive: true });
   await mkdir(workspace, { recursive: true });
   return {
-    env: { HOME: base, OMEGA_HOME: omegaHome, OMEGA_BRAIN_DIR: path.join(base, "brain"), OMEGA_NO_UPDATE_CHECK: "1", OPENAI_API_KEY: FAKE_OPENAI_KEY, OPENAI_BASE_URL: baseUrl },
-    workspace
+    env: {
+      HOME: base,
+      OMEGA_HOME: omegaHome,
+      OMEGA_BRAIN_DIR: path.join(base, "brain"),
+      OMEGA_NO_UPDATE_CHECK: "1",
+      OPENAI_API_KEY: FAKE_OPENAI_KEY,
+      OPENAI_BASE_URL: baseUrl,
+    },
+    workspace,
   };
+}
+
+/** The project's saved chat config, as omega setup writes it. */
+async function saveChatConfig(workspace: string, config: Record<string, unknown>): Promise<void> {
+  await mkdir(path.join(workspace, ".omega"), { recursive: true });
+  await writeFile(
+    path.join(workspace, ".omega", "chat.config.json"),
+    JSON.stringify(config),
+    "utf8",
+  );
 }
 
 function ask(provider: ModelProvider): Promise<{ readonly content?: unknown }> {
   return provider.generate({
-    agent: { id: "a", name: "a", instructions: "Answer briefly.", model: "standin", tools: [], modalities: ["text"] },
+    agent: {
+      id: "a",
+      name: "a",
+      instructions: "Answer briefly.",
+      model: "standin",
+      tools: [],
+      modalities: ["text"],
+    },
     messages: [{ role: "user", content: "Say hi" }],
     tools: [],
-    modalities: ["text"]
+    modalities: ["text"],
   } as unknown as ModelRequest);
 }
 
-describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
+describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_000 }, () => {
   it("omega run --backend openai (resolveBackendProvider): 429, 429, then 200 succeeds on the third request", async () => {
     const standIn = await rateLimitedStandIn(2, "0");
     const { env } = await standInEnv(standIn.baseUrl);
-    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin"], env);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "standin"],
+      env,
+    );
     if (!resolved.ok) throw new Error(resolved.message);
     expect(isRetryingModelProvider(resolved.provider)).toBe(true);
     const reply = await ask(resolved.provider);
@@ -102,7 +150,10 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
   it("waits at least what Retry-After asks before sending again", async () => {
     const standIn = await rateLimitedStandIn(1, "1");
     const { env } = await standInEnv(standIn.baseUrl);
-    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin"], env);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "standin"],
+      env,
+    );
     if (!resolved.ok) throw new Error(resolved.message);
     const reply = await ask(resolved.provider);
     expect(String(reply.content)).toContain("ok after 429");
@@ -123,8 +174,7 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
   it("omega society run with the saved backend and model (no --model): a 429 then 200 succeeds", async () => {
     const standIn = await rateLimitedStandIn(1, "0");
     const { env, workspace } = await standInEnv(standIn.baseUrl);
-    await mkdir(path.join(workspace, ".omega"), { recursive: true });
-    await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ backend: "openai", model: "standin" }), "utf8");
+    await saveChatConfig(workspace, { backend: "openai", model: "standin" });
     const resolved = await resolveSocietyModel(undefined, env, workspace);
     if (!resolved.ok) throw new Error(resolved.message);
     const reply = await ask(resolved.provider);
@@ -135,7 +185,10 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
   it("OMEGA_MODEL_RETRY=off keeps the first 429 final: one request", async () => {
     const standIn = await rateLimitedStandIn(1, "0");
     const { env } = await standInEnv(standIn.baseUrl);
-    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin"], { ...env, OMEGA_MODEL_RETRY: "off" });
+    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin"], {
+      ...env,
+      OMEGA_MODEL_RETRY: "off",
+    });
     if (!resolved.ok) throw new Error(resolved.message);
     await expect(ask(resolved.provider)).rejects.toThrow(/429/);
     expect(standIn.hits()).toBe(1);
@@ -144,19 +197,141 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
   it("--max-retries 0, or a saved maxRetries of 0, keeps the first 429 final: one request each", async () => {
     const flag = await rateLimitedStandIn(1, "0");
     const flagEnv = (await standInEnv(flag.baseUrl)).env;
-    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin", "--max-retries", "0"], flagEnv);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "standin", "--max-retries", "0"],
+      flagEnv,
+    );
     if (!resolved.ok) throw new Error(resolved.message);
     await expect(ask(resolved.provider)).rejects.toThrow(/429/);
     expect(flag.hits()).toBe(1);
 
     const saved = await rateLimitedStandIn(1, "0");
     const { env, workspace } = await standInEnv(saved.baseUrl);
-    await mkdir(path.join(workspace, ".omega"), { recursive: true });
-    await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ backend: "openai", model: "standin", maxRetries: 0 }), "utf8");
+    await saveChatConfig(workspace, { backend: "openai", model: "standin", maxRetries: 0 });
     const society = await resolveSocietyModel(undefined, env, workspace);
     if (!society.ok) throw new Error(society.message);
     await expect(ask(society.provider)).rejects.toThrow(/429/);
     expect(saved.hits()).toBe(1);
+  });
+
+  it("--max-retries 2, or a saved maxRetries of 2, replaces the default count: three requests each, then the 429", async () => {
+    const flag = await rateLimitedStandIn(4, "0");
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "standin", "--max-retries", "2"],
+      (await standInEnv(flag.baseUrl)).env,
+    );
+    if (!resolved.ok) throw new Error(resolved.message);
+    await expect(ask(resolved.provider)).rejects.toThrow(/429/);
+    expect(flag.hits()).toBe(3);
+
+    const saved = await rateLimitedStandIn(4, "0");
+    const { env, workspace } = await standInEnv(saved.baseUrl);
+    await saveChatConfig(workspace, { backend: "openai", model: "standin", maxRetries: 2 });
+    const society = await resolveSocietyModel(undefined, env, workspace);
+    if (!society.ok) throw new Error(society.message);
+    await expect(ask(society.provider)).rejects.toThrow(/429/);
+    expect(saved.hits()).toBe(3);
+  });
+
+  it("omega society run --model openai:standin applies a saved maxRetries of 0 too: one request", async () => {
+    const standIn = await rateLimitedStandIn(1, "0");
+    const { env, workspace } = await standInEnv(standIn.baseUrl);
+    await saveChatConfig(workspace, { maxRetries: 0 });
+    const resolved = await resolveSocietyModel("openai:standin", env, workspace);
+    if (!resolved.ok) throw new Error(resolved.message);
+    await expect(ask(resolved.provider)).rejects.toThrow(/429/);
+    expect(standIn.hits()).toBe(1);
+  });
+
+  it("--max-retries 0 reaches the retry of a vendor only core routes, and of the gateway", async () => {
+    const { env } = await standInEnv("http://127.0.0.1:9/v1");
+    const routes = [
+      {
+        args: ["--backend", "cohere", "--model", "command-a"],
+        env: { ...env, COHERE_API_KEY: FAKE_OPENAI_KEY },
+      },
+      {
+        args: ["--backend", "gateway", "--model", "standin"],
+        env: {
+          ...env,
+          OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
+          OMEGA_MODEL_API_KEY: FAKE_OPENAI_KEY,
+        },
+      },
+    ];
+    for (const route of routes) {
+      for (const [retries, retrying] of [
+        [[], true],
+        [["--max-retries", "2"], true],
+        [["--max-retries", "0"], false],
+      ] as const) {
+        const resolved = await resolveBackendProvider([...route.args, ...retries], route.env);
+        if (!resolved.ok) throw new Error(resolved.message);
+        expect(
+          isRetryingModelProvider(resolved.provider),
+          [...route.args, ...retries].join(" "),
+        ).toBe(retrying);
+      }
+    }
+  });
+
+  it("refuses a --max-retries that is no count, instead of running with the default", async () => {
+    const standIn = await rateLimitedStandIn(0, "0");
+    const { env } = await standInEnv(standIn.baseUrl);
+    for (const bad of [["off"], ["-1"], []]) {
+      expect(
+        await resolveBackendProvider(
+          ["--backend", "openai", "--model", "standin", "--max-retries", ...bad],
+          env,
+        ),
+      ).toMatchObject({ ok: false, exitCode: 2 });
+    }
+    expect(standIn.hits()).toBe(0);
+  });
+
+  it("omega run takes --max-retries with --backend, and refuses it alone", async () => {
+    const standIn = await rateLimitedStandIn(1, "0");
+    const { env, workspace } = await standInEnv(standIn.baseUrl);
+    const spec = path.join(workspace, "omega.agent.json");
+    await writeFile(
+      spec,
+      JSON.stringify({ id: "a", name: "A", instructions: "Answer briefly.", model: "echo" }),
+      "utf8",
+    );
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    let stderr = "";
+    const out = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const err = vi
+      .spyOn(process.stderr, "write")
+      .mockImplementation((chunk: string | Uint8Array) => ((stderr += String(chunk)), true));
+    const cwd = process.cwd();
+    const exitCode = process.exitCode;
+    process.chdir(workspace);
+    try {
+      const { main } = await import("./index.js");
+      const run = (args: string[]) =>
+        main(["run", "--spec", spec, "--input", "hi", ...args]).catch((error: unknown) => {
+          stderr += String(error);
+          process.exitCode = 1;
+        });
+      process.exitCode = undefined;
+      await run(["--max-retries", "0"]);
+      expect(process.exitCode).toBe(2);
+      expect(stderr).toContain("--max-retries needs --backend");
+      expect(standIn.hits()).toBe(0);
+      process.exitCode = undefined;
+      stderr = "";
+      await run(["--backend", "openai", "--model", "standin", "--max-retries", "0"]);
+      expect(process.exitCode).toBe(1);
+      expect(stderr).toContain("429");
+      expect(standIn.hits()).toBe(1);
+    } finally {
+      process.chdir(cwd);
+      process.exitCode = exitCode;
+      out.mockRestore();
+      err.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("keeps --max-output-tokens over the retry layer: the resent request is still capped", async () => {
@@ -164,7 +339,9 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
     let hits = 0;
     const server = createServer((req, res) => {
       let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk.toString("utf8"); });
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+      });
       req.on("end", () => {
         hits += 1;
         bodies.push(JSON.parse(body) as { max_tokens?: number; max_completion_tokens?: number });
@@ -174,7 +351,21 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
           return;
         }
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ id: "c", object: "chat.completion", model: "standin", choices: [{ index: 0, message: { role: "assistant", content: "capped ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+        res.end(
+          JSON.stringify({
+            id: "c",
+            object: "chat.completion",
+            model: "standin",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "capped ok" },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+        );
       });
     });
     servers.push(server);
@@ -182,7 +373,10 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
     const address = server.address();
     const port = typeof address === "object" && address !== null ? address.port : 0;
     const { env } = await standInEnv(`http://127.0.0.1:${port}/v1`);
-    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin", "--max-output-tokens", "64"], env);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "standin", "--max-output-tokens", "64"],
+      env,
+    );
     if (!resolved.ok) throw new Error(resolved.message);
     const reply = await ask(resolved.provider);
     expect(String(reply.content)).toContain("capped ok");
@@ -193,14 +387,39 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
   it("never stacks a second retry layer, and leaves the echo model as it is", async () => {
     const standIn = await rateLimitedStandIn(0, "0");
     const { env } = await standInEnv(standIn.baseUrl);
-    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin"], env);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "standin"],
+      env,
+    );
     if (!resolved.ok) throw new Error(resolved.message);
     expect(wrapCliModelRetry(resolved.provider, env)).toBe(resolved.provider);
-    const core = await resolveBackendProvider(["--backend", "cohere", "--model", "command-a"], { ...env, COHERE_API_KEY: FAKE_OPENAI_KEY });
+    const core = await resolveBackendProvider(["--backend", "cohere", "--model", "command-a"], {
+      ...env,
+      COHERE_API_KEY: FAKE_OPENAI_KEY,
+    });
     if (!core.ok) throw new Error(core.message);
     expect(isRetryingModelProvider(core.provider)).toBe(true);
     expect(wrapCliModelRetry(core.provider, env)).toBe(core.provider);
-    const echo: ModelProvider = { id: "echo", supports: ["text"], generate: async () => ({ content: "echo" }) };
+    // The output cap hides the retry mark, so it goes over the layer: --max-retries N sends 1 + N requests, capped or not.
+    for (const [retries, cap] of [
+      ["0", []],
+      ["1", []],
+      ["1", ["--max-output-tokens", "64"]],
+    ] as const) {
+      const limited = await rateLimitedStandIn(100, "0");
+      const gateway = await resolveBackendProvider(
+        ["--backend", "gateway", "--model", "standin", "--max-retries", retries, ...cap],
+        { ...env, OMEGA_MODEL_BASE_URL: limited.baseUrl, OMEGA_MODEL_API_KEY: FAKE_OPENAI_KEY },
+      );
+      if (!gateway.ok) throw new Error(gateway.message);
+      await expect(ask(gateway.provider)).rejects.toThrow(/429/);
+      expect(limited.hits()).toBe(1 + Number(retries));
+    }
+    const echo: ModelProvider = {
+      id: "echo",
+      supports: ["text"],
+      generate: async () => ({ content: "echo" }),
+    };
     expect(wrapCliModelRetry(echo, env)).toBe(echo);
   });
 });
