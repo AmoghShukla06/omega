@@ -30,7 +30,7 @@ Runs one society on the goal and prints its members with their roles, the result
 | `elastic` | `omega chat`'s elastic turn: one call splits the goal into independent parts, one member works on each, and one call joins their answers. | 120 s for the whole run |
 | `tree` | The society tree with `omega chat`'s execution verifier: no roles call and no merge call; execution depends on the language, host and opt-in described below. | 180 s for the whole tree, within the tree's step and per-subtask limits |
 
-`--max-seconds <n>` sets the whole run's time limit to `n` seconds on any route. On `fixed` and `tree`, a call still running when the society tree's result is final is stopped, so the run does not wait for it.
+`--max-seconds <n>` sets the whole run's time limit to `n` seconds on any route. With `--member-copies` the default is 1800 s on both of its routes, because the time a card waits for your answer counts. On `fixed` and `tree`, a call still running when the society tree's result is final is stopped, so the run does not wait for it.
 
 `--token-budget <n>` and `--cost-budget-usd <usd>` set the whole run's budget on every route. Every model call of the run counts: the roles call, the planning, the members and their check-ins, and the merge or join call.
 
@@ -61,11 +61,11 @@ An unverified answer is not an exit-code check. A block that runs and fails make
 | `--route fixed\|elastic\|tree` | `fixed` | The runner, from the table above. |
 | `--model <vendor:model>` | the model `omega chat` uses with no flags | The model for every call of the run, resolved as `omega run --backend <vendor> --model <model>` resolves it: a key stored by `omega login` or the vendor's key variable, or a custom provider by its id. `echo` runs the plumbing with no model. Without `--model`, the run takes the backend and model saved in the current directory's `.omega/chat.config.json` (where `omega setup` saves them) or in `~/.omega/config.json`, as `omega chat` does, and otherwise the one the environment gives. A run whose chat model would be the offline echo fallback is refused (exit 2). |
 | `--max-agents <n>` | 5 (`fixed`, `tree`), 8 (`elastic`) | On `fixed` and `tree`, 1 to 5: the member limit the society keeps to when it selects which members survive, which the society tree caps at 5. On `elastic`, 1 to 32: the most members at once. A larger value is refused (exit 2) before any model call. |
-| `--max-seconds <n>` | 60 (`fixed`), 120 (`elastic`), 180 (`tree`) | The whole run's time limit in seconds, 1 to 3600, on every route. Another value is refused (exit 2) before any model call. A run it stops ends with `terminatedBy` `stopped at the <n> s time limit (--max-seconds)`. |
+| `--max-seconds <n>` | 60 (`fixed`), 120 (`elastic`), 180 (`tree`), 1800 with `--member-copies` | The whole run's time limit in seconds, 1 to 3600, on every route. Another value is refused (exit 2) before any model call. A run it stops ends with `terminatedBy` `stopped at the <n> s time limit (--max-seconds)`. |
 | `--token-budget <n>` | none | The run's token budget, a whole number of at least 1, on every route. Another value, such as `1.5`, or a model that reports no token usage, such as `echo`, is refused (exit 2) before any model call. A run it stops ends with `terminatedBy` `stopped at the token budget: <used> of <n> tokens used (--token-budget)`. |
 | `--cost-budget-usd <usd>` | none | The run's cost budget in US dollars, a plain decimal amount above 0, such as `0.50`, on every route. Another value, such as `1e3`, or a model with no price, is refused (exit 2) before any model call. A run it stops ends with `terminatedBy` `stopped at the cost budget: $<used> of $<usd> used (--cost-budget-usd)`. |
 | `--max-output-tokens <n>` | none | The most output tokens any one model call may produce. |
-| `--member-copies` | off | Opt-in, on the `fixed` and `tree` routes (`elastic` is refused, exit 2). Each member changes files and runs commands in its own copy under `.omega/society-copies/<run>`. Each write and command asks for approval, as `omega chat` asks. At the end one approval card shows the diff against the directory and any conflicts: approve applies it, deny keeps the staged copy and changes nothing. |
+| `--member-copies` | off | Opt-in, on the `fixed` and `tree` routes (`elastic` is refused, exit 2). Each member changes files and runs commands in its own copy under `.omega/society-copies/<run>`. Each write and command asks for approval, as `omega chat` asks. At the end one approval card lists the changes against the directory and any conflicts: approve applies them, deny keeps the staged copy and changes nothing. It needs a terminal to ask at; without one it is refused (exit 2) before any model call. |
 | `--max-concurrent-subtasks <n>` | 4 | With `--member-copies` only: the members working at once, 2 to 32. Without `--member-copies`, or outside the range, it is refused (exit 2) before any model call. |
 | `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. |
 
@@ -77,6 +77,14 @@ What it prints:
 - **Terminated:** `no` when the run delivered its result (`terminatedBy: null`). Otherwise why it stopped: a spent budget's `stopped at the token budget: ...` or `stopped at the cost budget: ...`, `stopped at the <n> s time limit (--max-seconds)` at the run's time limit on any route (`stopped at the 180 s time limit (--max-seconds)` for the tree's default), the tree's termination reason (such as `failed`), the `elastic` route's reason, or `the assembled answer read as working notes, not a final answer`. A partial result is still printed.
 
 ### Member copies
+
+The cards appear on the terminal, on standard error, so standard output can go to a file. They come one at a time, also when several members work at once, and a member's card names the member. Answer `o` to approve once; `d`, Enter or anything else refuses. Ctrl-C stops the run (exit 130).
+
+A member's card shows the change against the file as that member's copy has it. A write you refuse does not reach the directory, and the member's shell cannot make the same write instead. The card at the end lists only what the members' copies hold: approve one member's file, refuse another's, and only the first is on it.
+
+Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs.
+
+A run that applies no change exits 1, with `deliverable: false` and a `terminatedBy` that says why: every write and command was refused, you denied the card at the end, or no member changed a file.
 
 With `--member-copies` the run ends with a status line after the result:
 
@@ -108,9 +116,9 @@ Loads agent-task fitness records (`[{ agentId, taskType, successRate, sampleSize
 
 | Code | When |
 | --- | --- |
-| `0` | `run` delivered its result; `form` formed a society or printed a blocked plan; `optimize` printed a proposal. |
-| `1` | An unknown subcommand, or a `run` that stopped without its result. |
-| `2` | A usage error: an unknown flag, a missing or unreadable file, a file that is not the expected JSON, a bad value, no model to run on, or a `run` budget the model cannot measure (`--cost-budget-usd` on a model with no price, `--token-budget` on a model that reports no token usage). Also an unformed `form`. |
+| `0` | `run` delivered its result, and with `--member-copies` applied a change to the directory; `form` formed a society or printed a blocked plan; `optimize` printed a proposal. |
+| `1` | An unknown subcommand, a `run` that stopped without its result, or a `--member-copies` run that applied no change. |
+| `2` | A usage error: an unknown flag, a missing or unreadable file, a file that is not the expected JSON, a bad value, no model to run on, a `run` budget the model cannot measure (`--cost-budget-usd` on a model with no price, `--token-budget` on a model that reports no token usage), or `--member-copies` with no terminal to ask at. Also an unformed `form`. |
 | `3` | A `run` that its `--token-budget` or `--cost-budget-usd` stopped. Its partial result is printed. |
 
 ## Examples
