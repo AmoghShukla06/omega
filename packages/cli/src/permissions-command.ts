@@ -283,9 +283,9 @@ function printPermissionRequestQueue(input: {
     `Requests: ${input.permissions.length}`,
     ...input.permissions.map(
       (permission) =>
-        `- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}\n  ${permission.reason}\n  permissions=${permission.permissions.map((item) => item.id).join(",") || "tool-approval"}` +
+        `${printableName(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(permission.reason, 1000)}\n  permissions=${printableName(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
         // Later calls folded into this request: approving it grants each of them too.
-        (permission.callers ?? []).map((caller) => `\n  also for ${describeCaller(caller)}`).join("")
+        (permission.callers ?? []).map((caller) => `\n  also for ${printableName(describeCaller(caller))}`).join("")
     )
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
@@ -309,7 +309,7 @@ function printPermissionGrantList(input: {
     `Grants: ${input.grants.length}`,
     ...input.grants.map(
       (grant) =>
-        `- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`
+        printableName(`- ${grant.id} status=${grant.status} tool=${grant.toolName} duration=${grant.duration} session=${grant.sessionId} request=${grant.requestId}`)
     )
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
@@ -340,7 +340,7 @@ function printPermissionDecision(input: {
     `Grants: ${input.result.grants.length}`,
     `Store: ${input.path}`
   ];
-  process.stdout.write(`${lines.join("\n")}\n`);
+  process.stdout.write(`${lines.map(printableName).join("\n")}\n`);
 }
 
 /**
@@ -465,9 +465,9 @@ async function decideWatchedPermissionPrompt(
     process.stdout.write("No permission request id found; skipping decision.\n");
     return;
   }
-  const answer = (await readline.question(`Approve ${permissionId}? [y/N/s] `)).trim().toLowerCase();
+  const answer = (await readline.question(`Approve ${consentText(permissionId, CONSENT_NAME_MAX)}? [y/N/s] `)).trim().toLowerCase();
   if (answer !== "y" && answer !== "yes" && answer !== "n" && answer !== "no") {
-    process.stdout.write(`Skipped ${permissionId}.\n`);
+    process.stdout.write(`Skipped ${printableName(permissionId)}.\n`);
     return;
   }
   const approved = answer === "y" || answer === "yes";
@@ -608,3 +608,7 @@ export async function permissionsCliCommand(args: string[]): Promise<number> {
   }
   return permissionsCommand(args);
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONSENT_NAME_MAX, consentText } from "./consent-text.js";
+import { printableName } from "./chat/terminal-text-sanitizer.js";

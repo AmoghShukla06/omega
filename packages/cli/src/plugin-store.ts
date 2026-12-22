@@ -471,8 +471,8 @@ export function readPluginRegistry(env: NodeJS.ProcessEnv = process.env): OmegaP
     return EMPTY_OMEGA_PLUGIN_REGISTRY;
   }
   return parseOmegaPluginRegistry(raw, (value) => {
-    const parsed = parseOmegaPluginManifest(value);
-    return parsed.ok ? parsed.manifest : undefined;
+    const parsed = parseOmegaPluginManifest(value), usable = parsed.ok ? parsed : parseOmegaPluginManifest(withPrintableText(value));
+    return usable.ok ? usable.manifest : undefined;
   });
 }
 
@@ -565,3 +565,13 @@ export function installedPluginRecord(options: {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+
+/**
+ * A stored manifest with its text's control characters written out. An earlier version installed manifests whose names hold
+ * them; read this way, such a plugin is still listed and can be removed, and the other plugins stay changeable. It is never
+ * started: its manifest on disk is refused, so its integrity check answers unreadable.
+ */
+function withPrintableText(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value ?? null), (_key, item: unknown) => (typeof item === "string" ? printableName(item) : item));
+}
+import { printableName } from "./chat/terminal-text-sanitizer.js";

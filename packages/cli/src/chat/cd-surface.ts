@@ -93,7 +93,7 @@ async function runCd(input: CdSlashCommandInput, rawTarget: string, json: boolea
   const env = input.env ?? input.io.env ?? process.env;
   const current = path.resolve(input.workspaceRoot);
   const say = (receipt: Record<string, unknown>, human: string): void => {
-    writeOut(input.io, json ? `${JSON.stringify({ cd: receipt })}\n` : `${human}\n`);
+    writeOut(input.io, json ? `${JSON.stringify({ cd: receipt })}\n` : `${printableName(human)}\n`);
   };
   if (rawTarget.length === 0) {
     if (json) {
@@ -183,7 +183,7 @@ async function askTrust(input: CdSlashCommandInput, target: string, json: boolea
   const answer = await withControlPrompt(input.promptIo, {
     ...(signal !== undefined ? { signal } : {})
   }, (session) => session.readLine(() => {
-    writeOut(input.io, `\n  ${target} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.\n  Trust it and move this chat there? [y/N] › `);
+    writeOut(input.io, `\n  ${printableName(target)} is not trusted yet. Trusting it lets Omega read its AGENTS.md and project files and run its tools there.\n  Trust it and move this chat there? [y/N] › `);
   })).catch(() => undefined);
   if (answer === undefined) return "no-answer";
   return /^(y|yes)$/i.test(answer.trim()) ? "yes" : "no";
@@ -196,3 +196,6 @@ function isDirectory(dir: string): boolean {
     return false;
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { printableName } from "./terminal-text-sanitizer.js";

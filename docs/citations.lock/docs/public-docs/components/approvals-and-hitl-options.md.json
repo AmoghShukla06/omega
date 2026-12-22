@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/approvals-and-hitl-options.md": {
-      "packages/cli/src/permissions-command.ts:315-386": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "6284cc99615f" }],
+      "packages/cli/src/permissions-command.ts:315-386": [{ "text": "process.stdout.write(`${lines.join(\"\\n\")}\\n`);", "sha": "8739fc9532cd" }],
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],

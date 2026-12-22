@@ -314,7 +314,7 @@ function parseMcpServers(
 
 /** Parse + validate an `omega.plugin.json` value. Fail-closed: any error means nothing is installed. */
 export function parseOmegaPluginManifest(value: unknown): OmegaPluginManifestParse {
-  const errors: string[] = [];
+  const errors: string[] = manifestNameErrors(value);
   if (!isRecord(value)) {
     return { ok: false, errors: [`${OMEGA_PLUGIN_MANIFEST_FILE} must contain a JSON object`] };
   }
@@ -483,3 +483,33 @@ export function resolveOmegaPluginPlaceholders(
     return context.config[token.slice("config:".length)] ?? "";
   });
 }
+
+/** Control characters, line separators and text-direction controls: a name holding one can move, hide or reorder the line it is printed on. */
+const NAME_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
+
+/**
+ * The manifest's free-form names (plugin, publisher, tools, contribution points) may not hold {@link NAME_CONTROL} characters;
+ * ids, server names and config names already match a strict pattern. The error names the field and never repeats its text.
+ */
+function manifestNameErrors(value: unknown): string[] {
+  if (!isRecord(value)) return [];
+  const errors: string[] = [];
+  const check = (name: unknown, label: string): void => {
+    if (typeof name === "string" && regExpTest(NAME_CONTROL, name)) errors.push(`${label} must not contain control characters, line breaks or text-direction controls`);
+  };
+  check(value["name"], "name");
+  check(value["publisher"], "publisher");
+  const contributes = value["contributes"];
+  if (!isRecord(contributes)) return errors;
+  Object.keys(contributes).forEach((key, index) => check(key, `contributes key ${index + 1}`));
+  const servers = contributes["mcpServers"];
+  if (!Array.isArray(servers)) return errors;
+  for (const [index, server] of servers.entries()) {
+    const tools = isRecord(server) ? server["tools"] : undefined;
+    if (Array.isArray(tools)) for (const [i, tool] of tools.entries()) check(tool, `contributes.mcpServers[${index}].tools[${i}]`);
+  }
+  return errors;
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { regExpTest } from "./own-fields.js";

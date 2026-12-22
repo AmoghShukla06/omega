@@ -244,7 +244,7 @@ export function trustInventoryGroupLine(entry: DirectoryTrustInventoryGroup): st
   const shown = entry.items.slice(0, TRUST_INVENTORY_ITEMS_SHOWN);
   const more = entry.items.length - shown.length;
   const names = shown.length === 0 ? "none" : `${shown.join(", ")}${more > 0 ? `, +${more} more` : ""}`;
-  return `${entry.label} (${entry.items.length}): ${names}${entry.note !== undefined ? ` · ${entry.note}` : ""}`;
+  return `${entry.label} (${entry.items.length}): ${names}${entry.note !== undefined ? ` · ${printableText(entry.note)}` : ""}`;
 }
 
 /**

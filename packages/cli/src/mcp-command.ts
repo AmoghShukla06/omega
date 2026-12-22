@@ -123,7 +123,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     for (const s of mergedServers) {
       const target = s.url
         ? `${s.url} (${s.transport ?? "http"})`
-        : `${s.command ?? "?"}${s.args && s.args.length ? " " + s.args.join(" ") : ""}`;
+        : consentCommandLine(s.command ?? "?", s.args ?? []);
       const flags = [
         ...(s.enabled === false ? ["disabled"] : []),
         s.trusted ? "trusted" : "gated",
@@ -131,7 +131,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
         ...(s.env ? [`${Object.keys(s.env).length} env`] : []),
         ...(s.authTokenEnv ? [`auth:${s.authTokenEnv}`] : [])
       ].join(", ");
-      out(`  • ${s.name}  →  ${target}   [${flags}]\n`);
+      out(`${printableName(`  • ${s.name}  →  ${target}   [${flags}]`)}\n`);
     }
     out(scope === "project"
       ? `\nnote: project-scope servers never auto-load (safety floor) — copy to user scope to run them. ` +
@@ -907,3 +907,7 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { consentCommandLine } from "./consent-text.js";
+import { printableName } from "./chat/terminal-text-sanitizer.js";

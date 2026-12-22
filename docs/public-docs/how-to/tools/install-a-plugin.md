@@ -121,12 +121,12 @@ Notes (acme.notes@1.0.0)
   integrity: sha256:<fingerprint> over 2 file(s)
   requires omega >=0.0.1 (running 1.8.2)
 
+  Reads configuration from the environment (values are never stored here):
+    NOTES_FILE (required) — The JSON file the notes are kept in.
+
   Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:
     acme.notes.notes:  node ${pluginRoot}/notes-server.mjs
       tools bridge as acme.notes.notes_<tool>
-
-  Reads configuration from the environment (values are never stored here):
-    NOTES_FILE (required) — The JSON file the notes are kept in.
 
 Installed acme.notes@1.0.0 → <dir>/home/.omega/plugins.json
 Status: disabled (omega plugins enable <id>)

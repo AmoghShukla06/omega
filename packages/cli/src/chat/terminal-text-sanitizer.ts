@@ -167,3 +167,16 @@ export function workflowApprovalTerminalText(value: string): string {
     return code <= 0xffff ? `\\u${digits.padStart(4, "0")}` : `\\u{${code.toString(16)}}`;
   });
 }
+
+/**
+ * Outside text as one printable line with nothing dropped: a control character (escape sequences and line breaks included),
+ * a bidi control, a lone surrogate and any character a terminal draws as nothing is written as `\uXXXX`. It cannot move the
+ * cursor, clear a line, reorder or hide text. Unlike {@link sanitizeExternalTerminalText} it removes nothing, so a command
+ * shown through it is the whole command.
+ */
+export function printableName(name: string): string {
+  return regExpReplace(name, /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu, (character) => {
+    const code = character.codePointAt(0)!.toString(16);
+    return code.length <= 4 ? `\\u${code.padStart(4, "0")}` : `\\u{${code}}`;
+  });
+}

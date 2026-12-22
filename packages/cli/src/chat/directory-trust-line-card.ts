@@ -47,9 +47,9 @@ export const LINE_MODE_TRUST_LATER_NOTE =
 export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promise<DirectoryTrustDecision | undefined> {
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
   input.write([
-    `Trust this folder? ${ceremony.directory}`,
-    `  ${ceremony.escalation.scopeNote}`,
-    ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${ceremony.escalation.reason}`] : []),
+    `Trust this folder? ${printableName(ceremony.directory)}`,
+    `  ${printableName(ceremony.escalation.scopeNote)}`,
+    ...(ceremony.escalation.escalated && ceremony.escalation.reason !== undefined ? [`  ${printableName(ceremony.escalation.reason)}`] : []),
     "  Chat uses this folder's instruction files, agents, skills, project settings and saved approvals only if you trust it.",
     ...ceremony.threatModel.map((line) => `  - ${line}`),
     "  Enter: run reduced — this session only, nothing saved; asks next launch.",

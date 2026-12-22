@@ -173,11 +173,11 @@ function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: stri
   }
   out(`Installed plugins (${rows.length}) — ${pluginRegistryPath(env)}\n\n`);
   for (const row of rows) {
-    out(`  ${row.id}@${row.version}  ${describeOmegaPluginAvailability(row.availability)}\n`);
-    out(`    ${row.name} — ${row.root}\n`);
-    out(`    servers: ${row.servers.join(", ")}\n`);
+    out(`  ${printableName(`${row.id}@${row.version}`)}  ${consentText(describeOmegaPluginAvailability(row.availability), 1000)}\n`);
+    out(`    ${consentText(row.name)} — ${printableName(row.root)}\n`);
+    out(`    servers: ${printableName(row.servers.join(", "))}\n`);
     if (row.unsupportedContributions.length > 0) {
-      out(`    declared, NOT loaded: ${row.unsupportedContributions.join(", ")}\n`);
+      out(`    declared, NOT loaded: ${consentText(row.unsupportedContributions.join(", "))}\n`);
     }
   }
   out("\n");
@@ -235,15 +235,15 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       return 1;
     }
     out(`Nothing was installed — ${OMEGA_PLUGIN_MANIFEST_FILE} is not valid:\n`);
-    for (const error of loaded.errors) out(`  - ${maskEchoedSpan(error)}\n`);
+    for (const error of loaded.errors) out(`  - ${consentText(maskEchoedSpan(error), 1000)}\n`);
     const hint = nestedPluginManifestHint(root, target);
     if (hint !== undefined) {
-      out(`  Did you mean: omega plugins add ${maskEchoedSpan(hint.suggestedPath)}\n`);
+      out(`  Did you mean: omega plugins add ${printableName(maskEchoedSpan(hint.suggestedPath))}\n`);
       if (hint.hubId !== undefined) out(`  (or install it from the Hub: omega hub add ${maskEchoedSpan(hint.hubId)} --install)\n`);
     }
     return 1;
   }
-  const { manifest, integrity } = loaded;
+  const { manifest, integrity } = loaded, pluginLabel = consentText(`${manifest.id}@${manifest.version}`, CONSENT_NAME_MAX);
 
   // `--json` is a machine surface: it must never block on an interactive prompt, so it requires the
   // same explicit `--yes` an operator gives off a TTY. Refusing is the fail-closed answer.
@@ -259,40 +259,40 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
-  // Print the FULL truth before asking: what will be spawned, what config it reads, what it claimed
-  // that we will not honour. An operator approving an install has seen the spawn line.
+  // Print the FULL truth before asking: what config it reads, what it claimed that we will not honour and, last, next to
+  // the question, what will be spawned. The manifest's text is one bounded line each, so none of it can hide that block.
   if (!asJson) {
-    out(`\n${manifest.name} (${manifest.id}@${manifest.version})\n`);
-    out(`  ${manifest.description}\n`);
-    if (manifest.publisher !== undefined) out(`  publisher: ${manifest.publisher}\n`);
-    if (manifest.homepage !== undefined) out(`  homepage: ${manifest.homepage}\n`);
-    out(`  root: ${root}\n`);
+    out(`\n${consentText(manifest.name, CONSENT_NAME_MAX)} (${pluginLabel})\n`);
+    out(`  ${consentText(manifest.description)}\n`);
+    if (manifest.publisher !== undefined) out(`  publisher: ${consentText(manifest.publisher, CONSENT_NAME_MAX)}\n`);
+    if (manifest.homepage !== undefined) out(`  homepage: ${consentText(manifest.homepage)}\n`);
+    out(`  root: ${printableName(root)}\n`);
     out(`  integrity: sha256:${integrity.fingerprint.slice(0, 16)} over ${integrity.files.length} file(s)${dependencyWords(integrity)}\n`);
     out(`  requires omega ${manifest.engines.omega} (running ${omegaCliVersion()})\n`);
-    out("\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n");
-    for (const server of manifest.contributes.mcpServers) {
-      const where = server.command !== undefined
-        ? maskForDisplay(`${server.command} ${server.args.join(" ")}`).trim() // the preview is masked before trimming; the manifest's command and args are unchanged (review R32S12/S13-OPS-PLUGIN-*)
-        : `HTTP ${server.url ?? ""}`;
-      out(`    ${manifest.id}.${server.name}:  ${where}\n`);
-      out(`      tools bridge as ${`${manifest.id}.${server.name}`.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
-    }
     if (manifest.config.length > 0) {
       out("\n  Reads configuration from the environment (values are never stored here):\n");
       for (const entry of manifest.config) {
-        out(`    ${entry.name}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
-        out(entry.description.length > 0 ? ` — ${entry.description}\n` : "\n");
+        out(`    ${consentText(entry.name, CONSENT_NAME_MAX)}${entry.required ? " (required)" : " (optional)"}${entry.secret ? " [secret]" : ""}`);
+        out(entry.description.length > 0 ? ` — ${consentText(entry.description)}\n` : "\n");
       }
     }
     if (manifest.unsupportedContributions.length > 0) {
-      out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${manifest.unsupportedContributions.join(", ")}\n`);
+      out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${consentText(manifest.unsupportedContributions.join(", "))}\n`);
     }
-    out("\n");
+    out("\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n");
+    const commands: string[] = [];
+    for (const server of manifest.contributes.mcpServers) {
+      const name = consentText(`${manifest.id}.${server.name}`, CONSENT_NAME_MAX);
+      const where = server.command !== undefined ? consentCommandLine(server.command, server.args) : printableName(`HTTP ${server.url ?? ""}`);
+      out(`    ${name}:  ${where}\n      tools bridge as ${name.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
+      commands.push(`${name}:  ${where}`);
+    }
+    out(`${consentOverflowNotice(commands, process.stdout)}\n`);
   }
 
   const skipPrompt = args.includes("--yes");
   if (!skipPrompt) {
-    const confirmed = await askConfirm(io, `Install ${manifest.id}@${manifest.version}?`);
+    const confirmed = await askConfirm(io, `Install ${pluginLabel}?`);
     if (!confirmed) {
       out("Nothing was installed.\n");
       return 1;
@@ -415,19 +415,19 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
     return 0;
   }
 
-  out(`\n${plugin.manifest.name} (${plugin.id}@${plugin.version})\n`);
-  out(`  ${plugin.manifest.description}\n`);
-  out(`  root: ${plugin.root}\n  installed: ${plugin.installedAt}\n`);
-  out(`  status: ${describeOmegaPluginAvailability(availability)}\n`);
+  out(`\n${consentText(plugin.manifest.name)} (${printableName(`${plugin.id}@${plugin.version}`)})\n`);
+  out(`  ${consentText(plugin.manifest.description)}\n`);
+  out(`  root: ${printableName(plugin.root)}\n  installed: ${plugin.installedAt}\n`);
+  out(`  status: ${consentText(describeOmegaPluginAvailability(availability), 1000)}\n`);
   out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\n`);
   out(`\n  Servers that WOULD start now (${servers.length}):\n`);
   for (const server of servers) {
-    out(`    ${server.name} [${server.transport}] ${server.command ?? server.url ?? ""} ${(server.args ?? []).join(" ")}\n`);
+    out(`    ${printableName(server.name)} [${server.transport}] ${server.command !== undefined ? consentCommandLine(server.command, server.args ?? []) : printableName(server.url ?? "")}\n`);
     if (server.envKeys.length > 0) out(`      env: ${server.envKeys.join(", ")}\n`);
   }
-  for (const skip of resolution.skipped) out(`    (not starting) ${skip.note}\n`);
+  for (const skip of resolution.skipped) out(`    (not starting) ${consentText(skip.note, 1000)}\n`);
   if (plugin.manifest.unsupportedContributions.length > 0) {
-    out(`\n  Declared, NOT loaded: ${plugin.manifest.unsupportedContributions.join(", ")}\n`);
+    out(`\n  Declared, NOT loaded: ${consentText(plugin.manifest.unsupportedContributions.join(", "))}\n`);
   }
   out("\n");
   return 0;
@@ -473,7 +473,7 @@ async function verifyPlugins(args: readonly string[], io: PluginCommandIo, out: 
     out(`${JSON.stringify({ protocol: OMEGA_PLUGINS_VERIFY_PROTOCOL, total: results.length, failed: bad.length, results })}\n`);
     return bad.length > 0 ? 1 : 0;
   }
-  for (const result of results) out(`  ${result.status === "ok" ? "ok      " : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\n`);
+  for (const result of results) out(`  ${result.status === "ok" ? "ok      " : `${result.status.padEnd(8)}`} ${printableName(result.id)}  ${consentText(result.detail, 1000)}\n`);
   if (bad.length > 0) {
     out(`\n${bad.length} plugin(s) changed on disk since install and will NOT be started until re-approved.\n`);
     out("Read the diff, then re-run 'omega plugins add <dir>' to re-record, or 'omega plugins remove <id>'.\n");
@@ -604,4 +604,6 @@ async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
-import { cutShaped, HEX_SHAPE, maskForDisplay } from "./display-cut.js";
+import { cutShaped, HEX_SHAPE } from "./display-cut.js";
+import { CONSENT_NAME_MAX, consentCommandLine, consentOverflowNotice, consentText } from "./consent-text.js";
+import { printableName } from "./chat/terminal-text-sanitizer.js";

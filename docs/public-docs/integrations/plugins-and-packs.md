@@ -310,7 +310,7 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
 | `config` | `{ name, description?, required?, secret? }[]` | `[]` | Environment variables the plugin reads. |
 | `contributes.mcpServers` | `{ name, command?, args?, env?, url?, headers?, tools? }[]` | required | The MCP servers the plugin runs; at least one. |
 
-- **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install.
+- **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install. A `name`, `publisher`, tool name or contribution name with a control character, a line break or a text-direction control is refused.
 - **`engines.omega`** is checked against the running CLI's version; a plugin outside its range reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
 - **`config`** lists variables by name, in upper snake case. Each is **`required`** and **`secret`** unless it says `false`: a missing required variable holds the plugin in `needs-config`, and the CLI prints a variable's name and at no point its value.
 - **`contributes.mcpServers`** entries each have a **`name`** (lowercase) and exactly one of **`command`** (stdio) or **`url`** (HTTP):
@@ -387,7 +387,7 @@ engines.omega ^1.0.0 on 0.0.1: false
 
 <details><summary>Source</summary>
 
-Every rule above (`packages/core/src/plugin-manifest.ts:116-121`, `packages/core/src/plugin-manifest.ts:153-314`, `packages/core/src/plugin-manifest.ts:316-387`); engine ranges (`packages/core/src/plugin-manifest.ts:400-425`); the command-exists check at install (`packages/cli/src/plugin-store.ts:391-407`).
+Every rule above (`packages/core/src/plugin-manifest.ts:116-121`, `packages/core/src/plugin-manifest.ts:153-314`, `packages/core/src/plugin-manifest.ts:316-387`, `packages/core/src/plugin-manifest.ts:487-512`); engine ranges (`packages/core/src/plugin-manifest.ts:400-425`); the command-exists check at install (`packages/cli/src/plugin-store.ts:391-407`).
 
 </details>
 

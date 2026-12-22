@@ -41,7 +41,7 @@ export function renderCards(cards: readonly RegistryCard[]): string {
   if (cards.length === 0) return "No approved entries match.\n";
   const lines = [`${pad("REFERENCE", 34)} ${pad("KIND", 9)} ${pad("TITLE", 36)} ${pad("VERSION", 9)} ${pad("TIER", 19)} ${pad("NO KEY", 7)} ${pad("LIKES", 6)} INSTALLS 30D`];
   for (const card of cards) {
-    lines.push(`${pad(`hub:${card.ref}`, 34)} ${pad(card.kind, 9)} ${pad(card.title ?? "", 36)} ${pad(card.latestVersion ?? "yanked", 9)} ${pad(describeTier(card.publisher.tier), 19)} ${pad(card.noKeyNeeded ? "yes" : "no", 7)} ${pad(count(card.likes), 6)} ${count(card.installs30d)}`);
+    lines.push(printableName(`${pad(`hub:${card.ref}`, 34)} ${pad(card.kind, 9)} ${pad(card.title ?? "", 36)} ${pad(card.latestVersion ?? "yanked", 9)} ${pad(describeTier(card.publisher.tier), 19)} ${pad(card.noKeyNeeded ? "yes" : "no", 7)} ${pad(count(card.likes), 6)} ${count(card.installs30d)}`));
   }
   return `${lines.join("\n")}\n`;
 }
@@ -89,7 +89,7 @@ export function renderShow(entry: RegistryEntry, meta: RegistryVersion, ref: Hub
     `Run from an Omega checkout's CLI: omega hub run ${formatRef(ref)}`,
     ""
   ];
-  return lines.join("\n");
+  return lines.map(printableName).join("\n");
 }
 
 export async function registryShow(client: RegistryClient, ref: HubRef, json: boolean, out: (text: string) => void, env: NodeJS.ProcessEnv = {}): Promise<number> {
@@ -107,3 +107,4 @@ export async function registryShow(client: RegistryClient, ref: HubRef, json: bo
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, DATE_SHAPE, HEX_SHAPE, DIGEST_SHAPE } from "../../display-cut.js";
+import { printableName } from "../../chat/terminal-text-sanitizer.js";

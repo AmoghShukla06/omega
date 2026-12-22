@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
-import { directoryTrustPreview } from "../../directory-trust-preview.js";
+import { directoryTrustPreview, printableName } from "../../directory-trust-preview.js";
 import {
   CONSENT_DISARM_NOTICE,
   type ConsentKey,
@@ -352,7 +352,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const width = columns !== undefined ? Math.min(columns, 88) : undefined;
   const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
-  const { escalation } = ceremony;
+  const { escalation } = ceremony, shownDirectory = printableName(ceremony.directory);
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
 
@@ -397,12 +397,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
 
   if (short) {
     const pathBudget = (width ?? 40) * 2;
-    const directory = ceremony.directory.length > pathBudget ? `…${ceremony.directory.slice(1 - pathBudget)}` : ceremony.directory;
+    const directory = shownDirectory.length > pathBudget ? `…${shownDirectory.slice(1 - pathBudget)}` : shownDirectory;
     return (
       <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
         <Text bold color={theme.warn}>Directory trust check</Text>
         <Box height={2} overflow="hidden"><Text color={theme.text}>{directory}</Text></Box>
-        <Text color={theme.warn} wrap="truncate-end">{escalation.reason ?? escalation.scopeNote}</Text>
+        <Text color={theme.warn} wrap="truncate-end">{printableName(escalation.reason ?? escalation.scopeNote)}</Text>
         <Text color={theme.warn}>Risk: prompt injection</Text>
         <Text color={theme.success}>Risky shell still requires approval</Text>
         <Text color={theme.muted}>Trust · Run reduced · Preview</Text>
@@ -427,11 +427,11 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.warn} bold>{"⚠ "}</Text>
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
       </Box>
-      <Text color={theme.muted}>{`directory  ${ceremony.directory}`}</Text>
+      <Text color={theme.muted}>{`directory  ${shownDirectory}`}</Text>
       {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
-      <Text color={theme.muted}>{escalation.scopeNote}</Text>
+      <Text color={theme.muted}>{printableName(escalation.scopeNote)}</Text>
       {escalation.escalated && escalation.reason !== undefined ? (
-        <Text color={theme.warn}>{`▲ ${escalation.reason}`}</Text>
+        <Text color={theme.warn}>{`▲ ${printableName(escalation.reason)}`}</Text>
       ) : null}
       {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
         <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>

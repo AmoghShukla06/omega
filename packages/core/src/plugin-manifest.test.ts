@@ -46,6 +46,35 @@ describe("parseOmegaPluginManifest", () => {
     expect(parsed.errors.join(" ")).toContain("namespaced");
   });
 
+  it.each([0x07, 0x0a, 0x0d, 0x1b, 0x7f, 0x9b, 0x2028, 0x202e, 0x2066].map((code) => [code.toString(16), String.fromCharCode(code)]))(
+    "refuses U+%s in every free-form name, naming the field and not repeating its text", (_hex, character) => {
+      const name = `shown${character}hidden`;
+      const parsed = parseOmegaPluginManifest({
+        ...valid, name, publisher: name,
+        contributes: { mcpServers: [{ ...valid.contributes.mcpServers[0], tools: ["count", name] }], [name]: [] }
+      });
+      const refusal = "must not contain control characters, line breaks or text-direction controls";
+      expect(parsed).toEqual({
+        ok: false,
+        errors: expect.arrayContaining(["name", "publisher", "contributes key 2", "contributes.mcpServers[0].tools[1]"].map((field) => `${field} ${refusal}`))
+      });
+      expect(JSON.stringify(parsed)).not.toContain("shown");
+    }
+  );
+
+  it("refuses control characters in ids, server names and config names", () => {
+    const server = valid.contributes.mcpServers[0], config = valid.config[0];
+    for (const manifest of [
+      { ...valid, id: "acme.word\ncount" },
+      { ...valid, contributes: { mcpServers: [{ ...server, name: "word\u001bcount" }] } },
+      { ...valid, config: [{ ...config, name: "ACME\r_TOKEN" }] }
+    ]) expect(parseOmegaPluginManifest(manifest).ok).toBe(false);
+  });
+
+  it("still accepts names in any script, and a description over several lines", () => {
+    expect(parseOk({ ...valid, name: "\u6587\u5b57\u6570 Z\u00e4hler \u{1f680}", description: "One line.\nAnother." }).name).toContain("Z\u00e4hler");
+  });
+
   it("rejects a manifest whose protocol is not omega-plugin/v1", () => {
     const parsed = parseOmegaPluginManifest({ ...valid, manifest: "omega-plugin/v2" });
     expect(parsed.ok).toBe(false);

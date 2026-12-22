@@ -187,10 +187,11 @@ export async function registryRun(ref: HubRef, options: HubRunOptions, io: Regis
   const blocklist = runBlocklist(io, action);
   if (!blocklist) return 1;
   if (!gate.pass(blocklist, { refs: [refKey(ref), record.ref], digest: record.digest, bundleSha256: record.bundleSha256 }, label)) return 1;
-  const question = record.tier === "official" ? undefined : `This runs ${label} by ${record.publisherName ?? record.ref.split("/")[0]} (${describeTier(record.tier)}: approved by a Future AGI maintainer, which is not a code audit) on your machine.${record.summary ? ` It says: ${record.summary}` : ""} Continue?`;
+  const question = record.tier === "official" ? undefined : `This runs ${label} by ${consentText(record.publisherName ?? record.ref.split("/")[0]!, CONSENT_NAME_MAX)} (${describeTier(record.tier)}: approved by a Future AGI maintainer, which is not a code audit) on your machine.${record.summary ? ` It says: ${consentText(record.summary)}` : ""} Continue?`;
   const checkout: HubCheckout = { ...io.checkout, repoRoot: copy.root, hubDir: path.join(copy.root, "hub") };
   return runEntry({ dir: copy.entryDir, label: `${label} (verified copy)` }, checkout, options, io, question);
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedValue } from "../../environment-variable-name.js";
+import { CONSENT_NAME_MAX, consentText } from "../../consent-text.js";
