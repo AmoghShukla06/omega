@@ -11,6 +11,7 @@ import { AddToQueue } from "../annotation-queues/AddToQueue.js";
 import { QueueReviewer } from "../annotation-queues/QueueReviewer.js";
 import { ReviewSheet } from "../annotation-queues/ReviewSheet.js";
 import { DeployAction } from "../app/DeployAction.js";
+import { DeployMenu } from "../app/DeployMenu.js";
 import { ProjectsLinks } from "../projects/ProjectsLink.js";
 import { useWorkspaceActions } from "../app/workspace-actions.js";
 import { Composer as ChatComposer } from "../chat/Composer.js";
@@ -170,8 +171,8 @@ async function show(caller: StudioCaller): Promise<HTMLElement> {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<ConnectionProvider connection={connection}>
-    {/* The header's Deploy and Stop or resume, and the ☰ menu whose Deployment items stand in for them on a phone. */}
-    <header data-testid="header"><DeployAction /><ProjectsLinks /></header>
+    {/* The header's Deploy and Stop or resume, the Deploy menu inside an agent, and the ☰ menu whose Deployment items stand in for them on a phone. */}
+    <header data-testid="header"><DeployAction /><DeployMenu /><ProjectsLinks /></header>
     <CallerPopover caller={caller} capabilities={[]} close={noop} signOut={noop} />
     <ChatComposer title="Support" answering={false} sending={false} problem={undefined} onSend={async () => true} onStop={noop} />
     <Transcript messages={[{ role: "user", turn: "turn_1", text: "Refund order A-1001" } as never, { role: "agent", turn: "turn_1", runId: "run_1", status: "succeeded", text: "Refunded.", error: null, toolCalls: [] }]}
@@ -236,8 +237,10 @@ async function show(caller: StudioCaller): Promise<HTMLElement> {
   await vi.waitFor(() => expect(host!.querySelector('[data-testid="schedule-new"]')).not.toBeNull());
   await vi.waitFor(() => expect(host!.querySelector('[data-testid="schedule-edit"]')).not.toBeNull());
   for (const control of ["project-rename", "queue-delete", "aq-add", "reviewer-claim", "thread-metadata-edit", "evaluator-next", "evaluator-delete", "dataset-row-edit", "experiment-start"]) await vi.waitFor(() => expect(host!.querySelector(`[data-testid="${control}"]`), control).not.toBeNull());
-  // Last, the header's ☰ menu, as a phone opens it: its Deployment items are drawn only while it is open.
+  // Last, the header's ☰ menu, as a phone opens it, and the Deploy menu, as a wide screen inside an agent opens it: their Deployment
+  // items are drawn only while each is open.
   await act(async () => { host!.querySelector<HTMLButtonElement>('[data-testid="header-menu"]')!.click(); });
+  await act(async () => { host!.querySelector<HTMLButtonElement>('[data-testid="header-deploy-menu"]')!.click(); });
   return host;
 }
 

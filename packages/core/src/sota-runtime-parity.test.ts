@@ -99,6 +99,54 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(review.fokSource).toBe("proxy");
   });
 
+  it("still consults metacognition under skipUnreadMetacognition once lowConfidence reads the answer", async () => {
+    let calls = 0;
+    const manager = new RuntimeContextManager({
+      thresholds: {
+        compactAtTokenFraction: 0.7,
+        consolidateAtEpisodicPressure: 1_000_000,
+        stuckRepeatCount: 4,
+        stallTurns: 6,
+        maxFreshStarts: 3,
+        lowConfidence: 0.3
+      },
+      windowMax: 100_000,
+      metacognition: {
+        id: "test-meta",
+        assessConfidence: async () => {
+          calls += 1;
+          return { confidence: 0.05, rationale: "low" };
+        }
+      },
+      engageMinTokens: 0,
+      skipUnreadMetacognition: true
+    });
+
+    const review = await manager.reviewTurn({
+      turn: 3,
+      lastAction: "shell",
+      lastOutcome: "shell: failed",
+      anchor: { systemPrompt: "sys", goal: "fix bug", constraints: [] },
+      messages: [
+        { role: "system", content: "sys" },
+        { role: "user", content: "fix bug" }
+      ],
+      estTokens: 20_000,
+      recallCoverage: 0.5,
+      rotSignals: [],
+      repeatCount: 2,
+      repeatedToolKey: "shell",
+      turnsSinceCoreProgress: 2,
+      sandboxId: "sbx"
+    });
+
+    // Rule 5 reads the answer: the model's low confidence pulls the estimate under lowConfidence.
+    expect(calls).toBe(1);
+    expect(review.fokSource).toBe("model");
+    expect(review.fok).toBeLessThan(0.3);
+    expect(review.decision.action).toBe("freshStart");
+  });
+
   it("escapes no-op compaction loops even when transcriptSummarizer is absent", async () => {
     const manager = new RuntimeContextManager({
       thresholds: {
@@ -656,4 +704,88 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(seenSystemZero).toHaveLength(2);
     expect(seenSystemZero[0]).toBe(seenSystemZero[1]);
   });
+
+  it("steps down first output-truncation recovery from configured high effort to medium", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "trunc-effort-stepdown",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) {
+          return {
+            content: "",
+            raw: { finishReason: "length" },
+            metadata: { ...THINKING_ONLY_METADATA },
+            usage: { inputTokens: 200, outputTokens: 20_000, reasoningTokens: 20_000 }
+          };
+        }
+        return { content: "Recovered cleanly." };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("trunc-agent", provider.id, ["shell"]),
+      { input: "Run task", sessionId: "trunc-effort-stepdown" },
+      { modelSettings: { reasoningEffort: "high" } }
+    );
+    expect(out.content).toBe("Recovered cleanly.");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.reasoningEffort).toBe("high");
+    expect(requests[1]!.reasoningEffort).toBe("medium");
+  });
+
+  it("omits reasoningEffort on output-truncation recovery when no effort is configured", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "trunc-effort-unconfigured",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) {
+          return {
+            content: "partial text",
+            raw: { finishReason: "length" },
+            usage: { inputTokens: 200, outputTokens: 1_000 }
+          };
+        }
+        return { content: "Recovered cleanly without injected effort." };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("trunc-unconfigured-agent", provider.id, ["shell"]),
+      { input: "Run task", sessionId: "trunc-effort-unconfigured" }
+    );
+    expect(out.content).toBe("Recovered cleanly without injected effort.");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.reasoningEffort).toBeUndefined();
+    expect(requests[1]!.reasoningEffort).toBeUndefined();
+    expect(Object.hasOwn(requests[1]!, "reasoningEffort")).toBe(false);
+  });
+
 });

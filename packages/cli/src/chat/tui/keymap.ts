@@ -206,3 +206,30 @@ export function applyKeymapCommand(
   }
   return { ok: true, overrides: next, keymap: resolved.keymap, note: `${action} → ${formatBinding(parsed.binding)}` };
 }
+
+/**
+ * Would Alt+`ch` act right now? The input guard asks this for an ESC + key read as one event (its rule
+ * 6): a chord that would act stays Alt+key; any other is Esc, then the key. Live chords are
+ * the ⌥, / ⌥. effort keys, ⌥b / ⌥f word motion on a non-empty draft, and the keymap's meta chords, and
+ * only while the composer surface owns input (an overlay ignores every Alt chord). Pure.
+ */
+export function metaChordActs(
+  ch: string,
+  context: { readonly composerFocused: boolean; readonly draft: string; readonly keymap: TuiKeymap }
+): boolean {
+  if (!context.composerFocused) {
+    return false;
+  }
+  if (ch === "," || ch === ".") {
+    return true;
+  }
+  if ((ch === "b" || ch === "f") && context.draft.length > 0) {
+    return true;
+  }
+  for (const binding of context.keymap.values()) {
+    if (binding.meta && !binding.ctrl && binding.input === ch) {
+      return true;
+    }
+  }
+  return false;
+}

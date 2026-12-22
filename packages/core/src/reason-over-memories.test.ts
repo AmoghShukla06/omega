@@ -361,7 +361,7 @@ describe("reasonOverMemories: an assembly-only retrieval key that never reaches 
     ] as const) {
       const query = await recalled(retrieval);
       expect(query.retrieval).toStrictEqual(expected);
-      expect(query.limit).toBe(10);
+      expect(query.limit).toBe(12);
     }
   });
 
@@ -369,7 +369,7 @@ describe("reasonOverMemories: an assembly-only retrieval key that never reaches 
     const getter = vi.fn(() => { throw new Error("reasonOverMemories getter ran"); });
     const query = await recalled(Object.defineProperty({ ...agentArm }, "reasonOverMemories", { enumerable: true, get: getter }));
     expect(query.retrieval).toStrictEqual(STORE_PROFILE); // W-ON-1: the default profile already carries the ON arm
-    expect(query.limit).toBe(10);
+    expect(query.limit).toBe(12);
     expect(getter).not.toHaveBeenCalled();
   });
 

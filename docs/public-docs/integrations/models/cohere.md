@@ -27,8 +27,8 @@ Run agents on Cohere's Command models by writing `cohere:<model>` as the agent's
 | Token usage | yes | From Cohere's `usage.tokens`, or `usage.billed_units` when that is all there is |
 | Image input | yes | Sent as `image_url` blocks; the model you name must accept images, such as a Command A Vision model |
 | File, audio and video input | no | Refused before the request is sent |
-| Temperature | yes | From the agent's spec |
-| Output cap (`max_tokens`) | partial | Sent only under a spend budget, or by a provider you build |
+| Temperature | yes | From a run's `modelSettings.temperature`, else the agent's spec |
+| Output cap (`max_tokens`) | yes | The run's cap (a spend budget's per-call cap, `modelSettings.maxOutputTokens` or `pidBudgetController`, the lowest when several are set), or `maxOutputTokens` on a request you send the provider yourself; else none |
 | Thinking | partial | Through `createCohereChatProvider`'s `thinking` option; a stream yields thinking as reasoning events |
 | Structured output | partial | Cohere's JSON mode through `responseFormat`; the prefix does not set it |
 | Built-in price | no | A spend budget needs your price for the model |
@@ -41,7 +41,7 @@ Run agents on Cohere's Command models by writing `cohere:<model>` as the agent's
 
 <details><summary>Source</summary>
 
-The route: `packages/core/src/native-protocol-routes.ts:32-45`, `packages/core/src/cohere-chat.ts:263-282`. What the provider supports and how it bills: `packages/core/src/cohere-chat.ts:127-134`. The request body: `packages/core/src/cohere-chat.ts:217-248`. Messages and images: `packages/core/src/cohere-chat.ts:284-322`. Tool names: `packages/core/src/native-provider-support.ts:40-66`. Usage: `packages/core/src/cohere-chat-stream.ts:43-59`. The matrix is asserted by `packages/core/src/cohere-chat.test.ts` and `examples/docs/integrations/models/im3/cohere.test.ts`.
+The route: `packages/core/src/native-protocol-routes.ts:32-45`, `packages/core/src/cohere-chat.ts:263-282`. What the provider supports and how it bills: `packages/core/src/cohere-chat.ts:127-134`. The request body: `packages/core/src/cohere-chat.ts:217-248`, with `temperature` and `max_tokens` from the request at `packages/core/src/cohere-chat.ts:240-241`; the runtime sets them at `packages/core/src/runtime.ts:5426-5428` and `packages/core/src/runtime.ts:5439-5447`. Messages and images: `packages/core/src/cohere-chat.ts:284-322`. Tool names: `packages/core/src/native-provider-support.ts:40-66`. Usage: `packages/core/src/cohere-chat-stream.ts:43-59`. The matrix is asserted by `packages/core/src/cohere-chat.test.ts` and `examples/docs/integrations/models/im3/cohere.test.ts`.
 
 </details>
 
@@ -329,7 +329,7 @@ The embedder: `packages/core/src/cohere-embedder.ts:105-148`. The known lengths:
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/native-provider-support.ts:80-83`. The retry: `packages/core/src/models.ts:7035-7044`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The failed finish reasons: `packages/core/src/cohere-chat-stream.ts:189-203`. The deadline: `packages/core/src/native-provider-support.ts:22-27`. The tool choice: `packages/core/src/cohere-chat.ts:217-226`.
+The error: `packages/core/src/native-provider-support.ts:80-83`. The retry: `packages/core/src/models.ts:7113-7122`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The failed finish reasons: `packages/core/src/cohere-chat-stream.ts:189-203`. The deadline: `packages/core/src/native-provider-support.ts:22-27`. The tool choice: `packages/core/src/cohere-chat.ts:217-226`.
 
 </details>
 
@@ -338,7 +338,7 @@ The error: `packages/core/src/native-provider-support.ts:80-83`. The retry: `pac
 > [!WARNING]
 > **Limits.**
 > - CI replays scripted Cohere responses and does not call Cohere, so a change in Cohere's API is not caught by these tests.
-> - Without a spend budget no `max_tokens` is sent from the prefix, so the length of an answer is Cohere's default for the model.
+> - Without a spend budget or a run's `modelSettings.maxOutputTokens` or `pidBudgetController`, no `max_tokens` is sent from the prefix, so the length of an answer is Cohere's default for the model.
 > - Omega has no price for Cohere models: a spend budget needs your price for each model id.
 > - `usage` counts the tokens the model read (`usage.tokens`), which include Cohere's prompt template and can be more than Cohere bills.
 > - Citations, documents (Cohere's retrieval-augmented mode), `safety_mode`, stop sequences and seeds are not sent, and citations in a reply are not read.

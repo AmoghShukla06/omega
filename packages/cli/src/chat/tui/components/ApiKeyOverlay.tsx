@@ -176,13 +176,15 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, col
         </Box>
       ) : null}
       {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
+      {/* These two rows WRAP inside the card's width instead of being cut: at 60 columns a cut footer lost
+          "esc or ctrl-c cancel", the only way back out of the field. */}
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">{clip("stored in your local Omega config · masked here, never shown in the transcript")}</Text>
+        <Text color={theme.dim} wrap="wrap">{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim} wrap="truncate-end">{clip(locked !== undefined
+        <Text color={theme.dim} wrap="wrap">{locked !== undefined
           ? "paste key (hidden) · enter save and switch · esc or ctrl-c cancel"
-          : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel")}</Text>
+          : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>
       </Box>
     </Box>
   );

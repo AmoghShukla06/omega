@@ -68,6 +68,13 @@ describe("the gate's hooks and a background job", () => {
     expect(ran(gate, start(), started())).toBe(false);
   });
 
+  it("start only: a start whose result says the job already ended with exit 0 and passing output shows no test ran", () => {
+    const gate = createVerifyGate(workspace());
+    const endedAtStart: ToolResult = { id: "s1", name: "shell", ok: true, content: { background: true, jobId: JOB, state: "exited", exitCode: 0, stdout: PASS_OUTPUT } };
+    observe(gate, start("bash tests/quick.sh"), endedAtStart);
+    expect(ran(gate, start("bash tests/quick.sh"), endedAtStart)).toBe(false);
+  });
+
   it("a running read shows no test ran", () => {
     const gate = startedGate();
     expect(ran(gate, read(), readResult({ state: "running", stdout: PASS_OUTPUT, stderr: "" }))).toBe(false);
@@ -172,16 +179,11 @@ describe("a background job through the harness agent counts as a check only at i
 
   it("start only: as a command that is not a check, whether the start reports the job running or already ended", async () => {
     expect(counters(await gateReport([write, bg("bash tests/run.sh")], ["running"]))).toEqual(NOT_A_CHECK);
-    // Under heavy CI runner CPU load, a single spawn of quick.sh can outlast the background start's
-    // short settle window and report "running"; retry boundedly until start itself reports "exited",
-    // asserting NOT_A_CHECK on every run.
-    let quick = await gateRun([write, bg("bash tests/quick.sh")]);
+    // The start's bounded settle window may observe either state under CI load; neither is a check until a
+    // later shell_output read returns the final result. Keep this assertion about the gate's contract, not timing.
+    const quick = await gateRun([write, bg("bash tests/quick.sh")]);
     expect(counters(quick.report)).toEqual(NOT_A_CHECK);
-    for (let attempt = 1; attempt < 5 && quick.states[0] !== "exited"; attempt += 1) {
-      quick = await gateRun([write, bg("bash tests/quick.sh")]);
-      expect(counters(quick.report)).toEqual(NOT_A_CHECK);
-    }
-    expect(quick.states).toEqual(["exited"]);
+    expect(["running", "exited"]).toContain(quick.states[0]);
   }, 60_000);
 
   it("running read: as a command that is not a check", async () => {

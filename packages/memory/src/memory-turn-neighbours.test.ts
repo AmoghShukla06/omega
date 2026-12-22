@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { explainMemoryRecall, type MemoryRecallExplanation } from "./memory-explain.js";
+import type { MemorySelector } from "./memory-selection.js";
 import { FileMemoryStore, InMemoryMemoryStore } from "./stores/memory.js";
 import type { JsonObject, MemoryQuery, MemoryRecord, MemoryRetrievalPolicy, MemorySearchResult } from "./types.js";
 
@@ -238,3 +239,110 @@ for (const backend of ["memory", "file"] as const) {
     });
   });
 }
+
+describe("InMemoryMemoryStore: post-selection turnNeighbours laws", () => {
+  const pickByRefs = (
+    refs: readonly string[],
+    onSelect?: () => Promise<void>
+  ): { selector: MemorySelector; calls: () => number } => {
+    let count = 0;
+    return {
+      calls: () => count,
+      selector: {
+        id: "test-selector",
+        async select(request) {
+          count += 1;
+          if (onSelect !== undefined) await onSelect();
+          const labels = refs
+            .map((ref) => request.candidates.find((candidate) => candidate.ref === ref)?.id)
+            .filter((label): label is string => label !== undefined);
+          return { text: labels.map((label) => `[${label}]`).join(" ") };
+        }
+      }
+    };
+  };
+
+  it("caps post-selection turn-neighbour expansion strictly to query.limit", async () => {
+    const s = new InMemoryMemoryStore({ embedder: null, lexical: false, graph: false });
+    await s.put(turn("user: setup context alpha", 4, { sessionId: "s1" }));
+    const s1Anchor = await s.put(turn("user: cobalt expedition destination alpha?", 5, { sessionId: "s1" }));
+    await s.put(turn("assistant: Reykjavik alpha.", 6, { sessionId: "s1" }));
+    await s.put(turn("user: setup context beta", 4, { sessionId: "s2" }));
+    const s2Anchor = await s.put(turn("user: cobalt expedition destination beta?", 5, { sessionId: "s2" }));
+    await s.put(turn("assistant: Oslo beta.", 6, { sessionId: "s2" }));
+    // Add extra lexical hits so ranked.length > limit and answer-time selection actually dispatches.
+    for (let i = 0; i < 6; i += 1) {
+      await s.put(note(`Cobalt expedition field note ${i}.`));
+    }
+
+    const pick = pickByRefs([s1Anchor.id, s2Anchor.id]);
+    const rows = await s.search(
+      query({ turnNeighbours: 1, answerTimeSelection: true, selectionNoPad: true }, 2),
+      { selector: pick.selector }
+    );
+    expect(pick.calls()).toBe(1);
+    expect(rows.length).toBeLessThanOrEqual(2);
+    expect(ids(rows)[0]).toBe(s1Anchor.id);
+  });
+
+  it("withholds superseded turns from post-selection turn-neighbour expansion (both pre-existing and concurrent)", async () => {
+    const s = new InMemoryMemoryStore({ embedder: null, lexical: false, graph: false });
+    const prev = await s.put(turn("user: earlier context before expedition question", 4));
+    const anchor = await s.put(turn("user: Where did the cobalt expedition go, what destination?", 5));
+    const staleNext = await s.put(turn("assistant: Stale answer Lisbon.", 6));
+    await s.put(note("Correction: cobalt expedition went to Reykjavik.", { supersedes: [staleNext.id] }));
+    for (let i = 0; i < 8; i += 1) {
+      await s.put(note(`Cobalt expedition field note ${i}.`));
+    }
+
+    const pick1 = pickByRefs([anchor.id]);
+    const rows = await s.search(
+      query({ turnNeighbours: 1, answerTimeSelection: true, selectionNoPad: true }, 6),
+      { selector: pick1.selector }
+    );
+    expect(pick1.calls()).toBe(1);
+    expect(ids(rows)).toContain(anchor.id);
+    expect(ids(rows)).toContain(prev.id);
+    expect(ids(rows)).not.toContain(staleNext.id);
+    expect(rows.length).toBeLessThanOrEqual(6);
+
+    // Concurrent supersession while the selector is in flight must also withhold the neighbour.
+    const s2 = new InMemoryMemoryStore({ embedder: null, lexical: false, graph: false });
+    const prev2 = await s2.put(turn("user: earlier context before expedition question", 4));
+    const anchor2 = await s2.put(turn("user: Where did the cobalt expedition go, what destination?", 5));
+    const laterSuperseded = await s2.put(turn("assistant: Stale answer Porto.", 6));
+    for (let i = 0; i < 8; i += 1) {
+      await s2.put(note(`Cobalt expedition field note ${i}.`));
+    }
+    const pick2 = pickByRefs([anchor2.id], async () => {
+      await s2.put(note("Correction: cobalt expedition went to Bergen.", { supersedes: [laterSuperseded.id] }));
+    });
+    const rows2 = await s2.search(
+      query({ turnNeighbours: 1, answerTimeSelection: true, selectionNoPad: true }, 6),
+      { selector: pick2.selector }
+    );
+    expect(pick2.calls()).toBe(1);
+    expect(ids(rows2)).toContain(anchor2.id);
+    expect(ids(rows2)).toContain(prev2.id);
+    expect(ids(rows2)).not.toContain(laterSuperseded.id);
+  });
+
+  it("enforces positive minScore on post-selection turn-neighbour expansion", async () => {
+    const s = new InMemoryMemoryStore({ embedder: null, lexical: false, graph: false });
+    await s.put(turn("user: unrelated banter before", 4));
+    const anchor = await s.put(turn("user: cobalt expedition destination?", 5));
+    const zeroScoreNext = await s.put(turn("assistant: Reykjavik.", 6));
+    for (let i = 0; i < 8; i += 1) {
+      await s.put(note(`Cobalt expedition destination field note ${i}.`));
+    }
+
+    const pick = pickByRefs([anchor.id]);
+    const rows = await s.search(
+      query({ turnNeighbours: 1, minScore: 0.5, answerTimeSelection: true, selectionNoPad: true }, 6),
+      { selector: pick.selector }
+    );
+    expect(pick.calls()).toBe(1);
+    expect(ids(rows)).toContain(anchor.id);
+    expect(ids(rows)).not.toContain(zeroScoreNext.id);
+  });
+});

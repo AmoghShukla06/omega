@@ -1,6 +1,6 @@
 {
   "name": "@omega/cli",
-  "version": "1.6.0",
+  "version": "1.8.2",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -30,7 +30,8 @@
   "scripts": {
     "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm --filter @omega/core build && pnpm test:parallel && pnpm test:tui-serial && pnpm test:hub-serial",
+    "test:launcher-proxy": "node --test bin/launcher-proxy.test.mjs",
+    "test": "pnpm test:launcher-proxy && pnpm --filter @omega/core build && pnpm test:parallel && pnpm test:tui-serial && pnpm test:hub-serial",
     "test:parallel": "pnpm build && vitest run --passWithNoTests --exclude '**/*.live.test.ts' --exclude src/chat/tui/App.test.tsx --exclude src/chat/tui/live-controller.test.ts --exclude src/chat/tui/components/ApiKeyOverlay.test.tsx --exclude src/chat/tui/components/ModelPicker.test.tsx --exclude src/chat/tui/components/CommandPalette.test.tsx --exclude src/hub/hub-check.test.ts",
     "test:tui-serial": "vitest run --passWithNoTests --maxWorkers=1 src/chat/tui/App.test.tsx src/chat/tui/live-controller.test.ts src/chat/tui/components/ApiKeyOverlay.test.tsx src/chat/tui/components/ModelPicker.test.tsx src/chat/tui/components/CommandPalette.test.tsx",
     "test:hub-serial": "vitest run --passWithNoTests --maxWorkers=1 src/hub/hub-check.test.ts",

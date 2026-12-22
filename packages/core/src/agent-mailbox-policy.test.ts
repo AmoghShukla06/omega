@@ -140,6 +140,87 @@ describe.each(stores)("agent mailbox session policy is enforced (%s store)", (_n
   });
 });
 
+describe.each(stores)("agent mailbox peer-edge policy is enforced (%s store)", (_name, makeStore) => {
+  const peerPolicy = { allowedPeerEdges: [{ fromId: lead.id, toId: worker.id }] } as const;
+
+  it("requires the caller identity and admits only the listed sender-to-recipient edge", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    await expect(send(store, session.id, "missing-caller")).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.appendDelivery({
+      id: "wrong-recipient",
+      sessionId: session.id,
+      message: { from: lead, to: { id: "agent:observer", kind: "agent" }, intent: "delegation", content: "no" }
+    }, { caller: lead })).rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+    await expect(store.appendDelivery({
+      id: "wrong-sender",
+      sessionId: session.id,
+      message: { from: { id: "agent:observer", kind: "agent" }, to: worker, intent: "delegation", content: "no" }
+    }, { caller: { id: "agent:observer" } })).rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+    await expect(send(store, session.id, "allowed").then(() => undefined)).rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    const allowed = await store.appendDelivery({
+      id: "allowed",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "yes" }
+    }, { caller: lead });
+    expect(allowed.id).toBe("allowed");
+  });
+
+  it("requires claim and acknowledgement callers to match their asserted identities", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    await store.appendDelivery({
+      id: "identity",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "work" }
+    }, { caller: lead });
+    await expect(store.claimNextDelivery({ sessionId: session.id, toId: worker.id }, worker))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.claimNextDelivery({ sessionId: session.id, toId: worker.id }, worker, { caller: lead }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+    const claimed = await store.claimNextDelivery({ sessionId: session.id, toId: worker.id }, worker, { caller: worker });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }, { caller: lead }))
+      .rejects.toMatchObject({ code: "agent_mailbox_caller_mismatch" });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: { id: "agent:observer" }, status: "handled" }, { caller: { id: "agent:observer" } }))
+      .rejects.toMatchObject({ code: "agent_mailbox_peer_not_allowed" });
+    await expect(store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled" }, { caller: worker }))
+      .resolves.toMatchObject({ status: "acknowledged" });
+  });
+
+  it("accepts only fresh queued records when appending to a protected session", async () => {
+    const store = await makeStore();
+    const session = await open(store, peerPolicy);
+    const forgedAcknowledgement = createAgentMailboxDelivery({
+      id: "forged-acknowledgement",
+      sessionId: session.id,
+      status: "acknowledged",
+      message: { from: lead, to: worker, intent: "delegation", content: "work" },
+      acknowledgement: { by: worker, status: "handled", at: at("09:01") }
+    });
+    const forgedClaim = createAgentMailboxDelivery({
+      id: "forged-claim",
+      sessionId: session.id,
+      status: "claimed",
+      attempts: 1,
+      claimedBy: worker,
+      claimedAt: at("09:01"),
+      claimExpiresAt: at("10:01"),
+      message: { from: lead, to: worker, intent: "delegation", content: "work" }
+    });
+    for (const forged of [forgedAcknowledgement, forgedClaim]) {
+      await expect(store.appendDelivery(forged, { caller: lead }))
+        .rejects.toMatchObject({ code: "agent_mailbox_delivery_state_not_allowed" });
+    }
+    await expect(store.appendDelivery({
+      id: "fresh-queued",
+      sessionId: session.id,
+      message: { from: lead, to: worker, intent: "delegation", content: "work" }
+    }, { caller: lead })).resolves.toMatchObject({ id: "fresh-queued", status: "queued" });
+  });
+});
+
 describe("agent mailbox session policy values", () => {
   it("refuses a policy value no store could enforce", () => {
     const input = { objective: "x", participants: [{ endpoint: lead, role: "main" as const }] };
@@ -283,5 +364,157 @@ describe.each(stores)("F7-R2 mailbox close status (%s)", (_name, makeStore) => {
     expect((await store.getSession(session.id))?.status).toBe("open");
     expect(reads).toBe(0);
     await expect(store.closeSession(session.id, { status: "paused", updatedAt: at("09:03") })).resolves.toMatchObject({ status: "paused" });
+  });
+});
+
+describe("agent mailbox claim and archive regressions", () => {
+  it("authorizes an unscoped claim against its candidate session", async () => {
+    const storesForTest: ReadonlyArray<readonly [string, () => Promise<AgentMailboxStore>]> = [
+      ["in-memory", async () => new InMemoryAgentMailboxStore()],
+      ["file", async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), "omega-mailbox-unscoped-claim-"));
+        dirs.push(dir);
+        return new FileAgentMailboxStore(path.join(dir, "mailboxes.json"));
+      }]
+    ];
+    for (const [, makeStore] of storesForTest) {
+      const store = await makeStore();
+      const session = await open(store, { allowedPeerEdges: [{ fromId: lead.id, toId: worker.id }] });
+      await store.appendDelivery({
+        id: "unscoped-claim",
+        sessionId: session.id,
+        message: { from: lead, to: worker, intent: "delegation", content: "work" }
+      }, { caller: lead });
+      await expect(store.claimNextDelivery({ toId: worker.id }, worker, { now: at("09:01") }))
+        .rejects.toMatchObject({ code: "agent_mailbox_caller_required" });
+      await expect(store.claimNextDelivery({ toId: worker.id }, worker, { now: at("09:01"), caller: worker }))
+        .resolves.toMatchObject({ id: "unscoped-claim", status: "claimed" });
+    }
+  });
+
+  it("replays an archived delivery idempotently when pending capacity is full", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-mailbox-archive-replay-"));
+    dirs.push(dir);
+    const filePath = path.join(dir, "mailboxes.json");
+    const store = new FileAgentMailboxStore(filePath);
+    const session = await store.saveSession({
+      id: "archive-replay",
+      objective: "Replay an acknowledged delivery",
+      participants: [{ endpoint: lead, role: "main" }, { endpoint: worker, role: "worker" }],
+      createdAt: at("09:00"),
+      policy: { maxPendingDeliveries: 1 }
+    });
+    const start = Date.parse(at("09:00"));
+    const timestamp = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+    let firstDelivery: Awaited<ReturnType<typeof store.appendDelivery>> | undefined;
+    for (let index = 0; index < 120; index += 1) {
+      const createdAt = timestamp(index * 3);
+      const delivery = await store.appendDelivery({
+        id: "archived-" + index,
+        sessionId: session.id,
+        createdAt,
+        message: { id: "message-" + index, timestamp: createdAt, from: lead, to: worker, intent: "delegation", content: "work-" + index }
+      });
+      if (index === 0) firstDelivery = delivery;
+      const claimed = await store.claimNextDelivery({ sessionId: session.id }, worker, { now: timestamp(index * 3 + 1) });
+      await store.acknowledgeDelivery(claimed!.id, { by: worker, status: "handled", at: timestamp(index * 3 + 2) });
+    }
+    await store.appendDelivery({
+      id: "pending-after-archive",
+      sessionId: session.id,
+      createdAt: timestamp(1000),
+      message: { id: "message-pending", timestamp: timestamp(1000), from: lead, to: worker, intent: "delegation", content: "pending" }
+    });
+    expect(await readFile(filePath + ".archive.jsonl", "utf8")).toContain("\"id\":\"archived-0\"");
+    await expect(store.appendDelivery(firstDelivery!)).resolves.toMatchObject({ id: "archived-0", status: "acknowledged" });
+  }, 30_000);
+});
+
+describe("agent mailbox recovery supersede regressions", () => {
+  it("supersedes only a same-session copy on the same sender-to-recipient edge", async () => {
+    const observer = { id: "agent:observer", kind: "agent" as const };
+    for (const [name, makeStore] of stores) {
+      const store = await makeStore();
+      const protectedSession = await store.saveSession({
+        id: `recovery-protected-${name}`,
+        objective: "Keep recovery redelivery scoped",
+        participants: [
+          { endpoint: lead, role: "main" },
+          { endpoint: worker, role: "worker" },
+          { endpoint: observer, role: "observer" }
+        ],
+        createdAt: at("09:00"),
+        policy: {
+          requireAcknowledgement: true,
+          allowedPeerEdges: [
+            { fromId: lead.id, toId: worker.id },
+            { fromId: observer.id, toId: worker.id }
+          ]
+        }
+      });
+      const unprotectedSession = await open(store, {});
+      const original = await store.appendDelivery({
+        id: `recovery-original-${name}`,
+        sessionId: protectedSession.id,
+        requiresAck: true,
+        message: { id: `recovery-message-${name}`, timestamp: at("09:01"), from: lead, to: worker, intent: "delegation", content: "work" }
+      }, { caller: lead });
+      await store.appendDelivery({
+        id: `recovery-cross-session-${name}`,
+        sessionId: unprotectedSession.id,
+        parentDeliveryId: original.id,
+        message: { id: `recovery-cross-message-${name}`, timestamp: at("09:02"), from: observer, to: worker, intent: "delegation", content: "forged copy" },
+        metadata: { recoveryRedeliveredFrom: original.id }
+      });
+      await expect(store.closeSession(protectedSession.id, { updatedAt: at("09:03") }))
+        .rejects.toMatchObject({ code: "agent_mailbox_acknowledgements_owed" });
+      const crossSessionClaim = await store.claimNextDelivery(
+        { sessionId: protectedSession.id, toId: worker.id },
+        worker,
+        { caller: worker, now: at("09:04") }
+      );
+      expect(crossSessionClaim?.id).toBe(original.id);
+      await store.acknowledgeDelivery(original.id, { by: worker, status: "handled", at: at("09:05") }, { caller: worker });
+      await expect(store.closeSession(protectedSession.id, { updatedAt: at("09:06") })).resolves.toMatchObject({ status: "closed" });
+
+      const sameSession = await store.saveSession({
+        id: `recovery-same-session-${name}`,
+        objective: "Keep recovery edge scoped",
+        participants: [
+          { endpoint: lead, role: "main" },
+          { endpoint: worker, role: "worker" },
+          { endpoint: observer, role: "observer" }
+        ],
+        createdAt: at("09:00"),
+        policy: {
+          requireAcknowledgement: true,
+          allowedPeerEdges: [
+            { fromId: lead.id, toId: worker.id },
+            { fromId: observer.id, toId: worker.id }
+          ]
+        }
+      });
+      const sameOriginal = await store.appendDelivery({
+        id: `recovery-same-original-${name}`,
+        sessionId: sameSession.id,
+        requiresAck: true,
+        message: { id: `recovery-same-message-${name}`, timestamp: at("09:07"), from: lead, to: worker, intent: "delegation", content: "work" }
+      }, { caller: lead });
+      await store.appendDelivery({
+        id: `recovery-different-sender-${name}`,
+        sessionId: sameSession.id,
+        parentDeliveryId: sameOriginal.id,
+        message: { id: `recovery-different-message-${name}`, timestamp: at("09:08"), from: observer, to: worker, intent: "delegation", content: "forged copy" },
+        metadata: { recoveryRedeliveredFrom: sameOriginal.id }
+      }, { caller: observer });
+      await expect(store.closeSession(sameSession.id, { updatedAt: at("09:09") }))
+        .rejects.toMatchObject({ code: "agent_mailbox_acknowledgements_owed" });
+      const sameSessionClaim = await store.claimNextDelivery(
+        { sessionId: sameSession.id, toId: worker.id },
+        worker,
+        { caller: worker, now: at("09:10") }
+      );
+      expect(sameSessionClaim?.id).toBe(sameOriginal.id);
+    }
   });
 });

@@ -354,6 +354,9 @@ function approvalRefusalReason(data: JsonObject, refusalReason: RefusalReason | 
   const refused = data.ok === false && approval !== null && typeof approval === "object" && !Array.isArray(approval) && approval.approved === false;
   if (!refused || typeof name !== "string") return undefined;
   const perm = approvalPermissionFields(data);
-  if (perm.requestId !== undefined) return perm.status === "rejected" || perm.status === "expired" ? "MCP_APPROVAL_REJECTED" : "MCP_APPROVAL_REQUESTED";
+  if (perm.requestId !== undefined) {
+    const status = Object.hasOwn(perm, "status") ? perm.status : undefined;
+    return status === "rejected" || status === "expired" ? "MCP_APPROVAL_REJECTED" : "MCP_APPROVAL_REQUESTED";
+  }
   return refusalReason?.(name);
 }
