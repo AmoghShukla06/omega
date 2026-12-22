@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.js";
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
@@ -32,6 +32,16 @@ function fmtPricing(pricing: GatewayCatalogModel["pricing"]): string {
   return `$${pricing.inputPerM.toFixed(2)}/$${pricing.outputPerM.toFixed(2)}/M`;
 }
 
+/** The models whose id, provider, name, description or capabilities hold every word of `query`; all of them for an empty search. */
+function matchingModels(models: readonly GatewayCatalogModel[], query: string): readonly GatewayCatalogModel[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return models;
+  return models.filter((m) => {
+    const hay = `${m.id} ${m.provider} ${m.displayName ?? ""} ${m.description ?? ""} ${(m.capabilities ?? []).join(" ")}`.toLowerCase();
+    return terms.every((t) => hay.includes(t));
+  });
+}
+
 /**
  * Live searchable Gateway `/model` picker backed by `GET /v1/models` with provider badges,
  * context windows, and verified per-1M pricing tags.
@@ -53,19 +63,23 @@ export function GatewayModelPicker({
   const [selectedIdx, setSelectedIdx] = useState(0);
   const tokens = asDesignerThemeTokens(theme);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return models;
-    const terms = q.split(/\s+/).filter(Boolean);
-    return models.filter((m) => {
-      const hay = `${m.id} ${m.provider} ${m.displayName ?? ""} ${m.description ?? ""} ${(m.capabilities ?? []).join(" ")}`.toLowerCase();
-      return terms.every((t) => hay.includes(t));
-    });
-  }, [models, query]);
+  const filtered = useMemo(() => matchingModels(models, query), [models, query]);
 
   const clampedIdx = filtered.length === 0 ? 0 : Math.min(selectedIdx, filtered.length - 1);
   const windowStart = Math.max(0, Math.min(clampedIdx - Math.floor(maxVisible / 2), Math.max(0, filtered.length - maxVisible)));
   const visible = filtered.slice(windowStart, windowStart + maxVisible);
+
+  // A key can arrive before React has handed Ink the handler of the latest frame. The handler therefore keeps the search and the position here, where
+  // each key reads what the key before it wrote: Enter right after a search picks from the rows of that search, never from the longer list before it.
+  const live = useRef({ query: initialQuery, index: 0, models });
+  live.current.models = models;
+  const show = (nextQuery: string, nextIndex: number): void => {
+    const rows = matchingModels(live.current.models, nextQuery).length;
+    live.current.query = nextQuery;
+    live.current.index = Math.max(0, Math.min(nextIndex, rows - 1));
+    setQuery(nextQuery);
+    setSelectedIdx(live.current.index);
+  };
 
   useInput((ch, key) => {
     if (key.escape || (key.ctrl && ch === "c")) {
@@ -73,26 +87,25 @@ export function GatewayModelPicker({
       return;
     }
     if (key.return) {
-      const chosen = filtered[clampedIdx];
+      const rows = matchingModels(live.current.models, live.current.query);
+      const chosen = rows[Math.min(live.current.index, rows.length - 1)];
       if (chosen) onSelect(chosen);
       return;
     }
     if (key.upArrow) {
-      setSelectedIdx((i) => Math.max(0, i - 1));
+      show(live.current.query, live.current.index - 1);
       return;
     }
     if (key.downArrow) {
-      setSelectedIdx((i) => Math.min(Math.max(0, filtered.length - 1), i + 1));
+      show(live.current.query, live.current.index + 1);
       return;
     }
     if (key.backspace || key.delete) {
-      setQuery((prev) => prev.slice(0, -1));
-      setSelectedIdx(0);
+      show(live.current.query.slice(0, -1), 0);
       return;
     }
     if (!key.ctrl && !key.meta && ch.length > 0 && !/[\u0000-\u001f\u007f]/u.test(ch)) {
-      setQuery((prev) => prev + ch);
-      setSelectedIdx(0);
+      show(live.current.query + ch, 0);
     }
   }, { isActive: true });
 
