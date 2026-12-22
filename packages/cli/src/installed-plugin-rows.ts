@@ -17,6 +17,8 @@ export interface InstalledPluginRow {
   /** As the runtime would decide it now: the files are digested again, so a changed plugin reads as drifted. */
   readonly availability: OmegaPluginAvailability;
   readonly servers: readonly string[];
+  /** The prompt commands it adds to the chat, as they are typed. */
+  readonly commands: readonly string[];
   readonly unsupportedContributions: readonly string[];
 }
 
@@ -39,6 +41,7 @@ export function installedPluginRows(
       integrityOf: options.integrityOf ?? pluginIntegrityCheck,
     }),
     servers: plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`),
+    commands: plugin.manifest.contributes.commands.map((command) => `/plugin:${plugin.id}:${command.name}`),
     unsupportedContributions: plugin.manifest.unsupportedContributions,
   }));
 }
@@ -51,6 +54,7 @@ function formatInstalledPluginRows(rows: readonly InstalledPluginRow[]): readonl
     .flatMap((row) => [
       `${row.id}@${row.version} · ${describeOmegaPluginAvailability(row.availability)}`,
       `  ${row.name}${row.servers.length > 0 ? ` · servers: ${row.servers.join(", ")}` : ""}`,
+      ...(row.commands.length > 0 ? [`  commands: ${row.commands.join(", ")}`] : []),
       ...(row.unsupportedContributions.length > 0
         ? [`  declared, NOT loaded: ${row.unsupportedContributions.join(", ")}`]
         : []),

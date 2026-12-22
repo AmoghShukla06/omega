@@ -158,16 +158,21 @@ async function filterBranch(host: ShellProgramHost, args: Words): Promise<void> 
   }
 }
 
-/** `git clone -c KEY=VALUE` / `--config KEY=VALUE` / `--config=KEY=VALUE` / `-cKEY=VALUE`. */
+/**
+ * `git clone -c KEY=VALUE` / `--config KEY=VALUE` / `--config=KEY=VALUE` / `-cKEY=VALUE`, and any abbreviation git's
+ * option parser accepts (`--conf=KEY=VALUE`, `--co KEY=VALUE`).
+ */
 async function cloneConfig(host: ShellProgramHost, args: Words): Promise<void> {
   for (let i = 0; i < args.length; i += 1) {
     const word = args[i];
-    if (word === undefined || word === "--") { if (word === "--") return; continue; }
-    if (word === "-c" || word === "--config" || (word.startsWith("--") && word.length > 3 && "--config".startsWith(word))) {
-      await gitConfigSetting(host, args[i + 1], false, "git clone -c");
-      i += 1;
-    } else if (word.startsWith("--config=")) {
-      await gitConfigSetting(host, word.slice("--config=".length), false, "git clone -c");
+    if (word === undefined) continue;
+    if (word === "--") return;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = word.slice(2, eq < 0 ? undefined : eq);
+      if (name.length === 0 || !"config".startsWith(name)) continue;
+      await gitConfigSetting(host, eq < 0 ? args[i + 1] : word.slice(eq + 1), false, "git clone -c");
+      if (eq < 0) i += 1;
     } else if (/^-[^-]/.test(word) && word.slice(1).includes("c")) {
       // `-c` bundled or attached: `-cKEY=VALUE`, `-qc KEY=VALUE`.
       const k = word.indexOf("c", 1);

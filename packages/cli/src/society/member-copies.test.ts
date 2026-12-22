@@ -140,8 +140,8 @@ describe("runSociety with member copies: the options core receives", () => {
 
   it("with memberCopies off the options core receives are as before", async () => {
     // The keys the adapter passed core at the base for these inputs (a worker executor, a wall-clock limit, no emergence provider, no teams),
-    // plus durableDispatch, which keeps every CLI run's work queue in memory.
-    const runtimeKeys = ["askMember", "decompositionProvider", "durableDispatch", "maxConcurrentSubtasks", "roles", "societyLearning", "termination", "workerExecutor", "workerProvider"];
+    // plus durableDispatch, which keeps every CLI run's work queue in memory, and runLimiter, because the width is set on purpose.
+    const runtimeKeys = ["askMember", "decompositionProvider", "durableDispatch", "maxConcurrentSubtasks", "roles", "runLimiter", "societyLearning", "termination", "workerExecutor", "workerProvider"];
     const treeKeys = ["maxWallClockMs", "mesh", "onEvent", "onNodeDiagnostic", "runtimeOptions"];
     const forbidden = ["workDirectory", "memberWorkDirectories", "integrate", "integratorMode"];
 
@@ -163,6 +163,7 @@ describe("runSociety with member copies: the options core receives", () => {
       const received = lastTreeCall();
       expect(Object.keys(received.runtimeOptions ?? {}).sort()).toStrictEqual(runtimeKeys);
       expect(received.runtimeOptions?.durableDispatch).toStrictEqual({ inMemory: true });
+      expect(received.runtimeOptions?.runLimiter?.size).toBe(3);
       expect(Object.keys(received).sort()).toStrictEqual(treeKeys);
       for (const key of forbidden) expect(received.runtimeOptions).not.toHaveProperty(key);
       expect(received).not.toHaveProperty("nodeWorkDirectory");

@@ -43,6 +43,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { MACOS_SEATBELT_EXECUTABLE } from "./sandbox-shell-confinement.js";
+import { SEATBELT_LAUNCH_DENY_RULES } from "./sandbox-seatbelt-launch.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
 import { ownField } from "./own-fields.js";
 import { LINUX_COMMAND_ENV_NAME, LINUX_COMMAND_ENV_RESTORE_SCRIPT } from "./sandbox-linux-mount-confinement.js";
@@ -297,9 +298,12 @@ export function seatbeltNetworkRules(plan: SandboxNetworkConfinement, proxyPort?
   return ["(deny network-outbound)", "(deny network-inbound)"];
 }
 
-/** The seatbelt profile for a plan alone, when shell confinement is off: everything allowed but the network. */
+/**
+ * The seatbelt profile for a plan alone, when shell confinement is off: everything allowed but the network, and
+ * no app or Apple Event started outside the profile (it would have the network).
+ */
 export function seatbeltNetworkOnlyProfile(plan: SandboxNetworkConfinement, proxyPort?: number): string {
-  return ["(version 1)", "(allow default)", ...seatbeltNetworkRules(plan, proxyPort)].join("\n");
+  return ["(version 1)", "(allow default)", ...SEATBELT_LAUNCH_DENY_RULES, ...seatbeltNetworkRules(plan, proxyPort)].join("\n");
 }
 
 /**

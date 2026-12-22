@@ -4,7 +4,8 @@ import { loadSkillPacks } from "./skills-registry.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
-import { setMcpServerEnabled } from "../mcp-command.js";
+import { addMcpServer, setMcpServerEnabled } from "../mcp-command.js";
+import { parseMcpAddArgs } from "./mcp-add.js";
 import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-backed-inventory.js";
 import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
@@ -335,11 +336,35 @@ export function createCapabilitySlashCommands<Ctx>(
         acceptsArgs: true,
         source: "builtin",
         run: (line) => {
-          // `/mcp add …` is a config WRITE. This capability surface is receipt-only (writes:false), and the
-          // interactive TUI intercepts `/mcp add` before it reaches here to do the real write. Outside the TUI
-          // (REPL/non-interactive) there is no intercept, so guide the user honestly rather than erroring.
-          if (line.trim().split(/\s+/)[1]?.toLowerCase() === "add") {
-            writeOut(input.io, formatMcpAddGuidance(input.json));
+          // `/mcp add …` is a real user-scope config write in line mode. The TUI still handles its
+          // probe-and-bridge flow, while this path uses the shared config writer and reports the result.
+          const parts = line.trim().split(/\s+/);
+          if (parts[1]?.toLowerCase() === "add") {
+            const parsed = parseMcpAddArgs(parts.slice(2));
+            if (!parsed.ok) {
+              writeOut(input.io, input.json
+                ? `${JSON.stringify({ protocol: "omega-chat-mcp-add/v1", status: "invalid", error: parsed.error })}\n`
+                : `Could not add MCP server: ${parsed.error}\n`);
+              return;
+            }
+            try {
+              addMcpServer(parsed.entry, "user", { cwd: input.workspaceRoot, env: input.io.env ?? process.env });
+              const receipt = {
+                protocol: "omega-chat-mcp-add/v1",
+                status: "added",
+                server: parsed.entry.name,
+                scope: "user",
+                trusted: false,
+                toolsLoad: "next-start"
+              };
+              writeOut(input.io, input.json
+                ? `${JSON.stringify(receipt)}\n`
+                : `Added MCP server '${parsed.entry.name}' (user scope, gated). Run 'omega chat' to use its tools.\n`);
+            } catch (error) {
+              writeOut(input.io, input.json
+                ? `${JSON.stringify({ protocol: "omega-chat-mcp-add/v1", status: "error", error: error instanceof Error ? error.message : String(error) })}\n`
+                : `Could not add MCP server: ${error instanceof Error ? error.message : String(error)}\n`);
+            }
             return;
           }
           const parsed = parseMcpInventoryArgs(line, input.json);
@@ -631,32 +656,6 @@ function parseMcpInventoryArgs(line: string, globalJson: boolean): McpInventoryA
     return { ok: true, json, action: { type: "control", operation: positional[0], target: positional[1] ?? "all" } };
   }
   return invalidMcpInventoryArgs(line, args, json);
-}
-
-/**
- * Honest guidance for `/mcp add` from a non-TUI surface (REPL / `omega chat` one-shot). The interactive TUI
- * does the real write; everywhere else we point at the two real entry points and state the honest scope: the
- * server is added gated (its tools require approval) and its tools load on the NEXT start.
- */
-function formatMcpAddGuidance(json: boolean): string {
-  const interactive = "/mcp add <name> <command> [args…] [--env K=V]  ·  --url <url> [--header K=V] for http";
-  const cli = "omega mcp add <name> <command> [args…]";
-  if (json) {
-    return `${JSON.stringify({
-      protocol: "omega-chat-mcp-add-guidance/v0",
-      status: "guidance",
-      note: "adding an MCP server writes config and will spawn its command",
-      interactive,
-      cli,
-      gated: true,
-      toolsLoad: "next-start"
-    })}\n`;
-  }
-  return (
-    "Add an MCP server (writes config + spawns its command on next start; added gated — its tools need approval):\n" +
-    `  • in chat (interactive):  ${interactive}\n` +
-    `  • CLI:                    ${cli}\n`
-  );
 }
 
 function invalidMcpInventoryArgs(

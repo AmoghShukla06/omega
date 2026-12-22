@@ -116,10 +116,13 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   const bgProps = lightBg !== undefined ? { backgroundColor: lightBg } : {};
 
   if (status.statusline === false) {
-    if (status.mode !== "full-access") return null;
+    if (status.mode !== "full-access" && status.temporaryPermissionMode === undefined) return null;
+    const label = status.temporaryPermissionMode === undefined
+      ? permissionModeChipLabel("full-access")
+      : `⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`;
     return (
       <Box width={statusWidth}>
-        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
+        <Text wrap="truncate-end" color={theme.danger} bold {...bgProps}>{label}</Text>
       </Box>
     );
   }
@@ -234,15 +237,20 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         </>
       ) : null}
 
-      {/* Full-access danger tag. Silent auto-approve of irreversible actions must be impossible to miss.
-          The other modes that are not the default get a quiet tag below; the default itself shows nothing. */}
-      {status.mode === "full-access" ? (
+      {/* A task-scoped computer-use elevation is temporary, so keep both the danger and the restore target
+          visible while it runs. Full access is the danger tag: silent auto-approve of irreversible actions must be
+          impossible to miss. The other modes that are not the default get a quiet tag; the default shows nothing. */}
+      {status.temporaryPermissionMode !== undefined ? (
+        <>
+          <Sep color={footerTextColor} backgroundColor={lightBg} />
+          <Text color={theme.danger} bold {...bgProps}>{`⚠ ${permissionModeChipLabel(status.temporaryPermissionMode.mode)} · this task → ${permissionModeChipLabel(status.temporaryPermissionMode.restoreTo)}`}</Text>
+        </>
+      ) : status.mode === "full-access" ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={theme.danger} bold {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>
         </>
-      ) : null}
-      {status.mode === "plan" || status.mode === "auto-edit" ? (
+      ) : status.mode === "plan" || status.mode === "auto-edit" ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{permissionModeChipLabel(status.mode)}</Text>

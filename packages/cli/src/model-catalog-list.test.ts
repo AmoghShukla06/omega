@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { modelCatalogList } from "./model-catalog-list.js";
+import { DEFAULT_MODELS } from "./connect/vendor-metadata.js";
 
 function capture(): { io: { stdout: { write(c: string): void }; env: NodeJS.ProcessEnv }; text: () => string } {
   const chunks: string[] = [];
@@ -36,8 +37,8 @@ describe("omega models with no models.dev snapshot (a fresh install)", () => {
     await modelCatalogList([], { stdout: { write: (c) => void chunks.push(c) }, env: { OMEGA_HOME: home } as NodeJS.ProcessEnv });
     const out = chunks.join("");
     expect(out).toContain("(anthropic)");
-    expect(out).toContain("claude-sonnet-4-6");
-    expect(out).toContain("gemini-2.5-flash");
+    // The defaults `omega chat --backend <vendor>` runs, read from the vendor table so the test follows a default change.
+    for (const vendor of ["anthropic", "google"] as const) expect(out).toContain(`\n  ${DEFAULT_MODELS[vendor]}\n`);
   });
 });
 

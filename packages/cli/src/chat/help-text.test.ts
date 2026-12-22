@@ -6,7 +6,7 @@ import { unsupportedChatSpendFlags } from "./spend-cap-guard.js";
 
 /** Every flag `omega chat` accepts: the CLI reference is generated from this screen, so none may drop out. */
 const CHAT_FLAGS = [
-  "--backend", "--model", "--session", "--continue", "--workspace", "--project", "--workspace-id", "--user", "--user-id", "--memory-store",
+  "--backend", "--model", "--session", "--continue", "--image", "--attach", "--workspace", "--project", "--workspace-id", "--user", "--user-id", "--memory-store",
   "--session-store", "--no-learning", "--learning off", "--rsi", "--forge-tools", "--forge-tools-in-process",
   "--no-forge-tools", "--forge-governed", "--forged-tool-store", "--no-learned-skills", "--token-budget", "--cost-budget-usd", "--max-turns",
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--json", "--plain", "--tui", "--no-tui", "--classic",

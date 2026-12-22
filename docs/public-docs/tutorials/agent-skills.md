@@ -78,7 +78,7 @@ So in Omega, keep each skill short, and name on each agent only the skills it ne
 
 <details><summary>Source</summary>
 
-Sources, checked 2026-09-30: [Build a SQL assistant with on-demand skills](https://docs.langchain.com/oss/python/langchain/multi-agent/skills-sql-assistant) and [Deep Agents: Skills](https://docs.langchain.com/oss/python/deepagents/skills). In Omega, the runtime joins the full instructions of every skill the agent names (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11033`), and the pack reader reads and hashes only the `SKILL.md` files it finds (`packages/core/src/capability-packs.ts:473-477`). The front matter parser accepts only `|` and `>` blocks, and skips indented lines that are not list items (`packages/core/src/capability-packs.ts:2026-2056`).
+Sources, checked 2026-09-30: [Build a SQL assistant with on-demand skills](https://docs.langchain.com/oss/python/langchain/multi-agent/skills-sql-assistant) and [Deep Agents: Skills](https://docs.langchain.com/oss/python/deepagents/skills). In Omega, the runtime joins the full instructions of every skill the agent names (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11035`), and the pack reader reads and hashes only the `SKILL.md` files it finds (`packages/core/src/capability-packs.ts:473-477`). The front matter parser accepts only `|` and `>` blocks, and skips indented lines that are not list items (`packages/core/src/capability-packs.ts:2026-2056`).
 
 </details>
 
@@ -256,7 +256,7 @@ The skill's body follows the agent's instructions after a blank line, and the fr
 
 <details><summary>Source</summary>
 
-The runtime reads the named skills' instructions (`packages/core/src/runtime.ts:11033`) and joins them to the agent's instructions with a blank line (`packages/core/src/runtime.ts:11091`). An absent `skills` key means every registered skill; `skills: []` means none (`packages/core/src/types.ts:1183-1188`, `packages/core/src/skills.ts:27-38`).
+The runtime reads the named skills' instructions (`packages/core/src/runtime.ts:11035`) and joins them to the agent's instructions with a blank line (`packages/core/src/runtime.ts:11093`). An absent `skills` key means every registered skill; `skills: []` means none (`packages/core/src/types.ts:1183-1188`, `packages/core/src/skills.ts:27-38`).
 
 </details>
 
@@ -615,7 +615,7 @@ after an edit to the file: local.sales-analytics not installed: skill artifact s
 
 <details><summary>Source</summary>
 
-The signer and verifier are HMAC-SHA256 over the artifact's fingerprint (`packages/core/src/skill-signing.ts:116-125`, `packages/core/src/skill-signing.ts:151-170`). The authorizer allows only `allowedTools` and also requires `allowExec` or `allowNetwork` for a tool that declares those permissions; it denies every tool when the artifact fails verification (`packages/core/src/skill-artifact.ts:131-165`, `packages/core/src/skill-capability-gate.ts:62-82`); `createSkillSetAuthorizer` allows the union of several verified files' tools (`packages/core/src/skill-artifact.ts:195-208`); the deny reason is `packages/core/src/pre-action-authorization.ts:101`, and a denied call does not run, but the model receives a failed tool result (`packages/core/src/runtime.ts:7818-7838`). Also tested by `examples/docs/how-to/tools/ht2/package-and-sign-a-skill.test.ts`.
+The signer and verifier are HMAC-SHA256 over the artifact's fingerprint (`packages/core/src/skill-signing.ts:116-125`, `packages/core/src/skill-signing.ts:151-170`). The authorizer allows only `allowedTools` and also requires `allowExec` or `allowNetwork` for a tool that declares those permissions; it denies every tool when the artifact fails verification (`packages/core/src/skill-artifact.ts:131-165`, `packages/core/src/skill-capability-gate.ts:62-82`); `createSkillSetAuthorizer` allows the union of several verified files' tools (`packages/core/src/skill-artifact.ts:195-208`); the deny reason is `packages/core/src/pre-action-authorization.ts:101`, and a denied call does not run, but the model receives a failed tool result (`packages/core/src/runtime.ts:7820-7840`). Also tested by `examples/docs/how-to/tools/ht2/package-and-sign-a-skill.test.ts`.
 
 </details>
 
@@ -746,7 +746,7 @@ The tests for both solutions are in `examples/docs/tutorials/agent-skills/challe
 
 <details><summary>Source</summary>
 
-Every named skill's full instructions are joined into the system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11091`); `triggers` are read into metadata and nothing else reads them (`packages/core/src/capability-packs.ts:1747`). The held-out eval passes no trial count (`packages/core/src/harness-os/sdk/define-skill.ts:198-208`), so each probe runs once per side (`packages/core/src/capability-empowerment.ts:76`), and admission is a flag on the handle (`packages/core/src/harness-os/sdk/define-skill.ts:70-71`). The pack's root path is part of the fingerprinted manifest (`packages/core/src/capability-packs.ts:488-495`), `sourceVersion` is copied into it as given (`packages/core/src/capability-packs.ts:492`), and the pinned-version gate passes when that string is not empty (`packages/core/src/capability-packs.ts:560-565`).
+Every named skill's full instructions are joined into the system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11093`); `triggers` are read into metadata and nothing else reads them (`packages/core/src/capability-packs.ts:1747`). The held-out eval passes no trial count (`packages/core/src/harness-os/sdk/define-skill.ts:198-208`), so each probe runs once per side (`packages/core/src/capability-empowerment.ts:76`), and admission is a flag on the handle (`packages/core/src/harness-os/sdk/define-skill.ts:70-71`). The pack's root path is part of the fingerprinted manifest (`packages/core/src/capability-packs.ts:488-495`), `sourceVersion` is copied into it as given (`packages/core/src/capability-packs.ts:492`), and the pinned-version gate passes when that string is not empty (`packages/core/src/capability-packs.ts:560-565`).
 
 </details>
 

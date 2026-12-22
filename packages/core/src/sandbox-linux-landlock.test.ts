@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createServer as createSocketServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -10,6 +12,7 @@ import {
   sandboxShellConfinementUnavailableError,
 } from "./sandbox-shell-confinement.js";
 import { buildLinuxLandlockCommand, probeLinuxLandlock } from "./sandbox-linux-landlock.js";
+import { setLinuxMountProbeForTests } from "./sandbox-linux-mount-confinement.js";
 
 const tempDirs: string[] = [];
 
@@ -52,10 +55,11 @@ describe("Linux Landlock shell write and network confinement", () => {
       const ws = await makeTempDir("omega-ll-ws-");
       const outsideTmp = path.join(tmpdir(), `omega-ll-escape-${process.pid}-${Date.now()}.txt`);
       const outsideHome = path.join(homedir(), `.omega-ll-escape-${process.pid}-${Date.now()}.txt`);
+      // "auto": Landlock alone; "required" also needs the mount namespace, which this host may not offer.
       const sandbox = new LocalSandbox({
         mode: "local",
         root: ws,
-        confineShell: "required",
+        confineShell: "auto",
       });
       try {
         const report = sandbox.describeConfinement();
@@ -113,7 +117,7 @@ describe("Linux Landlock shell write and network confinement", () => {
           `open(${JSON.stringify(marker)}, "a").write(${JSON.stringify(name)} + "\\n")\nraise SystemExit(0)\n`,
         );
       }
-      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "required" });
+      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto" });
       try {
         expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
         const res = await sandbox.run({ command: "ls", args: [] });
@@ -166,5 +170,101 @@ describe("Linux Landlock shell write and network confinement", () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
       }
     },
+  );
+});
+
+describe("Linux Landlock scopes: no work handed to a process outside the command", () => {
+  const landlock = process.platform === "linux" ? probeLinuxLandlock() : { ok: false as const, reason: "not linux" };
+
+  it("asks for the abstract Unix socket and signal scopes from Landlock ABI 6", () => {
+    const script = buildLinuxLandlockCommand({ pythonPath: "/usr/bin/python3", writableRoots: ["/w"], command: "true", args: [] }).args[3]!;
+    expect(script).toContain("if abi >= 6:");
+    expect(script).toContain("struct.pack('<QQQ', handled_fs, handled_net, SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL)");
+  });
+
+  it.skipIf(!landlock.ok || landlock.abi < 6)(
+    "a confined command cannot signal a host process or connect to a host abstract socket; its own processes still can",
+    async () => {
+      const ws = await makeTempDir("omega-ll-scope-");
+      const host = spawn("sleep", ["30"], { stdio: "ignore" });
+      const name = `omega-ll-scope-${process.pid}-${Date.now()}`;
+      const server = createSocketServer((socket) => socket.end("host-reached"));
+      await new Promise<void>((resolve) => server.listen(`\0${name}`, () => resolve()));
+      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto" });
+      const attempt = async (args: string[]): Promise<{ exitCode: number; stdout: string }> => {
+        try {
+          return await sandbox.run({ command: "python3", args: ["-I", "-c", ...args] });
+        } catch {
+          return { exitCode: -1, stdout: "" }; // refused before it ran: not reached either
+        }
+      };
+      try {
+        expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
+        const signal = await attempt([`import os; os.kill(${host.pid}, 0); print("signalled")`]);
+        expect(signal.stdout).not.toContain("signalled");
+        expect(signal.exitCode).not.toBe(0);
+        const reach = await attempt([`import socket; s = socket.socket(socket.AF_UNIX); s.connect("\\0${name}"); print(s.recv(64).decode())`]);
+        expect(reach.stdout).not.toContain("host-reached");
+        expect(reach.exitCode).not.toBe(0);
+        const own = await sandbox.run({ command: "sh", args: ["-c", "sleep 5 & kill -0 $! && kill $! && echo own-ok"] });
+        expect(own.stdout).toContain("own-ok");
+      } finally {
+        host.kill("SIGKILL");
+        server.close();
+        await sandbox.dispose();
+      }
+    },
+    20_000,
+  );
+});
+
+describe("Linux Landlock without the mount namespace: no host Unix socket", () => {
+  const landlock = process.platform === "linux" ? probeLinuxLandlock() : { ok: false as const, reason: "not linux" };
+  afterEach(() => setLinuxMountProbeForTests(undefined));
+
+  it("asks the activator for the Unix socket filter only when told to", () => {
+    const build = (denyUnixSockets?: boolean) => buildLinuxLandlockCommand({ pythonPath: "/usr/bin/python3", writableRoots: ["/w"], command: "true", args: [], ...(denyUnixSockets === undefined ? {} : { denyUnixSockets }) }).args;
+    expect(build(true)[7]).toBe("deny-unix");
+    expect(build()[7]).toBe("-");
+    expect(build(false)[7]).toBe("-");
+  });
+
+  // A host service on a Unix socket (a user service manager, a container daemon) runs what it is asked outside the sandbox.
+  it.skipIf(!landlock.ok)(
+    "a confined command cannot reach a host Unix socket, with a path or abstract; its own socket pairs and child processes still work",
+    async () => {
+      setLinuxMountProbeForTests({ ok: false, reason: "test: no user namespace here" });
+      const ws = await makeTempDir("omega-ll-unix-");
+      const host = await makeTempDir("omega-ll-unix-host-");
+      const socketPath = path.join(host, "service.sock");
+      const name = `omega-ll-unix-${process.pid}-${Date.now()}`;
+      const servers = [createSocketServer((socket) => socket.end("host-reached")), createSocketServer((socket) => socket.end("host-reached"))];
+      await new Promise<void>((resolve) => servers[0]!.listen(socketPath, () => resolve()));
+      await new Promise<void>((resolve) => servers[1]!.listen(`\0${name}`, () => resolve()));
+      const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto" });
+      const python = (code: string) => sandbox.run({ command: "python3", args: ["-I", "-c", code] });
+      try {
+        expect(sandbox.describeConfinement().shell.mechanism).toBe("linux-landlock");
+        for (const address of [JSON.stringify(socketPath), JSON.stringify(`\0${name}`)]) {
+          const reach = await python(`import socket; s = socket.socket(socket.AF_UNIX); s.connect(${address}); print(s.recv(64).decode())`);
+          expect(reach.stdout).not.toContain("host-reached");
+          expect(reach.exitCode).not.toBe(0);
+          expect(reach.stderr).toContain("PermissionError");
+        }
+        // A datagram pair (SOCK_RAW is one under AF_UNIX) could be pointed at a host datagram socket; a stream pair cannot be.
+        for (const type of ["SOCK_DGRAM", "SOCK_RAW"]) {
+          const datagram = await python(`import socket; socket.socketpair(socket.AF_UNIX, socket.${type}); print('datagram-pair')`);
+          expect(datagram.stdout, type).not.toContain("datagram-pair");
+        }
+        const own = await python("import socket; a, b = socket.socketpair(); a.sendall(b'own'); print(b.recv(3).decode())");
+        expect(own.stdout.trim()).toBe("own");
+        const child = await sandbox.run({ command: process.execPath, args: ["-e", "console.log(require('node:child_process').execFileSync('sh', ['-c', 'echo child-ok']).toString().trim())"] });
+        expect(child.stdout.trim(), child.stderr).toBe("child-ok");
+      } finally {
+        for (const server of servers) server.close();
+        await sandbox.dispose();
+      }
+    },
+    30_000,
   );
 });

@@ -636,23 +636,20 @@ describe("capability chat surface", () => {
     expect(missing?.mcpServer?.server).toBeUndefined();
   });
 
-  it("answers `/mcp add` with honest guidance (next-start, gated) — never a config write or args error", async () => {
-    const { commands, out } = capabilityCommands({ json: true });
+  it("writes `/mcp add` in line mode through the shared user config writer", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-capability-mcp-add-home-"));
+    tempRoots.push(home);
+    const { commands, out } = capabilityCommands({ json: true, env: { OMEGA_HOME: home } });
     await expect(dispatchCapabilityCommand(commands, "/mcp add foo npx -y pkg --json")).resolves.toBe(true);
-    const receipt = parseOnlyJsonLine(out.text()) as { protocol: string; gated: boolean; toolsLoad: string; cli: string };
-    expect(receipt.protocol).toBe("omega-chat-mcp-add-guidance/v0"); // NOT the inventory/error receipt
-    expect(receipt.gated).toBe(true);
-    expect(receipt.toolsLoad).toBe("next-start");
-    expect(receipt.cli).toContain("omega mcp add");
+    const receipt = parseOnlyJsonLine(out.text()) as { protocol: string; status: string; server: string; scope: string };
+    expect(receipt).toEqual({ protocol: "omega-chat-mcp-add/v1", status: "added", server: "foo", scope: "user", trusted: false, toolsLoad: "next-start" });
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ mcpServers: [{ name: "foo", command: "npx", args: ["-y", "pkg"], trusted: false }] });
   });
 
-  it("`/mcp add` guidance is plain text (with both entry points) in non-json mode", async () => {
-    const { commands, out } = capabilityCommands();
-    await expect(dispatchCapabilityCommand(commands, "/mcp add foo npx pkg")).resolves.toBe(true);
-    const text = out.text();
-    expect(text).toContain("/mcp add");
-    expect(text).toContain("omega mcp add");
-    expect(text.toLowerCase()).toContain("gated");
+  it("reports line-mode `/mcp add` parse errors instead of writing guidance", async () => {
+    const { commands, out } = capabilityCommands({ json: true });
+    await expect(dispatchCapabilityCommand(commands, "/mcp add foo --wat")).resolves.toBe(true);
+    expect(parseOnlyJsonLine(out.text())).toEqual({ protocol: "omega-chat-mcp-add/v1", status: "invalid", error: expect.stringContaining("unknown flag") });
   });
 
   it("W1-08: reconnect stays guidance; enable|disable <name> execute a REAL config toggle (kept, never removed)", async () => {
@@ -996,7 +993,7 @@ describe("capability chat surface", () => {
       version: "1.0.0",
       description: "Notes over MCP.",
       engines: { omega: "*" },
-      contributes: { mcpServers: [{ name: "notes", command: "node", args: ["./server.mjs"] }], commands: [{ name: "note" }] },
+      contributes: { mcpServers: [{ name: "notes", command: "node", args: ["./server.mjs"] }], commands: [{ name: "note", summary: "Take a note", prompt: "Write this down." }], hooks: [{ name: "x" }] },
     }));
 
     const none = capabilityCommands({ env });
@@ -1012,7 +1009,8 @@ describe("capability chat surface", () => {
       expect(out.text(), line).toContain("plugins · 1 installed");
       expect(out.text(), line).toContain("acme.notes@1.0.0 · available");
       expect(out.text(), line).toContain("Acme Notes · servers: acme.notes.notes");
-      expect(out.text(), line).toContain("declared, NOT loaded: commands");
+      expect(out.text(), line).toContain("commands: /plugin:acme.notes:note");
+      expect(out.text(), line).toContain("declared, NOT loaded: hooks");
     }
 
     // Files changed after the install: the same answer as the shell command, and as the next chat start.

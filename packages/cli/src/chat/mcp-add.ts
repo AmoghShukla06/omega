@@ -5,7 +5,7 @@
  * `addMcpServer` writer the `omega mcp add` CLI uses.
  *
  * Supported forms:
- *   /mcp add <name> <command> [args…] [--env K=V …]            → stdio transport
+ *   /mcp add <name> <command> [args…] [--cwd DIR] [--env K=V …]  → stdio transport
  *   /mcp add <name> --url <url> [--header K=V …] [--token-env VAR]  → http (Streamable-HTTP) transport
  *
  * Governance: the caller forces `trusted:false` (gated) — an arbitrary server typed in-chat must NOT inherit
@@ -19,13 +19,14 @@ export type McpAddParse =
   | { readonly ok: false; readonly error: string };
 
 const USAGE =
-  "usage: /mcp add <name> <command> [args…] [--env K=V] [-- <args…>] | /mcp add <name> --url <url> [--header K=V] [--token-env VAR [--token-header <name>] [--token-prefix <text>]]";
+  "usage: /mcp add <name> <command> [args…] [--cwd DIR] [--env K=V] [-- <args…>] | /mcp add <name> --url <url> [--header K=V] [--token-env VAR [--token-header <name>] [--token-prefix <text>]]";
 
 /** Parse `argv` = the tokens AFTER `/mcp add`. */
 export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
   const positional: string[] = [];
   const env: Record<string, string> = {};
   const headers: Record<string, string> = {};
+  let cwd: string | undefined;
   let url: string | undefined;
   let authTokenEnv: string | undefined;
   let authHeader: string | undefined;
@@ -38,10 +39,20 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
       positional.push(...argv.slice(i + 1));
       break;
     }
+    // `--json` is the chat surface's output flag, not an MCP server argument. It is handled by
+    // the surrounding slash-command registry; accept it here so line mode and TUI share a parser.
+    if (arg === "--json") continue;
     if (arg === "--url") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return fail(`--url needs a URL. ${USAGE}`);
       url = value;
+      i += 1;
+      continue;
+    }
+    if (arg === "--cwd") {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith("--")) return fail(`${arg} needs a directory. ${USAGE}`);
+      cwd = value;
       i += 1;
       continue;
     }
@@ -88,6 +99,7 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
 
   if (url !== undefined) {
     if (rest.length > 0) return fail("a --url (http) server takes no command; remove the extra arguments.");
+    if (cwd !== undefined) return fail("--cwd applies to local stdio servers, not --url servers.");
     const entry: McpServerEntry = {
       name,
       url,
@@ -111,6 +123,7 @@ export function parseMcpAddArgs(argv: readonly string[]): McpAddParse {
     command,
     trusted: false,
     ...(args.length > 0 ? { args } : {}),
+    ...(cwd !== undefined ? { cwd } : {}),
     ...(Object.keys(env).length > 0 ? { env } : {})
   };
   return { ok: true, entry };

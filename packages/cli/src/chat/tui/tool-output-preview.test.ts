@@ -8,6 +8,8 @@ import { approvalDeclineReason, sandboxPolicyRefusalReason } from "../approval-d
 import { toolCardBody } from "./tool-card-body.js";
 import { deriveToolResultState } from "./tool-result-status.js";
 import { summarizeToolResult } from "./tool-result-summary.js";
+import { safeTuiText } from "./error-safety.js";
+import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 
 /**
  * DEFECT D regression. The owner asked "What do you remember of me?", `memory_status` ran, and the card
@@ -84,6 +86,345 @@ describe("previewToolResult — never a raw JSON wall", () => {
     // …and it must not be corrupted by the free-text redaction path a sliced string fell into.
     expect(preview.raw).toContain('"noSecretReads": true');
     expect(preview.raw).not.toContain("noSecretReads=[redacted]");
+  });
+
+  it("bounds an oversized nested payload before making a raw JSON copy", () => {
+    const content = { ok: true, payload: { blob: "x".repeat(5_000_000) } };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw).toBeDefined();
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    expect(preview.raw).toContain("…(truncated)");
+    expect(JSON.parse(preview.raw ?? "").payload.blob).toContain("…(truncated)");
+    expect(preview.output).toBe("ok: true");
+  });
+
+  it("keeps an escaped prefix and later scalar siblings within the receipt budget", () => {
+    const content = { ok: true, data: '"a",\n'.repeat(20_000), exitCode: 1 };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw).toBeDefined();
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
+    expect(receipt.data).toEqual(expect.stringContaining("…(truncated)"));
+    expect(receipt.data).toEqual(expect.stringContaining('"a",'));
+    expect(receipt.exitCode).toBe(1);
+  });
+
+  it("keeps an array prefix when many short strings approach the receipt budget", () => {
+    const lines = Array.from({ length: 128 }, (_, index) => `line-${index}-${"x".repeat(590)}`);
+    const preview = previewToolResult(toolResult("mcp_result", { lines }));
+
+    const receipt = JSON.parse(preview.raw ?? "") as { lines?: unknown[] };
+    expect(Array.isArray(receipt.lines)).toBe(true);
+    const kept = receipt.lines?.filter((line) => typeof line === "string" && line !== "…(truncated)") ?? [];
+    expect(kept.length).toBeGreaterThan(0);
+    expect(receipt.lines?.[0]).toEqual(expect.stringContaining("line-0-"));
+    expect(receipt.lines?.at(-1)).toBe("…(truncated)");
+  });
+
+  it("keeps an object prefix when many short strings approach the receipt budget", () => {
+    const content = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`key${index}`, "x".repeat(1_000)]),
+    );
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
+    const kept = Object.keys(receipt);
+    expect(kept.length).toBe(100);
+    expect(receipt.key0).toEqual(expect.stringContaining("x"));
+    expect(Object.values(receipt).some((value) => typeof value === "string" && value.includes("…(truncated)"))).toBe(true);
+  });
+
+  it("keeps a map prefix when large keys follow a large sibling", () => {
+    const counts = Object.fromEntries(
+      Array.from({ length: 128 }, (_, index) => [`/workspace/results/${"x".repeat(120)}-${index}`, index]),
+    );
+    const preview = previewToolResult(toolResult("mcp_result", { stdout: "x".repeat(45_000), counts }));
+
+    const receipt = JSON.parse(preview.raw ?? "") as { counts?: Record<string, unknown> };
+    const kept = Object.keys(receipt.counts ?? {}).filter((key) => key !== "…");
+    expect(kept.length).toBeGreaterThan(0);
+    expect(receipt.counts?.[kept[0] ?? ""]).toBe(0);
+  });
+
+  it("marks a truncated array after nested objects instead of emitting empty objects", () => {
+    const results = Array.from({ length: 120 }, (_, index) => ({
+      title: `Result ${index}`,
+      snippet: "x".repeat(700),
+    }));
+    const preview = previewToolResult(toolResult("mcp_result", { results }));
+
+    const receipt = JSON.parse(preview.raw ?? "") as { results?: unknown[] };
+    expect(receipt.results?.some((item) => item === "…(truncated)")).toBe(true);
+    expect(receipt.results?.some((item) => {
+      return typeof item === "object" && item !== null && Object.keys(item).length === 0;
+    })).toBe(false);
+  });
+
+  it("keeps a short nested object and later lines after a long string in an array", () => {
+    const lines = Array.from({ length: 60 }, (_, index) => `line-${index}-${"y".repeat(905)}`);
+    const content = { items: ["x".repeat(80_000), { exitCode: 1 }, ...lines] };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw?.length ?? 0).toBeGreaterThan(62_000);
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    const receipt = JSON.parse(preview.raw ?? "") as { items?: unknown[] };
+    expect(receipt.items?.[0]).toEqual(expect.stringContaining("…(truncated)"));
+    expect(receipt.items?.[1]).toEqual({ exitCode: 1 });
+    expect(receipt.items?.slice(2)).toEqual(lines);
+  });
+
+  it("keeps a short nested object and later properties after a long string", () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`/workspace/src/module-${index}/file.ts`, `modified ${"z".repeat(126)}`]),
+    );
+    const content = { stdout: "x".repeat(80_000), meta: { exitCode: 1 }, ...files };
+    const preview = previewToolResult(toolResult("mcp_result", content));
+
+    expect(preview.raw?.length ?? 0).toBeGreaterThan(62_000);
+    expect(preview.raw?.length ?? 0).toBeLessThanOrEqual(64_000);
+    const receipt = JSON.parse(preview.raw ?? "") as Record<string, unknown>;
+    expect(receipt.stdout).toEqual(expect.stringContaining("…(truncated)"));
+    expect(receipt.meta).toEqual({ exitCode: 1 });
+    expect(receipt).toMatchObject(files);
+  });
+
+  describe("a cut never shows a credential that redaction hides", () => {
+    // Placeholders assembled at runtime. Each is recognised only once the text after the cut is in view.
+    const password = ["placeholder", "Pw", "7q".repeat(6)].join("");
+    const jwt = ["eyJ", "hbGciOiJub25lIn0", ".", "eyJ", "zdWIiOiJwbGFjZWhvbGRlciIsInJvbGUiOiJhZG1pbiJ9", ".", "c2lnbmF0dXJl".repeat(3)].join("");
+    const githubToken = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
+    const lines = Array.from({ length: 60 }, (_, index) => `line-${index}-${"y".repeat(905)}`);
+    const shapes = [
+      { shape: "the string cap", content: (text: string) => ({ stdout: text }), read: (receipt: { stdout?: unknown }) => receipt.stdout },
+      { shape: "sibling pressure", content: (text: string) => ({ items: [text, ...lines] }), read: (receipt: { items?: unknown[] }) => receipt.items?.[0] },
+    ];
+    const secrets = [
+      { name: "a URL password", before: "postgres://appuser:", secret: password, after: "@db.internal:5432/app", cuts: [8, password.length] },
+      { name: "a bare JWT", before: "token ", secret: jwt, after: "", cuts: [12, jwt.lastIndexOf(".")] },
+      { name: "a prefixed key", before: "", secret: githubToken, after: "", cuts: [10, 19] },
+    ];
+    const cases = shapes.flatMap((shape) => secrets.flatMap((secret) => secret.cuts.map((cut) => ({ ...shape, ...secret, cut }))));
+
+    function rawOf(content: unknown): string {
+      return previewToolResult(toolResult("mcp_result", content)).raw ?? "";
+    }
+
+    it.each(cases)("hides $name cut after $cut chars under $shape", ({ content, read, before, secret, after, cut }) => {
+      // Where this shape cuts a long string, measured on filler that has nothing to redact.
+      const kept = read(JSON.parse(rawOf(content("x".repeat(200_000)))) as never);
+      const cutAt = typeof kept === "string" ? kept.indexOf("…(truncated)") : -1;
+      expect(cutAt).toBeGreaterThan(1_000);
+
+      const prefix = `${"x".repeat(cutAt - before.length - cut - 1)} ${before}`;
+      const raw = rawOf(content(`${prefix}${secret}${after} ${"x".repeat(70_000)}`));
+
+      expect(raw).not.toContain(secret.slice(0, cut));
+      const value = read(JSON.parse(raw) as never);
+      expect(value).toEqual(expect.stringContaining("x".repeat(1_000)));
+      expect(value).toEqual(expect.stringContaining("…(truncated)"));
+    });
+
+    it("hides a credential at the end of the redaction window when redaction shortens the text before it", () => {
+      // Each home path redacts to `~`, so the redacted window is far shorter than the raw one.
+      const paths = "/home/alice/ ".repeat(1_200);
+      const windowEnd = 60_000 + 8_192;
+      const before = "postgres://appuser:";
+      const filler = "x".repeat(windowEnd - paths.length - before.length - password.length - 1);
+      const raw = rawOf({ stdout: `${paths}${filler} ${before}${password}@db.internal:5432/app ${"x".repeat(70_000)}` });
+
+      expect(raw).not.toContain(password.slice(0, 8));
+      expect(JSON.parse(raw).stdout).toEqual(expect.stringContaining("…(truncated)"));
+    });
+  });
+
+  describe("a cut never shows a value its credential-named key hides", () => {
+    // Placeholders assembled at runtime: mixed-case alphanumerics, the shape of an opaque key.
+    const opaque = (length: number): string => Array.from({ length }, (_, index) => "aZ3bY4cX5dW6eV7fU8gT9"[index % 21]).join("");
+    const filler = Object.fromEntries(Array.from({ length: 62 }, (_, index) => [`k${index}`, "y".repeat(1_000)]));
+
+    function receiptOf(content: unknown): { raw: string; receipt: Record<string, unknown> } {
+      const raw = previewToolResult(toolResult("mcp_result", content)).raw ?? "";
+      return { raw, receipt: JSON.parse(raw) as Record<string, unknown> };
+    }
+
+    it.each(["token", "private_key"])("hides a long `/`-leading opaque value under %s at the string cap", (key) => {
+      const secret = opaque(70_000);
+      const { raw, receipt } = receiptOf({ [key]: `/${secret}` });
+
+      expect(raw).not.toContain(secret.slice(0, 24));
+      expect(receipt[key]).toBe("[redacted]");
+    });
+
+    it("hides a `/`-leading opaque value under token when siblings force a cut", () => {
+      const secret = opaque(2_000);
+      const { raw, receipt } = receiptOf({ token: `/${secret}`, ...filler });
+
+      expect(raw).not.toContain(secret.slice(0, 24));
+      expect(receipt.token).toBe("[redacted]");
+      expect(receipt.k0).toBe("y".repeat(1_000));
+    });
+
+    it("still shows a long harmless path under token, cut", () => {
+      const { receipt } = receiptOf({ token: `/workspace/${"x".repeat(70_000)}` });
+
+      expect(receipt.token).toEqual(expect.stringMatching(/^\/workspace\/x+…\(truncated\)$/u));
+    });
+
+    it("hides every value under a credential-named key too long to print whole", () => {
+      const key = `token${"_".repeat(600)}`;
+      const { raw, receipt } = receiptOf({ [key]: "plain placeholder words", list: { [key]: ["more plain words"] } });
+
+      expect(raw).not.toContain("plain");
+      const [cutKey] = Object.keys(receipt);
+      expect(cutKey).toEqual(expect.stringContaining("…(truncated)"));
+      expect(receipt[cutKey ?? ""]).toBe("[redacted]");
+      expect(Object.values(receipt.list as Record<string, unknown>)).toEqual(["[redacted]"]);
+    });
+
+    const layouts = [
+      { name: "token", content: (value: string, pad: string) => ({ token: value, ...filler, pad }), read: (receipt: Record<string, unknown>) => receipt.token },
+      { name: "password", content: (value: string, pad: string) => ({ password: value, ...filler, pad }), read: (receipt: Record<string, unknown>) => receipt.password },
+      { name: "a credentials list", content: (value: string, pad: string) => ({ credentials: [value], ...filler, pad }), read: (receipt: Record<string, unknown>) => (receipt.credentials as unknown[] | undefined)?.[0] },
+    ];
+    const urls = [
+      { url: "a token-only userinfo URL", secret: opaque(43), before: (secret: string) => `https://${secret}`, after: `@git.example.test/org/repo.git?${"opt=1&".repeat(400)}` },
+      { url: "an empty-user URL", secret: opaque(24), before: (secret: string) => `redis://:${secret}`, after: `@cache.example.test:6379/0?${"opt=1&".repeat(400)}` },
+    ];
+    const cases = layouts.flatMap((layout) => urls.map((url) => ({ ...layout, ...url })));
+
+    it.each(cases)("hides $url under $name when the cut falls just before the `@`", ({ content, read, secret, before, after }) => {
+      const head = before(secret);
+      // Where this layout cuts a long harmless value; a later `pad` moves that cut back one char per char.
+      const cutAt = (pad: string): number => String(read(receiptOf(content(`/${"x".repeat(5_000)}`, pad)).receipt)).indexOf("…(truncated)");
+      const pad = "p".repeat(cutAt("") - head.length);
+      expect(cutAt(pad)).toBe(head.length);
+
+      const { raw, receipt } = receiptOf(content(`${head}${after}`, pad));
+
+      expect(raw).not.toContain(secret.slice(0, 8));
+      expect(read(receipt)).toBe("[redacted]");
+    });
+
+    describe("with terminal controls in the key", () => {
+      // The final pass strips terminal sequences from the receipt before it reads a key, so a key can name
+      // a credential only once stripped. C0 controls stay escaped in JSON, so that pass keeps them.
+      const keys = [
+        { name: "a C1 CSI before the name", key: "\u009b0mtoken", hidden: true },
+        { name: "a C1 CSI inside the name", key: "to\u009b0mken", hidden: true },
+        { name: "C1 CSI parameters inside the name", key: "pass\u009b1;2mword", hidden: true },
+        ...["\u009d", "\u0090", "\u0098", "\u009e", "\u009f"].map((introducer) => ({
+          name: `a C1 string sequence (${introducer.charCodeAt(0).toString(16)}) before the name`,
+          key: `${introducer}ab\u009ctoken`,
+          hidden: true,
+        })),
+        { name: "a C0 control inside the name", key: "to\u0000ken", hidden: true },
+        { name: "a zero-width space inside the name", key: "to\u200bken", hidden: true },
+        { name: "bidi controls around the name", key: "\u2066to\u202eken\u2069", hidden: true },
+        { name: "DEL and a line separator inside the name", key: "to\u007fk\u2028en", hidden: true },
+        { name: "a C0 CSI before the name", key: "\u001b[0mtoken", hidden: false },
+      ];
+      const layouts = [
+        { layout: "at the string cap", length: 70_000, content: (key: string, value: string) => ({ [key]: value }) },
+        { layout: "under sibling pressure", length: 2_000, content: (key: string, value: string) => ({ [key]: value, ...filler }) },
+        { layout: "in a nested list", length: 70_000, content: (key: string, value: string) => ({ outer: { [key]: [value] } }) },
+      ];
+      const cases = layouts.flatMap((layout) => keys.map((key) => ({ ...layout, ...key })));
+
+      it.each(cases)("judges $name $layout as the whole receipt shows it", ({ key, hidden, length, content }) => {
+        const secret = opaque(length);
+        const value = content(key, `/${secret}`);
+        const { raw } = receiptOf(value);
+        const probe = secret.slice(0, 24);
+
+        // Uncut, the final pass judges the whole value under the stripped key.
+        expect(safeTuiText(JSON.stringify(value, null, 2)).includes(probe)).toBe(!hidden);
+        expect(raw.includes(probe)).toBe(!hidden);
+        // The final pass reads the receipt exactly as written, so it judges what the writer judged.
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+
+      it("keeps a sequence opened in one key from reaching into the next", () => {
+        const { raw, receipt } = receiptOf({ "tok\u009d": 1, "\u009cen": `/${opaque(70_000)}` });
+
+        expect(Object.keys(receipt)).toEqual(["tok", "en"]);
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+
+      it("cuts a long string whose control sequence takes an escape's backslash", () => {
+        const { raw, receipt } = receiptOf({ stdout: `\u009b"${"x".repeat(70_000)}` });
+
+        expect(receipt.stdout).toEqual(expect.stringMatching(/^"x+…\(truncated\)$/u));
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+    });
+
+    describe("after a control sequence that takes an escape's backslash", () => {
+      // The JSON round trip then fails to parse. The text after the sequence must still reach redaction whole,
+      // as the final pass reads it.
+      const jwt = ["eyJ", "hbGciOiJub25lIn0", ".", "eyJ", "zdWIiOiJwbGFjZWhvbGRlciIsInJvbGUiOiJhZG1pbiJ9", ".", "c2lnbmF0dXJl".repeat(3)].join("");
+      const githubToken = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
+      const controls = [
+        { control: "a bare C1 CSI", prefix: "\u009b\"" },
+        { control: "a C1 CSI with parameters", prefix: "\u009b1;2\"" },
+        { control: "a C1 CSI that also takes a backslash", prefix: "\u009b\"\u009b\\" },
+      ];
+
+      function expectHidden(content: unknown, probe: string): void {
+        const { raw } = receiptOf(content);
+        expect(safeTuiText(JSON.stringify(content, null, 2))).not.toContain(probe);
+        expect(raw).not.toContain(probe);
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      }
+
+      const values = [
+        { name: "a prefixed key", secret: githubToken },
+        { name: "a bare JWT", secret: jwt },
+      ];
+      const valueShapes = [
+        { shape: "whole", content: (text: string) => ({ stdout: text }) },
+        { shape: "cut", content: (text: string) => ({ stdout: `${text} ${"x".repeat(70_000)}` }) },
+        { shape: "in a list under sibling pressure", content: (text: string) => ({ items: [`${text} ${"x".repeat(5_000)}`], ...filler }) },
+      ];
+      const valueCases = controls.flatMap((control) => values.flatMap((value) => valueShapes.map((shape) => ({ ...control, ...value, ...shape }))));
+
+      it.each(valueCases)("hides $name after $control, $shape", ({ prefix, secret, content }) => {
+        expectHidden(content(`${prefix}${secret}`), secret.slice(1, 13));
+      });
+
+      // A sequence that takes a backslash leaves the next one bare, and `\b` or `\t` read as an escape would
+      // eat the first letter of the word that names the credential.
+      const assignmentCases = ["bearer ", "token="].flatMap((label) => [
+        { label, where: "first", text: (secret: string) => `\u009b"\u009b\\${label}${secret}` },
+        { label, where: "last", text: (secret: string) => `\u009b\\${label}${secret}\u009b"` },
+      ]).flatMap((assignment) => valueShapes.map((shape) => ({ ...assignment, ...shape })));
+
+      it.each(assignmentCases)("hides the value after $label with the quote $where, $shape", ({ text, content }) => {
+        const secret = opaque(60);
+        expectHidden(content(text(secret)), secret.slice(0, 24));
+      });
+
+      it("still decodes the escapes left once the text as written names a credential", () => {
+        const { raw } = receiptOf({ stdout: `\u009b"\u009b\\bearer ${opaque(60)}\n${githubToken}` });
+
+        expect(raw).not.toContain(githubToken.slice(1, 13));
+        expect(sanitizeExternalTerminalText(raw)).toBe(raw);
+      });
+
+      const keyShapes = [
+        { shape: "whole", length: 500, content: (key: string, value: string) => ({ [key]: value }) },
+        { shape: "at the string cap", length: 70_000, content: (key: string, value: string) => ({ [key]: value }) },
+        { shape: "under sibling pressure", length: 2_000, content: (key: string, value: string) => ({ [key]: value, ...filler }) },
+        { shape: "nested in a list of objects", length: 70_000, content: (key: string, value: string) => ({ outer: [{ [key]: value }] }) },
+      ];
+      const keyCases = controls.flatMap((control) => ["token", "refresh_token", "bearer_token", "password", "api_key"].flatMap((name) => keyShapes.map((shape) => ({ ...control, name, ...shape }))));
+
+      it.each(keyCases)("hides the value under $name after $control, $shape", ({ prefix, name, length, content }) => {
+        const secret = opaque(length);
+        expectHidden(content(`${prefix}${name}`, `/${secret}`), secret.slice(0, 24));
+      });
+    });
   });
 
   it("condenses a large non-status receipt instead of dumping the envelope", () => {

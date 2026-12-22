@@ -954,6 +954,8 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       const idleTtlRaw = options.get("--idle-ttl");
       if (size !== undefined) requireUsage(["small", "medium", "large", "xl"].includes(size), "Size must be small, medium, large, or xl.");
       if (network !== undefined) requireUsage(["none", "egress", "open"].includes(network), "Network must be none, egress, or open.");
+      // Only the Omega service is sent `egress` (and refuses what it cannot enforce); the other create calls have no allow-list field.
+      requireUsage(network !== "egress" || config.provider === "omega", `--network egress is not supported for ${config.provider}: its create request cannot carry an allow-list. Use --network none or --network open.`);
       let idleTtlSeconds: number | undefined;
       if (idleTtlRaw !== undefined) {
         idleTtlSeconds = Number(idleTtlRaw);
