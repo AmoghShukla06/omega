@@ -51,11 +51,12 @@ const RIPGREP: SearchOptions = {
 
 /**
  * The words of a command that are {@link ShellMention}s, by their place in it; a word is undefined when its value is not known.
- * `shown`: what the command prints does not go to another program. `listed`: nor to a file.
+ * `shown`: what the command prints does not go to another program. `listed`: nor to a file. `reused`: it may go to a file that the
+ * line names again.
  */
 export function mentionedWords(
   words: readonly (string | undefined)[],
-  output: { readonly shown: boolean; readonly listed: boolean },
+  output: { readonly shown: boolean; readonly listed: boolean; readonly reused?: boolean },
 ): ReadonlyMap<number, ShellMention> {
   const first = words[1];
   const every = (mention: ShellMention) =>
@@ -63,10 +64,10 @@ export function mentionedWords(
   const name = words[0]?.replace(/^(?:\/usr)?\/bin\//, "");
   switch (name) {
     case "echo":
-      return output.shown ? every("text") : new Map();
+      return output.shown ? every(output.reused === true ? "asks" : "text") : new Map();
     case "printf": // `printf -v NAME` sets a variable
       return output.shown && first !== undefined && !first.startsWith("-")
-        ? every("text")
+        ? every(output.reused === true ? "asks" : "text")
         : new Map();
     case "find":
       return output.listed &&
