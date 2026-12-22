@@ -295,10 +295,33 @@ function stepRelativeTo(input: OnboardingWizardInput, direction: 1 | -1): Step {
   return STEPS[idx] ?? "welcome";
 }
 
+/** Wizards the user has talked past: their next message was for the model, so `next` or Enter is no longer for setup. */
+const pausedWizards = new WeakSet<OnboardingWizardInput>();
+/** The words a step takes on their own. Not `use …` (it starts sentences) or `exit`/`quit` (they end the chat). */
+const BARE_WIZARD_WORD = /^(next|continue|back|prev|previous|skip|done)$/iu;
+
+/**
+ * The command a line typed in line mode means while a wizard step is on screen: a bare Enter or `next` advances,
+ * `back` goes back and `skip` leaves. Undefined when the line is not for the wizard. A message for the model
+ * pauses the wizard, so a later "continue" reaches the model; any `/getstarted` command resumes it.
+ */
+export function onboardingWizardLine(input: OnboardingWizardInput, line: string): string | undefined {
+  const text = line.trim();
+  if (onboardingWizardActiveStep(input) === undefined || pausedWizards.has(input)) return undefined;
+  if (text.length === 0) return "/getstarted next";
+  if (BARE_WIZARD_WORD.test(text)) return `/getstarted ${text.toLowerCase()}`;
+  if (!text.startsWith("/")) pausedWizards.add(input);
+  return undefined;
+}
+
+/** Whether a line-mode launch opens the wizard: `--onboarding` (also `--getstarted`), as in the full-screen chat. */
+export function lineModeOpensWizard(args: readonly string[]): boolean {
+  return args.includes("--onboarding") || args.includes("--getstarted");
+}
+
 /**
  * The step a /getstarted wizard is currently sitting on, or undefined when no wizard is mid-flight
- * (never started, skipped, or already on the final "done" step). The chat input loop uses this so a
- * bare Enter advances the wizard instead of doing nothing.
+ * (never started, skipped, or already on the final "done" step). {@link onboardingWizardLine} reads it.
  */
 export function onboardingWizardActiveStep(input: OnboardingWizardInput): Step | undefined {
   const step = lastStepByInput.get(input);
@@ -306,6 +329,7 @@ export function onboardingWizardActiveStep(input: OnboardingWizardInput): Step |
 }
 
 export async function runOnboarding(input: OnboardingWizardInput, line: string): Promise<void> {
+  pausedWizards.delete(input);
   const env = input.env ?? process.env;
   const rest = line.replace(/^\/getstarted/, "").trim();
   const json = input.json || /(^|\s)--json(\s|$)/.test(rest);
@@ -513,7 +537,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, reque
     "",
     `  ${s.success("✓")} ${s.bold(profileLabel)} set as your provider (model ${s.accent(model)}) — ready to use.`,
     `  ${s.muted("Saved to this project — your next `omega chat` starts on it.")}`,
-    `  ${s.muted("Next: /getstarted next (connect tools) · or just type a task.")}`,
+    `  ${s.muted("Next: type next (connect tools) · or just type a task.")}`,
     ""
   ].join("\n"));
 }
@@ -529,7 +553,7 @@ function renderStep(
   const anyConfigured = providers.some((p) => p.configured);
   const head = `  ${sectionRule(`setup ${stepNo}/${STEPS.length} · ${STEP_LABELS[step]}`, width, s)}`;
   const nav = stepNo < STEPS.length
-    ? `continue: /getstarted next   ·   exit: /getstarted skip`
+    ? "type next (or press Enter) · back · skip to leave setup"
     : anyConfigured
       ? "you're set — just type a task"
       : "connect a model, then just type a task";

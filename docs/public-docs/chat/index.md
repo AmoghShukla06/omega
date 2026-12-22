@@ -99,7 +99,7 @@ The launch flags, from `omega chat --help`. A flag the chat does not know stops 
 | `--no-tui`, `--classic` | flag | off | Line mode that prints text for people |
 | `--plain` | flag | on unless the session is interactive | Print text without Markdown or syntax rendering; formatting does not bypass the answer check |
 | `--tui`, `--fullscreen`, `--demo` | flag | full-screen when stdin is a terminal | Force the full-screen interface, run it in the terminal's alternate screen, or open it on a scripted offline session to look around |
-| `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Full-screen interface |
+| `--onboarding`, `--getstarted`, `--no-onboarding` | flag | the wizard opens on a first run | Open the setup wizard at launch, or prevent it from opening. Line mode opens it only with `--onboarding` |
 | `--workspace-server <url>`, `--local` | URL, flag | the local project | Attach the full-screen interface to a remote workspace; `--local` (alias `--in-process`) keeps it in this process when a managed daemon is configured |
 | `--trust-directory trusted\|reduced` | choice | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record the directory's trust decision, or change a saved one. A recorded decision is kept; `omega permissions trust-directory` changes it. [Sandbox and safety](sandbox-and-safety-trust.md#directory-trust) |
 | `--dangerously-allow-all-tools` | flag | off | Start in `full-access`, which skips most approval prompts but does not bypass tool-specific checks. See [Permission modes](approvals-and-safety.md#permission-modes). Aliases `--yolo`, `--full-access` |
@@ -138,7 +138,7 @@ Its replies are scripted, its status line says `demo — scripted, no model`, it
 
 `--plain` turns off Markdown rendering in line mode.
 
-These flags act on the full-screen interface only. The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
+The setup wizard opens at launch with `--onboarding` but does not open with `--no-onboarding`. In line mode it prints one step at a time: type `next` (or press Enter), `back` or `skip`, until you send a message. The other flags act on the full-screen interface only. With `--workspace-server` the interface attaches to a workspace served elsewhere instead of this directory, and with `--local` it stays in this process when a managed daemon is configured. Line mode runs in this directory.
 
 `--trust-directory`, `--dangerously-allow-all-tools`, `--preaction-deny`, the budgets and `--max-turns` set how much the agent may do on its own.
 
