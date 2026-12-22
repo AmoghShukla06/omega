@@ -5653,13 +5653,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // The provider the session's requests now take, cached wrapper or not: `/effort` and `/fast` read its route.
     liveInnerProvider = provider;
     const cached = retryingProviders.get(provider);
-    if (cached !== undefined) {
-      return cached;
-    }
+    if (cached !== undefined) return cached;
     const observedProvider = releaseRuntimeObservation === undefined
       ? provider
       : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
-    const prepared = guardLiveProvider(decorateReasoningProvider(observedProvider));
+    // Text tool-calling wraps the guarded provider, so each re-ask of a malformed reply passes the gate, retry and deadline.
+    const prepared = withChatTextToolCalling(guardLiveProvider(decorateReasoningProvider(observedProvider)), hasFlag(options.args, CHAT_TEXT_TOOL_CALLING_FLAG), (text) =>
+      handlers?.onMessage({ id: `text-tool-calling-${createIdentifierSuffix()}`, role: "system", text }));
     retryingProviders.set(provider, prepared);
     return prepared;
   };
@@ -14906,3 +14906,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "../text-tool-calling-provider.js";

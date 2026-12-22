@@ -8,6 +8,8 @@ Let a model that cannot call tools natively use your tools, by teaching it a tex
 - **An Ollama, vLLM or TGI model has no tool support.** The server answers with plain text only ([steps](#steps); see also [Use a local model](use-a-local-model.md)).
 - **A model prints a tool call as text** instead of sending a call.
 
+`omega chat` has this built in: it adapts a model whose `toolCalling` capability is `no`, and `--text-tool-calling` turns it on for a custom or local model whose tool support is unknown. The steps below are for your own app.
+
 ## When not to use
 
 - **The model calls tools natively.** The wrapper passes such a request through untouched when the provider declares `toolCalling` as `yes` (and `onlyWhenNoNativeTools` is left on), so wrapping it adds nothing.
@@ -65,7 +67,7 @@ Action: the tool name
 Action Input: a JSON object with the tool's arguments
 ```
 
-When the model has the answer it writes `Final Answer:`. A tool result comes back as a user message that starts with `Observation:`, cut at `maxObservationChars` with a `[truncated]` marker. A reply that has an `Action` and a `Final Answer` together, names an unknown tool, or has an `Action Input` that is not valid is sent back with a short corrective message, up to `maxParseRetries` times. Then the call fails with a `ReActParseError`.
+When the model has the answer it writes `Final Answer:`. A tool result comes back as a user message that starts with `Observation:`, cut at `maxObservationChars` with a `[truncated]` marker. A reply that has an `Action` with its `Action Input` and a `Final Answer` together, names an unknown tool, or has an `Action Input` that is not valid is sent back with a short corrective message, up to `maxParseRetries` times. Then the call fails with a `ReActParseError`.
 
 A request that offers no tool, such as the runtime's tool-free answer after `maxTurns` (`toolChoice: "none"`), gets no prompt and its reply is not parsed: the `Final Answer:` section, or else the reply text, is the answer.
 

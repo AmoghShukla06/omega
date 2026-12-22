@@ -238,8 +238,8 @@ function parseActionInput(raw: string): JsonObject | undefined {
 /**
  * Parse one model reply. Labels are matched line by line, case-insensitively; the first `Action:` and its
  * `Action Input:` win. The input is a JSON object, or a bare string wrapped as `{ input }`, with one code fence
- * stripped. A reply with both an `Action:` and a `Final Answer:` is refused, as LangChain refuses it.
- * Throws {@link ReActParseError}.
+ * stripped. A reply with both an action and a `Final Answer:` is refused, as LangChain refuses it; an `Action:` line
+ * with no `Action Input:` after it is text there. A final answer runs to the end. Throws {@link ReActParseError}.
  */
 export function parseReActText(text: string, toolNames: readonly string[]): ReActStep {
   if (text.length > REACT_MAX_RESPONSE_CHARS) throw new ReActParseError("too_long", text.length);
@@ -254,12 +254,12 @@ export function parseReActText(text: string, toolNames: readonly string[]): ReAc
   const thoughtText = body(first("thought"));
   const thought = thoughtText === undefined || thoughtText === "" ? {} : { thought: thoughtText };
   const action = first("action"), final = first("final");
-  if (action !== undefined && final !== undefined) throw new ReActParseError("both_action_and_final", text.length);
-  if (final !== undefined) return { kind: "final", ...thought, answer: body(final) ?? "" };
+  const inputSection = action && sections.find((section, index) => section.label === "action_input" && index > sections.indexOf(action));
+  if (final !== undefined && inputSection !== undefined) throw new ReActParseError("both_action_and_final", text.length);
+  if (final !== undefined) return { kind: "final", ...thought, answer: answerWithoutTools(text) };
   if (action === undefined) throw new ReActParseError("no_action_or_final", text.length);
   const tool = stripWrapping(action.lines[0] ?? "");
   if (!toolNames.includes(tool)) throw new ReActParseError("unknown_tool", text.length);
-  const inputSection = sections.find((section, index) => section.label === "action_input" && index > sections.indexOf(action));
   if (inputSection === undefined) throw new ReActParseError("invalid_action_input", text.length);
   const input = parseActionInput(inputSection.lines.join("\n"));
   if (input === undefined) throw new ReActParseError("invalid_action_input", text.length);

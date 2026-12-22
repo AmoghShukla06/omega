@@ -86,7 +86,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",
   "--spend-warn",
-  "--no-record-tool-arguments", "--no-context-repair-policy",
+  "--no-record-tool-arguments", "--no-context-repair-policy", "--text-tool-calling",
   "--help",
 ];
 

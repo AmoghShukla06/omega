@@ -110,6 +110,26 @@ describe("text tool calling", () => {
     expect(long.code).toBe("too_long");
   });
 
+  it("keeps the whole final answer when its text has an action: line without an Action Input", async () => {
+    const { withTextToolCalling } = await load();
+    const answer = "Use this workflow:\n```yaml\non: push\naction: deploy\nthought: optional\n```\nThen push.";
+    for (const reply of [`Final Answer: ${answer}`, `Thought: easy.\nFinal Answer: ${answer}`, `Action: none\nFinal Answer: ${answer}`]) {
+      const { provider, seen } = scripted([reply]);
+      const response = await withTextToolCalling(provider).generate(request([USER]));
+      expect(response.content).toBe(answer);
+      expect(response.toolCalls).toBeUndefined();
+      expect(seen).toHaveLength(1);
+    }
+  });
+
+  it("refuses a final answer that also carries a whole action, in either order", async () => {
+    const { parseReActText } = await load();
+    const action = "Action: search_notes\nAction Input: {}";
+    for (const reply of [`${action}\nFinal Answer: done`, `Final Answer: done\n${action}`]) {
+      expect((await failure(async () => parseReActText(reply, ["search_notes"]))).code).toBe("both_action_and_final");
+    }
+  });
+
   it("an unknown tool name gives unknown_tool", async () => {
     const { parseReActText } = await load();
     const error = await failure(async () => parseReActText("Action: drop_tables\nAction Input: {}", ["search_notes"]));
