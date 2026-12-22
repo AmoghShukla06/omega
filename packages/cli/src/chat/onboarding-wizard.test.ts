@@ -344,6 +344,28 @@ describe("/getstarted wizard", () => {
     });
   });
 
+  it("'use <provider> <model>' saves that model, not the provider's default", async () => {
+    const out = capture();
+    const persist = vi.fn();
+    const switchModel = vi.fn();
+    await runOnboarding({ ...base, io: out.io, json: false, persist, switchModel }, "/getstarted use OpenAI gpt-5.6-Terra");
+    expect(persist).toHaveBeenCalledWith("/repo", "openai", "gpt-5.6-Terra");
+    expect(switchModel).toHaveBeenCalledWith("gpt-5.6-Terra");
+    expect(out.text()).toContain("(model gpt-5.6-Terra)");
+  });
+
+  it("'use' with words it cannot place saves nothing and says so", async () => {
+    const persist = vi.fn();
+    const out = capture();
+    await runOnboarding({ ...base, io: out.io, json: false, persist }, "/getstarted use openai gpt-4o and groq");
+    expect(out.text()).toContain('nothing was saved: "and groq" is not part of the command');
+    expect(out.text()).toContain("/getstarted use <provider> [model]");
+    const json = capture();
+    await runOnboarding({ ...base, io: json.io, json: true, persist }, "/getstarted use openai gpt-4o and groq");
+    expect(JSON.parse(json.text().trim())).toMatchObject({ onboarding: { status: "usage", unexpected: "and groq" } });
+    expect(persist).not.toHaveBeenCalled();
+  });
+
   it("rejects an unknown provider without persisting", async () => {
     const out = capture();
     const persist = vi.fn();

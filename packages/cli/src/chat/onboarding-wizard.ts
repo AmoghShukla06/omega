@@ -311,10 +311,19 @@ export async function runOnboarding(input: OnboardingWizardInput, line: string):
   const json = input.json || /(^|\s)--json(\s|$)/.test(rest);
   const body = rest.replace(/(^|\s)--json(\s|$)/, " ").trim();
 
-  // Action: /getstarted use <vendor> — apply + persist the provider choice.
-  const useMatch = /^use\s+(\S+)/i.exec(body);
+  // Action: /getstarted use <vendor> [model] — apply + persist the choice. Words it cannot place are refused,
+  // so nothing the user named is dropped without a word.
+  const useMatch = /^use\s+(\S+)(?:\s+(\S+))?(?:\s+(\S.*))?$/i.exec(body);
+  if (useMatch?.[3] !== undefined) {
+    const usage = "/getstarted use <provider> [model]";
+    const s = chatStyle(resolveChatColor(input.io));
+    writeOut(input.io, json
+      ? `${JSON.stringify({ onboarding: { protocol: CHAT_ONBOARDING_PROTOCOL, status: "usage", usage, unexpected: useMatch[3], modelTurn: false } })}\n`
+      : `\n  ${s.danger(`nothing was saved: "${useMatch[3]}" is not part of the command`)} — ${usage}\n\n`);
+    return;
+  }
   if (useMatch) {
-    await applyProvider(input, useMatch[1]!.toLowerCase(), json);
+    await applyProvider(input, useMatch[1]!.toLowerCase(), useMatch[2], json);
     return;
   }
   if (/^(skip|done|exit|q|quit)$/i.test(body)) {
@@ -391,7 +400,7 @@ function resolveSelectableProvider(vendor: string): ProviderVendorId | undefined
   return CONNECT_VENDORS.find((v) => v === vendor);
 }
 
-async function applyProvider(input: OnboardingWizardInput, vendor: string, json: boolean): Promise<void> {
+async function applyProvider(input: OnboardingWizardInput, vendor: string, requestedModel: string | undefined, json: boolean): Promise<void> {
   const s = chatStyle(resolveChatColor(input.io));
   const workflow = onboardingWorkflow(input);
   const builtIn = resolveSelectableProvider(vendor);
@@ -426,7 +435,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     : house ?? added ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
-  const model = profile.defaultModel;
+  const model = requestedModel ?? profile.defaultModel;
   // Detect the credential BEFORE persisting so a keyless choice is recorded as pending, never "complete".
   const configured = isClaudeCode
     ? claudeCodeBinaryPresent(input.env ?? process.env)
@@ -579,7 +588,7 @@ function renderStep(
         lines.push(`   ${dot} ${name} ${detail}${star}`);
       }
     }
-    lines.push("", `  ${s.muted("set one:")} ${s.accent("/getstarted use <provider>")} ${s.muted("e.g. /getstarted use anthropic")}`);
+    lines.push("", `  ${s.muted("set one:")} ${s.accent("/getstarted use <provider> [model]")} ${s.muted("e.g. /getstarted use anthropic")}`);
   } else if (step === "project") {
     lines.push(
       `  ${s.bold("Scan your project")}`,
