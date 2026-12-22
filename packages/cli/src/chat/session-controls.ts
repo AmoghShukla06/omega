@@ -213,6 +213,7 @@ export interface ChatSessionBackgroundMergeEdit {
   readonly action: "created" | "modified";
   readonly removedLines: number;
   readonly addedLines: number;
+  readonly beforeSha256?: string;
 }
 
 export interface ChatSessionRealtimeAttachment {
@@ -1563,6 +1564,7 @@ function parseBackgroundMergeEdits(value: unknown): ChatSessionBackgroundMergeEd
     const action = ownField(entry, "action");
     const removedLines = ownField(entry, "removedLines");
     const addedLines = ownField(entry, "addedLines");
+    const beforeSha256 = backgroundStringField(entry, "beforeSha256");
     if (editPath === undefined || (action !== "created" && action !== "modified") ||
       typeof removedLines !== "number" || !Number.isFinite(removedLines) ||
       typeof addedLines !== "number" || !Number.isFinite(addedLines)) {
@@ -1572,7 +1574,8 @@ function parseBackgroundMergeEdits(value: unknown): ChatSessionBackgroundMergeEd
       path: editPath,
       action,
       removedLines: normalizeNonNegativeInt(removedLines),
-      addedLines: normalizeNonNegativeInt(addedLines)
+      addedLines: normalizeNonNegativeInt(addedLines),
+      ...(beforeSha256 !== undefined ? { beforeSha256 } : {})
     });
   }
   return edits;

@@ -4,8 +4,9 @@ import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
-import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
+import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { ownField } from "../own-fields.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
 import { recordedDiffParts } from "./background-worktree-base.js";
+import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
@@ -260,14 +261,16 @@ async function newFilesDiff(checkout: string): Promise<{ readonly stat: string |
 /**
  * Which files the lane changed since it started, committed or not, and which of them the workspace's repository does
  * not hold yet. A file counts as merged when both sides are the same, when merging the lane's version in would change
- * nothing, or when the two conflict and the merge turn wrote the file: it then chose the result. `edited` says whether
- * the turn wrote any of the lane's files. Undefined when git cannot tell. Paths are from the repository root.
+ * nothing, or when the two conflict and this or an earlier merge turn settled it by writing the file. `edited` says
+ * whether this turn wrote any of the lane's files. Undefined when git cannot tell. Paths are from the repository root.
  */
 export async function compareLaneWithWorkspace(input: {
   readonly workspaceRoot: string;
   readonly worktree: Pick<ChatBackgroundWorktree, "path" | "baseRef">;
   /** The files the merge turn wrote, as this workspace's file tools name them. */
   readonly written: readonly string[];
+  /** The receipts of the lane's earlier merge turns. */
+  readonly earlier: readonly ChatBackgroundMergeReceipt[];
 }): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
   const { path: checkout, baseRef } = input.worktree;
   if (!isBackgroundWorktreePath(checkout)) return undefined;
@@ -282,10 +285,11 @@ export async function compareLaneWithWorkspace(input: {
     ]);
     const changed = [...new Set([...tracked, ...added])].sort();
     const written = repositoryPaths(input.workspaceRoot, topLevel, input.written);
+    const settled = await settledFiles(input.workspaceRoot, topLevel, input.earlier);
     const pending: string[] = [];
     for (const file of changed) {
       const state = await laneFileInWorkspace(checkout, baseRef, topLevel, file);
-      if (state === "missing" || (state === "conflict" && !written.has(file))) pending.push(file);
+      if (state === "missing" || (state === "conflict" && !written.has(file) && !settled.has(file))) pending.push(file);
     }
     return { changed, pending, edited: changed.some((file) => written.has(file)) };
   } catch {
@@ -299,6 +303,32 @@ function repositoryPaths(workspaceRoot: string, topLevel: string, files: readonl
   return new Set(files.map((file) => path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")));
 }
 
+/** The hash a merge receipt keeps of what a file held before the merge turn wrote it. */
+export function mergeTextHash(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * The files that earlier merge turns settled, from the repository root: a turn wrote the file, and its receipt did not
+ * name it as left out. A file that is back to what it held before that turn, as after `/undo` or `/rewind`, is not
+ * settled any more.
+ */
+async function settledFiles(workspaceRoot: string, topLevel: string, earlier: readonly ChatBackgroundMergeReceipt[]): Promise<ReadonlySet<string>> {
+  const before = new Map<string, string | undefined>();
+  for (const receipt of earlier) {
+    for (const edit of receipt.edits) {
+      const [file] = repositoryPaths(workspaceRoot, topLevel, [edit.path]);
+      if (!before.has(file!)) before.set(file!, edit.action === "created" ? "absent" : ownField(edit, "beforeSha256"));
+    }
+    for (const file of receipt.pending ?? []) before.delete(file);
+  }
+  const settled = await Promise.all([...before].map(async ([file, hash]) => {
+    const now = await readFile(path.join(topLevel, file), "utf8").then(mergeTextHash, () => "absent");
+    return hash === undefined || hash === now ? [] : [file];
+  }));
+  return new Set(settled.flat());
+}
+
 /**
  * The same for a lane whose checkout is gone. Only its recorded status and diff are left, so a file counts as merged
  * when a merge turn wrote it and the diff held all of its change, or when the lane deleted it and it is gone here too.
@@ -308,20 +338,20 @@ export async function compareRecordWithWorkspace(input: {
   readonly worktree: Pick<ChatBackgroundWorktree, "diffSummary">;
   /** The recorded status's paths, from the repository root. */
   readonly changed: readonly string[];
-  /** The files this merge turn wrote, and those earlier ones wrote. */
+  /** The files this merge turn wrote, and the receipts of the earlier ones. */
   readonly written: readonly string[];
-  readonly writtenBefore: readonly string[];
+  readonly earlier: readonly ChatBackgroundMergeReceipt[];
 }): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) return undefined;
   const now = repositoryPaths(input.workspaceRoot, topLevel, input.written);
-  const before = repositoryPaths(input.workspaceRoot, topLevel, input.writtenBefore);
+  const settled = await settledFiles(input.workspaceRoot, topLevel, input.earlier);
   const parts = recordedDiffParts(input.worktree.diffSummary);
   const pending = input.changed.filter((file) => {
     const part = parts.get(file);
     if (part === undefined || part.endsWith("\n... truncated ...") || /^Binary files .* differ$/mu.test(part)) return true;
     if (/^deleted file mode /mu.test(part)) return existsSync(path.join(topLevel, file));
-    return !now.has(file) && !before.has(file);
+    return !now.has(file) && !settled.has(file);
   });
   return { changed: input.changed, pending, edited: input.changed.some((file) => now.has(file)) };
 }

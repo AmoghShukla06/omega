@@ -1416,13 +1416,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const deltas = await lastingMergeEdits(input.workspaceRoot, receiptInput.deltas);
     const written = deltas.map((delta) => delta.path);
     const lane = task.worktree !== undefined && checkoutExists
-      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written })
+      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written, earlier: artifact.mergeReceipts ?? [] })
       : artifact.worktree === undefined ? undefined : await compareRecordWithWorkspace({
         workspaceRoot: input.workspaceRoot,
         worktree: artifact.worktree,
         changed: statusPaths(ownField(artifact.worktree, "status") ?? ""),
         written,
-        writtenBefore: (artifact.mergeReceipts ?? []).flatMap((receipt) => receipt.edits.map((edit) => edit.path))
+        earlier: artifact.mergeReceipts ?? []
       });
     const keepCheckout = checkoutExists && lane?.pending.length !== 0;
     const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, deltas, lane === undefined || lane.changed.length === 0 ? undefined : {

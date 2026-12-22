@@ -171,6 +171,45 @@ describe("a merge turn's file edits count however they were made", () => {
     );
   });
 
+  it.each([
+    ["one turn settled a conflict and the next merges the rest", [], undefined],
+    ["a rewind took the settled conflict back in between", ["/rewind 1 --files --yes"], "1 file not merged yet (math.js)"],
+  ] as const)(
+    "%s",
+    async (_name, between, left) => {
+      const workspace = gitWorkspace({ "math.js": add("1"), "notes.md": "old\n" });
+      roots.push(workspace);
+      const calls: Call[] = [
+        editTo("3", "23"),
+        { name: "edit_file", arguments: { path: "notes.md", oldString: "old", newString: "new" } },
+      ];
+      const provider = new LaneMergeProvider({
+        lane: (checkout) => {
+          writeFiles(checkout, { "math.js": add("2"), "notes.md": "new\n" });
+          writeFiles(workspace, { "math.js": add("3") });
+        },
+        merge: () => calls.splice(0, 1),
+      });
+      let kept = false;
+      const receipts = await lineChat({ workspace, provider }, [
+        ...MERGE,
+        ...between,
+        "/merge-task bg-1",
+        () => {
+          kept = existsSync(provider.checkout);
+        },
+      ]);
+      expect(receipts).toEqual([
+        expect.stringContaining(" · applied · 1 file edit · 1 file not merged yet (notes.md)"),
+        left === undefined
+          ? expect.stringMatching(/ · applied · 1 file edit$/)
+          : expect.stringContaining(` · applied · 1 file edit · ${left}`),
+      ]);
+      expect(kept).toBe(left !== undefined);
+    },
+    60_000,
+  );
+
   it("still counts edit_file once the checkout is gone, together with what an earlier merge turn wrote", async () => {
     const calls: Call[] = [
       editTo("1", "2"),

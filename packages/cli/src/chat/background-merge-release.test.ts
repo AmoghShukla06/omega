@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -30,12 +30,16 @@ async function mergedLane(lane: (checkout: string) => void) {
   const task = await runLane(runtime);
   const checkout = task.worktree!.path;
   const merge = async (turn: number, files: Readonly<Record<string, string>>) => {
+    const deltas = Object.entries(files).map(([file, after]) => {
+      const target = path.join(workspace, file);
+      return { path: file, before: existsSync(target) ? readFileSync(target, "utf8") : null, after };
+    });
     writeFiles(workspace, files);
     return runtime.recordMergeReceipt({
       taskId: task.id,
       artifactId: task.artifact!.id,
       turn,
-      deltas: Object.entries(files).map(([file, after]) => ({ path: file, before: null, after })),
+      deltas,
     });
   };
   return { workspace, runtime, store, task, checkout, merge };
@@ -109,6 +113,26 @@ describe("a merge releases the lane's checkout only once all of its work is in t
     expect(resolved?.mergeReceipts?.at(-1)).toMatchObject({ status: "applied" });
     expect(resolved?.mergeReceipts?.at(-1)?.pending).toBeUndefined();
     expect(existsSync(checkout)).toBe(false);
+  });
+
+  it("does not count a conflict that an earlier turn left out, or whose resolution was taken back", async () => {
+    const { workspace, store, checkout, merge } = await mergedLane((checkout) =>
+      writeFiles(checkout, { "a.txt": LINES("lane", "z"), "b.txt": "lane\n", "new.txt": "new\n" }),
+    );
+    writeFiles(workspace, { "b.txt": "mine\n" });
+    // Turn 1 edits a.txt without the lane's change, which still fits in, and resolves b.txt.
+    const first = await merge(1, { "a.txt": LINES("a", "other"), "b.txt": "mine and lane\n" });
+    expect(first?.mergeReceipts?.at(-1)?.pending).toEqual(["a.txt", "new.txt"]);
+    // The next window reads the same receipts back from the session.
+    const reopened = await laneRuntime(workspace, new LaneMergeProvider({ lane: () => {} }), store);
+    expect(reopened.runtime.tasks[0]?.artifact?.mergeReceipts).toEqual(first?.mergeReceipts);
+    writeFiles(workspace, { "a.txt": LINES("mine", "other") });
+    expect((await merge(2, {}))?.mergeReceipts?.at(-1)?.pending).toEqual(["a.txt", "new.txt"]);
+    // A `/rewind` puts b.txt back.
+    writeFiles(workspace, { "b.txt": "mine\n" });
+    const last = await merge(3, { "a.txt": LINES("mine and lane", "other"), "new.txt": "new\n" });
+    expect(last?.mergeReceipts?.at(-1)?.pending).toEqual(["b.txt"]);
+    expect(existsSync(checkout)).toBe(true);
   });
 
   it("compares what the lane committed as well", async () => {

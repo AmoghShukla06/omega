@@ -20,7 +20,7 @@ import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
-} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js"; import { recordedDiffParts, statusPaths } from "./background-worktree-base.js";
+} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js"; import { recordedDiffParts, statusPaths } from "./background-worktree-base.js"; import { mergeTextHash } from "./background-worktrees.js";
 
 /** The task's checkout while it exists: a sweep or another window can remove it. */
 function liveCheckout(task: ChatBackgroundTask): ChatBackgroundWorktreeArtifact | undefined {
@@ -103,6 +103,8 @@ export interface ChatBackgroundMergeEdit {
   readonly action: "created" | "modified";
   readonly removedLines: number;
   readonly addedLines: number;
+  /** What a modified file held before the merge turn wrote it, so an edit that was taken back later can be told. */
+  readonly beforeSha256?: string;
 }
 
 export interface ChatBackgroundMergeEditDelta {
@@ -647,7 +649,8 @@ export function appendBackgroundMergeReceipt(
       path: delta.path,
       action: delta.before === null ? "created" as const : "modified" as const,
       removedLines: diff.removedLines,
-      addedLines: diff.addedLines
+      addedLines: diff.addedLines,
+      ...(delta.before !== null ? { beforeSha256: mergeTextHash(delta.before) } : {})
     };
   });
   // A resumed chat counts its turns from the start again.
