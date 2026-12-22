@@ -43,7 +43,7 @@ import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, ty
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
-import { gitTargetIsProtected } from "./shell-line-git-writes.js";
+import { gitTargetIsProtected, type PathKind } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
 import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
@@ -261,13 +261,17 @@ class ShellLineWalk implements ShellProgramHost {
 
   constructor(private readonly policy: ShellLineGuardPolicy, private rawAll: string, reads: PathReads) {
     this.denylist = policy.denylist;
-    const protectedGit = policy.protectedGitDirectory, read = reads.lookup((candidate) => stat(candidate));
+    const protectedGit = policy.protectedGitDirectory;
+    const kindOf = reads.lookup(async (candidate): Promise<PathKind> => {
+      const info = await stat(candidate);
+      return info.isDirectory() ? "directory" : info.isFile() ? "file" : "other";
+    });
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
       if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
       const bases = this.paths.possibleCwds(this.gitIsCommand);
       if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
-      return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, read);
+      return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit, reads.realPath, kindOf);
     };
     this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail), reads);
   }
