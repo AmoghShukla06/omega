@@ -457,7 +457,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.parallelTeams !== undefined ? { parallelTeams: input.parallelTeams } : {}),
       ...(input.depth !== undefined ? { depth: input.depth } : {}),
       ...(input.verifyNode !== undefined ? { verifyNode: input.verifyNode } : {}),
-      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}),
+      ...(input.workerExecutor !== undefined ? { workerExecutor: input.workerExecutor } : {}), ...(input.memberTools !== undefined ? { memberTools: input.memberTools } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
@@ -668,4 +668,10 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
     return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
   });
   return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}
+
+/** The members' host tools, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** Tools every member built from `provider` gets, as `SocietyRunOptions.memberTools`. Not used with a `workerExecutor`. */
+  readonly memberTools?: SocietyRunOptions["memberTools"];
 }

@@ -151,7 +151,7 @@ const RUN_SECTION = [
   "                            code block runs only when confined (Docker sandbox via --sandbox auto/docker, or Node",
   "                            permission model for js/ts) or with OMEGA_SOCIETY_VERIFY_UNCONFINED=1 (bash locally;",
   "                            python runs under the opt-in only on macOS); otherwise marked unverified.",
-  "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
+  "                            On fixed and tree, members read and search this directory; they change nothing without --member-copies.", "  --model <vendor:model>    The model of every call, resolved as omega run --backend <vendor> --model <model> resolves it;",
   "                            echo runs with no model. Omitted: the model omega chat uses with no flags (a saved backend,",
   "                            else the environment), refused when that is the offline echo fallback.",
   "  --max-agents <n>          The member limit: 1 to 5 on fixed and tree (default 5), 1 to 32 at once on elastic (default 8).",

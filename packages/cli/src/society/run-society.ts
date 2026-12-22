@@ -352,7 +352,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     // Core's default: above width 1 a planner's chain needs its reason, or the fallback lanes run and the answer says why.
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
-    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...memberCopiesRuntimeOptionsOf(opts),
+    ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...(opts.memberTools !== undefined ? { memberTools: opts.memberTools } : {}), ...memberCopiesRuntimeOptionsOf(opts),
     ...(opts.workerExecutor !== undefined
       ? {
           workerExecutor: async (input) => opts.workerExecutor!({
@@ -662,3 +662,9 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
+
+/** The members' host tools, merged into the `SocietyRunOptions` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyRunOptions {
+  /** Tools every member built from `provider` gets (core `memberTools`), forwarded to every node's runtime. Not used with a `workerExecutor`. */
+  readonly memberTools?: SocietyRuntimeOptions["memberTools"];
+}

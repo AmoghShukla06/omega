@@ -316,7 +316,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   process.on("SIGINT", onSigint);
   let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+    ran = await runRoute(route, goal, provider, { io, onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
   } catch (error) { if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
@@ -475,7 +475,7 @@ function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict
     verified: true,
     executed: true,
     language: lang,
-    reason: verdict.reason ?? `execution passed (${lang})`
+    reason: verdict.reason ?? `execution passed (${lang})`, note: SOCIETY_RUN_VERIFIED_SCOPE
   };
 }
 
@@ -483,10 +483,10 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage, io }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
-  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
+  const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : route !== "elastic" && io !== undefined ? await societyRunReadTools(io) : {}; // members read the workspace; with --member-copies they work in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
     const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
@@ -593,7 +593,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     } else if (report.verification.status === "failed") {
       verificationLines.push(`  Verified    : failed — ${report.verification.reason}`);
     } else {
-      verificationLines.push(`  Verified    : yes (${report.verification.reason})`);
+      verificationLines.push(`  Verified    : yes (${report.verification.reason})`, ...(report.verification.note !== undefined ? [`  Note        : ${report.verification.note}`] : []));
     }
   }
   const terminatedText = report.terminatedBy
@@ -632,7 +632,7 @@ export interface SocietyRunIo {
   readonly confirm?: ChatCommandIo["confirm"];
   /** With `--member-copies`: whether a person can answer a card at this terminal. Default: stdin and stderr are terminals. */
   readonly isTty?: boolean;
-  /** With `--member-copies`: the directory the run's changes are applied to. Default the working directory. */
+  /** The directory members read and, with `--member-copies`, the run's changes are applied to. Default the working directory. */
   readonly workspaceRoot?: string;
 }
 
@@ -765,3 +765,24 @@ function societyRunFailureReason(summary: string | undefined): string {
   const line = summary?.replace(/^\s*member failed:\s*/iu, "").replace(/\s+/gu, " ").trim();
   return line === undefined || line === "" ? "no reason reported" : cutForDisplay(line, 160);
 }
+
+interface RouteLimits {
+  /** The run's io: its `workspaceRoot` is the workspace the members read. */
+  readonly io?: SocietyRunIo;
+}
+
+/** What the members of a fixed or tree run get without `--member-copies`: tools that read and search the workspace, and change nothing. */
+async function societyRunReadTools(io: SocietyRunIo): Promise<{ readonly memberTools: readonly ToolDefinition[] }> {
+  const { createSocietyRunReadTools } = await import("./society/run-read-tools.js");
+  return { memberTools: createSocietyRunReadTools(path.resolve(io.workspaceRoot ?? process.cwd())) };
+}
+
+import type { ToolDefinition } from "@omega/core";
+
+/** `note`, merged into the `SocietyRunVerificationReport` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyRunVerificationReport {
+  /** On `passed`: what the check covered, so it is not read as a check against the user's own files. */
+  readonly note?: string;
+}
+
+const SOCIETY_RUN_VERIFIED_SCOPE = "the check ran the answer's own code in an empty folder, not against this project's files";
