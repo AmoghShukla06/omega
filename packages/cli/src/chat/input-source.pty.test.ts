@@ -100,4 +100,16 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript.indexOf("Trust this folder?")).toBeLessThan(run.transcript.indexOf("Echo: hello"));
     expect(existsSync(directoryTrustStorePath({ OMEGA_HOME: path.join(run.home, ".omega") }))).toBe(false);
   }, 150_000);
+
+  it("a message typed at the trust question is not sent, and Up brings it back at the prompt", () => {
+    const run = drive([
+      ["wait", "Trust this folder?", 60], ["sleep", 0.5],
+      ["send", "say hello there\r"], ["wait", "Your message is kept", 20], ["sleep", 0.5],
+      ["send", "\r"], ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "\u001b[A"], ["send", "\r"], ["wait", "Echo: say hello there", 20],
+      ["send", "/exit\r"], ["wait", "ended (1 turn)", 20]
+    ], {}, { trusted: false });
+    expect(run.failedWait).toBeNull();
+    expect(run.ok).toBe(true);
+  }, 150_000);
 });

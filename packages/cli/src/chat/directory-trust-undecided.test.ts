@@ -399,7 +399,7 @@ describe("line mode: the trust card at a terminal", () => {
     expect(savedDirectoryTrustDecision({ workspaceRoot: workspace })).toBe("trusted");
   }, 30_000);
 
-  it("'t\\n' as the first answer does not trust: it re-asks once and leaves the directory undecided and reduced", async () => {
+  it("'t\\n' as the first answer does not trust: it asks again and, at end of input, leaves the directory undecided and reduced", async () => {
     hermeticOmegaHome();
     const workspace = tempWorkspace("omega-card-line-short-t-");
     writeRepoInstructions(workspace);

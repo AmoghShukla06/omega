@@ -654,7 +654,7 @@ async function runChatCommand(
   // launch is the one that passes `--no-tui`, so line mode applies it through the same receipted API as the TUI: a
   // malformed assertion never gets here (refuseMalformedTrustFlag), and (TUI-B08) a re-decision of a recorded directory
   // prints its receipt; turning a recorded `reduced` into `trusted` needs stdin and stdout at a terminal.
-  {
+  const messagesTypedAtTrust: string[] = []; {
     const trustWorkspaceRoot = chatWorkspaceRoot(args, io);
     const trustEnv = io.env ?? process.env;
     const trustGitRoot = resolveGitRoot(trustWorkspaceRoot);
@@ -681,7 +681,7 @@ async function runChatCommand(
         workspaceRoot: trustWorkspaceRoot,
         env: trustEnv,
         ...(trustGitRoot !== undefined ? { gitRoot: trustGitRoot } : {}),
-        write,
+        write, keepMessage: (text) => { messagesTypedAtTrust.push(text); },
         readAnswer: lineModeTrustAnswerReader(io, write)
       });
     }
@@ -1675,8 +1675,8 @@ async function runChatCommand(
     sessionRecord,
     history,
     restoredTurns: liveRestoredTurns, restoredTurnCount,
-    restoredInputHistory
-  } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
+    restoredInputHistory: savedInputHistory
+  } = sessionRuntime; const restoredInputHistory = [...savedInputHistory, ...messagesTypedAtTrust]; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
   instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
@@ -1930,7 +1930,7 @@ async function runChatCommand(
     sessionStore,
     sessionRecord,
     history,
-    restoredInputHistoryEntries: restoredInputHistory.length,
+    restoredInputHistoryEntries: savedInputHistory.length,
     sessionCost,
     sentinel,
     sentinelTokenBudget,
