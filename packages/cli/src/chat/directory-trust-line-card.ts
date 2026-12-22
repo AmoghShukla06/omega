@@ -129,10 +129,14 @@ export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: strin
     };
     rl.once("close", () => settle(undefined)); // end of input, or the window closed
     rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
-    attachPasteInput(rl, ({ text }) => {
-      if (!text.includes("\n")) return insertPaste(rl, text);
-      write("\n  Pasted lines are not used as an answer.\n");
-      rl.prompt(true);
+    const open = {};
+    attachPasteInput(rl, {
+      openQuestion: () => open,
+      onPaste: ({ text }) => insertPaste(rl, text),
+      onRefused: () => {
+        write("  Pasted lines are not used as an answer.\n");
+        rl.prompt(true);
+      }
     });
     rl.question(question, (answer) => settle(answer));
   });

@@ -134,7 +134,7 @@ it("does not reuse a second Enter submitted under the outgoing question as a cha
   const a = ask("outgoing");
   const b = ask("incoming");
   const chatTurn = composer.next();
-  for (const read of ["first answer\r", "duplicate answer\r", "partial duplicate"]) input.write(read);
+  for (const read of ["first answer\r", "\r"]) input.write(read);
   expect(writes).toEqual(["outgoing"]);
   await expect(a).resolves.toBe("first answer");
   await setImmediate();

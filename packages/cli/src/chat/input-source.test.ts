@@ -49,6 +49,7 @@ it("stamps real readline submissions and retires a cancelled read without carryi
     const overComposer = input.promptIo.withControlPrompt!({}, (session) => session.readLine(nextRendered));
     tty.write("for the composer\r");
     await vi.waitFor(() => expect(nextRendered).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 150)); // sooner, it would be the rest of the same block
     tty.write("for the question\r");
     await expect(overComposer).resolves.toBe("for the question");
     await expect(composer).resolves.toEqual({ value: "for the composer", done: false });
@@ -104,6 +105,7 @@ describe("pasted input at the terminal", () => {
     await vi.waitFor(() => expect(tty.listenerCount("data")).toBeGreaterThan(0));
     await new Promise((resolve) => setTimeout(resolve, 20));
     tty.write("\u001b[200~o\ry\r\u001b[201~"); // marked
+    await new Promise((resolve) => setTimeout(resolve, 150));
     tty.write("o\ry\r"); // unmarked, read in one go
     await new Promise((resolve) => setTimeout(resolve, 200));
     tty.write("d\r");
@@ -117,6 +119,7 @@ describe("pasted input at the terminal", () => {
     const answer = ask();
     await new Promise((resolve) => setTimeout(resolve, 20));
     tty.write("\u001b[200~https://example.com/callback\n\u001b[201~");
+    await new Promise((resolve) => setTimeout(resolve, 150));
     tty.write("\r");
     await expect(answer).resolves.toBe("https://example.com/callback");
   });

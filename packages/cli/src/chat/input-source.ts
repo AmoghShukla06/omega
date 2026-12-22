@@ -307,19 +307,17 @@ function interactiveLineSource(
     // Readline also emits a line for an unsubmitted draft when the stream ends.
     if (!input.readableEnded) submit(line);
   });
-  const paste = attachPasteInput(rl, ({ text, entered }) => {
-    if ((options.answersOnly === true || parkedDraft !== undefined) && text.includes("\n")) {
-      // Pasted lines never answer a question. One pasted value may, once the operator presses Enter on it.
-      if (parkedDraft !== undefined) {
-        const { line, cursor } = parkedDraft;
-        parkedDraft.line = line.slice(0, cursor) + text + line.slice(cursor);
-        parkedDraft.cursor += text.length;
-        draftPastes.push(text);
-      }
-      process.stdout.write(`\n  Pasted lines are not used as an answer${parkedDraft === undefined ? "" : "; they are kept for your next message"}.\n`);
-      rl.prompt(true);
-      return;
+  let question: object | undefined = options.answersOnly === true ? {} : undefined;
+  const paste = attachPasteInput(rl, { openQuestion: () => question, onRefused: (text) => {
+    if (parkedDraft !== undefined) {
+      const { line, cursor } = parkedDraft;
+      parkedDraft.line = line.slice(0, cursor) + text + line.slice(cursor);
+      parkedDraft.cursor += text.length;
+      draftPastes.push(text);
     }
+    process.stdout.write(`  Pasted lines are not used as an answer${parkedDraft === undefined ? "" : "; they are kept for your next message"}.\n`);
+    rl.prompt(true);
+  }, onPaste: ({ text, entered }) => {
     // A `!` line runs a shell command, so a block that starts with one always waits for Enter.
     if (!entered || text.startsWith("!")) {
       if (parkedDraft === undefined) draftPastes.push(text);
@@ -331,7 +329,7 @@ function interactiveLineSource(
       insertPaste(rl, part);
       submitEditedLine(rl);
     }
-  });
+  } });
   rl.on("SIGINT", () => {
     const draft = parkedDraft?.line ?? editor.line;
     const dropped = draftPastes.some((text) => draft.includes(text));
@@ -384,6 +382,7 @@ function interactiveLineSource(
           const { line, cursor } = editor;
           const parked = parkedDraft ??= { line, cursor };
           editGeneration += 1;
+          question = {};
           // Swap the buffer without replaying keystrokes or adding the draft to history.
           editor.line = "";
           editor.cursor = 0;
@@ -392,6 +391,7 @@ function interactiveLineSource(
             if (parkedDraft !== parked) return;
             parkedDraft = undefined;
             editGeneration += 1;
+            question = options.answersOnly === true ? {} : undefined;
             // Discard any partial text typed after the question's first Enter.
             editor.line = parked.line;
             editor.cursor = parked.cursor;
@@ -402,6 +402,7 @@ function interactiveLineSource(
           const resolve = pending;
           pending = null;
           editGeneration += 1;
+          if (question !== undefined) question = {};
           try {
             clearReadlineBuffer(rl);
           } finally {
