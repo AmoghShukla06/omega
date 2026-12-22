@@ -208,9 +208,8 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
-function usage(err: Pick<NodeJS.WriteStream, "write">, message: string): number {
-  err.write(`society run: ${maskEchoedSpan(message)}\n`);
-  return 2;
+function usageErrors(jsonOut: Pick<NodeJS.WriteStream, "write"> | undefined): (err: Pick<NodeJS.WriteStream, "write">, message: string) => number {
+  return (err, message) => { const error = maskEchoedSpan(message); err.write(`society run: ${error}\n`); jsonOut?.write(`${JSON.stringify({ deliverable: false, error }, null, 2)}\n`); return 2; };
 }
 
 /** The reason a chat runner wrote into a result it could not finish ("_Partial result: <why>._", "I stopped ...: <why>"). */
@@ -236,7 +235,7 @@ function membersOf(tree: SocietyTree): SocietyRunMember[] {
  * `omega society run`, on arguments society-command.ts has already checked against {@link SOCIETY_RUN_FLAGS}.
  */
 export async function runSocietyRunSubcommand(args: readonly string[], io: SocietyRunIo): Promise<number> {
-  const { stdout: out, stderr: err } = io;
+  const { stdout: out, stderr: err } = io; const json = args.includes("--json"); const usage = usageErrors(json ? out : undefined); // with --json a refusal is one JSON object on stdout too
   const goal = valueAfter(args, "--goal");
   if (goal === undefined || goal.trim() === "") return usage(err, "--goal <text> is required");
   const route = (valueAfter(args, "--route") ?? "fixed") as SocietyRunRoute;
@@ -264,7 +263,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (Number.isNaN(costBudgetUsd)) return usage(err, `--cost-budget-usd needs an amount in US dollars above 0, such as 0.50, not ${JSON.stringify(costArg)}.`);
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return usage(err, cap.message);
-  const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message);
+  const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message);
   const sandboxArg = (valueAfter(args, "--sandbox") ?? "auto") as SocietyRunSandboxMode;
   if (!SOCIETY_RUN_SANDBOX_MODES.includes(sandboxArg)) {
     return usage(err, `--sandbox must be auto, local or docker, not ${JSON.stringify(sandboxArg)}.`);

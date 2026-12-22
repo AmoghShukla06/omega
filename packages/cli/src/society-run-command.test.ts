@@ -20,6 +20,9 @@ import { runSociety } from "./society/run-society.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import { resolveSocietyModel, SOCIETY_RUN_MAX_AGENTS, type SocietyModelResolution } from "./society-run-command.js";
 
+/** What `--json` prints on stdout for a usage error: the message on stderr, without its command prefix. */
+const usageJson = (err: string): unknown => ({ deliverable: false, error: err.replace(/^society run: /u, "").trimEnd() });
+
 const GOAL = "Compare two rate limiters";
 const ANSWER = "Use a token bucket for bursty clients and a sliding window log where exact per-minute limits matter.";
 /** The tree route runs a code block in an answer; this one passes, so a tree answer is delivered. */
@@ -108,7 +111,7 @@ describe("HIGH-1 --max-agents has the range each route runs", () => {
         `society run: --max-agents needs a whole number from 1 to 5 on --route ${route} ` +
           `(the society tree seats at most 5; --route elastic takes up to 32), not "${value}".\n`
       );
-      expect(result.out).toBe("");
+      expect(JSON.parse(result.out)).toEqual(usageJson(result.err));
       expect(model.specs).toEqual([]);
     }
     const model = routeModel(ANSWER);

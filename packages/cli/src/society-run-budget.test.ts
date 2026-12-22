@@ -49,6 +49,9 @@ import { declareRouteBilling } from "./providers/resolve-selection.js";
 import { societyCommand, type SocietyCommandIo } from "./society-command.js";
 import type { SocietyModelResolution } from "./society-run-command.js";
 
+/** What `--json` prints on stdout for a usage error: the message on stderr, without its command prefix. */
+const usageJson = (err: string): unknown => ({ deliverable: false, error: err.replace(/^society run: /u, "").trimEnd() });
+
 const GOAL = "Compare two rate limiters";
 const ANSWER = "Use a token bucket for bursty clients and a sliding window log where exact per-minute limits matter.";
 /** The tree route runs a code block in an answer; this one passes, so a tree answer is delivered. */
@@ -349,7 +352,7 @@ describe("controls", () => {
         const result = await run(["--goal", GOAL, "--route", route, flag, value, "--json"], { resolveModel: model.resolveModel });
         expect(result.code, `${route} ${flag} ${value}`).toBe(2);
         expect(result.err, `${route} ${flag} ${value}`).toBe(message);
-        expect(result.out).toBe("");
+        expect(JSON.parse(result.out)).toEqual(usageJson(result.err));
         expect(model.specs).toEqual([]);
       }
     }
@@ -370,7 +373,7 @@ describe("controls", () => {
       const result = await run(["--goal", GOAL, "--route", route, "--model", "openrouter:acme/unpriced-1", "--cost-budget-usd", "1", "--json"], { resolveModel: model.resolveModel });
       expect(result.code, route).toBe(2);
       expect(result.err).toBe(unpricedRefusal("acme/unpriced-1", CHAT_NO_LIST_PRICE_REASON));
-      expect(result.out).toBe("");
+      expect(JSON.parse(result.out)).toEqual(usageJson(result.err));
       expect(model.requests).toEqual([]);
     }
     // A name that is an Object.prototype member has no price either, bare or after a vendor/ prefix.
@@ -379,7 +382,7 @@ describe("controls", () => {
       const result = await run(["--goal", GOAL, "--route", "fixed", "--model", `openrouter:${name}`, "--cost-budget-usd", "0.0000001", "--json"], { resolveModel: model.resolveModel });
       expect(result.code, name).toBe(2);
       expect(result.err).toBe(unpricedRefusal(name, CHAT_NO_LIST_PRICE_REASON));
-      expect(result.out).toBe("");
+      expect(JSON.parse(result.out)).toEqual(usageJson(result.err));
       expect(model.requests).toEqual([]);
     }
   }, 30_000);
@@ -524,14 +527,14 @@ describe("SOC-S2-spend-d-b: free models and budgets that cannot be measured", ()
         { resolveModel: async () => ({ ok: true, provider: echo }) });
       expect(result.code, route).toBe(2);
       expect(result.err, route).toBe(ECHO_REFUSAL);
-      expect(result.out, route).toBe("");
+      expect(JSON.parse(result.out), route).toEqual(usageJson(result.err));
       expect(echo.calls, route).toBe(0);
     }
     // The same through the real model resolution of --model echo.
     const real = await run(["--goal", GOAL, "--route", "tree", "--model", "echo", "--token-budget", "1000", "--cost-budget-usd", "0.01", "--json"]);
     expect(real.code).toBe(2);
     expect(real.err).toBe(ECHO_REFUSAL);
-    expect(real.out).toBe("");
+    expect(JSON.parse(real.out)).toEqual(usageJson(real.err));
   }, 30_000);
 
   it("--cost-budget-usd on the echo model is honoured: it costs $0, so the budget is never reached and the run ends as it would without it", async () => {
@@ -657,7 +660,7 @@ describe("SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat pri
       const result = await run(["--goal", GOAL, "--route", "tree", "--model", spec, "--cost-budget-usd", "1", "--json"], { resolveModel: model.resolveModel });
       expect(result.code, spec).toBe(2);
       expect(result.err, spec).toBe(unpricedRefusal(route.modelId, reason));
-      expect(result.out, spec).toBe("");
+      expect(JSON.parse(result.out), spec).toEqual(usageJson(result.err));
       expect(model.requests, spec).toEqual([]);
     }
     // The control: the same model on the vendor whose row it is, and on an API key's OpenAI route, is accepted.

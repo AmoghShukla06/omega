@@ -73,7 +73,7 @@ An unverified answer is not an exit-code check. A block that runs and fails make
 | `--max-output-tokens <n>` | none | The most output tokens any one model call may produce. |
 | `--member-copies` | off | Opt-in, on the `fixed` and `tree` routes (`elastic` is refused, exit 2). Each member changes files and runs commands in its own copy under `.omega/society-copies/<run>`. Each write and command asks for approval, as `omega chat` asks. At the end one approval card shows the diff against the directory and any conflicts: approve applies it, deny keeps the staged copy and changes nothing. |
 | `--max-concurrent-subtasks <n>` | 4 | With `--member-copies` only: the members working at once, 2 to 32. Without `--member-copies`, or outside the range, it is refused (exit 2) before any model call. |
-| `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. |
+| `--json` | off | Print `{ route, goal, model, members, roles, result, deliverable, usage, terminatedBy }`, and `inFlightAtStop` (`calls`, `estimatedInputTokens`) when a budget stopped the run. A run refused before it starts (exit 2) prints `{ deliverable: false, error }` instead, with the same message on stderr. |
 
 What it prints:
 
