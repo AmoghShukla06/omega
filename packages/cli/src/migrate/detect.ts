@@ -165,6 +165,8 @@ function extractMcpServersFromRecord(
     const safeArgs = args !== undefined ? secrets.args(args) : undefined;
     const safeUrl = url !== undefined ? secrets.url(url) : undefined;
     const { envKeys, safeEnv } = sanitizeEnvMap(rawEnv, secrets);
+    const envReferences = Object.values(safeEnv).flatMap((value) => /^\$\{?(\w+)\}?$/u.exec(value)?.[1] ?? []);
+    const byHand = [...new Set([...secrets.names, ...envReferences])];
     out.push({
       sourceId,
       sourcePath,
@@ -175,7 +177,7 @@ function extractMcpServersFromRecord(
       ...(safeUrl !== undefined ? { url: safeUrl } : {}),
       envKeys,
       safeEnv,
-      ...(secrets.names.length > 0 ? { secretPlaceholders: secrets.names } : {})
+      ...(byHand.length > 0 ? { secretPlaceholders: byHand } : {})
     });
   }
   return out;

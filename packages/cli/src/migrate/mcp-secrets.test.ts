@@ -184,7 +184,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     servers({ s: { url } });
     const preview = await migrate("detect");
     expect(preview).toContain(expected);
-    expect(preview).toContain("set by you: ");
+    expect(preview).toContain("replace by hand: ");
     await migrate("apply");
     expect(written().s!.url).toBe(expected);
   });
@@ -247,7 +247,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       plain: { command: "/usr/local/bin/My Server/run", args },
       web: { url: "https://mcp.test:8443/v1/mcp?team=7" },
     });
-    expect(await migrate("detect")).not.toContain("set by you");
+    expect(await migrate("detect")).not.toContain("by hand");
     await migrate("apply");
     expect(written().plain).toMatchObject({ command: "/usr/local/bin/My Server/run", args });
     expect(written().web!.url).toBe("https://mcp.test:8443/v1/mcp?team=7");
@@ -257,6 +257,24 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     servers({ s: { command: "API_TOKEN=pwFAKE srv --port 80" } });
     await migrate("apply");
     expect(written().s!.command).toBe("API_TOKEN=${S_API_TOKEN} srv --port 80");
+  });
+
+  it("says that each name must be replaced by hand, also under env", async () => {
+    servers({
+      s: {
+        command: "npx",
+        args: ["--api-key", "pwFAKE"],
+        env: { SRV_TOKEN: "pwFAKE", OTHER: "${FROM_SHELL}", REGION: "eu" },
+      },
+    });
+    for (const shown of [await migrate("detect"), await migrate("apply")]) {
+      expect(shown).toContain("replace by hand: ${S_API_KEY}, ${SRV_TOKEN}, ${FROM_SHELL} (");
+      expect(shown).toMatch(/Replace each \$\{NAME\} listed above[\s\S]*does not fill it in/u);
+    }
+    expect(written().s).toMatchObject({
+      args: ["--api-key", "${S_API_KEY}"],
+      env: { SRV_TOKEN: "${SRV_TOKEN}", OTHER: "${FROM_SHELL}", REGION: "eu" },
+    });
   });
 
   it("replaces credentials in environment values and in hook commands", async () => {

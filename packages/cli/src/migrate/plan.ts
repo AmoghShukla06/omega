@@ -56,7 +56,7 @@ export function buildMigrationPlan(
       targetFiles.add(".omega/mcp.json");
       const endpoint = srv.transport === "stdio" ? (srv.command ?? "stdio") : (srv.url ?? srv.transport);
       const envHint = srv.envKeys.length > 0 ? ` · env: ${srv.envKeys.join(", ")}` : "";
-      const secretHint = srv.secretPlaceholders !== undefined ? ` · set by you: ${srv.secretPlaceholders.join(", ")}` : "";
+      const secretHint = srv.secretPlaceholders !== undefined ? ` · replace by hand: ${srv.secretPlaceholders.map((name) => `\${${name}}`).join(", ")}` : "";
       rows.push({
         sourceId: src.id,
         sourceLabel: src.label,
@@ -152,6 +152,14 @@ export function formatMigrationPreview(plan: MigrationPlan, options?: { readonly
   for (const row of plan.rows) {
     lines.push(
       `  ${padRight(row.sourceLabel, 14)} │ ${padRight(row.fromDisplay, 28)} → ${padRight(row.toTarget, 26)} │ ${row.detail}`
+    );
+  }
+
+  if (plan.mcpServers.some((srv) => srv.secretPlaceholders !== undefined)) {
+    lines.push(
+      "",
+      "  Credentials of MCP servers are not copied. Replace each ${NAME} listed above in .omega/mcp.json with its value",
+      "  from the source file before you use the server: Omega does not fill it in from an environment variable."
     );
   }
 
