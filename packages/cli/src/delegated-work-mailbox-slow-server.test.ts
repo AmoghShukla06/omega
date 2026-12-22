@@ -481,6 +481,25 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     );
   }, 30_000);
 
+  it("adds what was not confirmed to a summary given with --ack-summary", async () => {
+    failDelivery = (nth) => (nth === 2 ? 503 : undefined);
+    await run(worker(0, 0), "--ack-summary", "Checked by hand");
+    expect(ack).toMatchObject({
+      summary: "Checked by hand. 1 worker event was not confirmed as delivered.",
+    });
+  }, 30_000);
+
+  it("adds it with a local mailbox too", async () => {
+    refuseLocally("result");
+    const { summary } = await runLocal(worker(0, 0), "--ack-summary", "Checked by hand.");
+    expect(summary).toBe("Checked by hand. 1 worker event was not confirmed as delivered.");
+  }, 30_000);
+
+  it("leaves a summary given with --ack-summary alone when everything was confirmed", async () => {
+    await run(worker(0, 0), "--ack-summary", "Checked by hand");
+    expect(ack).toMatchObject({ summary: "Checked by hand" });
+  }, 30_000);
+
   it("names the answer first when the server went silent on it, not the event that waited behind it", async () => {
     limit.settleMs = 600;
     let posted = 0;

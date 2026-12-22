@@ -407,8 +407,8 @@ export async function delegatedWorkMailboxRunCommand(
         by: agentMailboxReference(claimerId, claimerKind),
         status: ackStatus,
         ...(valueAfter(args, "--ack-at") !== undefined ? { at: valueAfter(args, "--ack-at")! } : {}),
-        summary: valueAfter(args, "--ack-summary") ??
-          `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.${undeliveredNote}`,
+        summary: withNote(valueAfter(args, "--ack-summary") ??
+          `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`, undeliveredNote),
         evidenceRefs: uniqueCliStrings([
           `omega://delegated-work-artifact-records/${record.id}`,
           ...valuesAfter(args, "--ack-evidence-ref")
@@ -812,8 +812,8 @@ async function delegatedWorkMailboxRunRemote(
       by: agentMailboxReference(claimerId, claimerKind),
       status: ackStatus,
       ...(valueAfter(args, "--ack-at") !== undefined ? { at: valueAfter(args, "--ack-at")! } : {}),
-      summary: valueAfter(args, "--ack-summary") ??
-        `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.${undeliveredNote}`,
+      summary: withNote(valueAfter(args, "--ack-summary") ??
+        `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`, undeliveredNote),
       evidenceRefs: uniqueCliStrings([
         `omega://delegated-work-artifact-records/${record.id}`,
         ...valuesAfter(args, "--ack-evidence-ref")
@@ -963,6 +963,11 @@ function undeliveredWorkerEventsNote(parser: UndeliveredWorkerEvents | undefined
   return say(parser?.undelivered.length ?? 0, "worker event", "worker events") +
     say(parser?.undeliveredAnswers.length ?? 0, "answer to the worker", "answers to the worker") +
     say(parser?.unfinishedAnswers.length ?? 0, "answer to the worker", "answers to the worker", "completed");
+}
+
+/** Adds the note as a sentence of its own, also after a text of the user's that has no full stop. */
+function withNote(text: string, note: string): string {
+  return note === "" ? text : `${text}${/[.!?]\s*$/u.test(text) ? "" : "."}${note}`;
 }
 
 /** Said at once, on stderr: the requests that follow may fail too, and the summary would then never be printed. */
