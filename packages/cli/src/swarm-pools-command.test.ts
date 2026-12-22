@@ -149,7 +149,9 @@ describe("omega swarm pools", () => {
       fetch: (async () => {
         reads += 1;
         if (reads === 2) stop();
-        return new Response(JSON.stringify({ demand: [{ requires: {}, queued: 2, leased: 0 }], busyWorkers: [] }));
+        return new Response(
+          JSON.stringify({ demand: [{ requires: {}, queued: 2, leased: 0 }], busyWorkers: [] }),
+        );
       }) as typeof fetch,
     });
     expect(await run).toBe(0);

@@ -457,19 +457,19 @@ export function resolveSwarmPoolDriver(
   if (pool.driver.startsWith("command:")) {
     const machinesFor = (env: Readonly<Record<string, string>>) =>
       createCommandMachineDriver({
-      ...context.command,
-      command: pool.driver.slice("command:".length).trim(),
-      isolationClass: "process",
-      kind: "command",
-      env: {
-        OMEGA_SWARM_URL: context.swarmUrl,
-        OMEGA_SWARM_ID: context.swarmId,
-        OMEGA_SWARM_POOL: pool.id,
-        OMEGA_SWARM_SLOTS: String(pool.slots),
-        ...env,
-      },
-      envPassthrough: [tokenEnv, ...(context.command?.envPassthrough ?? [])],
-    });
+        ...context.command,
+        command: pool.driver.slice("command:".length).trim(),
+        isolationClass: "process",
+        kind: "command",
+        env: {
+          OMEGA_SWARM_URL: context.swarmUrl,
+          OMEGA_SWARM_ID: context.swarmId,
+          OMEGA_SWARM_POOL: pool.id,
+          OMEGA_SWARM_SLOTS: String(pool.slots),
+          ...env,
+        },
+        envPassthrough: [tokenEnv, ...(context.command?.envPassthrough ?? [])],
+      });
     const machines = machinesFor({});
     const ownershipNonce = `omega-swarm-${scope}`;
     const workerOf = (handle: MachineHandle): SwarmPoolWorker => ({

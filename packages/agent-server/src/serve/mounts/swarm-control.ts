@@ -134,13 +134,23 @@ export class SwarmControlLedger {
   ) {}
 
   parking(swarm: string): SwarmParking {
-    const of = { held: new Set<string>(), stopped: new Set<string>(), member: new Set<string>(), squad: new Set<string>() };
+    const of = {
+      held: new Set<string>(),
+      stopped: new Set<string>(),
+      member: new Set<string>(),
+      squad: new Set<string>(),
+    };
     for (const row of this.db.all(
       "SELECT kind, target FROM omega_swarm_parked WHERE swarm_id = ?",
       swarm,
     ))
       of[row.kind as keyof typeof of].add(String(row.target));
-    return { held: of.held.size > 0, stopped: of.stopped.size > 0, members: of.member, squads: of.squad };
+    return {
+      held: of.held.size > 0,
+      stopped: of.stopped.size > 0,
+      members: of.member,
+      squads: of.squad,
+    };
   }
 
   /** Swarms stopped as a whole, until a release or a new `createSwarm`. */
@@ -153,7 +163,12 @@ export class SwarmControlLedger {
     );
   }
 
-  park(swarm: string, kind: "held" | "stopped" | "member" | "squad", target: string, on: boolean): void {
+  park(
+    swarm: string,
+    kind: "held" | "stopped" | "member" | "squad",
+    target: string,
+    on: boolean,
+  ): void {
     this.db.run(
       on
         ? "INSERT OR IGNORE INTO omega_swarm_parked (swarm_id, kind, target) VALUES (?, ?, ?)"
@@ -199,11 +214,7 @@ export class SwarmControlLedger {
   /** A settled member waits for nothing: drop its pause and its undelivered notes. */
   settle(swarm: string, taskId: string): void {
     this.park(swarm, "member", taskId, false);
-    this.db.run(
-      "DELETE FROM omega_swarm_steer WHERE swarm_id = ? AND task_key = ?",
-      swarm,
-      taskId,
-    );
+    this.db.run("DELETE FROM omega_swarm_steer WHERE swarm_id = ? AND task_key = ?", swarm, taskId);
   }
 
   receipts(swarm: string): readonly SwarmControlReceipt[] {

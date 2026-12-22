@@ -125,7 +125,11 @@ interface SharedCall {
 }
 
 /** Waits for a shared call as one caller. The call itself is stopped only when its last caller has gone. */
-function join(call: SharedCall, signal: AbortSignal | undefined, abandoned: () => void): Promise<string> {
+function join(
+  call: SharedCall,
+  signal: AbortSignal | undefined,
+  abandoned: () => void,
+): Promise<string> {
   call.waiting += 1;
   if (signal === undefined) return call.result;
   return new Promise((resolve, reject) => {
@@ -262,7 +266,10 @@ export function createSwarmDispatchExecutor(
 }
 
 /** The caller's own abort is what it hears; a hub that cannot be reached now ends the item with its lease. */
-async function cancelOnHub(hub: SwarmDispatchHubClient, request: SwarmDispatchRequest): Promise<void> {
+async function cancelOnHub(
+  hub: SwarmDispatchHubClient,
+  request: SwarmDispatchRequest,
+): Promise<void> {
   try {
     await hub.cancel?.(request);
   } catch {

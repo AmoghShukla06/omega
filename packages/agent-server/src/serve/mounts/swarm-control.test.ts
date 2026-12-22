@@ -3,12 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createSwarmHubControl, type JsonObject } from "@omega/core";
 import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
 import { swarmReceiptHash } from "./swarm-control.js";
-import {
-  createSwarmMount,
-  type SwarmHub,
-  type SwarmLease,
-  type SwarmSteerNote,
-} from "./swarm.js";
+import { createSwarmMount, type SwarmHub, type SwarmLease, type SwarmSteerNote } from "./swarm.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 
 const NOTE = "check the failing assertion first";
@@ -106,7 +101,11 @@ const beat = (mount: ServeMount, held: SwarmLease, ack?: readonly number[]) =>
       swarmId: "alpha",
       workerId: "worker-a",
       leases: [
-        { leaseId: held.leaseId, fence: held.fence, ...(ack === undefined ? {} : { ack: [...ack] }) },
+        {
+          leaseId: held.leaseId,
+          fence: held.fence,
+          ...(ack === undefined ? {} : { ack: [...ack] }),
+        },
       ],
     },
     WORKER,
@@ -399,7 +398,10 @@ describe("swarm hub member controls", () => {
 
   it("stops a member whose lease ran out before any sweep, with a receipt", async () => {
     let now = 1_000;
-    const { hub, mount, close } = createSwarmMount({ operatorToken: "serve-token", now: () => now });
+    const { hub, mount, close } = createSwarmMount({
+      operatorToken: "serve-token",
+      now: () => now,
+    });
     hub.createSwarm("alpha", "swarm-token");
     hub.enqueue({ swarmId: "alpha", nodeId: "n", subtaskId: "m", kind: "k", payload: {} });
     await lease(hub);

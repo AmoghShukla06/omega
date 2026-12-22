@@ -412,10 +412,18 @@ function tokenDigest(token: string): string {
 }
 
 function isLoopbackAddress(address: string | undefined): boolean {
-  return address !== undefined && (address === "::1" || /^(?:::ffff:)?127(?:\.\d{1,3}){3}$/u.test(address));
+  return (
+    address !== undefined &&
+    (address === "::1" || /^(?:::ffff:)?127(?:\.\d{1,3}){3}$/u.test(address))
+  );
 }
 
-const FORWARDING_HEADERS = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"];
+const FORWARDING_HEADERS = [
+  "forwarded",
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+];
 
 /**
  * Whether the bearer token crossed the network encrypted, as far as this server can prove it: TLS ended here, or the
@@ -490,7 +498,10 @@ function memberOf(meta: SwarmMeta): string {
   return `${meta.nodeId}/${meta.subtaskId}`;
 }
 
-function publicItem(item: WorkQueueItem, steerNotes: readonly SwarmSteerNote[] = []): SwarmWorkItem {
+function publicItem(
+  item: WorkQueueItem,
+  steerNotes: readonly SwarmSteerNote[] = [],
+): SwarmWorkItem {
   const { meta, payload } = decodeItem(item);
   return {
     id: item.id,
@@ -763,7 +774,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   };
   const shardOfTenant = (tenantId: string): { readonly swarm: string; readonly shard: number } => {
     const at = tenantId.lastIndexOf("#");
-    return { swarm: tenantId.slice(SHARD_PREFIX.length, at), shard: Number(tenantId.slice(at + 1)) };
+    return {
+      swarm: tenantId.slice(SHARD_PREFIX.length, at),
+      shard: Number(tenantId.slice(at + 1)),
+    };
   };
   const ownsItem = (item: WorkQueueItem): boolean => {
     if (item.tenantId?.startsWith(SHARD_PREFIX) !== true) return false;
@@ -779,7 +793,10 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         const key = JSON.stringify([item.tenantId, item.idempotencyKey]);
         const other = latest.get(key);
         // An older attempt's end says nothing about a member that ran again since.
-        if (queue.getLiveByIdempotencyKey(item.idempotencyKey, item.tenantId)?.id !== undefined && state !== "done")
+        if (
+          queue.getLiveByIdempotencyKey(item.idempotencyKey, item.tenantId)?.id !== undefined &&
+          state !== "done"
+        )
           kept.add(item.id);
         else if (other === undefined || other.enqueueAt <= item.enqueueAt) {
           if (other !== undefined) kept.add(other.id);
@@ -939,7 +956,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     else {
       results.forget(swarm, idempotencyKey);
       queue.enqueue(
-        { idempotencyKey, kind, payload, tenantId: shardKey(swarm, entry.shard), priority, maxAttempts },
+        {
+          idempotencyKey,
+          kind,
+          payload,
+          tenantId: shardKey(swarm, entry.shard),
+          priority,
+          maxAttempts,
+        },
         { now: now() },
       );
     }
@@ -964,10 +988,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       members: readonly Located[],
       plan: { readonly park?: () => void; readonly change?: (entry: Located) => void },
       status: SwarmControlStatus = "delivered",
-    ) => (members.length === 0 ? { status: "not_running" as const, reached: [] } : { status, reached: members, ...plan });
+    ) =>
+      members.length === 0
+        ? { status: "not_running" as const, reached: [] }
+        : { status, reached: members, ...plan };
     switch (input.action) {
       case "hold":
-        return { status: "delivered", reached: [], park: () => ledger.park(swarm, "held", "", true) };
+        return {
+          status: "delivered",
+          reached: [],
+          park: () => ledger.park(swarm, "held", "", true),
+        };
       case "release":
         return {
           status: "delivered",
@@ -983,8 +1014,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         return reaching(live, {
           park: () => {
             if (input.scope === "squad") ledger.park(swarm, "squad", input.targetId!, on);
-            else
-              for (const { item } of live) ledger.park(swarm, "member", item.idempotencyKey, on);
+            else for (const { item } of live) ledger.park(swarm, "member", item.idempotencyKey, on);
           },
         });
       }
@@ -1669,7 +1699,11 @@ async function handleSwarm(
         ...(body.priority === undefined ? {} : { priority: body.priority }),
         ...(body.maxAttempts === undefined ? {} : { maxAttempts: body.maxAttempts }),
       } as SwarmDispatchInput;
-      if (input.payload === null || typeof input.payload !== "object" || Array.isArray(input.payload))
+      if (
+        input.payload === null ||
+        typeof input.payload !== "object" ||
+        Array.isArray(input.payload)
+      )
         throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
       jsonResponse(context, 202, hub.enqueue(input));
       return;
@@ -1879,8 +1913,7 @@ export function createSwarmMount(options: SwarmMountOptions = {}): {
   });
   const mount: ServeMount = {
     name: "swarm",
-    matches: ({ pathname }) =>
-      pathname.startsWith(`${SWARM_PREFIX}/`) || mailbox.matches(pathname),
+    matches: ({ pathname }) => pathname.startsWith(`${SWARM_PREFIX}/`) || mailbox.matches(pathname),
     // The mailbox routes take the serve credential; the hub routes a swarm bearer.
     access: ({ pathname }) => (mailbox.matches(pathname) ? "token" : "open"),
     handle: (context) =>

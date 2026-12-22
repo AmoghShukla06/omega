@@ -70,9 +70,17 @@ describe("swarm hub results across a restart", () => {
     expect(later.map((result) => result.result?.artifact)).toEqual(["A"]);
     // The worker's lease died with the old hub's fence; the member runs again and settles after the rest.
     expect(() => complete(second, b, "stale")).toThrow(/fence/u);
-    second.control({ swarmId: "alpha", scope: "member", action: "retry", actor: "op", targetId: "b" });
+    second.control({
+      swarmId: "alpha",
+      scope: "member",
+      action: "retry",
+      actor: "op",
+      targetId: "b",
+    });
     complete(second, await lease(second), "B");
-    expect(second.results("alpha", later[0]!.sequence).map((r) => r.result?.artifact)).toEqual(["B"]);
+    expect(second.results("alpha", later[0]!.sequence).map((r) => r.result?.artifact)).toEqual([
+      "B",
+    ]);
     expect(second.results("alpha").map((r) => r.result?.artifact)).toEqual(["C", "A", "B"]);
   });
 
@@ -84,7 +92,11 @@ describe("swarm hub results across a restart", () => {
     now += 120_000;
     vi.useFakeTimers();
     shut(hub);
-    const again = createSwarmHub({ ownerId: "hub-b", databasePath: databasePath(), now: () => now });
+    const again = createSwarmHub({
+      ownerId: "hub-b",
+      databasePath: databasePath(),
+      now: () => now,
+    });
     hubs.push(again);
     again.createSwarm("alpha", "swarm-token");
     now += 120_000;
@@ -120,7 +132,11 @@ describe("swarm hub results across a restart", () => {
 describe("swarm hub controls across a restart", () => {
   it("keeps hold, pause, stop, undelivered steer notes and the receipt chain", async () => {
     const first = open();
-    const control = (hub: SwarmHub, action: "hold" | "release" | "pause" | "steer", targetId?: string) =>
+    const control = (
+      hub: SwarmHub,
+      action: "hold" | "release" | "pause" | "steer",
+      targetId?: string,
+    ) =>
       hub.control({
         swarmId: "alpha",
         scope: targetId === undefined ? "swarm" : "member",
@@ -146,7 +162,12 @@ describe("swarm hub controls across a restart", () => {
     });
     expect(await next()).toBeUndefined();
     const receipts = second.receipts("alpha");
-    expect(receipts.map((receipt) => receipt.action)).toEqual(["pause", "steer", "hold", "release"]);
+    expect(receipts.map((receipt) => receipt.action)).toEqual([
+      "pause",
+      "steer",
+      "hold",
+      "release",
+    ]);
     expect(receipts[3]!.previousHash).toBe(receipts[2]!.hash);
   });
 });
@@ -258,9 +279,12 @@ describe("a planner on the hub", () => {
     "gets the one result of a running member after %s, not a failure",
     async (action) => {
       const hub = open();
-      const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(hub, { pollMs: 5 }), {
-        swarmId: "alpha",
-      });
+      const execute = createSwarmDispatchExecutor(
+        createSwarmHubDispatchClient(hub, { pollMs: 5 }),
+        {
+          swarmId: "alpha",
+        },
+      );
       const answer = execute(input("m"));
       await vi.waitFor(() => expect(hub.demand("alpha")).toHaveLength(1));
       const labels = { role: "implement", pool: "gpu" };

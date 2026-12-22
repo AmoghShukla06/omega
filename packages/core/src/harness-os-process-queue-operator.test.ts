@@ -35,7 +35,10 @@ describe("work queue operator mutations", () => {
     const before = queue.listEvents().length;
 
     // Past its deadline and not yet swept: an operator's action needs no live lease token.
-    const next = queue.requeue(item.id, "moved", { now: 5_000, payload: { key: "k", pool: "big" } });
+    const next = queue.requeue(item.id, "moved", {
+      now: 5_000,
+      payload: { key: "k", pool: "big" },
+    });
     expect(next).toMatchObject({ id: item.id, state: "queued", attempts: 0, lastError: "moved" });
     expect(queue.listEvents()).toHaveLength(before + 1);
     expect(() => queue.complete(lease.leaseId, { now: 5_001 })).toThrow(/lease/u);
@@ -70,7 +73,9 @@ describe("work queue operator mutations", () => {
     queue.heartbeat(mine.leaseId, { now: 900 });
 
     expect(queue.expireLeases({ now: 1_500, tenantId: "a" })).toEqual([]);
-    expect(queue.expireLeases({ now: 1_500, tenantId: "b" }).map((item) => item.idempotencyKey)).toEqual(["two"]);
+    expect(
+      queue.expireLeases({ now: 1_500, tenantId: "b" }).map((item) => item.idempotencyKey),
+    ).toEqual(["two"]);
     expect(queue.expireLeases({ now: 1_901 }).map((item) => item.idempotencyKey)).toEqual(["one"]);
     expect(queue.getByLease(mine.leaseId)).toBeUndefined();
     queue.close?.();
@@ -84,7 +89,9 @@ describe("work queue checkpoints on a shared log", () => {
     const kept = add(first, "kept");
     add(first, "dropped");
     for (const key of ["kept", "dropped"])
-      first.complete(first.lease("w", { now: 10, tenantId: "a", idempotencyKey: key })!.leaseId, { now: 20 });
+      first.complete(first.lease("w", { now: 10, tenantId: "a", idempotencyKey: key })!.leaseId, {
+        now: 20,
+      });
     second.refresh();
     const late = add(first, "late");
 

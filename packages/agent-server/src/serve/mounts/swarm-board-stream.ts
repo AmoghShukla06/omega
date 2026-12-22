@@ -481,10 +481,9 @@ function openBoardLog(databasePath: string): BoardLog {
         db.prepare(
           "INSERT OR REPLACE INTO omega_swarm_board_snapshots (swarm_id, board_json) VALUES (?, ?)",
         ).run(swarmId, JSON.stringify({ ...board, eventSeq: seqAt(swarmId, 0) }));
-        db.prepare("DELETE FROM omega_swarm_board_events WHERE swarm_id = ? AND event_seq <= ?").run(
-          swarmId,
-          seqAt(swarmId, keep),
-        );
+        db.prepare(
+          "DELETE FROM omega_swarm_board_events WHERE swarm_id = ? AND event_seq <= ?",
+        ).run(swarmId, seqAt(swarmId, keep));
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
@@ -558,7 +557,11 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
     state.logged += 1;
     // The log holds a snapshot and at most about two rings of events, however long the swarm runs. A large board waits
     // for more events, so a snapshot's cost stays spread over the events that made it.
-    if (durable && log !== undefined && state.logged >= Math.max(ringSize, 2 * state.model.members.size))
+    if (
+      durable &&
+      log !== undefined &&
+      state.logged >= Math.max(ringSize, 2 * state.model.members.size)
+    )
       compact(state, log);
     return true;
   };
@@ -584,7 +587,8 @@ export function createSwarmBoardStore(options: SwarmBoardStoreOptions = {}): Swa
     const state = stateFor(swarmId);
     state.model.restore(board.snapshot);
     for (const [run, sequence] of board.appliedByRun) state.appliedByRun.set(run, sequence);
-    for (const [run, sequence] of board.nextSequenceByRun) state.nextSequenceByRun.set(run, sequence);
+    for (const [run, sequence] of board.nextSequenceByRun)
+      state.nextSequenceByRun.set(run, sequence);
     if (board.latestId !== undefined) state.latestId = board.latestId;
     folded.set(swarmId, board.eventSeq);
   }
