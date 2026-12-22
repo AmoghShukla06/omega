@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
+import { onDiskDirectoryIdentity } from "./directory-trust.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 
@@ -161,9 +162,13 @@ function entryHash(key: Buffer, entry: Omit<DiagnosticEntry, "hash">): string {
   return createHmac("sha256", key).update(fields.join("\n")).digest("hex");
 }
 
-/** Signs the operator's opt-in, so an `enabled` flag that arrives with a cloned repo turns nothing on. */
-function consentSignature(key: Buffer, consentAt: string): string {
-  return createHmac("sha256", key).update([LOCAL_DIAGNOSTICS_PROTOCOL, "consent", consentAt].join("\n")).digest("hex");
+/**
+ * Signs the operator's opt-in for this one project folder. An `enabled` flag that arrives with a cloned repo turns
+ * nothing on, and neither does another project's ledger that the repo links to or carries a copy of.
+ */
+function consentSignature(key: Buffer, workspaceRoot: string, consentAt: string): string {
+  const signed = JSON.stringify([LOCAL_DIAGNOSTICS_PROTOCOL, "consent", onDiskDirectoryIdentity(workspaceRoot), consentAt]);
+  return createHmac("sha256", key).update(signed).digest("hex");
 }
 
 /** True when `entries` form an intact keyed-HMAC chain from genesis under this machine's key. */
@@ -207,7 +212,7 @@ export function loadLocalDiagnostics(workspaceRoot: string, env: NodeJS.ProcessE
   const enabled = container?.enabled === true
     && consentAt !== undefined
     && key !== undefined
-    && container.consentSig === consentSignature(key, consentAt);
+    && container.consentSig === consentSignature(key, workspaceRoot, consentAt);
   const quarantined = readQuarantineNotices(container?.quarantined, workspaceRoot);
   const list = Array.isArray(container?.entries) ? container.entries : undefined;
   if (list === undefined) {
@@ -519,7 +524,7 @@ function writeLedger(
         protocol: LOCAL_DIAGNOSTICS_PROTOCOL,
         enabled: ledger.enabled,
         ...(ledger.consentAt !== undefined ? { consentAt: ledger.consentAt } : {}),
-        ...(ledger.enabled && ledger.consentAt !== undefined ? { consentSig: consentSignature(loadOrCreateKey(env), ledger.consentAt) } : {}),
+        ...(ledger.enabled && ledger.consentAt !== undefined ? { consentSig: consentSignature(loadOrCreateKey(env), workspaceRoot, ledger.consentAt) } : {}),
         ...(ledger.quarantined.length > 0 ? { quarantined: ledger.quarantined } : {}),
         entries: ledger.entries
       },

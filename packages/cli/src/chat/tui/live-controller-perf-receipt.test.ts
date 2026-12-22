@@ -4,7 +4,7 @@
  * session, and with diagnostics off nothing is written at all.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -154,4 +154,23 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     expect(existsSync(localDiagnosticsPath(workspaceRoot))).toBe(false);
     expect(existsSync(path.join(process.env.OMEGA_HOME!, "local-diagnostics.key"))).toBe(false);
   }, 60_000);
+
+  it.skipIf(process.platform === "win32")(
+    "records nothing when the project's ledger is a link to an opted-in project's",
+    async () => {
+      const { controller, c, workspaceRoot } = await startController(false);
+      const optedIn = await mkdtemp(path.join(tmpdir(), "omega-tui-perf-opted-in-"));
+      registerSettleCleanup(() => rm(optedIn, { recursive: true, force: true }));
+      setLocalDiagnosticsConsent({ workspaceRoot: optedIn, enabled: true });
+      const ledger = readFileSync(localDiagnosticsPath(optedIn), "utf8");
+      const link = localDiagnosticsPath(workspaceRoot);
+      await mkdir(path.dirname(link), { recursive: true });
+      await symlink(path.relative(path.dirname(link), localDiagnosticsPath(optedIn)), link);
+
+      await settleTurn(controller, c, PROMPT);
+      expect((await lstat(link)).isSymbolicLink()).toBe(true);
+      expect(readFileSync(link, "utf8")).toBe(ledger);
+    },
+    60_000,
+  );
 });

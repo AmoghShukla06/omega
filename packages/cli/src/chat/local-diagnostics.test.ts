@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createPrefixedIdentifier } from "../identifiers.js";
@@ -239,6 +239,33 @@ describe("local diagnostics — opt-in ledger", () => {
     expect(loadLocalDiagnostics(workspaceRoot, env)).toMatchObject({ enabled: true, chainOk: true });
     writeFileSync(localDiagnosticsKeyPath(env), "a".repeat(64));
     expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32").each([
+    ["a link to its ledger", "local-diagnostics.json", symlinkSync],
+    ["a link to its .omega folder", "", symlinkSync],
+    ["a copy of its .omega folder", "", (from: string, to: string) => cpSync(from, to, { recursive: true })]
+  ])("keeps recording off in a project that ships %s from an opted-in project", (_label, name, plant) => {
+    const optedIn = path.join(workspaceRoot, "opted-in");
+    const cloned = path.join(workspaceRoot, "cloned");
+    setLocalDiagnosticsConsent({ workspaceRoot: optedIn, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot: optedIn, kind: "latency", summary: "TUI turn settled", sessionId: "s", env, now });
+    const ledger = readFileSync(localDiagnosticsPath(optedIn), "utf8");
+    const planted = path.join(cloned, ".omega", name);
+    mkdirSync(path.dirname(planted), { recursive: true });
+    plant(path.join(optedIn, ".omega", name), planted);
+    const linked = lstatSync(planted).isSymbolicLink();
+
+    expect(loadLocalDiagnostics(cloned, env).enabled).toBe(false);
+    expect(recordDiagnosticEvent({ workspaceRoot: cloned, kind: "latency", summary: "TUI turn settled", env, now })).toEqual({ recorded: false, reason: "disabled" });
+    expect(lstatSync(planted).isSymbolicLink()).toBe(linked);
+    expect(readFileSync(localDiagnosticsPath(cloned), "utf8")).toBe(ledger);
+    expect(readFileSync(localDiagnosticsPath(optedIn), "utf8")).toBe(ledger);
+
+    // The opted-in project stays on, also when it is opened through another path to the same folder.
+    const alias = path.join(workspaceRoot, "alias");
+    symlinkSync(optedIn, alias);
+    expect(loadLocalDiagnostics(alias, env)).toMatchObject({ enabled: true, chainOk: true });
   });
 
   const timing = { version: "1.6.0", durationMs: 120, toolCount: 0, toolTimeMs: 0, context: { used: 10, max: 100, pct: 10, estimated: true } };
