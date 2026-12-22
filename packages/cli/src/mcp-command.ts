@@ -6,6 +6,7 @@ import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import { mergePluginMcpServers } from "./chat/plugin-mcp-servers.js";
+import { readChatConfigFileForWrite, UnreadableConfigError } from "./chat/config.js";
 import { applyMcpToolToggle, buildMcpToolChecklist, type McpToolSelectionConfig } from "./chat/mcp-tool-selection.js";
 import { ownField } from "./own-fields.js";
 import {
@@ -84,6 +85,17 @@ export interface McpCommandIo {
 export type Scope = "user" | "project";
 
 export async function mcpCommand(args: readonly string[], io: McpCommandIo = {}): Promise<number> {
+  try {
+    return await runMcpCommand(args, io);
+  } catch (error) {
+    if (!(error instanceof UnreadableConfigError)) throw error;
+    // Printed here, not thrown on: the message names the file.
+    (io.stdout ?? ((text: string) => process.stdout.write(text)))(`omega mcp: ${error.message}\n`);
+    return 1;
+  }
+}
+
+async function runMcpCommand(args: readonly string[], io: McpCommandIo): Promise<number> {
   const out = io.stdout ?? ((t: string) => process.stdout.write(t));
   const sub = args[0];
   const rest = args.slice(1);
@@ -862,7 +874,7 @@ export function readServers(file: string): McpServerEntry[] {
 }
 
 function writeServers(file: string, servers: McpServerEntry[]): void {
-  const raw = readRaw(file);
+  const raw = readChatConfigFileForWrite(file, false);
   // Preserve whichever shape the file already uses (nested `chat` object or flat), so we don't
   // strand the value where pickChatConfig won't read it.
   if (raw.chat !== undefined && typeof raw.chat === "object") {

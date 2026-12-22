@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/chat/customize.md": {
       "packages/cli/src/chat-command.ts:2345": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/chat/config.ts:1120-1148": [{ "text": "function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {", "sha": "9ed4214ea141" }],
+      "packages/cli/src/chat/config.ts:1125-1153": [{ "text": "function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {", "sha": "9ed4214ea141" }],
       "packages/cli/src/chat/config.ts:193-226": [{ "text": "function readJsonFileWithDiagnostics(", "sha": "a5b86e7c83d3" }],
       "packages/cli/src/chat/config.ts:313-444": [{ "text": "export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {", "sha": "fc977eac808a" }],
       "packages/cli/src/chat/config.ts:451-453": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "e52b4a5e733f" }],
@@ -13,7 +13,7 @@
       "packages/cli/src/chat/config.ts:652-774": [{ "text": "export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatConfigLoadResult {", "sha": "2bd773fcf030" }],
       "packages/cli/src/chat/config.ts:798-838": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "fcfdf589d875" }],
       "packages/cli/src/chat/config.ts:80-149": [{ "text": "export interface ChatTerminalPreferencesConfig {", "sha": "740a028b1ac9" }],
-      "packages/cli/src/chat/config.ts:852-877": [{ "text": "export function readChatConfigFileForWrite(file: string): Record<string, unknown> {", "sha": "6ae92208a826" }],
+      "packages/cli/src/chat/config.ts:855-882": [{ "text": "export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {", "sha": "f0486d1e2b11" }],
       "packages/cli/src/chat/memory-block-flag.ts:14-16": [{ "text": "export function augmentChatArgsWithMemoryBlocksConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "eab46e522c6a" }],
       "packages/cli/src/chat/model-effort-profile.ts:378-398": [{ "text": "/**", "sha": "e744021fd29d" }],
       "packages/cli/src/chat/notify-sinks.ts:2-19": [{ "text": "/**", "sha": "88857b89f0e1" }],

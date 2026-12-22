@@ -10705,7 +10705,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand.<anonymous>",
+      "fn": "runMcpCommand.<anonymous>",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10714,7 +10714,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand.<anonymous>",
+      "fn": "runMcpCommand.<anonymous>",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10723,7 +10723,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand.<anonymous>",
+      "fn": "runMcpCommand.<anonymous>",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10732,7 +10732,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand",
+      "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
@@ -10741,7 +10741,7 @@
     },
     {
       "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand",
+      "fn": "runMcpCommand",
       "category": "proto-read",
       "field": "url",
       "site": "s.url",

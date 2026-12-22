@@ -17,7 +17,7 @@
       "packages/cli/src/chat/approval-gate.ts:688-695": [{ "text": "if (mode === \"plan\" && planModeRefuses(request)) {", "sha": "70a11d6ff802" }],
       "packages/cli/src/chat/approval-gate.ts:728-737": [{ "text": "if (!forcedAskByPolicy && mode !== \"plan\" && toolNameLooksBrowser(builtIn)) {", "sha": "4df3833f49ad" }],
       "packages/cli/src/chat/background-runtime.ts:943": [{ "text": "sleep: (ms, signal) => sleepForBackgroundRetry(input.sleep, ms, signal),", "sha": "d8116e441051" }],
-      "packages/cli/src/chat/config.ts:1029-1073": [{ "text": "function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {", "sha": "35b6ec46dbb0" }],
+      "packages/cli/src/chat/config.ts:1034-1078": [{ "text": "function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {", "sha": "35b6ec46dbb0" }],
       "packages/cli/src/chat/config.ts:153-164": [{ "text": "/**", "sha": "3fe5e22d46ee" }],
       "packages/cli/src/chat/config.ts:573-580": [{ "text": "// The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields", "sha": "f79cd8b4c2ff" }],
       "packages/cli/src/chat/directory-trust-argv.ts:155-214": [{ "text": "* Record an argv-asserted decision: the answer for a directory that has none yet, or (TUI-B08) a", "sha": "debb26403366" }],
