@@ -85,9 +85,9 @@ What it prints:
 
 ### Member copies
 
-The cards appear on the terminal, on standard error, so standard output can go to a file. They come one at a time, also when several members work at once, and a member's card names the member. Answer `o` to approve once; `d`, Enter or anything else refuses. A card takes an answer once the terminal has been quiet for a tenth of a second after the card appears: what was typed or pasted before that answers nothing, and a pasted block of several lines refuses the card. Ctrl-C stops the run (exit 130).
+The cards appear on the terminal, on standard error, so standard output can go to a file. They come one at a time, also when several members work at once, and a member's card names the member. Answer `o` to approve once; `d`, Enter or anything else refuses. A card takes an answer once the terminal has been quiet for a tenth of a second after the card appears. What was typed before that answers nothing, and neither does the rest of a line begun before that: the card says so, and you type the answer again. Pasted text never answers a card in a terminal that marks pastes (bracketed paste, which most terminals have). In a terminal that does not, a pasted block of several lines refuses the card, but a pasted single line, or lines that arrive more than a tenth of a second apart, look like typing and can answer it. Ctrl-C stops the run (exit 130).
 
-A member's card shows the change against the file as that member's copy has it. A write you refuse does not reach the directory, and the member's shell cannot make the same write instead. The card at the end lists only what the members' copies hold: approve one member's file, refuse another's, and only the first is on it. It lists paths, not line-by-line diffs: a file that a member's command changed, not its file tools, has its content on no card, so read it in the staged copy the card names. If the staged copy changes while the card is open, nothing is applied.
+A member's card shows the change against the file as that member's copy has it. A write you refuse does not reach the directory, and the member's shell cannot make the same write instead. The card at the end lists only what the members' copies hold: approve one member's file, refuse another's, and only the first is on it. It lists paths, not line-by-line diffs: a file that a member's command changed, not its file tools, has its content on no card, so read it in the staged copy the card names. Under the list, the card names each change that cannot be applied, with the reason: a read-only file or folder, a file you changed meanwhile, a file that holds its copy's own path, or a member's change that could not be merged. If the staged copy changes while the card is open, nothing is applied.
 
 The run's time limit closes an open card too, unanswered. At the end card that applies nothing and keeps the staged copy, which the output names. A run whose changes were applied is not stopped by the limit after that.
 
@@ -104,9 +104,9 @@ With `--member-copies` the run ends with a status line after the result:
 
 If you deny the approval card, nothing changes in the directory, the copies stay, and the status line names the staged copy. To run without copies, drop the flag: the members stay read-only.
 
-The card lists each changed path; a symbolic link shows its target and an executable file says so. A path you changed in the directory during the run is not overwritten: the status line names it and the staged copy stays. Members' file tools refuse any path outside their copy, and the copies hold no git repository, so `git` in a copy stops with "not a git repository".
+The card lists each changed path; a symbolic link shows its target and an executable file says so. A path you changed in the directory during the run is not overwritten: the status line names it and the staged copy stays. Each file is replaced only once its new version is written next to it and matches what the card listed, so a full disk or a refused write leaves your file as it was. The status line names each path that was not applied, with the reason. A replaced file is a new file, so a hard link to the old one keeps the old content. Members' file tools refuse any path outside their copy, and the copies hold no git repository, so `git` in a copy stops with "not a git repository".
 
-With `--json`, the report gains `memberCopies`: `{ runId, approved, applied, conflicts, kept, status }`.
+With `--json`, the report gains `memberCopies`: `{ runId, approved, applied, conflicts, notApplied, kept, status }`. `notApplied` lists the changes that could not be applied or merged, each as `{ path, reason }`.
 
 ## omega society form
 
