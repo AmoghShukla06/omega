@@ -2,13 +2,12 @@
  * The provider and model a session last sent a message to. It is saved with that message, so a chat that reopens the
  * session on another one can say so before the history goes there. Ids only: no key, account or address.
  */
-import type { DurableRunRecord, JsonObject } from "@omega/core";
+import type { DurableRunRecord, JsonObject, ModelProvider } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { isPassthroughProvider } from "./backend-resolution.js";
 import { startedModelProvider } from "./managed-launch-policy.js";
 import { shellWord } from "./one-shot-turn-failure.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
-import type { ChatStartupRuntime } from "./startup-runtime.js";
 
 const CHAT_ROUTE_METADATA_KEY = "chatRoute";
 const ROUTE_ID_MAX_CHARS = 200;
@@ -18,10 +17,12 @@ export interface ChatSessionRoute {
   readonly model: string;
 }
 
-type StartedRuntime = Pick<
-  ChatStartupRuntime,
-  "requestedBackend" | "impliedBackend" | "provider" | "chatVendor" | "model"
->;
+/** What the route needs of the started chat. Its own shape: `omega code-worker` loads this file, never the chat's launch. */
+interface StartedRuntime extends Omit<Parameters<typeof startedModelProvider>[0], "provider"> {
+  readonly provider: Pick<ModelProvider, "id" | "route">;
+  readonly chatVendor: string | undefined;
+  readonly model: string;
+}
 /** The route a chat starts on, by the names `--backend` and `--model` take: `openai` and `gpt-5-mini` for `--model openai/gpt-5-mini`. */
 function startedSessionRoute(started: StartedRuntime): ChatSessionRoute {
   const provider = chatProviderBackendId(startedModelProvider(started) ?? started.provider.id);
