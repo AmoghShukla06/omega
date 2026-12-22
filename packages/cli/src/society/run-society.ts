@@ -610,8 +610,6 @@ export interface SocietyRunOptions {
    * nobody can approve, so nothing is applied and the staging copy is kept.
    */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
-  /** Optional post-run queue editor. Bulk operations must be implemented by accepting verified rows only. */
-  readonly reviewMemberCopies?: SocietyMemberCopiesReviewHandler;
 }
 
 /** `memberCopies`, merged into the `SocietyResult` declared above (declared here so the cited lines keep their numbers). */
@@ -652,25 +650,18 @@ function memberCopiesTreeOptionsOf(opts: SocietyRunOptions): Partial<RunSocietyT
  * message ends with the status line that says what stayed (`memberCopies` on the error has the outcome).
  */
 async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {
-  const review = opts.reviewMemberCopies;
   const copies = await startSocietyMemberCopies({
     workspaceRoot: opts.workspaceRoot ?? process.cwd(),
     ...(opts.memberCopiesRunId !== undefined ? { runId: opts.memberCopiesRunId } : {}),
-    ...(review !== undefined ? { review } : {}),
   }).catch((error: unknown) => {
     throw new Error(`member copies could not copy the workspace, so the society did not run and nothing changed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   });
   let tree: SocietyTreeResult | undefined;
-  // A review reads only each member's end, checks and rollup; narration (agent.delta) is never kept.
-  const reviewEvents: SocietyEvent[] = [];
   const inner: SocietyRunOptions = { ...opts };
   memberCopiesBindings.set(inner, { copies, observe: (result) => { tree = result; } });
   let result: SocietyResult;
   try {
-    result = await runSociety(task, inner, (event) => {
-      if (review !== undefined && (event.kind === "agent.end" || event.kind === "check" || event.kind === "rollup")) reviewEvents.push(event);
-      emit(event);
-    });
+    result = await runSociety(task, inner, emit);
   } catch (error) {
     const outcome = await copies.abandon(error);
     if (error instanceof Error) {
@@ -683,7 +674,6 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   try {
     outcome = await copies.settle({
       reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [],
-      ...(review !== undefined ? { events: reviewEvents } : {}),
       ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
     });
   } catch (error) {
@@ -696,4 +686,4 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesReviewHandler, type SocietyMemberCopiesRun } from "./member-copies.js";
+import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";

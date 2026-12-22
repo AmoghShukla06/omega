@@ -7,82 +7,6 @@
 
 export type SocietyStatus = "running" | "ok" | "failed";
 
-/** The post-run result quality used by both the terminal and Studio review queues. */
-export type SocietyReviewVerdict = "failed" | "unverified" | "verified";
-export type SocietyReviewDecision = "pending" | "accepted" | "rejected";
-
-export interface SocietyReviewDiff {
-  readonly added: readonly string[];
-  readonly changed: readonly string[];
-  readonly removed: readonly string[];
-  readonly conflicted?: readonly string[];
-}
-
-export interface SocietyReviewEntry {
-  readonly id: string;
-  readonly memberId: string;
-  readonly nodeId: string;
-  readonly subtaskId: string;
-  readonly verdict: SocietyReviewVerdict;
-  readonly rollup: string;
-  readonly diff: SocietyReviewDiff;
-  readonly decision: SocietyReviewDecision;
-}
-
-export interface SocietyReviewQueue {
-  readonly entries: readonly SocietyReviewEntry[];
-}
-
-const SOCIETY_REVIEW_VERDICT_ORDER: Readonly<Record<SocietyReviewVerdict, number>> = {
-  failed: 0,
-  unverified: 1,
-  verified: 2,
-};
-
-/** Stable failed → unverified → verified ordering for post-run review. */
-export function orderSocietyReviewEntries(entries: readonly SocietyReviewEntry[]): readonly SocietyReviewEntry[] {
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => SOCIETY_REVIEW_VERDICT_ORDER[a.entry.verdict] - SOCIETY_REVIEW_VERDICT_ORDER[b.entry.verdict] || a.index - b.index)
-    .map(({ entry }) => entry);
-}
-
-export function createSocietyReviewQueue(entries: readonly SocietyReviewEntry[]): SocietyReviewQueue {
-  return { entries: orderSocietyReviewEntries(entries) };
-}
-
-/** Decides one pending result. A decision is never silently overwritten. */
-export function decideSocietyReviewEntry(
-  queue: SocietyReviewQueue,
-  id: string,
-  decision: Exclude<SocietyReviewDecision, "pending">,
-): SocietyReviewQueue {
-  return {
-    entries: queue.entries.map((entry) =>
-      entry.id === id && entry.decision === "pending" ? { ...entry, decision } : entry,
-    ),
-  };
-}
-
-/** Accepts only pending verified results; failed and unverified rows remain pending. */
-export function bulkAcceptVerifiedSocietyReviews(queue: SocietyReviewQueue): SocietyReviewQueue {
-  return {
-    entries: queue.entries.map((entry) =>
-      entry.verdict === "verified" && entry.decision === "pending" ? { ...entry, decision: "accepted" } : entry,
-    ),
-  };
-}
-
-export async function applyAcceptedSocietyReviews(
-  queue: SocietyReviewQueue,
-  merge: (entry: SocietyReviewEntry) => void | Promise<void>,
-): Promise<SocietyReviewQueue> {
-  for (const entry of queue.entries) {
-    if (entry.decision === "accepted") await merge(entry);
-  }
-  return queue;
-}
-
 export type SocietyControlAction =
   | "paused"
   | "resumed"
@@ -110,10 +34,9 @@ export type SocietyEvent =
   // A member DMs a peer over the open mesh — the cooperation the glass-box view exists to show. Delivered
   // only (a blocked send never becomes an event). `crossNode` flags a message that crossed team boundaries.
   | { readonly kind: "mesh"; readonly from: string; readonly to: string; readonly content: string; readonly crossNode?: boolean; readonly at?: number }
-  | { readonly kind: "rollup"; readonly nodeId: string; readonly summary: string; readonly memberId?: string; readonly verdict?: SocietyReviewVerdict }
-  // A node's execution check (`verifyNode`) gave its verdict, passed on as the check returned it. A memberId can be
-  // supplied by adapters that check individual member artifacts; old node-level checks remain valid.
-  | { readonly kind: "check"; readonly nodeId: string; readonly memberId?: string; readonly ok: boolean; readonly verified?: boolean; readonly reason?: string }
+  | { readonly kind: "rollup"; readonly nodeId: string; readonly summary: string }
+  // A node's execution check (`verifyNode`) gave its verdict, passed on as the check returned it.
+  | { readonly kind: "check"; readonly nodeId: string; readonly ok: boolean; readonly verified?: boolean; readonly reason?: string }
   | { readonly kind: "final"; readonly text: string };
 
 /**

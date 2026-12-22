@@ -93,9 +93,7 @@ describe("member copies: the one change card decides", () => {
     const outcome = await run.settle({ reports: [], confirm: async () => { asked += 1; return false; } });
     expect(asked).toBe(1);
     expect(outcome).toMatchObject({ asked: true, approved: false, applied: [] });
-    expect(outcome.review).toBeUndefined();
     expect(existsSync(join(workspace, "new.txt"))).toBe(false);
-    expect(existsSync(join(run.runDirectory, "base"))).toBe(false);
   });
 
   it("a run that changed nothing shows no card", async () => {

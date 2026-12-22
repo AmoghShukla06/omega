@@ -650,8 +650,6 @@ export interface SocietyChatTurnInput {
   readonly workspaceRoot?: string;
   /** With `memberCopies`: the one approval card before anything reaches the user's tree. */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
-  /** With `memberCopies`: edits the post-run queue; accepted rows alone are merged. */
-  readonly reviewMemberCopies?: SocietyMemberCopiesReviewHandler;
 }
 
 /** `memberCopies`, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
@@ -669,13 +667,12 @@ function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<So
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),
-    ...(input.reviewMemberCopies !== undefined ? { reviewMemberCopies: input.reviewMemberCopies } : {}),
   };
 }
 
 // Imports for the opt-in member copies, at the end so the cited lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesReviewHandler } from "./member-copies.js";
+import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome } from "./member-copies.js";
 
 /**
  * A time-limit stop's text with the partial result appended: each member that finished before the limit, by
