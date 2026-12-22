@@ -237,7 +237,7 @@ import {
   directoryTrustWithheldLine,
   resolveGitRoot
 } from "./chat/directory-trust.js";
-import { applyDirectoryTrustArgv, readDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
+import { budgetStopLine, budgetStoppedTurnLine } from "./chat/budget-stop.js"; import { applyDirectoryTrustArgv, readDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "./chat/directory-trust-argv.js"; import { lineModeTrustAnswerReader, lineModeTrustCardAsks, runLineModeTrustCard } from "./chat/directory-trust-line-card.js"; import { LOAD_SKILL_TOOL_NAME, learnedSkillRows, loadLiveLearnedSkillSet } from "./chat/learned-skills-loader.js";
 import {
   shouldEmitSentinel,
   toChatSentinelRecord,
@@ -2207,13 +2207,13 @@ async function runChatCommand(
   const emitHardBudgetStop = (budgetErr: { readonly message: string; readonly budgetUsd: number; readonly spentUsd: number }): void => {
     hardBudgetExitCode = CHAT_HARD_BUDGET_EXIT_CODE;
     if (json) {
-      writeOut(io, `${JSON.stringify({
-        ok: false,
-        code: "OMEGA_CHAT_BUDGET_EXCEEDED",
-        error: budgetErr.message,
-        budgetUsd: budgetErr.budgetUsd,
-        spentUsd: budgetErr.spentUsd
-      })}\n`);
+      const stoppedSessionId = liveChatSessionRef(sessionStore)?.sessionId ?? sessionId;
+      writeOut(io, budgetStopLine({
+        stop: budgetErr,
+        turn,
+        sessionId: stoppedSessionId,
+        ...(turn > 0 ? { resume: oneShotFailureContext(cfgArgs, model, stoppedSessionId, sessionRecord.id).resume } : {})
+      }));
     } else {
       writeOut(io, `\n  ${budgetErr.message}\n`);
     }
@@ -2861,11 +2861,11 @@ async function runChatCommand(
     if (runError !== undefined) {
       const hardBudgetHit = findChatHardBudgetExceededError(runError);
       if (hardBudgetHit !== undefined) {
-        if (eventStream !== undefined) {
-          eventStream.finish("failed", undefined, hardBudgetHit.message);
-          eventStream = undefined;
-        }
-        legacyTurnAwaitingRecord = undefined;
+        // The calls before the cap were paid for: record what they produced, and keep it in the session.
+        atifRecorder?.endTurn({ status: "failed", error: hardBudgetHit.message }); const refused = takeReducedRunRefusals(reducedRunStop);
+        if (eventStream !== undefined) { eventStream.stopped("budget_limit"); eventStream.finish("failed", streamed || undefined, hardBudgetHit.message); eventStream = undefined; }
+        else if (json) writeOut(legacyRecordIo, budgetStoppedTurnLine({ turn, input: line, events, content: streamed || completedContent, toolCalls, toolResults, traceEvents: turnTraceEvents, error: hardBudgetHit.message, ...refused }));
+        legacyTurnAwaitingRecord = undefined; await checkpointFailedTurn({ history, sessionStore, sessionRecordId: sessionRecord.id, userContent: prompt, assistantContent: streamed || completedContent, error: runError, cause: hardBudgetHit.message, toolCalls, toolResults, ...(userId !== undefined ? { userId } : {}) });
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
@@ -3253,7 +3253,7 @@ async function runChatCommand(
     }
 
     if (hardBudget !== undefined && hardBudget.isExceeded()) {
-      emitHardBudgetStop(hardBudget.exceededError()!);
+      if (eventStream !== undefined) { eventStream.stopped("budget_limit"); eventStream.turn(settledTurn.usage, turnCostUsd); eventStream.finish("completed", content); eventStream = undefined; } emitHardBudgetStop(hardBudget.exceededError()!);
       break;
     }
     if (rsiEnabled) {

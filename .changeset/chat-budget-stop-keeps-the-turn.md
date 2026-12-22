@@ -1,0 +1,7 @@
+---
+"@omega/cli": patch
+---
+
+Fixed: when `--max-budget-usd` stops `omega chat --json`, the turn you paid for is no longer lost. A turn the cap cut off gets a record with its text, tool calls and tool results so far, the error and `"stopReason": "budget_limit"`, and it is saved in the session. The `OMEGA_CHAT_BUDGET_EXCEEDED` line now also has `turn`, `stopReason`, `sessionId` and, when the session was saved, a `resume` command, and its `spentUsd` has no rounding noise.
+
+Fixed: with `--json --events`, the stream of a chat stopped by `--max-budget-usd` now always ends with `run.finished`, which has `"stop_reason": "budget_limit"`. When the last turn went over the cap, the stream used to end without `turn.completed` or `run.finished`.
