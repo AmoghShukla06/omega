@@ -858,6 +858,8 @@ export async function prepareChatTuiLaunch(
   // frame; there the App's mount turns the input modes on, as before. Otherwise they go on before the first frame.
   const enterAltScreen = altScreen && hooks?.alreadyInAltScreen !== true;
   const framePainted = hooks?.framePainted === true;
+  // GATE-CT-004 — erase the startup indicator before any mode write: those go to the TTY past its stdout guard.
+  stopStartupProgress();
   if (framePainted && enterAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
   const inputModesEnabled = !framePainted && enterTuiTerminalModes(out, enterAltScreen);
   setTuiStdoutNonBlocking(out);
