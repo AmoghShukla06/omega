@@ -101,7 +101,7 @@ import {
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
-import { guardShellCommand, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
+import { BASH_READ_SHELLS, guardShellCommand, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
 import { lexShellLine, plainText, type ShellToken } from "./shell-line-lexer.js";
 import { GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
@@ -6978,8 +6978,8 @@ function isRemoteGitRepositoryUrl(value: string): boolean {
 
 function commandPathTokenCandidates(command: SandboxRunCommand): string[] {
   const argv = [command.command, ...(command.args ?? [])];
-  // Only the line a shell runs with `-c` can hold a here-document; every other value is scanned as it is.
-  const script = SHELL_PROGRAMS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
+  // Only a `-c` line can hold a here-document, and only these shells end it where the lexer does (csh does not).
+  const script = BASH_READ_SHELLS.has(path.basename(command.command)) ? scanShellInvocation(argv, 1).command : undefined;
   const values = [...argv.map((value, index) => (index === script ? withoutCopiedHeredocBodies(value) : value)), ...Object.values(command.env ?? {})];
   const candidates = new Set<string>();
   for (const value of values) {

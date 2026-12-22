@@ -276,6 +276,11 @@ describe("chatSandboxPolicy here-document text", () => {
     ]) {
       expect((await sandbox.inspectCommand(shell(line))).refusal, line).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
     }
+    // Only shells that end the text where the lexer does: csh compares the delimiter with its quotes, zsh expands aliases.
+    for (const program of ["csh", "/bin/tcsh", "zsh", "ksh", "fish"]) {
+      const line = "cat <<'EOF'\n'EOF'\nhead .omega/state.json\nEOF";
+      expect((await sandbox.inspectCommand({ command: program, args: ["-c", line] })).refusal, program).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
+    }
     // Text an interpreter reads from its arguments is never cut, whatever shell syntax it holds.
     const heredocShaped = "cat=EOF=1\ncat <<EOF\nprint(open('.omega/state.json').read())\nEOF\n";
     for (const command of [{ command: "python3", args: ["-c", heredocShaped] }, { command: "node", args: ["-e", heredocShaped] }]) {

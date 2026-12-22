@@ -112,7 +112,7 @@ interface Frame {
 }
 
 /** Shells that read a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
-const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "ash", "posh"]);
+export const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "ash", "posh"]);
 
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
