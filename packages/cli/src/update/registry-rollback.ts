@@ -21,7 +21,7 @@ import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
 import { regExpTest } from "../own-fields.js";
 import { withAutoUpdateLock } from "./auto-update.js";
-import { installStagedNpm, lockRefusal, missingPackageNote, npmLowSpaceReason, type StagedInstallSeams } from "./staged-install.js";
+import { installStagedNpm, leftoverNote, lockRefusal, missingPackageNote, npmLowSpaceReason, type StagedInstallSeams } from "./staged-install.js";
 
 const HISTORY_FILE = "registry-install-history.json";
 const MAX_ENTRIES = 5;
@@ -169,7 +169,7 @@ export type RegistryRollbackOutcome =
   | { readonly kind: "npm-failed"; readonly entry: RegistryInstallEntry; readonly line: string }
   /** The new copy was not put in place; `line` says why. */
   | { readonly kind: "refused"; readonly entry: RegistryInstallEntry; readonly line: string; readonly oldCopyKept: boolean }
-  | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry; readonly missing?: string };
+  | { readonly kind: "rolled-back"; readonly entry: RegistryInstallEntry; readonly missing?: string; readonly leftover?: string };
 
 /** The version a rollback goes back to: the newest recorded one for this package that is not the running version. */
 export function pickRollbackTarget(
@@ -237,7 +237,8 @@ export async function rollbackRegistryInstall(input: {
   const result = locked.value;
   if (!result.ok) return { kind: result.npmFailed ? "npm-failed" : "refused", entry, line: result.reason, oldCopyKept: result.oldCopyKept };
   if (result.version !== entry.version) return { kind: "refused", entry, line: `npm installed ${result.version}, not ${entry.version}`, oldCopyKept: true };
-  return { kind: "rolled-back", entry, ...(result.missing === undefined ? {} : { missing: result.missing }) };
+  const { missing, leftover } = result;
+  return { kind: "rolled-back", entry, ...(missing === undefined ? {} : { missing }), ...(leftover === undefined ? {} : { leftover }) };
 }
 
 /** The text and exit code for an outcome. Pure. */
@@ -262,6 +263,6 @@ export function renderRegistryRollback(outcome: RegistryRollbackOutcome, package
     case "refused":
       return [`omega update rollback — not rolled back to ${outcome.entry.version}: ${visibleText(outcome.line)}.\n${outcome.oldCopyKept ? "  the installed version is unchanged.\n" : ""}`, 1];
     case "rolled-back":
-      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}`, 0];
+      return [`omega update rollback — rolled back to ${outcome.entry.version} (omega --version confirms it).\n${outcome.missing === undefined ? "" : `  ! ${missingPackageNote(outcome.missing, npmRollbackLine(outcome.entry))}`}${outcome.leftover === undefined ? "" : `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", outcome.leftover]))}`}`, 0];
   }
 }

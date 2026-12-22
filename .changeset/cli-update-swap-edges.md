@@ -12,4 +12,6 @@ Fixed: the free space check looks at the disk npm really uses for its downloads 
 
 Fixed: when two accounts share one npm prefix, the background update of one no longer refuses every time because the other account has opened omega. It said that another omega process was running when none was.
 
+Fixed: `omega update`, its rollback and the background update of an npm install work again when the package folder belongs to another account, such as root after `sudo npm i -g`, and the folder above it is yours. The replaced copy stays then, and omega prints the command that deletes it.
+
 Fixed: `omega update --check --background` started outside omega, for example by a script, no longer waits for its own launcher when a proxy such as `HTTPS_PROXY` is set. It never updated then, and stayed for up to 12 hours. The background update that `omega chat` starts was not affected.

@@ -61,6 +61,7 @@ import {
   chatStartProblem,
   defaultProbeVersion,
   installStagedNpm,
+  leftoverNote,
   lockRefusal,
   lowSpaceReason,
   missingPackageNote,
@@ -667,6 +668,7 @@ async function runUpdate(
         )
       : npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes);
   let missing: string | undefined;
+  let leftover: string | undefined;
   // The background update takes the same lock, so the two never run the package manager on one install at once.
   const locked = await withAutoUpdateLock(env, async (): Promise<string | undefined> => {
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
@@ -678,7 +680,7 @@ async function runUpdate(
         },
       });
       if (result.ok) {
-        missing = result.missing;
+        ({ missing, leftover } = result);
         return result.version;
       }
       const after = result.oldCopyKept ? `\n    ${kept}; nothing about it changed.` : "";
@@ -754,6 +756,8 @@ async function runUpdate(
   }
   if (missing !== undefined && steps[0] !== undefined)
     writeOut(io, `  ! ${missingPackageNote(missing, stepLine(steps[0], platform))}`);
+  if (leftover !== undefined)
+    writeOut(io, `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", leftover], platform))}`);
   return 0;
 }
 
@@ -895,6 +899,7 @@ async function runBackgroundRefresh(
     }
     if (method.kind !== "npm-registry" || method.prefix === undefined) return undefined;
     let fd: number | undefined;
+    let moved: { readonly from: string; readonly to: string } | undefined;
     try {
       fd = openSync(logFile, "w", 0o600);
       const result = await installWithNpm(method, method.prefix, env, seams, { fd }, {
@@ -902,7 +907,15 @@ async function runBackgroundRefresh(
         // npm takes seconds to minutes: a chat opened meanwhile keeps the files it runs from.
         beforeSwap: () => (othersRunning() ? OTHERS : undefined),
       });
-      if (result.ok) return { from: before, to: result.version };
+      if (result.ok) {
+        moved = { from: before, to: result.version };
+        if (result.leftover !== undefined)
+          writeSync(
+            fd,
+            `${new Date().toISOString()} omega ${before} was updated to ${result.version}, but ${leftoverNote(commandLine(["sudo", "rm", "-rf", result.leftover], platform))}`,
+          );
+        return moved;
+      }
       if (result.missing !== undefined)
         persistUpdateCheckState(
           { ...withSkipped(checked, env), missingPackage: result.missing },
@@ -918,7 +931,7 @@ async function runBackgroundRefresh(
     } finally {
       if (fd !== undefined) closeSync(fd);
     }
-    return undefined;
+    return moved;
   });
   if (!locked.acquired && locked.writeError !== undefined && method.kind === "npm-registry")
     log(

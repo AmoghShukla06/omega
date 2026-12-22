@@ -12,6 +12,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -335,6 +336,33 @@ describe("installing a new version beside the installed one", () => {
     chmodSync(path.join(kept, "m-sessions"), 0o755); // for the clean-up after this test
   });
 
+  it("replaces a copy whose folder this account may not write, and says where the old one still is", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may write it
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    chmodSync(live, 0o555); // as root's `npm i -g` leaves it for everyone else
+    // The new copy does not start from its place: the old one comes back, just as it was.
+    const failed = await install(at.prefix, (staging) =>
+      writeNpmInstall(staging, "1.1.0", {
+        versionLine: `case "$0" in ${at.prefix}/bin/*) exit 1;; esac; echo 1.1.0`,
+      }),
+    );
+    expect(failed).toMatchObject({ ok: false, oldCopyKept: true });
+    expectOldCopy(at);
+    expect(statSync(live).mode & 0o777).toBe(0o555);
+
+    const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"));
+    expect(result).toMatchObject({ ok: true, version: "1.1.0", replaced: true });
+    expect(run(at.bin, "--version")).toBe("1.1.0");
+    const left = result.ok ? result.leftover! : "";
+    expect(readdirSync(at.scope).sort()).toEqual([path.basename(left), "omega"]);
+    expect(readFileSync(path.join(left, "package.json"), "utf8")).toContain("1.0.0");
+    // The new copy is the user's own, so the next update moves it and deletes it.
+    const next = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.2.0"));
+    expect(next).toEqual({ ok: true, version: "1.2.0", replaced: true });
+    chmodSync(left, 0o755);
+  });
+
   it("does not replace an omega command that npm did not make", async () => {
     const at = installed();
     rmSync(at.bin);
@@ -544,5 +572,18 @@ describe("leftovers of updates that were stopped", () => {
     expect(await attempt(2)).toEqual([false, false]);
     make("another-omega", "../lib/node_modules/another-omega/omega.js");
     expect(await attempt(2)).toEqual([true, true]);
+    // A copy an update moved aside itself: the same rules, and not while that update runs.
+    const beside = (pid: number, name: string): string => {
+      const dir = path.join(at.scope, `.omega-update-${pid}-abc123.previous`);
+      mkdirSync(dir);
+      writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name }));
+      return dir;
+    };
+    const gone = beside(DEAD_PID, PACKAGE);
+    const kept = [beside(process.ppid, PACKAGE), beside(DEAD_PID + 1, "another-omega")];
+    await attempt(0);
+    expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([true, true, true]);
+    await attempt(2);
+    expect([gone, ...kept].map((dir) => existsSync(dir))).toEqual([false, true, true]);
   });
 });

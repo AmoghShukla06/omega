@@ -2,7 +2,7 @@
 // argv and a temp prefix; no real npm install ever runs. The fake npm's directory is the ONLY PATH entry the CLI
 // sees, so if it cannot run, the spawn fails instead of falling through to a real npm.
 import { afterEach, describe, expect, it } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { autoUpdateLockPath } from "./auto-update.js";
@@ -189,6 +189,18 @@ describe("registry install: omega update rollback", () => {
         "  ! npm left out playwright, so the browser tools do not work. When npm can install it again, this puts it back:\n" +
         `    npm i -g --prefix ${f.prefix} ${PACKAGE}@1.0.0\n`
     );
+    expect(code).toBe(0);
+  });
+
+  it("goes back when this account may not write the package folder, and names the command that deletes the old copy", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may write it
+    const f = await updated();
+    chmodSync(f.packageRoot, 0o555);
+    const { code, text } = await run(["rollback", "--yes"], f, "2.0.0");
+    const [left] = readdirSync(path.dirname(f.packageRoot)).filter((name) => name !== "omega");
+    chmodSync(path.join(path.dirname(f.packageRoot), left!), 0o755);
+    expect(text).toContain("rolled back to 1.0.0");
+    expect(text).toContain(`this deletes it:\n    sudo rm -rf ${path.join(path.dirname(f.packageRoot), left!)}\n`);
     expect(code).toBe(0);
   });
 

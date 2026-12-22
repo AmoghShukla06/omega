@@ -14,6 +14,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  accessSync,
+  constants,
   cpSync,
   existsSync,
   lstatSync,
@@ -63,6 +65,8 @@ export type StagedInstallResult =
       readonly replaced: boolean;
       /** An optional package the old copy had and this one lacks: npm left it out. */
       readonly missing?: string;
+      /** Where the replaced copy still is, when this account may not delete it. */
+      readonly leftover?: string;
     }
   | {
       readonly ok: false;
@@ -76,6 +80,8 @@ export type StagedInstallResult =
     };
 
 const STAGING_NAME = /^\.omega-update-(\d+)-[A-Za-z0-9]{6}$/u;
+/** A replaced copy that could not move into the staging directory: that directory's name, then this. */
+const BESIDE = ".previous";
 const STAGING_MARK = "owner";
 /** A directory npm moved aside is removed only after this long, so a running `npm i -g` keeps its own. */
 const NPM_LEFTOVER_AGE_MS = 60 * 60 * 1000;
@@ -373,35 +379,36 @@ function removeStaging(dir: string): void {
 
 /**
  * Remove what stopped updates of this install left behind: staging directories that carry omega's marker and whose
- * process is gone, and the copy and link npm moved aside, by the exact names npm gives them for this install. Nothing
- * else is touched, and nothing is removed unless the installed copy is there.
+ * process is gone, and the copy and link npm moved aside, by the exact names npm gives them for this install, or that
+ * an update moved aside itself. Nothing else is touched, and nothing is removed unless the installed copy is there.
  */
 function clearLeftovers(prefix: string, packageName: string): void {
   const live = npmPackageDir(prefix, packageName);
   if (manifestOf(live).name !== packageName) return;
   const ours = (file: string): boolean => lstatSync(file).uid === process.getuid?.();
   const old = (file: string): boolean => Date.now() - lstatSync(file).ctimeMs > NPM_LEFTOVER_AGE_MS;
+  const removeRetired = (dir: string): void => {
+    if (!lstatSync(dir).isDirectory() || !ours(dir) || !old(dir)) return;
+    // package.json goes with the rest, so a half-deleted copy may have none; another package's name refuses.
+    const { name } = manifestOf(dir);
+    if (name === undefined || name === packageName) removeTree(dir);
+  };
   // An attempt fails when the file is absent, or not ours to read or remove.
   attempt(() => {
     for (const name of readdirSync(path.dirname(live))) {
-      const pid = regExpExec(STAGING_NAME, name)?.[1];
+      const beside = name.endsWith(BESIDE);
+      const pid = regExpExec(STAGING_NAME, beside ? name.slice(0, -BESIDE.length) : name)?.[1];
       if (pid === undefined || isPidAlive(Number(pid))) continue;
       const dir = path.join(path.dirname(live), name);
       attempt(() => {
+        if (beside) return removeRetired(dir);
         if (!lstatSync(dir).isDirectory() || !ours(dir)) return;
         if (readFileSync(path.join(dir, STAGING_MARK), "utf8") === stagingMark())
           removeStaging(dir);
       });
     }
   });
-  attempt(() => {
-    const retired = npmRetiredPath(live);
-    if (!lstatSync(retired).isDirectory() || !ours(retired) || !old(retired)) return;
-    // npm deletes package.json with the rest, so a half-deleted copy may have none; another package's name refuses.
-    const { name } = manifestOf(retired);
-    if (name === undefined || name === packageName)
-      rmSync(retired, { recursive: true, force: true });
-  });
+  attempt(() => removeRetired(npmRetiredPath(live)));
   attempt(() => {
     const retired = npmRetiredPath(path.join(prefix, "bin", "omega"));
     const target = path.resolve(path.dirname(retired), readlinkSync(retired));
@@ -439,6 +446,11 @@ function droppedPackage(live: string, staged: string): string | undefined {
 /** What to print when an update went on without `missing`; `npmLine` is the npm command that installs it again. */
 export function missingPackageNote(missing: string, npmLine: string): string {
   return `npm left out ${missing}, so ${lossWithout(missing)}. When npm can install it again, this puts it back:\n    ${npmLine}\n`;
+}
+
+/** What to print when the replaced copy could not be deleted; `rmLine` is the command that deletes it. */
+export function leftoverNote(rmLine: string): string {
+  return `the replaced copy could not be deleted (you may not change its files). omega does not need it any more; this deletes it:\n    ${rmLine}\n`;
 }
 
 /** Why the staged copy may not replace the installed one, or undefined when it may. */
@@ -499,22 +511,34 @@ function swapIn(input: {
   readonly staged: string;
   readonly binTarget: string;
   readonly previous: string;
+  /** Used instead of `previous` when this account may not move the old copy into another directory. */
+  readonly beside: string;
   readonly version: string;
   readonly env: NodeJS.ProcessEnv;
   readonly freeBytes: (dir: string) => number | undefined;
 }): { readonly reason: string; readonly keepStaging: boolean } | undefined {
-  const { live, bin, staged, binTarget, previous, version, env, freeBytes } = input;
+  const { live, bin, staged, binTarget, version, env, freeBytes } = input;
+  let { previous } = input;
   const oldTarget = linkText(bin);
   /** True once `previous` holds the whole old copy; until then `live` still does. */
   let aside = false;
   let problem: string;
   try {
     try {
-      renameSync(live, previous);
+      try {
+        renameSync(live, previous);
+      } catch (error) {
+        // Moving a directory to another parent needs write access to the directory itself, which one that root made
+        // with `sudo npm i -g` does not give. A new name in the same parent, as npm does it, does not need that.
+        if (!["EACCES", "EPERM"].includes(codeOf(error))) throw error;
+        previous = input.beside;
+        renameSync(live, previous);
+      }
       aside = true;
     } catch (error) {
       // An overlay filesystem refuses to rename a directory of a container image's layer. Copy it, then remove it.
       if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+      accessSync(live, constants.W_OK); // else it can be copied, but not removed
       const short = shortOf(path.dirname(live), treeSize(live).disk * 1.05, freeBytes);
       if (short !== undefined) throw new Error(short);
       cpSync(live, previous, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
@@ -614,18 +638,26 @@ export async function installStagedNpm(input: {
     const notNow = input.beforeSwap?.();
     if (notNow !== undefined) return refuse(notNow);
     const previous = path.join(staging, "previous");
+    const beside = `${staging}${BESIDE}`;
     const failure = swapIn({
       live,
       bin,
       staged,
       binTarget,
       previous,
+      beside,
       version,
       env,
       freeBytes: seams.freeBytes ?? defaultFreeBytes,
     });
     if (failure === undefined)
-      return { ok: true, version, replaced: true, ...(missing === undefined ? {} : { missing }) };
+      return {
+        ok: true,
+        version,
+        replaced: true,
+        ...(missing === undefined ? {} : { missing }),
+        ...(existsSync(beside) && !removeTree(beside) ? { leftover: beside } : {}),
+      };
     keepStaging = failure.keepStaging;
     return refuse(failure.reason);
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -616,6 +617,34 @@ describe("the launch refresh on a global npm install", () => {
     expect(readUpdateCheckState(env)?.missingPackage).toBeUndefined();
     await update(background, "1.4.0", "1.5.0");
     expect(readUpdateCheckState(env)).toMatchObject({ autoUpdatedTo: "1.5.0" });
+  });
+
+  it("updates a package folder this account may not write, and names the command that deletes the old one", async (test) => {
+    if (process.getuid?.() === 0) test.skip(); // root may write it
+    const readOnly = async (args: string[]): Promise<{ text: string; log: string; rm: string }> => {
+      const { prefix, method, env } = npmInstall();
+      const live = path.join(prefix, "lib/node_modules/@future-agi/omega");
+      chmodSync(live, 0o555);
+      const out = capture(env);
+      const code = await runPackageManagerUpdate({ args, io: out.io, env, method, seams: seams([]) });
+      expect(code, out.text()).toBe(0);
+      expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), env)).toBe("1.4.0");
+      const [left] = readdirSync(path.dirname(live)).filter((name) => name !== "omega");
+      chmodSync(path.join(path.dirname(live), left!), 0o755);
+      const log = path.join(env["OMEGA_HOME"]!, "auto-update.log");
+      return {
+        text: out.text(),
+        log: existsSync(log) ? readFileSync(log, "utf8") : "",
+        rm: `this deletes it:\n    sudo rm -rf ${path.join(path.dirname(live), left!)}\n`,
+      };
+    };
+    const byHand = await readOnly([]);
+    expect(byHand.text).toContain("✓ updated omega 1.0.1 → 1.4.0.");
+    expect(byHand.text).toContain(byHand.rm);
+    const background = await readOnly(["--check", "--background"]);
+    expect(background.text).toBe("");
+    expect(background.log).toContain("omega 1.0.1 was updated to 1.4.0, but the replaced copy could not be deleted");
+    expect(background.log).toContain(background.rm);
   });
 
   it("does not replace the package under an omega that was started while npm ran", async () => {
