@@ -14,11 +14,11 @@
  * STRUCTURED VALUE here, before any cap, so a cap can never break a parser again.
  */
 
-import { formatTuiToolNotRun } from "./turn-error-copy.js";
+import { formatTuiToolNotRun, toolFailureNextStep } from "./turn-error-copy.js";
 import type { JsonObject, ToolResult } from "@omega/core";
 import { ownField } from "../../own-fields.js";
 import { NO_INTERACTIVE_CHANNEL_REFUSAL } from "../approval-decline-copy.js"; import { toolAllowlistRefusal } from "../tool-allowlist-refusal.js";
-import { safeTuiDetailText, safeTuiError, safeTuiText } from "./error-safety.js";
+import { safeTuiDetailText, safeTuiText } from "./error-safety.js";
 import { toolResultBody, toolCardBody, isOmegaWireEnvelope } from "./tool-card-body.js";
 import { taskTreeResultPresentation } from "./task-tree-result-presentation.js";
 
@@ -80,10 +80,10 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
     // "Tool X couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." — the
     // same eleven words whether the selector was wrong, the site served a CAPTCHA, or the browser had died.
     // The model already receives `result.error` verbatim on the tool result, so withholding it from the
-    // transcript only blinded the operator and every offline analysis of a run. `safeTuiError` applies the
+    // transcript only blinded the operator and every offline analysis of a run. `safeTuiDetailText` applies the
     // same redaction + one-line cap to the cause that this module applies to all other external text.
     // GATE-CT-009 — a decline and a skip are not failures; they get their own card and their own
-    // next step. Everything else keeps the failure card byte-identical.
+    // next step.
     const notRun = formatTuiToolNotRun(result.name, result.error, result.content);
     if (notRun !== undefined) {
       return { output: notRun };
@@ -91,7 +91,12 @@ export function previewToolResult(result: ToolResult, summary?: string): ToolOut
     if (result.error.startsWith(NO_INTERACTIVE_CHANNEL_REFUSAL) && isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
       return { output: safeTuiText(result.error) };
     }
-    return { output: safeTuiError("TUI-TOOL-001", `Tool ${result.name}`, result.error) };
+    // The gate rejected the call for a reason no card above names. It still did not run.
+    if (isJsonObject(result.content) && ownField(result.content, "approval") === "rejected") {
+      return { output: `Tool ${result.name} was not run. [TUI-TOOL-012] ${safeTuiDetailText(result.error)}\nNothing failed and nothing was changed.` };
+    }
+    const next = toolFailureNextStep(result.error);
+    return { output: `Tool ${result.name} couldn't complete. [TUI-TOOL-001] ${safeTuiDetailText(result.error)}${next === undefined ? "" : `\n${next}`}` };
   }
   const content = result.content;
   if (content === undefined || content === null) { return { output: "" }; }

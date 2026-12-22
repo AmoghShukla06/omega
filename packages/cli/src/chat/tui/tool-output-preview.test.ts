@@ -342,12 +342,12 @@ describe("a tool that did not run", () => {
     expect(text).not.toContain("TUI-TOOL-001");
   });
 
-  it("leaves a REAL failure on the failure card, unchanged", () => {
+  it("leaves a REAL failure on the failure card, with the cause and no made-up next step", () => {
     const text = output("browser_click", "selector #submit did not match any element");
 
     expect(text).toContain("browser_click couldn't complete.");
     expect(text).toContain("[TUI-TOOL-001]");
-    expect(text).toContain("Check the connection and configuration, then retry.");
+    expect(text).not.toContain("Check the connection");
     // The cause is still carried, as it has been since the card started showing it.
     expect(text).toContain("selector #submit did not match any element");
   });

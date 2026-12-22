@@ -10,6 +10,7 @@ import {
 } from "@omega/core";
 import { environmentSecretValues } from "../connect/known-secret-values.js";
 import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
+import { HOOK_REFUSAL_PREFIX } from "./approval-decline-copy.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import { loadManagedSettings } from "./managed-settings.js";
 
@@ -1437,12 +1438,9 @@ export async function runWorkspaceLifecycleHooks(
 const HOOK_REFUSAL_MESSAGE_MAX_CHARS = 200;
 
 function clampHookRefusalMessage(reason: string | undefined): string {
-  const base = regExpReplace(reason ?? "Blocked by PreToolUse hook.", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
-  const safe = base.length > 0 ? base : "Blocked by PreToolUse hook.";
-  if (safe.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS) {
-    return safe;
-  }
-  return `${safe.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
+  const said = regExpReplace(reason ?? "", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
+  if (said.length === 0 || said === "Blocked by PreToolUse hook.") return `${HOOK_REFUSAL_PREFIX}.`;
+  return `${HOOK_REFUSAL_PREFIX}: ${said.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS ? said : `${said.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`}`;
 }
 
 /**

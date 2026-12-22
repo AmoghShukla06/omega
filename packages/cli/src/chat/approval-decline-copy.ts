@@ -84,3 +84,9 @@ function scriptDeniedNextStep(subject: string): string {
 export function withoutScriptDeniedNextStep(reason: string): string {
   return reason.endsWith(ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP) ? reason.slice(0, -ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP.length) : reason;
 }
+
+/**
+ * Opens the reason of a tool call a workspace PreToolUse hook refused. The hook's own words alone did not say that
+ * a hook was the cause, so the model and the reader both took a block for a broken tool.
+ */
+export const HOOK_REFUSAL_PREFIX = "Blocked by a PreToolUse hook in .omega/hooks.json";

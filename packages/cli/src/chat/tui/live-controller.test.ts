@@ -5871,7 +5871,7 @@ describe("live TUI controller (real runtime turn)", () => {
   // site served a CAPTCHA, or the browser had died. Seventeen browser tool-card failures were therefore
   // unrootcauseable from their own recordings, and the model already receives `error` verbatim, so
   // withholding it from the transcript protected nothing.
-  it("renders the real cause on a failed tool card, not only the boilerplate", async () => {
+  it("renders the real cause on a failed tool card, not the boilerplate", async () => {
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -5897,8 +5897,8 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(output).toContain("[TUI-TOOL-001]");
     // …and the CAUSE names the actual missing path, which is the whole point of the card.
     expect(output).toMatch(/missing-rsi-fixture-(?:one|two)\.txt/);
-    // The boilerplate remains, on its own line, so the operator still gets the next action.
-    expect(output).toContain("Check the connection and configuration, then retry.");
+    // A missing file is not a network problem, so the card adds no connection advice.
+    expect(output).not.toContain("Check the connection");
   }, 30000);
 
   it("settles every tool card when the enforce-mode per-turn tool-call budget rejects an oversized batch", async () => {
