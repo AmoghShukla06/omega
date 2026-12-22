@@ -68,7 +68,7 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. Either one closes the server and exits 0. Sessions and traces live in the process and end with it, and so does memory unless you pass `--mind-dir`.
+Press Ctrl-C, or send `SIGTERM`, as a process supervisor or `docker stop` does. Either one closes the server and exits 0. A turn or eval that is still running is cancelled, model call included, and its caller gets `503`; a line on standard error says how many were. Sessions and traces live in the process and end with it, and so does memory unless you pass `--mind-dir`.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -187,7 +187,7 @@ The agent: `packages/cli/src/web-command.ts:129-141`; browser tools only with a 
 | Route | What it does |
 | --- | --- |
 | `GET /` | The chat page |
-| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters |
+| `POST /api/chat` | One turn: `{ message, sessionId?, image? }` in, `{ reply, verificationCaveat?, runId, usage?, recalled? }` out. `verificationCaveat` is set when the verifier could not confirm the answer. With no `sessionId` the turn joins the session `web`. An empty message or bad JSON gets `400`; a failed turn gets `500 { error }`, cut to 300 characters; a turn the stopping server cancelled gets `503 { error }` |
 | `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A caveat also arrives as a last `{ delta }` before `done` |
 | `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first. Each entry has `runId`, `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `totalTokens` and `contextRot` |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
