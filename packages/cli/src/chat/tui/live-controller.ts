@@ -6122,7 +6122,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           workspaceRoot: options.workspaceRoot,
           io: options.io,
           json: false,
-          isTty: true,
+          isTty: true, mcpHttpStartupTimeoutMs: 10_000, // the wait of `omega mcp test`; loadLateMcpServers gives a late one the full wait
           getExtraReadDirs: () => extraReadDirsFn(),
           sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
@@ -7310,6 +7310,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const names = wanted.map((sv) => `"${sv.name}"`).join(", ");
           return { ok: true, added: fresh.length, note: `reconnected ${names} → +${fresh.length} tool${fresh.length === 1 ? "" : "s"} (gated, approval-gated at call time). Callable now — no restart.` };
+        };
+
+        // A remote server that did not answer within the startup wait is tried once more while the chat is in use.
+        // One at a time: each load replaces the agent's tools. A second failure adds nothing to the startup note.
+        const loadLateMcpServers = async (): Promise<void> => {
+          for (const { name, transport, failure } of toolRuntime.mcpDiagnostics) {
+            if (transport !== "http" || failure !== "timeout" || loadedMcpServers.has(name.toLowerCase())) continue;
+            const late = await applyMcpReconnect!(name).catch(() => undefined);
+            if (late?.ok !== true) continue;
+            handlers?.onMessage({
+              id: `mcp-late-${createIdentifierSuffix()}`, role: "system",
+              text: `MCP "${name}" answered after the chat started: ${late.added ?? 0} tool${late.added === 1 ? "" : "s"} loaded.`
+            });
+          }
         };
 
         // W1-08 — `/mcp enable|disable <name>` made REAL. Both flip `enabled` through the SAME
@@ -8902,6 +8916,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
+        void loadLateMcpServers();
         h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing

@@ -136,8 +136,6 @@ The tracker sets no `openWorldHint`, so even trusted, each of its tools counts a
 
 Chat names a server's tools `<server>_<tool>`. When one of those names is a name Omega reserves for its own tools, such as `file_write` from a server named `file`, chat does not bridge the server. Its note says to rename the server ([Upgrading](../help/upgrading.md#an-mcp-tool-may-not-take-a-name-omega-reserves)).
 
-Two servers cannot share those tool names. `a b` and `a_b` both give `a_b_<tool>`, so `omega mcp add` refuses the second name, and also a name that differs from an existing one only in capital letters. When a config you edited by hand holds such a pair, chat loads the first server, leaves the other out, and names both in a message. If two servers with different names still give one tool name, such as `b_c` from `a` and `c` from `a_b`, chat keeps the first server's tool and leaves out only the other one.
-
 <details><summary>Source</summary>
 
 Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:815-825`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
@@ -432,9 +430,10 @@ The command's summary is `packages/cli/src/chat/tui/slash.ts:145`. The readers a
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
+| `<name>` (entry: `name`) | string | required | The prefix of the server's tools. `omega mcp add` refuses a name whose tools would share another server's names (`a b` and `a_b` both give `a_b_<tool>`), or that differs from one only in capital letters. If a config you edited has such a pair, chat loads the first server and names both in a message |
 | `--env KEY=VALUE` (entry: `env`) | repeatable | none | Variables the server process gets, on top of a minimal environment (`PATH`, `HOME`, the temp and locale variables); not your whole shell environment. An empty value is filled from your shell's variable of that name, else from a key stored with the full-screen `/mcp key <VAR>`, else left out |
 | `--trusted` (entry: `trusted`) | flag | off | Believe the server's read-only and destructive claims |
-| `--url <url>`, `--header K=V`, `--auth-token-env VAR` (entry: `url`, `headers`, `authTokenEnv`) | string | none | An HTTP server instead of a command, with headers and a token read from a variable |
+| `--url <url>`, `--header K=V`, `--auth-token-env VAR` (entry: `url`, `headers`, `authTokenEnv`) | string | none | An HTTP server instead of a command, with headers and a token read from a variable. At startup the full-screen chat waits 10 seconds for it, not 30, then tries it once more in the background |
 | `--transport http\|sse\|auto` (entry: `transport`) | choice | `http` | With `--url`: `sse` for a server on the older HTTP+SSE transport, `auto` to try Streamable HTTP and fall back to SSE |
 | `--scope user\|project` | choice | `user` | `project` records the server in the project, where it does not load; copy it to user scope to run it |
 | `--oauth-authorize`, `--oauth-token`, `--oauth-client-id`, `--oauth-scope`, `--oauth-redirect`, `--oauth-resource` | string | none | OAuth for a remote server; then `omega mcp login <name>`. Optional when the server publishes OAuth metadata: login discovers the endpoints and registers a client, and these flags override what it finds |

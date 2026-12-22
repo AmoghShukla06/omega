@@ -222,7 +222,7 @@ Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list an
 
 ## MCP server disabled in full-screen chat
 
-For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name>" — <n> tools unloaded from this session; config kept. /mcp enable <name> re-loads them.` when it unloads more than one tool. A stale call to a tool removed from the current offer is refused with `tool withdrawn` and reason `removed`. Run `/mcp enable <name>`, not `/mcp reconnect <name>`, to load the disabled server. Check `/tools --mcp` afterward; if the enable reports a config update without tools, [probe the server](#probe-and-reconnect-an-mcp-server).
+For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name>" — <n> tools unloaded from this session; config kept. /mcp enable <name> re-loads them.` when it unloads more than one tool, and stops the server. A stale call to a tool removed from the current offer is refused with `tool withdrawn` and reason `removed`. Run `/mcp enable <name>`, not `/mcp reconnect`, to load it. Check `/tools --mcp` afterward; if the enable reports a config update without tools, [probe the server](#probe-and-reconnect-an-mcp-server).
 
 <details><summary>Source</summary>
 

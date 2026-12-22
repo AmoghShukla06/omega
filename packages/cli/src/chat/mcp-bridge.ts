@@ -295,6 +295,11 @@ export interface ChatMcpBridgeOptions {
   readonly onClient?: (client: McpClient, serverName: string) => void;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
+  /**
+   * A shorter wait for remote (`url`) servers, for a caller that loads a late one again in the background. A local
+   * command keeps the full wait, since its first start may download a package, and so does a plugin's server.
+   */
+  readonly httpStartupTimeoutMs?: number;
   /** Tool names a running chat already has: a server added to it does not take one over. */
   readonly takenToolNames?: ReadonlySet<string>;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
@@ -434,7 +439,7 @@ async function bridgeChatMcpServer(
       client,
       server.name,
       trusted,
-      options.startupTimeoutMs ?? MCP_BRIDGE_STARTUP_BUDGET_MS
+      options.startupTimeoutMs ?? (serverUrl && server.pluginId === undefined ? options.httpStartupTimeoutMs : undefined) ?? MCP_BRIDGE_STARTUP_BUDGET_MS
     );
     // selection keeps deselected schemas and executors out of this bridge. Stale closures
     // from an earlier bridge are handled by the live gate synchronized below.

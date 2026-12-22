@@ -1351,12 +1351,14 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     : undefined;
   // Every client a bridge opens and its server, kept so `closeMcpServer()` and `dispose()` can stop the stdio children.
   const openMcpClients = new Map<McpClient, string>();
+  let disposed = false;
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client, server) => { openMcpClients.set(client, server); },
+      ...(options.mcpHttpStartupTimeoutMs !== undefined ? { httpStartupTimeoutMs: options.mcpHttpStartupTimeoutMs } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
@@ -1578,8 +1580,13 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     // with which to take it over.
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
-    trackMcpClient: (client, server) => { openMcpClients.set(client, server); }, closeMcpServer: (server) => closeMcpClients(openMcpClients, server),
+    trackMcpClient: (client, server) => {
+      if (disposed) throw new Error("The chat is closing.");
+      openMcpClients.set(client, server);
+    },
+    closeMcpServer: (server) => closeMcpClients(openMcpClients, server),
     async dispose(disposeOptions) {
+      disposed = true;
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
@@ -1607,7 +1614,7 @@ export interface ChatToolRuntime {
   readonly uploadAttachments?: ChatUploadAttachmentStore;
   /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
-  /** Hand over a client that a later bridge opened, so this runtime closes it like the ones it opened itself. */
+  /** Hand over a client that a later bridge opened, so this runtime closes it like its own. Throws once disposed. */
   readonly trackMcpClient?: (client: McpClient, serverName: string) => void;
   /** Close one server's clients: its process ends, or its connection does. For a server taken out of the session. */
   readonly closeMcpServer?: (serverName: string) => Promise<void>;
@@ -1623,6 +1630,8 @@ import { browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOr
 import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 export interface CreateChatToolRuntimeOptions {
+  /** The startup wait for remote MCP servers, for a surface that loads a late one again; see `ChatMcpBridgeOptions`. */
+  readonly mcpHttpStartupTimeoutMs?: number;
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
   readonly fullAccess?: boolean;
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */

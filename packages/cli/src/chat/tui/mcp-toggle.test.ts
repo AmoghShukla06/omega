@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ToolDefinition } from "@omega/core";
+import type { McpClient, ToolDefinition } from "@omega/core";
 import {
   TOOL_SEARCH_TOOL_NAME,
   formatMcpDisabledNote,
@@ -339,6 +339,7 @@ describe("full-screen MCP withdrawal", () => {
     memory?: InMemoryMemoryStore;
     client?: McpStdioClient;
     newClient?: () => McpStdioClient;
+    clientFor?: (serverName: string) => McpClient;
   } = {}) {
     const messages: TuiMessage[] = [];
     const cards: TuiTool[] = [];
@@ -351,7 +352,7 @@ describe("full-screen MCP withdrawal", () => {
     const live = createLiveTuiController({
       io: { env, workspace, provider: options.provider ?? functionModel({ id: "fixture", respond: () => "Ready." }),
         memory: options.memory ?? new InMemoryMemoryStore(),
-        mcpClientFactory: () => options.newClient?.() ?? options.client ?? ({
+        mcpClientFactory: (server: { readonly name: string }) => options.clientFor?.(server.name) ?? options.newClient?.() ?? options.client ?? ({
           listTools: async () => [{ name: "lookup", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } }], callTool
         }) },
       args: ["--model", "fixture", "--no-society-auto", "--project", workspaceId], workspaceRoot: workspace
@@ -397,6 +398,24 @@ describe("full-screen MCP withdrawal", () => {
     expect.soft(card?.output).not.toContain("TUI-TOOL-001");
     expect(callTool).not.toHaveBeenCalled();
   }, 30000);
+
+  it("loads a remote server that was too slow for the start once it answers, and says so", async () => {
+    addMcpServer({ name: "late", url: "https://mcp.test/x" }, "user", { env, cwd: workspace });
+    let lateStarts = 0;
+    const tools = async () => [{ name: "lookup", inputSchema: { type: "object" as const } }];
+    const { live, messages } = await start({ clientFor: (name) => ({
+      async listTools() {
+        if (name !== "late") return await tools();
+        lateStarts += 1;
+        if (lateStarts === 1) throw new Error("MCP HTTP request timed out.");
+        return await tools();
+      },
+      async callTool() { return {}; }
+    }) });
+    await vi.waitFor(() => expect(messages.map(({ text }) => text).join("\n")).toMatch(/MCP "late" answered after the chat started: 1 tool loaded/u), { timeout: 5_000 });
+    expect(lateStarts).toBe(2);
+    expect((await tuiMcpToggleOf(live)!("late", false)).note).toContain("1 tool unloaded");
+  }, 30_000);
 
   it("stops the server's process on disable, on reconnect and at the end of the session", async () => {
     const server = fileURLToPath(new URL("../../../../agent-harness/src/agents/fixtures/mcp-records-server.mjs", import.meta.url));
