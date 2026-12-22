@@ -284,10 +284,10 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
       ) : null}
 
       {/* Memory/Dreaming posture badge when populated. */}
-      {dreaming !== undefined ? (
+      {status.dreaming !== undefined ? (
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
-          <Text color={status.dreaming?.status === "running" ? theme.accentBright : footerTextColor} {...bgProps}>
+          <Text color={status.dreaming.status === "running" ? theme.accentBright : footerTextColor} {...bgProps}>
             {dreaming}
           </Text>
         </>
