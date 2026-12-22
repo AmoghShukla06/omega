@@ -59,7 +59,7 @@ omega worker --run-store .omega/runs.sqlite --worker-id host-1 --max-runs 1
 
 ### Point the worker at a real model
 
-The worker serves one provider: `echo`, `chat-completions`, `anthropic`, `vertex`, or a vendor such as `bedrock` with `--model`. A queued spec's `model` must equal the provider id: for `local-llm`, pass `--provider-id local-llm`. For several replicas of one OpenAI-compatible model, repeat `--base-url` or set comma-separated `OMEGA_MODEL_BASE_URLS`; the worker sends concurrent runs to the least-busy healthy endpoint and temporarily skips endpoints that fail.
+The worker serves one provider: `echo`, `chat-completions`, `anthropic`, `vertex`, or a vendor such as `bedrock` with `--model`. A queued spec's `model` must equal the provider id: for `local-llm`, pass `--provider-id local-llm`. For replicas of one OpenAI-compatible model, repeat `--base-url` or set comma-separated `OMEGA_MODEL_BASE_URLS`: runs go to the least-busy endpoint and skip failing ones temporarily.
 
 > [!CAUTION]
 > These workers call model endpoints with your key, billing its account.
@@ -122,7 +122,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 | `omega os …` | Calls an OS daemon at `OMEGA_OS_URL`; with none reachable, exits 1 |
 | `omega gateway connect \| approve \| status \| disconnect` | Writes and reads the gateway server's configuration in `~/.omega/` |
 
-To keep your own assistant running unattended, run `omega gateway` [under a supervisor](gateway-bot.md#run-it-under-a-supervisor) instead of `omega personal`.
+For an unattended assistant, run `omega gateway` [under a supervisor](gateway-bot.md#run-it-under-a-supervisor).
 
 [Open core](../concepts/open-core.md) explains the split, and the [CLI reference](../reference/cli.md) marks each command that needs a server.
 
