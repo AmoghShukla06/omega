@@ -277,6 +277,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const rememberUnsureRef = useRef(false);
   /** Anything typed or pasted has reached the card: Space is text for its lifetime (prose never saves). */
   const strayRef = useRef(false);
+  /** Between a paste's start and end markers, where no key is a shortcut. */
+  const pastingRef = useRef(false);
   const [locked, setLocked] = useState(false);
   const shownAtRef = useRef<number | undefined>(undefined);
   if (shownAtRef.current === undefined) {
@@ -326,11 +328,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
     if (carriesPasteMarker(input)) {
+      pastingRef.current = input.lastIndexOf("[200~") > input.lastIndexOf("[201~");
       markStray();
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
     const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
-    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current, armed);
+    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
@@ -353,7 +356,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       setRefusal(undefined);
     } else if (action.kind === "disarm") {
       // T4b · rule 6 — spend this key on handing the keyboard back; the highlight does NOT move.
-      typedRef.current = false; onKeyState?.("unlocked");
+      typedRef.current = false; pastingRef.current = false; onKeyState?.("unlocked");
       setTypedHint(false);
       setRefusal(CONSENT_DISARM_NOTICE);
     } else if (action.kind === "move") {
@@ -374,6 +377,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       // escape bytes is not typing, so it is never kept and never pauses Enter.
       const spoken = sanitizeStrayPromptText(action.text);
       if (spoken === undefined) {
+        // A paste's start marker comes before its text: "p " typed just before the paste still belongs to it.
+        if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
       typedRef.current = true;

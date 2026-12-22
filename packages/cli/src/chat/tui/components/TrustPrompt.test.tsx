@@ -474,6 +474,32 @@ describe("TrustPrompt render", () => {
     expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: "trusted", remember: true }]]);
   });
 
+  it.each([
+    ["p, Space, then a paste", ["p", " ", "\u001b[200~", "value is wrong", "\u001b[201~"], "p value is wrong"],
+    ["p, then a paste", ["p", "\u001b[200~", "lease fix it", "\u001b[201~"], "please fix it"],
+    ["a paste in one piece", ["p", " ", "\u001b[200~value\u001b[201~"], "p value"],
+    ["a paste that is only p", ["p", " ", "\u001b[200~", "p", "\u001b[201~"], "p p"],
+  ] as const)("text typed just before a paste is kept with it: %s", async (_name, chunks, kept) => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+    for (const chunk of chunks) {
+      stdin.write(chunk);
+      await sleep(SETTLE);
+      clock.advance(120);
+    }
+    expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe(kept);
+    expect(flatten(lastFrame() ?? "")).not.toContain("would load if trusted");
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
   it("text typed a second after p and Space leaves them out", async () => {
     const clock = testClock();
     const onDecide = vi.fn();
