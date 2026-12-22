@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11774-11783
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11797-11804
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3075`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:3096`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>

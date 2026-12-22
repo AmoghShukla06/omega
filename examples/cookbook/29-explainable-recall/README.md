@@ -171,7 +171,7 @@ A `metadata.expiresAt` in the past keeps the record in the store, but recall wit
 
 <details><summary>Source</summary>
 
-The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3040-3047`, `packages/memory/src/stores/memory.ts:3952-3958`. The expiry gate: `packages/memory/src/stores/memory.ts:12905-12907`.
+The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3059-3066`, `packages/memory/src/stores/memory.ts:3959-3965`. The expiry gate: `packages/memory/src/stores/memory.ts:12912-12914`.
 
 </details>
 
@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:241-253`. The system message: `packages/core/src/runtime.ts:10628-10634`, rendered by `packages/memory/src/stores/memory.ts:6273-6279`. `memoriesRecalled`: `packages/core/src/runtime.ts:9740-9742`.
+The recall query: `packages/core/src/contexts.ts:241-253`. The system message: `packages/core/src/runtime.ts:11153-11158`, rendered by `packages/memory/src/stores/memory.ts:6308-6315`. `memoriesRecalled`: `packages/core/src/runtime.ts:10230-10232`.
 
 </details>
 
@@ -251,7 +251,7 @@ Every record this query's identity may read is either admitted or held back by a
 
 <details><summary>Source</summary>
 
-The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:183-188`, defined at `packages/memory/src/stores/memory.ts:11698-11712`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12742-12768`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
+The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:183-188`, defined at `packages/memory/src/stores/memory.ts:11705-11719`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12749-12775`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
 
 </details>
 
@@ -274,7 +274,7 @@ The explanation then lists those shares as its terms, `fusion.lexical`, `fusion.
 
 <details><summary>Source</summary>
 
-The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:12227-12272`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
+The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:12234-12279`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
 
 </details>
 

@@ -342,11 +342,10 @@ These are settings and registrations only the owner can make. Until each is done
    The token it mints can reach only `future-agi/homebrew-tap`. The tap's ruleset requires a pull request on
    `main`, so a person still merges each one.
 
-9. Provision and pin the standalone CLI release signing key (details below). Until `RELEASE_SIGNING_PRIVATE_KEY`
-   is provisioned in the `github-release` environment (and while repository variable `REQUIRE_RELEASE_SIGNING`
-   is not `"true"`), `publish-github-release` emits a `::warning::` annotation and publishes unsigned
-   `SHA256SUMS.txt`, `release-metadata.json`, SBOM, and provenance so GitHub Releases and `publish-homebrew-tap`
-   are not skipped while npm, GHCR, PyPI, and VS Code publish.
+9. Provision and pin the standalone CLI release signing key (details below). `RELEASE_SIGNING_PRIVATE_KEY` is
+   provisioned in the `github-release` environment and its SPKI public key (`scripts/release/release-signing-public.pem`,
+   SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. Repository variable
+   `REQUIRE_RELEASE_SIGNING=true` will be flipped only after the next release dry run signs and verifies cleanly.
 
 The npm trusted publisher is bound to the file name `publish.yml` and the `npm-publish` environment:
 renaming any of them breaks publishing until the registrations are updated.
@@ -374,9 +373,11 @@ keypair** (not keyless OIDC / Fulcio signing) so clean machines can verify relea
    - The `publish-github-release` job reads `RELEASE_SIGNING_PRIVATE_KEY` only from the environment in memory,
      never writes the private key to disk, and never uploads it as a release asset or workflow artifact.
 2. **Pin the derived public key SHA-256 fingerprint out of band in the repository:**
-   - Record the 64-hex SHA-256 digest of `release-signing-public.pem` in `scripts/release/release-signing-key.json`
-     (`pinnedPublicKeySha256`) and update the pinned fingerprint reference in `docs/maintainers/release-verification.md`.
-   - After merging that PR, set the repository variable `REQUIRE_RELEASE_SIGNING` to `true`. Once set,
+   - Commit `scripts/release/release-signing-public.pem`, record its 64-hex SHA-256 digest (`50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) in
+     `scripts/release/release-signing-key.json` (`pinnedPublicKeySha256`), and update the pinned fingerprint
+     reference in `docs/maintainers/release-verification.md`.
+   - After merging that PR and confirming the next release dry run signs and verifies cleanly, set the repository
+     variable `REQUIRE_RELEASE_SIGNING` to `true`. Once set,
      `publish-github-release` fails closed if `RELEASE_SIGNING_PRIVATE_KEY` is missing, malformed, or derives a
      public key whose SHA-256 does not match `scripts/release/release-signing-key.json`.
    - Out-of-band pinning is mandatory: `release-signing-public.pem` attached to a GitHub Release is not trusted

@@ -1,16 +1,16 @@
 /**
- * Prompt-injection screen over the results of Omega's open-world readers and of MCP tools, on their way to the model.
+ * Prompt-injection screen over every non-opted-out tool result on its way to the model.
  *
- * A web page, a search snippet or an MCP server's reply is data the run did not write. When such a result carries text
- * written to be read by an agent ("ignore all previous instructions", "do not tell the user"), this screen replaces each
- * such span in the model-bound value with a fixed marker naming its class, and adds an `untrustedContent` envelope that
- * says what it found. The `ToolResult` the run returns keeps the full, unscreened output.
+ * A web page, a search snippet, an MCP server's reply or an ordinary tool result is data the run did not write. When
+ * such a result carries text written to be read by an agent ("ignore all previous instructions", "do not tell the user"),
+ * this screen replaces each such span in the model-bound value with a fixed marker naming its class, and adds an
+ * `untrustedContent` envelope that says what it found. The `ToolResult` the run returns keeps the full, unscreened output.
  *
- * Scope is by identity, never by name ({@link untrustedResultSource}): `fetch_url`, `web_search`, `web_fetch` and
- * `web_fetch_many` when the tool carries Omega's own built-in identity for that name (`built-in-tool-identity.ts`), and
- * every tool whose annotations say `provenance.kind: "mcp"`. Annotations are read through `tool-annotation-reads.ts`;
- * when a read cannot be decided or throws, the source is `"undetermined"` and the result is screened (fail closed).
- * A forged `mcp` provenance only screens more.
+ * Source labels are by identity, never by name ({@link untrustedResultSource}): `fetch_url`, `web_search`, `web_fetch`
+ * and `web_fetch_many` retain their labels when the tool carries Omega's own built-in identity for that name
+ * (`built-in-tool-identity.ts`), and every tool whose annotations say `provenance.kind: "mcp"` is labelled `mcp`.
+ * Ordinary tools, missing tool definitions and unreadable annotations are screened too; the first two use `undetermined`,
+ * while unreadable annotations fail closed as `undetermined`. A forged `mcp` provenance changes only the source label.
  *
  * Detection reuses the browser content screen (`DETERMINISTIC_CONTENT_SCREEN` in
  * `harness-os/agent-browser/content-screen.ts`) unchanged; this module adds a policy on top of it.
@@ -414,11 +414,13 @@ const POLICY_RANK: Readonly<Record<DetectorPolicy, number>> = { "flag-only": 0, 
 const BUILT_IN_SOURCES: ReadonlySet<string> = new Set(["fetch_url", "web_search", "web_fetch", "web_fetch_many"]);
 
 /**
- * The source a tool's results are screened as, or undefined when they are not screened. `fetch_url`, `web_search`,
+ * The recognised source label for a tool's results, or undefined for an ordinary tool. `fetch_url`, `web_search`,
  * `web_fetch` and `web_fetch_many` count only when the tool's annotations carry Omega's built-in identity for that name
  * and the tool has that name (a user tool merely named `web_search`, or a JSON copy of the annotations, does not). A tool
- * whose `annotations.provenance.kind` is `"mcp"` is `"mcp"`. When the annotations, the provenance or its kind cannot be
- * read (a getter throws, or a Proxy's answer cannot be told from a polluted `Object.prototype`), it is `"undetermined"`.
+ * whose `annotations.provenance.kind` is `"mcp"` is `"mcp"`. Callers screen an undefined source as `"undetermined"`,
+ * so ordinary tools and a missing tool definition are screened too. When the annotations, the provenance or its kind
+ * cannot be read (a getter throws, or a Proxy's answer cannot be told from a polluted `Object.prototype`), it is
+ * `"undetermined"` and screening fails closed.
  */
 export function untrustedResultSource(tool: ToolDefinition | undefined): UntrustedResultSource | undefined {
   if (tool == null) return undefined;

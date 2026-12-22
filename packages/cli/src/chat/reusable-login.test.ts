@@ -30,11 +30,17 @@ describe("detectReusableLogins", () => {
     expect(detectReusableLogins({ home })).toEqual(["codex"]);
   });
 
-  it("never offers a Claude Code credential store", () => {
+  it("detects a GitHub Copilot editor login store", () => {
+    const home = tempHome();
+    writeStore(home, ".config/github-copilot/apps.json", '{"github.com:Iv1.b507a08c87ecfe98":{}}');
+    expect(detectReusableLogins({ home })).toEqual(["github-copilot"]);
+  });
+
+  it("detects a Claude Code credential store after Codex", () => {
     const home = tempHome();
     writeStore(home, ".codex/auth.json", "{}");
     writeStore(home, ".claude/.credentials.json", '{"claudeAiOauth":{}}');
-    expect(detectReusableLogins({ home })).toEqual(["codex"]);
+    expect(detectReusableLogins({ home })).toEqual(["codex", "claude-code"]);
   });
 
   it("treats an EMPTY store as no login (a truncated file is not a credential)", () => {
@@ -73,7 +79,9 @@ describe("detectReusableLogins", () => {
   it("probes exactly one known path and never any other location", () => {
     const home = "/nowhere";
     expect(reusableLoginPaths({ home }).map((entry) => entry.file)).toEqual([
-      path.join(home, ".codex", "auth.json")
+      path.join(home, ".codex", "auth.json"),
+      path.join(home, ".claude", ".credentials.json"),
+      path.join(home, ".config", "github-copilot", "apps.json")
     ]);
   });
 });
@@ -87,6 +95,8 @@ describe("reusableLoginOffer", () => {
   });
   it("labels the vendor by the product name the operator knows", () => {
     expect(reusableLoginLabel("codex")).toBe("ChatGPT (Codex)");
+    expect(reusableLoginLabel("claude-code")).toBe("Anthropic Claude Code");
+    expect(reusableLoginLabel("github-copilot")).toBe("GitHub Copilot (editor)");
   });
 });
 

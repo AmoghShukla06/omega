@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as server from "@omega/agent-server";
 import { main } from "./cli-main.js";
 import { resolveSubcommandHelp } from "./cli-subcommand-help.js";
-import { deployCommand, deployHelp } from "./deploy-command.js";
+import { deployCommand, deployHelp, type DeployCommandIo } from "./deploy-command.js";
 
 vi.mock("@omega/agent-server", async (original) => ({
   ...await original<typeof import("@omega/agent-server")>(), deployLocalDocker: vi.fn()
@@ -82,8 +82,8 @@ describe("omega deploy --local-docker prints no token (CLI-18)", () => {
     // writeServeTokenFile refuses anything but the Studio token form, so the fake is a well-formed token.
     server.writeServeTokenFile(tokenFile, FAKE_TOKEN);
     const c = capture();
-    const events: Array<{ phase: string } | { url: string } | { accessToken: string }> = [];
-    const io = { ...c.io, onDeploy: (event: { phase: string } | { url: string } | { accessToken: string }) => { events.push(event); } };
+    const events: Array<Parameters<NonNullable<DeployCommandIo["onDeploy"]>>[0]> = [];
+    const io = { ...c.io, onDeploy: (event: Parameters<NonNullable<DeployCommandIo["onDeploy"]>>[0]) => { events.push(event); } };
     // The scripted docker answers the stop-then-start deployer only, so this pins its output under the --unmanaged opt-out.
     expect(await deployCommand(["--local-docker", "--unmanaged", "--project", project, "--name", "sample", "--port", String(port), ...(json ? ["--json"] : [])], io)).toBe(0);
     expect(events).toEqual([

@@ -9,6 +9,7 @@ import {
 } from "@omega/studio-protocol";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { looksLikeCredential } from "../project/parse-error.js";
+import { regExpTest } from "../own-fields.js";
 import type { StudioRoute, StudioRouteContext } from "./route.js";
 
 const PHASES: Readonly<Record<StudioDeployPhase, string>> = {
@@ -20,7 +21,8 @@ const PHASES: Readonly<Record<StudioDeployPhase, string>> = {
 
 function localAddress(value: string): string | null {
   if (
-    !/^(?:https:\/\/[^\s\\/?#@\u0000-\u001f\u007f-\u009f]+(?:\/[^\s\\?#@\u0000-\u001f\u007f-\u009f]*)?|http:\/\/(?:127\.0\.0\.1|\[::1\])(?::[0-9]+)?\/?)$/u.test(
+    !regExpTest(
+      /^(?:https:\/\/[^\s\\/?#@\u0000-\u001f\u007f-\u009f]+(?:\/[^\s\\?#@\u0000-\u001f\u007f-\u009f]*)?|http:\/\/(?:127\.0\.0\.1|\[::1\])(?::[0-9]+)?\/?)$/u,
       value,
     )
   )
@@ -254,7 +256,7 @@ function safePackageName(value: unknown): string | undefined {
   return typeof value === "string" &&
     value.length > 0 &&
     value.length <= 214 &&
-    NPM_PACKAGE_NAME.test(value) &&
+    regExpTest(NPM_PACKAGE_NAME, value) &&
     !looksLikeCredential(value)
     ? value
     : undefined;
@@ -267,7 +269,7 @@ function safePackageManager(value: unknown): "npm" | "pnpm" | "yarn" | undefined
 }
 
 function safeDeploySize(value: unknown): string | undefined {
-  return typeof value === "string" && DEPLOY_SIZE_PATTERN.test(value) ? value : undefined;
+  return typeof value === "string" && regExpTest(DEPLOY_SIZE_PATTERN, value) ? value : undefined;
 }
 
 type DeployRefusalReason = Extract<

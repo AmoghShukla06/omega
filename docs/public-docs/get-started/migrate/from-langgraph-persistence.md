@@ -183,7 +183,7 @@ An `interrupt` inside a tool, to review each call before it runs, needs no workf
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2314-2328`, `packages/core/src/framework.ts:2378-2410`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
+`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2342-2356`, `packages/core/src/framework.ts:2406-2438`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
 
 </details>
 
@@ -288,7 +288,7 @@ The adapter covers the store contract: `get`, `put`, `delete`, `search`, `listNa
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.6.0<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
 >
 >
 > - An `interrupt` in the middle of an agent step: there a pause is a step of its own, fixed in the graph. A tool step's tool pauses mid-call with [`workflowInterrupt()`](../../orchestration/workflows-execution.md#pause-inside-a-tool-step), and the functional API's `interrupt()` pauses mid-function. Breakpoints chosen per call do exist for native workflows, as the run option [`breakpoints`](../../orchestration/workflows-options.md#breakpoints) (`before` and `after` node ids). Through Studio, a LangGraph Python entry that describes its graph takes them on its own nodes for one run ([Static breakpoints](../../deploy/frameworks/langgraph.md#static-breakpoints)); an entry that describes no graph refuses them.

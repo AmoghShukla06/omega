@@ -57,6 +57,19 @@ export interface ChatMemoryToolsDeps {
 export const ASSISTANT_REMEMBER_ORIGIN = "assistant-remember-tool";
 const AUTO_EVENT_TIME_WARNING = "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED";
 const OFF_WORDS = new Set(["false", "off", "0", "no"]);
+const POISON_MEMORY_REFUSAL =
+  "Memory store refused instruction-shaped content; state it as a fact instead (for example, \"prefers pnpm\").";
+
+function isPoisonMemoryWriteBlocked(error: unknown): boolean {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")
+    || (error as { readonly code?: unknown }).code !== "MEMORY_WRITE_BLOCKED") {
+    return false;
+  }
+  const blockedBy = (error as { readonly blockedBy?: unknown }).blockedBy;
+  return Array.isArray(blockedBy) && blockedBy.some((detector) => (
+    typeof detector === "string" && detector.startsWith("poison.")
+  ));
+}
 
 /**
  * The conversation event-time switch, ON unless the caller clearly turned it off. Reads the own property descriptor
@@ -230,16 +243,22 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         }
         const envelope = eventTime === "on" && !hasEnvelope && fact.length <= MAX_EVENT_TIME_FACT_CHARS ? proposeEventTimeEnvelope(fact, recordedAt) : undefined;
         const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; // a live identical fact of this binding is not stored twice
-        const stored = await deps.memory.put({
-          scope: userId !== undefined ? "user" : "workspace",
-          ...(userId !== undefined ? { ownerId: userId } : {}),
-          agentId: deps.agentId,
-          workspaceId: deps.workspaceId,
-          content: fact,
-          tags: ["user-fact", "conversation"],
-          importance: 0.9,
-          metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
-        });
+        let stored: MemoryRecord;
+        try {
+          stored = await deps.memory.put({
+            scope: userId !== undefined ? "user" : "workspace",
+            ...(userId !== undefined ? { ownerId: userId } : {}),
+            agentId: deps.agentId,
+            workspaceId: deps.workspaceId,
+            content: fact,
+            tags: ["user-fact", "conversation"],
+            importance: 0.9,
+            metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
+          });
+        } catch (error) {
+          if (!isPoisonMemoryWriteBlocked(error)) throw error;
+          return { ok: false, remembered: fact, error: POISON_MEMORY_REFUSAL };
+        }
         // D3 — DO NOT REPORT "done" OVER A LOST WRITE. `put()` resolving is not proof the record is
         // durable: with the old last-writer-wins flush a concurrent writer could erase this fact while
         // this card still rendered "stored", which is worse than the loss itself because it destroys the

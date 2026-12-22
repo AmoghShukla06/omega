@@ -139,7 +139,7 @@ answer: 27 + 15 = 42.
 usage: 142 input and 27 output tokens over 2 calls
 ```
 
-- **The system prompt** goes in `instructions`, and the conversation in `input`.
+- **The system prompt** goes in `instructions`, and the conversation in `input`. A system message that comes after the conversation has started (a per-turn hint such as memory recall or a budget warning) goes in `input` as a `developer` item where it was shown, so `instructions` stay the same from one request to the next and the cached prefix holds.
 - **Tools** are sent as `function` tools. A tool's call and result come back to OpenAI as `function_call` and `function_call_output` items, so the model sees what it asked for and what it got.
 - **Streaming** is on: the runtime sends `stream: true` whenever the provider can stream, and text arrives as it is written.
 - **Stream events** other than text, tool arguments and refusals are read safely. An `error` event fails the stream with a typed error whose status follows its `code` (`rate_limit_exceeded` is a 429, `server_error` a 500), so the retry policy applies to it. Progress events of a provider tool call (`web_search_call`, `file_search_call`, `code_interpreter_call`, `image_generation_call`) are listed by call in `response.raw.providerToolCalls` with the call's last status. Code deltas, partial images, custom tool input, reasoning summary events and unknown event types are not added to the answer.
@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3158-3213`. Tool names: `packages/core/src/models.ts:8138-8154`. Tool calls and results as input items: `packages/core/src/models.ts:8167-8245`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:9988`.
+The request body: `packages/core/src/models.ts:3228-3283`. Tool names: `packages/core/src/models.ts:8216-8232`. Tool calls and results as input items: `packages/core/src/models.ts:8245-8323`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10510`.
 
 </details>
 
@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7123-7139`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3196-3198`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7201-7217`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3266-3268`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -200,6 +200,8 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 | `fetch` | `typeof fetch` | No | — | `fetch` implementation the provider uses for every request, captured when the provider is built. When absent, `globalModelFetch()`: the global `fetch` as it is then, through the undici global dispatcher with no 300 s limit on a silent response; for `vertex:` model calls, `defaultModelFetch()` (Omega's transport, or a test-marked global `fetch`). Tests pass one to replay recorded responses. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of each model call, in milliseconds, passed to the provider this builds: the call fails when the vendor has sent nothing (no response headers, no new part of the answer) for this long, and an answer that keeps arriving is never cut. A value of 0 or less turns it off. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of each model call, in milliseconds, its answer included, passed to the provider this builds. When absent, or 0 or less, there is none. |
+| `firstByteTimeoutMs` | `number` | No | — | The first streamed answer byte limit, in milliseconds; local routes default to 300 seconds. |
+| `streamIdleTimeoutMs` | `number` | No | — | The silence limit between streamed answer bytes, in milliseconds; local routes default to 300 seconds. |
 | `nativeStructuredOutput` | `boolean` | No | — | Whether to send the agent's output schema as the vendor's own structured-output field, passed to the provider this builds (see `OmegaNativeStructuredOutputOptions`). When absent, it is on for every route built on the Responses, Chat Completions or Anthropic Messages protocol (`openai:`, `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev catalog and `vertex-anthropic:`), except a JSON-mode-only OpenAI model, a Claude model before 4.5 and a model the one-key gateway routes; when the vendor answers a 400 or 422 that names the format, the request is sent once more without it. `false` turns it off everywhere (the schema then reaches the model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned as it came: the provider keeps a format you set. `azure:` (`response_format`), `ollama:` (`format`) and `cohere:` (`response_format` with a `json_schema`) send nothing for the schema when this is absent or `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and keeps the prompt contract, and `cohere:` sends no `response_format` on a turn that carries tools. `vertex:` sends the agent's schema as `responseJsonSchema` whatever this option says, so there is nothing to switch and `true` throws `TypeError`; `bedrock:`, `sap-ai-core:` and `watsonx:` send no native format, and `true` there throws `TypeError` too. |
 | `retry` | `boolean` \| [`ModelRetryOptions`](../../components/models-and-providers.md#createretryingmodelprovider) | No | — | Retry policy for requests the vendor refused: a 429 that is not a spent quota, 408, 409, 502, 503, 504 or 529. `ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH` and `ENETDOWN` qualify only when Omega's private transport in `createModelHttpFetch()` proves that this attempt's single Chat Completions or native Vertex Gemini POST never left the client. An injected fetch, reset, timeout or cut stream cannot supply this proof; the exception is a socket closed or reset (`UND_ERR_SOCKET` "other side closed", `ECONNRESET`, `EPIPE`) before any response to the call's only request, as on a kept-alive connection the server closed while idle, which is sent again within the same budget (the vendor may have received it). Default: on, with `DEFAULT_MODEL_TRANSPORT_RETRY_POLICY` (3 retries; 0.5 s doubling to 8 s; a vendor's `Retry-After` is honoured up to a minute). `false` turns it off, `true` keeps it on whatever `OMEGA_MODEL_RETRY` says, and options change it. A stream is retried only before its first chunk. |
 | `mcpServers` | `StructuredResponsesOptions["mcpServers"]` | No | — | Remote MCP servers the OpenAI Responses API calls on its own, passed to the `StructuredResponsesProvider` this builds (see `StructuredResponsesOptions.mcpServers`). Needs the OpenAI Responses route (an `openai:` model with its own key); every other route throws `TypeError`. Server tokens and headers travel only in the request body, and the API lists and calls the servers' tools without Omega, so a hard spend budget refuses the provider. |
@@ -215,7 +217,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6926-6927`, `packages/core/src/models.ts:7123-7139`, `packages/core/src/models.ts:7143-7148`.
+`packages/core/src/models.ts:7000-7001`, `packages/core/src/models.ts:7201-7217`, `packages/core/src/models.ts:7221-7226`.
 
 </details>
 
@@ -323,7 +325,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2357-2399`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8313-8326`.
+The spend budget's image bound: `packages/core/src/models.ts:2424-2466`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8391-8404`.
 
 </details>
 

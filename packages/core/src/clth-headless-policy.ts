@@ -115,6 +115,61 @@ const NON_VERIFICATION_BASE_COMMANDS = new Set<string>([
   "xargs"
 ]);
 
+/** Pure read-only inspection commands (never mutate workspace deliverables when run without redirection/write flags). */
+const PASSIVE_INSPECTION_BASE_COMMANDS = new Set<string>([
+  "ls", "ll", "la", "dir", "pwd", "cat", "head", "tail", "less", "more", "echo", "printf",
+  "whoami", "id", "date", "uname", "hostname", "which", "type", "command", "env", "printenv",
+  "stat", "wc", "file", "tree", "find", "locate", "rg", "grep", "egrep", "fgrep",
+  "true", "ps", "top", "htop", "df", "du", "free", "uptime", "dirname", "basename", "realpath", "readlink", "ss", "lsof"
+]);
+
+const PASSIVE_INSPECTION_GIT_SUBCOMMANDS = new Set<string>([
+  "status", "diff", "log", "show", "branch", "tag", "rev-parse", "ls-files"
+]);
+
+/** Read-only check runners (only when paired with no write operators/flags in the command). */
+const PURE_VERIFICATION_RUNNERS = new Set<string>([
+  "pytest", "py.test", "vitest", "jest", "mocha", "ava", "ctest", "gtest",
+  "diff", "cmp", "sha256sum", "md5sum", "shasum", "cksum",
+  "tsc", "mypy", "pyright", "flake8", "eslint"
+]);
+
+function shellCommandHasWriteOperators(command: string): boolean {
+  return /(?:>>?|<<|\btee\b|\brm\b|\bmv\b|\bcp\b|\btouch\b|\bmkdir\b|\bchmod\b|\bchown\b|\bchgrp\b|\bln\b|\bsed\s+-i\b|\bperl\b|\bruby\b|\bdd\b|\bpatch\b|\binstall\b|-delete\b|-exec(?:dir)?\b|-fprint)/u.test(command);
+}
+
+function isPurelyInspectionOrVerificationStage(stage: string): boolean {
+  const { base, sub } = extractLeadingExecutableAndSub(stage);
+  if (base === "git") return PASSIVE_INSPECTION_GIT_SUBCOMMANDS.has(sub);
+  if (base === "find") return !/\s(?:-(?:delete|exec|execdir|fprint0?|fprintf|fls))\b/u.test(stage);
+  if (base === "cargo") return sub === "test" || sub === "check" || sub === "clippy";
+  if (base === "go") return sub === "test" || sub === "vet";
+  if (base === "npm" || base === "pnpm" || base === "yarn" || base === "bun") {
+    return /^(?:test|lint|typecheck|check|vitest|jest)\b/u.test(sub) ||
+      /^\s*(?:npm|pnpm|yarn|bun)\s+run\s+(?:test|lint|typecheck|check|verify)\b/iu.test(stage);
+  }
+  if (base === "ruff") return sub === "check";
+  if (base === "curl" || base === "wget") {
+    return !/\s(?:-[oOT]|--output|--output-document|--remote-name|--upload-file|-d\b|--data|-X\s*(?:POST|PUT|DELETE|PATCH))\b/u.test(stage);
+  }
+  return PASSIVE_INSPECTION_BASE_COMMANDS.has(base) || PURE_VERIFICATION_RUNNERS.has(base);
+}
+
+function isPurelyInspectionOrVerificationShell(command: string): boolean {
+  const trimmed = stripHeredocBodies(command).trim();
+  if (trimmed.length === 0) return false;
+  if (shellCommandHasWriteOperators(trimmed)) return false;
+  const segments = trimmed
+    .split(/(?:&&|\|\||;|\n)/u)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !s.startsWith("#"));
+  if (segments.length === 0) return false;
+  return segments.every((seg) => {
+    const stages = seg.split("|").map((p) => p.trim()).filter((p) => p.length > 0);
+    return stages.length > 0 && stages.every(isPurelyInspectionOrVerificationStage);
+  });
+}
+
 const NON_VERIFICATION_GIT_SUBCOMMANDS = new Set<string>([
   "status",
   "diff",
@@ -389,12 +444,9 @@ export function extractTurnTelemetryForPid(
         sawVerificationAtIndex = i;
       }
       if (!item.isReadOnly) {
-        // Pure test/verification commands (`pytest`, `cargo test`, `diff`, `curl`, etc.) clear verification
-        // rather than dirtying the workspace; file-writing or general mutating commands mark a mutation.
-        const looksPurelyCheck =
-          /^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:pytest|py\.test|vitest|jest|ctest|diff|cmp|sha256sum|md5sum|curl|grep|rg|git\s+(?:status|diff|log)))\b/u.test(cmdStr) &&
-          !/(?:>|>>|\btee\b|\brm\b|\bmv\b|\bcp\b|\bsed\s+-i\b)/u.test(cmdStr);
-        if (!looksPurelyCheck) {
+        // Pure inspection commands (`ls`, `cat`, `git status`, ...) and non-writing verification checks
+        // clear or preserve verification rather than re-dirtying `mutatedSinceLastVerification`.
+        if (!isPurelyInspectionOrVerificationShell(cmdStr)) {
           mutatedWorkspace = true;
           if (!isVerif) {
             lastMutationAtIndex = i;
