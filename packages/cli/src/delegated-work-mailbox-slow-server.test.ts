@@ -34,6 +34,9 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
   let ack: Record<string, unknown> | undefined;
   /** What the server does with a request after the claim: how long it takes, or that it never answers. */
   let replyAfterMs: (pathname: string) => number;
+  /** How the server fails the event delivery with this number, counted from 1: an HTTP status, or no answer at all. */
+  let failDelivery: (nth: number) => number | "drop" | undefined;
+  let deliveriesSeen: number;
 
   beforeAll(async () => {
     await import("./index.js");
@@ -44,6 +47,8 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     delivered = [];
     ack = undefined;
     replyAfterMs = () => 0;
+    failDelivery = () => undefined;
+    deliveriesSeen = 0;
     limit.settleMs = 60_000;
     const mailbox = new FileAgentMailboxStore(path.join(dir, "mailbox.json"));
     const work = new FileOmegaDelegatedWorkArtifactStore(path.join(dir, "work.json"));
@@ -78,7 +83,15 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
         const wait = replyAfterMs(pathname);
         if (wait === Number.POSITIVE_INFINITY) return;
         await new Promise((resolve) => setTimeout(resolve, wait));
-        if (pathname === `/agent-mailboxes/${SESSION}`) {
+        const failure = pathname.endsWith("/deliveries")
+          ? failDelivery((deliveriesSeen += 1))
+          : undefined;
+        if (failure === "drop") {
+          response.destroy();
+        } else if (failure !== undefined) {
+          response.statusCode = failure;
+          reply(response, { error: "not now" });
+        } else if (pathname === `/agent-mailboxes/${SESSION}`) {
           reply(response, { snapshot: await mailbox.snapshot(SESSION) });
         } else if (pathname.endsWith("/claim")) {
           const claimed = await mailbox.claimNextDelivery(
@@ -198,7 +211,44 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     expect(code).toBe(0);
   }, 30_000);
 
-  it("gives up at the limit, names what was not delivered and does not report success", async () => {
+  it.each([500, 503, "drop"] as const)(
+    "does not report success when the final answer is refused: %s",
+    async (failure) => {
+      failDelivery = (nth) => (nth === 2 ? failure : undefined);
+      const { code, out, err } = await run(worker(0, 0), "--json");
+      expect(delivered).toEqual(["working"]);
+      expect(code).toBe(1);
+      const result = JSON.parse(out).results[0];
+      expect(result).toMatchObject({ workerEvents: 2, workerEventsUndelivered: 1 });
+      expect(result.workerEventParseErrors).toHaveLength(1);
+      expect(err).toContain(
+        "1 worker event was not confirmed as delivered. The first: worker event delivery failed: ",
+      );
+      expect(err).toContain(
+        failure === "drop" ? "may or may not have run" : `failed with ${failure}`,
+      );
+      expect(err).toContain(`kept in subagent session ${result.subagentSession.id}`);
+      expect(ack).toMatchObject({
+        status: "handled",
+        summary: expect.stringContaining("1 worker event was not confirmed as delivered."),
+      });
+    },
+    30_000,
+  );
+
+  it("delivers everything to a slow server that keeps answering, also past the limit in total", async () => {
+    limit.settleMs = 1_000;
+    replyAfterMs = slowEvents(300);
+    const { code, err } = await run(
+      `for(let i=1;i<=8;i++)process.stdout.write('OMEGA_TURN '+JSON.stringify({kind:i<8?'progress':'result',content:'event '+i})+'\\n');`,
+      "--json",
+    );
+    expect(delivered).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((i) => `event ${i}`));
+    expect(code).toBe(0);
+    expect(err).toBe("");
+  }, 30_000);
+
+  it("gives up on a silent server, names what was not confirmed and does not report success", async () => {
     limit.settleMs = 600;
     replyAfterMs = slowEvents(Number.POSITIVE_INFINITY);
     const { code, out, err } = await run(worker(0, 0), "--json");
@@ -207,16 +257,16 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     const result = JSON.parse(out).results[0];
     expect(result).toMatchObject({ workerEvents: 2, workerEventsUndelivered: 2 });
     expect(result.workerEventParseErrors.map((error: { reason: string }) => error.reason)).toEqual([
-      "worker event not delivered: still waiting 0.6 s after the worker ended",
-      "worker event not delivered: still waiting 0.6 s after the worker ended",
+      "worker event not confirmed: no answer for 0.6 s, so it may or may not have arrived",
+      "worker event not sent: the one before it had no answer for 0.6 s",
     ]);
     expect(err).toContain(
-      "2 worker events were not delivered. Gave up 0.6 s after the worker ended.",
+      "2 worker events were not confirmed as delivered. The first: worker event not confirmed",
     );
     expect(err).toContain(`kept in subagent session ${result.subagentSession.id}`);
     expect(ack).toMatchObject({
       status: "handled",
-      summary: expect.stringContaining("2 worker events were not delivered."),
+      summary: expect.stringContaining("2 worker events were not confirmed as delivered."),
     });
   }, 30_000);
 
