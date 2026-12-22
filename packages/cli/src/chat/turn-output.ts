@@ -30,7 +30,7 @@ import {
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js";
 import { wrapReceiptLine } from "./tui/receipt-layout.js";
-import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
+import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 
 const CHAT_INTERRUPTED_TURN_RECOVERY_COMMANDS = [
   "/retry",
@@ -73,6 +73,10 @@ export interface RenderFailedTurnOutputInput {
   readonly message: string;
   readonly attempt?: number;
   readonly maxAttempts?: number;
+  /** Set when the model gave no final answer: the failure says why instead of withholding it. */
+  readonly noAnswer?: TurnWithoutAnswer;
+  /** False when a script writes stdin: chat ends with the script, so nobody can type /retry. Default: true. */
+  readonly canRetry?: boolean;
   /**
    * Set when the prompt was given as an argument: that launch is one turn, so the failure names the fix and the
    * shell commands that work (one-shot-turn-failure.ts) instead of the session's /retry recovery.
@@ -205,7 +209,7 @@ export function buildTurnFailureRecovery(input: {
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
   if (input.oneShot !== undefined) {
-    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
+    const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message, ...(input.noAnswer !== undefined ? { noAnswer: input.noAnswer } : {}) });
     writeOut(input.io, input.json
       ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
@@ -223,14 +227,15 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   }
   const style = chatStyleFor(input.io);
   const columns = chatOutputColumns(input.io) ?? 80;
+  const headline = input.noAnswer === undefined ? ["  Turn failed."] : [`  Turn failed: ${input.noAnswer.detail}.`, `  ${input.noAnswer.fix}`];
   const secondary = [
-    "  Details withheld.",
+    ...(input.noAnswer === undefined ? ["  Details withheld."] : []),
     `  State: ${formatFailureState(recovery.failure)}`
   ].flatMap((line) => wrapReceiptLine(line, columns)).map((line) => style.muted(line));
   writeOut(input.io, [
     "",
-    "  Turn failed.",
-    ...wrapReceiptLine(`  Use ${recovery.commands.previewRetry} to preview the last request.`, columns)
+    ...headline.flatMap((line) => wrapReceiptLine(line, columns)),
+    ...(input.canRetry === false ? [] : wrapReceiptLine(`  Use ${recovery.commands.previewRetry} to preview the last request.`, columns))
       .map((line) => style.bold(line)),
     ...secondary,
     ""
@@ -310,7 +315,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       events: input.events,
       content: input.content,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
-      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}), ...(input.run.metadata?.contractVerification !== undefined ? { contractVerification: input.run.metadata.contractVerification } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,

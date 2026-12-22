@@ -106,9 +106,9 @@ const DISPLAY_MAX_CHARS = 160;
  * The runner never started, so its exit says nothing about the tests: `python3 -m pytest` without
  * pytest installed exits 1, as does `npm test` with no `test` script.
  */
-const LAUNCHER_ERROR = /\bNo module named '?(?:pytest|unittest)'?(?![\w.])|\bMissing script: "?test\b|\bERR_PNPM_NO_SCRIPT\b|\bCannot find module '[^'\n]*[/\\](?:jest|vitest|mocha)[/\\][^'\n]*'/u;
+export const LAUNCHER_ERROR = /\bNo module named '?(?:pytest|unittest)'?(?![\w.])|\bMissing script: "?test\b|\bERR_PNPM_NO_SCRIPT\b|\bCannot find module '[^'\n]*[/\\](?:jest|vitest|mocha)[/\\][^'\n]*'/u;
 /** Runner output that says no test ran (a filter that matched nothing), or a `cd` that failed first. */
-const NOTHING_RAN = /\bNo tests found\b|\bNo test files found\b|\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|(?<!\d)# tests 0\b|(?<!\d)0 passing\b|\bcd: [^\n]*(?:No such file or directory|Not a directory|Permission denied)/iu;
+export const NOTHING_RAN = /\bNo tests found\b|\bNo test files found\b|\bno tests ran\b|\bcollected 0 items\b|\bRan 0 tests\b|(?<!\d)# tests 0\b|(?<!\d)0 passing\b|\bcd: [^\n]*(?:No such file or directory|Not a directory|Permission denied)/iu;
 
 function numericExit(content: unknown): number | undefined {
   if (typeof content !== "object" || content === null) return undefined;

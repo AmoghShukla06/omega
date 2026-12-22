@@ -203,6 +203,13 @@ function basename(key: string): string {
   return key.split("/").at(-1) ?? key;
 }
 
+/** A test, snapshot, golden or fixture file by its path: its name, or a test directory above it. Not a runner config. */
+export function isTestFilePath(key: string): boolean {
+  const name = basename(key);
+  return TEST_FILE_BASENAME.test(name) || PASCAL_TEST_FILE.test(name)
+    || key.split("/").slice(0, -1).some((part) => TEST_DIRECTORY.test(part) || PASCAL_TEST_DIRECTORY.test(part));
+}
+
 /**
  * A path a test verdict rests on by its shape alone: a test, snapshot, golden or fixture file or
  * directory, a test helper, or a runner manifest/config. The workspace diff shows these first to the
@@ -210,10 +217,7 @@ function basename(key: string): string {
  */
 export function isTestVerdictPath(key: string): boolean {
   const name = basename(key);
-  const directories = key.split("/").slice(0, -1);
-  return TEST_FILE_BASENAME.test(name) || PASCAL_TEST_FILE.test(name) || RUNNER_CONFIG_BASENAME.test(name)
-    || TEST_DIRECTORY.test(name)
-    || directories.some((part) => TEST_DIRECTORY.test(part) || PASCAL_TEST_DIRECTORY.test(part));
+  return isTestFilePath(key) || RUNNER_CONFIG_BASENAME.test(name) || TEST_DIRECTORY.test(name);
 }
 
 /**
@@ -230,12 +234,7 @@ export function redGreenVoidFor(mutation: WorkspaceMutation, reproducerPaths: re
     const name = basename(key);
     if (reproducerPaths.includes(key) || reproducerNames.has(name)) return { reason: "reproducer-file", path: key };
     const directories = key.split("/").slice(0, -1);
-    if (
-      TEST_FILE_BASENAME.test(name) || PASCAL_TEST_FILE.test(name)
-      || directories.some((part) => TEST_DIRECTORY.test(part) || PASCAL_TEST_DIRECTORY.test(part))
-    ) {
-      return { reason: "test-file", path: key };
-    }
+    if (isTestFilePath(key)) return { reason: "test-file", path: key };
     if (RUNNER_CONFIG_BASENAME.test(name)) return { reason: "runner-config", path: key };
     if (directories.some((part) => ENVIRONMENT_DIRECTORY.test(part)) || (key.startsWith("/") && !SCRATCH_ABSOLUTE.test(key))) {
       return { reason: "environment", path: key };

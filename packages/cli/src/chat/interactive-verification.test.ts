@@ -17,6 +17,7 @@ import {
   CHAT_VERIFY_TURN_REVIEW_POLICY_ID,
   chatRunClaimsEffects,
   chatSkepticJudgedRun,
+  continuedVerificationMetadata,
   foregroundTurnReview,
   formatVerificationCaveat,
   type ChatTurnReview,
@@ -321,7 +322,8 @@ describe("interactive chat adversarial verification", () => {
     // The TUI reads `abstained` as "nobody reviewed the diff" and runs the fresh-context critic.
     expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
     expect(chatSkepticJudgedRun(output)).toBe(false);
-    expect(formatVerificationCaveat(output)).toBeUndefined();
+    // The skeptic was asked, so the receipt says so. If the critic gets no judgement either, the answer is not verified.
+    expect(formatVerificationCaveat(output)).toBe("⚠ Not verified: the independent check could not run (its model call failed)");
   });
 
   it("without red→green a failed skeptic call keeps its repair budget and ends abstained, with its own caveat", async () => {
@@ -361,9 +363,9 @@ describe("interactive chat adversarial verification", () => {
       expect(provider.skepticCalls).toBe(1);
       expect(provider.mainTranscripts.some((transcript) => transcript.includes("[ADVERSARIAL-VERIFY]"))).toBe(false);
       expect(output.metadata?.adversarialVerification).toMatchObject({ status: "abstained", capability: "verifier_judgement" });
-      expect(output.metadata?.adversarialVerification).not.toHaveProperty("retries");
+      expect(output.metadata?.adversarialVerification).toMatchObject({ retries: 0 });
       expect(chatSkepticJudgedRun(output)).toBe(false);
-      expect(formatVerificationCaveat(output)).toBeUndefined();
+      expect(formatVerificationCaveat(output)).toBe("⚠ Not verified: the independent check could not run (its model call failed)");
     });
 
     it(`without red→green a skeptic that returns ${label} keeps its repair budget and ends abstained, with its own caveat`, async () => {
@@ -478,6 +480,24 @@ describe("interactive chat adversarial verification", () => {
       { name: "file_read", readOnly: true, ok: true },
       { name: "edit_file", readOnly: false, ok: true },
     ])).toBe(true);
+  });
+
+  it("keeps an open check across a later pass nobody checked, and only then", () => {
+    const refuted = { status: "refuted", claim: "An independent check could not confirm this: x" };
+    const unanswered = { status: "abstained", capability: "verifier_judgement", retries: 0 };
+    const notAsked = { status: "abstained", capability: "effectful_work" };
+    const verified = { status: "verified" };
+    const kept = (first: unknown, later: unknown): unknown => {
+      const run = (receipt: unknown) => ({ metadata: { note: "n", ...(receipt !== undefined ? { adversarialVerification: receipt } : {}) } }) as never;
+      const metadata = continuedVerificationMetadata(run(first), run(later)).metadata;
+      return metadata?.adversarialVerification;
+    };
+    for (const open of [refuted, unanswered]) {
+      expect(kept(open, notAsked)).toEqual(open);
+      expect(kept(open, undefined)).toEqual(open);
+      for (const settled of [verified, { ...refuted, claim: "later" }, unanswered, { status: "declined" }]) expect(kept(open, settled)).toBeUndefined();
+    }
+    for (const closed of [verified, notAsked, undefined]) expect(kept(closed, notAsked)).toBeUndefined();
   });
 
   it("formats a caveat only for a refuted receipt or a skeptic that could not answer, redacted and on one line", () => {

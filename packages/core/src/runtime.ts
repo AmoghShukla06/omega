@@ -3693,7 +3693,7 @@ export class OmegaRuntime {
                   mode: activeAdversarialVerify.mode,
                   capability: verdict.verificationUnavailable,
                   policy: "abstain",
-                  claim: adversarialVerificationAbstentionClaim(verdict.verificationUnavailable)
+                  claim: adversarialVerificationAbstentionClaim(verdict.verificationUnavailable), ...(verdict.verificationUnavailable === "verifier_judgement" && verdict.verifierError !== undefined ? { retries: adversarialVerifyRetries } : {})
                 };
           }
         }
@@ -4417,8 +4417,8 @@ export class OmegaRuntime {
         verifyGateNeeded = true;
         verificationMutationEpoch += 1;
       };
-      const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>): Promise<ToolResult> => {
-        if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute();
+      const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>, ranOnce = false): Promise<ToolResult> => {
+        if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute(); const before = { needed: verifyBeforeFinishNeeded, gate: verifyGateNeeded }; const disarmUnstarted = (result: ToolResult, epoch: number): boolean => { if (!ranOnce || !commandNeverStarted(this.tools.get(call.name), call, result)) return false; if (epoch === verificationMutationEpoch) { verifyBeforeFinishNeeded &&= before.needed; verifyGateNeeded &&= before.gate; } return true; }; // a command the sandbox refused changed nothing, so the call arms nothing; a change made meanwhile still does
         if (verifyGate === undefined && verifyBeforeFinishMode === "any_mutation") {
           const toolDef = this.tools.get(call.name);
           const classify = (res?: ToolResult): "mutation" | "verification" | "neutral" => {
@@ -4457,7 +4457,7 @@ export class OmegaRuntime {
           armVerification();
           const executionEpoch = verificationMutationEpoch;
           return execute().then((result) => {
-            const postKind = verifyBeforeFinishClassify !== undefined ? classify(result) : "mutation";
+            const postKind = verifyBeforeFinishClassify !== undefined ? classify(result) : disarmUnstarted(result, executionEpoch) ? "neutral" : "mutation";
             if (postKind === "verification" && result.ok === true && executionEpoch === verificationMutationEpoch) {
               verifyBeforeFinishNeeded = false;
             } else if (postKind !== "neutral") {
@@ -4490,7 +4490,7 @@ export class OmegaRuntime {
         armVerification();
         const executionEpoch = verificationMutationEpoch;
         return execute().then((result) => {
-          const uninterrupted = executionEpoch === verificationMutationEpoch;
+          const uninterrupted = executionEpoch === verificationMutationEpoch; if (disarmUnstarted(result, executionEpoch)) return result;
           // The host may discover project files this call created or changed; `onMutation` sees the call, never the result.
           // It runs first, so the clear decision below sees the entry points this call brought.
           if (verifyGate !== undefined) ownField(verifyGate, "onMutation")?.call(verifyGate, call);
@@ -4686,7 +4686,7 @@ export class OmegaRuntime {
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
       const workspaceTransactions = ownField(options, "workspaceTransactions");
       const contractVerifier = ownField(options, "contractVerifier");
-      let contractVerifyCycles = 0;
+      let contractVerifyCycles = 0; let contractFinding: ContractVerificationFinding | undefined; // what the last check that judged the work said
       let bestContractCounterexampleCount: number | undefined;
       let lastContractPreRepairCheckpointId: string | undefined;
       let initialWorkspaceSnapshotSaved = false;
@@ -5660,9 +5660,9 @@ export class OmegaRuntime {
           tools.length > 0 &&
           (this.unboundedTurns || turn + 1 < this.maxTurns);
         const contractRemainingWallMs = pidBudgetController?.remainingDeadlineMs();
-        const contractVerifyMaySendBack =
+        const contractRepairLeft = contractVerifyCycles < (contractVerifier?.maxRepairCycles ?? 2); const contractVerifyMayRun = // the last repair is checked too, but not sent back
           contractVerifier !== undefined &&
-          contractVerifyCycles < (contractVerifier.maxRepairCycles ?? 2) &&
+          (contractRepairLeft || workedSinceFailedCheck(contractFinding, toolResults.length)) &&
           (contractRemainingWallMs === undefined || contractRemainingWallMs >= 25_000) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
@@ -5674,7 +5674,7 @@ export class OmegaRuntime {
           tools.length > 0 &&
           toolGuidance.nonReadOnlyActionCalls > 0 &&
           (this.unboundedTurns || turn + 2 < this.maxTurns) &&
-          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);
+          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls); const contractVerifyMaySendBack = contractVerifyMayRun && contractRepairLeft;
         // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified
         // workspace mutations exist in headless autonomous mode (strictly capped per run).
         // When an explicit verifyGate is configured, it owns single-gate post-mutation verification.
@@ -6751,7 +6751,7 @@ export class OmegaRuntime {
           // Executable Clean-Context Adversarial Contract Verifier (`Contract-Verify-Refine`, CLTH).
           // Fail-open on error/timeout; route any `verify_shell` probe through the runtime approval & policy gates.
           if (
-            !fromTool && contractVerifyMaySendBack && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
+            !fromTool && contractVerifyMayRun && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined
@@ -6781,7 +6781,7 @@ export class OmegaRuntime {
               ...(runSignal !== undefined ? { signal: runSignal } : {})
             });
             let rolledBackCheckpointId: string | undefined;
-            if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
+            if (contractVerifyMaySendBack && contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
               const count = contractOutcome.counterexamples.length;
               const regressed = bestContractCounterexampleCount !== undefined && count > bestContractCounterexampleCount;
               if (regressed && lastContractPreRepairCheckpointId !== undefined && workspaceTransactions !== undefined) {
@@ -6803,7 +6803,7 @@ export class OmegaRuntime {
               ...(rolledBackCheckpointId !== undefined ? { rolledBackCheckpointId } : {}),
               ...(contractOutcome.abstainReason !== undefined ? { abstainReason: contractOutcome.abstainReason } : {})
             }));
-            if (contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
+            contractFinding = contractFindingAfter(contractFinding, contractOutcome, toolResults.length); if (contractVerifyMaySendBack && contractOutcome.verdict === "fail" && contractOutcome.counterexamples.length > 0) {
               contractVerifyCycles += 1;
               let preRepairCheckpointId = lastContractPreRepairCheckpointId;
               if (rolledBackCheckpointId === undefined) {
@@ -8627,7 +8627,7 @@ export class OmegaRuntime {
                   ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {})
                 }
               )));
-            const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments));
+            const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments), toolRetry === undefined);
             // One record of the one-key model requests this call's executions start: a retry from afterTool reads it.
             const toolOneKeyAttempts = createOneKeyGatewayAttemptRecord();
             const sandboxCommandAsk = this.approveTool === undefined ? undefined : (request: SandboxCommandApprovalRequest) => this.resolveToolApproval(request.tool, { id: `${call.id}.sandbox-command-${request.sequence}-${createId("nonce")}`, name: request.tool.name, arguments: request.arguments }, context, runSignal, { reason: request.reason });
@@ -10267,7 +10267,7 @@ export class OmegaRuntime {
           ...(answerQualification !== undefined
             ? { societyAnswerQualification: societyAnswerQualificationToJson(answerQualification) }
             : {}),
-          ...(completionAuditActive ? { completionAudit: { ...auditCounters } } : {}),
+          ...(completionAuditActive ? { completionAudit: { ...auditCounters } } : {}), ...contractVerificationMetadata(contractFinding, toolResults.length),
           ...handoffRouteDisabledMarker(agent, handoff, lastTurnHandoffs) // a handoff set on the response to a route hidden on that turn
         }
       };
@@ -14007,6 +14007,9 @@ function sanitizedRunInput(input: RunInput): RunInput {
     ...(descriptors.history !== undefined ? { history: plain("history", history?.messages ?? historyValue) } : {})
   });
 }
+// After every line the docs cite: a command the sandbox refused before it started changed nothing (sandbox-command-refusal.ts).
+import { commandNeverStarted } from "./sandbox-command-refusal.js";
+import { contractFindingAfter, contractVerificationMetadata, workedSinceFailedCheck, type ContractVerificationFinding } from "./contract-verification-report.js";
 
 // Declared last so the lines above keep their numbers (docs cite them).
 /**

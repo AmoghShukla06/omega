@@ -203,7 +203,7 @@
       "packages/core/src/runtime.ts:5145-5223": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "64f4d38be2c7" }],
       "packages/core/src/runtime.ts:5426": [{ "text": "...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),", "sha": "34e781be37b9" }, { "text": "...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),", "sha": "34e781be37b9" }],
       "packages/core/src/runtime.ts:5637-5642": [{ "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }, { "text": "? pendingConfirmedActions(messages, auditIsMutating) : [];", "sha": "16e1a8f7aa7e" }],
-      "packages/core/src/runtime.ts:5675-5686": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "828c0304b142" }],
+      "packages/core/src/runtime.ts:5675-5686": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "852de2cc3a81" }],
       "packages/core/src/runtime.ts:5754-5761": [{ "text": "if (deadlineRun?.endsRun() === true) return \"deadline\";", "sha": "4d4eaba80bc3" }],
       "packages/core/src/runtime.ts:6038-6046": [{ "text": "// A context-overflow refusal the guard could not refit falls through to here, and degrades when it carried media.", "sha": "72a2d7ae61ee" }],
       "packages/core/src/runtime.ts:6065-6117": [{ "text": "}));", "sha": "9d95c38829e3" }],

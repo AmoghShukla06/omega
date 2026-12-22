@@ -297,7 +297,9 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
     const flag = separator < 0 ? token : token.slice(0, separator);
     if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) || flag === "--continue") continue;
     const value = separator < 0 ? args[index + 1] : token.slice(separator + 1);
-    if (value === undefined || value.trim().length === 0 || (separator < 0 && value.startsWith("--"))) {
+    // A title is free text and its reader knows the `=` form: `--title=--incident-review` names one.
+    const inlineTitle = separator >= 0 && (flag === "--title" || flag === "--workspace-title");
+    if (value === undefined || value.trim().length === 0 || (value.startsWith("--") && !inlineTitle)) {
       if (!missing.includes(flag)) missing.push(flag);
     } else if (separator < 0) {
       index += 1;

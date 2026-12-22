@@ -7,7 +7,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
+import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { changedTestFilesLine, debugReceiptLinesEnabled, misleadingCheckLine, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
@@ -110,7 +110,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput, splitChatFlagValues } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
@@ -492,7 +492,7 @@ export async function chatCommand(
   // Set while setup holds the signal listeners and the tool runtime, before the loop's own cleanup takes
   // them over: a throw in setup releases them here.
   const setup: ChatSetupRelease = {};
-  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(args, io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
+  let exitCode: number; try { const launch = await applyChatWorktreeLaunch(splitChatFlagValues(args), io); if (launch.exitCode !== undefined) return launch.exitCode; // --worktree <name>
     exitCode = await runChatCommand(launch.args, launch.io, setup);
   } finally {
     await setup.release?.();
@@ -1494,7 +1494,7 @@ async function runChatCommand(
     // The runtime writes into the SAME shared sink `/why` reads back, and — only when an
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
-    trace: teeWithDefaultTraceEgress(turnActivityTrace),
+    trace: teeWithDefaultTraceEgress(turnActivityTrace), onSkepticUsage: (usage) => sessionSpend.add(usage),
     isTty,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
@@ -2073,7 +2073,7 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false;
+  let oneShotFailed = false; let answerCheckFailed = false;
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
@@ -2636,7 +2636,7 @@ async function runChatCommand(
     // Hand the test (or SIGINT wiring) a trigger bound to THIS turn's controller.
     io.onTurnStart?.(turn, () => controller.abort());
 
-    let lastCallContextTokens = 0;
+    let lastCallContextTokens = 0; const callUsage: ModelUsage[] = [], lostUsage: ModelUsage[] = []; let repeatedCall = createRepeatedCallStop(io.env ?? process.env); // callUsage: the answered calls of the running attempt; lostUsage: those of the attempts that failed
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
@@ -2700,7 +2700,7 @@ async function runChatCommand(
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          lostUsage.push(...callUsage.splice(0)); repeatedCall = createRepeatedCallStop(io.env ?? process.env); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
             const output = await turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
@@ -2718,11 +2718,11 @@ async function runChatCommand(
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
-            lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
+            lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0); if (response.usage !== undefined) callUsage.push(response.usage);
           },
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
-          onToolResult: (result) => {
+          onToolResult: (result, { call }) => {
             hooks.onToolResult(result);
             // DEFECT 2 — capture task-tree dispatch receipts AT THE TOOL BOUNDARY (the TUI's
             // recoverTaskTreeReceipts posture, live-controller.ts). Settlement-time-only capture left
@@ -2732,7 +2732,7 @@ async function runChatCommand(
             appendTaskTreeReceiptsFromToolResults(taskTreeReceipts, [result], {
               turn,
               runId: `${result.name}:${result.id}`,
-            });
+            }); const repeats = repeatedCall.record(call, result); if (!json && repeats !== undefined && repeatedCall.stopped !== undefined) writeOut(io, `  ${repeatedCallStopLine(repeatedCall.stopped)}\n`); return repeats;
           },
             }));
             if (outputSchemaFlag.schema === undefined) return output;
@@ -2785,7 +2785,7 @@ async function runChatCommand(
       signalTurnController = undefined;
       turnSignalOwned = false;
     }
-    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; // a stop a nested run caught still ends the turn
+    let { output, attempt, events, toolCalls, toolResults, streamed, completedContent } = turnRuntime; let runError = reducedRunStop.stopped ?? turnRuntime.runError; sessionSpend.add(sumUsage(output === undefined ? [...lostUsage, ...callUsage] : lostUsage)); /* no finished run reports these calls */ // a stop a nested run caught still ends the turn
     const phase1ElapsedMs = Math.max(0, Date.now() - phase1StartedAtMs);
     let clthFusionTelemetry: ClthFusionTelemetry | undefined;
     if (
@@ -2956,7 +2956,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const message = runError instanceof Error ? runError.message : String(runError);
+      const noAnswer = turnWithoutAnswer(runError, cfgArgs, repeatedCall.stopped); const message = noAnswer?.detail ?? (runError instanceof Error ? runError.message : String(runError));
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -2977,7 +2977,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(noAnswer !== undefined ? { noAnswer } : {}), canRetry: io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3311,12 +3311,12 @@ async function runChatCommand(
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
     // but could not confirm (interactive-verification.ts). Kept out of the stored transcript.
-    const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
+    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); if (contractFailure !== undefined) answerCheckFailed = true; // the answer stands, the exit code says the check failed
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
-    if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
-      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`);
+    if (!json && contractFailure !== undefined) writeOut(io, `\n${contractFailure}\n`); const misleading = !json && oneShot ? misleadingCheckLine(verifyTreeReceipt) : undefined; if (misleading !== undefined) writeOut(io, `  ${misleading}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const testFilesLine = changedTestFilesLine(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (testFilesLine !== undefined) writeOut(io, `  ${testFilesLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
       writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);
@@ -3410,17 +3410,17 @@ async function runChatCommand(
     renderPostTurnActions(io, { json, isTty });
     if (eventStream !== undefined) {
       eventStream.turn(settledTurn.usage, turnCostUsd);
-      eventStream.finish("completed", content, undefined, undefined, outputSchemaFlag.schema === undefined ? undefined : {
+      eventStream.finish(contractFailure === undefined ? "completed" : "failed", content, contractFailure, undefined, outputSchemaFlag.schema === undefined ? undefined : {
         mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
         repairs: structuredOutputRepairs
       });
       eventStream = undefined;
     }
     notifyLine({
-      kind: "turn-complete",
-      elapsedMs: phase1ElapsedMs,
-      toolCalls: toolCalls.length + run.toolResults.length,
-      replyPreview: content
+      ...(contractFailure === undefined
+        ? { kind: "turn-complete", replyPreview: content }
+        : { kind: "turn-failed", headline: "the work did not pass its check" }),
+      elapsedMs: phase1ElapsedMs, toolCalls: toolCalls.length + run.toolResults.length
     });
     const settledHead = history[0];
     const settledTail = history.at(-1);
@@ -3535,7 +3535,7 @@ async function runChatCommand(
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed ? 1 : 0;
+  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed || answerCheckFailed ? 1 : 0;
 }
 
 /**
@@ -3684,11 +3684,12 @@ async function applyChatWorktreeLaunch(
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
 function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
   if (earlier.length === 0) return output;
-  const usage: Record<string, unknown> = { ...output.usage };
-  for (const attempt of earlier) {
-    for (const [key, value] of Object.entries(attempt.usage ?? {})) {
-      if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
-    }
-  }
-  return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
+  const usage = sumUsage([output, ...earlier].map((attempt) => attempt.usage ?? {}));
+  const contractVerification = [...earlier, output].map((attempt) => attempt.metadata?.contractVerification).filter((value) => value !== undefined).at(-1);
+  return { ...output, usage: usage!, ...(contractVerification !== undefined ? { metadata: { ...output.metadata, contractVerification } } : {}) };
 }
+
+import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
+import { sumUsage } from "./chat/turn-spend.js";
+import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type { ModelUsage } from "@omega/core";
+import { createRepeatedCallStop, repeatedCallStopLine } from "./chat/repeated-call-stop.js";

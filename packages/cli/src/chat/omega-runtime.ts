@@ -131,7 +131,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
    * Read by the model skeptic only, once per effectful verification; ignored on a benchmark assembly
    * (`chatBenchmarkAssembly`), whose verifier contract is exact.
    */
-  readonly turnReview?: ChatTurnReviewSource;
+  readonly turnReview?: ChatTurnReviewSource; /** Adds the model skeptic's own calls to the session's spend. */ readonly onSkepticUsage?: (usage: ModelUsage) => void;
   readonly isTty: boolean;
   readonly json: boolean;
   readonly io: ChatCommandIo;
@@ -432,7 +432,7 @@ export function buildLocalSurfaceOrgans(options: {
   /** The interactive repair budget, when the caller already resolved it (see `resolveChatVerifyRetries`). */
   readonly verifyRetries?: number;
   /** The surface's review of the run being verified; absent ⇒ the skeptic is asked as before. */
-  readonly getTurnReview?: () => ChatTurnReview | undefined | Promise<ChatTurnReview | undefined>;
+  readonly getTurnReview?: () => ChatTurnReview | undefined | Promise<ChatTurnReview | undefined>; /** Told what each skeptic call used: the run's own usage leaves these calls out. */ readonly onSkepticUsage?: (usage: ModelUsage) => void;
   /**
    * The interactive skeptic posture (skeptic-posture.ts): the effort its call requests where the route
    * takes one, and the compact verdict format. Both absent ⇒ the skeptic call is exactly as before;
@@ -454,7 +454,7 @@ export function buildLocalSurfaceOrgans(options: {
       getRunSignal: options.getRunSignal ?? ((): AbortSignal | undefined => undefined),
       model: options.model,
       maxRetries: options.verifyRetries ?? resolveChatVerifyRetries(options.env ?? process.env),
-      ...(options.getTurnReview !== undefined ? { getTurnReview: options.getTurnReview } : {}),
+      ...(options.getTurnReview !== undefined ? { getTurnReview: options.getTurnReview } : {}), ...(options.onSkepticUsage !== undefined ? { onSkepticUsage: options.onSkepticUsage } : {}),
       ...(options.skepticEffort !== undefined ? { reasoningEffort: options.skepticEffort } : {}),
       ...(options.compactSkepticVerdict === true ? { compactVerdict: true } : {})
     })
@@ -560,7 +560,7 @@ export function createChatModelSkepticVerifier(options: {
   /** Interactive repair budget. Defaults to `CHAT_VERIFY_RETRIES_DEFAULT` (interactive-verification.ts). */
   readonly maxRetries?: number;
   /** Rule 4 of interactive-verification.ts: the surface's review of the run, read per verification. */
-  readonly getTurnReview?: () => ChatTurnReview | undefined | Promise<ChatTurnReview | undefined>;
+  readonly getTurnReview?: () => ChatTurnReview | undefined | Promise<ChatTurnReview | undefined>; /** Told what each skeptic call used: the run's own usage leaves these calls out. */ readonly onSkepticUsage?: (usage: ModelUsage) => void;
   /**
    * The effort each skeptic call requests (skeptic-posture.ts), applied only where the live route
    * takes a native effort. Absent ⇒ no explicit effort, as before.
@@ -581,7 +581,7 @@ export function createChatModelSkepticVerifier(options: {
     const signal = options.getRunSignal();
     // Read per call: `/model` and `/login` rebind the provider this skeptic asks.
     const reasoningEffort = chatSkepticRequestEffort(options.reasoningEffort, options.provider.id);
-    const response = await options.provider.generate({
+    const response = await billSkepticCall(options.onSkepticUsage, () => options.provider.generate({
       agent: skeptic,
       messages: [
         { role: "system", content: skeptic.instructions },
@@ -591,7 +591,7 @@ export function createChatModelSkepticVerifier(options: {
       modalities: ["text"],
       ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
       ...(signal !== undefined ? { signal } : {})
-    });
+    }));
     // Missing content is no reply: "" takes core's failed-call path, where the string "null" would
     // be parsed as a reply without a verdict (core reads a bare "null" as no reply too).
     if (typeof response.content === "string") return response.content;
@@ -741,7 +741,7 @@ export function createChatModelSkepticVerifier(options: {
             protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,
             verdict: "uncertain",
             accept: true,
-            verificationUnavailable: "verifier_judgement"
+            verificationUnavailable: "verifier_judgement", verifierError: verdict.verifierError ?? "Error" // core marks the receipt as asked (`retries`), so the caveat shows when no later pass judges either
           };
         }
         return verdict.accept ? verdict : { ...verdict, repair: "none" };
@@ -771,7 +771,7 @@ function bindChatRuntimeRunSignal(
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
   runtime.run = ((agent, input, runOptions) => activeRunSignal.run(
-    input.signal,
+    input.signal ?? runOptions?.signal, // both chat surfaces pass theirs in the run options
     () => activeRunIdentity.run(
       { input, signal: input.signal ?? runOptions?.signal },
       () => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own
@@ -1043,7 +1043,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
             model: options.model,
             env: options.io.env ?? process.env,
             verifyRetries: chatVerifyRetries,
-            ...interactiveSkepticPosture,
+            ...interactiveSkepticPosture, ...(options.onSkepticUsage !== undefined ? { onSkepticUsage: options.onSkepticUsage } : {}),
             ...(turnReview !== undefined
               ? { getTurnReview: () => turnReview(activeRunIdentity.getStore()) }
               : {}),
@@ -1479,3 +1479,15 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
     ...(approvalRequired !== undefined ? { approvalRequired } : {})
   });
 }
+
+/** Makes one skeptic call. With a listener, its usage and gateway cost go there, and its cost leaves the run's own. */
+async function billSkepticCall(
+  onUsage: ((usage: ModelUsage) => void) | undefined,
+  call: () => Promise<ModelResponse>
+): Promise<ModelResponse> {
+  if (onUsage === undefined) return call();
+  const response = await withGatewayRunBilling(call);
+  if (response.usage !== undefined) onUsage(response.usage);
+  return response;
+}
+import type { ModelResponse, ModelUsage } from "@omega/core";

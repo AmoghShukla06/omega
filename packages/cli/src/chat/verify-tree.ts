@@ -27,7 +27,11 @@ import {
 } from "./config.js";
 import { execGit } from "./git-exec.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { safeTuiDetailText } from "./tui/error-safety.js";
+import { isTestFilePath, workspaceMutation } from "./tui/red-green-mutation.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { testFileFindings } from "./turn-test-files.js";
+import { checkWasDeclined, lastUnknownCommand, readVerificationSignal } from "./verification-signal.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
 
@@ -80,8 +84,9 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
   /\b(?:for\s+security\s+reasons|security\s+refusal|policy\s+refusal|violates?\s+security\s+policy)\b/iu
 ];
 
-const VERIFICATION_COMMAND_RE =
-  /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
+/** Words by which an answer says a check passed. It decides only whether a missing check is worth a line, never a verdict. */
+const CLAIMS_CHECK_PASSED_RE =
+  /\b(?:tests?|specs?|suite|checks?|lint(?:er)?|type\s?checks?|build)\b[^.\n]{0,60}\b(?:pass(?:es|ed|ing)?|green|succeed(?:s|ed)?|exits?\s+0)\b|\b\d+\s*\/\s*\d+\s+(?:tests?\s+)?pass|\ball\s+(?:\w+\s+){0,2}(?:pass(?:ed|ing)?|green)\b|\b(?:0|no|zero)\s+(?:tests?\s+)?fail(?:ing|ures?|ed)\b|\bverified\b/iu;
 
 const MUTATING_TOOL_NAMES = new Set([
   "file_write",
@@ -102,17 +107,22 @@ export type VerifyTreeFindingCode =
   | "diff-budget-exceeded"
   | "single-file-diff-oversized"
   | "missing-changed-file"
-  | "missing-verification-signal"
+  | "missing-verification-signal" | "check-output-counts-failure"
+  | "recheck-declined"
   | "verification-command-failed"
   | "acceptance-check-failed"
   | "repair-regression-rolled-back"
-  | "oracle-mutation-rolled-back";
+  | "test-files-changed";
 
 export interface VerifyTreeFinding {
   readonly code: VerifyTreeFindingCode;
   readonly severity: VerifyTreeFindingSeverity;
   readonly message: string;
   readonly files?: readonly string[];
+  /** One plain sentence for everyone, shown without /verbose. Set only when the finding bears on whether the answer is true. */
+  readonly notice?: string;
+  /** A plain fact about the turn for everyone, whatever the verdict (the tests it changed). */
+  readonly fact?: string;
 }
 
 export interface VerifyTreeFileDiffStat {
@@ -225,6 +235,8 @@ export interface RunFastVerifyGateInput {
   readonly baselines?: ReadonlyMap<string, string | null>;
   readonly budget?: VerifyTreeDiffBudget;
   readonly mode?: VerifyTreeMode;
+  /** The surface's own re-check of the finished answer was declined, so an earlier passing check is all there is. */
+  readonly recheckDeclined?: boolean;
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -751,55 +763,26 @@ function summarizeDiffStats(stats: readonly VerifyTreeFileDiffStat[]): VerifyTre
   };
 }
 
-interface TurnVerificationSignal {
-  readonly ranAfterLastEdit: boolean;
-  readonly passed: boolean;
-  readonly failedCommand?: string;
+/** `sed -i … cart.test.js`, `vitest -u`: a command that rewrites test files, which no file tool reports. */
+function rewritesTestFiles(toolResults: readonly ToolResult[] | undefined, workspaceRoot: string): boolean {
+  return (toolResults ?? []).some((result) => {
+    const mutation = workspaceMutation(result, workspaceRoot);
+    return mutation !== undefined && (mutation.rewritesTests === true || mutation.paths.some(isTestFilePath));
+  });
 }
 
-function inspectTurnVerificationSignal(toolResults: readonly ToolResult[] | undefined): TurnVerificationSignal {
-  if (toolResults === undefined || toolResults.length === 0) {
-    return { ranAfterLastEdit: false, passed: false };
-  }
+/** An edit that changed a file. A declined or failed one changed nothing, so the last check still speaks for the files. */
+function isAppliedEdit(result: ToolResult): boolean {
+  return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && (result.content == null || ownField(result.content, "ok") !== false);
+}
+
+/** The turn's results after its last applied file edit. */
+function resultsAfterLastEdit(toolResults: readonly ToolResult[]): readonly ToolResult[] {
   let lastMutationIdx = -1;
   for (let i = 0; i < toolResults.length; i += 1) {
-    if (MUTATING_TOOL_NAMES.has(toolResults[i]!.name)) {
-      lastMutationIdx = i;
-    }
+    if (isAppliedEdit(toolResults[i]!)) lastMutationIdx = i;
   }
-  let sawVerification = false;
-  let lastPassed = false;
-  let failedCommand: string | undefined;
-  for (let i = Math.max(0, lastMutationIdx + 1); i < toolResults.length; i += 1) {
-    const tr = toolResults[i]!;
-    if (tr.name !== "shell" && tr.name !== "terminal_exec") continue;
-    const raw = typeof tr.content === "string"
-      ? tr.content
-      : tr.content !== null && typeof tr.content === "object"
-        ? JSON.stringify(tr.content)
-        : "";
-    if (!VERIFICATION_COMMAND_RE.test(raw)) continue;
-    sawVerification = true;
-    const record = tr.content !== null && typeof tr.content === "object" && !Array.isArray(tr.content)
-      ? (tr.content as Record<string, unknown>)
-      : undefined;
-    const exitCode = record !== undefined && typeof ownField(record, "exitCode") === "number"
-      ? (ownField(record, "exitCode") as number)
-      : undefined;
-    const ok = tr.ok !== false && (exitCode === undefined || exitCode === 0);
-    lastPassed = ok;
-    if (!ok) {
-      const cmd = record !== undefined && typeof ownField(record, "command") === "string"
-        ? (ownField(record, "command") as string)
-        : "verification command";
-      failedCommand = cmd.slice(0, 80);
-    }
-  }
-  return {
-    ranAfterLastEdit: sawVerification,
-    passed: sawVerification && lastPassed,
-    ...(failedCommand !== undefined ? { failedCommand } : {})
-  };
+  return toolResults.slice(lastMutationIdx + 1);
 }
 
 function isConfinedWithin(root: string, targetAbs: string): boolean {
@@ -853,7 +836,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
 
   const stats = input.diffStats !== undefined
     ? input.diffStats
-    : inferredFiles.length > 0
+    : inferredFiles.length > 0 || rewritesTestFiles(input.toolResults, input.workspaceRoot)
       ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines)
       : [];
 
@@ -971,33 +954,52 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   // Check 4: Workspace test/lint verification signal when code files changed.
   const codeFilesChanged = diff.files.some((file) => CODE_FILE_EXT_RE.test(file.path));
   if (codeFilesChanged && input.toolResults !== undefined) {
-    const signal = inspectTurnVerificationSignal(input.toolResults);
-    if (signal.ranAfterLastEdit && !signal.passed) {
+    const afterLastEdit = resultsAfterLastEdit(input.toolResults);
+    const signal = readVerificationSignal(afterLastEdit);
+    if (signal.state === "failed") {
       checks.push({
         id: "fast:test-signal",
         description: "workspace verification command passed after last edit",
         passed: false,
         status: "fail",
-        detail: `failed: ${signal.failedCommand ?? "verification command"}`,
+        detail: `failed: ${signal.command ?? "verification command"}`,
         durationMs: 0
       });
       findings.push({
         code: "verification-command-failed",
         severity: "fail",
-        message: `Latest verification command failed (${signal.failedCommand ?? "test/lint"}).`
+        message: `Latest verification command failed (${signal.command ?? "test/lint"}).`
       });
-    } else if (!signal.ranAfterLastEdit) {
+    } else if (signal.state !== "passed") {
+      const inconclusive = signal.state === "inconclusive";
+      // "npm run ci" may well have run the tests: only say that nothing ran when nothing else did.
+      const unknown = lastUnknownCommand(afterLastEdit);
+      const noCheck = unknown === undefined
+        ? "no test, lint or typecheck ran after the last change"
+        : `Omega does not know whether a command that ran after the last change (${safeTuiDetailText(unknown)}) was a test, lint or typecheck`;
+      const notice = inconclusive
+        ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) ${signal.countsFailure === true ? "exited 0, but its output counts a failed test" : signal.lineFailed === true ? "was part of a command line that exited with an error" : "did not show a passing result"}`
+        : checkWasDeclined(afterLastEdit)
+          ? `a command was declined, and ${noCheck}`
+          : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
+            ? noCheck
+            : undefined;
       checks.push({
         id: "fast:test-signal",
         description: "workspace test/lint/typecheck signal observed after last edit",
         passed: false,
-        detail: "no test/lint/typecheck command observed after last code edit",
+        detail: inconclusive
+          ? `${signal.countsFailure === true ? "exited 0 but counts a failure" : "showed no result"}: ${signal.command}`
+          : unknown === undefined ? "no test/lint/typecheck command observed after last code edit" : `not known as a test/lint/typecheck: ${unknown}`,
         durationMs: 0
       });
       findings.push({
-        code: "missing-verification-signal",
+        code: signal.countsFailure === true ? "check-output-counts-failure" : "missing-verification-signal",
         severity: "warn",
-        message: "Code files were modified with no passing test, lint, or typecheck command observed after the last edit."
+        message: inconclusive
+          ? signal.countsFailure === true ? `The last check (${signal.command}) exited 0, but its output counts a failed test.` : signal.lineFailed === true ? `The last check (${signal.command}) was part of a command line that exited with an error, which may not be its own.` : `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
+          : "Code files were modified with no passing test, lint, or typecheck command observed after the last edit.",
+        ...(notice !== undefined ? { notice: `Couldn't verify this answer: ${notice} (/verify status shows the checks).` } : {})
       });
     } else {
       checks.push({
@@ -1007,8 +1009,44 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         status: "pass",
         durationMs: 0
       });
+      if (input.recheckDeclined === true) {
+        checks.push({
+          id: "fast:recheck",
+          description: "final re-check of the answer ran",
+          passed: false,
+          detail: "its command was declined",
+          durationMs: 0
+        });
+        findings.push({
+          code: "recheck-declined",
+          severity: "warn",
+          message: "A check passed after the last edit, but the final re-check of the answer was declined and did not run.",
+          notice: "Couldn't verify this answer: the final re-check was declined, so it did not run (/verify status shows the checks)."
+        });
+      }
     }
   }
+
+  // Check 5: a passing test says little when this turn rewrote it.
+  const testFiles = await testFileFindings({
+    workspaceRoot: input.workspaceRoot,
+    goal: input.goal,
+    filesChanged: inferredFiles,
+    toolResults: input.toolResults ?? [],
+    stats,
+    ...(input.baselines !== undefined ? { baselines: input.baselines } : {})
+  });
+  const rewroteTests = testFiles.find((finding) => finding.severity === "warn");
+  if (rewroteTests !== undefined) {
+    checks.push({
+      id: "fast:test-files",
+      description: "existing test files were left alone, or the request asked to change them",
+      passed: false,
+      detail: `changed: ${(rewroteTests.files ?? []).join(", ")}`,
+      durationMs: 0
+    });
+  }
+  findings.push(...testFiles);
 
   const hasFail = findings.some((f) => f.severity === "fail");
   const hasWarn = findings.some((f) => f.severity === "warn");

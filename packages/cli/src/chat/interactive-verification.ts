@@ -29,7 +29,7 @@
  * Bench, managed and `--json` postures do not use this module and are unchanged.
  */
 import type { AdversarialVerifyToolCall, AdversarialVerifyTurnEvidence, RunInput, RunOutput } from "@omega/core";
-import { safeTuiDetailText } from "./tui/error-safety.js";
+import { ownField } from "../own-fields.js"; import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export const CHAT_VERIFY_RETRIES_ENV = "OMEGA_CHAT_VERIFY_RETRIES";
 /** One repair: enough to fix a concrete flaw the skeptic names, never a multi-minute argument. */
@@ -192,18 +192,16 @@ const VERIFIER_CALL_FAILED_CAVEAT = "⚠ Not verified: the independent check cou
 /**
  * The one short line a surface shows beside an answer the interactive verifier could not confirm,
  * or `undefined` for every other outcome. A `refuted` receipt shows its own claim. An `abstained`
- * one shows {@link VERIFIER_CALL_FAILED_CAVEAT} only when core marked it as delivered after the
- * repair budget ran out (`retries`), never for a skeptic that was not consulted (the echo stub, a
- * read-only or conversational turn). Read narrowly off the run's own receipt so nothing else in
+ * one shows {@link VERIFIER_CALL_FAILED_CAVEAT} only when core marked the skeptic as asked and unable
+ * to answer (`retries`), never for a skeptic that was not consulted (the echo stub, a read-only or
+ * conversational turn). Read narrowly off the run's own receipt so nothing else in
  * `metadata` can produce a caveat, and redacted/collapsed like any other model-written text shown in
  * the terminal.
  */
 export function formatVerificationCaveat(output: Pick<RunOutput, "metadata"> | undefined): string | undefined {
   const receipt = adversarialVerificationReceipt(output);
   if (receipt?.status === "abstained") {
-    return receipt.capability === "verifier_judgement" && typeof receipt.retries === "number"
-      ? VERIFIER_CALL_FAILED_CAVEAT
-      : undefined;
+    return skepticCouldNotAnswer(receipt) ? VERIFIER_CALL_FAILED_CAVEAT : undefined;
   }
   const claim = receipt?.claim;
   if (receipt?.status !== "refuted" || typeof claim !== "string" || claim.trim().length === 0) return undefined;
@@ -238,6 +236,27 @@ export function reconcileTurnVerdict(
 export function chatSkepticJudgedRun(output: Pick<RunOutput, "metadata"> | undefined): boolean {
   const status = adversarialVerificationReceipt(output)?.status;
   return status === "verified" || status === "refuted";
+}
+
+/** An `abstained` receipt whose skeptic was asked and gave no judgement (core's `retries` marker). */
+function skepticCouldNotAnswer(receipt: Readonly<Record<string, unknown>>): boolean {
+  return ownField(receipt, "status") === "abstained" && ownField(receipt, "capability") === "verifier_judgement" && typeof ownField(receipt, "retries") === "number";
+}
+
+/**
+ * The metadata of an answer a later pass of the same turn took over (the completion audit): the later run's, except that
+ * a check which refuted the earlier run, or could not answer for it, is kept while no skeptic was asked about the later
+ * one. A pass that only looked, or only spoke, does not settle an open check.
+ */
+export function continuedVerificationMetadata(
+  first: Pick<RunOutput, "metadata">,
+  continuation: Pick<RunOutput, "metadata">,
+): Pick<RunOutput, "metadata"> {
+  const open = adversarialVerificationReceipt(first);
+  const later = adversarialVerificationReceipt(continuation);
+  if (open === undefined || !(ownField(open, "status") === "refuted" || skepticCouldNotAnswer(open))) return {};
+  if (later !== undefined && !(ownField(later, "status") === "abstained" && !skepticCouldNotAnswer(later))) return {};
+  return { metadata: { ...continuation.metadata, adversarialVerification: first.metadata!.adversarialVerification! } };
 }
 
 function adversarialVerificationReceipt(

@@ -842,7 +842,7 @@ export class LocalSandbox implements Sandbox {
     const original = command;
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
+    const { cwd, env, shell, proxyPort } = await sandboxCommandChecks(this.preflightCommand(command, true));
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
     // Where no kernel rule holds the read-only paths, they are copied first and put back after the command, once
@@ -1966,7 +1966,7 @@ export class DockerSandbox implements Sandbox {
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
     return this.withVerifierOperationLease(async () => {
-      await this.preflightDockerCommand(command, { ask: true, report: true });
+      await sandboxCommandChecks(this.preflightDockerCommand(command, { ask: true, report: true }));
       // A refused Docker executable fails here, before any lease or container exists.
       await this.dockerExecutable.verifyBeforeInvocation();
       const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 60_000), lifecycleTimeoutMs = dockerCommandLifecycleTimeout(timeoutMs);
@@ -7849,6 +7849,7 @@ async function assertCommandEndedAndSnapshotsUnchanged(
   }
   throw new SandboxProtectedPathMutationError(message, restored.matched, result, false);
 }
+import { sandboxCommandChecks } from "./sandbox-command-refusal.js";
 
 // Declared last (imports are hoisted) so the line numbers cited above stay where they are.
 import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./types.js";

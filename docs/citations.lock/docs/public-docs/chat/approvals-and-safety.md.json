@@ -37,7 +37,7 @@
       "packages/cli/src/chat/directory-trust.ts:20-30": [{ "text": "* OMEGA_HOME/OMEGA_PROFILE), NEVER in the workspace — a cloned repo could ship a `.omega/…` file", "sha": "b4e5dd1b2ba0" }],
       "packages/cli/src/chat/directory-trust.ts:414-420": [{ "text": "* ITS BLINDNESS, stated rather than implied: in LINE MODE nothing says the log failed verification. Line mode's", "sha": "a753d3d216a0" }],
       "packages/cli/src/chat/mcp-bridge.ts:488-492": [{ "text": "return fromMeta;", "sha": "74038aef89a2" }],
-      "packages/cli/src/chat/omega-runtime.ts:457-477": [{ "text": "...(options.getTurnReview !== undefined ? { getTurnReview: options.getTurnReview } : {}),", "sha": "7c1848476624" }],
+      "packages/cli/src/chat/omega-runtime.ts:468-487": [{ "text": "/**", "sha": "446018df01f2" }],
       "packages/cli/src/chat/omega-runtime.ts:479-491": [{ "text": "const raw = cfgArgs[index + 1];", "sha": "e149954918db" }, { "text": "const raw = cfgArgs[index + 1];", "sha": "e149954918db" }],
       "packages/cli/src/chat/operator-state.ts:26-103": [{ "text": "export type ChatPermissionMode = \"default\" | \"auto-edit\" | \"plan\" | \"full-access\";", "sha": "413da4bb6d09" }],
       "packages/cli/src/chat/operator-state.ts:59-61": [{ "text": "/** The Shift+Tab cycle order — `full-access` is intentionally EXCLUDED (reachable only via explicit `/mode", "sha": "8d3ff18083d3" }],

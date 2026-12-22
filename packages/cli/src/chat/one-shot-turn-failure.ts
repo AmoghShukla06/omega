@@ -14,14 +14,14 @@ import { VENDOR_PROFILES } from "../connect/backend.js";
 import { isAuthError, isNetworkError, isQuotaError, isRateLimitError } from "./auth-error-hint.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { requestedChatBackend } from "./requested-backend.js";
-import { safeTuiDetailText } from "./tui/error-safety.js";
+import { safeTuiDetailText } from "./tui/error-safety.js"; import type { TurnWithoutAnswer } from "./turn-without-answer.js";
 import { oneLine, truncateText, valueAfter } from "./utils.js";
 
-export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | "other";
+export type OneShotTurnFailureCause = "credential" | "model-not-found" | "unreachable" | "rate-limit" | "quota" | TurnWithoutAnswer["kind"] | "other";
 
 export interface OneShotTurnFailureInput {
   /** The provider error, as the turn raised it. */
-  readonly message: string;
+  readonly message: string; /** Set when the model gave no final answer: the text says why, and what to do. */ readonly noAnswer?: TurnWithoutAnswer;
   /** The backend the launch asked for (`--backend`, or the vendor prefix of `--model`); undefined when none was named. */
   readonly backend?: string;
   readonly model: string;
@@ -73,7 +73,7 @@ export function classifyOneShotTurnFailure(message: string): OneShotTurnFailureC
 }
 
 export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShotTurnFailure {
-  const kind = classifyOneShotTurnFailure(input.message);
+  const kind = input.noAnswer?.kind ?? classifyOneShotTurnFailure(input.message);
   const detail = oneShotFailureDetail(input.message);
   const entry = chatProviderCatalogEntryForBackend(input.backend);
   const backend = entry?.backend ?? input.backend?.trim().toLowerCase();
@@ -100,6 +100,7 @@ export function buildOneShotTurnFailure(input: OneShotTurnFailureInput): OneShot
       case "quota":
         return { fix: `The ${name} account is out of credit or quota. Add credit with the provider, ${again}.`, next: [] };
       default:
+        if (input.noAnswer !== undefined) return { fix: input.noAnswer.fix, next: [] };
         return { fix: `Fix the cause above, ${again}.`, next: [] };
     }
   })();

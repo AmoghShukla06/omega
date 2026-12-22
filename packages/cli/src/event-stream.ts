@@ -4,7 +4,7 @@ import {
 } from "@omega/core";
 import { maskKnownSecretValuesInJson, printedErrorSecrets } from "./environment-variable-name.js";
 import { OutputMaskStream } from "./output-mask-stream.js";
-import { regExpExec, regExpReplace, regExpTester } from "./own-fields.js";
+import { ownField, regExpExec, regExpReplace, regExpTester } from "./own-fields.js";
 
 // The caller keeps partial BEGIN headers with ordinary pending text. Once a header
 // is complete, keep only footer matching state, never an accumulating armor line.
@@ -281,7 +281,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
         completedBeforeTrace = respondedAt === undefined;
         respondedAt = undefined;
       } else if (event.kind === "model.stream.retracted") {
-        resetText(); respondedAt = undefined; emit("model.retracted");
+        const reason = event.metadata === undefined ? undefined : ownField(event.metadata, "reason"); resetText(); respondedAt = undefined; emit("model.retracted", typeof reason === "string" ? { reason: screen(reason) } : {});
       }
     },
     turn(usage?: ModelUsage, costUsd?: number): void {

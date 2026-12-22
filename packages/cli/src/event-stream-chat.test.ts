@@ -117,6 +117,48 @@ describe("omega chat --json event stream", () => {
     expect(approvals(stdout)).toEqual(["approval.pending", "approval.decided"]);
   });
 
+  describe("the verify reminder of a one-shot prompt", () => {
+    const ANSWER = "The key is in the protected file, which I may not read.";
+    /** One shell call, the answer, then what a model says to a reminder. */
+    function answering(command: string): ModelProvider {
+      const replies = [ANSWER, "No code changed, so there is nothing to test."];
+      let asked = false;
+      return { id: "fixture", supports: ["text"], async generate() { return { content: "" }; },
+        async *stream(): AsyncIterable<ModelStreamEvent> {
+          if (!asked) {
+            asked = true;
+            const call = { id: "shell-call", name: "shell", arguments: { command } };
+            yield { kind: "model.stream.tool_call", toolCall: call };
+            yield { kind: "model.stream.completed", response: { content: "", toolCalls: [call] } };
+            return;
+          }
+          const content = replies.shift() ?? "";
+          yield { kind: "model.stream.delta", content };
+          yield { kind: "model.stream.completed", response: { content } };
+        } };
+    }
+    async function oneShot(command: string) {
+      expect(await chatCommand(["--json", "--events", "--model", "fixture", "--no-learning", "--trust-directory", "trusted", "--dangerously-allow-all-tools", "Where is the key?"], {
+        workspace, isTty: false, provider: answering(command), memory: new InMemoryMemoryStore(), sessionStore: new InMemoryDurableRunStore(),
+        stdout: { write(value) { stdout += value; return true; } }, confirm: async () => true
+      })).toBe(0);
+      return records(stdout);
+    }
+
+    it("keeps the answer when the sandbox refused the only command", async () => {
+      writeFileSync(path.join(workspace, ".env"), "A=1\n");
+      const all = await oneShot("wc -c .env");
+      expect(all.find(record => record.type === "tool.finished")).toMatchObject({ name: "shell", ok: false, error: expect.stringContaining("protected path") });
+      expect(all.map(record => record.type)).not.toContain("model.retracted");
+      expect(all.at(-1)).toMatchObject({ type: "run.finished", output: ANSWER });
+    });
+
+    it("says why it takes an answer back when a command ran and failed", async () => {
+      const all = await oneShot("echo x > made.txt; false");
+      expect(all.find(record => record.type === "model.retracted")).toMatchObject({ reason: "verify_before_finish" });
+    });
+  });
+
   it("preserves the seeded --json turn byte for byte without --events", async () => {
     expect(await invoke(scripted(), false)).toBe(0);
     // Keep ordering, whitespace, and the final newline; normalize only the generated UUIDs.
