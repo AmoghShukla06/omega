@@ -5,7 +5,7 @@ import type { TuiDisplayPreferences } from "./types.js";
 /**
  * F30 — ONE writer for the display settings the interactive TUI owns.
  *
- * `/theme`, `/vim` (and `/config keymap=…`), `/verbose` and `/raw` are TUI-native: the App applies them
+ * `/theme`, `/vim`, `/ime` (and `/config keymap=…`), `/verbose` and `/raw` are TUI-native: the App applies them
  * in React state and the preferences file, and the backend twins never run on this surface. The receipts
  * that REPORT them — `/status`'s operator line, `/config`, `/terminal-setup`, the safety receipt — read
  * the controller's operator state, which used to keep its launch defaults forever: the theme picker said

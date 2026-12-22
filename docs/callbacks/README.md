@@ -132,7 +132,7 @@ traceId, runId, callId, target, data`.
 #### 2.1.1 Kinds observed firing
 
 The current kinds are declared by `TraceEventKind`
-(`packages/core/src/types.ts:2511-2700`), including the `ModelStreamEventKind` values
+(`packages/core/src/types.ts:2511-2701`), including the `ModelStreamEventKind` values
 (`packages/core/src/types.ts:729-753`), folded into the union at `packages/core/src/types.ts:2605`.
 When these runs were taken the union held 103 (93 + 10). **28 distinct kinds were
 observed** — 23 on C1, 27 on S1, plus `subagent.failed` on V1. The rest did not fire on these runs —

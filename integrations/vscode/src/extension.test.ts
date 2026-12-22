@@ -114,7 +114,7 @@ describe("Omega VS Code / Cursor Extension", () => {
     return { server, client };
   }
 
-  it("bridges ACP initialize, session/new, streaming prompt, diff notification, and permission response", async () => {
+  it("bridges a controlled ACP backend through permission and diff plumbing", async () => {
     const backend: AcpAgentBackend = {
       async runPrompt(ctx) {
         const perm = await ctx.requestPermission({
@@ -182,7 +182,9 @@ describe("Omega VS Code / Cursor Extension", () => {
 
     await ext.chatProvider.sendPrompt("Change greeting to hello omega");
 
+    expect(posted.some((m) => m["type"] === "permissionRequest")).toBe(true);
     expect(posted.some((m) => m["type"] === "assistantChunk" && m["text"] === "Updated greeting.")).toBe(true);
+    expect(posted.some((m) => m["type"] === "toolCallUpdate" && m["status"] === "completed")).toBe(true);
     const pendingDiffs = ext.diffProvider.listPendingDiffs();
     expect(pendingDiffs).toHaveLength(1);
 

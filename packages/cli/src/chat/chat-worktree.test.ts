@@ -36,6 +36,25 @@ describe("omega chat --worktree", () => {
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
   });
 
+  it("uses a configured external root and refuses roots outside its allow list", async () => {
+    const root = repo();
+    const parent = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-worktree-root-")));
+    roots.push(parent);
+    const allowed = path.join(parent, "allowed");
+    const made = await prepareChatWorktree({
+      workspaceRoot: root,
+      name: "external",
+      location: { root: allowed, allowedRoots: [parent] }
+    });
+    expect(made).toMatchObject({ ok: true, path: path.join(allowed, "external") });
+    expect(existsSync(path.join(allowed, "external", "README.md"))).toBe(true);
+    expect(await prepareChatWorktree({
+      workspaceRoot: root,
+      name: "blocked",
+      location: { root: path.join(parent, "other"), allowedRoots: [allowed] }
+    })).toMatchObject({ ok: false, reason: expect.stringContaining("outside the allowed roots") });
+  });
+
   it("keeps the new checkout out of the main repo's git status and never makes one through a linked .omega", async () => {
     const root = repo();
     const made = await prepareChatWorktree({ workspaceRoot: root, name: "clean" });

@@ -35,9 +35,14 @@ export function containerRuntimePreference(
   );
 }
 
-/** Resolve a trusted runtime executable from PATH, preferring Docker unless the setting selects Podman. */
+/**
+ * Resolve a trusted runtime executable from PATH, preferring Docker unless the setting selects Podman. A PATH entry that
+ * is not absolute names the working directory and is skipped, and so is a candidate inside `root`, the folder sandboxed
+ * commands can write.
+ */
 export function resolveDefaultContainerRuntimeExecutable(
   env: Readonly<Record<string, string | undefined>> = process.env,
+  options: { readonly root?: string } = {},
 ): ResolvedContainerRuntimeExecutable {
   const preference = containerRuntimePreference(env);
   const searchPath = env.PATH;
@@ -50,16 +55,18 @@ export function resolveDefaultContainerRuntimeExecutable(
     preference === "auto" ? ["docker", "podman"] : [preference];
   for (const runtime of runtimes) {
     for (const entry of searchPath.split(path.delimiter)) {
-      if (entry.trim() === "") continue;
+      if (!path.isAbsolute(entry)) continue;
+      const directory = path.resolve(entry);
       for (const executable of runtimeExecutableNames(
         runtime,
         env.PATHEXT ?? process.env.PATHEXT,
       )) {
-        const candidate = path.join(path.resolve(entry), executable);
+        const candidate = path.join(directory, executable);
         try {
           accessSync(candidate, fsConstants.X_OK);
           const canonical = path.normalize(realpathSync(candidate));
           if (!path.isAbsolute(canonical)) continue;
+          if (insideRoot(options.root, [directory, canonical])) continue;
           const metadata = lstatSync(canonical, { bigint: true });
           if (!metadata.isFile() || metadata.isSymbolicLink()) continue;
           return {
@@ -76,6 +83,26 @@ export function resolveDefaultContainerRuntimeExecutable(
   }
   throw new Error(
     `Unable to resolve a trusted ${preference === "auto" ? "Docker or Podman" : preference} executable from PATH.`,
+  );
+}
+
+/** Whether one of `candidates` lies inside `root`, as written or through links. */
+function insideRoot(root: string | undefined, candidates: readonly string[]): boolean {
+  if (root === undefined) return false;
+  const roots = new Set([path.resolve(root)]);
+  try {
+    roots.add(realpathSync(path.resolve(root)));
+  } catch {
+    // A root that does not exist yet is matched as written.
+  }
+  return [...roots].some((base) =>
+    candidates.some((candidate) => {
+      const relative = path.relative(base, candidate);
+      return (
+        relative === "" ||
+        (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+      );
+    }),
   );
 }
 

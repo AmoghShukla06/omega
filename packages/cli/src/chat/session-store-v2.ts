@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   checkpointDurableRunRecord,
@@ -337,9 +337,18 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   private async ensureDirsLocked(): Promise<void> {
     await mkdir(this.recordsDir, { recursive: true, mode: 0o700 });
+    // A store folder that is a symbolic link (a checked-in `.omega` can carry one) would read, quarantine (rename) and
+    // chmod files elsewhere: refused before anything is touched.
+    for (const dir of [this.root, this.recordsDir]) {
+      if ((await lstat(dir)).isSymbolicLink()) {
+        // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
+        throw new Error(`chat session store folder ${path.relative(path.dirname(this.root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+      }
+    }
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).
     for (const dir of [path.dirname(this.root), this.root, this.recordsDir]) {
-      await chmod(dir, 0o700).catch(() => undefined);
+      // Never through a link: chmod would change the folder it points at.
+      if (!(await lstat(dir).then((info) => info.isSymbolicLink(), () => true))) await chmod(dir, 0o700).catch(() => undefined);
     }
     // Transcripts are the first thing chat writes into `<workspace>/.omega/` (even a launch-and-quit
     // creates this store), so this is where the self-ignoring `.omega/.gitignore` lands.
@@ -425,8 +434,14 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return record;
   }
 
-  /** Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. */
+  /**
+   * Read + validate one record file; a corrupt file is quarantined (kept) and reported, never thrown. Only a plain
+   * record file name inside `records/` is read: a name from the index that leads elsewhere is a miss, never opened.
+   */
   private async readRecordFile(file: string): Promise<DurableRunRecord | undefined> {
+    if (!isRecordFileName(file)) {
+      return undefined;
+    }
     const filePath = path.join(this.recordsDir, file);
     try {
       const parsed = JSON.parse(await readFile(filePath, "utf8")) as unknown;
@@ -627,7 +642,13 @@ function isIndexFile(value: unknown): value is ChatSessionIndexFile {
     return false;
   }
   return obj.entries.every((row) => row !== null && typeof row === "object" && !Array.isArray(row) &&
-    ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string"));
+    ["id", "file", "createdAt", "updatedAt"].every((key) => typeof (row as Record<string, unknown>)[key] === "string") &&
+    isRecordFileName((row as Record<string, unknown>)["file"] as string));
+}
+
+/** A record file name as `records/` holds it: one plain `.json` name, no folder part, so it cannot name a file elsewhere. */
+function isRecordFileName(file: string): boolean {
+  return /^[^/\\\0]+\.json$/.test(file);
 }
 
 function indexNeedsSummaryFields(entries: readonly ChatSessionIndexEntry[] | undefined): boolean {

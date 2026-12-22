@@ -118,7 +118,8 @@ describe("Studio synchronous before-listen boundary", () => {
     // handleRequest telemetry parameter and its route dispatch, the server started and stopped hooks, and the routes import.
     // Plus bounded HTTP headersTimeout/requestTimeout/connectionsCheckingInterval defaults (and optional headersTimeoutMs/requestTimeoutMs) on createServer. The previous pin was 28ead551.
     // Re-pinned for comment-only wording in server.ts (an internal reference dropped from the projectMemory doc comment); the previous pin was ef59ddef.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("371dbf681e04ff8ed5f934fd5f209ae70a8aad81f6f76a15fd99c7b67b63b8a7");
+    // Plus the optional `societyApprovers` option (who may control a society; omitted: `local` under omega dev, none otherwise): its field and its state field. The previous pin was 371dbf68.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("028eeccf2ab8a6c4f9714807dc8c1fb0c0f76f45b14099eff73e2c8c6b73775b");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

@@ -26,11 +26,13 @@
  * 0600) and the overlay records only the account id; `--auth-env` records only a variable name. No command prints a
  * key, and `--discover` sends the key only to the provider's own base URL.
  */
+import path from "node:path";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { isConnectVendor } from "./connect/store.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { CONNECT_VENDORS } from "./connect/backend.js";
 import { loadCustomProviders } from "./chat/custom-providers/load.js";
+import { regExpTest } from "./own-fields.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { isEnvironmentVariableName } from "./environment-variable-name.js";
 import { readStdinBounded } from "./stdin-input.js";
@@ -1089,6 +1091,32 @@ function parseHeaders(
   return headers;
 }
 
+const PROVIDER_ID_SHAPE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const RESERVED_PROVIDER_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function otherOverlayReferencesCredential(
+  layer: OverlayLayer,
+  credentialId: string,
+  io: ModelRegistryCommandIo,
+): boolean {
+  const otherLayer: OverlayLayer = layer === "project" ? "global" : "project";
+  const other = readOverlayFile(otherLayer, locationOf(io));
+  const providers = other.doc?.providers ?? {};
+  return Object.values(providers).some(
+    (entry) => entry.auth !== undefined && "credential" in entry.auth && entry.auth.credential === credentialId,
+  );
+}
+
+function accountOwnedByOverlay(
+  account: { readonly providerId: string; readonly meta?: Readonly<Record<string, string>> },
+  providerId: string,
+  overlayPath: string,
+): boolean {
+  if (account.providerId !== providerId) return false;
+  const owner = account.meta?.overlayPath;
+  return owner === undefined || path.resolve(owner) === path.resolve(overlayPath);
+}
+
 async function addProvider(
   args: readonly string[],
   io: ModelRegistryCommandIo,
@@ -1101,6 +1129,10 @@ async function addProvider(
   if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
   const host = new URL(baseUrl).hostname;
   const id = (flagValue(args, "--id") || providerIdFromBaseUrl(baseUrl)).toLowerCase();
+  if (!regExpTest(PROVIDER_ID_SHAPE, id) || RESERVED_PROVIDER_KEYS.has(id))
+    throw new UsageError(
+      `Invalid provider id "${id}": use lower-case letters, digits, ".", "_" or "-" (at most 64 characters).`,
+    );
   if (isReservedBackendName(id))
     throw new UsageError(
       `"${id}" is reserved for one of Omega's own chat backends (${RESERVED_BACKEND_NAMES.join(", ")}); pick another with --id.`,
@@ -1136,24 +1168,30 @@ async function addProvider(
     throw new UsageError(
       `"${id}" is already in ${overlay.path}; pass --replace to redefine it, or pick another --id.`,
     );
+  const headers = parseHeaders(args);
+  const store = io.store ?? new OmegaProviderStore({ env });
   let credential: string | undefined;
+  let strippedBearer = false;
   if (keyStdin) {
-    const raw = (await (io.readStdin ?? readAllStdin)()).trim();
+    let raw = (await (io.readStdin ?? readAllStdin)()).trim();
+    if (/^bearer\s+/iu.test(raw)) {
+      raw = raw.replace(/^bearer\s+/iu, "").trim();
+      strippedBearer = true;
+    }
     if (raw === "")
       throw new UsageError(
         'No key on stdin. Pipe it in: printf %s "$KEY" | omega providers add --openai-compatible <url> --key-stdin',
       );
-    const store = io.store ?? new OmegaProviderStore({ env });
     const account = await store.addAccount({
       providerId: id,
       label: `${flagValue(args, "--label") || id} key`,
       authMethod: "api-key",
       material: { kind: "api-key", secret: new RedactedSecret(raw, `${id}-api-key`) },
-      makeDefault: true,
+      makeDefault: layer !== "project",
+      meta: { overlayPath: path.resolve(overlay.path), layer },
     });
     credential = account.id;
   }
-  const headers = parseHeaders(args);
   const label = flagValue(args, "--label");
   const defaultModel = flagValue(args, "--default-model");
   const provider: OverlayProvider = {
@@ -1168,7 +1206,31 @@ async function addProvider(
     ...(defaultModel ? { defaultModel } : {}),
   };
   overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
-  if (!save(overlay, out)) return 1;
+  if (!save(overlay, out)) {
+    if (credential !== undefined) {
+      await store.removeAccount(credential).catch(() => false);
+    }
+    return 1;
+  }
+  const previousCredential =
+    existing?.auth !== undefined && "credential" in existing.auth ? existing.auth.credential : undefined;
+  if (previousCredential !== undefined && previousCredential !== credential) {
+    const prevAccount = await store.account(previousCredential).catch(() => undefined);
+    if (
+      prevAccount !== undefined &&
+      accountOwnedByOverlay(prevAccount, id, overlay.path) &&
+      !otherOverlayReferencesCredential(layer, previousCredential, io)
+    ) {
+      await store.removeAccount(previousCredential).catch(() => false);
+    }
+  }
+  const switchedToKeyless =
+    existing !== undefined &&
+    existing.auth !== undefined &&
+    !("none" in existing.auth) &&
+    authEnv === undefined &&
+    credential === undefined &&
+    !keyless;
   const authText =
     authEnv !== undefined
       ? `key from $${authEnv}`
@@ -1177,6 +1239,19 @@ async function addProvider(
         : "keyless";
   if (!out.json) {
     out.line(`Added provider ${id} (${provider.baseUrl}, ${authText}) to ${overlay.path}`);
+    if (strippedBearer) {
+      out.warn("Note: stripped leading \"Bearer \" prefix from the pasted key.");
+    }
+    if (switchedToKeyless) {
+      out.warn(
+        `Warning: replaced ${id} without an auth flag, so it is now keyless (pass --key-stdin or --auth-env NAME to authenticate).`,
+      );
+    }
+    if (credential !== undefined) {
+      out.line(
+        `  Key stored in plain text (mode 0600) in ${store.file}; pass --auth-env NAME to keep keys in your environment.`,
+      );
+    }
     if (authEnv !== undefined && !env[authEnv]?.trim())
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
     noteUntrustedProject(layer, io, out);
@@ -1365,13 +1440,22 @@ async function removeProvider(
   const removedModels = (overlay.doc.models?.length ?? 0) - models.length;
   overlay.doc = { ...overlay.doc, providers, models };
   if (!save(overlay, out)) return 1;
-  // A key `providers add --key-stdin` stored for this provider goes with it; any other account is left alone.
+  // A key `providers add --key-stdin` stored for THIS overlay file goes with it; accounts owned by
+  // another project (e.g. a copied workspace) or still referenced by the other layer are preserved.
   let removedCredential = false;
+  let keptSharedCredential = false;
   if (own.auth !== undefined && "credential" in own.auth) {
     const store = io.store ?? new OmegaProviderStore({ env: io.env ?? process.env });
     const account = await store.account(own.auth.credential);
-    if (account !== undefined && account.providerId === id)
-      removedCredential = await store.removeAccount(own.auth.credential);
+    if (account !== undefined && account.providerId === id) {
+      const ownedHere = accountOwnedByOverlay(account, id, overlay.path);
+      const usedElsewhere = otherOverlayReferencesCredential(layer, own.auth.credential, io);
+      if (ownedHere && !usedElsewhere) {
+        removedCredential = await store.removeAccount(own.auth.credential);
+      } else {
+        keptSharedCredential = true;
+      }
+    }
   }
   if (out.json)
     out.line(
@@ -1383,12 +1467,13 @@ async function removeProvider(
           path: overlay.path,
           removedModels,
           removedCredential,
+          ...(keptSharedCredential ? { keptSharedCredential: true } : {}),
         },
       }),
     );
   else
     out.line(
-      `Removed provider ${id} and ${removedModels} model(s) from ${overlay.path}${removedCredential ? "; its stored key was deleted" : ""}.`,
+      `Removed provider ${id} and ${removedModels} model(s) from ${overlay.path}${removedCredential ? "; its stored key was deleted" : keptSharedCredential ? "; kept shared stored key owned by another config" : ""}.`,
     );
   return 0;
 }

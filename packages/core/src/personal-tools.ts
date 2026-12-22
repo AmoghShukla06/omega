@@ -19,6 +19,7 @@ import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import {
   extractXlsxSpreadsheet,
   XLSX_DEFAULT_ROW_LIMIT,
@@ -86,6 +87,8 @@ export interface CorePersonalToolOptions {
   readonly maxContentChars?: number;
   readonly maxListEntries?: number;
   readonly defaultTimeoutMs?: number;
+  /** Internal seam for callers that already resolved the POSIX shell. */
+  readonly shell?: ResolvedShell;
   readonly terminalApproval?: ToolApprovalPolicy;
   readonly fileWriteApproval?: ToolApprovalPolicy;
   readonly fileDeleteApproval?: ToolApprovalPolicy;
@@ -100,7 +103,7 @@ export interface CorePersonalToolOptions {
    *
    * - `refuse` (default): throw an error that tells the model how to call the tool instead. Right
    *   for any surface whose approval gate grades `terminal_exec` as a structured argv call.
-   * - `shell`: run the line exactly as the `shell` tool would (`bash -lc <line>`). Only for a
+   * - `shell`: run the line exactly as the `shell` tool would (`<shell> -lc <line>`). Only for a
    *   surface whose gate grades such a call as a shell line (`terminalExecArgumentsNeedShell`) —
    *   the chat gate does — so remembered command prefixes never authorize a shell-evaluated line.
    */
@@ -455,6 +458,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
   const maxContentChars = options.maxContentChars ?? DEFAULT_CONTENT_CHARS;
   const maxListEntries = boundedMaxEntries(options.maxListEntries, 200);
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const configuredShell = options.shell;
+  const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const terminalExecShellLines = options.terminalExecShellLines ?? "refuse";
   const readToolName = options.fileReadToolName ?? "file_read";
   const maxBinaryWriteBytes = resolveBinaryWriteMaxBytes(options.maxBinaryWriteBytes);
@@ -1211,7 +1216,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
       // saved-file paths are in their notices.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stderrPreview", "stdoutFile", "stderrFile"]),
       description: terminalExecShellLines === "shell"
-        ? "Run a program with an argument list (command + args) inside the active sandbox. A whole command line in `command` with no `args` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through bash like the shell tool."
+        ? "Run a program with an argument list (command + args) inside the active sandbox. A whole command line in `command` with no `args` also works: plain words are split into argv, and a line with shell syntax (pipes, &&, redirects) runs through the selected shell like the shell tool."
         : "Run a structured command (program in `command`, arguments in `args`) inside the active sandbox without shell string evaluation.",
       inputSchema: {
         type: "object",
@@ -1240,7 +1245,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         // F7: never hand a whole command line to spawn as ONE argv entry — under seatbelt that is
         // `sandbox-exec: execvp() of 'npm test' failed`. Split words run directly; a shell line runs
         // the way the `shell` tool runs it.
-        const argv = terminalExecSpawnArgv(plan);
+        const target = shellResolutionTarget(context.sandbox);
+        const shellExecutable = plan.kind === "shell"
+          ? shellExecutableForSandbox(resolveConfiguredShell(target), target)
+          : undefined;
+        const argv = terminalExecSpawnArgv(plan, shellExecutable);
         const command = argv[0] ?? requested;
         const args = argv.slice(1);
         const stdin = optionalString(input, "stdin");

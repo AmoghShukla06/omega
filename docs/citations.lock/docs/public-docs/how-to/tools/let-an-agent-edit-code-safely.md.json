@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/let-an-agent-edit-code-safely.md": {
-      "packages/core/src/baseline-bash-tools.ts:614": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
-      "packages/core/src/baseline-bash-tools.ts:750-758": [{ "text": "", "sha": "50de33be967f" }],
-      "packages/core/src/personal-tools.ts:992": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
-      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:1740-1744": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
-      "packages/core/src/runtime.ts:2391-2395": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/sandbox.ts:1650-1691": [{ "text": "}", "sha": "b2b68f251986" }],
-      "packages/core/src/sandbox.ts:525-527": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
+      "packages/core/src/baseline-bash-tools.ts:617": [{ "text": "idempotent: true,", "sha": "2c5fbcc378e1" }],
+      "packages/core/src/baseline-bash-tools.ts:753-761": [{ "text": "", "sha": "50de33be967f" }],
+      "packages/core/src/personal-tools.ts:997": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
+      "packages/core/src/runtime.ts:10965-10981": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:1741-1745": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
+      "packages/core/src/runtime.ts:2392-2396": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
+      "packages/core/src/sandbox.ts:1623-1664": [{ "text": "}", "sha": "b6cc3c0321a4" }],
+      "packages/core/src/sandbox.ts:527-529": [{ "text": "async writeFile(): Promise<void> {", "sha": "3d54703277bf" }]
     }
   }
 }

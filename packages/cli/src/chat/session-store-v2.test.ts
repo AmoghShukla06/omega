@@ -364,6 +364,27 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     }
   );
 
+  it("reads no file outside the records folder that the search index names", async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "sess-inside", workspaceId: "proj-1" },
+      metadata: { chatSessionId: "sess-inside", projectId: "proj-1", transcript: [{ role: "user", content: "needle inside" }] }
+    });
+    expect((await store.searchCandidates("needle")).records.map((found) => found.id)).toEqual([record.id]);
+    const paths = v2Paths(legacyPath);
+    const outside = path.join(paths.root, "outside.json");
+    await writeFile(outside, JSON.stringify({ ...record, id: "outside-record" }), "utf8");
+    const indexPath = path.join(paths.root, "search-index.json");
+    const index = JSON.parse(await readFile(indexPath, "utf8")) as { entries: Record<string, { file: string }> };
+    index.entries[record.id]!.file = "../outside.json";
+    await writeFile(indexPath, JSON.stringify(index), "utf8");
+
+    const found = await new ChatSessionStoreV2(legacyPath, { notify }).searchCandidates("needle");
+    expect(found.records.map((entry) => entry.id)).toEqual([record.id]);
+    expect(await readFile(outside, "utf8")).toContain("outside-record");
+  });
+
   it("falls back to the full scan when the search index cannot be written", async () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
     const record = await store.create({

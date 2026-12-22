@@ -81,6 +81,7 @@ export function browserContainerName(sessionId: string): string;
 
 // @public
 export interface BrowserContainerRunArgsParams {
+    readonly apparmorProfile?: string;
     readonly cdpPort: number;
     readonly containerIdFile: string;
     // (undocumented)
@@ -94,6 +95,7 @@ export interface BrowserContainerRunArgsParams {
     readonly ownershipNonce: string;
     readonly pidsLimit: number;
     readonly providerId: string;
+    readonly seccompProfile?: string;
     readonly sessionId: string;
     readonly shmSize: string;
     readonly takeoverNetwork?: string;
@@ -335,12 +337,19 @@ export interface ContainerSeccompProfileDocument {
     // (undocumented)
     readonly architectures: readonly ("SCMP_ARCH_X86_64" | "SCMP_ARCH_AARCH64")[];
     // (undocumented)
-    readonly defaultAction: "SCMP_ACT_ALLOW";
+    readonly defaultAction: "SCMP_ACT_ERRNO";
+    readonly defaultErrnoRet: number;
     // (undocumented)
     readonly syscalls: readonly {
         readonly names: readonly string[];
-        readonly action: "SCMP_ACT_ERRNO";
-        readonly errnoRet: number;
+        readonly action: "SCMP_ACT_ALLOW" | "SCMP_ACT_ERRNO";
+        readonly errnoRet?: number;
+        readonly args?: readonly {
+            readonly index: number;
+            readonly value: number;
+            readonly valueTwo?: number;
+            readonly op: "SCMP_CMP_EQ" | "SCMP_CMP_NE" | "SCMP_CMP_MASKED_EQ";
+        }[];
     }[];
 }
 

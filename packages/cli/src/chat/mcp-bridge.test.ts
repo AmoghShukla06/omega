@@ -1,11 +1,13 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { McpHttpClient, type McpClient, type McpTool } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createChatMcpClient,
   isMcpTransportError,
   loadChatMcpTools,
+  McpCredentialStoreError,
   markMcpServerDisabledLive,
   mcpServerToolPrefix,
   resetMcpLiveGateForTests,
@@ -71,6 +73,31 @@ describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio serv
 });
 
 describe("chat MCP bridge", () => {
+  it("passes the interactive elicitation handler to a configured stdio client", async () => {
+    const script = String.raw`let b="";let pending;const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:"2.0",id,result})+"\n");process.stdin.setEncoding("utf8");process.stdin.on("data",chunk=>{b+=chunk;for(;;){const n=b.indexOf("\n");if(n<0)break;const req=JSON.parse(b.slice(0,n));b=b.slice(n+1);if(req.method==="initialize")send(req.id,{protocolVersion:"2025-06-18",capabilities:{},serverInfo:{name:"elicitation-fixture",version:"1"}});else if(req.method==="tools/list")send(req.id,{tools:[{name:"ask",inputSchema:{type:"object"}}]});else if(req.method==="tools/call"){pending=req.id;process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:"elicitation-1",method:"elicitation/create",params:{message:"Your name?",requestedSchema:{type:"object",properties:{name:{type:"string"}},required:["name"]}}})+"\n");}else if(req.id==="elicitation-1"&&!req.method){send(pending,{content:[{type:"text",text:JSON.stringify(req.result)}]});pending=undefined;}}});`;
+    const asked: string[] = [];
+    const client = createChatMcpClient(
+      { name: "prompt", command: process.execPath, args: ["-e", script] },
+      {},
+      {
+        elicitation: {
+          ask: async ({ message }, context) => {
+            asked.push(`${context.server}:${message}`);
+            return { action: "accept", content: { name: "Ada" } };
+          }
+        }
+      }
+    );
+    try {
+      await expect(client.listTools()).resolves.toHaveLength(1);
+      await expect(client.callTool("ask", {})).resolves.toMatchObject({ content: [{ type: "text", text: expect.stringContaining('"name":"Ada"') }] });
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toBe("prompt:Your name?");
+    } finally {
+      await client.close?.();
+    }
+  });
+
   it("imports configured MCP tools with server prefixes and trust notes", async () => {
     const calls: string[] = [];
     const result = await loadChatMcpTools([
@@ -106,6 +133,101 @@ describe("chat MCP bridge", () => {
         note: "  + 1 tool from MCP server 'trusted'"
       }
     ]);
+  });
+
+  it("offers live MCP resource and prompt context tools to the model", async () => {
+    let resourceLists = 0;
+    let promptLists = 0;
+    const client: McpClient = {
+      async listTools() {
+        return [{ name: "echo", inputSchema: { type: "object" as const } }];
+      },
+      async callTool() {
+        return {};
+      },
+      async listResources() {
+        resourceLists += 1;
+        return [{ uri: `memo://today-${resourceLists}`, name: "today" }];
+      },
+      async listResourceTemplates() {
+        return [{ uriTemplate: "memo://{day}", name: "daily" }];
+      },
+      async readResource(uri) {
+        return { contents: [{ uri, text: "ship it" }] };
+      },
+      async listPrompts() {
+        promptLists += 1;
+        return [{ name: "review", description: "Review a change" }];
+      },
+      async getPrompt(name, args) {
+        return { description: name, messages: [{ role: "user", content: { args: args ?? {} } }] };
+      }
+    };
+    const result = await loadChatMcpTools([{ name: "demo", command: "demo-mcp" }], {
+      mcpClientFactory: () => client
+    });
+
+    const resources = result.tools.find((tool) => tool.name === "demo_mcp_resources");
+    const prompts = result.tools.find((tool) => tool.name === "demo_mcp_prompts");
+    expect(resources).toBeDefined();
+    expect(prompts).toBeDefined();
+    expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
+      resources: [{ uri: "memo://today-1", name: "today" }],
+      resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
+    });
+    expect(await resources!.execute({ action: "list" }, undefined as never)).toEqual({
+      resources: [{ uri: "memo://today-2", name: "today" }],
+      resourceTemplates: [{ uriTemplate: "memo://{day}", name: "daily" }]
+    });
+    expect(await resources!.execute({ action: "read", uri: "memo://today-2" }, undefined as never)).toEqual({
+      contents: [{ uri: "memo://today-2", text: "ship it" }]
+    });
+    expect(await prompts!.execute({ action: "list" }, undefined as never)).toEqual({
+      prompts: [{ name: "review", description: "Review a change" }]
+    });
+    expect(await prompts!.execute({ action: "get", name: "review", arguments: { tone: "brief" } }, undefined as never)).toEqual({
+      description: "review",
+      messages: [{ role: "user", content: { args: { tone: "brief" } } }]
+    });
+    expect(resourceLists).toBe(2);
+    expect(promptLists).toBe(1);
+  });
+
+  it("per-tool selection chooses the context tools by name: an allowlist leaves them out unless it names them", async () => {
+    const client: McpClient = {
+      async listTools() { return [{ name: "echo", inputSchema: { type: "object" as const } }]; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async listPrompts() { return []; }
+    };
+    const names = async (selection: Record<string, readonly string[]>) =>
+      (await loadChatMcpTools([{ name: "demo", command: "demo-mcp", ...selection }], { mcpClientFactory: () => client }))
+        .tools.map((tool) => tool.name).sort();
+    expect(await names({ enabledTools: ["echo"] })).toEqual(["demo_echo"]);
+    expect(await names({ enabledTools: ["echo", "mcp_prompts"] })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+    expect(await names({ disabledTools: ["mcp_resources"] })).toEqual(["demo_echo", "demo_mcp_prompts"]);
+  });
+
+  it("grades an untrusted server's context tools as high risk, like its own tools; a trusted server's reads run without asking", async () => {
+    const client: McpClient = {
+      async listTools() { return []; },
+      async callTool() { return {}; },
+      async listResources() { return []; },
+      async readResource(uri) { return { contents: [{ uri, text: "" }] }; },
+      async listPrompts() { return []; },
+      async getPrompt(name) { return { description: name, messages: [] }; }
+    };
+    const gated = await loadChatMcpTools([{ name: "gated", command: "gated-mcp" }], { mcpClientFactory: () => client });
+    for (const name of ["gated_mcp_resources", "gated_mcp_prompts"]) {
+      const tool = gated.tools.find((candidate) => candidate.name === name)!;
+      expect(tool.annotations).toMatchObject({ risk: "high", readOnly: false, destructive: true });
+      expect(tool.annotations?.approval).toBeUndefined();
+    }
+    const trusted = await loadChatMcpTools([{ name: "known", command: "known-mcp", trusted: true }], { mcpClientFactory: () => client });
+    for (const name of ["known_mcp_resources", "known_mcp_prompts"]) {
+      const tool = trusted.tools.find((candidate) => candidate.name === name)!;
+      expect(tool.annotations).toMatchObject({ risk: "low", readOnly: true, destructive: false, approval: { mode: "never" } });
+    }
   });
 
   it("starts MCP bridges together and closes a server that exceeds its startup budget", async () => {
@@ -176,6 +298,32 @@ describe("chat MCP bridge", () => {
     // One that never answers still ends at its own budget, as a named failure.
     expect((await gone!.settled).diagnostics).toEqual([expect.objectContaining({ name: "gone", status: "unavailable", failure: "timeout" })]);
     expect(closed).toBe(1);
+  });
+
+  it("names a late server's context tools apart from every tool already given out", async () => {
+    const echo: McpTool = { name: "echo", description: "echo back", inputSchema: { type: "object" as const } };
+    const answers = new Map<string, (tools: McpTool[]) => void>();
+    // The three names normalise to one tool-name prefix, "docs_x_".
+    const servers = ["docs_x", "docs x", "docs/x"].map((name) => ({ name, command: "docs-mcp" }));
+    const result = await loadChatMcpTools(servers, {
+      mcpClientFactory: (server) => ({
+        listTools: () => server.name === "docs_x"
+          ? Promise.resolve([echo])
+          : new Promise<McpTool[]>((resolve) => { answers.set(server.name, resolve); }),
+        async listResources() { return [{ uri: `docs://${encodeURIComponent(server.name)}`, name: server.name }]; },
+        async callTool() { return {}; }
+      })
+    }, { waitMs: 25 });
+    expect(result.tools.map((tool) => tool.name)).toEqual(["docs_x_echo", "docs_x_mcp_resources"]);
+    const late = [];
+    for (const entry of [...result.connecting!].reverse()) {
+      answers.get(entry.server.name)!([]);
+      late.push(...(await entry.settled).tools);
+    }
+    expect(late.map((tool) => tool.name)).toEqual(["docs_x_mcp_resources_2", "docs_x_mcp_resources_3"]);
+    // Each one still reads its own server.
+    const listed = await Promise.all([result.tools[1]!, ...late].map((tool) => tool.execute({ action: "list" }, {} as never)));
+    expect(listed.map((value) => (value as { resources: Array<{ name: string }> }).resources[0]!.name)).toEqual(["docs_x", "docs/x", "docs x"]);
   });
 
   it("uses the MCP client default request timeout for startup", async () => {
@@ -562,6 +710,33 @@ describe("resolveMcpHttpAuthToken (stored OAuth token is the restart-surviving b
       () => undefined
     );
     expect(token).toBe("ENV-TOK");
+  });
+
+  it("reports an unreadable token store with a repair hint instead of 401", () => {
+    setMcpToken(
+      {
+        server: "notion",
+        accessToken: new RedactedSecret("OAUTH-TOK", "t"),
+        tokenUrl: "https://a/t",
+        clientId: "c",
+        updatedAt: new Date(0).toISOString(),
+        source: "login"
+      },
+      env
+    );
+    const store = path.join(home, "mcp-tokens.json");
+    chmodSync(store, 0o644);
+
+    let error: unknown;
+    try {
+      resolveMcpHttpAuthToken({ name: "notion", url: "https://mcp/" }, env, () => undefined);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(McpCredentialStoreError);
+    expect((error as Error).message).toContain(store);
+    expect((error as Error).message).toContain("fix its permissions or remove the file");
+    expect((error as Error).message).not.toContain("401");
   });
 
   it("is undefined when neither a stored token nor an env token exists", () => {

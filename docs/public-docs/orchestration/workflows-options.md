@@ -511,7 +511,7 @@ Studio under `omega serve` reads the same list on every route that decides, and 
 
 <details><summary>Source</summary>
 
-The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5113-5140`.
+The CLI user, the list check and the refusals: `packages/cli/src/workflow-approver-identity.ts:53-197`; the OS user: `packages/cli/src/workflow-resume-claim.ts:476-489`. `approve` checks before it claims the run: `packages/cli/src/cli-main.ts:5138-5165`.
 
 </details>
 
@@ -898,7 +898,7 @@ Pass a store as `childCheckpoints` to look up a nested run's checkpoints by chil
 
 The app passes the child checkpoint store and run id to the runner (`packages/core/src/framework.ts:2449-2450`).
 
-The inherited declaration is `packages/core/src/framework.ts:753`, `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1481-1487`. The app forwards it at `packages/core/src/framework.ts:5484` and `packages/core/src/framework.ts:8111`; the runner consumes and forwards it at `packages/core/src/workflow.ts:1228-1229` and `packages/core/src/workflow.ts:3808-3816`. Agent trace ids, export parenting and tool headers are `packages/core/src/runtime.ts:2739-2740`, `packages/core/src/otel-genai-spans.ts:92-109` and `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The inherited declaration is `packages/core/src/framework.ts:753`, `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1481-1487`. The app forwards it at `packages/core/src/framework.ts:5484` and `packages/core/src/framework.ts:8111`; the runner consumes and forwards it at `packages/core/src/workflow.ts:1228-1229` and `packages/core/src/workflow.ts:3808-3816`. Agent trace ids, export parenting and tool headers are `packages/core/src/runtime.ts:2740-2741`, `packages/core/src/otel-genai-spans.ts:92-109` and `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 
@@ -1351,7 +1351,7 @@ A checkpoint written before fingerprints existed has none to compare. A resume t
 
 <details><summary>Source</summary>
 
-The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2359-2361`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4934-4994`.
+The runner's options and defaults: `packages/core/src/workflow.ts:554-661`, `packages/core/src/runtime.ts:2360-2362`. Run, resume and the checkpoint check: `packages/core/src/workflow.ts:963-1020`, `packages/core/src/workflow.ts:4462-4475`. Budgets for tool steps: `packages/core/src/workflow.ts:4934-4994`.
 
 </details>
 
@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:2010-2024`, `packages/cli/src/cli-main.ts:2507-2534`, `packages/cli/src/cli-main.ts:9225`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:2035-2049`, `packages/cli/src/cli-main.ts:2532-2559`, `packages/cli/src/cli-main.ts:9265`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3220-3327`.
 
 </details>
 

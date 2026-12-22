@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { regExpTest } from "./own-fields.js";
-import type { Sandbox } from "./types.js";
+import type { Sandbox, SandboxSearchProtection } from "./types.js";
 
 const WINDOWS_MOUNT_PATH = /^\/mnt\/[A-Za-z](?:\/|$)/u;
 const WINDOWS_MOUNT_FILESYSTEMS = new Set(["9p", "9p2000.L", "drvfs", "fuse.drvfs"]);
@@ -112,16 +112,27 @@ export function takeWslWorkspaceNotice(
   return WSL_WORKSPACE_NOTICE;
 }
 
-export function wslSearchGlob(
+/**
+ * What a search leaves out: the protected paths, and the Windows mounts below `searchPath`. Without such a mount this is
+ * `protection` itself. Only the walk uses it; which results may be shown stays the sandbox's own answer.
+ */
+export function searchWithoutWslMounts(
+  protection: SandboxSearchProtection | undefined,
+  status: WslMountStatus,
   searchPath: string,
-  mount: string,
-  workspaceRoot?: string,
-): string | undefined {
-  if (workspaceRoot !== undefined && isInside(mount, path.resolve(workspaceRoot))) return undefined;
-  const absoluteSearchPath = absoluteSandboxPath(workspaceRoot, searchPath);
-  if (absoluteSearchPath === undefined || !isInside(absoluteSearchPath, mount)) return undefined;
-  const relative = path.relative(absoluteSearchPath, mount).split(path.sep).join("/");
-  return relative.length === 0 ? undefined : `!${relative}/**`;
+  workspaceRoot: string | undefined,
+): SandboxSearchProtection | undefined {
+  const from = absoluteSandboxPath(workspaceRoot, searchPath);
+  if (status.skippedMounts.length === 0 || from === undefined) return protection;
+  const mounts = status.skippedMounts.map((mount) => ({
+    name: mount,
+    fromRoot: path.relative(workspaceRoot ?? path.sep, mount),
+    fromSearch: path.relative(from, mount),
+  }));
+  return {
+    ...(protection ?? { protectedPathOf: async () => undefined }),
+    excluded: [...(protection?.excluded ?? []), ...mounts],
+  };
 }
 
 export function wslMountSkipHint(): string {

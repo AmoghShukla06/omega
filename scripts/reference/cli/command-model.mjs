@@ -111,7 +111,7 @@ function isSyntaxContinuation(text) {
  * parseUsageLine reads as "the usage ends here". On the family's own usage line (no subcommand) only
  * bracketed syntax is joined, as in
  *   omega chat [--backend <backend>] [--model <model>]
- *              [--workspace <dir>] [--json]
+ *              [--image <path>]... [--workspace <dir>] [--json]
  * because what follows that line otherwise is the command's description.
  */
 export function foldUsageLines(lines, heads) {
@@ -126,7 +126,7 @@ export function foldUsageLines(lines, heads) {
     const text = line.trim();
     // A flag-table row (`--limit <n>   how many rows`) is never part of a usage line or its note.
     const flagRow = /^--?[A-Za-z][\w-]*(?:[ =][^\s]+)*\s{2,}\S/.test(text);
-    if (family >= 0 && text !== "" && lead > familyIndent && /^\[/.test(text) && /\]$/.test(text) && !/\s{3,}\S/.test(text)) {
+    if (family >= 0 && text !== "" && lead > familyIndent && /^\[/.test(text) && /\](\.\.\.|…)?$/.test(text) && !/\s{3,}\S/.test(text)) {
       out[family] += ` ${text}`;
       continue;
     }

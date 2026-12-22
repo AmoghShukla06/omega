@@ -61,7 +61,7 @@
       "packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37": [{ "text": "export type PromotionRollbackErrorCode =", "sha": "b282108afc29" }],
       "packages/core/src/harness-os/runtime/promotion-rollback.ts:33-57": [{ "text": "export type PromotionRollbackErrorCode =", "sha": "45d8c5d42c9c" }],
       "packages/core/src/harness-os/runtime/promotion-rollback.ts:89-109": [{ "text": "export function readEffectivePromotionStatus(", "sha": "01f2f73e097d" }],
-      "packages/core/src/harness-os/sandbox-docker/provider.ts:2506-2523": [{ "text": "function defaultContainerUser(", "sha": "e77e96f16b42" }],
+      "packages/core/src/harness-os/sandbox-docker/provider.ts:2508-2525": [{ "text": "function defaultContainerUser(", "sha": "e77e96f16b42" }],
       "packages/core/src/harness-os/sandbox-docker/provider.ts:328-354": [{ "text": "const explicitUser = ownField(config, \"user\") === null ? undefined : resolveUser(ownField(config, \"user\") ?? undefined);", "sha": "30a84ad821f9" }],
       "packages/core/src/harness-os/sandbox-docker/run-args.ts:131-183": [{ "text": "/**", "sha": "07700719ed5c" }],
       "packages/core/src/harness-os/sandbox-secrets/broker.ts:90-127": [{ "text": "async resolveInjection(", "sha": "f76f9f0dd873" }],

@@ -486,7 +486,7 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:111-117`, `:972-988`, and the endpoint reduced to a reference (`packages/core/src/agent-communication.ts:560-567`).
+`packages/core/src/agent-mailbox.ts:111-117`, `:972-988`, and the endpoint reduced to a reference (`packages/core/src/agent-communication.ts:580-587`).
 
 </details>
 
@@ -1641,7 +1641,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:284-287`, `:344-363`, `:555-567`, `:605-626`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
+`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:303-306`, `:363-382`, `:575-587`, `:625-646`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
 
 </details>
 
@@ -1734,7 +1734,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11555-11599`, `:11368-11393`).
+`packages/core/src/agent-communication.ts:19`, `:122-140`, `:320-323`, `:426-439`, and the review (`packages/memory/src/stores/memory.ts:11555-11599`, `:11368-11393`).
 
 </details>
 

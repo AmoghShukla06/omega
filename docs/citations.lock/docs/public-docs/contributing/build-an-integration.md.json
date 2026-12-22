@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/contributing/build-an-integration.md": {
+      ".github/workflows/ci.yml:1075-1083": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
       ".github/workflows/ci.yml:86-92": [{ "text": "- name: Verify OSS workspace", "sha": "18fca42373ed" }],
-      ".github/workflows/ci.yml:969-977": [{ "text": "- name: Run the workspace tests of this shard", "sha": "0fd875bdd87c" }],
       "examples/docs/_fixtures/support.json:2": [{ "text": "\"about\": \"What each model route is tested to do. Each assertion names the test that proves it: support.test.ts turns every entry whose file is itself into one test (a data-driven check against the route's own wire format), and fails any entry that names another file without that exact test title. scripts/docs/generators/provider-matrix.mjs renders the provider matrix on docs/public-docs/integrations/models/index.md from these entries, so a matrix cell says yes only when a test asserts it. `wireField` is the request field a capability or option is sent as, for tables that list providers per option.\",", "sha": "b8a145b7c1a8" }],
       "examples/docs/tsconfig.json:1-12": [{ "text": "{", "sha": "c08ded219290" }],
       "packages/cli/src/model-command.ts:627-632": [{ "text": "if (result.status === \"failed\" && !hasFlag(args, \"--allow-failed-receipt\")) {", "sha": "657e5413628c" }],
@@ -13,8 +13,8 @@
       "packages/core/src/harness-os/agent-browser/conformance.ts:1-12": [{ "text": "/**", "sha": "04241deccdcf" }],
       "packages/core/src/harness-os/realtime/conformance.ts:1-7": [{ "text": "/**", "sha": "f8910f2c51d8" }],
       "packages/core/src/harness-os/realtime/vendor-bridge.ts:290-296": [{ "text": "/**", "sha": "ab9dfd24d4cb" }],
-      "packages/core/src/models.ts:7397-7500": [{ "text": "uri: options.uri,", "sha": "4cd59f7b968d" }],
-      "packages/core/src/models.ts:7546-7556": [{ "text": "status,", "sha": "050deebe2075" }],
+      "packages/core/src/models.ts:7404-7507": [{ "text": "uri: options.uri,", "sha": "4cd59f7b968d" }],
+      "packages/core/src/models.ts:7553-7563": [{ "text": "status,", "sha": "050deebe2075" }],
       "packages/core/src/transport-conformance.ts:175-209": [{ "text": "export interface ConformanceOptions {", "sha": "3960e6449e91" }],
       "packages/core/src/transport-conformance.ts:504-521": [{ "text": "const counts = {", "sha": "c17d53be1630" }],
       "packages/core/src/transport-conformance.ts:65-112": [{ "text": "/**", "sha": "bbbbd44c975c" }],

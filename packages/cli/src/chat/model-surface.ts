@@ -515,7 +515,7 @@ function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpi
 
 function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
   const vendor = vendorForBackend(backend);
-  if (vendor === undefined) return { model: target };
+  if (vendor === undefined) return backend === "echo" ? { model: target } : { model: target, provider: backend };
   const separator = target.search(/[/:]/u);
   if (separator > 0 && separator < target.length - 1) {
     const prefix = target.slice(0, separator);

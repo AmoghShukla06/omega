@@ -16,6 +16,7 @@ import {
   stepMatch,
   wrapPagerLines,
   type PagerLine,
+  type TranscriptEntry,
   type TranscriptSource
 } from "../transcript-source.js";
 
@@ -30,6 +31,8 @@ export interface TranscriptPagerProps extends WithTheme {
   readonly columns?: number;
   readonly onClose: () => void;
   readonly onToggleRaw: () => void;
+  /** Edit the user entry containing the current line, forking before rewinding it. */
+  readonly onEdit?: (entry: TranscriptEntry) => void;
 }
 
 /**
@@ -37,10 +40,10 @@ export interface TranscriptPagerProps extends WithTheme {
  * picker). A thin shell: entries/lines/search/scroll math live in `transcript-source.ts`; this
  * component holds only the view state (top, wrap mode, horizontal offset, search draft, current match) and
  * the key handling — `j/k/↑/↓` line-scroll, `g/G` ends, PgUp/PgDn/space/b pages, `/` search,
- * `n/N` next/prev match, `r` raw toggle, `w` wrap toggle, `←/→` horizontal scroll, `q`/Esc/Ctrl-T close.
+ * `n/N` next/prev match, `r` raw toggle, `w` wrap toggle, `←/→` horizontal scroll, `e` edit, `q`/Esc/Ctrl-T close.
  * Tool cards render their FULL output here (retro-expand).
  */
-export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClose, onToggleRaw }: TranscriptPagerProps) {
+export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClose, onToggleRaw, onEdit }: TranscriptPagerProps) {
   const [topState, setTopState] = useState(0);
   const [wrapMode, setWrapMode] = useState(true);
   const [horizontalOffset, setHorizontalOffset] = useState(0);
@@ -177,6 +180,14 @@ export function TranscriptPager({ theme, source, raw, rows, columns = 80, onClos
     }
     if (key.pageUp || ch === "b") {
       setTopState((t) => clampTop(t - Math.max(1, viewport - 1), displayLines.length, viewport));
+      return;
+    }
+    if (ch === "e" && onEdit !== undefined) {
+      const entryN = displayLines[top]?.entryN; // `top` counts display rows, not logical lines
+      const entry = entryN === undefined ? undefined : source.entries[entryN - 1];
+      if (entry?.role === "user" && entry.turn !== undefined) {
+        onEdit(entry);
+      }
       return;
     }
     if ((ch === "n" || ch === "N") && matches.length > 0) {

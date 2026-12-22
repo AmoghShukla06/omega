@@ -141,6 +141,10 @@ export interface BrowserContainerRunArgsParams {
   readonly envArgs?: readonly string[];
   /** `--security-opt no-new-privileges`. Default true (kept even in the relaxed browser posture). */
   readonly noNewPrivileges?: boolean;
+  /** The provider's `--security-opt seccomp=<profile>`, applied to the take-over container as to its other containers. */
+  readonly seccompProfile?: string;
+  /** The provider's `--security-opt apparmor=<profile>`, applied to the take-over container as to its other containers. */
+  readonly apparmorProfile?: string;
   /**
    * The dedicated per-launch take-over network (CORE-TAKEOVER-NET-R1 T1) the provider created for this container. Only a
    * reserved {@link browserTakeoverNetworkName} is accepted; any other value is refused. Absent keeps the legacy `bridge`
@@ -159,8 +163,9 @@ export interface BrowserContainerRunArgsParams {
  *   - `--tmpfs /run/omega-cdp` — the private write-once mount the image's accept executable stores the CDP credential in
  *     (contract C2; root:root, mode 0700, noexec, nosuid, nodev, 64k).
  *   - NO `--read-only` — headful Chromium + Xvfb + x11vnc write scratch/profile state at runtime.
- *   - NO `--cap-drop ALL` — the entrypoint already runs Chromium with `--no-sandbox`; dropping all caps is not
- *     the isolation boundary here (the boundary is the daemon's token-gated loopback proxy, never a public port).
+ *   - `--cap-drop ALL` with only SETUID and SETGID added back — the entrypoint needs those two to drop Xvfb, x11vnc,
+ *     websockify and Chromium (`--no-sandbox`) to its unprivileged user, as the compose service does; nothing else.
+ *   - The provider's seccomp and AppArmor profiles, when it has them, as on its exec and service containers.
  *   - `--shm-size` raised + `--memory`/`--pids-limit` raised for a real browser.
  *   - BOTH ports published `127.0.0.1::<port>` (loopback-only, ephemeral host port) — NEVER `0.0.0.0`; the
  *     mapped host ports are read back with {@link parseHostPort}.
@@ -208,6 +213,15 @@ export function buildBrowserContainerRunArgs(params: BrowserContainerRunArgsPara
     "--pids-limit",
     String(params.pidsLimit),
     ...(noNewPrivileges ? ["--security-opt", "no-new-privileges"] : []),
+    // Every capability dropped but the two the entrypoint's privilege drop (setpriv) needs, as in the compose service.
+    "--cap-drop",
+    "ALL",
+    "--cap-add",
+    "SETUID",
+    "--cap-add",
+    "SETGID",
+    ...(params.seccompProfile !== undefined ? ["--security-opt", `seccomp=${validateSeccompProfile(params.seccompProfile)}`] : []),
+    ...(params.apparmorProfile !== undefined ? ["--security-opt", `apparmor=${validateAppArmorProfile(params.apparmorProfile)}`] : []),
     // The CDP credential's private write-once tmpfs (contract C2, CU-IMAGE-INTERFACE-r1): root:root 0700, never on disk.
     "--tmpfs",
     BROWSER_CDP_TOKEN_TMPFS,
@@ -290,7 +304,7 @@ void serviceRunArgsParamsFieldsComplete;
 
 /** Every field of {@link BrowserContainerRunArgsParams}, isolation fields first. */
 const BROWSER_CONTAINER_RUN_ARGS_PARAMS_FIELDS = [
-  "noNewPrivileges", "takeoverNetwork", "image", "memory", "pidsLimit", "shmSize", "envArgs", "novncPort", "cdpPort", "containerName",
+  "noNewPrivileges", "seccompProfile", "apparmorProfile", "takeoverNetwork", "image", "memory", "pidsLimit", "shmSize", "envArgs", "novncPort", "cdpPort", "containerName",
   "containerIdFile", "sessionId", "providerId", "ownershipNonce", "launchNonce"
 ] as const satisfies readonly (keyof BrowserContainerRunArgsParams)[];
 const browserContainerRunArgsParamsFieldsComplete: EveryField<BrowserContainerRunArgsParams, typeof BROWSER_CONTAINER_RUN_ARGS_PARAMS_FIELDS> = true;
@@ -301,6 +315,7 @@ void browserContainerRunArgsParamsFieldsComplete;
 // joins one dedicated per-launch network and receives its CDP credential only from the image's accept executable, which
 // reads it on exec stdin. Imports are hoisted; this one sits here with the other late imports.
 import { ContainerSandboxError } from "./types.js";
+import { validateAppArmorProfile, validateSeccompProfile } from "./seccomp.js";
 
 /** Name prefix reserved for browser take-over networks. No sandbox or other container ever joins one (T1). */
 export const BROWSER_TAKEOVER_NETWORK_PREFIX = "omega-bt-net-";

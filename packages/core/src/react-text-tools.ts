@@ -8,7 +8,7 @@
 
 import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { ownField } from "./own-fields.js";
-import { toolCallArguments } from "./tool-call-arguments.js";
+import { CONTROL_PROTOCOL_ARGUMENTS_ERROR, toolCallArguments } from "./tool-call-arguments.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP, OMEGA_MODEL_PROVIDER_SPEND_BINDING,
   type JsonObject, type Message, type ModelProvider, type ModelRequest, type ModelResponse, type ModelToolSchema, type ModelUsage, type ToolCall
@@ -28,7 +28,7 @@ export const REACT_DEFAULT_MAX_PARSE_RETRIES = 2;
  * module does not raise it, because the runtime's own `maxTurns` bounds the number of steps.
  */
 export type ReActParseErrorCode =
-  | "no_action_or_final" | "both_action_and_final" | "unknown_tool" | "invalid_action_input" | "too_long" | "too_many_steps";
+  | "no_action_or_final" | "both_action_and_final" | "unknown_tool" | "invalid_action_input" | "protocol_marker" | "too_long" | "too_many_steps";
 
 /**
  * A reply the ReAct parser refused. The message is fixed text and the fields are a code and counts, so no model
@@ -223,6 +223,7 @@ function parseActionInput(raw: string): JsonObject | undefined {
   const first = text[0];
   if (first === "{" || first === "[") {
     const parsed = toolCallArguments(text);
+    if (parsed.argumentsError === CONTROL_PROTOCOL_ARGUMENTS_ERROR) throw new ReActParseError("protocol_marker", text.length);
     return parsed.argumentsError === undefined ? parsed.arguments : undefined;
   }
   if (first === "\"") {
@@ -373,6 +374,7 @@ const CORRECTIONS: Record<ReActParseErrorCode, string> = {
   both_action_and_final: "Your last reply had both an Action and a Final Answer. Reply with an Action and its Action Input, or with a Final Answer, not both.",
   unknown_tool: "Your last reply named a tool that is not offered. Use one of the listed tool names.",
   invalid_action_input: "Your last Action Input was not valid. Put a JSON object with the tool's arguments after \"Action Input:\".",
+  protocol_marker: "Your last Action Input contained a chat-template or tool-protocol marker. Keep those tokens as literal tool data unless they are part of the tool-call envelope.",
   too_long: "Your last reply was too long. Reply again, briefly, in the same format.",
   too_many_steps: "Your last reply took too many steps. Give a Final Answer."
 };

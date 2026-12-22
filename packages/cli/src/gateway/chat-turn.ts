@@ -36,6 +36,8 @@ export async function createChatTurnRunner(opts: {
   readonly workspaceRoot: string;
   /** The chat session to resume or create, unless `args` name one or ask for `--new-session`. */
   readonly sessionId?: string;
+  /** The fresh session id used by `--new-session`; it remains stable when the gateway rebuilds a runner. */
+  readonly freshSessionId?: string;
   /** Receives the full text of a failed turn, which the chat does not get. */
   readonly onFailedTurn?: (text: string) => void;
 }): Promise<ChatTurnRunner> {
@@ -49,7 +51,7 @@ export async function createChatTurnRunner(opts: {
   // repair round and a red→green turn keeps its critic.
   const controller = createLiveTuiController({
     io: opts.io,
-    args: opts.sessionId !== undefined ? gatewayControllerArgs(opts.args, opts.sessionId) : opts.args,
+    args: opts.sessionId !== undefined ? gatewayControllerArgs(opts.args, opts.sessionId, opts.freshSessionId) : opts.args,
     workspaceRoot: opts.workspaceRoot,
     completionAudit: "full", headless: true, // nobody can answer a card here: a team tool's tests are refused, not asked
   });

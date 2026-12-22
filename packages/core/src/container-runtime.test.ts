@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,6 +30,37 @@ describe("container runtime selection", () => {
       /OMEGA_CONTAINER_RUNTIME/u,
     );
   });
+
+  it.skipIf(process.platform === "win32").each(["docker", "podman"] as const)(
+    "takes no %s from the workspace, a link into it or a relative PATH entry",
+    (runtime) => {
+      const outer = mkdtempSync(path.join(tmpdir(), "omega-runtime-trust-"));
+      dirs.push(outer);
+      const root = path.join(outer, "workspace");
+      const [inside, linked, trusted] = [
+        path.join(root, "bin"),
+        path.join(outer, "links"),
+        path.join(outer, "bin"),
+      ];
+      for (const dir of [inside, linked, trusted]) mkdirSync(dir, { recursive: true });
+      for (const dir of [inside, trusted])
+        writeFileSync(path.join(dir, runtime), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      symlinkSync(path.join(inside, runtime), path.join(linked, runtime));
+      const find = (...entries: string[]) =>
+        resolveDefaultContainerRuntimeExecutable(
+          { PATH: entries.join(path.delimiter), OMEGA_CONTAINER_RUNTIME: runtime },
+          { root },
+        ).path;
+      const relative = path.relative(process.cwd(), trusted);
+      for (const refused of [inside, linked, relative, ""])
+        expect(() => find(refused || path.delimiter)).toThrow(`trusted ${runtime} executable`);
+      expect(find(inside, linked, relative, trusted)).toBe(path.join(trusted, runtime));
+      // Auto does not settle for the other runtime inside the workspace either.
+      expect(() => resolveDefaultContainerRuntimeExecutable({ PATH: inside }, { root })).toThrow(
+        "Docker or Podman",
+      );
+    },
+  );
 
   it("keeps rootless Podman workspace files owned by the host user", () => {
     expect(podmanUserModeFromInfo("true\n")).toBe("rootless");

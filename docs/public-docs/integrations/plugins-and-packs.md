@@ -9,22 +9,25 @@ Add work other people wrote to Omega after you have read what it will do. A plug
 | Capability | Supported | Notes |
 | --- | --- | --- |
 | Install a plugin from a local directory | yes | `omega plugins add <dir>`, after you confirm what it will run |
+| Search reviewed community plugins | yes | `omega plugins search <words>` queries the approved Omega Hub index |
+| Install a plugin from the Hub | yes | `omega plugins add hub:<publisher>/<name>`, with the Hub bundle and plugin fingerprint verified |
 | Plugin code inside the Omega process | no | A plugin's only executable part is an MCP server: its own process, or an HTTPS URL |
 | Plugin configuration from the environment | yes | Read when the server starts; not written to the registry at any point |
 | Refuse a plugin whose files changed after approval | yes | A sha256 fingerprint of the manifest and every file |
+| Refuse an incompatible Omega version | yes | `engines.omega` is checked before anything is recorded |
 | Contribution points other than MCP servers | no | Recorded and reported as "declared, NOT loaded" |
-| Install a plugin from a registry or a URL | no | Local directories only |
+| Install a plugin from an arbitrary URL | no | Use a reviewed `hub:<publisher>/<name>` reference rather than an unverified archive |
 | Install a capability pack behind review gates | yes | Pin, provenance, permission and memory review, doctor, eval and rollback |
 | Apply, verify and roll back a pack's files | yes | Under `.omega/skillpacks/<installId>/`, with an append-only journal |
 
-- **CLI:** [`omega plugins`](../reference/cli/plugins.md) and [`omega capability-packs`](../reference/cli/capability-packs.md) (also `omega skillpacks`).
+- **CLI:** [`omega plugins`](../reference/cli/plugins.md) and [`omega capability-packs`](../reference/cli/capability-packs.md) (also `omega skillpacks`). Search the reviewed community index with `omega plugins search <words>`, then install an approved entry with `omega plugins add hub:<publisher>/<name> --yes`.
 - **Import:** `parseOmegaPluginManifest`, `parseOmegaPluginRegistry` and `resolveOmegaPluginMcpServers` from `@omega/core`; for packs in code, see [Skills](tools/skills.md#options).
 - **Files:** the plugin registry is `plugins.json` in the Omega home (`~/.omega`, or `OMEGA_HOME`, per `OMEGA_PROFILE`), written with mode 0600 through a temp file and a rename, under a lock file with updates computed from the registry read under that lock. A corrupt or foreign registry makes `add`, `enable`, `disable` and `remove` refuse and leave it untouched. Packs are recorded in `.omega/skillpacks/installations.json` and `journal.jsonl` in the working directory.
 - **Who starts plugin servers:** `omega chat` starts every available plugin's servers at startup, untrusted, behind its MCP approval gate. Your own code does the same with `resolveOmegaPluginMcpServers`.
 
 <details><summary>Source</summary>
 
-The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:17-21`, `packages/core/src/plugin-manifest.ts:316-387`); the registry path and file mode (`packages/cli/src/plugin-store.ts:94-97`, `packages/cli/src/plugin-store.ts:531-545`, `packages/cli/src/connect/store.ts:174-204`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:199-275`, `packages/core/src/mcp.ts:1650-1661`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:52-58`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
+The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`, `packages/core/src/plugin-manifest.ts:381-457`); the registry path and file mode (`packages/cli/src/plugin-store.ts:95-98`, `packages/cli/src/plugin-store.ts:558-572`, `packages/cli/src/connect/store.ts:196-226`); servers resolved as untrusted (`packages/core/src/plugin-registry.ts:216-324`, `packages/core/src/mcp.ts:1675-1690`); chat's use of it (`packages/cli/src/chat/plugin-mcp-servers.ts:72-78`); the pack store defaults (`packages/cli/src/capability-packs-command.ts:922-928`).
 
 </details>
 
@@ -39,7 +42,7 @@ The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:17-21`,
 
 - **One server for yourself:** `omega mcp add` is enough ([The `omega mcp` command](tools/mcp.md#the-omega-mcp-command)).
 - **Code that must run inside the Omega process**, such as a provider or a hook: plugins load only MCP servers ([Limits](#limits)).
-- **Installing from a registry or a URL:** plugins install from [local directories](#read-what-it-will-do-then-install-it) only.
+- **Installing from an arbitrary URL:** plugins accept reviewed Hub references, not unverified archives. Use [local directories](#read-what-it-will-do-then-install-it) for a package you have inspected yourself.
 
 ## Set up
 
@@ -81,7 +84,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
 }
 ```
 
-`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. `commands` is not something `omega-plugin/v1` loads, so it is recorded and reported, but not acted on.
+`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
 
 ### Read what it will do, then install it
 
@@ -120,7 +123,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:120-601`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:339-355`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:454-475`, `packages/cli/src/plugin-store.ts:112-353`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:256-769`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:500-516`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:524-545`, `packages/cli/src/plugin-store.ts:113-354`).
 
 </details>
 
@@ -308,17 +311,19 @@ For capability pack structure and loading rules, see [Capability packs](plugins-
 | `homepage` | `string` | none | Shown when installing. |
 | `engines.omega` | `string` | `"*"` | The Omega versions it runs on: `*`, `>=X.Y.Z` or `^X.Y.Z`. |
 | `config` | `{ name, description?, required?, secret? }[]` | `[]` | Environment variables the plugin reads. |
-| `contributes.mcpServers` | `{ name, command?, args?, env?, url?, headers?, tools? }[]` | required | The MCP servers the plugin runs; at least one. |
+| `contributes.mcpServers` | `{ name, command?, args?, env?, url?, headers?, tools? }[]` | `[]` | The MCP servers the plugin runs. |
+| `contributes.commands` | `{ name, prompt, summary?, usage?, argumentHint? }[]` | `[]` | Prompt commands; each starts a model turn with its `prompt` and runs no plugin code. |
 
 - **`manifest`**, **`id`**, **`name`**, **`version`** and **`description`** are required. The `id` must have a dot, such as `acme.notes`, so a plugin's servers, named `<id>.<server>`, cannot take the name of any server you configured yourself. **`publisher`** and **`homepage`** are shown at install.
-- **`engines.omega`** is checked against the running CLI's version; a plugin outside its range reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
+- **`engines.omega`** is checked against the running CLI's version: `add` installs nothing outside its range, and an installed plugin the running CLI no longer meets reads `engine-mismatch` and is not started. Only `*`, `>=X.Y.Z` and `^X.Y.Z` parse; anything else is refused at install.
 - **`config`** lists variables by name, in upper snake case. Each is **`required`** and **`secret`** unless it says `false`: a missing required variable holds the plugin in `needs-config`, and the CLI prints a variable's name and at no point its value.
 - **`contributes.mcpServers`** entries each have a **`name`** (lowercase) and exactly one of **`command`** (stdio) or **`url`** (HTTP):
   - **`command`** is a program on `PATH` or a path inside the plugin; an absolute path or `..` is refused, and a path inside the plugin must exist at install.
   - **`args`** and **`env`** may use `${pluginRoot}` and `${config:NAME}`; a `${config:NAME}` of an undeclared variable is refused. `env` names must be upper snake case.
   - **`url`** must be HTTPS, or HTTP on a loopback address; **`headers`** may use the same placeholders.
   - **`tools`** is an allowlist of the server's own tool names; without it, every tool is offered.
-- Any other key under `contributes`, such as `commands` or `hooks`, is recorded as not loaded.
+- A plugin needs at least one MCP server or prompt command. **`contributes.commands`** entries each have a lowercase **`name`** and a **`prompt`**; a list with no `prompt`, such as names only, is recorded as not loaded.
+- Any other key under `contributes`, such as `hooks`, is recorded as not loaded.
 
 <!-- include: examples/docs/integrations/ix2/plugins/manifest-rules.ts#L3-L42 -->
 ```ts
@@ -368,7 +373,7 @@ if (process.argv[1] === import.meta.filename) main();
 1. An absolute path could run any program on the machine, so it is refused.
 2. Plain HTTP only to 127.0.0.1, `localhost` or `::1`.
 3. A placeholder must name a declared variable.
-4. A plugin must run at least one MCP server.
+4. A plugin must declare at least one MCP server or prompt command; command names alone are neither.
 5. How `engines.omega` ranges match.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/ix2/plugins/manifest-rules.ts -->
@@ -379,7 +384,7 @@ absolute command   contributes.mcpServers[0].command must not be an absolute pat
 plain http         contributes.mcpServers[0].url must be https (http is accepted only for loopback)
 undeclared config  contributes.mcpServers[0].env.TOKEN references ${config:NOTES_TOKEN} but the manifest does not declare a config var named NOTES_TOKEN
 engine range       engines.omega "~1.2" is not a supported range (use *, >=X.Y.Z, or ^X.Y.Z)
-no server          contributes.mcpServers must declare at least one server (an MCP server is the only executable contribution omega-plugin/v1 loads)
+no server          contributes must declare at least one MCP server or command
 engines.omega * on 0.0.1: true
 engines.omega >=0.0.1 on 0.0.1: true
 engines.omega ^1.0.0 on 0.0.1: false
@@ -387,7 +392,7 @@ engines.omega ^1.0.0 on 0.0.1: false
 
 <details><summary>Source</summary>
 
-Every rule above (`packages/core/src/plugin-manifest.ts:116-121`, `packages/core/src/plugin-manifest.ts:153-314`, `packages/core/src/plugin-manifest.ts:316-387`); engine ranges (`packages/core/src/plugin-manifest.ts:400-425`); the command-exists check at install (`packages/cli/src/plugin-store.ts:391-407`).
+Every rule above (`packages/core/src/plugin-manifest.ts:131-137`, `packages/core/src/plugin-manifest.ts:169-330`, `packages/core/src/plugin-manifest.ts:381-457`); engine ranges (`packages/core/src/plugin-manifest.ts:470-495`); the command-exists check at install (`packages/cli/src/plugin-store.ts:392-408`).
 
 </details>
 
@@ -472,7 +477,7 @@ files changed  not started: drifted
 
 <details><summary>Source</summary>
 
-The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:183-275`); placeholders (`packages/core/src/plugin-manifest.ts:477-485`).
+The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `packages/core/src/plugin-registry.ts:200-324`); placeholders (`packages/core/src/plugin-manifest.ts:547-555`).
 
 </details>
 
@@ -507,7 +512,7 @@ Every command takes `--json`, and `--store` and `--journal` to move the two file
 
 <details><summary>Source</summary>
 
-The plugin commands and their flags (`packages/cli/src/plugin-command.ts:60-140`); the walk and its caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
+The plugin commands and their flags (`packages/cli/src/plugin-command.ts:63-277`); the walk and its caps (`packages/cli/src/plugin-store.ts:39-49`, `packages/cli/src/plugin-store.ts:113-156`); the pack commands (`packages/cli/src/capability-packs-command.ts:62-583`); read options and their defaults (`packages/cli/src/capability-packs-command.ts:844-865`, `packages/core/src/capability-packs.ts:460-466`); the help text (`packages/cli/src/capability-packs-command.ts:1038-1058`).
 
 </details>
 
@@ -527,7 +532,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:60-140`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:218-300`, `packages/core/src/plugin-registry.ts:207-232`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/src/plugin-registry.ts:224-249`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 
@@ -535,8 +540,8 @@ Plugin failures (`packages/cli/src/plugin-command.ts:218-300`, `packages/core/sr
 
 > [!WARNING]
 > **Limits.**
-> - Plugins install from local directories only; there is no plugin registry or download.
-> - A plugin contributes MCP servers and nothing else; commands, hooks and providers are recorded, not loaded.
+> - Plugins install from local directories or reviewed Hub references only; there is no download from an arbitrary URL.
+> - A plugin contributes MCP servers and prompt commands and nothing else; hooks and providers are recorded, not loaded.
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
 > - A plugin's stdio server is an ordinary process with your user's permissions. Omega limits its environment and gates its tool calls, not what the process itself does.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.

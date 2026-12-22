@@ -300,7 +300,7 @@ export class ContainerSandboxProvider
     const configuredRuntime = ownField(config, "containerRuntime") ?? containerRuntimePreference();
     const configuredBinary = nonEmpty(ownField(config, "binaryPath"));
     this.binaryPath = configuredBinary ?? (() => {
-      try { return resolveDefaultContainerRuntimeExecutable({ PATH: process.env.PATH, OMEGA_CONTAINER_RUNTIME: configuredRuntime }).path; }
+      try { return resolveDefaultContainerRuntimeExecutable({ PATH: process.env.PATH, OMEGA_CONTAINER_RUNTIME: configuredRuntime }, { root: this.baseDir }).path; }
       catch (error) { if (configuredRuntime === "podman") throw error; return DEFAULT_CONTAINER_BINARY; }
     })();
     this.defaultTimeoutMs = positiveOr(ownField(config, "defaultTimeoutMs"), DEFAULT_CONTAINER_TIMEOUT_MS);
@@ -1597,7 +1597,9 @@ export class ContainerSandboxProvider
         pidsLimit: positiveOr(input.pidsLimit, DEFAULT_BROWSER_CONTAINER_PIDS_LIMIT),
         shmSize: nonEmpty(input.shmSize) ?? DEFAULT_BROWSER_CONTAINER_SHM_SIZE,
         envArgs,
-        takeoverNetwork: takeoverNetwork.name
+        takeoverNetwork: takeoverNetwork.name,
+        ...(ownField(this.policy, "seccompProfile") !== undefined ? { seccompProfile: ownField(this.policy, "seccompProfile")! } : {}),
+        ...(ownField(this.policy, "apparmorProfile") !== undefined ? { apparmorProfile: ownField(this.policy, "apparmorProfile")! } : {})
       });
       browserRunAttempted = true;
       const run = await runContainer({

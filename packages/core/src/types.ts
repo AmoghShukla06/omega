@@ -2487,10 +2487,10 @@ export interface Sandbox {
    * must return lexical first-N entries only after complete enumeration; a deadline receipt must
    * not present a partial sample as a complete listing.
    */
-  listEntriesBounded?(
-    path: string,
-    options: SandboxBoundedListEntriesOptions
-  ): Promise<SandboxBoundedDirectoryListing>;
+  listEntriesBounded?(path: string, options: SandboxBoundedListEntriesOptions): Promise<SandboxBoundedDirectoryListing>;
+  /** What a search under `path` must leave out, by the rules `readFile` is checked against; `undefined` when no path is protected. Throws when `path` itself is.
+   * `grep` and `find_files` ask it before every search and check every result with it. Optional: without it they filter nothing, so a sandbox that refuses some reads should implement it. */
+  searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
   /** Rename/move within the sandbox, preserving bytes (a read+write round trip does not). */
   moveFile?(from: string, to: string, options?: SandboxMoveOptions): Promise<void>;
   /** Copy within the sandbox, preserving bytes. */
@@ -2624,6 +2624,7 @@ export type TraceEventKind =
   | "tool.reliability.applied"
   | "tool.preaction.authorized"
   | "tool.syscall.authorized"
+  | "agent.control"
   | "agent.message.sent"
   | "agent.task.delegated"
   | "agent.task.completed"
@@ -2794,9 +2795,9 @@ export interface ModelRequest {
     /**
      * Anthropic ephemeral breakpoints: last system block, last tool, or last message's final content block.
      * Replaces the provider's `promptCaching` default; [] disables it. Omit to retain that default.
-     * Direct OpenRouter chat marks only requested breakpoints supported by the primary and all serialized fallbacks:
-     * anthropic/* supports all three; google/gemini* only lastMessage (non-system text); other models support none.
-     * Missing targets are skipped; agent.promptCaching: false disables routed markers.
+     * Direct OpenRouter chat marks the requested breakpoints (all three when omitted with tools or an assistant turn)
+     * that the primary and all serialized fallbacks support: anthropic/* all; google/gemini* only lastMessage; others none.
+     * Missing targets are skipped; [] or agent.promptCaching: false disables routed markers.
      * On Bedrock, Claude and Nova models send a `cachePoint` for each requested breakpoint (Nova takes none on tools).
      */
     readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
@@ -2938,4 +2939,24 @@ export interface VerifyGatePolicy {
    * mutation. Absent preserves accepting any exit-zero command in fallback mode.
    */
   readonly acceptsFallbackCall?: (call: ToolCall) => boolean;
+}
+
+/** One protected path below a search path. */
+export interface SandboxProtectedSearchPath {
+  /** The protected path as a refused read names it: relative to the sandbox root. */
+  readonly name: string;
+  /** Where it is, relative to the path searched, with `/` separators. */
+  readonly fromSearch: string;
+  /** Where the search meets it, relative to the sandbox root, with `/` separators. */
+  readonly fromRoot: string;
+}
+
+/** What a search must leave out so that it shows nothing a file read would refuse. See {@link Sandbox.searchProtection}. */
+export interface SandboxSearchProtection {
+  /** The protected paths below the search path that exist now, so the search need not walk them. */
+  readonly excluded: readonly SandboxProtectedSearchPath[];
+  /** The protected path that `path` (relative to the sandbox root, or absolute) is or is inside, links resolved; `undefined` when a read of it is allowed. */
+  readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+  /** `true` when the path searched is protected and the user allowed reads of it. The search then gives the path to the engine as data, because a command that names it is refused. */
+  readonly readAllowed?: boolean;
 }

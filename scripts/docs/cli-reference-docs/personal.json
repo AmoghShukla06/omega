@@ -9,9 +9,19 @@
     "--no-probe": "Skip the live health request to the server.",
     "--service": "Also check the installed user service.",
     "--require-service": "Report a problem when no user service is installed.",
-    "--install-service": "Include installing the user service in the recovery plan.",
-    "--activate-service": "Include loading or restarting the user service in the recovery plan.",
     "--apply": "Carry out the recovery plan instead of only printing it.",
     "--reason": "Why the process is being stopped, recorded with the request."
+  },
+  "subcommandFlags": {
+    "service": {
+      "--platform": "The service manager the artifact was generated for: `launchd`, `systemd` or `windows-task`.",
+      "--name": {
+        "summary": "The service name the artifact was generated with.",
+        "default": "omega-personal"
+      },
+      "--label": "The service label the artifact was generated with, when it is not the one derived from `--platform` and `--name`.",
+      "--service-dir": "The directory that holds the artifact, when it is not the platform's usual service directory.",
+      "--activate": "Unload or disable the service before removing its artifact."
+    }
   }
 }

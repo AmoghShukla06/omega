@@ -53,7 +53,7 @@ In `default` and `auto-edit`, the compact [approval card](orchestration-script-r
 
 <details><summary>Source</summary>
 
-Approval requirements: `packages/cli/src/chat/orchestration-script-approval.ts:23-44` and `packages/cli/src/chat/orchestration-script-approval.ts:55-58`. Plan mode: `packages/cli/src/chat/approval-gate.ts:568-570` and `packages/cli/src/chat/approval-gate.ts:708-715`. Scan findings: `packages/cli/src/chat/orchestration-script-scan.ts:294-300` and `packages/cli/src/chat/orchestration-script-tool.ts:252-260`.
+Approval requirements: `packages/cli/src/chat/orchestration-script-approval.ts:23-44` and `packages/cli/src/chat/orchestration-script-approval.ts:55-58`. Plan mode: `packages/cli/src/chat/approval-gate.ts:572-574` and `packages/cli/src/chat/approval-gate.ts:712-719`. Scan findings: `packages/cli/src/chat/orchestration-script-scan.ts:294-300` and `packages/cli/src/chat/orchestration-script-tool.ts:252-260`.
 
 Plan-mode display: `packages/cli/src/chat/tui/turn-error-copy.ts:336-341`. Live phase: `packages/cli/src/chat/orchestration-script-chip.ts:55-65`, `packages/cli/src/chat/orchestration-script-slash.ts:439-447` and `packages/cli/src/chat/orchestration-script-registry.ts:119-129`. Settled phase history: `packages/cli/src/chat/orchestration-script-phase.ts:39-49` and `packages/cli/src/chat/orchestration-script-tool.ts:387-403`.
 

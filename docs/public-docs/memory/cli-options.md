@@ -326,7 +326,7 @@ Each record is listed with its id, its `orgId` when it names one, and its `creat
 
 The command does not write to the store or its directory at any point. It reads a JSON file as the store does. It opens a SQLite database read-only, with `immutable=1` when no `-wal` or `-shm` file is beside it, so SQLite creates no lock or log file.
 
-A `-wal` or `-shm` file is there when a writer has the database open, or a crashed writer left it. The command then copies the database and those files into a private temporary directory. It reads the copy through its write-ahead log, so the last writes are listed, and deletes it after. It refuses any other argument, `--tenancy=<mode>`, and a second, different `--store` or `--tenancy`.
+A `-wal` or `-shm` file is there when a writer has the database open, or a crashed writer left it. The command then copies the database and those files into a private temporary directory. It reads the copy through its write-ahead log, so the last writes are listed, and deletes it after. It refuses any other argument, and a second, different `--store` or `--tenancy`; `--tenancy=<mode>` is read as `--tenancy <mode>`.
 
 ## `key export`
 

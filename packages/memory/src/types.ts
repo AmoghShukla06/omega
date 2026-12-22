@@ -1445,4 +1445,20 @@ export interface MemoryPolicy {
    * `model`; an id absent from the provider registry is ignored. Read as own data only.
    */
   readonly extractionModel?: string;
+  // Declared last so the lines above keep their numbers (docs cite them).
+  /**
+   * Where the run places recalled memory. `"system"` renders it in the system message, as before. `"turn"` leaves recalled memory out of the system message and puts the rendered context pack, under a heading with no version id or token estimate, in a `<recalled-memory>` block at the start of the run's input user message; a caller that stores the run's `messages` (less the system message) and passes them back as `history` keeps each turn's block in place on later turns; that history grows by one pack per turn, and forgetting a record does not remove copies already in it. Only an own data property equal to `"turn"` selects it: other values, inherited values and accessors keep `"system"`, and an accessor is not invoked. With `"turn"`, a memory block edited during a run (the agent's own working memory or a shared block) puts the refreshed context pack in the system message for the rest of that run, and a fresh start keeps the run's block in the transcript it rebuilds. `omega chat` keeps `"system"`, and agent spec files cannot set it yet.
+   *
+   * @default "system"
+   */
+  readonly recallPlacement?: "system" | "turn";
+  /**
+   * Record kinds that are admitted into every context pack without keyword overlap. This is useful
+   * for standing procedures and other small, high-signal rules that should remain visible across
+   * unrelated tasks. Tenant, expiry and admission gates still apply. At most 8 such records join a pack,
+   * the newest first, in addition to the ranked recall's entry limit (`topK`); the token budget still applies. A record that another visible
+   * record replaces is left out, and a record in the pack only because of this option is no evidence for the answer
+   * contract. A store that cannot list them adds none.
+   */
+  readonly alwaysKinds?: MemoryKind[];
 }

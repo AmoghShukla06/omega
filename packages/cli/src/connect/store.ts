@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, unlink } from "node:fs/promises";
+import { chmod, lstat, mkdir, open } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { renameWithRetry } from "@omega/core";
+// No static import of `@omega/core` here: the chat help page and the first screen load this file (see withLock).
 import { RedactedSecret } from "./redacted-secret.js";
 
 /**
@@ -132,8 +132,30 @@ const STORE_DIR = ".omega";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const LOCK_FILE = "connect.lock";
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
+const STALE_LOCK_MS = 15_000;
+
+export class InvalidOmegaProfileError extends Error {
+  readonly rawValue: string;
+  constructor(rawValue: string) {
+    super(
+      `Invalid ${OMEGA_PROFILE_ENV} value "${rawValue}": profile names must start with a letter or digit and use only lower-case letters, digits, "-" or "_" (max 64 characters). Fix or unset ${OMEGA_PROFILE_ENV}.`
+    );
+    this.name = "InvalidOmegaProfileError";
+    this.rawValue = rawValue;
+  }
+}
+
+/** Validate `$OMEGA_PROFILE` when set; returns canonical slug or undefined when unset. Throws on invalid values. */
+export function validateOmegaProfileEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = env[OMEGA_PROFILE_ENV]?.trim();
+  if (raw === undefined || raw.length === 0) return undefined;
+  const slug = profileSlug(raw);
+  if (slug === undefined) {
+    throw new InvalidOmegaProfileError(raw);
+  }
+  return slug;
+}
 
 /**
  * The stable OAuth identity used to guard a refresh write. These values are redacted in memory and
@@ -182,7 +204,7 @@ export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string
 /**
  * The scoped home for a profile: the base home for `default` (or an unsafe name — fail-safe, never a
  * traversal), else `<base>/profiles/<slug>`. Pure; both {@link connectHomeDir} and the profile
- * registry derive scoped paths through it so they always agree.
+ * registry derive scoped paths through it so they always agree with `@omega/core`'s `omegaUserConfigPath`.
  */
 export function profileHomeDir(base: string, name: string): string {
   const slug = profileSlug(name);
@@ -194,8 +216,8 @@ export function profileHomeDir(base: string, name: string): string {
 
 /**
  * Resolve the machine-global Connect home, SCOPED to the active profile named by `$OMEGA_PROFILE`.
- * With no active profile this is exactly {@link connectBaseHomeDir} (unchanged legacy behavior); with
- * one, it is that profile's isolated subtree.
+ * CLI entrypoints validate `$OMEGA_PROFILE` strictly via {@link validateOmegaProfileEnv}; this
+ * path helper stays fail-safe so it always matches `@omega/core`'s `omegaUserConfigPath`.
  */
 export function connectHomeDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = connectBaseHomeDir(env);
@@ -357,30 +379,17 @@ export class OmegaConnectStore {
     } finally {
       await handle.close();
     }
-    await renameWithRetry(tmp, this.file); noteConnectStoreWritten();
+    await (await import("./core-rename-retry.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) throw new Error(`Timed out acquiring Connect store lock: ${this.lockFile}`);
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return (await import("@omega/core")).withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse symlinks, FIFOs/non-regular files, and group/other-accessible secret files without blocking. */

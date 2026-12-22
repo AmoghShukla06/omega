@@ -11,5 +11,5 @@ export async function main(root: string) {
   });
   const { shell } = sandbox.describeConfinement(); // (2)
   const result = await sandbox.run({ command: "node", args: ["--version"] });
-  return { writeConfinement: shell.writeConfinement, exitCode: result.exitCode };
+  return { writeConfinement: shell.writeConfinement, mountNamespace: shell.mountNamespace?.enforced, exitCode: result.exitCode };
 }

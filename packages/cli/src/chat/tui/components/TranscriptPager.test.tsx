@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { TranscriptPager } from "./TranscriptPager.js";
 import { defaultTuiTheme } from "../theme.js";
-import { buildTranscriptEntries, type TranscriptSource } from "../transcript-source.js";
+import { buildTranscriptEntries, pagerFooterHint, pagerPositionLine, type TranscriptSource } from "../transcript-source.js";
 import type { TuiMessage } from "../types.js";
 
 let seq = 0;
@@ -122,6 +122,47 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     expect(lastFrame() ?? "").toContain("ERROR");
   });
 
+  it("e selects the user entry under the cursor", async () => {
+    const onEdit = vi.fn();
+    const source = sourceOf([msg("user", "fix this"), msg("assistant", "done")]);
+    const { stdin, lastFrame } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={false} rows={10} onClose={noop} onToggleRaw={noop} onEdit={onEdit} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("fix this"));
+    stdin.write("e");
+    await vi.waitFor(() => expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ rawText: "fix this", turn: 1 })));
+  });
+
+  it("e edits the message on screen below a line that wraps", async () => {
+    const onEdit = vi.fn();
+    const source = sourceOf([msg("user", "x".repeat(200)), msg("assistant", "done"), msg("user", "second ask"), msg("assistant", `${"tail\n".repeat(12)}end`)]);
+    const { stdin, lastFrame } = render(
+      <TranscriptPager theme={defaultTuiTheme} source={source} raw={false} columns={40} rows={4} onClose={noop} onToggleRaw={noop} onEdit={onEdit} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("xxxx"));
+    // The body starts below the blank row under the title.
+    const firstBodyRow = (): string => (lastFrame() ?? "").split("\n").slice(1).join("\n").split(/│ +│\n/u)[1]?.split("\n")[0] ?? "";
+    for (let step = 0; step < 30 && !firstBodyRow().includes("second ask"); step += 1) {
+      const before = lastFrame();
+      stdin.write("j");
+      await vi.waitFor(() => expect(lastFrame()).not.toBe(before));
+    }
+    expect(firstBodyRow()).toContain("second ask");
+    stdin.write("e");
+    await vi.waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1));
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ rawText: "second ask", turn: 2 }));
+  });
+
+  it("the footer takes at most two rows at 80 columns, position included", () => {
+    for (const wrapMode of [true, false]) {
+      const footer = `${pagerPositionLine(98_765, 40, 123_456)} · ${pagerFooterHint(wrapMode)}`;
+      expect(footer.length).toBeLessThanOrEqual(2 * 76 - 12);
+      for (const key of ["/ search", "e edit", "r raw", "/copy <n>", "q close"]) expect(footer).toContain(key);
+    }
+    expect(pagerFooterHint(true)).toContain("w no-wrap");
+    expect(pagerFooterHint(false)).toContain("w wrap ←/→");
+  });
+
   it("q closes and r toggles raw mode", async () => {
     const onClose = vi.fn();
     const onToggleRaw = vi.fn();
@@ -178,6 +219,10 @@ describe("TranscriptPager (Ctrl-T overlay)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("lines 4–8 of 31"));
     // the draft stays a bare "/…" prompt — the raw sequence was NOT typed into it
     expect(lastFrame() ?? "").toContain("/▌");
+  });
+
+  it("advertises the edit shortcut", () => {
+    expect(pagerFooterHint()).toContain("e edit");
   });
 
   it("shows the empty-state line when there is nothing to page", () => {
