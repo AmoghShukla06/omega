@@ -263,9 +263,7 @@ export async function compareLaneWithWorkspace(input: {
       lines(["ls-files", "--others", "--exclude-standard", "-z"])
     ]);
     const changed = [...new Set([...tracked, ...added])].sort();
-    const workspace = realpathSync(input.workspaceRoot);
-    const top = realpathSync(topLevel);
-    const written = new Set(input.written.map((file) => path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")));
+    const written = repositoryPaths(input.workspaceRoot, topLevel, input.written);
     const pending: string[] = [];
     for (const file of changed) {
       const state = await laneFileInWorkspace(checkout, baseRef, topLevel, file);
@@ -275,6 +273,40 @@ export async function compareLaneWithWorkspace(input: {
   } catch {
     return undefined;
   }
+}
+
+function repositoryPaths(workspaceRoot: string, topLevel: string, files: readonly string[]): ReadonlySet<string> {
+  const workspace = realpathSync(workspaceRoot);
+  const top = realpathSync(topLevel);
+  return new Set(files.map((file) => path.relative(top, path.resolve(workspace, file)).split(path.sep).join("/")));
+}
+
+/**
+ * The same for a lane whose checkout is gone. Only its recorded status and diff are left, so a file counts as merged
+ * when a merge turn wrote it and the diff held all of its change, or when the lane deleted it and it is gone here too.
+ */
+export async function compareRecordWithWorkspace(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "diffSummary">;
+  /** The recorded status's paths, from the repository root. */
+  readonly changed: readonly string[];
+  /** The files this merge turn wrote, and those earlier ones wrote. */
+  readonly written: readonly string[];
+  readonly writtenBefore: readonly string[];
+}): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) return undefined;
+  const now = repositoryPaths(input.workspaceRoot, topLevel, input.written);
+  const before = repositoryPaths(input.workspaceRoot, topLevel, input.writtenBefore);
+  const whole = (input.worktree.diffSummary ?? "").split(/^(?=diff --git )/mu)
+    .filter((part) => !part.endsWith("\n... truncated ...") && !/^Binary files .* differ$/mu.test(part));
+  const pending = input.changed.filter((file) => {
+    const part = whole.find((candidate) => candidate.split("\n", 1)[0]!.endsWith(` b/${file}`));
+    if (part === undefined) return true;
+    if (/^deleted file mode /mu.test(part)) return existsSync(path.join(topLevel, file));
+    return !now.has(file) && !before.has(file);
+  });
+  return { changed: input.changed, pending, edited: input.changed.some((file) => now.has(file)) };
 }
 
 async function laneFileInWorkspace(checkout: string, baseRef: string, topLevel: string, file: string): Promise<"merged" | "conflict" | "missing"> {

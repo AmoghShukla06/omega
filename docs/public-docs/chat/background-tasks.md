@@ -217,7 +217,7 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 `/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact (each changed file's name and 6,000 characters of diff) and, until that turn ends, the files in the lane's checkout. It inspects the workspace and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
 
-While your workspace lacks some of the lane's changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once the merge turn wrote it. Without a checkout, the merge uses the recorded diff and says when it is incomplete.
+While your workspace lacks some of the lane's changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once the merge turn wrote it. Without a checkout, the merge uses the recorded diff and says when it is incomplete.
 
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
@@ -447,7 +447,7 @@ In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or wh
 - `on-event <name>` fires on `/schedule fire-event <name>`.
 - `list` shows the schedules, and `cancel <id>` removes one.
 
-Chats open on one project share schedules. A due prompt runs once, in the chat that created it or, after 5 seconds, in another.
+Chats on one project share schedules. Among full-screen chats a due prompt runs once: in its own or, after 5 seconds, another.
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 

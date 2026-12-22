@@ -39,6 +39,6 @@ export function formatChatBackgroundMergeReceiptNotice(
   }
   const editCount = latestReceipt.edits.length;
   const pending = formatMergePending(latestReceipt);
-  const kept = pending.length > 0 ? `; the task's checkout is kept, run /merge-task ${latestReceipt.taskId} for them` : "";
-  return `merge receipt: ${latestReceipt.id} · ${latestReceipt.status} · ${editCount} file edit${editCount === 1 ? "" : "s"}${pending}${kept}`;
+  const next = pending.length > 0 ? `; run /merge-task ${latestReceipt.taskId} for them` : "";
+  return `merge receipt: ${latestReceipt.id} · ${latestReceipt.status} · ${editCount} file edit${editCount === 1 ? "" : "s"}${pending}${next}`;
 }

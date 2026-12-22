@@ -81,6 +81,59 @@ describe("a task whose checkout is gone", () => {
     expect(formatBackgroundTasks([task], false)).not.toContain("/merge-task");
   });
 
+  it("still offers the merge when the turn wrote none, or only some, of the task's files", async () => {
+    const { workspace, runtime, task } = await laneWithoutCheckout({
+      "a.txt": "lane\n",
+      "new.txt": "new\n",
+    });
+    const merge = async (turn: number, file: string, content: string) => {
+      writeFiles(workspace, { [file]: content });
+      return (
+        await runtime.recordMergeReceipt({
+          taskId: task.id,
+          artifactId: task.artifact!.id,
+          turn,
+          deltas: [{ path: file, before: null, after: content }],
+        })
+      )?.mergeReceipts?.at(-1);
+    };
+    expect(await merge(1, "notes.txt", "unrelated\n")).toMatchObject({
+      status: "no_changes",
+      pending: ["a.txt", "new.txt"],
+    });
+    expect(formatBackgroundArtifact(task, false)).toContain("/merge-task bg-1");
+    expect(await merge(2, "a.txt", "lane\n")).toMatchObject({
+      status: "applied",
+      pending: ["new.txt"],
+    });
+    expect(formatBackgroundTasks([task], false)).toContain("/merge-task bg-1");
+    expect((await merge(3, "new.txt", "new\n"))?.pending).toBeUndefined();
+    expect(formatBackgroundArtifact(task, false)).toContain("merged    : merge-bg-1-3");
+  });
+
+  it("does not call a file merged whose recorded change was incomplete", async () => {
+    const { workspace, runtime, task } = await laneWithoutCheckout({
+      "a.txt": "lane\n",
+      "big.txt": "x\n".repeat(5_000),
+    });
+    writeFiles(workspace, { "a.txt": "lane\n", "big.txt": "x\n" });
+    const deltas = ["a.txt", "big.txt"].map((file) => ({
+      path: file,
+      before: null,
+      after: "written\n",
+    }));
+    const receipt = (
+      await runtime.recordMergeReceipt({
+        taskId: task.id,
+        artifactId: task.artifact!.id,
+        turn: 1,
+        deltas,
+      })
+    )?.mergeReceipts?.at(-1);
+    expect(receipt).toMatchObject({ status: "applied", pending: ["big.txt"] });
+    expect(formatBackgroundArtifact(task, false)).not.toContain("nothing is left to merge");
+  });
+
   it("gives every merge receipt its own id when a resumed chat counts turns from the start again", () => {
     const artifact: ChatBackgroundArtifact = {
       id: "artifact-bg-1",

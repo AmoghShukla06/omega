@@ -379,7 +379,7 @@ export function formatBackgroundMergeOutsideLines(taskId: string, note: Backgrou
 }
 
 /** Every path a lane's recorded `git status --short` lists (a rename's new path), git's quoting undone. */
-function statusPaths(status: string): string[] {
+export function statusPaths(status: string): string[] {
   return status.split("\n").flatMap((line) => {
     // summarizeBackgroundWorktree trims the status, so its first line can lose the leading space of ` M`.
     const entry = /^[ MADRCUT?!]{1,2} (.+)$/u.exec(line)?.[1];

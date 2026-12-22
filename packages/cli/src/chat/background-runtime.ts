@@ -64,12 +64,13 @@ import {
   backgroundWorktreeBucket,
   backgroundWorktreeSessionDirName,
   compareLaneWithWorkspace,
+  compareRecordWithWorkspace,
   laneCheckoutPath,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
 } from "./background-worktrees.js";
-import { commitTaskTreeLaneBase, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
+import { commitTaskTreeLaneBase, statusPaths, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
 import {
   createWorktreeSweepFsIo,
   resolveWorktreeSweepMaxAgeMs,
@@ -1408,12 +1409,20 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || artifact === undefined || artifact.id !== receiptInput.artifactId) {
       return undefined;
     }
-    // What the turn edited does not say what it merged: compare the lane's files with the workspace. A checkout that is
-    // already gone has nothing to compare or to keep.
-    const lane = task.worktree !== undefined && existsSync(task.worktree.path)
-      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written: receiptInput.deltas.map((delta) => delta.path) })
-      : undefined;
-    const keepCheckout = task.worktree !== undefined && existsSync(task.worktree.path) && lane?.pending.length !== 0;
+    // What the turn edited does not say what it merged: compare the lane's files with the workspace, or, when its
+    // checkout is gone, what was recorded of them.
+    const checkoutExists = task.worktree !== undefined && existsSync(task.worktree.path);
+    const written = receiptInput.deltas.map((delta) => delta.path);
+    const lane = task.worktree !== undefined && checkoutExists
+      ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written })
+      : artifact.worktree === undefined ? undefined : await compareRecordWithWorkspace({
+        workspaceRoot: input.workspaceRoot,
+        worktree: artifact.worktree,
+        changed: statusPaths(ownField(artifact.worktree, "status") ?? ""),
+        written,
+        writtenBefore: (artifact.mergeReceipts ?? []).flatMap((receipt) => receipt.edits.map((edit) => edit.path))
+      });
+    const keepCheckout = checkoutExists && lane?.pending.length !== 0;
     const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, receiptInput.deltas, lane === undefined || lane.changed.length === 0 ? undefined : {
       applied: lane.pending.length === 0 || (receiptInput.deltas.length > 0 && (
         lane.pending.length < lane.changed.length || lane.edited

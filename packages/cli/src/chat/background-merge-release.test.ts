@@ -98,9 +98,13 @@ describe("a merge releases the lane's checkout only once all of its work is in t
   });
 
   it("takes the merge turn's own version of a file whose changes conflict", async () => {
-    const { workspace, checkout, merge } = await mergedLane((checkout) => writeFiles(checkout, { "b.txt": "lane\n" }));
+    const { workspace, checkout, merge } = await mergedLane((checkout) =>
+      writeFiles(checkout, { "b.txt": "lane\n" }),
+    );
     writeFiles(workspace, { "b.txt": "mine\n" });
-    expect((await merge(1, { "a.txt": LINES("a", "z") }))?.mergeReceipts?.at(-1)?.pending).toEqual(["b.txt"]);
+    expect((await merge(1, { "a.txt": LINES("a", "z") }))?.mergeReceipts?.at(-1)?.pending).toEqual([
+      "b.txt",
+    ]);
     const resolved = await merge(2, { "b.txt": "mine and lane\n" });
     expect(resolved?.mergeReceipts?.at(-1)).toMatchObject({ status: "applied" });
     expect(resolved?.mergeReceipts?.at(-1)?.pending).toBeUndefined();
