@@ -1,11 +1,29 @@
-import { appendFileSync, chmodSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { approvedEdit, closeEarlierEdits, dropRefusedEdit } from "./edit-history-surface.js";
 
-const wrote = { id: "call_0", name: "file_write", ok: true, content: { path: "a.txt", bytes: 2 } } as const;
-const refused = { id: "call_0", name: "file_write", ok: true, content: { ok: false, error: "Not written" } } as const;
+const wrote = {
+  id: "call_0",
+  name: "file_write",
+  ok: true,
+  content: { path: "a.txt", bytes: 2 },
+} as const;
+const refused = {
+  id: "call_0",
+  name: "file_write",
+  ok: true,
+  content: { ok: false, error: "Not written" },
+} as const;
 const failed = { id: "call_0", name: "file_write", ok: false, content: null } as const;
 
 let root = "";
@@ -45,7 +63,11 @@ describe("the undo entry of a refused or failed file_write", () => {
 
   it("is not touched by another tool's result, and may have an empty id", () => {
     const stack = [approvedEdit(root, "a.txt", null, "a\n", "")];
-    dropRefusedEdit(stack, { id: "", name: "file_read", ok: false, content: null }, { path: "a.txt" });
+    dropRefusedEdit(
+      stack,
+      { id: "", name: "file_read", ok: false, content: null },
+      { path: "a.txt" },
+    );
     expect(stack).toHaveLength(1);
     dropRefusedEdit(stack, { ...refused, id: "" }, { path: "a.txt", content: "a\n" });
     expect(stack).toEqual([]);
@@ -61,7 +83,10 @@ describe("the undo entry of a refused or failed file_write", () => {
 
   it.each([
     ["in place", () => appendFileSync(at("a.txt"), "tw")],
-    ["through a new file", () => (writeFileSync(at("a.tmp"), "one\n"), renameSync(at("a.tmp"), at("a.txt")))],
+    [
+      "through a new file",
+      () => (writeFileSync(at("a.tmp"), "one\n"), renameSync(at("a.tmp"), at("a.txt"))),
+    ],
   ])("stays when the write changed the file %s before it failed", (_how, change) => {
     writeFileSync(at("a.txt"), "one\n");
     const stack = [approvedEdit(root, "a.txt", "one\n", "two\n", "call_0")];
