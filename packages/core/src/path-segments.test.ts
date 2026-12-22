@@ -920,7 +920,7 @@ describe("request paths in the source", () => {
       "encodeURIComponent(String",
       "encodeURIComponent(key)",
     ],
-    "shell-line-paths.ts": ["${base}/${candidate}", "${base}/${text}"],
+    "shell-line-paths.ts": ["${base}/${candidate}"],
     "society-durable-queue-file.ts": ["encodeURIComponent(societyId)"],
     "society-runtime.ts": [
       "encodeURIComponent(culled.entityId)",
