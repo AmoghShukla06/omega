@@ -3295,7 +3295,7 @@
    "name": "omega worker --server (remote run-queue client)",
    "status": "works_partial",
    "placement": "EE",
-   "entry": "packages/cli/src/omega-server-client.ts:121,132,146",
+   "entry": "packages/cli/src/omega-server-client.ts:122,133,147",
    "identifiers": [
     "omega worker"
    ],
