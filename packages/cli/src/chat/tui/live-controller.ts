@@ -485,8 +485,7 @@ import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, ge
 import { checkManagedModePolicy, loadManagedSettings, managedModelRefusal } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
-import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
-import { createRewindRedoHandler } from "../rewind-surface.js";
+import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js"; import { createRewindRedoHandler } from "../rewind-surface.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
 import { checkHardBudgetRoutePricing, createChatHardBudgetController, parseMaxBudgetUsdFlag, type ChatHardBudgetController } from "../hard-budget.js";
 import {
@@ -5019,9 +5018,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // on /undo (forward-apply on /redo). No tool-layer threading — purely controller-side, git-backed (codex-style).
   let turnDiffs: string[] = [];
   const undoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
-  const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
-  /** Set once a `/rewind` restored files: puts back what that restore replaced. */
-  let redoRewindRestore: ReturnType<typeof createRewindRedoHandler> | undefined;
+  const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = []; let redoRewindRestore: ReturnType<typeof createRewindRedoHandler> | undefined; // set once a `/rewind` restored files: puts back what that restore replaced
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
   let structuredEditUndoTrimmed = 0;
@@ -8024,8 +8021,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               shellWriteTurns.pop();
             }
             if (filesRestored) {
-              redoStack.length = 0;
-              if (omega.rewindCheckpoints !== undefined) redoRewindRestore = createRewindRedoHandler(omega.rewindCheckpoints);
+              redoStack.length = 0; if (omega.rewindCheckpoints !== undefined) redoRewindRestore = createRewindRedoHandler(omega.rewindCheckpoints);
             }
           },
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts,

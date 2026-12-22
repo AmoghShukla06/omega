@@ -4,9 +4,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
-import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { ownField } from "../own-fields.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
-import { recordedDiffParts } from "./background-worktree-base.js";
-import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
+import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { ownField } from "../own-fields.js"; import { chatDiffExclusions } from "./diff-exclusions.js"; import { recordedDiffParts } from "./background-worktree-base.js"; import type { ChatBackgroundMergeReceipt } from "./background-tasks.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
