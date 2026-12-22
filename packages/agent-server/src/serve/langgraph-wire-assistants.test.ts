@@ -184,8 +184,8 @@ describe("assistants on a real agent server", () => {
     for (const query of ["?recurse=maybe", "?other=1", "?recurse=true&recurse=false"]) {
       expect((await call("GET", `/assistants/greet/subgraphs${query}`)).status, query).toBe(422);
     }
-    expect(await call("GET", "/assistants/no-such/subgraphs")).toMatchObject({ status: 404, json: { detail: "Not Found" } });
-    expect(await call("GET", "/assistants/no-such/subgraphs/x")).toMatchObject({ status: 404, json: { detail: "Not Found" } });
+    expect(await call("GET", "/assistants/no-such/subgraphs")).toMatchObject({ status: 404, json: { detail: "Assistant no-such not found" } });
+    expect(await call("GET", "/assistants/no-such/subgraphs/x")).toMatchObject({ status: 404, json: { detail: "Assistant no-such not found" } });
   });
 
   it("creates, versions, activates and deletes an assistant (preset) like langgraph_sdk", { timeout: 90_000 }, async () => {

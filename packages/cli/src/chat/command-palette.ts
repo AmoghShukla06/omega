@@ -628,6 +628,8 @@ export interface ChatCommandHomeEffectLabel {
 
 export interface ChatUnknownSlashCommandRenderOptions {
   readonly json?: boolean;
+  /** When true, suggest only commands present in the caller's active `palette` instead of the full global palette. */
+  readonly activePaletteOnly?: boolean;
 }
 
 interface ChatCommandPaletteRecordBuildOptions {
@@ -3319,7 +3321,12 @@ export function renderUnknownSlashCommand(
   if (unavailableHosted !== undefined) {
     return renderHostedBackendUnavailableCommand(trimmed, args, unavailableHosted, options);
   }
-  const rows = commandPaletteRecords(palette);
+  const rows =
+    options.activePaletteOnly === true
+      ? palette.map((entry) =>
+          commandRecord(entry.name, entry.summary, entry.source, entry.aliases, entry.acceptsArgs)
+        )
+      : commandPaletteRecords(palette);
   const exact = rows.find((entry) => commandTokens(entry).some((candidate) => candidate.toLowerCase() === token));
   const reason = exact !== undefined && !exact.acceptsArgs && args.length > 0
     ? "unexpected-arguments"

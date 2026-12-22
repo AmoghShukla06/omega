@@ -38,6 +38,10 @@ function stripAnsi(s: string): string {
   return s.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\x1b\]8;;[^\x07]*\x07/g, "");
 }
 
+function expectRowsWithin(frame: string, columns: number): void {
+  for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(columns);
+}
+
 describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyring", () => {
   const dirs: string[] = [];
   let oauthServer: Server;
@@ -442,6 +446,27 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subFrame).toContain("$0.048/vCPU-h");
     expect(subFrame).toContain("$0.00 paused/idle");
     expect(subFrame).not.toContain("$0.015/GiB-h");
+    for (const columns of [20, 16]) {
+      const narrow = stripAnsi(
+        render(
+          createElement(SubscribeCardOverlay, {
+            theme: DESIGNER_TUI_THEMES["future-agi"],
+            data: {
+              authenticated: true,
+              activePlan: "team",
+              accountLabel: "dev@example.com",
+              orgName: "Future AGI",
+              balanceUsd: 38.4,
+              monthlySpendUsd: 4.15,
+              subscribeUrl: "https://app.futureagi.com/billing/subscribe",
+              topUpUrl: "https://app.futureagi.com/billing/credits"
+            },
+            columns
+          })
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
 
     // Verify AuthProvidersOverlay TUI rendering (zero raw secrets)
     const summaries = listProviderSummaries(env);
@@ -462,6 +487,19 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(authFrame).not.toContain("fi_gw_token_99990000");
     expect(authFrame).not.toContain("sk-openai-test-0001");
     expect(authFrame).not.toContain("sk-ant-test-0002");
+    for (const columns of [20, 16]) {
+      const narrow = stripAnsi(
+        render(
+          createElement(AuthProvidersOverlay, {
+            theme: DESIGNER_TUI_THEMES["future-agi"],
+            providers: summaries,
+            activeProvider: "future-agi",
+            columns
+          })
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
 
     // Verify `/model` subscription backing resolution (Future AGI Credits vs BYOK · OpenAI)
     expect(

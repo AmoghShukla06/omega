@@ -11,12 +11,19 @@ interface RunBody {
 
 const enc = encodeURIComponent;
 
-export async function exerciseFork(call: StudioShapeCall, run: { readonly entryId: string; readonly input: unknown }): Promise<void> {
+export async function exerciseFork(call: StudioShapeCall, run: { readonly entryId: string; readonly input: unknown }, maxBodyBytes?: number): Promise<string[]> {
+  const notApplicable: string[] = ["seedThread 200", "seedThread 502"];
   const threadId = ((await call("POST", "/studio/v1/threads", { body: { entryId: run.entryId, name: "shape suite fork" } })).body as RunBody | undefined)?.id;
   await call("POST", "/studio/v1/runs/no-such-run/fork", { body: { checkpointId: "no-such-checkpoint" } });
   await call("POST", "/studio/v1/threads/no-such-thread/copy", { body: {} });
   await call("POST", "/studio/v1/threads/no-such-thread/state", { body: { values: { shape: 1 } } });
-  if (threadId === undefined) return;
+  await call("POST", "/studio/v1/threads/no-such-thread/seed", { body: { supersteps: [{ updates: [{ values: { shape: 1 } }] }] } });
+  if (threadId === undefined) { notApplicable.push("copyThread 422", "seedThread 400", "seedThread 413", "seedThread 422"); return notApplicable; }
+  const seedOf = `/studio/v1/threads/${enc(threadId)}/seed`;
+  await call("POST", seedOf, { body: "{" });
+  if (maxBodyBytes !== undefined) await call("POST", seedOf, { body: " ".repeat(maxBodyBytes + 1) });
+  else notApplicable.push("seedThread 413");
+  await call("POST", seedOf, { body: {} });
   const stateOf = `/studio/v1/threads/${enc(threadId)}/state`;
   await call("POST", `/studio/v1/threads/${enc(threadId)}/copy`, { body: { name: "" } });
   // Before its first run the thread has no state to write (409); a bad body is a 400.
@@ -43,5 +50,8 @@ export async function exerciseFork(call: StudioShapeCall, run: { readonly entryI
     await call("POST", stateOf, { body: { values: { shape: 1 }, asNode: "no-such-node" } });
     await call("POST", stateOf, { body: { values: { shapeSuite: "state update" }, reason: "shape suite" } });
   }
+  const badCopyCp = await call("POST", `/studio/v1/threads/${enc(threadId)}/copy`, { body: { checkpointId: "no-such-checkpoint" } });
+  if (badCopyCp.status !== 422) notApplicable.push("copyThread 422");
   await call("POST", `/studio/v1/threads/${enc(threadId)}/copy`, { body: { name: "shape suite copy" } });
+  return notApplicable;
 }

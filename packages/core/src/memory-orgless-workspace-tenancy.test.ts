@@ -23,7 +23,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 function scratchDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "omega-ome1045-"));
+  const dir = mkdtempSync(join(tmpdir(), "omega-ref1045-"));
   dirs.push(dir);
   return dir;
 }
@@ -45,7 +45,7 @@ const OPENERS: ReadonlyArray<readonly [string, () => Promise<Store>]> = [
 const ORG = "org-synthetic";
 const OTHER_ORG = "org-other";
 const note = (scope: MemoryScope, identity: MemoryScopeIdentity, content: string) =>
-  ({ scope, ...identity, content, tags: ["ome1045"], importance: 0.5 }) as Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
+  ({ scope, ...identity, content, tags: ["ref1045"], importance: 0.5 }) as Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
 const LEGACY_WORKSPACE = "Synthetic legacy workspace note";
 const LEGACY_USER = "Synthetic legacy user note";
 const TAGGED_WORKSPACE = "Synthetic tagged workspace note";

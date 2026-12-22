@@ -78,6 +78,10 @@ Flags:
   --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
   --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
   -h | --help           show this help
+
+Uninstall (removes the command, its receipts and the install directory; ~/.omega is kept; set
+OMEGA_BIN_DIR and OMEGA_INSTALL_DIR first if you installed with --bin-dir or --install-dir):
+  curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/install.sh | bash -s -- uninstall
 EOF
   exit 0
 }
@@ -490,7 +494,7 @@ ok "verified sha256 ${WANT}"
 # The layout is install.sh's, so `omega update --yes` (packages/cli/src/update/install-owner.ts and
 # apply-bundle-swap.sh) recognises this copy as one it may replace, and install.sh's uninstall removes it:
 #   <install dir>/node_modules/@omega/cli/   the extracted bundle
-#   <install dir>/node_modules/.bin/omega -> ../@omega/cli/omega-launch.cjs
+#   <install dir>/node_modules/.bin/omega     POSIX `exec node --` launcher for ../@omega/cli/omega-launch.cjs
 #   <install dir>/.omega-install-owner        the ownership receipt (five lines, install.sh's format)
 #   <install dir>/.omega-release-source       the release source and channel this copy came from
 #   <bin dir>/omega -> <install dir>/node_modules/.bin/omega, beside <bin dir>/.omega-install-link-owner
@@ -546,7 +550,21 @@ else
     || die "extracted bundle is not the omega bundle (its package.json is not @omega/cli's)"
 fi
 chmod +x "${PACKAGE}/omega-launch.cjs" 2>/dev/null || true
-ln -s ../@omega/cli/omega-launch.cjs "${STAGE}/node_modules/.bin/omega" || die "could not link the staged command"
+cat > "${STAGE}/node_modules/.bin/omega" <<'EOF' || die "could not write the staged launcher"
+#!/bin/sh
+set -eu
+_omega_self="$0"
+while [ -L "$_omega_self" ]; do
+  _omega_link="$(readlink "$_omega_self")"
+  case "$_omega_link" in
+    /*) _omega_self="$_omega_link" ;;
+    *) _omega_self="$(dirname "$_omega_self")/$_omega_link" ;;
+  esac
+done
+_omega_dir="$(CDPATH= cd -- "$(dirname "$_omega_self")" && pwd -P)"
+exec node -- "${_omega_dir}/../@omega/cli/omega-launch.cjs" "$@"
+EOF
+chmod 0755 "${STAGE}/node_modules/.bin/omega" || die "could not make the staged launcher executable"
 printf 'omega-cli-install-owner-v1\nid=%s\ninstall=%s\ncommand=%s\ntarget=%s\n' \
   "${INSTALL_ID}" "${INSTALL_DIR}" "${LINK}" "${TARGET}" > "${STAGE}/.omega-install-owner"
 printf 'omega-release-source-v1\nbase=%s\nchannel=%s\n' "${RECORDED_BASE_URL}" "${RECORDED_CHANNEL}" > "${STAGE}/.omega-release-source"
@@ -557,7 +575,7 @@ if command -v node >/dev/null 2>&1; then
   NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]' 2>/dev/null || echo 0)"
   if [ "${NODE_MAJOR}" -gt "${MIN_NODE_MAJOR}" ] 2>/dev/null || \
      { [ "${NODE_MAJOR}" -eq "${MIN_NODE_MAJOR}" ] 2>/dev/null && [ "${NODE_MINOR}" -ge "${MIN_NODE_MINOR}" ] 2>/dev/null; }; then
-    _ver_err="$(node "${PACKAGE}/omega-launch.cjs" --version 2>&1 >/dev/null)" || \
+    _ver_err="$(node -- "${PACKAGE}/omega-launch.cjs" --version 2>&1 >/dev/null)" || \
       warn "the staged build did not pass its --version check on this Node${_ver_err:+: ${_ver_err}}"
   else
     die "Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ is required to run omega (found $(node -v 2>/dev/null || echo unknown)). Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."

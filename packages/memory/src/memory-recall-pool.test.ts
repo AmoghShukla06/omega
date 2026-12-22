@@ -200,7 +200,7 @@ describe("store option lexicalWhenNoEmbedder", () => {
   });
 
   it("RED: a file store with no embedder runs the BM25 leg", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ome1347-"));
+    const dir = mkdtempSync(join(tmpdir(), "ref1347-"));
     dirs.push(dir);
     const store = await seeded(
       new FileMemoryStore(join(dir, "memory.json"), {

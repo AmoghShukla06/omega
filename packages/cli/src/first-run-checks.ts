@@ -123,7 +123,7 @@ export function checkFirstRunCredential(
 /** The env var names a credential item records in its `evidence`, comma-separated, each once. */
 function firstRunSecretRefs(item: AgentBuilderFirstRunPostureItem): string[] {
   return [...new Set(splitLiteral(item.evidence ?? "", ",")
-    // A literal separator, split without consulting String.prototype[Symbol.split] (RL1906 r3).
+    // A literal separator, split without consulting String.prototype[Symbol.split].
     .map((value) => value.trim())
     .filter((value) => regExpTest(/^[A-Z][A-Z0-9_]*$/, value)))];
 }

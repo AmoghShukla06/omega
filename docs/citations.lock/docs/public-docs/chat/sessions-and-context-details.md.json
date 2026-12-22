@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context-details.md": {
-      "packages/cli/src/chat-command.ts:514-524": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "bba8a2e8d29a" }],
-      "packages/cli/src/chat-command.ts:929-957": [{ "text": "mcpDiagnostics,", "sha": "5717aaf113d4" }],
+      "packages/cli/src/chat-command.ts:520-530": [{ "text": "// surface and left its twin silently accepting the cap. Placed above `maybeShowChatUpdateNotice`", "sha": "bba8a2e8d29a" }],
+      "packages/cli/src/chat-command.ts:962-990": [{ "text": "mcpDiagnostics,", "sha": "5717aaf113d4" }],
       "packages/cli/src/chat/memory-transparency-surface.ts:105-111": [{ "text": "", "sha": "4ae94a0c7ef3" }],
       "packages/cli/src/chat/project-init-surface.ts:153": [{ "text": "name: \"/init\",", "sha": "72baf403a7b5" }],
       "packages/cli/src/chat/project-instructions.ts:16-17": [{ "text": "const MAX_SOURCE_CHARS = 8_000;", "sha": "55074673952d" }],

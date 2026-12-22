@@ -171,6 +171,28 @@ export interface RunOptions {
   readonly answerTimeSelection?: boolean;
   /** Programmatic eval option: retain the selected answer head without metric-ranking fillers. */
   readonly selectionNoPad?: boolean;
+  readonly budgetFirstRecall?: boolean;
+  readonly reasonOverMemories?: MemoryRetrievalPolicy["reasonOverMemories"];
+  readonly preferenceAnswerContract?: boolean;
+  readonly derivedNotes?: boolean;
+  readonly jointAnswerSupport?: boolean;
+  readonly preferenceProfile?: boolean;
+  readonly sessionGroupedContext?: boolean;
+  readonly recordTimes?: boolean;
+  readonly aggregateExpansion?: boolean;
+  readonly predicatePairRecall?: boolean;
+  readonly eventRangeExecute?: boolean;
+  readonly keywordStem?: boolean;
+  readonly queryMorphology?: boolean;
+  readonly replyQueryGate?: boolean;
+  readonly turnNeighbours?: MemoryRetrievalPolicy["turnNeighbours"];
+  readonly sessionSummaries?: boolean;
+  readonly gistBlend?: boolean;
+  readonly factSourceFusion?: boolean;
+  readonly factAugmentedKey?: boolean;
+  readonly supersessionDemotion?: boolean;
+  readonly echoDemotion?: boolean;
+  readonly supersessionOrder?: boolean;
   /** OVERRIDE for the selection pool depth (`--selection-pool <n>`). Absent ⇒ `DEFAULT_MEMORY_SELECTION_POOL`. */
   readonly selectionPool?: number;
   /** Explicit deterministic rerank arm; omitted preserves the library default and existing report label. */
@@ -385,7 +407,7 @@ export function evalRetrievalPolicy(options: RunOptions): MemoryRetrievalPolicy 
     ...(options.gistCutoff === undefined ? {} : { gistCutoff: options.gistCutoff }),
     ...(options.gistMargin === undefined ? {} : { gistMargin: options.gistMargin }),
     ...(options.answerTimeSelection === undefined ? {} : { answerTimeSelection: options.answerTimeSelection }),
-    ...(ownDataBoolean(options, "selectionNoPad") === true ? { selectionNoPad: true } : {}),
+    ...(ownDataBoolean(options, "selectionNoPad") === undefined ? {} : { selectionNoPad: ownDataBoolean(options, "selectionNoPad")! }),
     ...(options.selectionPool === undefined ? {} : { selectionPool: options.selectionPool }),
     ...(options.selectionRerank === undefined ? {} : { selectionRerank: options.selectionRerank }),
     ...(options.selectionRerankPool === undefined ? {} : { selectionRerankPool: options.selectionRerankPool }),
@@ -404,6 +426,28 @@ export function evalRetrievalPolicy(options: RunOptions): MemoryRetrievalPolicy 
     ...(options.legInterleave === undefined ? {} : { legInterleave: options.legInterleave }),
     ...(options.rankFusion === undefined ? {} : { rankFusion: options.rankFusion }),
     ...(options.rankFusionTies === undefined ? {} : { rankFusionTies: options.rankFusionTies }),
+    ...(options.budgetFirstRecall === undefined ? {} : { budgetFirstRecall: options.budgetFirstRecall }),
+    ...(options.reasonOverMemories === undefined ? {} : { reasonOverMemories: options.reasonOverMemories }),
+    ...(options.preferenceAnswerContract === undefined ? {} : { preferenceAnswerContract: options.preferenceAnswerContract }),
+    ...(options.derivedNotes === undefined ? {} : { derivedNotes: options.derivedNotes }),
+    ...(options.jointAnswerSupport === undefined ? {} : { jointAnswerSupport: options.jointAnswerSupport }),
+    ...(options.preferenceProfile === undefined ? {} : { preferenceProfile: options.preferenceProfile }),
+    ...(options.sessionGroupedContext === undefined ? {} : { sessionGroupedContext: options.sessionGroupedContext }),
+    ...(options.recordTimes === undefined ? {} : { recordTimes: options.recordTimes }),
+    ...(options.aggregateExpansion === undefined ? {} : { aggregateExpansion: options.aggregateExpansion }),
+    ...(options.predicatePairRecall === undefined ? {} : { predicatePairRecall: options.predicatePairRecall }),
+    ...(options.eventRangeExecute === undefined ? {} : { eventRangeExecute: options.eventRangeExecute }),
+    ...(options.keywordStem === undefined ? {} : { keywordStem: options.keywordStem }),
+    ...(options.queryMorphology === undefined ? {} : { queryMorphology: options.queryMorphology }),
+    ...(options.replyQueryGate === undefined ? {} : { replyQueryGate: options.replyQueryGate }),
+    ...(options.turnNeighbours === undefined ? {} : { turnNeighbours: options.turnNeighbours }),
+    ...(options.sessionSummaries === undefined ? {} : { sessionSummaries: options.sessionSummaries }),
+    ...(options.gistBlend === undefined ? {} : { gistBlend: options.gistBlend }),
+    ...(options.factSourceFusion === undefined ? {} : { factSourceFusion: options.factSourceFusion }),
+    ...(options.factAugmentedKey === undefined ? {} : { factAugmentedKey: options.factAugmentedKey }),
+    ...(options.supersessionDemotion === undefined ? {} : { supersessionDemotion: options.supersessionDemotion }),
+    ...(options.echoDemotion === undefined ? {} : { echoDemotion: options.echoDemotion }),
+    ...(options.supersessionOrder === undefined ? {} : { supersessionOrder: options.supersessionOrder }),
     ...(options.retrievalWeights ?? {}),
     ...(options.kindBoosts === undefined ? {} : { kindBoosts: options.kindBoosts })
   };

@@ -205,6 +205,9 @@ export class PostgresRevisionOwnership {
           : await sql("UPDATE studio_admission SET generation = generation + 1, identity = $1 WHERE deployment_id = $2 AND generation = $3", [key, deploymentId, generation])).rowCount);
         await sql("UPDATE studio_runtime_leases SET phase = 'draining' WHERE deployment_id = $1 AND phase = 'active'", [deploymentId]);
         await sql("UPDATE studio_runtime_leases SET phase = 'active' WHERE identity = $1", [key]);
+        if (revisionOverlapEnabled()) {
+          await sql("UPDATE studio_revision_barrier SET state = 'released' WHERE deployment_id = $1 AND state = 'holding' AND expected_generation = $2", [deploymentId, generation]);
+        }
         return generation + 1;
       });
     });

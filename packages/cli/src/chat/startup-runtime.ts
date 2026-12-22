@@ -438,7 +438,7 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo
+  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean } = {} // only chat-command's entry, never the TUI
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
@@ -447,7 +447,7 @@ export async function resolveChatStartupRuntime(
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs, { config });
+  const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.

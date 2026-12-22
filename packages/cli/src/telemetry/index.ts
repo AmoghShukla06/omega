@@ -43,8 +43,10 @@ export {
   bucketDurationMs,
   classifyEndpointKind,
   classifyTelemetryErrorClass,
+  isExpectedCliUserError,
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
+  telemetryHttpStatus,
   type TelemetryEventName,
   type TelemetryPrimitive,
 } from "./schema.js";

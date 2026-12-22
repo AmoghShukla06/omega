@@ -69,7 +69,7 @@ function projectRootForManifest(manifestPath: string): string {
 }
 
 async function frameworkCheck(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
-  const manifestPath = positional(args)[0];
+  const manifestPath = await frameworkCheckManifestPath(positional(args));
   if (!manifestPath) {
     throw new Error(`Usage: ${FRAMEWORK_CHECK_USAGE}`);
   }
@@ -619,4 +619,148 @@ function receiptErrorForDisplay(error: unknown): unknown {
   const lines = displayText(error.message, { keepTab: true, keepNewline: true }).split(/\r\n|\n|\r/u); // normalised (a CR is a newline) and masked whole first, also across the newlines the join removes (r5)
   if (lines.length <= 2) return error;
   return new Error(displayText(lines.join(" "), { max: (lines[0] ?? "").length + 1 + (lines[1] ?? "").length, keepTab: true }));
+}
+
+// `omega init` once wrote `omega framework check .omega/framework/*/omega.framework.json --json` as the scaffold's
+// `framework` script. cmd.exe never expands a `*`, so on Windows the pattern itself reached `frameworkCheck` and the
+// read failed with a raw ENOENT (on POSIX too, when nothing matched). `framework check` now expands a `*` or `?` in a
+// path that does not exist itself, the same way on every OS. Imported last, as above, so the cited lines do not move.
+import { readdir, stat } from "node:fs/promises";
+import { regExpTester } from "./own-fields.js";
+
+/** A `framework check` pattern that names no manifest, or several. Thrown, so it exits 1 as the command's usage error does. */
+class FrameworkManifestPatternError extends Error {
+  readonly pattern: string;
+  readonly matches: readonly string[];
+  constructor(pattern: string, matches: readonly string[]) {
+    super(
+      matches.length === 0
+        ? `Framework manifest file not found: nothing matches ${pattern}. Pass the bundle's manifest path, for example: omega framework check .omega/framework/<id>/omega.framework.json --json`
+        : `Invalid argument: ${pattern} matches ${matches.length} framework manifests, and framework check reads one. Pass one of them:\n${matches.map((match) => `  ${match}`).join("\n")}`
+    );
+    this.name = "FrameworkManifestPatternError";
+    this.pattern = pattern;
+    this.matches = matches;
+  }
+}
+
+/**
+ * The manifest `framework check` reads for its arguments. Several paths are refused by name. The one argument is returned as it is when it is missing or
+ * empty (the usage error), when it has no `*` or `?`, or when that path exists or cannot be looked at for another
+ * reason than being absent (the read then fails as it always did). Otherwise it is expanded: exactly one match is
+ * returned, and none or several throw FrameworkManifestPatternError, which names them. It never picks the first.
+ */
+async function frameworkCheckManifestPath(paths: readonly string[]): Promise<string | undefined> {
+  if (paths.length > 1) {
+    // A shell that expands the old scaffold's `.omega/framework/*/omega.framework.json` passes every match. Reading
+    // only the first would report the others as checked when they were not, so several paths are refused by name.
+    throw new Error(
+      `Invalid argument: framework check reads one manifest and was given ${paths.length}:\n${paths.map((manifest) => `  ${manifest}`).join("\n")}\nRun it once for each manifest.`
+    );
+  }
+  const requested = paths[0];
+  if (!requested || !hasFrameworkPatternWildcard(requested) || !(await frameworkPathIsMissing(requested))) {
+    return requested;
+  }
+  const matches = await expandFrameworkManifestPattern(requested);
+  if (matches.length !== 1) {
+    throw new FrameworkManifestPatternError(requested, matches);
+  }
+  return matches[0];
+}
+
+/** True only when the path is absent. Windows reports a path holding `*` as absent (ENOENT), as the crash did. */
+async function frameworkPathIsMissing(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return false;
+  } catch (error) {
+    return isMissingPathError(error);
+  }
+}
+
+/**
+ * Every file the pattern names, sorted. A segment with `*` or `?` is matched against the names `readdir` lists: `*`
+ * is any run of characters, `?` is one, everything else is literal, and neither matches a leading `.` (as in a POSIX
+ * shell). Any other segment is joined as it is. A folder that is absent, or is a file, matches nothing; any other
+ * error is thrown. Only files are kept.
+ */
+async function expandFrameworkManifestPattern(pattern: string): Promise<string[]> {
+  const { root, segments } = frameworkManifestPatternSegments(pattern);
+  let candidates = [root];
+  for (const segment of segments) {
+    if (!hasFrameworkPatternWildcard(segment)) {
+      candidates = candidates.map((candidate) => path.join(candidate, segment));
+      continue;
+    }
+    const matchesSegment = frameworkPatternSegmentMatcher(segment);
+    const next: string[] = [];
+    for (const candidate of candidates) {
+      for (const name of await frameworkPatternDirectoryNames(candidate === "" ? "." : candidate)) {
+        if (matchesSegment(name)) {
+          next.push(path.join(candidate, name));
+        }
+      }
+    }
+    candidates = next;
+  }
+  const files: string[] = [];
+  for (const candidate of candidates) {
+    if (await isFrameworkManifestFile(candidate)) {
+      files.push(candidate);
+    }
+  }
+  return files.sort();
+}
+
+/**
+ * A pattern's root (`""` when it is relative) and its segments. On Windows both `/` and `\` separate segments: the
+ * scaffold's script uses `/`, and cmd.exe passes it as it is. Exported for its test, which runs the win32 rules on
+ * any OS.
+ */
+export function frameworkManifestPatternSegments(
+  pattern: string,
+  platform: NodeJS.Platform = process.platform
+): { readonly root: string; readonly segments: readonly string[] } {
+  const win32 = platform === "win32";
+  const root = (win32 ? path.win32 : path.posix).parse(pattern).root;
+  const segments = pattern.slice(root.length).split(win32 ? /[\\/]+/u : /\/+/u).filter((segment) => segment !== "");
+  return { root, segments };
+}
+
+function hasFrameworkPatternWildcard(value: string): boolean {
+  return value.includes("*") || value.includes("?");
+}
+
+/** `*` becomes any run of characters and `?` one; every other character matches only itself (a regular-expression one is escaped). */
+function frameworkPatternSegmentMatcher(segment: string): (name: string) => boolean {
+  const source = Array.from(segment, (char) => (char === "*" ? ".*" : char === "?" ? "." : "\\^$.*+?()[]{}|/".includes(char) ? `\\${char}` : char)).join("");
+  const matchesName = regExpTester(new RegExp(`^${source}$`, "su"));
+  return (name) => (segment.startsWith(".") || !name.startsWith(".")) && matchesName(name);
+}
+
+async function frameworkPatternDirectoryNames(directory: string): Promise<string[]> {
+  try {
+    return await readdir(directory);
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function isFrameworkManifestFile(candidate: string): Promise<boolean> {
+  try {
+    return (await stat(candidate)).isFile();
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+function isMissingPathError(error: unknown): boolean {
+  return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 }

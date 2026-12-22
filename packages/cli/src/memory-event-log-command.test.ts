@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createMemoryEventLog, createMemoryScopeRef, createMemorySqliteEventStore } from "@omega/core";
-import { memoryCommand } from "./memory-command.js";
+import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 import { MEMORY_COMMANDS } from "./family-inventories/memory.js";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync: new (p: string) => { exec(s: string): void; prepare(s: string): { all(): unknown[] }; close(): void } };
@@ -121,7 +121,7 @@ describe("omega memory event-log repair", () => {
     await expect(run(["event-log", "repair", "--store", "/nonexistent/events.jsonl"])).rejects.toThrow(/No memory event log/);
     const badFlag = await run(["event-log", "repair", "--store", filePath, "--force"]);
     expect(badFlag.code).toBe(2);
-    expect(badFlag.err).toMatch(/unknown flag/i);
+    expect(badFlag.err).toContain("omega memory event-log: unknown flag --force.");
     expect(MEMORY_COMMANDS.lines.map((line) => line.usage)).toContain("omega memory event-log repair --store <events.jsonl|events.sqlite> [--dry-run] [--json]");
   });
 });

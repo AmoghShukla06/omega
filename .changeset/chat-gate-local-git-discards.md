@@ -1,0 +1,6 @@
+---
+"@omega/core": patch
+"@omega/cli": patch
+---
+
+Security: shell lines that can discard local Git work now ask for approval in chat and are refused in `omega web`. This covers `git restore` (unless it only unstages), `git checkout -- <path>` and `git checkout .`, `git reset --hard`, `git clean -f`, `git switch -f`, `git branch -D`, `git stash drop` and `git stash clear`, and `git worktree remove --force`. They are rated high risk, with the factor `git_destructive_local`. Before, many of them counted as low risk and ran without a prompt. `git restore --staged <paths>` still runs on its own, but only when the line is that one plain `git` command, typed as literal words (no `$`, backquote, backslash, `~`, `;`, `|`, parentheses or `&>`), and its only options are `-S`, `--staged`, `-q` or `--quiet`, each written alone. When `xargs`, `find -exec`, `env`, `eval`, `sh -c`, an alias, a function or a glob or variable could still change Git's arguments, the line asks. The shell-line reader now decodes `$'…'` strings the way Bash does: a decoded NUL (`\0`, `\x00`, `\400`, `\x{100}`, `\c@`, `\u0000`) ends the string, so `git restore $'-S\0s' -W .` is read as the `-S -W` Git receives, and `$'r\0x'm` as `rm`.

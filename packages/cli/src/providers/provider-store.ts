@@ -348,6 +348,10 @@ export class OmegaProviderStore {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
       throw error;
     }
+    // Windows has no POSIX group/other bits: Node reports 0666 (or 0444 when read-only) for every file there, so
+    // this check could never pass and chmod cannot fix it. The profile folder's ACL guards the file instead, as in
+    // connect/store.ts.
+    if (process.platform === "win32") return;
     const mode = info.mode & 0o777;
     if ((mode & 0o077) !== 0) {
       throw new Error(

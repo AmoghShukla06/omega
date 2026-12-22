@@ -33,7 +33,11 @@ async function serve(options: Partial<FrontServerOptions> & { publicOrigin?: str
     health: () => ({ status: 200, body: { status: "ok", worker: "ready", deployment: null } }), ...options
   });
   cleanups.push(() => front.close(100));
-  const url = `http://127.0.0.1:${front.port}/a2a/greet`;
+  const address = front.server.address() as AddressInfo;
+  const connectHost = address.address === "0.0.0.0" ? "127.0.0.1"
+    : address.address === "::" ? "[::1]"
+    : address.family === "IPv6" ? `[${address.address}]` : address.address;
+  const url = `http://${connectHost}:${front.port}/a2a/greet`;
   const card = (extra: Record<string, string> = {}) => fetch(`${url}/.well-known/agent-card.json`, { headers: { ...headers, ...extra } });
   return { card, url, entry, seen };
 }

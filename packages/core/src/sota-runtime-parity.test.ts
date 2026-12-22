@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -97,6 +97,54 @@ describe("SOTA Runtime Parity Fixes", () => {
 
     expect(calls).toBe(0);
     expect(review.fokSource).toBe("proxy");
+  });
+
+  it("still consults metacognition under skipUnreadMetacognition once lowConfidence reads the answer", async () => {
+    let calls = 0;
+    const manager = new RuntimeContextManager({
+      thresholds: {
+        compactAtTokenFraction: 0.7,
+        consolidateAtEpisodicPressure: 1_000_000,
+        stuckRepeatCount: 4,
+        stallTurns: 6,
+        maxFreshStarts: 3,
+        lowConfidence: 0.3
+      },
+      windowMax: 100_000,
+      metacognition: {
+        id: "test-meta",
+        assessConfidence: async () => {
+          calls += 1;
+          return { confidence: 0.05, rationale: "low" };
+        }
+      },
+      engageMinTokens: 0,
+      skipUnreadMetacognition: true
+    });
+
+    const review = await manager.reviewTurn({
+      turn: 3,
+      lastAction: "shell",
+      lastOutcome: "shell: failed",
+      anchor: { systemPrompt: "sys", goal: "fix bug", constraints: [] },
+      messages: [
+        { role: "system", content: "sys" },
+        { role: "user", content: "fix bug" }
+      ],
+      estTokens: 20_000,
+      recallCoverage: 0.5,
+      rotSignals: [],
+      repeatCount: 2,
+      repeatedToolKey: "shell",
+      turnsSinceCoreProgress: 2,
+      sandboxId: "sbx"
+    });
+
+    // Rule 5 reads the answer: the model's low confidence pulls the estimate under lowConfidence.
+    expect(calls).toBe(1);
+    expect(review.fokSource).toBe("model");
+    expect(review.fok).toBeLessThan(0.3);
+    expect(review.decision.action).toBe("freshStart");
   });
 
   it("escapes no-op compaction loops even when transcriptSummarizer is absent", async () => {
@@ -452,25 +500,39 @@ describe("SOTA Runtime Parity Fixes", () => {
       expect(noMatchGrep.exitCode).toBe(0);
 
       // Force the POSIX `find` fallback by disabling loginShell and using a PATH without `rg`
-      writeFileSync(join(dir, ".env"), "SECRET=1\n");
-      mkdirSync(join(dir, ".hidden"), { recursive: true });
-      writeFileSync(join(dir, ".hidden", "x.ts"), "export const h = 1;\n");
-      const noRgTools = createBaselineBashTools({ loginShell: false });
-      const noRgFind = noRgTools.find((t) => t.name === "find_files")!;
-      const findOnlyCtx = {
-        sandbox: localSandbox(dir, { ...process.env, PATH: "/usr/bin:/bin" })
-      } as unknown as ToolExecutionContext;
-      const found = await noRgFind.execute({ name: "*", path: "." }, findOnlyCtx) as { paths: string[]; engine: string };
-      expect(found.engine).toBe("find");
-      expect(found.paths.some((p) => p.includes("src/app.ts"))).toBe(true);
-      expect(found.paths.some((p) => p.includes(".git/") || p.includes("node_modules/"))).toBe(false);
-      expect(found.paths.some((p) => p.includes(".env") || p.includes(".hidden/"))).toBe(false);
-      const foundSub = await noRgFind.execute({ name: "*.ts", path: "./src" }, findOnlyCtx) as { paths: string[]; engine: string };
-      expect(foundSub.engine).toBe("find");
-      expect(foundSub.paths.some((p) => p.includes("app.ts"))).toBe(true);
-      const foundHidden = await noRgFind.execute({ name: "*.ts", path: ".", includeHidden: true }, findOnlyCtx) as { paths: string[]; engine: string };
-      expect(foundHidden.engine).toBe("find");
-      expect(foundHidden.paths.some((p) => p.includes(".hidden/x.ts"))).toBe(true);
+      // (Ubuntu runners often install `rg` into `/usr/bin/rg`, so build a minimal bin dir without it).
+      const noRgBin = mkdtempSync(join(tmpdir(), "omega-no-rg-bin-"));
+      try {
+        for (const cmd of ["sh", "bash", "find", "sort", "head", "sed", "tr", "awk", "cut", "xargs", "env"]) {
+          for (const candidate of [`/usr/bin/${cmd}`, `/bin/${cmd}`]) {
+            if (existsSync(candidate)) {
+              symlinkSync(candidate, join(noRgBin, cmd));
+              break;
+            }
+          }
+        }
+        writeFileSync(join(dir, ".env"), "SECRET=1\n");
+        mkdirSync(join(dir, ".hidden"), { recursive: true });
+        writeFileSync(join(dir, ".hidden", "x.ts"), "export const h = 1;\n");
+        const noRgTools = createBaselineBashTools({ loginShell: false });
+        const noRgFind = noRgTools.find((t) => t.name === "find_files")!;
+        const findOnlyCtx = {
+          sandbox: localSandbox(dir, { ...process.env, PATH: noRgBin })
+        } as unknown as ToolExecutionContext;
+        const found = await noRgFind.execute({ name: "*", path: "." }, findOnlyCtx) as { paths: string[]; engine: string };
+        expect(found.engine).toBe("find");
+        expect(found.paths.some((p) => p.includes("src/app.ts"))).toBe(true);
+        expect(found.paths.some((p) => p.includes(".git/") || p.includes("node_modules/"))).toBe(false);
+        expect(found.paths.some((p) => p.includes(".env") || p.includes(".hidden/"))).toBe(false);
+        const foundSub = await noRgFind.execute({ name: "*.ts", path: "./src" }, findOnlyCtx) as { paths: string[]; engine: string };
+        expect(foundSub.engine).toBe("find");
+        expect(foundSub.paths.some((p) => p.includes("app.ts"))).toBe(true);
+        const foundHidden = await noRgFind.execute({ name: "*.ts", path: ".", includeHidden: true }, findOnlyCtx) as { paths: string[]; engine: string };
+        expect(foundHidden.engine).toBe("find");
+        expect(foundHidden.paths.some((p) => p.includes(".hidden/x.ts"))).toBe(true);
+      } finally {
+        rmSync(noRgBin, { recursive: true, force: true });
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -547,4 +609,183 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(disabled.trim).toBeUndefined();
     expect(disabled.messages).toBe(transcript);
   });
+
+  it("runs one in-context pre_finish_verify when verifyGate falls back without contractVerifier", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "pre-finish-gate-fallback",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.py", content: "x=1" } }] };
+        if (idx === 1) {
+          return {
+            content: "",
+            toolCalls: Array.from({ length: 7 }, (_, j) => ({ id: `s${j}`, name: "shell", arguments: { command: `python3 app.py --case ${j}` } }))
+          };
+        }
+        if (idx === 2) {
+          return { content: "", toolCalls: [{ id: "s_rec", name: "shell", arguments: { command: "python3 app.py --verify" } }] };
+        }
+        return { content: "All cases verified." };
+      }
+    };
+    const writeTool: ToolDefinition = {
+      name: "file_write",
+      mutating: true,
+      description: "Write file",
+      inputSchema: { type: "object" },
+      async execute() { return { ok: true }; }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      mutating: true,
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const trace = new InMemoryTraceSink();
+    const agent = simpleAgent("pf-agent", provider.id, ["file_write", "shell"]);
+    const omega = createOmega({
+      providers: [provider],
+      tools: [writeTool, shellTool],
+      trace,
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      agent,
+      { input: "Build app.py and check edge cases", sessionId: "pf-gate-fallback" },
+      {
+        verifyGate: {
+          entryPointsFound: () => false,
+          invokesEntryPoint: () => false,
+          graderPathsAbsent: () => true,
+          testsRan: () => false
+        }
+      }
+    );
+    expect(out.content).toBe("All cases verified.");
+    expect(requests).toHaveLength(5);
+    expect(trace.events.filter((e) => e.kind === "model.pre_finish_verify.continued")).toHaveLength(1);
+  });
+
+  it("keeps messages[0] byte-immutable on Turn 0 when injecting modelCallBudget opening guidance", async () => {
+    const seenSystemZero: string[] = [];
+    let idx = 0;
+    const provider: ModelProvider = {
+      id: "immutable-sys0",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        seenSystemZero.push(String(req.messages[0]?.content ?? ""));
+        idx += 1;
+        if (idx === 1) return { content: "", toolCalls: [{ id: "t1", name: "shell", arguments: { command: "echo hi" } }] };
+        return { content: "done" };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "hi", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 20,
+      maxModelCalls: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("sys0-agent", provider.id, ["shell"]),
+      { input: "Run echo hi", sessionId: "sys0-immutable" }
+    );
+    expect(out.content).toBe("done");
+    expect(seenSystemZero).toHaveLength(2);
+    expect(seenSystemZero[0]).toBe(seenSystemZero[1]);
+  });
+
+  it("steps down first output-truncation recovery from configured high effort to medium", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "trunc-effort-stepdown",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) {
+          return {
+            content: "",
+            raw: { finishReason: "length" },
+            metadata: { ...THINKING_ONLY_METADATA },
+            usage: { inputTokens: 200, outputTokens: 20_000, reasoningTokens: 20_000 }
+          };
+        }
+        return { content: "Recovered cleanly." };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("trunc-agent", provider.id, ["shell"]),
+      { input: "Run task", sessionId: "trunc-effort-stepdown" },
+      { modelSettings: { reasoningEffort: "high" } }
+    );
+    expect(out.content).toBe("Recovered cleanly.");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.reasoningEffort).toBe("high");
+    expect(requests[1]!.reasoningEffort).toBe("medium");
+  });
+
+  it("omits reasoningEffort on output-truncation recovery when no effort is configured", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "trunc-effort-unconfigured",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) {
+          return {
+            content: "partial text",
+            raw: { finishReason: "length" },
+            usage: { inputTokens: 200, outputTokens: 1_000 }
+          };
+        }
+        return { content: "Recovered cleanly without injected effort." };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("trunc-unconfigured-agent", provider.id, ["shell"]),
+      { input: "Run task", sessionId: "trunc-effort-unconfigured" }
+    );
+    expect(out.content).toBe("Recovered cleanly without injected effort.");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.reasoningEffort).toBeUndefined();
+    expect(requests[1]!.reasoningEffort).toBeUndefined();
+    expect(Object.hasOwn(requests[1]!, "reasoningEffort")).toBe(false);
+  });
+
 });

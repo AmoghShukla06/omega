@@ -10,12 +10,12 @@ import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 // Evidence class: deterministic fixtures through the public CLI entry (memoryCommand) on the default sealed FileMemoryStore
 // (its data key, so the re-check compares keyed digests). No network, no live provider. Synthetic data only.
 
-const TEXT = "SYNTH-ome1160-verify-receipts locker code";
+const TEXT = "SYNTH-ref1160-verify-receipts locker code";
 const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function scratch(): Promise<{ readonly file: string; readonly receipts: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-verify-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-verify-")); dirs.push(dir);
   return { file: path.join(dir, "memory.json"), receipts: path.join(dir, "receipts") };
 }
 

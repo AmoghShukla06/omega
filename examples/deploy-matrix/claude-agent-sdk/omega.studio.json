@@ -1,0 +1,21 @@
+{
+  "name": "claude-agent-sdk-starter",
+  "entries": [],
+  "bridge": {
+    "command": ["python3", "-I", "-B", "server.py"],
+    "env": ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"]
+  },
+  "build": {
+    "systemPackages": ["python3", "python3-venv", "python3-pip"],
+    "install": [
+      "python3",
+      "-m",
+      "pip",
+      "install",
+      "--break-system-packages",
+      "--no-cache-dir",
+      "-r",
+      "requirements.txt"
+    ]
+  }
+}

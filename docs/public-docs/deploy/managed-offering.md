@@ -52,7 +52,7 @@ Managed approval callbacks, where the platform calls an endpoint of yours to app
 
 <details><summary>Source</summary>
 
-The refusal and the host match: `packages/cli/src/deploy-platform.ts:555-561`, `packages/cli/src/deploy-routing.ts:3-8`. The check that keeps Omega free of the SDK reads every tracked file: `scripts/check-platform-sdk-imports.mjs:68-92`. The `omega-deploy/1` client: `packages/agent-server/src/deploy/control-plane.ts:168-222`.
+The refusal and the host match: `packages/cli/src/deploy-platform.ts:555-561`, `packages/cli/src/deploy-routing.ts:3-8`. The check that keeps Omega free of the SDK reads every tracked file: `scripts/check-platform-sdk-imports.mjs:68-92`. The `omega-deploy/1` client: `packages/agent-server/src/deploy/control-plane.ts:326-433`.
 
 </details>
 

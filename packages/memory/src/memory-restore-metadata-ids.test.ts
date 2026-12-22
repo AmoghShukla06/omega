@@ -138,9 +138,9 @@ describe.each(MODES)("%s: (3) a restore and an import check a bundle record's me
   it.each(["in-memory", "file"] as const)("%s: an honest export taken at the release base (e32fc3759) restores byte-identical, and imports", async (kind) => {
     const text = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "testdata", "memory-export-e32fc3759.json"), "utf8");
     const fixture = JSON.parse(text) as MemorySnapshotBundle;
-    // This immutable release-base export predates conversation source/fact metadata.
-    // Keep its fourteen-position coverage; the modern round trip below covers the six additions.
-    const legacyPositions = POSITIONS.filter((position) => position.path[0] !== "source" && position.path[0] !== "fact");
+    // This immutable release-base export predates conversation source/fact metadata and the bounded index's metadata.sessionId.
+    // Keep its fourteen-position coverage; the modern round trip below covers the seven additions.
+    const legacyPositions = POSITIONS.filter((position) => position.path[0] !== "source" && position.path[0] !== "fact" && position.path[0] !== "sessionId");
     expect(legacyPositions).toHaveLength(14);
     const held = JSON.stringify(fixture.records.map((record) => record.metadata ?? {}));
     for (const position of legacyPositions) expect(held, position.path.join(".")).toContain(`"${position.path.at(-1)}":`);
@@ -157,13 +157,14 @@ describe.each(MODES)("%s: (3) a restore and an import check a bundle record's me
   });
 
   it.each(["in-memory", "file"] as const)("%s: conversation metadata survives put, JSON export, restore and portable import byte-identically", async (kind) => {
-    expect(POSITIONS.filter((position) => position.path[0] === "source" || position.path[0] === "fact").map((position) => position.path.join("."))).toEqual([
+    expect(POSITIONS.filter((position) => position.path[0] === "source" || position.path[0] === "fact" || position.path[0] === "sessionId").map((position) => position.path.join("."))).toEqual([
       "source.sessionId", "source.speaker", "fact.sourceRecordIds", "fact.sourceSpans.[].recordId", "fact.eventTime.sourceRecordId",
-      "fact.validity.supersededBy"
+      "fact.validity.supersededBy", "sessionId"
     ]);
     const source = await seeded(kind, mode);
     const raw = (await source.list(undefined, { allTenants: true }))[0]!;
     const metadata = {
+      sessionId: "source-session",
       source: { sessionId: "source-session", speaker: "Ada", timestamp: AT },
       fact: { version: "conversation-fact/v1", sourceRecordIds: [raw.id, "raw-other"],
         sourceSpans: [{ recordId: raw.id, start: 0, end: 3, quote: "ada" }, { recordId: "raw-other" }],

@@ -1,8 +1,9 @@
 import { Box, Text, useInput } from "ink";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface AuthProvidersOverlayProps extends WithTheme {
   readonly providers: readonly PublicProviderSummary[];
@@ -51,9 +52,10 @@ export function AuthProvidersOverlay({
     providers.findIndex((p) => p.provider === activeProvider)
   );
   const [selectedIdx, setSelectedIdx] = useState(initialIdx);
+  // Read through a ref: a move and the Enter behind it can arrive before Ink commits the new row.
+  const selectedRef = useRef(initialIdx);
   const tokens = asDesignerThemeTokens(theme);
   const clampedIdx = providers.length === 0 ? 0 : Math.min(selectedIdx, providers.length - 1);
-  const selected = providers[clampedIdx];
 
   useInput(
     (ch, key) => {
@@ -61,14 +63,18 @@ export function AuthProvidersOverlay({
         onClose?.();
         return;
       }
+      const last = Math.max(0, providers.length - 1);
       if (key.upArrow || ch === "k") {
-        setSelectedIdx((i) => Math.max(0, i - 1));
+        selectedRef.current = Math.max(0, Math.min(selectedRef.current, last) - 1);
+        setSelectedIdx(selectedRef.current);
         return;
       }
       if (key.downArrow || ch === "j") {
-        setSelectedIdx((i) => Math.min(Math.max(0, providers.length - 1), i + 1));
+        selectedRef.current = Math.min(last, selectedRef.current + 1);
+        setSelectedIdx(selectedRef.current);
         return;
       }
+      const selected = providers[Math.min(selectedRef.current, last)];
       if ((key.return || ch === "s" || ch === "S") && selected) {
         onSwitch?.(selected.provider);
         return;
@@ -84,7 +90,7 @@ export function AuthProvidersOverlay({
     { isActive: onSwitch !== undefined || onRefresh !== undefined || onRemove !== undefined || onClose !== undefined }
   );
 
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const connectedCount = providers.filter((p) => p.connected).length;
 
   return (

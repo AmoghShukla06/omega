@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkoutNodeCommand, hubNodeCommand, omegaCheckoutRoot, resolveProjectDependency } from "@omega/studio";
 
 export interface HubCheckout {
@@ -25,6 +25,8 @@ export interface HubCheckout {
   readonly livePreload: string;
   /** tsx's loader as a file URL, so `--import` works from any working directory. */
   readonly tsx?: string;
+  /** Optional bundled CLI resolve hook (`hub-resolve.mjs`) for global installs outside a checkout. */
+  readonly runtimeResolve?: string;
 }
 
 /**
@@ -34,6 +36,28 @@ export interface HubCheckout {
  */
 export function defaultRepoRoot(): string | undefined {
   return omegaCheckoutRoot(import.meta.url);
+}
+
+/**
+ * Locate the bundled CLI's `hub-resolve.mjs` preload hook when running from a standalone / globally
+ * installed `@future-agi/omega` bundle (returns `undefined` inside an unbundled source checkout).
+ */
+export function findBundledHubResolve(anchorUrl: string | URL = import.meta.url): string | undefined {
+  const candidates: string[] = [];
+  try {
+    const anchorDir = path.dirname(fileURLToPath(anchorUrl));
+    candidates.push(path.join(anchorDir, "hub-resolve.mjs"), path.join(path.dirname(anchorDir), "hub-resolve.mjs"));
+  } catch {
+    // non-file URL; fall through to argv[1]
+  }
+  if (process.argv[1]) {
+    const entryDir = path.dirname(path.resolve(process.argv[1]));
+    candidates.push(path.join(entryDir, "hub-resolve.mjs"));
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 /**
@@ -84,7 +108,10 @@ export function runnerArgv(argv: readonly string[], checkout: HubCheckout, guard
     else rest.push(arg);
   }
   const hook = pathToFileURL(guard === "keyless" ? checkout.preload : checkout.livePreload).href;
-  return ["--import", hook, ...rest, ...extra];
+  const preloads = checkout.runtimeResolve !== undefined
+    ? ["--import", pathToFileURL(checkout.runtimeResolve).href, "--import", hook]
+    : ["--import", hook];
+  return [...preloads, ...rest, ...extra];
 }
 
 /** The argv of an entry's test: `node --import <tsx> --import <preload> --test <file>`. */
@@ -95,11 +122,15 @@ export function testArgv(testFile: string, checkout: HubCheckout): string[] {
 const SECRET_NAME = /(_API_KEY|_TOKEN|_SECRET|_SECRET_KEY|_PASSWORD)$|^AWS_/;
 const SECRET_EXACT = new Set(["OMEGA_VERTEX_CREDS", "GOOGLE_APPLICATION_CREDENTIALS"]);
 
-/** Add `--import <preload>` to NODE_OPTIONS, so every Node child inherits workspace resolution and the guards. */
-export function withPreload(env: NodeJS.ProcessEnv, preload: string): NodeJS.ProcessEnv {
-  const flag = `--import ${pathToFileURL(preload).href}`;
-  const current = env.NODE_OPTIONS ?? "";
-  return current.includes(flag) ? env : { ...env, NODE_OPTIONS: `${current} ${flag}`.trim() };
+/** Add `--import <preload>` (and optional bundled `runtimeResolve`) to NODE_OPTIONS, so every Node child inherits resolution and the guards. */
+export function withPreload(env: NodeJS.ProcessEnv, preload: string, runtimeResolve?: string): NodeJS.ProcessEnv {
+  let next = env.NODE_OPTIONS ?? "";
+  for (const file of [runtimeResolve, preload]) {
+    if (file === undefined) continue;
+    const flag = `--import ${pathToFileURL(file).href}`;
+    if (!next.includes(flag)) next = `${next} ${flag}`.trim();
+  }
+  return next === (env.NODE_OPTIONS ?? "") ? env : { ...env, NODE_OPTIONS: next };
 }
 
 /**
@@ -116,7 +147,7 @@ export function keylessEnv(env: NodeJS.ProcessEnv, extra: Record<string, string>
   for (const name of Object.keys(out)) {
     if (SECRET_EXACT.has(name) || regExpTest(SECRET_NAME, name) || keyNames.includes(name)) delete out[name];
   }
-  return checkout ? withPreload(out, checkout.preload) : out;
+  return checkout ? withPreload(out, checkout.preload, checkout.runtimeResolve) : out;
 }
 
 export interface CapturedRun {

@@ -3,16 +3,16 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/index.md": {
-      "packages/core/src/framework.ts:7603-7613": [{ "text": "const value = framework?.[key];", "sha": "6998f327ba9d" }],
-      "packages/core/src/runtime.ts:10860-10872": [{ "text": "},", "sha": "7dfa0493befc" }],
-      "packages/core/src/runtime.ts:2272": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
-      "packages/memory/src/backends/memory-pgvector.ts:381-405": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
+      "packages/core/src/framework.ts:7631-7641": [{ "text": "const value = framework?.[key];", "sha": "6998f327ba9d" }],
+      "packages/core/src/runtime.ts:12288-12300": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
+      "packages/core/src/runtime.ts:2417": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
+      "packages/memory/src/backends/memory-pgvector.ts:458-482": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/rank/resolution.ts:108": [{ "text": "export const DEFAULT_MEMORY_RANK_RESOLUTION = true;", "sha": "b7c14a2ded3d" }],
-      "packages/memory/src/stores/memory.ts:11587-11593": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:11957-11960": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12132-12161": [{ "text": "// `FusionTieRule` for why the default is `\"average\"` and not `\"competition\"`. The choice is", "sha": "74c1aa467baf" }],
-      "packages/memory/src/stores/memory.ts:14989-14991": [{ "text": "const referenceMs = memoryRecencyReferenceMs ?? Date.now();", "sha": "156231ceb379" }],
-      "packages/memory/src/stores/memory.ts:264-294": [{ "text": "/**", "sha": "af7eb7834a60" }]
+      "packages/memory/src/stores/memory.ts:11765-11771": [{ "text": "export function admittedMemoryRecords(", "sha": "16e1cb367299" }],
+      "packages/memory/src/stores/memory.ts:12135-12138": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
+      "packages/memory/src/stores/memory.ts:12281-12310": [{ "text": "// `FusionTieRule` for why the default is `\"average\"` and not `\"competition\"`. The choice is", "sha": "74c1aa467baf" }],
+      "packages/memory/src/stores/memory.ts:15138-15140": [{ "text": "const referenceMs = memoryRecencyReferenceMs ?? Date.now();", "sha": "156231ceb379" }],
+      "packages/memory/src/stores/memory.ts:265-295": [{ "text": "/**", "sha": "af7eb7834a60" }]
     }
   }
 }

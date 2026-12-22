@@ -158,7 +158,7 @@ The namespaces are `packages/memory/src/backends/memory-turbopuffer.ts:176-178` 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-turbopuffer.ts:305-307`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-turbopuffer.ts:305-307`.
 
 </details>
 

@@ -40,7 +40,7 @@ Direct mode refuses endpoint IDs (`whep_...`) with `webhook_unavailable`; they r
 
 <details><summary>Source</summary>
 
-- `packages/studio/src/threads/run-start.ts:519-536`: Admission requires enabled delivery, a notice-compatible workflow ID and an allowed destination.
+- `packages/studio/src/threads/run-start.ts:522-539`: Admission requires enabled delivery, a notice-compatible workflow ID and an allowed destination.
 - `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.allowsWebhook`): Direct destinations must be HTTPS URLs on an exact allowlisted origin; null destinations remain admissible.
 - `packages/agent-server/src/serve/run-events/sender.ts:213-248`: Persisted destinations are rechecked, refused destinations are rejected and redirects are disabled.
 - `packages/studio/src/runs/run-index.ts` (`StudioRunNotices.queueFor`): Direct mode queues no callback without a string destination; only terminal or settled waiting/paused states are notified.
@@ -137,7 +137,7 @@ The run request names fields in camelCase, and the notice in snake_case: `webhoo
 - `packages/studio-protocol/src/thread.ts:439-472`: Run-request parsing invokes webhook validation.
 - `packages/studio-protocol/src/webhook.ts:11-88`: Destination/context limits, endpoint IDs, HTTPS URL validation and field-specific refusals.
 - `packages/studio-protocol/src/run-notice.ts:129-165`: Serialization preserves webhook/context values under the notice contract.
-- `packages/studio/src/threads/run-start.ts:548-559`: Background acceptance returns 202 and the current run view, not a callback-delivery result.
+- `packages/studio/src/threads/run-start.ts:551-562`: Background acceptance returns 202 and the current run view, not a callback-delivery result.
 
 </details>
 
@@ -147,7 +147,7 @@ The same `Idempotency-Key` with a different webhook is a different request: the 
 
 <details><summary>Source</summary>
 
-- `packages/studio/src/threads/run-start.ts:231-247`: Run idempotency fingerprints include the request body before webhook fields are removed from execution input.
+- `packages/studio/src/threads/run-start.ts:232-250`: Run idempotency fingerprints include the request body before webhook fields are removed from execution input.
 - `packages/studio/src/threads/idempotency.ts:89-125`: A key reused for a different canonical request returns 422 idempotency_conflict.
 
 </details>
@@ -172,7 +172,7 @@ Each `invalid_run` refusal names the field in `details.field`. No refusal repeat
 
 <details><summary>Source</summary>
 
-- `packages/studio/src/threads/run-start.ts:512-536`: Disabled delivery, direct endpoint IDs, workflow IDs and origin restrictions are enforced before run start.
+- `packages/studio/src/threads/run-start.ts:515-539`: Disabled delivery, direct endpoint IDs, workflow IDs and origin restrictions are enforced before run start.
 - `packages/studio-protocol/src/webhook.ts:36-88`: Invalid webhook/context refusals identify fields without echoing supplied values.
 
 </details>

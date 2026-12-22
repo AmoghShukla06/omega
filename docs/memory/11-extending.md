@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11632-11641
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11797-11804
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12054
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12196
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3075`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:3096`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>

@@ -43,7 +43,7 @@ async function paste(stdin: { write(s: string): void }, frame: () => string | un
 }
 
 describe("TUI2 supported onboarding and reason paths", () => {
-  for (const choice of ["1", "3"]) it(`demo onboarding refuses menu choice ${choice} before an action starts`, async () => {
+  for (const choice of ["1", "4"]) it(`demo onboarding refuses menu choice ${choice} before an action starts`, async () => {
     const base = createDemoTuiController({ schedule: () => {} });
     const loginApiKey = vi.fn(base.loginApiKey!); const openAnthropicConsole = vi.fn(base.openAnthropicConsole!);
     const { stdin, lastFrame } = mount({ ...base, loginApiKey, openAnthropicConsole }, { onboarding: true });
@@ -52,7 +52,7 @@ describe("TUI2 supported onboarding and reason paths", () => {
     expect(lastFrame() ?? "").not.toMatch(/opening.*browser|enter an API key|looking for a saved login/);
     expect(loginApiKey).not.toHaveBeenCalled(); expect(openAnthropicConsole).not.toHaveBeenCalled();
   });
-  for (const choice of ["1", "3"]) it(`successful key entry via choice ${choice} keeps a refused setup's reason`, async () => {
+  for (const choice of ["1", "4"]) it(`successful key entry via choice ${choice} keeps a refused setup's reason`, async () => {
     const loginApiKey = vi.fn(async () => ({ ok: true, vendor: "anthropic" }));
     const completeOnboarding = vi.fn(() => ({ ok: false as const, reason: "synthetic setup refusal after auth" }));
     const openAnthropicConsole = vi.fn(async () => ({ url: "https://example.invalid/console" }));
@@ -61,7 +61,7 @@ describe("TUI2 supported onboarding and reason paths", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("synthetic setup refusal after auth."));
     expect(lastFrame() ?? "").not.toMatch(/TUI-PROVIDER-002|setup complete/);
     expect(completeOnboarding).toHaveBeenCalledWith("anthropic");
-    expect(openAnthropicConsole).toHaveBeenCalledTimes(choice === "3" ? 1 : 0);
+    expect(openAnthropicConsole).toHaveBeenCalledTimes(choice === "4" ? 1 : 0);
   });
   it("a demo wizard model pick shows its refusal, without opening key entry", async () => {
     const demo = createDemoTuiController({ schedule: () => {} });

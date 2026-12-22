@@ -1,4 +1,4 @@
-// OME905-RS-2: a managed `omega deploy start --local-docker` reads the runtime's stop (GET /studio/v1/deployment/stop through
+// RS-2: a managed `omega deploy start --local-docker` reads the runtime's stop (GET /studio/v1/deployment/stop through
 // gatedRuntimeStop) and hands it to confirmResume. A Studio emergency stop (POST /studio/v1/deployment/stop) does not take the
 // CLI's lifecycle lock, so it can land after that read and before the fenced "resume" exec is dispatched.
 //
@@ -38,7 +38,7 @@ import {
 
 const credential = `revision-control-${"c".repeat(43)}`;
 const TOKEN = `synthetic-deploy-token-${"t".repeat(20)}`;
-const NAME = "ome905-rs2-fixture",
+const NAME = "ref905-rs2-fixture",
   PREFIX = "ome905rs2",
   PORT = 18141;
 const STUDIO_STOP = {
@@ -57,7 +57,7 @@ const cleanups: string[] = [];
 afterEach(async () => {
   for (const directory of cleanups.splice(0)) await rm(directory, { recursive: true, force: true });
 });
-const ID = createHash("sha256").update("ome905-rs2-boot").digest("hex");
+const ID = createHash("sha256").update("ref905-rs2-boot").digest("hex");
 
 class Refused extends Error {}
 interface Seen {
@@ -69,7 +69,7 @@ interface Seen {
 
 /** A fresh clone of the fixture project with a settled managed record (stopped as given) and the deployment's token file. */
 async function managedProject(stopped: StopState) {
-  const directory = await mkdtemp(path.join(tmpdir(), "omega-ome905-rs2-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "omega-ref905-rs2-"));
   cleanups.push(directory);
   const root = path.join(directory, "project");
   await cp(fileURLToPath(new URL("../../fixtures/serve-fixture", import.meta.url)), root, {
@@ -224,8 +224,8 @@ const emergency = (stop: unknown) =>
   (stop as { cancelInFlight?: unknown }).cancelInFlight === true;
 type ResumeOptions = Parameters<typeof resumeLocalDocker>[0];
 
-describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop read is confirmed again before the resume is dispatched", () => {
-  it("OME905-RS2-STOP-ON-SECOND-READ: the first read sees no stop, the second sees a Studio stop: it is named, refused, and nothing resumes", async () => {
+describe("RS-2: a Studio stop that lands after the first runtime-stop read is confirmed again before the resume is dispatched", () => {
+  it("RS2-STOP-ON-SECOND-READ: the first read sees no stop, the second sees a Studio stop: it is named, refused, and nothing resumes", async () => {
     const f = await managedProject(null);
     const fake = managedDocker(f.owner, f.record.managed!.receipt);
     const studio = studioFetch({ status: 200, body: { stopped: null } });
@@ -272,7 +272,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     }
   });
 
-  it('OME905-RS2-STOP-DURING-STATE-EXEC: a Studio stop landing during the "state" exec is read after it and refused; no resume exec', async () => {
+  it('RS2-STOP-DURING-STATE-EXEC: a Studio stop landing during the "state" exec is read after it and refused; no resume exec', async () => {
     const f = await managedProject(null);
     const studio = studioFetch({ status: 200, body: { stopped: null } });
     const fake = managedDocker(f.owner, f.record.managed!.receipt, {
@@ -310,7 +310,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     expect(readLocalRecord(f.root, NAME)).toEqual(before);
   });
 
-  it("OME905-RS2-DIFFERENT-STOP: a plain runtime stop accepted at the first read, replaced by a Studio emergency stop, is confirmed again and refused", async () => {
+  it("RS2-DIFFERENT-STOP: a plain runtime stop accepted at the first read, replaced by a Studio emergency stop, is confirmed again and refused", async () => {
     const f = await managedProject(null);
     const studio = studioFetch({ status: 200, body: { stopped: PLAIN_RUNTIME_STOP } });
     const fake = managedDocker(f.owner, f.record.managed!.receipt, {
@@ -349,7 +349,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     expect(readLocalRecord(f.root, NAME)).toEqual(before);
   });
 
-  it("OME905-RS2-UNREADABLE-ON-SECOND-READ: a runtime stop that cannot be read the second time (network failure) is reported unreadable and refused", async () => {
+  it("RS2-UNREADABLE-ON-SECOND-READ: a runtime stop that cannot be read the second time (network failure) is reported unreadable and refused", async () => {
     const f = await managedProject(null);
     const studio = studioFetch({ status: 200, body: { stopped: null } });
     const fake = managedDocker(f.owner, f.record.managed!.receipt, {
@@ -380,7 +380,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     expect(execs(fake.calls)).not.toContain("resume");
   });
 
-  it("OME905-RS2-FRESH-INSPECT: the boot stops running after the first read: the second read inspects it again, finds it unreadable, and refuses", async () => {
+  it("RS2-FRESH-INSPECT: the boot stops running after the first read: the second read inspects it again, finds it unreadable, and refuses", async () => {
     const f = await managedProject(null);
     const studio = studioFetch({ status: 200, body: { stopped: null } });
     const fake: ReturnType<typeof managedDocker> = managedDocker(
@@ -417,7 +417,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     expect(execs(fake.calls)).not.toContain("resume");
   });
 
-  it("OME905-RS2-ACCEPTED-SECOND-CONFIRM: a caller that accepts the Studio stop at the second confirmation lets the resume clear it", async () => {
+  it("RS2-ACCEPTED-SECOND-CONFIRM: a caller that accepts the Studio stop at the second confirmation lets the resume clear it", async () => {
     const f = await managedProject(null);
     const studio = studioFetch({ status: 200, body: { stopped: null } });
     const fake = managedDocker(f.owner, f.record.managed!.receipt, {
@@ -447,7 +447,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     expect(execs(fake.calls)).toContain("resume");
   });
 
-  it("OME905-RS2-SAME-STOP-READ-TWICE: the runtime's stop is read again before dispatch; an equal stop is confirmed once and the resume proceeds", async () => {
+  it("RS2-SAME-STOP-READ-TWICE: the runtime's stop is read again before dispatch; an equal stop is confirmed once and the resume proceeds", async () => {
     const f = await managedProject(null);
     const fake = managedDocker(f.owner, f.record.managed!.receipt);
     const studio = studioFetch({ status: 200, body: { stopped: PLAIN_RUNTIME_STOP } });
@@ -472,7 +472,7 @@ describe("OME905 RS-2: a Studio stop that lands after the first runtime-stop rea
     expect(execs(fake.calls)).toContain("resume");
   });
 
-  it("OME905-RS2-GUARD-NO-CONFIRM: without a confirmResume function the runtime's stop is not read at all", async () => {
+  it("RS2-GUARD-NO-CONFIRM: without a confirmResume function the runtime's stop is not read at all", async () => {
     const f = await managedProject(null);
     const fake = managedDocker(f.owner, f.record.managed!.receipt);
     const studio = studioFetch({ status: 200, body: { stopped: STUDIO_STOP } });

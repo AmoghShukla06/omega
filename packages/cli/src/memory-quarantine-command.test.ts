@@ -117,19 +117,19 @@ describe("omega memory quarantine and the quarantine line of the status report",
   });
 
   it.each([
-    [["quarantine"], "no subcommand", true],
-    [["quarantine", "list"], "another subcommand", true],
-    [["quarantine", "clear", "--store", "STORE", "--force"], "an unknown flag", false],
-    [["quarantine", "clear", "--store", "STORE", "--dry-run", "--erase-all"], "an unknown flag after --dry-run", false]
-  ] as [string[], string, boolean][])("%j (%s) refuses usage and removes nothing", async (args, _label, throwsError) => {
+    [["quarantine"], "no subcommand", undefined],
+    [["quarantine", "list"], "another subcommand", undefined],
+    [["quarantine", "clear", "--store", "STORE", "--force"], "an unknown flag", "--force"],
+    [["quarantine", "clear", "--store", "STORE", "--dry-run", "--erase-all"], "an unknown flag after --dry-run", "--erase-all"]
+  ] as [string[], string, string | undefined][])("%j (%s) is refused and removes nothing", async (args, _label, unknownFlag) => {
     await plantTwo();
     const resolved = args.map((arg) => (arg === "STORE" ? store : arg));
-    if (throwsError) {
+    if (unknownFlag === undefined) {
       await expect(run(resolved)).rejects.toThrow(/Usage: omega memory quarantine clear/);
     } else {
       const result = await run(resolved);
       expect(result.code).toBe(2);
-      expect(result.err).toMatch(/unknown flag/i);
+      expect(result.err).toContain(`omega memory quarantine: unknown flag ${unknownFlag}.`);
     }
     expect(await damagedNames(), "a refused call removes nothing").toHaveLength(2);
   });

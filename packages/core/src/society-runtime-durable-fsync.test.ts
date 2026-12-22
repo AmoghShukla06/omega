@@ -71,7 +71,7 @@ let previousCwd: string;
 
 beforeEach(() => {
   previousCwd = process.cwd();
-  cwd = mkdtempSync(path.join(tmpdir(), "omega-ome2437-fsync-"));
+  cwd = mkdtempSync(path.join(tmpdir(), "omega-ref2437-fsync-"));
   process.chdir(cwd);
   vi.mocked(fsyncSync).mockClear();
 });

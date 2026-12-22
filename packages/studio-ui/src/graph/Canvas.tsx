@@ -42,6 +42,8 @@ export interface CanvasProps {
   readonly onSelectNode: (nodeId: string) => void;
   readonly onXray: (depth: number) => void;
   readonly onOpenSubgraph?: (node: StudioGraphNode) => void;
+  /** Opens a step's Calls: an agent card's tool calls (map-tool-calls.ts) lead there. */
+  readonly onOpenCalls?: (nodeId: string) => void;
   readonly focusId?: string | undefined;
   /** Bumped to ask for a fit (the `f` key). */
   readonly fitRequest: number;
@@ -265,7 +267,7 @@ export function Canvas(props: CanvasProps): ReactElement {
   );
 }
 
-function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph, focusId, fitRequest, mode = "aggregated" }: CanvasProps): ReactElement {
+function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph, onOpenCalls, focusId, fitRequest, mode = "aggregated" }: CanvasProps): ReactElement {
   // Expanded gives a repeated step a slot tall enough for its runs, counted over the whole turn, so scrubbing never moves a card.
   const repeats = mode === "expanded" ? overlay.repeats : undefined;
   const repeatsKey = repeats === undefined ? "" : [...repeats].map(([id, count]) => `${id}:${count}`).join(",");
@@ -295,7 +297,8 @@ function MapCanvas({ graph, overlay, theme, onSelectNode, onXray, onOpenSubgraph
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const drawing = useMemo(() => tryLayout(graph, { heights: slots }), [graph, heightsKey]);
   const layout = drawing.layout;
-  const laid = useMemo(() => flowNodes(graph, layout, overlay, onXray, mode, errors, onOpenSubgraph), [graph, layout, overlay, onXray, mode, errors, onOpenSubgraph]);
+  const laid = useMemo(() => flowNodes(graph, layout, overlay, onXray, mode, errors, onOpenSubgraph, onOpenCalls),
+    [graph, layout, overlay, onXray, mode, errors, onOpenSubgraph, onOpenCalls]);
   const nodes = useMemo(() => laid.map((node) => {
     const measured = sizes.get(node.id);
     return measured === undefined ? node : { ...node, measured };

@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
-      "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2ffe5c25f6db" }],
+      "packages/core/src/contexts.ts:181-271": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "e36cc0deeee6" }],
       "packages/core/src/contexts.ts:701-729": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/framework.ts:7570-7597": [{ "text": "}", "sha": "3c79c941b5cb" }],
-      "packages/core/src/runtime.ts:10326-10376": [{ "text": "traceEvent(context.traceId, context.runId, \"model.stream.failed\", { turn, timeToFirstChunkMs: streamTiming.firstChunkMs,", "sha": "c261dece0c7d" }],
-      "packages/core/src/runtime.ts:10860-10872": [{ "text": "},", "sha": "7dfa0493befc" }],
-      "packages/core/src/runtime.ts:8540-8598": [{ "text": ").catch(raiseToolFailure);", "sha": "f56a2863c8a1" }],
+      "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
+      "packages/core/src/runtime.ts:10107-10160": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "48b854c74ce4" }],
+      "packages/core/src/runtime.ts:11940-12046": [{ "text": "async function applyMemoryWriteGate(", "sha": "6801e70887f2" }],
+      "packages/core/src/runtime.ts:12282-12300": [{ "text": "/**", "sha": "4946577bd1bf" }],
       "packages/core/src/semantic-goal.ts:124-130": [{ "text": "finish() {", "sha": "9d119397d0cf" }],
       "packages/core/src/semantic-goal.ts:3-6": [{ "text": "const DEFAULT_MAX_CHARACTERS = 12_000;", "sha": "9f6198e2adbb" }],
-      "packages/memory/src/stores/memory.ts:11556-11578": [{ "text": "", "sha": "ce0846327ea7" }],
-      "packages/memory/src/stores/memory.ts:13287-13289": [{ "text": "(value.after === undefined || isJsonObject(value.after)) &&", "sha": "9c2a0ac71664" }],
-      "packages/memory/src/stores/memory.ts:13342-13365": [{ "text": "});", "sha": "3d20957497de" }],
-      "packages/memory/src/stores/memory.ts:13554": [{ "text": "const allRecordsById = new Map(input.records.map((record) => [record.id, record] as const));", "sha": "c52f63076f33" }],
-      "packages/memory/src/stores/memory.ts:13687-13746": [{ "text": "clusters: clusters.map(memoryConflictClusterToJson),", "sha": "4fabad96fdfc" }],
-      "packages/memory/src/stores/memory.ts:14006-14019": [{ "text": "if (seen.has(conflict.id)) {", "sha": "a7e54e002c92" }],
+      "packages/memory/src/stores/memory.ts:11729-11748": [{ "text": "/**", "sha": "93ebe06c0449" }],
+      "packages/memory/src/stores/memory.ts:13467-13469": [{ "text": "function estimateTokens(value: string): number {", "sha": "4e531faca7cd" }],
+      "packages/memory/src/stores/memory.ts:13529-13531": [{ "text": "if (ownField(filter, \"namespace\") !== undefined && ownField(block, \"namespace\") !== ownField(filter, \"namespace\")) {", "sha": "3fe122515e6f" }],
+      "packages/memory/src/stores/memory.ts:13734": [{ "text": "const severity = source.kind === \"missing\" || target.kind === \"missing\" ? \"error\" : kind === \"contradiction\" ? \"error\" : \"warning\";", "sha": "bd10febd3d64" }],
+      "packages/memory/src/stores/memory.ts:13863-13925": [{ "text": "/**", "sha": "ffce72c83b92" }],
+      "packages/memory/src/stores/memory.ts:14186-14200": [{ "text": "function memoryConflictCluster(conflicts: readonly MemoryConflict[]): MemoryConflictCluster {", "sha": "4ce093e16acf" }],
       "packages/memory/src/types.ts:87-229": [{ "text": "export interface MemoryPolicy {", "sha": "3030cb7d0cab" }]
     }
   }

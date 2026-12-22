@@ -510,6 +510,14 @@ const WORKFLOWS_INVENTORY_OME74: RewordedView = {
   now: ["  Save, run or fix a saved workflow: /workflows help", "    restart omega chat, then run /<name>."],
   gone: ["Setup help: /workflows help", "#run-work-in-the-background"]
 };
+/**
+ * The startup remediation shell registered /model so users can inspect or see how to change the configured model
+ * before chat starts, adding it to the startup command list (20 -> 21 with OMEGA_MAINTAINER=1; 18 -> 19 without).
+ */
+const STARTUP_COMMANDS_WITH_MODEL: RewordedView = {
+  now: ["Work now (21):", "/summary · /model · /help"],
+  gone: ["Work now (20):"]
+};
 
 /**
  * The pinned views whose wording was changed on purpose after they were first pinned, by pin key (the same keys as
@@ -533,6 +541,8 @@ const REWORDED_VIEWS: Readonly<Record<string, RewordedView>> = {
   "tui fresh /workflows help": WORKFLOWS_HELP_OME74,
   "line fresh /workflows": WORKFLOWS_INVENTORY_OME74,
   "tui fresh /workflows": WORKFLOWS_INVENTORY_OME74,
+  "startup fresh /commands --all": STARTUP_COMMANDS_WITH_MODEL,
+  "startup fresh /help all": STARTUP_COMMANDS_WITH_MODEL,
   "startup fresh /home": {
     now: ["/init           scan this project", "inspect scoped memory, stored conventions, provenance"],
     gone: ["· sandbox on", "learn this project", "learned conventions"]
@@ -618,8 +628,8 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "line fresh /help cheatsheet": "cfd7edfa416b473359c643cada6e7cc9360f70d348686126b0d237b2e8990c5f 7749",
   "line fresh /cheatsheet": "cfd7edfa416b473359c643cada6e7cc9360f70d348686126b0d237b2e8990c5f 7749",
   "line fresh /quickstart --full": "cfd7edfa416b473359c643cada6e7cc9360f70d348686126b0d237b2e8990c5f 7749",
-  "startup fresh /commands --all": "ecb21d57decd9545a03427869d41599721918ff53427af92109edb3b31824f45 638",
-  "startup fresh /help all": "ecb21d57decd9545a03427869d41599721918ff53427af92109edb3b31824f45 638",
+  "startup fresh /commands --all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
+  "startup fresh /help all": "e52bb5fb005be18d3cb3cf13e48f82f73cf07bd033ae657ee17710b6926ff657 647",
   "startup fresh /actions": "24196d296119ca95489ba109db99ebb9dfade8af78a20d2955d0c3a98e9a136a 2544",
   "startup fresh /home": "bc41f5734300455ad8663c81265934dc31269f4700b48288336e780f065c2379 8614"
 };

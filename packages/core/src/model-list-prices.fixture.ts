@@ -542,6 +542,40 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     ]
   },
   {
+    vendor: "Google AI for Developers",
+    url: "https://aistudio.google.com/docs/pricing.md",
+    requestedUrl: "https://ai.google.dev/gemini-api/docs/pricing.md.txt",
+    accessedAt: "2026-12-18T14:11:26Z",
+    // A later reading of the Gemini API price page, for Gemini 3.5 Flash-Lite. The Markdown address above now redirects
+    // (via https://aistudio.google.com/docs/pricing.md.txt) to this one. Its tables are HTML, one cell per line; a row
+    // quotes its cells joined with ` | `. This reading has no section for Gemini 2.5 Flash, 2.5 Pro, 3 Pro or 4, and
+    // words the rows the entry above quotes differently (it adds their audio rates), so that entry stays as read on
+    // 2026-10-24. Gemini 3.5 Flash-Lite charges audio input at its text rate.
+    sha256: "20dbf3e997e12910b4d4d0fa51d8c12715ec8c2401e0e78d7e22b0a01d0fec37",
+    header: "Gemini 3.5 Flash-Lite | Standard | Feature | Free Tier | Paid Tier, per 1M tokens in USD",
+    columns: ["Feature", "Free Tier", "Paid Tier, per 1M tokens in USD"],
+    // One line per price; the paid cell's first amount is the rate.
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Paid Tier, per 1M tokens in USD" },
+      outputPerMillionUsd: { line: 1, column: "Paid Tier, per 1M tokens in USD" },
+      cacheReadPerMillionUsd: { line: 2, column: "Paid Tier, per 1M tokens in USD" }
+    },
+    rows: [
+      {
+        row: "Gemini 3.5 Flash-Lite, Standard, Paid Tier (input: text / image / video / audio; output; context caching)",
+        quote: [
+          "Input price | Free of charge | $0.30 (text / image / video / audio)",
+          "Output price (including thinking tokens) | Free of charge | $2.50",
+          "Context caching price | Not available | $0.03 $1.00 / 1,000,000 tokens per hour (storage price)"
+        ],
+        ids: ["google:gemini-3.5-flash-lite", "gemini:gemini-3.5-flash-lite"],
+        inputPerMillionUsd: 0.3,
+        outputPerMillionUsd: 2.5,
+        cacheReadPerMillionUsd: 0.03
+      }
+    ]
+  },
+  {
     vendor: "DeepSeek",
     url: "https://api-docs.deepseek.com/quick_start/pricing.md",
     accessedAt: "2026-12-15T13:46:32Z",

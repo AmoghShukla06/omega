@@ -166,17 +166,21 @@ describe("omega memory export / import", () => {
     const bundle = path.join(dir, "bundle.json");
     await expect(run(["export", "--store", source, "--out", bundle, "--seal-key-id", "k1"]))
       .rejects.toThrow(/--seal-key-id needs --seal-key-env/u);
-    for (const [cmdArgs, flagName] of [
-      [["export", "--store", source, "--out", bundle, "--seal-key-env"], "--seal-key-env"],
-      [["export", "--store", source, "--out", bundle, "--seal-key-env", "--json"], "--seal-key-env"],
-      [["export", "--store", source, "--out"], "--out"],
-      [["export", "--store", source, "--out", bundle, "--probe"], "--probe"],
-      [["import", "--store", path.join(dir, "t.json"), "--bundle", bundle, "--seal-key-env"], "--seal-key-env"]
+    // A flag with no value exits 2 with the reason on stderr, or in the --json error on stdout.
+    for (const [cmdArgs, reason] of [
+      [["export", "--store", source, "--out", bundle, "--seal-key-env"], "omega memory export: --seal-key-env needs a value."],
+      [["export", "--store", source, "--out"], "omega memory export: --out needs a value."],
+      [["export", "--store", source, "--out", bundle, "--probe"], "omega memory export: --probe needs a value."],
+      [["import", "--store", path.join(dir, "t.json"), "--bundle", bundle, "--seal-key-env"], "omega memory import: --seal-key-env needs a value."]
     ] as [string[], string][]) {
       const res = await run(cmdArgs);
       expect(res.code, cmdArgs.join(" ")).toBe(2);
-      expect(res.err || res.text, cmdArgs.join(" ")).toContain(flagName);
+      expect(res.err, cmdArgs.join(" ")).toContain(reason);
+      expect(res.text, cmdArgs.join(" ")).toBe("");
     }
+    const json = await run(["export", "--store", source, "--out", bundle, "--seal-key-env", "--json"]);
+    expect(json.code).toBe(2);
+    expect(JSON.parse(json.text)).toMatchObject({ ok: false, error: { code: "unknown-flag", problems: [{ flag: "--seal-key-env", kind: "missing-value" }] } });
     // Nothing was exported by any of the refused calls.
     await expect(readFile(bundle, "utf8")).rejects.toThrow(/ENOENT/u);
   });

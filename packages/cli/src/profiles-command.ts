@@ -15,7 +15,7 @@ export interface ProfilesCommandIo {
 export const PROFILES_COMMAND_USAGE = [
   "omega profiles list [--json]",
   "omega profiles show [name] [--json]",
-  "omega profiles create <name> [--label <text>]",
+  "omega profiles create <name> [--label <text>] (alias: new)",
   "omega profiles use <name>",
   "omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]",
   "omega profiles connection show [name] [--json]",

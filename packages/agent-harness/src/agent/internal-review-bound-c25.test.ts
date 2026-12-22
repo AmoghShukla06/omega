@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AnthropicMessagesProvider, ChatCompletionsCompatibleProvider, StructuredResponsesProvider,
-  createVertexGeminiStreamingProvider, gatewayModel, modelCapabilitySetFrom,
+  createVertexGeminiStreamingProvider, gatewayModel, modelCapabilitySetFrom, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
   type ModelProvider, type ModelRequest, type RuntimeContextManager,
 } from "@omega/core";
 import { buildOrgans } from "./organs.js";
@@ -116,10 +116,16 @@ for (const stage of STAGES) {
         it(`${kind} sends the ${effort === "yes" ? 4096 : 16384} parity allowance on the wire`, async () => {
           const { provider, bodies, limit } = adapter(kind,
             stage === "skeptic" ? "VERDICT: CORRECT" : '{"confidence":0.9,"rationale":"checked"}');
-          Object.defineProperty(provider, "capabilities", {
-            value: modelCapabilitySetFrom({ reasoningEffort: effort }, "endpoint"),
-          });
-          await review(provider, stage);
+          const caps = modelCapabilitySetFrom({ reasoningEffort: effort }, "endpoint");
+          const setCaps = (target: ModelProvider): ModelProvider => {
+            Object.defineProperty(target, "capabilities", { value: caps });
+            return target;
+          };
+          const configured = provider[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]
+            ? provider[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP](setCaps)
+            : setCaps(provider);
+          Object.defineProperty(configured, "stream", { value: undefined });
+          await review(configured, stage);
           expect(bodies).toHaveLength(1);
           expect(limit(bodies[0]!)).toBe(effort === "yes" ? 4096 : 16384);
         });

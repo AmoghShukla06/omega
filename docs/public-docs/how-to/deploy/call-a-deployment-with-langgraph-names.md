@@ -128,7 +128,7 @@ Both responses describe the assistant's entry, not a graph specialized by its ov
 
 <details><summary>Source</summary>
 
-Chat graph around the agent: `packages/studio/src/chat/agent-kind.ts:17-18`, `packages/studio/src/chat/agent-kind.ts:44-57`; its `input` and `final` nodes: `packages/core/src/framework.ts:3867-3868`, `packages/core/src/framework.ts:5729-5743`. Undeclared state schema: `packages/studio/src/routes/schemas.ts:27`.
+Chat graph around the agent: `packages/studio/src/chat/agent-kind.ts:17-18`, `packages/studio/src/chat/agent-kind.ts:44-57`; its `input` and `final` nodes: `packages/core/src/framework.ts:3895-3896`, `packages/core/src/framework.ts:5757-5771`. Undeclared state schema: `packages/studio/src/routes/schemas.ts:27`.
 
 </details>
 
@@ -238,7 +238,7 @@ data: {"kind":"studio.end","runId":"workflow_run_e744e5d4-86e1-4ad0-a20e-146a7ba
 
 <details><summary>Source</summary>
 
-The route, its resume and its two markers: `packages/studio/src/stream/run-stream.ts:28-61`; the route table: `packages/studio/src/routes/stream.ts:12-16`; the content type: `packages/studio/src/stream/sse-writer.ts:58-61`; heartbeat comments: `packages/studio/src/stream/sse-writer.ts:83`. `omega runs stream` prints `-` as the id of both markers: `packages/cli/src/runs-remote.ts:861`.
+The route, its resume and its two markers: `packages/studio/src/stream/run-stream.ts:28-61`; the route table: `packages/studio/src/routes/stream.ts:12-16`; the content type: `packages/studio/src/stream/sse-writer.ts:58-61`; heartbeat comments: `packages/studio/src/stream/sse-writer.ts:83`. `omega runs stream` prints `-` as the id of both markers: `packages/cli/src/runs-remote.ts:866`.
 
 </details>
 

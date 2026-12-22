@@ -25,7 +25,7 @@ export const REFERENCE_NAME: Readonly<Record<string, string>> = FAMILY_HELP_ALIA
  * --help`), or the sub-command's usage and every flag it accepts (`omega release list --help`, which
  * release-subcommand-flags.ts renders; the reference line names only some of them).
  */
-export const FAMILIES_WITH_OWN_SUBCOMMAND_HELP: ReadonlySet<string> = new Set(["blueprint", "release", "deploy"]);
+export const FAMILIES_WITH_OWN_SUBCOMMAND_HELP: ReadonlySet<string> = new Set(["blueprint", "release", "deploy", "project"]);
 /**
  * Sub-command paths whose own handler answers `--help` before it reads anything, with a page the one
  * reference line cannot match: `omega learn loop --help` names every flag and the exit codes, while its

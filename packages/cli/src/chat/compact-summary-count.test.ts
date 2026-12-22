@@ -51,7 +51,7 @@ describe("/compact summary request carries the folded turn count", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-count-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-count-"));
     workspace = path.join(parent, "cobalt-ws");
     mkdirSync(workspace);
   });

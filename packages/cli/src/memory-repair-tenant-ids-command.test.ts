@@ -40,18 +40,17 @@ function captureIo(): { io: MemoryCommandIo; out: () => string; err: () => strin
   };
 }
 /** One run: its exit code and output, or the message it threw (`code` -1), so every expectation below is an assertion. */
-async function repair(args: string[]): Promise<{ code: number; text: string }> {
+async function repair(args: string[]): Promise<{ code: number; text: string; err: string }> {
   const { io, out, err } = captureIo();
   try {
-    const code = await memoryCommand(["repair-tenant-ids", ...args], io);
-    return { code, text: out() || err() };
+    return { code: await memoryCommand(["repair-tenant-ids", ...args], io), text: out(), err: err() };
   } catch (error) {
-    return { code: -1, text: error instanceof Error ? error.message : String(error) };
+    return { code: -1, text: error instanceof Error ? error.message : String(error), err: "" };
   }
 }
 const refused = async (args: string[], pattern: RegExp) => {
   const run = await repair(args);
-  expect(run.code === -1 || run.code === 2, args.join(" ")).toBe(true);
+  expect(run.code, args.join(" ")).toBe(-1);
   expect(run.text, args.join(" ")).toMatch(pattern);
 };
 const sha = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -128,7 +127,10 @@ describe("omega memory repair-tenant-ids: a JSON memory file", () => {
   it("refuses a path with no store, an unknown flag, and two different --store values, before it reads", async () => {
     const file = await scratch("absent.json");
     await refused(["--store", file], /no memory store at/);
-    await refused(["--store", file, "--tenancy", "multi-tenant"], /--tenancy/);
+    const unknownFlag = await repair(["--store", file, "--tenancy", "multi-tenant"]);
+    expect(unknownFlag.code).toBe(2);
+    expect(unknownFlag.err).toContain("omega memory repair-tenant-ids: unknown flag --tenancy.");
+    expect(unknownFlag.text).toBe("");
     await refused(["--store", file, "--store", `${file}.other`], /reads one --store/);
   });
 });

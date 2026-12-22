@@ -199,7 +199,7 @@ The collections and their creation are `packages/memory/src/backends/memory-qdra
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-qdrant.ts:315-317`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-qdrant.ts:315-317`.
 
 </details>
 

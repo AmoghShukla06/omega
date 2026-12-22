@@ -31,7 +31,7 @@ const ubuntu = (docker: SandboxDockerProbe): SandboxNetworkNoneHostInput => ({
 });
 
 class SilentProvider implements ModelProvider {
-  readonly id = "ome1156-silent";
+  readonly id = "ref1156-silent";
   readonly supports = ["text"] as const;
   async generate(): Promise<ModelResponse> {
     throw new Error("no model turn was expected");
@@ -60,9 +60,9 @@ const formatterNotice = (host: SandboxNetworkNoneHostInput): string =>
   chatNetworkNoneNotice(chatSandboxReceipt("/", [], { networkHost: host }).networkNone)!;
 
 async function lineNotice(host: SandboxNetworkNoneHostInput): Promise<string> {
-  const root = await projectRoot("omega-ome1156-notice-");
+  const root = await projectRoot("omega-ref1156-notice-");
   const output: string[] = [];
-  await chatCommand(["--model", "fixture", "--session", "ome1156-notice"], {
+  await chatCommand(["--model", "fixture", "--session", "ref1156-notice"], {
     stdout: {
       write: (chunk: string) => {
         output.push(chunk);
@@ -96,7 +96,7 @@ function handlers(messages: TuiMessage[]): TuiEventHandlers {
 }
 
 async function tuiNotice(host: SandboxNetworkNoneHostInput): Promise<string> {
-  const root = await projectRoot("omega-ome1156-tui-notice-");
+  const root = await projectRoot("omega-ref1156-tui-notice-");
   const messages: TuiMessage[] = [];
   const controller: ChatTuiController = createLiveTuiController({
     io: {
