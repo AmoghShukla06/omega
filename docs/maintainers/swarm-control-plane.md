@@ -25,7 +25,19 @@ The control-plane boundary is explicit:
 - **Pools are an OSS protocol with a phase-2 placement gate.** The pool schema may name E2B, Daytona, Modal, Omega, Docker, `command:<script>` and `byo`, and the extended provider registration can be prepared. Until the batch 3 security gate, actual batch 2 workers are limited to operator-owned VMs and local Docker with the hub-issued interim bearer. No provider key, hub credential or hosted-sandbox create request is sent by a batch 2 worker.
 - **There is no EE-only dependency in the P2 proof.** The multi-host proof uses an OSS hub, Postgres, owned GCP VMs and the $0 fake executor. EE adapters can consume the stream later, but P2 does not require `/os`, `/workspace`, hosted sandboxes or a separate board model.
 
-This split applies to every other batch 2 item: queue compaction and retries are OSS; the sharded hub and compatibility claim route are OSS; the remote executor and worker command are OSS; board SSE and remote controls are OSS; mailbox routes are OSS; pool drivers are gated OSS adapters; and the multi-host proof is OSS plus owned infrastructure. EE work is an adapter or hosted policy layer, never a second swarm protocol.
+This split applies to every other batch 2 item: queue compaction and retries are OSS; the sharded hub is OSS; the remote executor and worker command are OSS; board SSE and remote controls are OSS; mailbox routes are OSS; pool drivers are gated OSS adapters; and the multi-host proof is OSS plus owned infrastructure. EE work is an adapter or hosted policy layer, never a second swarm protocol.
+
+## Hub guarantees
+
+What the `/swarm/v1` hub promises its planner, workers and operators. Each has a test in `packages/agent-server/src/serve/mounts/swarm*.test.ts`.
+
+- **Results are durable and in order.** A member's one result row gets its sequence in the hub's SQLite file in the order the results settled, so a planner that resumes with `after` across a hub restart misses none and sees none twice. The row also marks the member's key as done: enqueuing it again returns the stored result.
+- **Storage follows live work.** The queue compacts on a count or a timer, and the board keeps a snapshot and a short ring. Settled members leave the queue's memory; their result rows stay.
+- **A member keeps its place on retry.** `retry` and `reassign` put a live member back in the queue as the same item in one event, and its planner keeps waiting for the one result.
+- **Stopping reaches the worker.** Stopping the tree or the swarm, and a planner's own abort, end queued members at once and running ones at the worker's next heartbeat. A stopped swarm refuses new work until `release`.
+- **Controls survive a restart.** Holds, pauses, waiting steer notes and receipts are in the SQLite file. A note stays there until the worker's heartbeat acknowledges that the member has it. A worker whose members take no input after they start, such as `--code-worker`, says so when it leases, and the hub answers `steer_unsupported`.
+- **Bearers cross only encrypted hops.** The hub accepts TLS, or a loopback peer that forwarded nothing. Behind a proxy, set the server's public origin to its `https://` URL and have the proxy send `X-Forwarded-Proto`. A caller with no known bearer is refused before its body is read.
+- **`/runs/claim-next` is not a swarm route.** A run-poll client has no fence to settle a member with, so the hub hands its members only to `/swarm/v1/lease`.
 
 ## Existing mutation routes without central RBAC
 
