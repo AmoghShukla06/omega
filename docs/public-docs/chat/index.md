@@ -130,7 +130,7 @@ If you name a model, `echo` does not answer for it: a `--model` with no backend 
 
 `--json`, `--no-tui` and `--tui` pick the surface.
 
-The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it.
+The full-screen interface opens only when stdin is a terminal and none of `--json`, `--no-tui` or `--classic` is set, so scripts and CI get line mode without asking for it. In line mode at a terminal, a pasted block is one prompt: it keeps its line breaks and waits for Enter. `/stop` or Ctrl-C also drops pasted text that is still waiting. Approval and folder trust questions refuse a pasted block; type the answer.
 
 The `--demo` session needs no model and no key.
 

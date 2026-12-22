@@ -1025,7 +1025,7 @@ async function runChatCommand(
   let stopping = false;
   // The pending signal exit (after the final record and dispose, within the deadline); the finally awaits it.
   let signalShutdown: Promise<never> | undefined;
-  let turnSignalOwned = false;
+  let turnSignalOwned = false; let turnInterruptSent = false;
   let finishLegacySignalTurn: (() => void) | undefined;
   // From the start of a turn's request to the end of its loop pass, which writes its record.
   let turnInFlight = false;
@@ -2166,11 +2166,23 @@ async function runChatCommand(
     }
   };
   await tickLineModeSchedules();
+  // Readline reads Ctrl-C as a key, so no signal follows it: send running work the one its handlers wait for. A
+  // second Ctrl-C while that work is still stopping ends the input.
+  const interruptRunningWork = (): boolean => {
+    if (!ownsProcessSignals) return false;
+    const turnRunning = turnSignalOwned && !turnInterruptSent;
+    if (!turnRunning && ![...liveSlashCommands].some((command) => !command.signal.aborted)) return false;
+    if (turnRunning) turnInterruptSent = true;
+    activeTurnCommands.discardPastedInput();
+    process.emit("SIGINT", "SIGINT");
+    return true;
+  };
   // The terminal line editor writes redraws directly to stdout; do not mount it on a protocol stream.
   inputCoordinator.setActiveIterator(lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, {
     history: restoredInputHistory,
     multiline: false,
     onBufferedLine: activeTurnCommands.onBufferedLine,
+    onInterrupt: interruptRunningWork,
     bufferedLineQueue,
     deferBufferedLines: true,
     onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission
@@ -2631,7 +2643,8 @@ async function runChatCommand(
     // A prompt argument has no session to return to; both signals take the shutdown path. Only a chat that
     // owns the process's signals adds the per-turn SIGINT listener.
     turnSignalOwned = ownsProcessSignals && !oneShot && isInteractiveChatIo(io);
-    const stopSigint = turnSignalOwned ? installInterruptTrigger(io, () => controller.abort()) : undefined;
+    turnInterruptSent = false;
+    const stopSigint = turnSignalOwned ? installInterruptTrigger(io, () => { activeTurnCommands.discardPastedInput(); controller.abort(); }) : undefined;
     const stopActiveTurnLineSubscription = activeTurnCommands.attachTurnAbort(controller);
     // Hand the test (or SIGINT wiring) a trigger bound to THIS turn's controller.
     io.onTurnStart?.(turn, () => controller.abort());
@@ -3446,6 +3459,7 @@ async function runChatCommand(
           const foldController = new AbortController();
           const releaseInterrupt = installInterruptTrigger(io, () => foldController.abort());
           turnSignalOwned = isInteractiveChatIo(io);
+          turnInterruptSent = false;
           try {
             await dispatchHoldingReducedRunStop(() => slashRegistry.dispatch(command, { ...slashCtx, autoCompactionSignal: foldController.signal }), reducedRunStop);
             if (endsOnReducedStop(command)) break;
