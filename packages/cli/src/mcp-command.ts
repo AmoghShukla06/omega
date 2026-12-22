@@ -99,7 +99,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     const diskServers = readServers(file);
     const mergedServers = scope === "user"
-      ? mergePluginMcpServers(diskServers, { env: io.env ?? process.env }).servers
+      ? mergePluginMcpServers(diskServers, { env: io.env ?? process.env, displayOnly: true }).servers
       : diskServers;
     // W1-09 — `--json` emits the machine receipt the chat surfaces advertise (`omega mcp list --json`).
     // Secret VALUES never print: env/header entries are reduced to their key names.
@@ -370,7 +370,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const name = positionals(rest)[0];
     const diskEntry = readServers(file).find((s) => s.name === name);
     const pluginEntry = diskEntry === undefined && scope === "user"
-      ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env }).plugins.servers.find((s) => s.name === name)
+      ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env, displayOnly: true }).plugins.servers.find((s) => s.name === name)
       : undefined;
     const entry: McpServerEntry | undefined = diskEntry ?? (pluginEntry === undefined ? undefined : {
       name: pluginEntry.name,
@@ -423,7 +423,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const result = setMcpServerEnabled(name, sub === "enable", scope, io);
     if (!result.found) {
       const pluginServer = scope === "user"
-        ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env }).plugins.servers.find(
+        ? mergePluginMcpServers(readServers(file), { env: io.env ?? process.env, displayOnly: true }).plugins.servers.find(
             (s) => s.name.toLowerCase() === name.toLowerCase() && s.pluginId !== undefined
           )
         : undefined;
@@ -641,7 +641,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const after = before.filter((s) => s.name !== name);
     if (after.length === before.length) {
       const pluginServer = scope === "user" && name !== undefined
-        ? mergePluginMcpServers(before, { env: io.env ?? process.env }).plugins.servers.find(
+        ? mergePluginMcpServers(before, { env: io.env ?? process.env, displayOnly: true }).plugins.servers.find(
             (s) => s.name.toLowerCase() === name.toLowerCase() && s.pluginId !== undefined
           )
         : undefined;

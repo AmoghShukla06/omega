@@ -11,10 +11,11 @@
 import { createHash } from "node:crypto";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
-import { resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
+import { isMcpCredentialAdmissionError, resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
 import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
-import { resolvePluginSettings } from "../plugin-settings.js";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
+import { resolvePluginSettings, shownPluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
 import { pluginUnconfinedAnswer } from "./plugin-confinement.js";
 import { ownField } from "../own-fields.js";
@@ -88,6 +89,8 @@ export interface PluginMcpServersOptions {
   readonly configuredServerNames?: readonly string[];
   /** Explicit session-only plugin directories from `omega chat --plugin-dir`. */
   readonly pluginDirectories?: readonly string[];
+  /** For a command that shows the servers and starts none: settings read as `${config:NAME}`, never as their values. */
+  readonly displayOnly?: boolean;
   /** Test seam — inject a registry instead of reading `<omega home>/plugins.json`. */
   readonly readRegistry?: typeof readPluginRegistry;
   /** Test seam — inject the on-disk integrity re-digest instead of walking the plugin tree. */
@@ -110,6 +113,12 @@ function pluginRegistrySkip(reason: string): OmegaPluginSkip {
   return pluginFailureSkip(`registry: unreadable — NOT started: ${reason}`, reason);
 }
 
+/** A plugin's settings for a start. Its secret values may land in an argument or an address, so they are masked wherever text is saved or shown. */
+function heldPluginSettings(plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv): Readonly<Record<string, string | undefined>> {
+  const { values } = resolvePluginSettings(plugin, env);
+  registerHeldSecretValues(plugin.manifest.config.flatMap((entry) => (entry.secret && values[entry.name] !== undefined ? [values[entry.name]!] : [])));
+  return values;
+}
 /**
  * Resolve the plugin-contributed MCP servers for this session. Fail-soft by construction: a corrupt
  * registry still cannot abort chat startup, but it now produces a skip entry so the missing plugins
@@ -144,7 +153,7 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
     }
     const resolution = resolveOmegaPluginMcpServers(plugins, {
       env: env as Record<string, string | undefined>,
-      configOf: (plugin) => resolvePluginSettings(plugin, env).values,
+      configOf: (plugin) => (options.displayOnly === true ? shownPluginSettings(plugin, env) : heldPluginSettings(plugin, env)),
       omegaVersion: omegaCliVersion(),
       // The install-time approval binds HERE. A plugin whose files no longer digest to the fingerprint
       // the operator approved is not started, and the reason reaches the startup notes.
@@ -191,7 +200,8 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       skipped: [...skipped, ...resolution.skipped],
       contributed: resolution.servers.map((server) => server.pluginId)
     };
-  } catch {
+  } catch (error) {
+    if (isMcpCredentialAdmissionError(error)) throw error;
     registryFailure ??= pluginFailureSkip("resolution failed — NOT started: an unexpected error prevented plugin resolution", "an unexpected error prevented plugin resolution");
     return { servers: [], skipped: [registryFailure], contributed: [] };
   }

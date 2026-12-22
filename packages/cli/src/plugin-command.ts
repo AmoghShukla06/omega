@@ -46,7 +46,7 @@ import {
   updatePluginRegistry,
   recomputePluginIntegrity,
 } from "./plugin-store.js";
-import { forgetPluginSettings, resolvePluginSettings, savePluginSetting, type PluginSettingSource } from "./plugin-settings.js";
+import { forgetPluginSettings, resolvePluginSettings, savePluginSetting, shownPluginSettings, type PluginSettingSource } from "./plugin-settings.js";
 
 export const OMEGA_PLUGINS_LIST_PROTOCOL = "omega-plugins-list/v1" as const;
 export const OMEGA_PLUGINS_ADD_PROTOCOL = "omega-plugins-add/v1" as const;
@@ -733,7 +733,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
   // start — not a re-description of the manifest.
   const resolution = resolveOmegaPluginMcpServers([plugin], {
     env: env as Record<string, string | undefined>,
-    configOf: (entry) => resolvePluginSettings(entry, env).values,
+    configOf: (entry) => shownPluginSettings(entry, env),
     omegaVersion: omegaCliVersion(),
     // Integrity included, exactly as startup applies it. Without this, `inspect` would list a server
     // as "would start now" for a plugin the runtime is in fact refusing — the one lie this command exists to prevent.

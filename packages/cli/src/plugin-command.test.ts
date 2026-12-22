@@ -4,6 +4,9 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { pluginMcpServers } from "./chat/plugin-mcp-servers.js";
+import { knownSecretValues } from "./connect/known-secret-values.js";
+import { mcpCommand } from "./mcp-command.js";
 import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
 import { pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
 import { OMEGA_PLUGIN_MANIFEST_PROTOCOL, resolveOmegaPluginPlaceholders } from "@omega/core";
@@ -461,6 +464,40 @@ describe("omega plugins enable / disable / remove", () => {
     expect(screen).not.toMatch(/typed|value/u);
     expect(screen).toContain("my-project");
     expect(readFileSync(path.join(h.home, "plugin-secrets.json"), "utf8")).toContain("typed-secret-value");
+  });
+  it("shows where a saved setting goes, and never its value, in inspect and in omega mcp list and get", async () => {
+    const root = writePlugin({
+      contributes: {
+        mcpServers: [
+          { name: "wordcount", command: "node", args: ["./server.mjs", "--token=${config:ACME_TOKEN}"] },
+          { name: "remote", url: "https://mcp.example.com/${config:ACME_TOKEN}/mcp" }
+        ]
+      }
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes", "--disabled"], h.io);
+    const secret = "saved-plugin-secret-value";
+    await pluginCommand(["enable", "acme.wordcount"], { ...h.io, prompt: async () => secret });
+    const show = async (command: typeof pluginCommand | typeof mcpCommand, ...args: string[]): Promise<string> => {
+      let text = "";
+      await command(args, { env: h.env, cwd: h.home, stdout: (chunk: string) => { text += chunk; } });
+      return text;
+    };
+    for (const text of [
+      await show(pluginCommand, "inspect", "acme.wordcount"),
+      await show(pluginCommand, "inspect", "acme.wordcount", "--json"),
+      await show(mcpCommand, "list"),
+      await show(mcpCommand, "list", "--json"),
+      await show(mcpCommand, "get", "acme.wordcount.wordcount") + await show(mcpCommand, "get", "acme.wordcount.remote"),
+      await show(mcpCommand, "get", "acme.wordcount.wordcount", "--json") + await show(mcpCommand, "get", "acme.wordcount.remote", "--json")
+    ]) {
+      expect(text).not.toContain(secret);
+      expect(text).toContain("--token=${config:ACME_TOKEN}");
+      expect(text).toContain("https://mcp.example.com/${config:ACME_TOKEN}/mcp");
+    }
+    const [started] = pluginMcpServers({ env: h.env }).servers;
+    expect(started?.args?.[1]).toBe(`--token=${secret}`);
+    expect(await knownSecretValues({}), "masked wherever text is saved or shown").toContain(secret);
   });
   it("stores non-secret settings in config, not the credential store", async () => {
     const root = writePlugin({

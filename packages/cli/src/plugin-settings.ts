@@ -92,6 +92,21 @@ export function resolvePluginSettings(
   return { values, sources };
 }
 
+/**
+ * The settings for a command that shows a plugin's servers and starts nothing: a setting that has a value reads as its
+ * placeholder, `${config:NAME}`, in every argument, address and variable. A saved value is never part of what is shown.
+ */
+export function shownPluginSettings(
+  plugin: InstalledOmegaPlugin,
+  env: NodeJS.ProcessEnv = process.env,
+): Readonly<Record<string, string | undefined>> {
+  return Object.fromEntries(
+    Object.entries(resolvePluginSettings(plugin, env).values).map(([name, value]) => [
+      name,
+      value === undefined ? undefined : `\${config:${name}}`,
+    ]),
+  );
+}
 /** Persist a prompt answer to the right existing Omega store. */
 export async function savePluginSetting(
   plugin: InstalledOmegaPlugin,
