@@ -40,7 +40,6 @@ import {
   scanWrapper,
   stdinProgramGrammar,
   VIM_PROGRAM_RE,
-  vimEditsStdin,
   vimReadsCommandsFromStdin,
   vimStartsInExMode
 } from "./shell-line-wrappers.js";
@@ -888,15 +887,16 @@ function interpreterStageReadsStdin(segment: string): boolean {
 const READABLE_FD2_REDIRECT_RE = /(?:^|[\s;&|(){}])0*2(?:<|>&\s*(?!-))/;
 
 /**
- * True when a vi-family editor edits its stdin (`vim -`), so it reads its typed keys from fd 2, on a line that makes
- * fd 2 readable: `git diff | vim - 2<keys.txt`, `exec 2<keys.txt; vim - < a.txt`, `(vim - < a.txt) 2<<< ':!cmd'`.
+ * True when a vi-family editor runs on a line that makes fd 2 readable. vim editing its stdin (`vim -`) reads its typed
+ * keys from fd 2 (`git diff | vim - 2<keys.txt`, `exec 2<keys.txt; vim - < a.txt`, `(vim - < a.txt) 2<<< ':!cmd'`), and
+ * whether a `-` is stdin to edit can hang on words the shell expands (`vim $'--' -`), so any vi-family editor asks.
  */
 function vimReadsKeysFromRedirectedFd2(command: string, candidates: readonly string[]): boolean {
   if (!READABLE_FD2_REDIRECT_RE.test(command)) return false;
   return candidates.some((candidate) =>
     splitUnquotedPipes(candidate).some((stage) => {
       const effective = peelToEffectiveProgram(tokenizeSegmentWords(stage.replace(/^(?:[\s({!]|(?:if|then|do|else|elif|while|until)(?=\s))+/, "").split(/\r?\n/, 1)[0] ?? ""));
-      return effective !== undefined && vimEditsStdin(effective.program, effective.args);
+      return effective !== undefined && VIM_PROGRAM_RE.test(effective.program);
     })
   );
 }

@@ -207,6 +207,11 @@ const DEPLOYS = [
   "vim -p3c 'exe \"!omega \\x64eploy --yes\"' -p3c 'qa!'",
   "vim -w5c 'exe \"!omega \\x64eploy --yes\"' -w5c 'qa!'",
   "vim {-c,'exe \"!omega \\x64eploy --yes\"'} {-c,'qa!'}",
+  "vim $\"-c\" 'exe \"!omega \\x64eploy --yes\"' $\"-c\" 'qa!'",
+  // vim editing stdin reads its keys from fd 2, whatever words come before its `-`.
+  "exec 2<keys.txt; vim --clean -",
+  "exec 2<keys.txt; vim -i NONE -",
+  "exec 2<keys.txt; vim -u NONE -",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.

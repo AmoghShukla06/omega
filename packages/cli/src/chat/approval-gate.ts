@@ -1615,8 +1615,8 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   // vi-family editors named where a command starts (also behind a launcher or `find -exec`) and handed vim's own commands
   // (`-c`, `--cmd`, `+cmd`, `-S`/`-s`/`-u` files, Ex mode); not `gh pr view -c`, `find src/view -name x` or `vim -u NONE`.
   new RegExp(String.raw`${VI_COMMAND}[^;&|\n]*?\s["']?(?:-${VIM_FLAGS}*[cSseE]|-${VIM_FLAGS}*[uU]${VIM_FLAGS}*\s+["']?(?!(?:NONE|NORC|DEFAULTS)\b)|--cmd\b|\+(?!\d*(?:\s|$)))`),
-  // a vi-family argv holding a brace or `$'…'` word, which bash may expand into flags (`vim {-c,'cmd'}`, `vim $'-c' cmd`).
-  new RegExp(String.raw`${VI_COMMAND}[^;&|\n]*?(?:[{]|\$')`),
+  // a vi-family argv holding a brace, `$'…'` or `$"…"` word, which bash may expand into flags (`vim {-c,'cmd'}`, `vim $'-c' cmd`).
+  new RegExp(String.raw`${VI_COMMAND}[^;&|\n]*?(?:[{]|\$["'])`),
   // a vi-family editor run by `find -exec` on a line that feeds stdin (`echo ':!id' | find . -exec ex \;`).
   new RegExp(String.raw`^(?=[\s\S]*[|<])[\s\S]*?-(?:exec|execdir|ok|okdir)\s+["']?(?:[\w.~-]*\/)*${VI_NAME}(?=[\s"'\x60;&|)]|$)`)
 ];

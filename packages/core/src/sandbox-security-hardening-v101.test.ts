@@ -410,7 +410,11 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "echo ':!id' | vim --gui-dialog-file -",
       // A digit does not end a flag cluster: `-o2c` is `-o2 -c`.
       "vim -o2c 'exe \"!id\"' -o2c 'qa!'",
-      "vim -w5c 'exe \"!id\"' -w5c 'qa!'"
+      "vim -w5c 'exe \"!id\"' -w5c 'qa!'",
+      // vim editing stdin reads its keys from fd 2, whatever words come before its `-`.
+      "exec 2<keys.txt; vim --clean -",
+      "exec 2<keys.txt; vim -i NONE -",
+      "exec 2<keys.txt; vim -u NONE -"
     ];
 
     for (const command of riskyCommands) {
