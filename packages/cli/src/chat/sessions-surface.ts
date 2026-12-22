@@ -180,6 +180,7 @@ function formatRetentionResult(result: ChatSessionRetentionResult, json: boolean
     "",
     `  Session retention ${action}: ${result.candidateIds.length} candidate${result.candidateIds.length === 1 ? "" : "s"} · ${formatBytes(result.candidateBytes)} recoverable${suffix}`,
     `  Store: ${result.totalSessions} session${result.totalSessions === 1 ? "" : "s"} · ${formatBytes(result.totalBytes)} saved data · ${result.protectedSessions} protected (current, titled or pinned)`,
+    ...(result.candidateIds.length > 0 ? ["  A session open in another running chat is not protected."] : []),
     ...(result.dryRun ? ["  Nothing changed. Run /sessions prune to apply this preview."] : []),
     ...(result.applied ? [`  Removed ${result.removed} session record${result.removed === 1 ? "" : "s"}.`] : []),
     ""

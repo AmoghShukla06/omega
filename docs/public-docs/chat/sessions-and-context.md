@@ -115,7 +115,7 @@ A session record keeps your messages and replies, including personal data as typ
 
 The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted.
 
-Saved sessions stay until you remove them: by default, a launch removes none. `/sessions prune` removes sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total. `/sessions prune --dry-run` shows what it would remove. The current, titled (`/title`) and pinned sessions are never removed, and sessions without a message do not count toward the 100 sessions or the 50 MiB.
+Saved sessions stay until you remove them: by default, a launch removes none. `/sessions prune` removes sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total. `/sessions prune --dry-run` shows what it would remove. The current, titled (`/title`) and pinned sessions are never removed, and sessions without a message do not count toward the 100 sessions or the 50 MiB. A session open in another running chat is not protected: a prune, or a limit you set, can remove it.
 
 To change a limit, set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`. Each one you set also applies at every chat launch, on its own, and the chat then says how many sessions it removed. `0` turns a limit off, also for `/sessions prune`. `/sessions` warns above 40 MiB; `OMEGA_CHAT_SESSION_WARNING_BYTES` changes that.
 

@@ -243,6 +243,7 @@ describe("sessions surface", () => {
 
     expect(previewOut.text()).toContain("Session retention preview: 1 candidate");
     expect(previewOut.text()).toContain("Nothing changed");
+    expect(previewOut.text()).toContain("A session open in another running chat is not protected.");
     expect(removed).toEqual([]);
 
     const appliedOut = capture();
