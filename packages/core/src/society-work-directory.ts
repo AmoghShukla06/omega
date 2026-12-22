@@ -9,7 +9,7 @@
  * way, is brought into the work directory. A path members changed differently is a conflict: the work directory
  * keeps the bytes it had when the wave started, and each member's version is saved where a reader can find it. A
  * path the work directory itself changed during the wave is held back the same way, and so is every path under a
- * held-back path. A merge never writes through a symbolic link.
+ * held-back path. A merge never writes through a symbolic link, and replaces a path only by a rename once its new version is whole.
  *
  * In a git repository (a `.git` at the top of the work directory) each copy is the member's own detached git worktree
  * (`git worktree add --detach --no-checkout`) at the work directory's HEAD, filled with the work directory's files as
@@ -57,13 +57,13 @@
  */
 
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants, createReadStream, type Stats } from "node:fs";
 import {
-  chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, rmdir, stat, symlink, unlink,
+  access, chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rename, rm, rmdir, stat, symlink, unlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join } from "node:path"; import { getSystemErrorMap } from "node:util";
 
 /** How a society makes its members' own copies of its work directory. */
 export interface SocietyMemberWorkDirectoryOptions {
@@ -753,16 +753,19 @@ async function ensureRealParents(root: string, relative: string, create: boolean
   return true;
 }
 
-/** Removes whatever is at `path` (a directory only when it is empty). */
-async function removeEntry(path: string): Promise<void> {
-  const current = await readEntry(path);
-  if (current === undefined) return;
-  if (current.kind === "directory") await rmdir(path);
-  else await unlink(path);
+/** Why a file-system call failed, in the system's own words and without the paths it names; other errors as they are. */
+function systemReason(error: unknown): string {
+  const errno = (error as { readonly errno?: unknown } | null)?.errno;
+  return (typeof errno === "number" ? getSystemErrorMap().get(errno)?.[1] : undefined) ?? errorMessage(error);
 }
 
-/** Brings one member's version of `relative` into the work directory. */
-async function applyChange(root: string, copy: string, relative: string, change: MemberChange): Promise<void> {
+/**
+ * Brings one member's version of `relative` into the work directory, which holds `before` there. The new version is
+ * made under a temporary name in the same directory, a file is checked against the sha256 it was read with, and only
+ * then is it renamed into place: until that rename the work directory keeps what it had, whatever fails.
+ */
+async function applyChange(root: string, copy: string, relative: string, change: MemberChange,
+  before: SocietyWorkDirectorySnapshotEntry | undefined): Promise<void> {
   const destination = under(root, relative);
   const after = change.after;
   if (after === undefined) {
@@ -783,21 +786,38 @@ async function applyChange(root: string, copy: string, relative: string, change:
     return;
   }
   await ensureRealParents(root, relative, true);
-  const current = await readEntry(destination);
-  if (after.kind === "directory") {
-    if (current?.kind === "directory") return;
-    if (current !== undefined) await removeEntry(destination);
-    await mkdir(destination);
-    return;
+  if (before?.kind === "file" && after.kind === "file") {
+    // A rename would replace a file that must not be written: a read-only file is refused, as writing to it is.
+    try {
+      await access(destination, fsConstants.W_OK);
+    } catch (error) {
+      throw new Error(`the file in the work directory cannot be written: ${systemReason(error)}`);
+    }
   }
-  if (current !== undefined && current.kind !== "file") await removeEntry(destination);
-  if (after.kind === "symlink") {
-    if (current?.kind === "file") await unlink(destination);
-    await symlink(after.target, destination);
-    return;
+  const temporary = join(dirname(destination), `.omega-apply-${randomBytes(8).toString("hex")}`);
+  try {
+    try {
+      if (after.kind === "directory") await mkdir(temporary);
+      else if (after.kind === "symlink") await symlink(after.target, temporary);
+      else {
+        await copyFile(under(copy, relative), temporary, fsConstants.COPYFILE_EXCL);
+        await chmod(temporary, after.mode);
+      }
+    } catch (error) {
+      throw new Error(`the new version could not be written to its folder: ${systemReason(error)}`);
+    }
+    if (after.kind === "file" && (await sha256OfFile(temporary)) !== after.sha256) {
+      throw new Error("the copy changed while its changes were brought in, so this version was not");
+    }
+    const current = await readEntry(destination);
+    if (!sameEntry(current, before)) throw new Error("it changed in the work directory while the new version was written");
+    if (current?.kind === "directory") await rmdir(destination);
+    else if (current !== undefined && after.kind === "directory") await unlink(destination);
+    await rename(temporary, destination);
+  } catch (error) {
+    await rm(temporary, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
   }
-  await copyFile(under(copy, relative), destination);
-  await chmod(destination, after.mode);
 }
 
 /** Saves one member's version of a conflicted path under `directory`; undefined when there is nothing to save. */
@@ -959,10 +979,10 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         }
         continue;
       }
-      await applyChange(root, copy, path, first);
+      await applyChange(root, copy, path, first, snapshot.entries.get(path));
       for (const change of changes) push(merged, change.member, { path, change: change.change });
     } catch (error) {
-      for (const change of changes) push(failed, change.member, { path, reason: errorMessage(error) });
+      for (const change of changes) push(failed, change.member, { path, reason: systemReason(error) });
     } finally {
       spend(first.member, applyStartedAt);
     }

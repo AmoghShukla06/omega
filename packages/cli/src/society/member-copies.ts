@@ -36,7 +36,7 @@ import {
   type SocietyNodeWorkDirectory,
   type SocietyWorkDirectoryConflict,
   type SocietyWorkDirectoryCopy,
-  type SocietyWorkDirectoryMerge,
+  type SocietyWorkDirectoryMerge, type SocietyWorkDirectoryMergeFailure,
   type SocietyWorkDirectoryReport,
   type SocietyWorkDirectorySnapshot,
 } from "@omega/core";
@@ -93,6 +93,8 @@ export interface SocietyMemberCopiesOutcome {
   readonly applied: readonly string[];
   /** Paths the apply held back because the user's tree changed them during the run. */
   readonly heldBack: readonly string[];
+  /** The other approved paths that could not be applied, with why; the user's tree keeps what it had at them. */
+  readonly notApplied?: readonly SocietyWorkDirectoryMergeFailure[];
   /** The run's folder, when it was kept (deny, conflicts, a held-back path, or an error). */
   readonly kept?: string;
   /** The staging copy, when it was kept. */
@@ -462,19 +464,23 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       });
       const record = applied.merges[0];
       const appliedPaths = (record?.merged ?? []).map((change) => change.path).sort();
-      const heldBack = [...new Set([...applied.conflicts.map((conflict) => conflict.path), ...(record?.failed ?? []).map((failure) => failure.path)])].sort();
+      const heldBack = [...new Set(applied.conflicts.map((conflict) => conflict.path))].sort();
+      const notApplied = record?.failed ?? [];
       const failed = record?.notMerged;
-      const keep = conflicts.length > 0 || heldBack.length > 0 || failed !== undefined;
+      const keep = conflicts.length > 0 || heldBack.length > 0 || notApplied.length > 0 || failed !== undefined;
       if (!keep) {
         await removeSocietyWorkDirectoryCopy(staging);
         await rm(runDirectory, { recursive: true, force: true });
       }
       const appliedLine = failed !== undefined
         ? `Not applied: ${failed}; the staged copy is kept at ${stagingRoot}.`
-        : heldBack.length > 0
-          ? `Applied ${plural(appliedPaths.length, "file", "files")} to your tree; ${heldBack.map(shownName).join(", ")} changed in your tree during the run, so ${heldBack.length === 1 ? "it was" : "they were"} not applied, and the staged copy is kept at ${stagingRoot}.`
+        : heldBack.length + notApplied.length > 0
+          ? `Applied ${plural(appliedPaths.length, "file", "files")} to your tree; ${[
+            ...(heldBack.length > 0 ? [`${heldBack.map(shownName).join(", ")} changed in your tree during the run, so ${heldBack.length === 1 ? "it was" : "they were"} not applied`] : []),
+            ...(notApplied.length > 0 ? [`${plural(notApplied.length, "file", "files")} could not be applied: ${failureList(notApplied)}`] : []),
+          ].join("; ")}. The staged copy is kept at ${stagingRoot}.`
           : `Applied ${plural(appliedPaths.length, "file", "files")} to your tree${keep ? `; the run's folder is kept at ${runDirectory}` : ""}.`;
-      return { runId, mergedCopies, diff, conflicts, asked: true, approved: failed === undefined, applied: appliedPaths, heldBack,
+      return { runId, mergedCopies, diff, conflicts, asked: true, approved: failed === undefined, applied: appliedPaths, heldBack, ...(notApplied.length > 0 ? { notApplied } : {}),
         ...(keep ? { kept: runDirectory, stagingRoot } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${appliedLine}` };
     },
     abandon: async (error) => {
@@ -517,6 +523,11 @@ function shownName(name: string): string {
   return hasHiddenApprovalText(name) || /[\n\t]/u.test(name) ? stringifyTerminalSafeJson(name) : name;
 }
 
+/** The paths that were not applied, each with why: the first ten, then how many more. */
+function failureList(failures: readonly SocietyWorkDirectoryMergeFailure[]): string {
+  const more = failures.length - 10;
+  return `${failures.slice(0, 10).map((failure) => `${shownName(failure.path)} (${shownName(failure.reason)})`).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
 function sameSnapshot(left: SocietyWorkDirectorySnapshot, right: SocietyWorkDirectorySnapshot): boolean {
   return left.entries.size === right.entries.size && left.skipped.length === right.skipped.length
     && [...left.entries].every(([relative, entry]) => sameSocietyWorkDirectoryEntry(entry, right.entries.get(relative)));

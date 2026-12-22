@@ -139,6 +139,31 @@ describe("member copies: what the card shows and what an apply does", () => {
   });
 });
 
+describe("member copies: an approved path that cannot be written", () => {
+  it.skipIf(process.getuid?.() === 0)("keeps its content, and is named with its own reason, not as a change of the user's", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "locked.txt"), "start\n");
+    chmodSync(join(workspace, "locked.txt"), 0o444);
+    writeFileSync(join(workspace, "mine.txt"), "start\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-read-only" });
+    chmodSync(join(run.stagingRoot, "locked.txt"), 0o644);
+    writeFileSync(join(run.stagingRoot, "locked.txt"), "from the team\n");
+    writeFileSync(join(run.stagingRoot, "mine.txt"), "from the team\n");
+    writeFileSync(join(workspace, "mine.txt"), "the user's edit\n");
+    writeFileSync(join(run.stagingRoot, "new.txt"), "new\n");
+    const outcome = await run.settle({ reports: [], confirm: async () => true });
+    expect(readFileSync(join(workspace, "locked.txt"), "utf8")).toBe("start\n");
+    expect(outcome).toMatchObject({
+      applied: ["new.txt"],
+      heldBack: ["mine.txt"],
+      notApplied: [{ path: "locked.txt", reason: "the file in the work directory cannot be written: permission denied" }],
+      kept: run.runDirectory,
+    });
+    expect(outcome.status).toContain(
+      `Applied 1 file to your tree; mine.txt changed in your tree during the run, so it was not applied; 1 file could not be applied: locked.txt (the file in the work directory cannot be written: permission denied). The staged copy is kept at ${run.stagingRoot}.`,
+    );
+  });
+});
 describe("member copies: fan-out route keeps workspace-change turns on fixed society", () => {
   it("routes parallel edit requests to fixed society when memberCopies is on, keeps the floor when off, and keeps elastic for read-only parallel work", () => {
     const editPrompt = "refactor 3 files in parallel: a.ts, b.ts, c.ts";

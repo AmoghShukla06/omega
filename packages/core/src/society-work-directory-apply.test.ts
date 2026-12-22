@@ -1,0 +1,202 @@
+/**
+ * How a merge replaces one path in the work directory: the new version is written under a temporary name in the same
+ * folder, checked, and renamed into place. Whatever fails before the rename, the work directory keeps what it had, the
+ * failure gives the true reason, and no temporary name is left. Real temporary directories; a wrapped `copyFile` and
+ * `symlink` stand for a full disk and for a copy or a work directory that changes meanwhile.
+ */
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const hooks = vi.hoisted(() => ({
+  copyFile: undefined as ((from: string, to: string) => void) | undefined,
+  symlink: undefined as (() => void) | undefined,
+}));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    copyFile: async (...args: Parameters<typeof actual.copyFile>) => {
+      hooks.copyFile?.(String(args[0]), String(args[1]));
+      return actual.copyFile(...args);
+    },
+    symlink: async (...args: Parameters<typeof actual.symlink>) => {
+      hooks.symlink?.();
+      return actual.symlink(...args);
+    },
+  };
+});
+const {
+  createSocietyWorkDirectoryCopy,
+  mergeSocietyWorkDirectoryCopies,
+  resolveSocietyMemberWorkDirectoryOptions,
+  snapshotSocietyWorkDirectory,
+} = await import("./society-work-directory.js");
+
+const diskFull = (): never => {
+  throw Object.assign(new Error("ENOSPC: no space left on device, write"), {
+    code: "ENOSPC",
+    errno: -28,
+  });
+};
+let base: string;
+let work: string;
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), "omega-apply-"));
+  work = join(base, "work");
+  mkdirSync(work);
+  writeFileSync(join(work, "a.txt"), "the original\n");
+});
+afterEach(() => {
+  hooks.copyFile = undefined;
+  hooks.symlink = undefined;
+  rmSync(base, { recursive: true, force: true });
+});
+/** Copies the work directory, lets `change` edit the copy, and merges it; `during` is set for the merge only. */
+async function merge(change: (copy: string) => void, during: Partial<typeof hooks> = {}) {
+  const options = resolveSocietyMemberWorkDirectoryOptions({ parentDirectory: base });
+  const snapshot = await snapshotSocietyWorkDirectory(work, options);
+  const copy = await createSocietyWorkDirectoryCopy(snapshot, options);
+  change(copy.path);
+  Object.assign(hooks, during);
+  const outcome = await mergeSocietyWorkDirectoryCopies({
+    snapshot,
+    copies: [{ subtaskId: "part", memberId: "member", copy }],
+    waveIndex: 0,
+    options,
+  });
+  return { ...outcome.merges[0]!, conflicts: outcome.conflicts };
+}
+const read = (name: string): string => readFileSync(join(work, name), "utf8");
+
+describe("a path is replaced only once its new version is whole", () => {
+  it("a full disk keeps the original file and says so", async () => {
+    const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
+      copyFile: (_from, to) => {
+        writeFileSync(to, "the n");
+        diskFull();
+      },
+    });
+    expect(read("a.txt")).toBe("the original\n");
+    expect(outcome.merged).toEqual([]);
+    expect(outcome.conflicts).toEqual([]);
+    expect(outcome.failed).toEqual([
+      {
+        path: "a.txt",
+        reason: "the new version could not be written to its folder: no space left on device",
+      },
+    ]);
+    expect(readdirSync(work)).toEqual(["a.txt"]);
+  });
+  it("a file that could not become a link is kept", async () => {
+    const outcome = await merge(
+      (copy) => {
+        unlinkSync(join(copy, "a.txt"));
+        symlinkSync("elsewhere", join(copy, "a.txt"));
+      },
+      { symlink: diskFull },
+    );
+    expect(read("a.txt")).toBe("the original\n");
+    expect(outcome.failed).toHaveLength(1);
+  });
+  it.each([
+    ["other bytes", (from: string) => writeFileSync(from, "written later\n")],
+    [
+      "a link to another file",
+      (from: string) => {
+        writeFileSync(join(base, "outside.txt"), "from outside\n");
+        unlinkSync(from);
+        symlinkSync(join(base, "outside.txt"), from);
+      },
+    ],
+  ])("a copy that holds %s by the time it is brought in is not", async (_what, swap) => {
+    const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
+      copyFile: swap,
+    });
+    expect(read("a.txt")).toBe("the original\n");
+    expect(outcome.failed).toEqual([
+      {
+        path: "a.txt",
+        reason: "the copy changed while its changes were brought in, so this version was not",
+      },
+    ]);
+    expect(readdirSync(work)).toEqual(["a.txt"]);
+  });
+  it("a file edited in the work directory while its new version is written keeps the edit", async () => {
+    const outcome = await merge((copy) => writeFileSync(join(copy, "a.txt"), "the new version\n"), {
+      copyFile: () => writeFileSync(join(work, "a.txt"), "my edit\n"),
+    });
+    expect(read("a.txt")).toBe("my edit\n");
+    expect(outcome.failed).toEqual([
+      {
+        path: "a.txt",
+        reason: "it changed in the work directory while the new version was written",
+      },
+    ]);
+  });
+});
+
+describe("what a replaced path keeps", () => {
+  it("file modes and the executable bit are the member's; links stay links; a kind can change", async () => {
+    mkdirSync(join(work, "folder"));
+    writeFileSync(join(work, "to-folder"), "x");
+    symlinkSync("a.txt", join(work, "to-file"));
+    const outcome = await merge((copy) => {
+      writeFileSync(join(copy, "a.txt"), "run me\n");
+      chmodSync(join(copy, "a.txt"), 0o750);
+      writeFileSync(join(copy, "private.txt"), "p");
+      chmodSync(join(copy, "private.txt"), 0o600);
+      unlinkSync(join(copy, "to-file"));
+      writeFileSync(join(copy, "to-file"), "a file now\n");
+      unlinkSync(join(copy, "to-folder"));
+      mkdirSync(join(copy, "to-folder"));
+      writeFileSync(join(copy, "to-folder", "inner.txt"), "inner\n");
+      rmSync(join(copy, "folder"), { recursive: true });
+      symlinkSync("a.txt", join(copy, "folder"));
+    });
+    expect(outcome.failed).toBeUndefined();
+    expect(read("a.txt")).toBe("run me\n");
+    expect(lstatSync(join(work, "a.txt")).mode & 0o777).toBe(0o750);
+    expect(lstatSync(join(work, "private.txt")).mode & 0o777).toBe(0o600);
+    expect(lstatSync(join(work, "to-file")).isFile()).toBe(true);
+    expect(read("to-folder/inner.txt")).toBe("inner\n");
+    expect(readlinkSync(join(work, "folder"))).toBe("a.txt");
+    expect(readdirSync(work).sort()).toEqual([
+      "a.txt",
+      "folder",
+      "private.txt",
+      "to-file",
+      "to-folder",
+    ]);
+  });
+  it.skipIf(process.getuid?.() === 0)(
+    "a read-only file is not replaced, and the reason says it cannot be written",
+    async () => {
+      chmodSync(join(work, "a.txt"), 0o444);
+      const outcome = await merge((copy) => {
+        unlinkSync(join(copy, "a.txt"));
+        writeFileSync(join(copy, "a.txt"), "the new version\n");
+      });
+      expect(read("a.txt")).toBe("the original\n");
+      expect(outcome.failed).toEqual([
+        {
+          path: "a.txt",
+          reason: "the file in the work directory cannot be written: permission denied",
+        },
+      ]);
+    },
+  );
+});
