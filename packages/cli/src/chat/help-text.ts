@@ -80,6 +80,10 @@ export function chatHelpText(): string {
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
     ...helpOption("--input-format <fmt>", "Piped input format: text (default) or jsonl (one JSON message object or string per line)."),
     ...helpOption("--output-schema <file>", "Validate each final assistant answer against this JSON Schema file; fail closed on mismatch (exit 2)."),
+    ...helpOption("--atif-path <file>", "Write an ATIF-v1.6 trajectory.json file (or set OMEGA_ATIF_PATH)."),
+    ...helpOption("--effort <level>", "Initial reasoning effort (low|medium|high|xhigh|max|default). Alias: --reasoning-effort."),
+    ...helpOption("--context-window <n>", "Override model context window tokens (or set OMEGA_CONTEXT_WINDOW)."),
+    ...helpOption("--max-output-tokens <n>", "Override max output tokens per reply (or set OMEGA_MAX_OUTPUT_TOKENS)."),
     ...helpOption("--plain", "Plain text: no markdown or syntax rendering (the default off a terminal)."),
     ...helpOption("--lean, --organs lean", "No organs or skeptic check/repair calls. Live text needs a streaming provider and no other output check; separate full-screen completion checks remain. --organs takes precedence if both flags are supplied."),
     ...helpOption("--organs flagship", "Default organs; the skeptic reviews completion claims, not a correctness guarantee. Local TTY without --json: answer held for the check decision; one model call per skeptic-checked answer, with possible repair/recheck calls."),
@@ -118,7 +122,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: `--user`). */
-export const CHAT_HELP_MAX_LINES = 137; // 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 143; // 137: `--worktree <name>` (+1). 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

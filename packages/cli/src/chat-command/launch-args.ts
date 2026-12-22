@@ -31,6 +31,10 @@ export function chatPromptArgument(args: readonly string[]): ChatPromptArgument 
   const rest: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
+    if (token === "--") {
+      prompt.push(...args.slice(index + 1));
+      break;
+    }
     if (token.startsWith("-")) {
       rest.push(token);
       const takesValue = !token.includes("=") && chatLaunchFlagTakesValue(token, CHAT_TUI_VALUE_FLAGS);
@@ -57,6 +61,10 @@ export function hasEmptyChatPromptArgument(args: readonly string[]): boolean {
   const prompt: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
+    if (token === "--") {
+      prompt.push(...args.slice(index + 1));
+      break;
+    }
     if (token === "-p" || token === "--prompt") {
       sawPromptFlag = true;
       const next = args[index + 1];

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CODEX_LAST_REFRESH_META, readCodexCredential, readOpenCodeCredential } from "./foreign-readers.js";
+import { CODEX_LAST_REFRESH_META, readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, readGeminiCredential, readOpenCodeCredential, readQwenCredential } from "./foreign-readers.js";
 
 describe("readCodexCredential (read-only reuse)", () => {
   let dir: string;
@@ -99,6 +99,63 @@ describe("readCodexCredential (read-only reuse)", () => {
 
     expect(result.ok).toBe(true);
     expect(result.credential?.secret.reveal()).toBe("explicit-home-token");
+  });
+});
+
+describe("readClaudeCodeCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("imports claudeAiOauth from the credentials fixture without modifying it", async () => {
+    const file = path.join(dir, ".credentials.json");
+    const before = JSON.stringify({ claudeAiOauth: { accessToken: "claude-access", refreshToken: "claude-refresh", expiresAt: 1770000000000 } });
+    writeFileSync(file, before, "utf8");
+    const result = await readClaudeCodeCredential({ authPath: file, platform: "linux" });
+    expect(result.ok).toBe(true);
+    expect(result.origin).toBe(file);
+    expect(result.credential).toMatchObject({ vendor: "anthropic", authMode: "oauth", source: "reuse", expiresAt: 1770000000000 });
+    expect(result.credential?.secret.reveal()).toBe("claude-access");
+    expect(result.credential?.refreshToken?.reveal()).toBe("claude-refresh");
+    expect(JSON.stringify(result)).not.toContain("claude-access");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("falls back to the macOS Keychain payload when the file is absent", async () => {
+    const result = await readClaudeCodeCredential({
+      authPath: path.join(dir, "missing.json"),
+      platform: "darwin",
+      keychainPayload: async () => JSON.stringify({ claudeAiOauth: { accessToken: "keychain-access" } })
+    });
+    expect(result.ok).toBe(true);
+    expect(result.origin).toContain("Claude Code-credentials");
+    expect(result.credential?.secret.reveal()).toBe("keychain-access");
+  });
+});
+
+describe("readGeminiCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "omega-gemini-")); });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it("imports Gemini CLI oauth_creds.json without modifying it or exposing tokens", async () => {
+    const file = path.join(dir, "oauth_creds.json");
+    const before = JSON.stringify({ access_token: "gemini-access-secret", refresh_token: "gemini-refresh-secret", expiry_date: 1_900_000_000_000 });
+    writeFileSync(file, before, "utf8");
+    const result = await readGeminiCredential({ authPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.vendor).toBe("google");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.secret.reveal()).toBe("gemini-access-secret");
+    expect(result.credential?.refreshToken?.reveal()).toBe("gemini-refresh-secret");
+    expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+    expect(`${JSON.stringify(result)}\n${inspect(result)}`).not.toContain("gemini-access-secret");
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 });
 
@@ -201,5 +258,118 @@ describe("readOpenCodeCredential (read-only reuse)", () => {
     const injected = await readOpenCodeCredential({ env: { XDG_DATA_HOME: injectedXdg } as NodeJS.ProcessEnv });
     expect(injected.ok).toBe(true);
     expect(injected.credential?.secret.reveal()).toBe("oc-injected-ok");
+  });
+});
+
+describe("readClaudeCodeCredential (read-only reuse)", () => {
+  it("imports Claude Code's OAuth fixture without modifying the file or exposing secrets", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-claude-code-"));
+    try {
+      const file = path.join(dir, ".credentials.json");
+      const before = JSON.stringify({
+        claudeAiOauth: {
+          accessToken: "claude-access-secret",
+          refreshToken: "claude-refresh-secret",
+          expiresAt: 1_900_000_000_000
+        }
+      });
+      writeFileSync(file, before, "utf8");
+      const result = await readClaudeCodeCredential({ authPath: file });
+      expect(result.ok).toBe(true);
+      expect(result.credential?.vendor).toBe("anthropic");
+      expect(result.credential?.authMode).toBe("oauth");
+      expect(result.credential?.secret.reveal()).toBe("claude-access-secret");
+      expect(result.credential?.refreshToken?.reveal()).toBe("claude-refresh-secret");
+      expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+      expect(`${JSON.stringify(result)}\n${inspect(result)}`).not.toContain("claude-access-secret");
+      expect(readFileSync(file, "utf8")).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("readCopilotAppsCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-copilot-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("imports the GitHub.com editor token without modifying apps.json or exposing it", async () => {
+    const file = path.join(dir, "apps.json");
+    const before = JSON.stringify({
+      "github.com:Iv1.b507a08c87ecfe98": {
+        user: "octocat",
+        oauth_token: "gho-editor-secret"
+      }
+    });
+    writeFileSync(file, before, "utf8");
+    const result = await readCopilotAppsCredential({ appsPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.vendor).toBe("github-copilot");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.secret.reveal()).toBe("gho-editor-secret");
+    expect(result.credential?.source).toBe("reuse");
+    expect(`${JSON.stringify(result)} ${inspect(result)}`).not.toContain("gho-editor-secret");
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("selects the GH_HOST entry and stores a non-secret enterprise host", async () => {
+    const file = path.join(dir, "apps.json");
+    writeFileSync(file, JSON.stringify({
+      "github.com:Iv1.b507a08c87ecfe98": { oauth_token: "public-token" },
+      "github.acme.example:Iv1.b507a08c87ecfe98": { oauth_token: "enterprise-token" }
+    }), "utf8");
+    const result = await readCopilotAppsCredential({ appsPath: file, env: { GH_HOST: "github.acme.example" } as NodeJS.ProcessEnv });
+    expect(result.ok).toBe(true);
+    expect(result.credential?.secret.reveal()).toBe("enterprise-token");
+    expect(result.credential?.meta).toEqual({ enterpriseHost: "github.acme.example" });
+  });
+
+  it("rejects malformed or unrelated editor stores", async () => {
+    const file = path.join(dir, "apps.json");
+    writeFileSync(file, JSON.stringify({ "github.com:other-app": { oauth_token: "wrong-app" } }), "utf8");
+    const result = await readCopilotAppsCredential({ appsPath: file });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("no usable github.com editor login");
+  });
+});
+
+describe("readQwenCredential (read-only reuse)", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-qwen-"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("imports the Qwen Code oauth_creds.json fixture without modifying it or exposing tokens", async () => {
+    const file = path.join(dir, "oauth_creds.json");
+    const before = JSON.stringify({
+      access_token: "qwen-access-fixture",
+      refresh_token: "qwen-refresh-fixture",
+      expiry_date: 1_900_000_000_000,
+      token_type: "Bearer"
+    });
+    writeFileSync(file, before, "utf8");
+    const result = await readQwenCredential({ authPath: file });
+    expect(result.ok).toBe(true);
+    expect(result.origin).toBe(file);
+    expect(result.credential?.vendor).toBe("qwen");
+    expect(result.credential?.authMode).toBe("oauth");
+    expect(result.credential?.source).toBe("reuse");
+    expect(result.credential?.secret.reveal()).toBe("qwen-access-fixture");
+    expect(result.credential?.refreshToken?.reveal()).toBe("qwen-refresh-fixture");
+    expect(result.credential?.expiresAt).toBe(1_900_000_000_000);
+    const diagnostics = `${JSON.stringify(result)}\n${inspect(result)}`;
+    expect(diagnostics).not.toContain("qwen-access-fixture");
+    expect(diagnostics).not.toContain("qwen-refresh-fixture");
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 });

@@ -59,7 +59,7 @@ export type ChatBackendResolution =
  * A vendor's API key in the environment is named the same way ({@link envKeyFallbackNotice}, audit FR-05).
  */
 export const KEYLESS_FALLBACK_NOTICE =
-  "No AI model is connected yet — type /login to connect one (about a minute).";
+  "Offline echo only — no AI model is connected yet. Type /login to connect one (about a minute).";
 
 /** The implicit-fallback notice when a `vendor` credential IS stored but no `--backend` was given. */
 function storedCredentialFallbackNotice(vendor: ConnectVendor): string {
@@ -83,11 +83,11 @@ export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undef
 }
 
 /**
- * The same notice for `--json`, where the reader is a script that cannot type `/login`, and for a one-shot
- * (`omega chat "hello"`), whose chat exits after the turn: it names the shell commands instead.
+ * The refusal for script launches (a prompt argument or `--json`), which must not return an echo a script can mistake
+ * for model output: they fail before the prompt is sent and leave this guidance on stderr.
  */
 export const KEYLESS_FALLBACK_SCRIPT_NOTICE =
-  "No model is connected, so the offline echo model answered. Connect one with `omega login <vendor> --api-key`, then pass --backend <vendor>.";
+  "No model is connected, so this non-interactive run was not sent. Connect one with `omega login <vendor> --api-key`, then run `omega chat --backend <vendor>`.";
 
 /** The refusal for `--model <id>` when no backend is named or configured, so the model has nowhere to run. */
 export function formatModelWithoutBackendMessage(model: string): string {
@@ -208,16 +208,27 @@ function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
 }
 
+type ChatModelStallTimeoutOptions = Readonly<Pick<ChatConfig, "firstByteTimeoutMs" | "streamIdleTimeoutMs">>;
+
+function modelStallTimeoutOptions(config: ChatConfig | undefined): ChatModelStallTimeoutOptions {
+  return {
+    ...(config?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: config.firstByteTimeoutMs } : {}),
+    ...(config?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: config.streamIdleTimeoutMs } : {})
+  };
+}
+
 function tryCreateOneKeyGatewayProvider(
   modelSpec: string,
   env: NodeJS.ProcessEnv,
-  fetchImpl: typeof fetch | undefined
+  fetchImpl: typeof fetch | undefined,
+  stallOptions: ChatModelStallTimeoutOptions = {}
 ): ModelProvider | undefined {
   const oneKeyEnv = withOneKeyGatewayUrl(env);
   if (!resolveOneKeyGateway(oneKeyEnv).configured) return undefined;
   try {
     return createProviderFromModel(modelSpec, {
       env: oneKeyEnv,
+      ...stallOptions,
       ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
     });
   } catch {
@@ -228,12 +239,13 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig },
+  options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
   }
 
+  const stallOptions = modelStallTimeoutOptions(options?.config);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
@@ -249,6 +261,7 @@ export async function resolveChatBackend(
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
         env: oneKeyEnv,
+        ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
       return { ok: true, provider, model: modelId };
@@ -271,7 +284,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
     }
   }
 
@@ -281,7 +294,7 @@ export async function resolveChatBackend(
   // against `--backend` exactly as it always has, which is the overwhelmingly common case.
   const canonical =
     requestedModel !== undefined
-      ? await resolveCanonicalModelSelection(requestedModel, io, backend)
+      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions)
       : undefined;
   if (canonical !== undefined) {
     return canonical;
@@ -296,7 +309,7 @@ export async function resolveChatBackend(
       vendor,
       store: profileConnectStore(io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     });
     if (resolution.ok && requestedModel !== undefined) {
       // A bare `--model <id>` typo silently ran on the provider's default model — refuse legibly
@@ -339,7 +352,7 @@ export async function resolveChatBackend(
         vendor,
         requestedModel ?? (env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor))
       );
-      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch);
+      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, stallOptions);
       if (oneKeyProvider !== undefined) {
         return { ok: true, provider: oneKeyProvider, model: effectiveModel };
       }
@@ -367,7 +380,7 @@ export async function resolveChatBackend(
   const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);
   if (houseFallback) {
     const resolution = await resolveVertexChatBackend({
-      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
@@ -419,6 +432,7 @@ export async function resolveChatBackend(
       ok: true,
       provider: createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
+        ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
@@ -427,7 +441,7 @@ export async function resolveChatBackend(
   }
   if (backendId === "vertex") {
     const resolution = await resolveVertexChatBackend({
-      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
@@ -448,8 +462,9 @@ export async function resolveChatBackend(
   }
   if (backendId === "echo") {
     // `backend` is only undefined when neither the CLI flag nor project config named a backend —
-    // the silent keyless fallback. Explicit echo (flag or config) keeps the byte-identical provider.
-    if (backend === undefined) {
+    // the silent keyless fallback. A bare echo model alias is also an explicit offline choice.
+    const explicitEchoModel = requestedModel !== undefined && chatProviderBackendId(requestedModel, "") === "echo";
+    if (backend === undefined && !explicitEchoModel) {
       if (autoModelRequested) {
         const stored = await firstStoredVendor(io.env ?? process.env);
         const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
@@ -460,6 +475,7 @@ export async function resolveChatBackend(
             store: profileConnectStore(io.env ?? process.env),
             ...(io.env !== undefined ? { env: io.env } : {}),
             totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+            ...stallOptions,
           });
           if (autoResolution.ok) {
             return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
@@ -482,14 +498,14 @@ export async function resolveChatBackend(
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
       const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
+      const refusal = keylessScriptRefusal(io, args, options?.keylessScriptRefusal, requestedModel, stored ?? envKey);
+      if (refusal !== undefined) return { ok: false, message: refusal };
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
           : envKey !== undefined
             ? envKeyFallbackNotice(envKey, envKeyVar)
-            : hasFlag(args, "--json") || io.oneShot === true
-              ? KEYLESS_FALLBACK_SCRIPT_NOTICE
-              : KEYLESS_FALLBACK_NOTICE;
+            : KEYLESS_FALLBACK_NOTICE;
       return { ok: true, provider: keylessFallbackEchoProvider(notice), keylessFallback: true };
     }
     return { ok: true, provider: new EchoModelProvider() };
@@ -521,7 +537,7 @@ export async function resolveChatBackend(
   const custom = await resolveCustomProviderBackend({
     vendor: backendId,
     ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-    ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+    ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   return custom.ok
@@ -542,6 +558,7 @@ async function resolveCanonicalModelSelection(
   requestedModel: string,
   io: ChatCommandIo,
   backend: string | undefined,
+  stallOptions: ChatModelStallTimeoutOptions,
 ): Promise<ChatBackendResolution | undefined> {
   const env = io.env ?? process.env;
   // Catalog-backed when a models.dev cache exists, builtin-only otherwise. Never blocks on network.
@@ -582,13 +599,15 @@ async function resolveCanonicalModelSelection(
     registry,
     store: new OmegaProviderStore({ env }),
     env,
+    ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   if (!resolution.ok) {
     const oneKeyProvider = tryCreateOneKeyGatewayProvider(
       `${parsed.ref.providerId}:${parsed.ref.modelId}`,
       env,
-      io.fetch
+      io.fetch,
+      stallOptions
     );
     if (oneKeyProvider !== undefined) {
       return {
@@ -630,6 +649,33 @@ function catalogMissMessage(typed: string, checked: string, providerId: string):
   return checked === typed
     ? formatUnknownModelMessage(typed, providerId)
     : `Unknown model "${checked}" for provider "${providerId}" (the shorthand "${typed}" names it). ${UNKNOWN_MODEL_FIX}`;
+}
+
+/**
+ * The refusal for an implicit echo on a script launch, or `undefined` to keep the labelled echo. A prompt argument
+ * (one-shot) and `--json` output are read by scripts, so an echo there must never pass for model output. `refuse` is
+ * set only by the line-mode chat entry (`resolveChatCommandStartup`); the TUI and other commands never set it. Piped
+ * input without `--json` keeps the labelled echo so keyless slash commands still run. Explicit `--backend echo` and
+ * `--model echo` stay deliberate offline requests.
+ */
+function keylessScriptRefusal(
+  io: ChatCommandIo,
+  args: readonly string[],
+  refuse: boolean | undefined,
+  requestedModel: string | undefined,
+  configuredVendor: ConnectVendor | undefined,
+): string | undefined {
+  if (refuse !== true || requestedModel !== undefined) return undefined;
+  if (io.oneShot !== true && !hasFlag(args, "--json")) return undefined;
+  return configuredVendor === undefined
+    ? KEYLESS_FALLBACK_SCRIPT_NOTICE
+    : `No backend was selected, so this non-interactive run was not sent. Run \`omega chat --backend ${configuredVendor}\` to use the configured credential.`;
+}
+
+/** True for the implicit-echo refusal used by one-shot and JSON launches. */
+export function isKeylessFallbackRefusal(message: string): boolean {
+  return message.startsWith("No model is connected, so this non-interactive run was not sent.")
+    || message.startsWith("No backend was selected, so this non-interactive run was not sent.");
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.

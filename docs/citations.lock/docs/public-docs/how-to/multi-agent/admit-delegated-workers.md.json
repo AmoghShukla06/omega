@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/multi-agent/admit-delegated-workers.md": {
       "packages/cli/src/adapter-manifest-secret-scan.ts:35-72": [{ "text": "export function findLiteralSecretsInAdapterManifest(", "sha": "55ec506a9672" }],
-      "packages/cli/src/cli-main.ts:4849-4864": [{ "text": "", "sha": "ab43973bd106" }],
+      "packages/cli/src/cli-main.ts:4859-4874": [{ "text": "", "sha": "ab43973bd106" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:112-125": [{ "text": "}", "sha": "75cfca231817" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:126-224": [{ "text": "const adapterRecord = existingAdapterRecordId !== undefined", "sha": "f47e067141ad" }],
       "packages/cli/src/delegated-work-code-worker-admit-command.ts:297-344": [{ "text": "const poolEval = evaluateOmegaDelegatedWorkerSupervisorPoolReceipt(poolReceipt, {", "sha": "ab1f4612be10" }],

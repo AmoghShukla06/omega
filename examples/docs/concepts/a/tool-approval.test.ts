@@ -27,9 +27,12 @@ test("a malformed call is refused before approval; a destructive call waits for 
     approval: "rejected",
     reason: "Refunds over 100 dollars need a manager."
   });
-  // After a denial the runtime adds a system note: do not retry the refused action another way.
-  assert.match(requests[2]!.view.system, /approval boundary\] An action was refused by the approval gate/);
-  assert.doesNotMatch(requests[1]!.view.system, /approval boundary/);
+  // After a denial the runtime adds a note (a developer message on this route): do not retry the
+  // refused action another way.
+  const notes = (index: number) => requests[index]!.view.messages.filter((m) => m.role === "developer").map((m) => m.text);
+  assert.ok(notes(2).some((note) => /approval boundary\] An action was refused by the approval gate/.test(note)));
+  assert.ok(!notes(1).some((note) => /approval boundary/.test(note)));
+  assert.ok(requests.every((request) => !request.view.system.includes("approval boundary")));
 });
 
 test("an approved call runs the tool", async (t) => {

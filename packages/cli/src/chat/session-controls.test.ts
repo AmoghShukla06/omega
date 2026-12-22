@@ -527,6 +527,26 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
       { role: "assistant", content: "hello" }
     ]);
   });
+
+  it("rejects oversized failed-turn evidence instead of expanding the pager budget", () => {
+    const rec = recordWithMetadata({
+      chatSessionId: "sess-failed",
+      transcript: [{
+        role: "assistant",
+        content: "failure",
+        failedTurn: {
+          protocol: "omega-chat-failed-turn/v1",
+          version: 1,
+          partialText: "x".repeat(4_001),
+          error: "provider failed",
+          toolCalls: [],
+          toolResults: [],
+          outputs: []
+        }
+      }] as unknown as JsonValue
+    });
+    expect(restoreTranscript(rec)[0]?.metadata).toBeUndefined();
+  });
 });
 
 describe("chat session project isolation", () => {

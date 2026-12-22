@@ -106,7 +106,7 @@ describe("agent recall default at the real runtime boundary", () => {
     expect(JSON.stringify(fallbackEvents(trace))).not.toContain("private");
   });
 
-  it("waits through 4999 ms, falls back at 5000, and ignores a late provider reply", async () => {
+  it("waits through 19999 ms, falls back at 20000, and ignores a late provider reply", async () => {
     const store = await seed(); const baseline = await store.search(query);
     let finish!: (response: ModelResponse) => void;
     let signal: AbortSignal | undefined;
@@ -116,7 +116,7 @@ describe("agent recall default at the real runtime boundary", () => {
     const pending = app.run(query.text, identity); void pending.then(() => { settled = true; });
     await vi.advanceTimersByTimeAsync(0);
     expect(host.requests.filter(isSelection)).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(4999); expect(settled).toBe(false); expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(19999); expect(settled).toBe(false); expect(signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     const output = await pending;
     expect(output.content).toBe("answer"); expect(signal?.aborted).toBe(true);
@@ -649,7 +649,7 @@ describe("selector fail-closed preparation and metering", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const pending = f.run(); await vi.advanceTimersByTimeAsync(0);
     expect(f.host.calls).toBe(0);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(20000);
     const output = await pending;
     expect(output.content).toBe("answer");
     release(); await vi.advanceTimersByTimeAsync(0);
@@ -710,7 +710,7 @@ describe("selector fail-closed preparation and metering", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const pending = app.run(query.text, identity); await vi.advanceTimersByTimeAsync(0);
     expect(host.requests.filter(isSelection)).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(5000); const output = await pending;
+    await vi.advanceTimersByTimeAsync(20000); const output = await pending;
     expect(output.usage).toEqual({ inputTokens: 10, outputTokens: 1, totalTokens: 11 });
     const bytes = JSON.stringify(output);
     finish({ content: "[m12] [m1]", usage: { inputTokens: 100, outputTokens: 2 } });
@@ -744,7 +744,7 @@ describe("selector fail-closed preparation and metering", () => {
     const pending = app.run(query.text, identity); void pending.then(() => { completed = true; });
     await vi.advanceTimersByTimeAsync(0);
     expect(host.requests.filter(isSelection)).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(20000);
     expect(completed).toBe(false); expect(finishAnswer).toBeTypeOf("function");
     expect(host.requests.filter((request) => !isSelection(request))).toHaveLength(1);
     expect(fallbackEvents(trace)).toEqual([{ reason: "selection_timeout", attempts: 1 }]);

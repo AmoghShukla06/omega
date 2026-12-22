@@ -134,8 +134,8 @@ describe("StatusBar (Ink HUD) — CALM DEFAULT essential-only line", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("no model — /login");
-    expect(frame).not.toContain("echo");
+    expect(frame).toContain("offline echo — /login");
+    expect(frame).toContain("/login");
   });
 
   it("an EXPLICIT --backend echo run shows 'echo' honestly — never 'no model'", () => {
@@ -252,7 +252,7 @@ describe("context figure labelling (WOW-4)", () => {
     expect(frame).toContain("ctx 42% (42k / 100k)");
   });
 
-  it("BUG-014: hides ctx% when running in keylessFallback ('no model — /login') mode", () => {
+  it("BUG-014: hides ctx% when running in keylessFallback ('offline echo — /login') mode", () => {
     const { lastFrame } = render(
       <StatusBar
         theme={defaultTuiTheme}
@@ -261,7 +261,7 @@ describe("context figure labelling (WOW-4)", () => {
       />
     );
     const frame = plain(lastFrame() ?? "");
-    expect(frame).toContain("no model — /login");
+    expect(frame).toContain("offline echo — /login");
     expect(frame).not.toContain("ctx");
   });
 });

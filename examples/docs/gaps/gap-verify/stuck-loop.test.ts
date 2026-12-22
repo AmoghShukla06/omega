@@ -23,7 +23,7 @@ test("the third identical failure trips all three guards, and the warned model c
   const { result, requests } = await withRoutedReplay(MODEL, responder(), () => main(MODEL));
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), EXPECTED);
   assert.equal(requests.length, 7);
-  const warning = requests[3]!.view.messages.at(-1)!.text;
+  const warning = requests[3]!.view.messages.filter((message) => message.role === "user").at(-1)!.text;
   assert.match(warning, /^\[loop guard\] This call keeps failing the same way/);
   assert.match(warning, /returned the same observable result three times/, "the tracker's notice");
   assert.equal(result.result.content, FIXED);
