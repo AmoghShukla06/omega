@@ -1783,7 +1783,7 @@ interface LoadedArtifact {
 // @public
 export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
 
-// @public (undocumented)
+// @public
 type MemoryIdentity = {
     readonly agentId?: string;
     readonly ownerId?: string;

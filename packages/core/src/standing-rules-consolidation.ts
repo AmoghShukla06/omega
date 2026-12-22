@@ -21,6 +21,7 @@ export interface AutoConsolidateOptions {
 
 const lastConsolidationByStore = new WeakMap<object, number>();
 
+/** The ids a run reads memory as. */
 type MemoryIdentity = {
   readonly agentId?: string;
   readonly ownerId?: string;
