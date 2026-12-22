@@ -15,6 +15,7 @@ import {
 } from "@omega/core";
 import { sandboxPolicyRefusalReason } from "../approval-decline-copy.js";
 import { makeChatApproveTool } from "../approval-gate.js";
+import { asBuiltInCall } from "../built-in-request.test-helper.js";
 import { enforceDeclinedWrites } from "../declined-write-gate.js";
 import { createChatLifecycleHooksMiddleware } from "../lifecycle-hooks.js";
 import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
@@ -89,7 +90,13 @@ async function chatGate(
   return {
     decide: async (call) =>
       await approve(
-        { id: "a1", callId: "c1", toolName: call.name, arguments: call.arguments, reason: "test" },
+        asBuiltInCall({
+          id: "a1",
+          callId: "c1",
+          toolName: call.name,
+          arguments: call.arguments,
+          reason: "test",
+        }),
         undefined,
       ),
     declinedWritePaths,
@@ -248,11 +255,42 @@ describe("a tool stopped by a rule", () => {
     });
   });
 
+  it("says the managed settings refused an edit when their file cannot be read", async () => {
+    const env = await managedBy({});
+    await writeFile(join(env.HOME!, "managed-settings.json"), "{ not json");
+    const gate = await chatGate(undefined, env);
+    const text = decisionCard(EDIT, await gate.decide(EDIT));
+    expect(text).toContain(
+      "Tool edit_file was not run — the managed settings on this computer do not allow it. [TUI-TOOL-012]",
+    );
+    expect(text).toContain("managed settings failed closed");
+    expect(text).not.toMatch(/declin|confirmation|Ask again/iu);
+    expect(gate.declinedWritePaths).toEqual([]);
+  });
+
+  it("names the sandbox when it refuses a command that writes and that a profile would ask about", async () => {
+    const call: GateCall = {
+      name: "shell",
+      arguments: { command: "echo x > made.txt; sudo reboot" },
+    };
+    const gate = await chatGate(
+      { name: "careful", tools: { ask: ["shell"] } } as unknown as PermissionProfile,
+      { ...process.env },
+    );
+    const decision = await gate.decide(call);
+    expect(decision.reason).toMatch(/^Sandbox command is denied by policy: sudo/u);
+    const text = decisionCard(call, decision);
+    expect(text).toContain("Tool shell was blocked by the sandbox");
+    expect(text).toContain("[TUI-TOOL-004]");
+    expect(gate.questions()).toBe(0);
+    expect(gate.declinedWritePaths).toEqual([]);
+  });
+
   it("is not remembered as a write the operator declined", async () => {
     const gate = await chatGate(denies("edit_file"), { ...process.env });
     await gate.decide(EDIT);
     expect(gate.declinedWritePaths).toEqual([]);
-    // Another way to write the same file reaches its own approval card, and only that answer is a decline.
+    // A later command asks on its own approval card, and only that answer is a decline.
     const shell: GateCall = { name: "shell", arguments: { command: "echo after > note.txt" } };
     const asked = await gate.decide(shell);
     expect(gate.questions()).toBe(1);
