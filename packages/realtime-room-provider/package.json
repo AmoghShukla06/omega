@@ -21,7 +21,7 @@
     "@omega/realtime-adapter": "workspace:*"
   },
   "devDependencies": {
-    "@livekit/rtc-node": "1.1.0"
+    "@livekit/rtc-node": "1.2.3"
   },
   "keywords": [
     "omega",
