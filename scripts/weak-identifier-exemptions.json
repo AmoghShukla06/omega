@@ -110,9 +110,9 @@
     },
     {
       "file": "packages/cli/src/update/package-manager-update.ts",
-      "site": "`${new Date().toISOString()} omega ${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${current} is still installed.` : \"\"}\\n`",
+      "site": "`${new Date().toISOString()} omega ${text}\\n`",
       "category": "log-line",
-      "reason": "Human-readable line in auto-update.log saying why a background update did not happen. The time tells the reader when; nothing looks the line up by it."
+      "reason": "Human-readable line in auto-update.log saying how a background update ended. The time tells the reader when; nothing looks the line up by it."
     },
     {
       "file": "packages/core/src/agent-orchestration-scheduler.ts",

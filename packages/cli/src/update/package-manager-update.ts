@@ -843,8 +843,11 @@ async function runBackgroundRefresh(
   const steps = packageManagerSteps(method);
   if (steps === undefined || (refusal !== undefined && refusal !== NOT_WRITABLE)) return 0;
   const logFile = path.join(connectHomeDir(env), AUTO_UPDATE_LOG);
+  const logLine = (text: string): string => `${new Date().toISOString()} omega ${text}\n`;
   const notUpdated = (reason: string, kept = true): string =>
-    `${new Date().toISOString()} omega ${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${installedNpmVersion(method) ?? current} is still installed.` : ""}\n`;
+    logLine(
+      `${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${installedNpmVersion(method) ?? current} is still installed.` : ""}`,
+    );
   // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
   const othersRunning = (): boolean =>
     ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;
@@ -916,7 +919,9 @@ async function runBackgroundRefresh(
         if (result.leftover !== undefined)
           writeSync(
             fd,
-            `${new Date().toISOString()} omega ${before} was updated to ${result.version}, but ${leftoverNote(commandLine(["sudo", "rm", "-rf", result.leftover], platform))}`,
+            logLine(
+              `${before} was updated to ${result.version}, but ${leftoverNote(commandLine(["sudo", "rm", "-rf", result.leftover], platform)).trimEnd()}`,
+            ),
           );
         return moved;
       }
