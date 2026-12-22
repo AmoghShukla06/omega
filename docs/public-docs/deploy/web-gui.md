@@ -41,7 +41,7 @@ omega web --workspace scratch
 Omega Chat web GUI running at http://127.0.0.1:51992/?token=3q2-7Rk…  (Ctrl-C to stop)
 ```
 
-Open the printed address, token and all: it works once, in one browser, and Enter in that terminal prints a new one ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
+Open the printed address, token and all: it works once, in one browser ([Security](#security)). With no `--backend`, the offline `echo` model answers each message with `Echo:` and the message. The port is one the system picks; pass `--port 8919` for a fixed one.
 
 ### Point it at your model
 
@@ -213,8 +213,6 @@ The agent: `packages/cli/src/web-command.ts:132-144`; browser tools only with a 
 | `504` | The endpoint sent nothing for too long |
 | `500` | Any other failure, in its own words |
 | `401`, `403` | Never the endpoint: this server's own login |
-
-`error` names the setting to change.
 
 ### Eval
 
