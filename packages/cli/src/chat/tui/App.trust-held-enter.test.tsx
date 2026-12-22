@@ -130,6 +130,34 @@ describe("Enter held on the trust card while waiting messages come back to the c
     90_000,
   );
 
+  it.each([
+    { waiting: ["first question", "/stop"], typed: "", box: ["first question"] },
+    {
+      waiting: ["first question", "/stop"],
+      typed: "my draft",
+      box: ["first question", "my draft"],
+    },
+    { waiting: ["/fixx the login bug"], typed: "", box: ["/fixx the login bug"] },
+    { waiting: ["/fixx the login bug"], typed: "my draft", box: ["my draft"] },
+    {
+      waiting: ["/fixx the login bug", "/mode full-access", "first question"],
+      typed: "",
+      box: ["first question", "/fixx the login bug"],
+    },
+  ])(
+    "sends nothing of $box when $waiting wait and “$typed” is typed",
+    async ({ waiting, typed, box }) => {
+      const app = await openCard(waiting);
+      await app.answerHoldingEnter(typed, "trust");
+      const shown = `› ${box.join(" ")}`;
+      await vi.waitFor(() => expect(app.screen()).toContain(shown), { timeout: 30_000 });
+      await settled();
+      expect(app.sent()).toEqual([]);
+      expect(app.screen()).toContain(shown);
+    },
+    90_000,
+  );
+
   it("ends when the person edits the text that came back", async () => {
     const app = await openCard(["/mode full-access", "first question"]);
     await app.answerHoldingEnter("my draft", "trust");

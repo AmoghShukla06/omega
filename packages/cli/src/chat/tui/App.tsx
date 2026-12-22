@@ -1804,7 +1804,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       setMessageDraft(trimmed);
-      setInput(trimmed);
+      returnText(() => setInput(trimmed));
     });
   };
 
@@ -2025,7 +2025,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setTodoModel(annotateTodoChanges(todo, previous?.background === true ? undefined : previous));
         }
       },
-      onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => { const before = composerDraft.editable(); composerDraft.giveBack(text); trustEnterHold.returned(before, composerDraft.editable()); }),
+      onUnknownSlash: (line) => unknownSlashRef.current(line), onTextReturned: (text) => queueMicrotask(() => returnText(() => composerDraft.giveBack(text))),
       onExit: () => { preserveDraftOnExit(); flushStream(); dispatch({ type: "exit" }); }
     })); };
     // The launch trust card blocks: the controller's start reads the directory's instruction files, `.omega/agents`
@@ -2035,9 +2035,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         consumedInitialSubmitsRef.current = true;
         queueMicrotask(() => {
           if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
-          for (const item of initialSubmits) {
-            submitRef.current(item.text, item.options);
-          } if (held.length > 0) queueMicrotask(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"))); // after what a `/stop` among them puts back
+          returnText(() => {
+            for (const item of initialSubmits) {
+              submitRef.current(item.text, item.options);
+            }
+          }); if (held.length > 0) queueMicrotask(() => returnText(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n")))); // after what a `/stop` among them puts back
         });
       }
     };
@@ -2570,6 +2572,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // F29 — a remembered decision is ADOPTED: held in hand for this process before the write, so a write that fails
   // still applies the choice just made and the card is never re-asked this session; the failure is said once.
   const trustEnterHold = useRef(createTrustEnterHold()).current;
+  /** Every way the App itself changes the text in the composer around unsent messages: an Enter still held on the trust card must not send it. */
+  const returnText = (change: () => void): void => {
+    const before = composerDraft.editable();
+    change();
+    trustEnterHold.returned(before, composerDraft.editable());
+  };
   const decideDirectoryTrust = (choice: TrustPromptChoice): void => {
     if (choice.kind === "decide") trustEnterHold.answered(composerDraft.editable());
     const fromCommand = trustCommand !== undefined;
@@ -2801,7 +2809,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const draft = liveInput();
     const restored = composeSteerFlushText({ queued: [draft, ...queued], steers });
     if (restored.length > 0 && restored !== draft) {
-      queueMicrotask(() => setInput(restored));
+      queueMicrotask(() => returnText(() => setInput(restored)));
     } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
   };
   // Phase R — Escape: tracks the last Esc time so a quick double-Esc (when idle) rewinds the previous
