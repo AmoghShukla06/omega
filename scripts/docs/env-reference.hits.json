@@ -4512,9 +4512,7 @@
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
       ],
-      "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:41"
-      ]
+      "literals": []
     },
     "OMEGA_GATEWAY_URL": {
       "group": "Undocumented",
@@ -5243,7 +5241,6 @@
         "packages/model-response-provider/src/index.ts:229"
       ],
       "literals": [
-        "packages/cli/src/connect/project-provider-boundary.ts:41",
         "packages/cli/src/first-run-checks.ts:88"
       ]
     },

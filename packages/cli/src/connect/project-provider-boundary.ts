@@ -16,7 +16,16 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isProviderCredentialEnvName } from "@omega/core";
+import {
+  BUILTIN_API_KEY_ENV,
+  MODELS_DEV_KEY_ENV_ALIASES,
+  MODEL_STRING_ONLY_VENDOR_IDS,
+  NATIVE_PROTOCOL_VENDOR_INFO,
+  VERTEX_CREDENTIAL_ENV_KEYS,
+  isProviderCredentialEnvName,
+  isSensitiveSecretFieldName,
+  registryVendorRoute,
+} from "@omega/core";
 import { loadCustomProviders as loadProvidersFile } from "../chat/custom-providers/load.js";
 import {
   directoryTrustStorePath,
@@ -31,28 +40,49 @@ import {
   type MergedModelRegistry,
   type OverlayProvider,
 } from "./model-registry-overlay.js";
+import { FAST_VENDORS } from "../startup-fast-path.js";
 import {
   CONNECT_VENDORS,
   NATIVE_CONNECT_VENDORS,
   vendorApiKeyEnvNames,
 } from "./vendor-metadata.js";
 
-/** Key variables of Omega's own gateway backends that neither the vendor table nor core's list names. */
-const GATEWAY_KEY_VARIABLES = ["OMEGA_GATEWAY_API_KEY", "OMEGA_MODEL_API_KEY"] as const;
+/**
+ * Every key name in the tables the built-in providers' routes are made from, so a provider added there is covered with
+ * no change here. The models.dev catalog's own names come from {@link isProviderCredentialEnvName}. A test asks core
+ * for a provider of every built-in vendor and holds each name it reads to this list.
+ */
+function builtInKeyNames(): readonly string[] {
+  return [
+    ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap((vendor) =>
+      vendorApiKeyEnvNames(vendor),
+    ),
+    ...FAST_VENDORS.map(([, variable]) => variable),
+    ...Object.values(BUILTIN_API_KEY_ENV),
+    ...Object.values(MODELS_DEV_KEY_ENV_ALIASES).flat(),
+    ...MODEL_STRING_ONLY_VENDOR_IDS.flatMap((id) => {
+      const route = registryVendorRoute(id);
+      return route?.kind === "direct" ? route.keyEnv : [];
+    }),
+    ...NATIVE_PROTOCOL_VENDOR_INFO.flatMap(({ requiredEnv }) => requiredEnv.flat()),
+    ...VERTEX_CREDENTIAL_ENV_KEYS,
+    // The names core's watsonx route also reads; no table has them.
+    "WATSONX_APIKEY",
+    "WATSONX_TOKEN",
+  ];
+}
 
 let builtInKeyVariables: ReadonlySet<string> | undefined;
 
-/** Whether `name` holds the key of a built-in provider or gateway (letter case ignored, as Windows does). */
+/** Whether `name` holds the key of a built-in provider, a gateway or Omega (letter case ignored, as Windows does). */
 function isBuiltInKeyVariable(name: string): boolean {
-  builtInKeyVariables ??= new Set(
-    [
-      ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap((vendor) =>
-        vendorApiKeyEnvNames(vendor),
-      ),
-      ...GATEWAY_KEY_VARIABLES,
-    ].map((variable) => variable.toUpperCase()),
+  const upper = name.toUpperCase();
+  builtInKeyVariables ??= new Set(builtInKeyNames().map((variable) => variable.toUpperCase()));
+  return (
+    builtInKeyVariables.has(upper) ||
+    isProviderCredentialEnvName(name) ||
+    (/^(OMEGA|FUTUREAGI|AGENTCC|FI)_/.test(upper) && isSensitiveSecretFieldName(upper))
   );
-  return builtInKeyVariables.has(name.toUpperCase()) || isProviderCredentialEnvName(name);
 }
 
 /** Every environment variable a provider entry reads: its key's and its headers'. */

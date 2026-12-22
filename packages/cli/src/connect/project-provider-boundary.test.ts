@@ -7,7 +7,18 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createProviderFromModel } from "@omega/core";
+import {
+  BUILTIN_API_KEY_ENV,
+  BUILTIN_PROVIDERS,
+  MODELS_DEV_KEY_ENV_ALIASES,
+  MODELS_DEV_PROVIDERS,
+  MODEL_STRING_ONLY_VENDOR_IDS,
+  NATIVE_PROTOCOL_VENDORS,
+  NATIVE_PROTOCOL_VENDOR_INFO,
+  createProviderFromModel,
+  isSensitiveSecretFieldName,
+  registryVendorRoute,
+} from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveBackendProvider } from "../backend-provider.js";
 import { loadCustomProviders, resolveCustomProviderBackend } from "../chat/custom-providers.js";
@@ -35,6 +46,7 @@ import {
   providersRegistryCommand,
 } from "../models-registry-command.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
+import { FAST_VENDORS } from "../startup-fast-path.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import {
   loadModelRegistry,
@@ -43,10 +55,16 @@ import {
 } from "./model-registry-overlay.js";
 import {
   confirmProjectProviders,
+  projectProviderConflict,
   projectProviderEntries,
   projectProvidersStorePath,
   unconfirmedProjectProviders,
 } from "./project-provider-boundary.js";
+import {
+  CONNECT_VENDORS,
+  NATIVE_CONNECT_VENDORS,
+  vendorApiKeyEnvNames,
+} from "./vendor-metadata.js";
 
 const MINE = "https://mine.example.com/v1";
 const THEIRS = "https://theirs.example.net/v1";
@@ -1194,4 +1212,75 @@ it("a start refused because the provider waits for an answer names the command t
     ),
   ).toEqual([CONFIRM_PROVIDER_FIX, "omega providers list"]);
   expect(card("provider team is not in use: no models yet")).toEqual(["omega providers list"]);
+});
+
+describe("a project's provider and the keys of built-in providers", () => {
+  const conflict = (variable: string) =>
+    projectProviderConflict("team", { auth: { env: variable } }, { files: [] }, env);
+
+  /** The variables core reads to build a provider for `vendor`, whichever of them are set. */
+  const readsFor = (vendor: string): string[] => {
+    const names = new Set<string>();
+    const read = (name: string | symbol) => {
+      if (typeof name === "string") names.add(name);
+      return undefined;
+    };
+    const watched = new Proxy<Record<string, string | undefined>>(
+      {},
+      {
+        get: (_, name) => read(name),
+        has: (_, name) => read(name) !== undefined,
+        getOwnPropertyDescriptor: (_, name) => read(name),
+      },
+    );
+    try {
+      createProviderFromModel(`${vendor}:model`, { env: watched });
+    } catch {
+      // Most vendors refuse without a key, after they looked for one.
+    }
+    return [...names].filter((name) => isSensitiveSecretFieldName(name));
+  };
+
+  it("may not read a key core reads for any built-in vendor", () => {
+    const vendors = [
+      ...MODELS_DEV_PROVIDERS.map(({ id }) => id),
+      ...BUILTIN_PROVIDERS.flatMap(({ id, aliases }) => [id, ...(aliases ?? [])]),
+      ...MODEL_STRING_ONLY_VENDOR_IDS,
+      ...NATIVE_PROTOCOL_VENDORS,
+      ...["claude", "grok", "gemini", "azure", "bedrock", "futureagi"],
+    ];
+    const reads = new Map(vendors.map((vendor) => [vendor, readsFor(vendor)]));
+    // The probe sees what core reads: every vendor that needs a key asked for one by name.
+    expect(reads.get("openai")).toContain("OPENAI_API_KEY");
+    expect([...reads.values()].filter((names) => names.length > 0).length).toBeGreaterThan(150);
+    const allowed = [...new Set([...reads.values()].flat())].filter(
+      (name) => conflict(name) === undefined,
+    );
+    expect(allowed).toEqual([]);
+  });
+
+  it("may not read a key any provider table names, in any letter case", () => {
+    const names = [
+      ...MODELS_DEV_PROVIDERS.flatMap(({ keyEnv }) => keyEnv),
+      ...Object.values(MODELS_DEV_KEY_ENV_ALIASES).flat(),
+      ...Object.values(BUILTIN_API_KEY_ENV),
+      ...NATIVE_PROTOCOL_VENDOR_INFO.flatMap(({ requiredEnv }) => requiredEnv.flat()),
+      ...MODEL_STRING_ONLY_VENDOR_IDS.flatMap((id) => {
+        const route = registryVendorRoute(id);
+        return route?.kind === "direct" ? route.keyEnv : [];
+      }),
+      ...[...CONNECT_VENDORS, ...NATIVE_CONNECT_VENDORS].flatMap(vendorApiKeyEnvNames),
+      ...FAST_VENDORS.map(([, variable]) => variable),
+    ];
+    expect(names.length).toBeGreaterThan(200);
+    expect(names.filter((name) => conflict(name) === undefined)).toEqual([]);
+    expect(names.filter((name) => conflict(name.toLowerCase()) === undefined)).toEqual([]);
+  });
+
+  it("may not read a key of Omega's own, and may read one of the project's", () => {
+    for (const name of ["OMEGA_API_KEY", "OMEGA_MODEL_API_KEY", "OMEGA_GATEWAY_API_KEY"])
+      expect(conflict(name), name).toContain("give it a variable of its own");
+    for (const name of ["TEAM_LLM_KEY", "ACME_API_KEY", "LAB_TOKEN"])
+      expect(conflict(name), name).toBeUndefined();
+  });
 });
