@@ -22,7 +22,7 @@ import { contentToText, writeOut } from "../chat/utils.js";
 export interface ChatCommandTurnRuntimeHooks {
   readonly signal: AbortSignal;
   readonly onTraceEvent: (event: TraceEvent) => void;
-  readonly onModelStreamEvent: (event: ModelStreamEvent, context?: { readonly runId: string; readonly streaming?: boolean; readonly provisional?: boolean }) => void;
+  readonly onModelStreamEvent: (event: ModelStreamEvent, context?: { readonly runId: string; readonly turn?: number; readonly ns?: readonly string[]; readonly streaming?: boolean; readonly provisional?: boolean }) => void;
   readonly onToolResult: (result: ToolResult) => void;
 }
 
@@ -87,6 +87,10 @@ export interface ChatCommandTurnRuntimeResult {
   readonly streamed: string;
   /** Every streamed delta, withdrawn text included: what line mode has already printed. */
   readonly shown: string;
+  /**
+   * The last completed reply with text that the run did not withdraw. When the run finished, only one
+   * that no withdrawal followed: an earlier reply must not take the place of `output`.
+   */
   readonly completedContent: string;
   readonly output?: RunOutput;
   readonly runError?: unknown;
@@ -98,9 +102,8 @@ export async function runChatCommandTurnRuntime(
   const events: JsonObject[] = [];
   const toolCalls: ChatToolCallRecord[] = [];
   const toolResults: ToolResult[] = [];
-  let streamed = "";
+  const turnText = new ChatTurnText();
   let shown = "";
-  let completedContent = "";
   let output: RunOutput | undefined;
   let runError: unknown;
   let attempt = 0;
@@ -112,9 +115,8 @@ export async function runChatCommandTurnRuntime(
   const clearAttemptRecord = (): void => {
     events.length = 0;
     toolCalls.length = 0;
-    streamed = "";
+    turnText.clear();
     shown = "";
-    completedContent = "";
     output = undefined;
   };
 
@@ -178,19 +180,14 @@ export async function runChatCommandTurnRuntime(
                 event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
               input.eventStream.model(event);
             }
-            if (event.kind === "model.stream.retracted") shown = "";
           }
-          if (event.kind === "model.stream.retracted") {
-            streamed = "";
-            completedContent = "";
-          }
-          if (event.kind === "model.stream.completed") {
-            const completedText = contentToText(event.response?.content);
-            if (completedText.length > 0) {
-              completedContent = completedText;
-              presentedTextInModelCall = true;
-            }
-          }
+          const eventText = event.kind === "model.stream.completed"
+            ? contentToText(event.response?.content)
+            : event.kind === "model.stream.delta" && event.content !== undefined ? contentToText(event.content) : "";
+          turnText.observe(event, eventText, context);
+          // An event stream tells its reader what was withdrawn, so that text is no longer shown.
+          if (event.kind === "model.stream.retracted" && input.eventStream !== undefined) shown = turnText.streamed;
+          if (event.kind === "model.stream.completed" && eventText.length > 0) presentedTextInModelCall = true;
           if (event.kind === "model.stream.started") {
             if (input.json) {
               if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
@@ -202,13 +199,13 @@ export async function runChatCommandTurnRuntime(
             }
             return;
           }
-          if (event.kind === "model.stream.delta" && contentToText(event.content).length > 0) {
+          if (event.kind === "model.stream.delta" && eventText.length > 0) {
             presentedTextInModelCall = true;
           }
           const streamToolCalls = toolCallRecordsFromModelStreamEvent(event, { recordArguments: input.recordToolArguments !== false });
           const completedWithOnlyToolCalls = event.kind === "model.stream.completed" &&
             streamToolCalls.length > 0 &&
-            contentToText(event.response?.content).length === 0;
+            eventText.length === 0;
           if (!input.json && !completedWithOnlyToolCalls) {
             modelActivityActive = false;
             input.activity.stop();
@@ -223,15 +220,10 @@ export async function runChatCommandTurnRuntime(
           }
           if (input.json) {
             if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
-            if (event.kind === "model.stream.delta" && event.content !== undefined) {
-              const text = contentToText(event.content);
-              streamed += text;
-              shown += text;
-            }
+            if (event.kind === "model.stream.delta") shown += eventText;
             return;
           }
           handleStreamRender(event, input.io, (text) => {
-            streamed += text;
             shown += text;
           }, input.turnRich, input.turnLiveStream);
           if (event.kind === "model.stream.retracted") {
@@ -283,7 +275,7 @@ export async function runChatCommandTurnRuntime(
     }
     const transientFailure = runError !== undefined && isTransientChatError(runError);
     const retryWindowFailure = runError !== undefined && isTransientChatErrorForRetryWindow(runError);
-    const traceFreeFailure = shown.length === 0 && completedContent.length === 0 && toolCalls.length === 0;
+    const traceFreeFailure = shown.length === 0 && turnText.completed.length === 0 && toolCalls.length === 0;
     const withinNormalBudget = transientFailure && attempt <= input.maxRetries;
     const withinRetryWindow = retryWindowFailure
       && traceFreeFailure
@@ -343,9 +335,9 @@ export async function runChatCommandTurnRuntime(
     events,
     toolCalls,
     toolResults,
-    streamed,
+    streamed: turnText.streamed,
     shown,
-    completedContent,
+    completedContent: output === undefined ? turnText.completed : turnText.answer,
     ...(output !== undefined ? { output } : {}),
     ...(runError !== undefined ? { runError } : {}),
   };
@@ -356,3 +348,4 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay } from "../display-cut.js";
+import { ChatTurnText } from "./turn-text.js";

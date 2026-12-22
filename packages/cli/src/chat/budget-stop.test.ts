@@ -130,12 +130,17 @@ describe("a chat --max-budget-usd stopped", () => {
   });
 
   it.each([
-    { cut: "right after the withdrawn text", more: [], budgetUsd: "0.13", content: "" },
+    {
+      cut: "right after the withdrawn text",
+      more: [],
+      budgetUsd: "0.13",
+      content: "Writing the file. ",
+    },
     {
       cut: "one call later",
       more: [{ ...readFirst, content: "Checking the file. " }],
       budgetUsd: "0.25",
-      content: "Checking the file. ",
+      content: "Writing the file. Checking the file. ",
     },
   ])("leaves withdrawn text out of the record and the session, cut $cut", async (scene) => {
     const script = [...uncheckedWrite, ...scene.more];
@@ -149,20 +154,25 @@ describe("a chat --max-budget-usd stopped", () => {
       stopReason: "budget_limit",
     });
     expect(JSON.stringify(sessions)).toContain("write a.txt and check it");
+    expect(JSON.stringify(sessions)).toContain(JSON.stringify(scene.content));
     expect(JSON.stringify(sessions)).not.toContain("written and checked");
   });
 
   it("leaves withdrawn text out of the session a line-mode chat saves", async () => {
     const { sessions } = await run(uncheckedWrite, [], "0.13");
     expect(JSON.stringify(sessions)).toContain("write a.txt and check it");
+    expect(JSON.stringify(sessions)).toContain('"Writing the file. "');
     expect(JSON.stringify(sessions)).not.toContain("written and checked");
   });
 
   it("leaves withdrawn text out of the end of the event stream", async () => {
     const { records } = await run(uncheckedWrite, ["--json", "--events"], "0.13");
     expect(records).toContainEqual(expect.objectContaining({ type: "model.retracted" }));
-    expect(records.at(-1)).toMatchObject({ type: "run.finished", stop_reason: "budget_limit" });
-    expect(records.at(-1)).not.toHaveProperty("output");
+    expect(records.at(-1)).toMatchObject({
+      type: "run.finished",
+      stop_reason: "budget_limit",
+      output: "Writing the file. ",
+    });
   });
 
   it("ends the event stream of a turn that finished over the cap", async () => {
