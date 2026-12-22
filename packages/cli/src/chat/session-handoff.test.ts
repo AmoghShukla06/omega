@@ -237,6 +237,30 @@ describe("drainPendingSessionHandoffs", () => {
     expect(settled.detail).toBeUndefined();
   });
 
+  it.each([null, 42, { reason: "unreachable" }])("keeps and retries a handoff whose runner reports a detail that is not text: %j", async (detail) => {
+    const s = scope();
+    const store = fileSessionHandoffStore(s.workspaceRoot, s);
+    for (const instruction of ["first", "second", "third"]) store.append({ ...APPEND, instruction });
+    const fire = async (record: SessionHandoffRecord): Promise<SessionHandoffFireOutcome> =>
+      record.instruction === "first"
+        ? { status: "failed", attemptState: "not-started", detail: detail as unknown as string }
+        : { status: "completed" };
+    expect(await drainPendingSessionHandoffs({ store, now: T0, limit: 2, fire })).toMatchObject({ completed: 1, retrying: 1 });
+    expect(store.load()).toMatchObject({ chainOk: true, records: [{ status: "pending" }, { status: "completed" }, { status: "pending" }] });
+    expect(store.load().records[0]!.attempt).not.toHaveProperty("detail");
+    expect(await drainPendingSessionHandoffs({ store, now: T0 + 1_000, fire: completedFire("run-2") })).toMatchObject({ chainOk: true, completed: 2 });
+  });
+
+  it("settles a failed handoff without a detail that is not text", async () => {
+    const store = memorySessionHandoffStore(scope());
+    store.append({ ...APPEND, instruction: "task" });
+    const fire = async (): Promise<SessionHandoffFireOutcome> => ({ status: "failed", detail: null as unknown as string });
+    const { records } = await drainPendingSessionHandoffs({ store, now: T0, fire });
+    expect(records[0]).not.toHaveProperty("detail");
+    expect(store.load().records[0]).toMatchObject({ status: "failed" });
+    expect(store.load().records[0]).not.toHaveProperty("detail");
+  });
+
   it("gives up after a bounded number of retries", async () => {
     const s = scope();
     const store = fileSessionHandoffStore(s.workspaceRoot, s);

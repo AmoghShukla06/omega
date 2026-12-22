@@ -523,9 +523,10 @@ export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsO
       outcome = { status: "failed", detail: err instanceof Error ? err.message : String(err) };
     }
     const state = attemptStateOf(outcome);
+    // Runners are plugged in, so check: a saved attempt whose detail is not a string makes the whole queue refuse to load.
+    const detail = typeof outcome.detail === "string" ? { detail: outcome.detail } : {};
     const retryDelay = state === "not-started" ? SESSION_HANDOFF_RETRY_DELAYS_MS[count - 1] : undefined;
     if (retryDelay !== undefined) {
-      const detail = outcome.detail !== undefined ? { detail: outcome.detail } : {};
       const retryAt = new Date(options.now + retryDelay).toISOString();
       options.store.patch(record.id, { status: "pending", attempt: { count, state, retryAt, ...detail } });
       retrying += 1;
@@ -538,7 +539,7 @@ export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsO
       attempt: { count, state },
       ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
       ...(outcome.artifact !== undefined ? { artifact: outcome.artifact } : {}),
-      ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
+      ...detail
     });
     if (outcome.status === "completed") {
       completed += 1;
@@ -551,7 +552,7 @@ export async function drainPendingSessionHandoffs(options: DrainSessionHandoffsO
       status: outcome.status,
       ...(outcome.runId !== undefined ? { runId: outcome.runId } : {}),
       ...(outcome.artifact?.runId !== undefined ? { artifactRunId: outcome.artifact.runId } : {}),
-      ...(outcome.detail !== undefined ? { detail: outcome.detail } : {})
+      ...detail
     });
   }
   return { chainOk: true, pending: pendingRecords.length, drained: batch.length, completed, failed, retrying, records: results };
