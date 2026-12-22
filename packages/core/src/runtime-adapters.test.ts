@@ -576,7 +576,8 @@ describe("Omega runtime adapter bridge", () => {
         credentialBindings: [{
           ref: "credential:runtime-peer",
           kind: "bearer",
-          secretRef: { name: "RUNTIME_PEER_TOKEN" }
+          secretRef: { name: "RUNTIME_PEER_TOKEN" },
+          metadata: { team: "billing", token: "runtime-secret-value" }
         }]
       });
       const credentialProvider = createStaticOmegaSecretProvider({
@@ -626,6 +627,17 @@ describe("Omega runtime adapter bridge", () => {
         }
       });
       expect(JSON.stringify(dispatch)).not.toContain("runtime-secret-value");
+      // The kept request holds the whole evidence: its fields describe a credential, they are not values below a secret name.
+      expect(dispatch.request.credentials).toEqual(dispatch.invocation.metadata?.credentialResolution);
+      expect(dispatch.request.credentials).toEqual([expect.objectContaining({
+        id: expect.stringContaining("runtime_credential"),
+        kind: "bearer",
+        secretRef: { name: "RUNTIME_PEER_TOKEN" },
+        headerName: "authorization",
+        resolvedAt: "2026-05-31T02:00:00.000Z",
+        summary: expect.stringContaining("credential:runtime-peer"),
+        metadata: { team: "billing", token: "[redacted]" }
+      })]);
 
       const poll = await pollOmegaRuntimeAdapterInvocationStatus(manifest, dispatch.invocation, {
         credentialProvider,
@@ -651,6 +663,7 @@ describe("Omega runtime adapter bridge", () => {
         }
       });
       expect(JSON.stringify(poll)).not.toContain("runtime-secret-value");
+      expect(poll.request.credentials).toEqual(poll.invocation.metadata?.credentialResolution);
 
       const store = new FileOmegaRuntimeAdapterRegistry(registryPath);
       await store.saveManifest({ manifest, source: "core-test" });

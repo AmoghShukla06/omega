@@ -21,6 +21,7 @@ import {
   redactSecretsInJsonValue,
   redactSecretsInText,
   REDACTED_PLACEHOLDER as R,
+  SECRET_TEXT_REDACTION_RULES,
   secretPairName,
 } from "./secret-redaction.js";
 import type { JsonValue } from "./types.js";
@@ -44,6 +45,23 @@ describe("structured values: a secret name masks everything below it", () => {
         credentials: { user: "demo", key: PLAIN, secret: "x" },
       }),
     ).toEqual({ token: { value: R }, credentials: { user: "demo", key: R, secret: R } });
+  });
+
+  it("keeps the evidence fields of a credential record readable", () => {
+    const credentials = [
+      {
+        ref: "credential:billing-key",
+        status: "resolved",
+        headerName: "x-billing-key",
+        resolvedAt: "2026-01-01T00:00:00.000Z",
+        summary: "resolved through the vault",
+        secretResolution: { providerId: "vault", version: "3" },
+      },
+    ];
+    expect(redactSecretsInJsonValue({ credentials })).toEqual({ credentials });
+    expect(
+      redactSecretsInJsonValue({ credentials: [{ headerName: "x-key", value: PLAIN }] }),
+    ).toEqual({ credentials: [{ headerName: "x-key", value: R }] });
   });
 
   it("keeps a declared security scheme, reference names and token counts readable", () => {
@@ -756,6 +774,114 @@ describe("free text: rule rewrites keep what they masked before", () => {
   });
 });
 
+describe("free text: a credential that holds quotes is masked to the end of its word", () => {
+  const VALUE = fake("hunter", "2xx");
+  const byTable = (text: string): string =>
+    SECRET_TEXT_REDACTION_RULES.reduce((out, [rule, marker]) => out.replace(rule, marker), text);
+
+  it("masks quoted, escaped and shell-joined values, on their own and inside JSON", () => {
+    const texts = [
+      `Authorization: Bearer "${VALUE}"`,
+      `Authorization: Bearer '${VALUE}'`,
+      `Authorization: Basic \\"${VALUE}\\"`,
+      `Authorization: Bearer "my ${VALUE}" next`,
+      `curl -H 'Authorization: Bearer '"${VALUE}" https://api.example.test`,
+      `curl -H "Authorization: Bearer "'${VALUE}' https://api.example.test`,
+      `Authorization: Bearer a"${VALUE}`,
+      `Authorization: Bearer a",${VALUE}`,
+      `postgres://u:a",${VALUE}@h/db`,
+      `postgres://u:"${VALUE}"@h/db`,
+      `postgres://u:a"}${VALUE}@h/db`,
+      `curl -H 'Cookie: theme=dark; sid="${VALUE}"' https://api.example.test`,
+      `curl -u ada:"${VALUE}" https://api.example.test`,
+      `mysql -u root -p"${VALUE}" app`,
+      `sshpass -p '${VALUE}' ssh host`,
+      `redis-cli -a "${VALUE}" ping`,
+    ];
+    // A header line is read at the start of a line or of a string.
+    const lines = [
+      `Authorization: "${VALUE}"`,
+      `Authorization: Token token="${VALUE}"`,
+      `Cookie: sid="${VALUE}"; theme=dark`,
+    ];
+    for (const text of [...texts, ...lines]) {
+      expect(byTable(text), text).not.toContain(VALUE);
+      const held = JSON.stringify({
+        note: text,
+        body: JSON.stringify({ text, last: 1 }),
+        end: "z",
+      });
+      const within = lines.includes(text) ? [] : [`5" pipe ${text}`, `log {"q": 1} ${text} end`];
+      for (const input of [text, held, ...within]) {
+        expect(redactSecretsInText(input), input).not.toContain(VALUE);
+        const masked = redactSecretsInTextAndJson(input);
+        expect(masked, input).not.toContain(VALUE);
+        expect(redactSecretsInTextAndJson(masked), input).toBe(masked);
+      }
+      expect(JSON.parse(redactSecretsInTextAndJson(held))).toMatchObject({ end: "z" });
+    }
+  });
+
+  it("keeps what stands after the value, and the quote that closes a JSON string", () => {
+    for (const [text, masked] of [
+      [`Authorization: Bearer "${VALUE}" sent`, `Authorization: Bearer ${R} sent`],
+      [`-H "Authorization: Bearer ${VALUE}" -v`, `-H "Authorization: Bearer ${R}" -v`],
+      [`-H 'Cookie: sid="${VALUE}"' -v`, `-H 'Cookie: ${R}' -v`],
+      [`["Authorization: Bearer ${VALUE}","b c"]`, `["Authorization: Bearer ${R}","b c"]`],
+      [
+        `{"a":"Authorization: Bearer ${VALUE}","n":[1,true,{"u":"https://h.test","o":"a@b.test"}]}`,
+        `{"a":"Authorization: Bearer ${R}","n":[1,true,{"u":"https://h.test","o":"a@b.test"}]}`,
+      ],
+      [
+        `failed for {"a": "Authorization: Bearer ${VALUE}",\n "b": "https://h.test"}`,
+        `failed for {"a": "Authorization: Bearer ${R}",\n "b": "https://h.test"}`,
+      ],
+    ] as const) {
+      expect(redactSecretsInText(text)).toBe(masked);
+    }
+  });
+
+  it("masks whatever the rules that read every value to the next white space masked", () => {
+    const written: ReadonlyArray<readonly [RegExp, string]> = [
+      [/([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/gi, `$1${R}@`],
+      [/(Authorization:\s*)(Bearer|Basic)\s+\S+/gi, `$1$2 ${R}`],
+    ];
+    const marks = [
+      '"',
+      "'",
+      '\\"',
+      ",",
+      ":",
+      "}",
+      "]",
+      "{",
+      "[",
+      "a",
+      "1",
+      "&",
+      ";",
+      '",',
+      '":',
+      '"}',
+    ];
+    let seed = 7;
+    const next = (count: number): number => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+      return (seed >>> 8) % count;
+    };
+    const noise = (): string =>
+      Array.from({ length: next(4) }, () => marks[next(marks.length)]).join("");
+    for (let round = 0; round < 3_000; round += 1) {
+      const value = `${noise()}${VALUE}${noise()}`;
+      const line = [`Authorization: Bearer ${value}`, `x postgres://u:${value}@h/db y`][round % 2]!;
+      for (const text of [line, `say "hi", ${line}`, JSON.stringify({ a: line, b: "z" })]) {
+        const before = written.reduce((out, [rule, marker]) => out.replace(rule, marker), text);
+        if (!before.includes(VALUE)) expect(redactSecretsInText(text), text).not.toContain(VALUE);
+      }
+    }
+  });
+});
+
 describe("JSON that does not parse where it stands is masked member by member", () => {
   const PHRASE = "correct horse battery";
   const body = {
@@ -915,13 +1041,31 @@ describe("time: a megabyte of any repeated text", () => {
       "secret-",
       "sk-a-",
       "hooks.slack.com/services/a/",
+      'Authorization: Bearer "',
+      "Authorization: Bearer '\"",
+      'Authorization: Bearer \\"a',
+      `{"a":"Authorization: Bearer b",`,
+      '["Authorization: Bearer b',
+      'Cookie: a="b',
+      "'Cookie: \\'",
+      'a://b"',
+      '{"a://b',
+      'mysql -p"',
+      '[ [ [ "x" ',
+      ', "',
       fake("LS0tLS1CRUd", "JTi"),
     ];
+    // JSON is read only in text that holds a credential, so each text ends with one.
+    const credential = " Authorization: Bearer x";
     for (const seed of seeds) {
-      const text = seed.repeat(Math.ceil(1_000_000 / seed.length));
+      const text = seed.repeat(Math.ceil(1_000_000 / seed.length)) + credential;
       const started = performance.now();
       redactSecretsInTextAndJson(text);
       expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(5_000);
     }
+    const closing = `"[\\"x\\"${"]".repeat(1_000_000)}x${credential}`;
+    const started = performance.now();
+    redactSecretsInTextAndJson(closing);
+    expect(performance.now() - started, "a run of closing brackets").toBeLessThan(5_000);
   }, 300_000);
 });

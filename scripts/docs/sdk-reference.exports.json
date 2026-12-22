@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6725,
+      "valueCount": 6726,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -6004,6 +6004,7 @@
         "redactJsonValue",
         "redactLivingText",
         "redactMemoryOperationContent",
+        "redactNamedSecretsForModel",
         "redactSecretListsInText",
         "redactSecretValuesInText",
         "redactSecretsForRendering",

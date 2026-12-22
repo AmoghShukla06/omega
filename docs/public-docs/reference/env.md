@@ -673,7 +673,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_ACP_ECHO_TEST` | `packages/agent-server/src/acp-server.ts:1302`, `packages/cli/src/ide-command.ts:275` | `@omega/agent-server`, `@omega/cli` |
 | `OMEGA_ACP_MODEL` | `packages/agent-server/src/acp-server.ts:304` | `@omega/agent-server` |
 | `OMEGA_ANTHROPIC_NATIVE` | `packages/cli/src/chat/gateway-billed-cost.ts:469` | `@omega/cli` |
-| `OMEGA_ATIF_PATH` | `packages/cli/src/chat/atif-trajectory.ts:133` | `@omega/cli` |
+| `OMEGA_ATIF_PATH` | `packages/cli/src/chat/atif-trajectory.ts:134` | `@omega/cli` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_MS` | `packages/core/src/pid-budget-controller.ts:193` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_CONVERGENCE_TURNS` | `packages/core/src/pid-budget-controller.ts:195` | `@omega/core` |
 | `OMEGA_AUTONOMOUS_WRAPUP_MS` | `packages/core/src/pid-budget-controller.ts:194` | `@omega/core` |
@@ -755,7 +755,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_POE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:87`, `packages/core/src/model-registry/builtin-providers.ts:83` | `@omega/cli`, `@omega/core` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:201`; named at `packages/core/src/openai-responses-adapter.ts:37` | `@omega/core` |
-| `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:148` | `@omega/cli` |
+| `OMEGA_REASONING_EFFORT` | `packages/cli/src/chat/atif-trajectory.ts:149` | `@omega/cli` |
 | `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
 | `OMEGA_REPLAY_REASONING_RECENT_TURNS` | `packages/cli/src/chat/gateway-billed-cost.ts:453` | `@omega/cli` |
 | `OMEGA_RUN_TIMEOUT_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:87` | `@omega/cli` |

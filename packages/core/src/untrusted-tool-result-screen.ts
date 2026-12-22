@@ -162,7 +162,7 @@
 
 import { normalizeForScan } from "@omega/memory/guards";
 import { builtInToolIdentity } from "./built-in-tool-identity.js";
-import { REDACTED_PLACEHOLDER, isSensitiveSecretFieldName } from "./secret-redaction.js"; import { knownCredentialValueRanges } from "./known-credential-ranges.js";
+import { REDACTED_PLACEHOLDER, redactNamedSecretsForModel } from "./secret-redaction.js"; import { knownCredentialValueRanges } from "./known-credential-ranges.js";
 import { SECRET_AND_PII_DETECTORS } from "@omega/memory/guards";
 import { clockMs, meteredRead, scanSecretsAndPii } from "./untrusted-tool-result-screen-scan-meter.js";
 import { BASE_SECRET_READ, BASE_SECRET_STRIDE, baseSecretRegions } from "./untrusted-tool-result-screen-base-floor.js";
@@ -1968,13 +1968,13 @@ const define = (target: Record<string, unknown>, key: string, value: unknown): v
 };
 
 /**
- * The value of a renamed key as the secret screen's by-name pass (`redactSecretsInJsonValue` in `secret-redaction.ts`)
+ * The value of a renamed key as the secret screen's by-name pass (`redactNamedSecretsForModel` in `secret-redaction.ts`)
  * would read it under the ORIGINAL name: the auth user's subtree and a scalar under a secret-like name become
  * `[redacted]`. The secret screen runs after this one and sees only the marker name, so the redaction happens here.
  */
 function redactedUnderName(originalKey: string, value: unknown): unknown {
   if (isAuthUserFieldName(originalKey)) return REDACTED_PLACEHOLDER;
-  if (isSensitiveSecretFieldName(originalKey) && (value === null || typeof value !== "object")) return REDACTED_PLACEHOLDER;
+  if (value === null || typeof value !== "object") return redactNamedSecretsForModel(value as JsonValue, originalKey);
   return value;
 }
 

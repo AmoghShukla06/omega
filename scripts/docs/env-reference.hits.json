@@ -2843,7 +2843,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/atif-trajectory.ts:133"
+        "packages/cli/src/chat/atif-trajectory.ts:134"
       ],
       "named": [],
       "literals": []
@@ -6313,7 +6313,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/atif-trajectory.ts:148"
+        "packages/cli/src/chat/atif-trajectory.ts:149"
       ],
       "named": [],
       "literals": []

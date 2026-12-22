@@ -150,19 +150,19 @@ export function isSensitiveSecretFieldName(
   if (isSecretReferenceFieldName(key)) {
     return false;
   }
-  return normalized.includes("secret")
-    || normalized.includes("password")
-    || (options.passphrase !== false && normalized.includes("passphrase"))
-    || normalized.includes("token")
-    || normalized.includes("apikey")
-    || normalized.includes("credentialvalue")
+  return saysSecret(normalized, options) || normalized === "cookies" || isKeyMaterialName(normalized) || isCredentialNameByWords(key, normalized);
+}
+
+/** Whether a folded name says outright that it holds a secret, unlike `key`, `pass` or `auth`, which name ordinary data too. */
+function saysSecret(name: string, options: SensitiveSecretFieldNameOptions = {}): boolean {
+  return name.includes("secret") || name.includes("password")
+    || (options.passphrase !== false && name.includes("passphrase"))
+    || name.includes("token") || name.includes("apikey") || name.includes("credentialvalue")
     // `credentials` carries auth material; `credentialResolution` / `credentialRefs`
     // are evidence about a credential and must stay readable.
-    || normalized === "credentials"
-    || normalized === "authorization"
-    || normalized === "proxyauthorization"
-    || normalized === "cookie"
-    || normalized === "setcookie" || normalized === "cookies" || isKeyMaterialName(normalized) || isCredentialNameByWords(key, normalized);
+    || name === "credentials"
+    || name === "authorization" || name === "proxyauthorization"
+    || name === "cookie" || name === "setcookie";
 }
 
 /**
@@ -252,7 +252,7 @@ function normalizeFieldName(key: string): string {
 }
 
 /** Credentials inside a URL (`scheme://user:pass@host`); {@link redactSecretsInText} applies it with {@link redactUrlUserinfo}. */
-const URL_USERINFO_RULE = /([a-z][a-z0-9+.-]*:\/\/)((?:[^/@\s"]|"(?![\s,:\]}]|$))+)@/gi;
+const URL_USERINFO_RULE = /([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/gi;
 
 // Created on first use, not while this module evaluates: the own-fields import is at the end of this file
 // (scripts/check-late-imports.mjs). Each tester is still made once, from the methods own-fields captured at load.
@@ -268,7 +268,7 @@ const isWhitespace = (value: string): boolean => (whitespaceTest ??= regExpTeste
  * retries a long run of scheme characters from every position (about 1 s for 40,000 characters);
  * this finds each `://` and reads the scheme backwards from it and the userinfo forwards: the scheme starts at the
  * first letter of the run of scheme characters before `://` (not before the end of the previous match), and the
- * userinfo is the longest run of characters other than `/`, `@`, whitespace and a quote that closes a JSON string after it, which must be followed by `@`.
+ * userinfo is the longest run of characters other than `/`, `@` and whitespace after it, which must be followed by `@`.
  */
 function redactUrlUserinfo(text: string): string {
   let out = "";
@@ -279,7 +279,7 @@ function redactUrlUserinfo(text: string): string {
     while (start < colon && !isUrlSchemeStart(text[start]!)) start += 1;
     if (start === colon) continue;
     let end = colon + 3;
-    while (end < text.length && text[end] !== "/" && text[end] !== "@" && !isWhitespace(text[end]!) && !isClosingQuote(text, end)) end += 1;
+    while (end < text.length && text[end] !== "/" && text[end] !== "@" && !isWhitespace(text[end]!)) end += 1;
     if (end === colon + 3 || text[end] !== "@") continue;
     out += `${text.slice(kept, colon + 3)}${REDACTED_PLACEHOLDER}@`;
     kept = end + 1;
@@ -295,7 +295,7 @@ function redactUrlUserinfo(text: string): string {
  */
 export const SECRET_TEXT_REDACTION_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [URL_USERINFO_RULE, `$1${REDACTED_PLACEHOLDER}@`],
-  [/(Authorization:\s*)(Bearer|Basic)\s+(?:[^\s"'\\]|\\[^\s"'])+/gi, `$1$2 ${REDACTED_PLACEHOLDER}`],
+  [new RegExp(String.raw`(Authorization:\s*)(Bearer|Basic)\s+${secretWord()}`, "gi"), `$1$2 ${REDACTED_PLACEHOLDER}`],
   [/(\bBearer\s+)[A-Za-z0-9._~+/-]{16,}=*/g, `$1${REDACTED_PLACEHOLDER}`],
   [/((?:api[_-]?key|secret|token|password|passwd|access[_-]?key|(?<![a-z])pass|_pwd?|(?:signing|encryption|master|hmac|app|license|store)[_-]?key)=)(?:[^&\s"'\\]|\\[^\s"'])+/gi, `$1${REDACTED_PLACEHOLDER}`],
   // A bare `key=` only as a URL query parameter (Google's `?key=AIza…`), so `key=value` in prose survives.
@@ -401,7 +401,7 @@ export function redactSecretsInText(text: string, options: SecretTextRedactionOp
     out = replaceLiteralSecret(out, value); // no String-separator Symbol.split/replace dispatch
   }
   for (const [pattern, replacement] of SECRET_TEXT_REDACTION_RULES) {
-    out = pattern === URL_USERINFO_RULE ? redactUrlUserinfo(out) : regExpReplace(out, pattern, replacement);
+    out = betweenJsonStrings(out, pattern, pattern === URL_USERINFO_RULE ? redactUrlUserinfo : (part) => regExpReplace(part, pattern, replacement));
   }
   // The shared token shapes (JWT, Slack, ASIA session keys, fine-grained GitHub tokens) the rules above lack.
   out = redactSecretValuesInText(out);
@@ -456,7 +456,7 @@ function commandLineSecretFindings(text: string): GuardFinding[] {
 
 // Through the RegExp.prototype methods captured at load (no-proto-reads regexp-decision). Imported last so the
 // cited lines above keep their numbers.
-import { regExpExec, regExpMatchAll, regExpReplace, regExpReplacer, regExpTester } from "./own-fields.js";
+import { regExpExec, regExpMatchAll, regExpReplace, regExpReplacer, regExpTest, regExpTester } from "./own-fields.js";
 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -493,21 +493,22 @@ function isKeyMaterialName(normalized: string): boolean {
  * Free-text rules added at the end so the cited lines above keep their numbers: header lines (`Cookie:`,
  * `Set-Cookie:`, `Authorization:` with any scheme or none), signed URLs (`sig=`, `X-Amz-Signature=`,
  * `X-Goog-Signature=`), webhook and bot URLs whose path is the credential, and the credential flags of `curl -u`,
- * `mysql -p`, `sshpass -p` and `redis-cli -a`.
+ * `mysql -p`, `sshpass -p` and `redis-cli -a`. A cookie line is read to its end, or to the quote that opened it.
  */
 function moreSecretTextRedactionRules(): ReadonlyArray<readonly [RegExp, string]> {
-  const masked = `$1${REDACTED_PLACEHOLDER}`;
+  const masked = `$1${REDACTED_PLACEHOLDER}`, word = secretWord();
   return [
-    [/((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*)([A-Za-z]{2,20}[ \t]+)?(?:[^\s'"\\]|\\[^\s'"])+/gim, `$1$2${REDACTED_PLACEHOLDER}`],
-    [/((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)(?:[^\r\n'"\\]|\\[^\r\n'"])+/gim, masked],
+    [new RegExp(String.raw`((?:^|['"])[ \t]*(?:[<>][ \t]*)?(?:proxy-)?authorization:[ \t]*)([A-Za-z]{2,20}[ \t]+)?${word}`, "gim"), `$1$2${REDACTED_PLACEHOLDER}`],
+    [/(^[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)[^\r\n]+/gim, masked],
+    [/((\\{0,7}['"])[ \t]*(?:[<>][ \t]*)?(?:set-)?cookie:[ \t]*)(?:(?!(?<!\\)\2)[^\r\n])+/gi, masked],
     [/([?&](?:sig|signature|x-amz-signature|x-goog-signature)=)(?:[^&\s"'#\\]|\\[^\s"'])+/gi, masked],
     [/(hooks\.slack\.com\/services\/[^/\s]+\/[^/\s]+\/)(?:[^\s"'?#/\\]|\\[^\s"'])+/gi, masked],
     [/(discord(?:app)?\.com\/api\/webhooks\/\d+\/)[\w-]+/gi, masked],
     [/(api\.telegram\.org\/(?:file\/)?bot)\d+:[\w-]+/gi, masked],
-    [/((?<!\S)(?:-u|--user)(?:[ \t]+|=)['"]?[^\s:'"]+:)(?:[^\s'"\\]|\\[^\s'"])+/g, masked],
-    [/(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,256}?[ \t]-p)(?:[^\s'"\\]|\\[^\s'"])+/g, masked],
-    [/(\bsshpass[ \t]+-p[ \t]*)(?:[^\s'"\\]|\\[^\s'"])+/g, masked],
-    [/(\bredis-cli\b[^\n]{0,256}?[ \t]-a[ \t]+)(?:[^\s'"\\]|\\[^\s'"])+/g, masked]
+    [new RegExp(String.raw`((?<!\S)(?:-u|--user)(?:[ \t]+|=)['"]?[^\s:'"]+:)${word}`, "g"), masked],
+    [new RegExp(String.raw`(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,256}?[ \t]-p)${word}`, "g"), masked],
+    [new RegExp(String.raw`(\bsshpass[ \t]+-p[ \t]*)${word}`, "g"), masked],
+    [new RegExp(String.raw`(\bredis-cli\b[^\n]{0,256}?[ \t]-a[ \t]+)${word}`, "g"), masked]
   ];
 }
 
@@ -522,7 +523,7 @@ function redactBase64PrivateKeys(text: string): string {
 }
 
 /** Field names that describe a credential, its state or its owner rather than hold it: below a secret name they stay readable. */
-const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username", "kind", "label", "provider", "status", "state", "reason", "createdat", "updatedat", "expiresat"]);
+const DESCRIPTIVE_FIELD_NAMES = new Set(["type", "in", "name", "location", "scheme", "bearerformat", "description", "title", "format", "user", "username", "kind", "label", "provider", "status", "state", "reason", "createdat", "updatedat", "expiresat", "resolvedat", "headername", "summary"]);
 
 /** What a secret name hides below it: its strings, and, under a name that is a secret itself (`privateKey`), its numbers too. */
 const HIDES_STRINGS = 1, HIDES_NUMBERS = 2;
@@ -536,8 +537,7 @@ function redactJsonTree(value: JsonValue, options: SecretRedactionOptions, key: 
   if (key !== undefined && isAuthUserFieldName(key)) return REDACTED_PLACEHOLDER;
   const named = key !== undefined && isSensitiveSecretFieldName(key, additional);
   if (isScalarLeaf(normalized)) {
-    // A boolean is a verdict (`pass: true`, `auth: false`), never a credential; a token count is usage.
-    if (named && typeof normalized !== "boolean" && !(typeof normalized === "number" && Number.isFinite(normalized) && isTokenCountFieldName(key!))) {
+    if (named && !isVerdictOrCount(key!, normalized)) {
       return redactedSecretMarker(normalized, mode);
     }
     const hidden = typeof normalized === "string" ? above & HIDES_STRINGS : typeof normalized === "number" ? above & HIDES_NUMBERS : 0;
@@ -832,10 +832,126 @@ export function redactSecretListsInText(text: string): string {
   return lines.join("\n");
 }
 
-let closingQuoteTest: ((value: string) => boolean) | undefined;
-/** A `"` that closes a JSON string (a delimiter or the end after it): no free-text rule takes one, so JSON in the text still parses. */
-function isClosingQuote(text: string, at: number): boolean {
-  return text[at] === "\"" && (at + 1 === text.length || (closingQuoteTest ??= regExpTester(/^[\s,:\]}]$/))(text[at + 1]!));
+/** A boolean is a verdict (`pass: true`, `auth: false`), never a credential; a finite number under a token-count name is usage. */
+function isVerdictOrCount(key: string, value: JsonValue): boolean {
+  return typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value) && isTokenCountFieldName(key));
+}
+
+/**
+ * `value` with the secrets its field names give away masked for a model that works with the value: a scalar right under a
+ * name that says it holds a secret (`apiKey`, `password`, `token`), and nothing else. A name that is ordinary in tool
+ * output (an issue's `key`, a test run's `pass`, a shell's `pwd`) and data below a secret name (`tokens: ["the", "cat"]`)
+ * stay as the tool returned them. Content that is sent or stored goes through {@link redactSecretsInJsonValue}.
+ */
+export function redactNamedSecretsForModel(value: JsonValue, key?: string): JsonValue {
+  if (key !== undefined && isAuthUserFieldName(key)) return REDACTED_PLACEHOLDER;
+  const read = toJsonRepresentation(value);
+  if (isScalarLeaf(read)) return key !== undefined && saysSecretAsWritten(key) && !isVerdictOrCount(key, read) ? REDACTED_PLACEHOLDER : read;
+  if (Array.isArray(read)) return read.map((item) => redactNamedSecretsForModel(item));
+  return Object.fromEntries(Object.entries(read as JsonObject).map(([name, item]) => [name, redactNamedSecretsForModel(item as JsonValue, name)]));
+}
+
+/** {@link saysSecret} on a name read with only its `-`, `_` and spaces dropped, so a path used as a map key (`auto/kendo.ts`) names nothing. */
+function saysSecretAsWritten(key: string): boolean {
+  const name = regExpReplace(key, NAME_SEPARATORS, "").toLowerCase();
+  return saysSecret(name) && !isReferenceEnding(name) && !isSecretReferenceFieldName(key);
+}
+
+/**
+ * The source of a pattern for a secret that is one shell word: a quoted string whose closing quote ends the word, or every
+ * character to the next white space, quotes included, but for one quote at the end (it closes what the word stands in).
+ */
+function secretWord(): string {
+  return String.raw`(?:(?<quote>\\{0,7}["'])(?:(?!\k<quote>)[^\r\n])+\k<quote>(?=\s|$)|\S+?(?=(?:\\{0,7}"|')?(?:\s|$)))`;
+}
+
+/**
+ * `text` masked by one free-text rule, which reads a value through its quotes, but never through a quote that closes a
+ * JSON string: the parts between those are masked one by one, so JSON in the text still parses. A private key is the
+ * exception: its lines may be separate JSON strings.
+ */
+function betweenJsonStrings(text: string, rule: RegExp, mask: (part: string) => string): string {
+  const whole = mask(text);
+  if (whole === text || rule.source.includes("PRIVATE KEY")) return whole;
+  let out = "";
+  let from = 0;
+  for (const end of jsonStringEnds(text)) {
+    out += mask(text.slice(from, end));
+    from = end;
+  }
+  return out + mask(text.slice(from));
+}
+
+/** The brackets before the first string of a JSON document, not attached to a word (`u:["` is a password). */
+const JSON_START = /(?:^|[\s("'`=\\])((?:[{[]\s*)+)$/;
+/** How far before a string its document may start. */
+const JSON_START_MAX_CHARS = 64;
+const JSON_LITERALS = /true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+/** What stands between two strings of one JSON document, its literals and white space dropped. */
+const JSON_BETWEEN = /^[{}[\],:]*[{[,:]$/;
+const JSON_GAPS = /\s+/g;
+/** How a JSON value starts, and what ends an object or list after its last string: the end of the word, the call or quote it stands in, or the next value. */
+const JSON_VALUE = String.raw`(?:\\{0,7}"|[{[]|(?:-?\d[\d.eE+-]{0,32}|true|false|null)(?=[\s,}\]]|$)|\s|$)`;
+const JSON_CLOSE = String.raw`[}\]]+(?:(?=\s|$|['${"`"})](?:[\s,;.)}\]]|$))|(?=\\{0,7}")(?<=\\"[}\]]+)|,(?=${JSON_VALUE}))`;
+/** What follows each kind of JSON string: a member's name, a member's value (then the next name) and an item of a list. */
+const AFTER_JSON_NAME = new RegExp(String.raw`\s*(?::(?=${JSON_VALUE})|$)`, "y");
+const AFTER_JSON_VALUE = new RegExp(String.raw`,?(?=\s|$)|,(?=(\\{0,7})"(?:[^"\\]|\\+[^"\\]){0,1024}(?:\1"\s*:${JSON_VALUE}|$))|(?=\})${JSON_CLOSE}`, "y");
+const AFTER_JSON_ITEM = new RegExp(String.raw`(?=\s|$)|,(?=${JSON_VALUE})|(?=\])${JSON_CLOSE}`, "y");
+
+/**
+ * The strings of the JSON held in one string (or in the text itself): where the last one closed (-1: no document is being
+ * read), the brackets open there, and, inside a string, how far its quotes are escaped (-1: outside) and what follows it.
+ */
+interface JsonLevel { closed: number; brackets: string[]; escapes: number; after: RegExp }
+const jsonLevel = (): JsonLevel => ({ closed: -1, brackets: [], escapes: -1, after: AFTER_JSON_NAME });
+
+/**
+ * Where the JSON strings in `text` end: the index of each closing quote, or of the backslashes that escape it. JSON held in
+ * a JSON string is read too, by how far its quotes are escaped. A quote that is not where JSON has one closes nothing.
+ */
+function jsonStringEnds(text: string): number[] {
+  const ends: number[] = [];
+  const levels = [jsonLevel()]; // one for each string held in another; only the last is outside a string
+  let before = -1;
+  for (let quote = text.indexOf("\""); quote !== -1; quote = text.indexOf("\"", quote + 1)) {
+    let slashes = 0;
+    while (quote - slashes - 1 > before && text[quote - slashes - 1] === "\\") slashes += 1;
+    before = quote;
+    const depth = levels.findIndex(({ escapes }) => escapes === -1 || slashes % (2 * (escapes + 1)) <= escapes);
+    const level = levels[depth]!;
+    if (level.escapes === -1) {
+      if (!openJsonString(level, text, quote - slashes)) continue;
+      level.escapes = slashes;
+      levels.push(jsonLevel());
+      continue;
+    }
+    level.after.lastIndex = quote + 1;
+    if (regExpExec(level.after, text) === null) continue;
+    ends.push(quote - slashes % (2 * (level.escapes + 1)));
+    level.closed = quote + 1;
+    level.escapes = -1;
+    levels.length = depth + 1;
+  }
+  return ends;
+}
+
+/** Reads what stands before the quote at `at`: whether a string of `level`'s document, or the first of a new one, opens there. */
+function openJsonString(level: JsonLevel, text: string, at: number): boolean {
+  let between = level.closed === -1 ? "" : regExpReplace(regExpReplace(text.slice(level.closed, at), JSON_LITERALS, ""), JSON_GAPS, "");
+  if (!regExpTest(JSON_BETWEEN, between)) {
+    const start = regExpExec(JSON_START, text.slice(Math.max(0, at - JSON_START_MAX_CHARS), at));
+    level.closed = -1;
+    if (start === null) return false;
+    level.brackets = [];
+    between = regExpReplace(start[1]!, JSON_GAPS, "");
+  }
+  for (const char of between) {
+    if (char === "{" || char === "[") level.brackets.push(char);
+    else if (char === "}" || char === "]") level.brackets.pop();
+  }
+  const last = between[between.length - 1];
+  level.after = level.brackets[level.brackets.length - 1] === "[" ? AFTER_JSON_ITEM : last === ":" ? AFTER_JSON_VALUE : AFTER_JSON_NAME;
+  return true;
 }
 
 /** Where the JSON Web Token shape sits in the shape table: it is read by {@link jsonWebTokenSpans}, in linear time. */

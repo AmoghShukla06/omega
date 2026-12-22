@@ -79613,6 +79613,9 @@ export interface RedactingOutputObserverHandle {
 }
 
 // @public
+export function redactNamedSecretsForModel(value: JsonValue, key?: string): JsonValue;
+
+// @public
 export function redactSecretListsInText(text: string): string;
 
 // @public

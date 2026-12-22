@@ -56,7 +56,7 @@
       "packages/core/src/runtime-adapters.ts:840-880": [{ "text": "export function createOmegaRuntimeAdapterInvocation(input: CreateOmegaRuntimeAdapterInvocationInput): OmegaRuntimeAdapterInvocation {", "sha": "5f0644b5b806" }],
       "packages/core/src/runtime-adapters.ts:949-966": [{ "text": "const endpoint = options.endpoint ?? manifest.endpoint;", "sha": "7958d47640f1" }],
       "packages/core/src/runtime-adapters.ts:954-996": [{ "text": "if (typeof fetcher !== \"function\") {", "sha": "f6d3cb5404a8" }],
-      "packages/core/src/secret-redaction.ts:140-161": [{ "text": "*/", "sha": "60759c3902a9" }]
+      "packages/core/src/secret-redaction.ts:140-161": [{ "text": "*/", "sha": "fef8afa6eab5" }]
     }
   }
 }

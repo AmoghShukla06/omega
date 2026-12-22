@@ -36,7 +36,7 @@
       "packages/core/src/network-isolation.ts:36-56": [{ "text": "/**", "sha": "3a758a3f2505" }],
       "packages/core/src/network-isolation.ts:58-90": [{ "text": "/**", "sha": "25902c9f74e8" }],
       "packages/core/src/network-isolation.ts:64-73": [{ "text": "export function detectShellNetworkIsolation(result: {", "sha": "301f02695da2" }],
-      "packages/core/src/secret-redaction.ts:112-161": [{ "text": "", "sha": "fe5c98b0d25d" }],
+      "packages/core/src/secret-redaction.ts:112-161": [{ "text": "", "sha": "4673e7855203" }],
       "packages/core/src/secret-redaction.ts:18-35": [{ "text": "*/", "sha": "a0d1e7e7143b" }],
       "packages/core/src/secret-redaction.ts:180-191": [{ "text": "", "sha": "562448fd92bb" }],
       "packages/core/src/secret-redaction.ts:193-210": [{ "text": "", "sha": "ea469be98adf" }],

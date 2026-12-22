@@ -38,7 +38,7 @@
       "packages/core/src/runtime-adapters.ts:2796-2807": [{ "text": "function runtimeAdapterCredentialSecretReference(ref: string): OmegaSecretReference {", "sha": "ef222a887fc5" }],
       "packages/core/src/runtime-adapters.ts:957-968": [{ "text": "const startedAt = options.now?.() ?? nowIso();", "sha": "92457bc07356" }],
       "packages/core/src/runtime-adapters.ts:968-996": [{ "text": "const credentials = await resolveRuntimeAdapterCredentialHeaders(manifest, options, startedAt);", "sha": "f05deb1e0612" }],
-      "packages/core/src/runtime-tool-result-screen.ts:174-191": [{ "text": "", "sha": "81ec617f39d4" }],
+      "packages/core/src/runtime-tool-result-screen.ts:174-191": [{ "text": "", "sha": "3a3dfbfda465" }],
       "packages/core/src/runtime-tool-result-screen.ts:77-123": [{ "text": "*/", "sha": "25b0b1b7986b" }],
       "packages/core/src/runtime.ts:10790-10842": [{ "text": "/**", "sha": "03dd8803b540" }],
       "packages/core/src/runtime.ts:2457": [{ "text": "this.redactToolResultSecrets = toolResultScreenOption(ownField(options, \"redactToolResultSecrets\")); // the caller's own boolean only: absent, results are screened", "sha": "982b537c4bd7" }],

@@ -183,8 +183,8 @@ function redactJsonLine(line: string): string | undefined {
 
 /**
  * Free text as every text egress masks it: every free-text rule ({@link redactSecretsInText}), on the text exactly as
- * given, then the JSON the result holds, by key ({@link redactSecretsInJsonText}). No free-text rule takes a quote or the
- * backslash of an escape, so JSON in the text still parses for the key pass.
+ * given, then the JSON the result holds, by key ({@link redactSecretsInJsonText}). No free-text rule takes the quote that
+ * closes a JSON string, so JSON in the text still parses for the key pass.
  */
 export function redactSecretsInTextAndJson(text: string, options: SecretTextRedactionOptions = {}): string {
   return redactSecretsInJsonText(redactSecretsInText(text, options));

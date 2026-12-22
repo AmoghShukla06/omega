@@ -1,7 +1,7 @@
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import { builtInToolCallName } from "./built-in-tool-identity.js";
 import { ownField, regExpReplace } from "./own-fields.js";
-import { redactSecretsInJsonValue } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
+import { redactNamedSecretsForModel } from "./secret-redaction.js"; import { markerDetectors, mergedRegionDetectors, type LeafCounter } from "./runtime-tool-result-screen-markers.js";
 import { recordRaisedErrorMessage, toolResultFailure, toolResultModelError } from "./tool-result-failure.js"; import type { JsonValue, ToolCall, ToolDefinition, ToolResult, TraceSink } from "./types.js"; import { traceEvent } from "./tracing.js";
 import { isUntrustedResultScreenOptedOut, notePreRedactedStrings, preRedactedStrings, screenUntrustedToolResult, untrustedResultSource, type UntrustedContentEnvelope } from "./untrusted-tool-result-screen.js";
 /**
@@ -181,9 +181,9 @@ function countChangedLeaves(raw: JsonValue, after: JsonValue): number { const be
  */
 export function screenToolResultSecrets(value: JsonValue): ToolResultSecretScreen {
   assertAcyclic(value);
-  // Field names first (`scanValues: false`, so this pass leaves spans alone); the span pass below then
+  // Field names first (this pass leaves spans alone); the span pass below then
   // names the detector of each secret-shaped span it replaces.
-  const byName = redactSecretsInJsonValue(value, { scanValues: false });
+  const byName = redactNamedSecretsForModel(value);
   const byNameCount = countChangedLeaves(value, byName);
   const preRedacted = preRedactedStrings(value);
   const counter: LeafCounter = preRedacted === undefined ? { count: 0, detectors: [] } : { count: 0, detectors: [], preRedacted: new Map(preRedacted) };

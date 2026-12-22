@@ -25,7 +25,7 @@ import { withFileLock } from "./file-lock.js";
 import { nowIso } from "./id.js";
 import { callRuntimeAdapterEndpoint, runtimeAdapterFailureStatus } from "./runtime-adapter-call.js";
 import { assertRuntimeAdapterDispatchAllowed } from "./runtime-adapter-dispatch-guard.js";
-import { redactSecretsInJsonObject } from "./secret-redaction.js";
+import { redactSecretsInJsonObject, redactSecretsInJsonValue } from "./secret-redaction.js";
 import {
   resolveOmegaSecretReference,
   type OmegaSecretProvider,
@@ -1027,7 +1027,7 @@ export async function dispatchOmegaRuntimeAdapterBridge(
     }) as unknown as CreateOmegaRuntimeAdapterInvocationInput);
     return {
       invocation,
-      request: redactSensitiveJsonObject(request)!,
+      request: recordedRuntimeAdapterRequest(request),
       response: redactSensitiveJsonObject({
         ok: false,
         blocked: true,
@@ -1103,7 +1103,7 @@ export async function dispatchOmegaRuntimeAdapterBridge(
     });
     return {
       invocation,
-      request: redactSensitiveJsonObject(request)!,
+      request: recordedRuntimeAdapterRequest(request),
       response: redactSensitiveJsonObject(responsePacket)!
     };
   } catch (error) {
@@ -1136,7 +1136,7 @@ export async function dispatchOmegaRuntimeAdapterBridge(
     }) as unknown as CreateOmegaRuntimeAdapterInvocationInput);
     return {
       invocation,
-      request: redactSensitiveJsonObject(request)!,
+      request: recordedRuntimeAdapterRequest(request),
       response: redactSensitiveJsonObject(cleanObject({
         ok: false,
         durationMs: Date.now() - begun,
@@ -1179,7 +1179,7 @@ export async function pollOmegaRuntimeAdapterInvocationStatus(
     return {
       invocation,
       blocked: true,
-      request: redactSensitiveJsonObject(request)!,
+      request: recordedRuntimeAdapterRequest(request),
       response: redactSensitiveJsonObject(cleanObject({
         ok: false,
         blocked: true,
@@ -1259,7 +1259,7 @@ export async function pollOmegaRuntimeAdapterInvocationStatus(
     });
     return {
       invocation: updatedInvocation,
-      request: redactSensitiveJsonObject(request)!,
+      request: recordedRuntimeAdapterRequest(request),
       response: redactSensitiveJsonObject(responsePacket)!
     };
   } catch (error) {
@@ -1282,7 +1282,7 @@ export async function pollOmegaRuntimeAdapterInvocationStatus(
     });
     return {
       invocation: updatedInvocation,
-      request: redactSensitiveJsonObject(request)!,
+      request: recordedRuntimeAdapterRequest(request),
       response: redactSensitiveJsonObject(cleanObject({
         ok: false,
         durationMs: Date.now() - begun,
@@ -3119,5 +3119,17 @@ function runtimeAdapterRegistryPayload(
     readiness: sortedRuntimeAdapterReadinessRecords(Array.from(readiness.values())).map(omegaRuntimeAdapterReadinessRecordToJson),
     invocations: sortedRuntimeAdapterInvocationRecords(Array.from(invocations.values())).map(omegaRuntimeAdapterInvocationRecordToJson),
     lifecycle: sortedRuntimeAdapterLifecycleRecords(Array.from(lifecycle.values())).map(omegaRuntimeAdapterLifecycleRecordToJson)
+  };
+}
+
+/**
+ * A request as its invocation record keeps it. `credentials` holds evidence about credentials (ref, status, header name),
+ * never a value, so each entry is masked on its own and not as data below a secret name.
+ */
+function recordedRuntimeAdapterRequest(request: JsonObject): JsonObject {
+  const { credentials } = request;
+  return {
+    ...redactSecretsInJsonObject(request),
+    ...(Array.isArray(credentials) ? { credentials: credentials.map((entry) => redactSecretsInJsonValue(entry as JsonValue)) } : {})
   };
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
+  redactSecretsInJsonValue,
   redactSecretsInTextAndJson,
   registerTraceEventDetailConsumer,
   screenToolResultSecrets,
@@ -182,14 +183,16 @@ export function scrubText(text: string): string {
   return typeof masked === "string" ? masked : redacted;
 }
 
-function scrubJsonValue(value: unknown): unknown {
+/** A structured value of a trajectory (a call's arguments, a tool's result) as written. */
+export function scrubJsonValue(value: unknown): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") return scrubText(value);
   if (typeof value === "number" || typeof value === "boolean") return value;
   try {
     const asJson = JSON.parse(JSON.stringify(value)) as JsonValue;
     const masked = maskKnownSecretValuesInJson(asJson, "mask");
-    return screenToolResultSecrets(masked).value;
+    // A trajectory is an export: every credential name counts, not only the ones the model-bound screen masks.
+    return screenToolResultSecrets(redactSecretsInJsonValue(masked, { scanValues: false })).value;
   } catch {
     return scrubText(String(value));
   }

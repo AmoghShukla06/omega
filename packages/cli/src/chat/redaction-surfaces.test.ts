@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildScrubbedCrashReport, scrubCrashText } from "../telemetry/crash-scrub.js";
-import { scrubText } from "./atif-trajectory.js";
+import { scrubJsonValue, scrubText } from "./atif-trajectory.js";
 import { redactForShare } from "./share-surface.js";
 import { createTrajectDbBridge } from "./trajectdb-bridge.js";
 
@@ -51,6 +51,19 @@ describe("ATIF trajectory text", () => {
     expect(scrubbed).not.toContain("not a real pass");
     expect(scrubbed).not.toContain("fakesecretvalue");
     expect(scrubText(`{"token":"fakeplainvalue"}\n{"ok":true}`)).not.toContain("fakeplainvalue");
+  });
+
+  it("masks every credential name of a structured value, below it too", () => {
+    const value = {
+      auth: "fakeplainvalue",
+      DB_PASS: "fakeplainvalue",
+      token: { value: "fakeplainvalue" },
+      env: [{ name: "api_key", value: "fakeplainvalue" }],
+      path: "a.ts",
+    };
+    const scrubbed = scrubJsonValue(value);
+    expect(JSON.stringify(scrubbed)).not.toContain("fakeplainvalue");
+    expect(scrubbed).toMatchObject({ path: "a.ts" });
   });
 });
 

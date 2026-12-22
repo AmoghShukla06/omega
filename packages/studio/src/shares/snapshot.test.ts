@@ -82,6 +82,25 @@ describe("run share snapshot: a secret name masks every string below it", () => 
     });
   });
 
+  it("masks a credential that holds quotes, in a stored snapshot too", () => {
+    const value = ["hunter", "2xx"].join("");
+    const notes = [
+      `Authorization: Bearer "${value}"`,
+      `Authorization: Bearer '${value}'`,
+      `Authorization: Bearer \\"${value}\\"`,
+      `curl -H 'Authorization: Bearer '"${value}" https://api.example.test`,
+      `Authorization: Bearer a",${value}`,
+      `postgres://u:a",${value}@h/db`,
+    ];
+    const tree = { spans: notes.map((note) => ({ note, body: JSON.stringify({ note, n: 1 }) })) };
+    for (const out of [shared(tree), servedSnapshot(JSON.stringify(tree), undefined)]) {
+      expect(JSON.stringify(out)).not.toContain(value);
+      for (const span of (out as { spans: { body: string }[] }).spans) {
+        expect(JSON.parse(span.body)).toMatchObject({ n: 1 });
+      }
+    }
+  });
+
   it("masks the bytes and digits of a secret, and keeps the numbers of a setting about one", () => {
     expect(
       shared({

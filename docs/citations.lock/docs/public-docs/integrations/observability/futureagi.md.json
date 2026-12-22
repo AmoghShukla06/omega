@@ -42,7 +42,7 @@
       "packages/core/src/runtime.ts:8104-8123": [{ "text": "context", "sha": "2d6c722d6c4b" }],
       "packages/core/src/runtime.ts:8551-8558": [{ "text": "let resultProducedAtMs: number | undefined;", "sha": "f6fbf86e6413" }],
       "packages/core/src/runtime.ts:9946-9961": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "d114d24f96fa" }],
-      "packages/core/src/secret-redaction.ts:295-453": [{ "text": "*/", "sha": "6033eba21bb0" }],
+      "packages/core/src/secret-redaction.ts:295-453": [{ "text": "*/", "sha": "2cc358a8d2a9" }],
       "packages/core/src/trace-context/deployment-identity.ts:63-79": [{ "text": "export function resolveDeploymentIdentity(env: Env = process.env): DeploymentIdentity | undefined {", "sha": "5b1807809aac" }],
       "packages/core/src/trace-context/span-identity.ts:43-55": [{ "text": "export function stampSpanIdentity(", "sha": "aa7a9831dfae" }],
       "packages/core/src/trace-detail.ts:61-96": [{ "text": "export function traceEventDetailWanted(): boolean {", "sha": "7d47ef801eab" }]
