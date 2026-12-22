@@ -1245,3 +1245,73 @@ export function managedModelRefusal(
   const check = checkCurrentModelPolicy(env, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
+
+const VENDOR_DENY_PROBE_MODEL = "__omega_managed_vendor_probe__";
+
+/**
+ * Check whether a provider has at least one permitted model under `settings.models`.
+ * Refuses only when the vendor has no permitted model (e.g. a vendor-wide denylist such as
+ * `openai/*`, or an allowlist matching neither any candidate model of `providerId` nor any
+ * `providerId/...` / `providerId:...` rule), so allowlists like `openai/gpt-5*` or
+ * `claude-sonnet-*` still permit switching to a vendor whose default model is not allowlisted.
+ */
+export function checkManagedProviderHasPermittedModel(
+  settings: ManagedSettings,
+  providerId: string,
+  candidateModels: readonly string[] = [],
+): ManagedCheckResult {
+  const models = settings.models;
+  if (models === undefined) return { allowed: true };
+  const provider = providerId.trim();
+  const providerLc = provider.toLowerCase();
+
+  const probeCandidates = [
+    ...modelRuleForms(VENDOR_DENY_PROBE_MODEL),
+    ...modelRuleForms(`${provider}/${VENDOR_DENY_PROBE_MODEL}`),
+  ];
+  if (
+    models.denylist !== undefined &&
+    models.denylist.some((pat) => probeCandidates.some((c) => matchesPolicyPattern(pat, c)))
+  ) {
+    return {
+      allowed: false,
+      reason: `Provider "${provider}" is blocked by managed policy (models.denylist).`,
+    };
+  }
+
+  if (models.allowlist !== undefined) {
+    if (models.allowlist.length === 0) {
+      return {
+        allowed: false,
+        reason: `Provider "${provider}" has no permitted models under managed policy (models.allowlist is empty).`,
+      };
+    }
+    for (const candidate of candidateModels) {
+      if (
+        candidate.trim().length > 0 &&
+        checkManagedModelPolicy(settings, candidate, provider).allowed
+      ) {
+        return { allowed: true };
+      }
+    }
+    for (const pat of models.allowlist) {
+      const trimmed = pat.trim();
+      const lc = trimmed.toLowerCase();
+      if (lc.startsWith(`${providerLc}/`) || lc.startsWith(`${providerLc}:`)) {
+        const witnessModel = trimmed.slice(providerLc.length + 1).replace(/\*/gu, "probe");
+        if (
+          witnessModel.length > 0 &&
+          checkManagedModelPolicy(settings, witnessModel, provider).allowed
+        ) {
+          return { allowed: true };
+        }
+      }
+    }
+    return {
+      allowed: false,
+      reason: `Provider "${provider}" has no permitted models under managed policy (allowed models: ${models.allowlist.join(", ")}).`,
+    };
+  }
+
+  return { allowed: true };
+}

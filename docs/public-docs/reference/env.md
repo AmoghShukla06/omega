@@ -750,7 +750,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_OPENAI_API_MODE` | `packages/core/src/openai-responses-adapter.ts:46`; named at `packages/core/src/openai-responses-adapter.ts:36` | `@omega/core` |
 | `OMEGA_OPENCODE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:354`, `packages/core/src/model-registry/builtin-providers.ts:375` | `@omega/cli`, `@omega/core` |
 | `OMEGA_OPENCODE_ORG_ID` | `packages/cli/src/connect/providers.ts:1092` | `@omega/cli` |
-| `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:563`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+5 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
+| `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:563`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+4 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_PGVECTOR_BRIDGE` | `packages/memory/src/backends/memory-pgvector-client.ts:162` | `@omega/memory` |
 | `OMEGA_POE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:87`, `packages/core/src/model-registry/builtin-providers.ts:83` | `@omega/cli`, `@omega/core` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |

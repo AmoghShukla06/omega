@@ -329,7 +329,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
 
     // A local server answers with no key; a key is stored only for one that asks for it.
-    const keyless = LOCAL_SERVER_VENDORS.includes(vendor); const apiKeyBlocked = keyless ? undefined : setupApiKeyPolicyBlock(env, vendor, workspaceRoot); if (apiKeyBlocked !== undefined) { writeOut(io, apiKeyBlocked); return 1; }
+    const keyless = LOCAL_SERVER_VENDORS.includes(vendor); const targetModel = setupTargetModelForVendor(vendor, workspaceRoot, env, "apiKey"); const apiKeyBlocked = keyless ? undefined : setupBackendPolicyBlock(env, targetModel, vendor); if (apiKeyBlocked !== undefined) { writeOut(io, apiKeyBlocked); return 1; }
     const setupClientId = valueAfter(args, "--client-id");
     const allowEnterOAuth = namedVendor === undefined && hasUsableOAuthClient(vendor, { env, ...(setupClientId !== undefined ? { clientId: setupClientId } : {}) });
     const keyPrompt = keyless
@@ -347,7 +347,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       }
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
-    } const keyedLocalBlocked = keyless ? setupApiKeyPolicyBlock(env, vendor, workspaceRoot) : undefined; if (keyedLocalBlocked !== undefined) { writeOut(io, keyedLocalBlocked); return 1; }
+    } const keyedLocalBlocked = keyless ? setupBackendPolicyBlock(env, targetModel, vendor) : undefined; if (keyedLocalBlocked !== undefined) { writeOut(io, keyedLocalBlocked); return 1; }
     const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
     if (verification.status === "rejected") {
       const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
@@ -363,7 +363,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (overToken === "none") {
       await store.setCredential(credential);
     }
-    const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor], { onlyIfUnset: !makeDefault });
+    const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, targetModel, { onlyIfUnset: !makeDefault });
     const refreshed = await store.load();
     const refreshedReady = await detectReadySetupBackends(refreshed, env, store.dir);
     const receipt = buildSetupChatOnboardingReceipt({
@@ -474,9 +474,9 @@ function setupReadyLine(
 ): string {
   const config = loadChatConfig(workspaceRoot, env);
   const configured = config.backend !== undefined && vendorForBackend(config.backend) === vendor;
-  const model = (configured ? config.model?.trim() : undefined)
-    || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
-    || defaultModelForVendor(vendor, authMode);
+  const model = canonicalizeModelAlias(vendor,
+    (configured ? config.model?.trim() : undefined)
+    || env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor, authMode));
   const next = configured ? "omega chat" : `omega chat --backend ${vendor}`;
   return `Ready. Model: ${model} (change with /model). Next: ${next}\n`;
 }
@@ -919,13 +919,13 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
       : `omega setup: unknown backend ${maskEchoedSpan(backend)}: it is neither a catalog backend nor a registered custom provider; nothing was written.\n  next: ${next}\n`);
     return 1;
   }
-  const model = config.model ?? defaultSetupModel(backend); const headlessPolicyCode = (check || apply) ? writeHeadlessModelPolicyBlock(io, env, { json, backend, model }) : undefined; if (headlessPolicyCode !== undefined) return headlessPolicyCode;
+  const resolvedTarget = resolveSetupBackendAndModel(backend, config.model, env); const model = resolvedTarget.model; const headlessPolicyCode = (check || apply || smokeRequested || liveModelSmokeRequested) ? writeHeadlessModelPolicyBlock(io, env, { json, backend: resolvedTarget.backend, model }) : undefined; if (headlessPolicyCode !== undefined) return headlessPolicyCode;
   const hasMcpServers = (config.mcpServers?.length ?? 0) > 0;
   const plan = buildChatSetupPlan({
     workspaceRoot,
     projectId,
-    config,
-    backend,
+    config: { ...config, ...(config.backend !== undefined ? { backend: resolvedTarget.backend } : {}), ...(config.model !== undefined ? { model } : {}) },
+    backend: resolvedTarget.backend,
     model,
     maxRetries: config.maxRetries ?? 2,
     plain: config.plain ?? false,
@@ -938,7 +938,7 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
   const sandbox = new LocalSandbox(chatSandboxPolicy(workspaceRoot));
   const storedCredentialBackends = await storedCredentialBackendsForSetup(io, env);
   const liveModelSmoke = liveModelSmokeRequested
-    ? await standaloneLiveModelSmokeCheck({ backend, model, env, io })
+    ? await standaloneLiveModelSmokeCheck({ backend: resolvedTarget.backend, model, env, io })
     : undefined;
   const shouldVerify = check || apply;
   let verify = shouldVerify
@@ -1217,9 +1217,19 @@ async function standaloneLiveModelSmokeCheck(input: {
       next: "run omega setup or set credential env var"
     });
   }
+  const policy = checkSetupModelPolicy(input.env, resolved.model, vendor);
+  if (!policy.allowed) {
+    return async () => ({
+      name: "modelProvider",
+      level: "required",
+      ok: false,
+      detail: policy.reason,
+      next: "choose a model allowed by managed policy"
+    });
+  }
   return liveModelSmokeCheck({
     provider: resolved.provider,
-    backend: input.backend,
+    backend: vendor,
     model: resolved.model,
     credentialRef: API_KEY_ENV[vendor]
   });
@@ -1346,7 +1356,13 @@ async function runSetupOAuth(
   makeDefault: boolean,
   prompt: (q: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>
 ): Promise<number> {
-  const oauthBlocked = setupBackendPolicyBlock(env, defaultModelForVendor(vendor, "oauth"), vendor); if (oauthBlocked !== undefined) { writeOut(io, oauthBlocked); return 1; } const enterpriseUrl = valueAfter(args, "--enterprise-url");
+  const initialOAuthModel = setupTargetModelForVendor(vendor, workspaceRoot, env, "oauth");
+  const oauthBlocked = setupBackendPolicyBlock(env, initialOAuthModel, vendor);
+  if (oauthBlocked !== undefined) {
+    writeOut(io, oauthBlocked);
+    return 1;
+  }
+  const enterpriseUrl = valueAfter(args, "--enterprise-url");
   const clientId = valueAfter(args, "--client-id");
   const code = await loginViaOAuth(store, vendor, { ...io, prompt }, {
     env,
@@ -1359,7 +1375,13 @@ async function runSetupOAuth(
   });
   if (code !== 0) return code;
   const authMode = (await store.load()).credentials[vendor]?.authMode ?? "oauth";
-  const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, authMode), { onlyIfUnset: !makeDefault });
+  const targetModel = setupTargetModelForVendor(vendor, workspaceRoot, env, authMode);
+  const postOAuthBlocked = setupBackendPolicyBlock(env, targetModel, vendor);
+  if (postOAuthBlocked !== undefined) {
+    writeOut(io, postOAuthBlocked);
+    return 1;
+  }
+  const defaultUpdated = persistDefaultUserChatBackend(store.dir, vendor, targetModel, { onlyIfUnset: !makeDefault });
   if (!defaultUpdated && !makeDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
@@ -1374,6 +1396,7 @@ export { authCommand };
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";
+import { canonicalizeModelAlias } from "./connect/model-aliases.js";
 
 interface SetupManagedPolicyBlockedBackend {
   readonly backend: string;
@@ -1407,6 +1430,37 @@ function setupManagedFailClosedReason(env: NodeJS.ProcessEnv): string | undefine
   return `Managed settings failed closed (${detail}).`;
 }
 
+function canonicalizeSetupModel(backend: string, model: string): string {
+  const trimmed = model.trim();
+  if (trimmed.length === 0) return trimmed;
+  const vendor = vendorForBackend(backend);
+  if (vendor !== undefined) {
+    return canonicalizeModelAlias(vendor, trimmed);
+  }
+  if (backend.trim().toLowerCase() === CLAUDE_CODE_BACKEND) {
+    return canonicalizeModelAlias("anthropic", trimmed);
+  }
+  return trimmed;
+}
+
+function resolveSetupBackendAndModel(
+  backend: string,
+  rawModel: string | undefined,
+  env?: NodeJS.ProcessEnv
+): { readonly backend: string; readonly model: string } {
+  const vendor = vendorForBackend(backend);
+  const resolvedBackend = vendor ?? backend.trim().toLowerCase();
+  const envModel = vendor !== undefined && env !== undefined ? env[VENDOR_PROFILES[vendor].modelEnv]?.trim() : undefined;
+  const baseModel =
+    (rawModel !== undefined && rawModel.trim().length > 0 ? rawModel.trim() : undefined)
+    || (envModel !== undefined && envModel.length > 0 ? envModel : undefined)
+    || defaultSetupModel(resolvedBackend);
+  return {
+    backend: resolvedBackend,
+    model: canonicalizeSetupModel(resolvedBackend, baseModel)
+  };
+}
+
 function setupTargetModelForVendor(
   vendor: ConnectVendor,
   workspaceRoot: string,
@@ -1415,9 +1469,10 @@ function setupTargetModelForVendor(
 ): string {
   const cfg = loadChatConfig(workspaceRoot, env);
   const configured = cfg.backend !== undefined && vendorForBackend(cfg.backend) === vendor;
-  return (configured ? cfg.model?.trim() : undefined)
+  const raw = (configured ? cfg.model?.trim() : undefined)
     || env[VENDOR_PROFILES[vendor].modelEnv]?.trim()
     || defaultModelForVendor(vendor, authMode);
+  return canonicalizeModelAlias(vendor, raw);
 }
 
 function checkSetupModelPolicy(
@@ -1425,9 +1480,10 @@ function checkSetupModelPolicy(
   model: string,
   backend: string
 ): { readonly allowed: true } | { readonly allowed: false; readonly reason: string } {
-  const providers = backend === CLAUDE_CODE_BACKEND ? [CLAUDE_CODE_BACKEND, "anthropic"] : [backend];
+  const resolved = resolveSetupBackendAndModel(backend, model);
+  const providers = resolved.backend === CLAUDE_CODE_BACKEND ? [CLAUDE_CODE_BACKEND, "anthropic"] : [resolved.backend];
   for (const provider of providers) {
-    const check = checkCurrentModelPolicy(env, model, provider);
+    const check = checkCurrentModelPolicy(env, resolved.model, provider);
     if (!check.allowed) return check;
   }
   return { allowed: true };
@@ -1436,10 +1492,6 @@ function checkSetupModelPolicy(
 function setupBackendPolicyBlock(env: NodeJS.ProcessEnv, model: string, backend: string): string | undefined {
   const check = checkSetupModelPolicy(env, model, backend);
   return check.allowed ? undefined : `${maskEchoedSpan(check.reason)} Nothing saved.\n`;
-}
-
-function setupApiKeyPolicyBlock(env: NodeJS.ProcessEnv, vendor: ConnectVendor, workspaceRoot: string): string | undefined {
-  return setupBackendPolicyBlock(env, setupTargetModelForVendor(vendor, workspaceRoot, env, "apiKey"), vendor);
 }
 
 function filterSetupReadyByPolicy(
@@ -1476,7 +1528,7 @@ function evaluateSetupClaudeCodeReadiness(input: {
   readonly model: string;
   readonly blocked?: SetupManagedPolicyBlockedBackend;
 } {
-  const model = input.savedChatCfg.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL;
+  const model = canonicalizeSetupModel(CLAUDE_CODE_BACKEND, input.savedChatCfg.model?.trim() || CLAUDE_CODE_DEFAULT_MODEL);
   const detected =
     input.namedVendor === undefined &&
     input.savedChatCfg.backend?.trim().toLowerCase() === CLAUDE_CODE_BACKEND &&

@@ -602,7 +602,7 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
   }
 
   if (sub === "switch") {
-    const policyRefusal = checkAuthProviderSwitchPolicy(target, env);
+    const policyRefusal = checkManagedProviderSwitchPolicy(target, env);
     if (policyRefusal !== undefined) {
       if (json) writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: policyRefusal })}\n`);
       else writeErr(io, `${policyRefusal}\n`);
@@ -674,25 +674,65 @@ function isApiKeyOnlyProvider(raw: string | undefined): boolean {
   return normalizeProviderId(raw) === "anthropic";
 }
 
-function checkAuthProviderSwitchPolicy(target: AuthProviderId, env: NodeJS.ProcessEnv): string | undefined {
-  const loaded = loadManagedSettings(env);
+function managedLoginKindForStoredAuthMethod(
+  provider: AuthProviderId,
+  authMethod: StoredProviderCredential["authMethod"]
+): string {
+  if (authMethod === "oauth_pkce") return "oauth-browser";
+  if (authMethod === "oauth_device") return "oauth-device";
+  if (authMethod === "bearer_token" && provider === "future-agi") return "gateway";
+  return "api-key";
+}
+
+/**
+ * Shared managed-policy check for provider switches (`omega auth switch` and the TUI `/auth` panel).
+ * Checks fail-closed state, passes the stored credential's login method into `checkManagedLoginPolicy`,
+ * and refuses on `models` only when the target vendor has no permitted model.
+ */
+export function checkManagedProviderSwitchPolicy(
+  target: string,
+  env: NodeJS.ProcessEnv | undefined
+): string | undefined {
+  const effectiveEnv = env ?? process.env;
+  const loaded = loadManagedSettings(effectiveEnv);
   if (loaded.failClosed === true) {
     return `Provider switch blocked: managed settings failed closed (${loaded.errors.join("; ") || "malformed admin file"}).`;
   }
-  const orgId = env.OMEGA_ORG_ID?.trim();
+  const normalizedTarget = normalizeProviderId(target);
+  const effectiveTarget = normalizedTarget ?? target;
+  const storedCred = normalizedTarget !== undefined ? loadAuthKeyring(effectiveEnv).providers[normalizedTarget] : undefined;
+  const connectAuthKind =
+    storedCred !== undefined && normalizedTarget !== undefined
+      ? managedLoginKindForStoredAuthMethod(normalizedTarget, storedCred.authMethod)
+      : undefined;
+  const method = inferActiveManagedLoginMethod({
+    backend: effectiveTarget,
+    env: effectiveEnv,
+    ...(connectAuthKind !== undefined ? { connectAuthKind } : {})
+  });
+  const orgId = effectiveEnv.OMEGA_ORG_ID?.trim();
   const loginCheck = checkManagedLoginPolicy(loaded.settings, {
-    provider: target,
+    ...(method !== undefined ? { method } : {}),
+    provider: effectiveTarget,
     ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
   });
   if (!loginCheck.allowed) return loginCheck.reason;
-  const vendor = vendorForBackend(target);
+  const vendor = vendorForBackend(effectiveTarget);
   if (vendor !== undefined) {
-    const modelCheck = checkManagedModelPolicy(loaded.settings, DEFAULT_MODELS[vendor], vendor);
+    const envModel = effectiveEnv[VENDOR_PROFILES[vendor].modelEnv]?.trim();
+    const candidates = [
+      DEFAULT_MODELS[vendor],
+      ...modelAliasTargets(vendor),
+      ...(envModel !== undefined && envModel.length > 0 ? [canonicalizeModelAlias(vendor, envModel)] : [])
+    ];
+    const modelCheck = checkManagedProviderHasPermittedModel(loaded.settings, vendor, candidates);
     if (!modelCheck.allowed) return modelCheck.reason;
   }
   return undefined;
 }
 
 // Imported last (imports are hoisted) so cited line numbers above stay put.
-import { checkManagedModelPolicy } from "../chat/managed-settings.js";
-import { DEFAULT_MODELS } from "../connect/backend.js";
+import { checkManagedProviderHasPermittedModel, inferActiveManagedLoginMethod } from "../chat/managed-settings.js";
+import { canonicalizeModelAlias, modelAliasTargets } from "../connect/model-aliases.js";
+import { DEFAULT_MODELS, VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import type { StoredProviderCredential } from "./keyring.js";
