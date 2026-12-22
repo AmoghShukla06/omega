@@ -59,7 +59,12 @@ describe("piped chat input with a line over the size limit", () => {
   it.each([["--json"], ["--classic"]])(
     "says why it stopped when chat has not started yet, too (%s)",
     (flag) => {
-      const result = chat(`/status --json\n${"b".repeat(2_000)}\n/help\n`, "--backend", "anthropic", flag);
+      const result = chat(
+        `/status --json\n${"b".repeat(2_000)}\n/help\n`,
+        "--backend",
+        "anthropic",
+        flag,
+      );
       expect(result.stdout).toContain("startup-remediation");
       expect(result.stderr).toContain("input too large (2,000 bytes, limit 1,000 bytes)");
       expect(result.stdout.includes("OMEGA_INPUT_UNREADABLE")).toBe(flag === "--json");

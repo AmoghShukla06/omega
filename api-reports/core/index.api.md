@@ -30278,6 +30278,8 @@ interface DockerCli {
     readonly executable: string;
     // (undocumented)
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    // (undocumented)
+    readonly runtime: ContainerRuntime;
 }
 
 // @public (undocumented)

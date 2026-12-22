@@ -19,7 +19,9 @@ describe("bounded stdin input", () => {
     [33 * 1024 * 1024, 32 * 1024 * 1024, "33 MB, limit 32 MB"],
     [32 * 1024 * 1024 + 1, 32 * 1024 * 1024, "33 MB, limit 32 MB"],
   ])("names the size and the limit so that they differ (%i over %i)", (bytes, limit, shown) => {
-    expect(new StdinInputTooLargeError(bytes, limit).message).toContain(`input too large (${shown})`);
+    expect(new StdinInputTooLargeError(bytes, limit).message).toContain(
+      `input too large (${shown})`,
+    );
   });
 
   it("reads input at the limit and rejects the next byte with a useful error", async () => {

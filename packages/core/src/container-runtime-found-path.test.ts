@@ -276,7 +276,10 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
       folder("home", ".config", "containers").replace(`${path.sep}containers`, ""),
     ],
     "links Podman's settings folder to the project": () => {
-      symlinkSync(folder("project", "containers"), path.join(folder("home", ".config"), "containers"));
+      symlinkSync(
+        folder("project", "containers"),
+        path.join(folder("home", ".config"), "containers"),
+      );
       return [folder("home"), folder("project")];
     },
     "links one settings file to a file the project does not have yet": () => {
@@ -328,7 +331,10 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     expect(await run(target)).not.toContain(REFUSAL);
     const before = calls().length;
     expect(before).toBeGreaterThan(0);
-    symlinkSync(folder("project", "containers"), path.join(folder("home", ".config"), "containers"));
+    symlinkSync(
+      folder("project", "containers"),
+      path.join(folder("home", ".config"), "containers"),
+    );
     expect(await run(target)).toContain(REFUSAL);
     expect(calls()).toHaveLength(before);
   });

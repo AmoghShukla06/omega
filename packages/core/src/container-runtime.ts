@@ -7,7 +7,11 @@ import {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
-import { insideRoot, pathsFollowed, UntrustedContainerRuntimeError } from "./container-runtime-trust.js";
+import {
+  insideRoot,
+  pathsFollowed,
+  UntrustedContainerRuntimeError,
+} from "./container-runtime-trust.js";
 import { ownField } from "./own-fields.js";
 
 /** The environment variable that picks the container runtime: `auto` (the default), `docker` or `podman`. */
