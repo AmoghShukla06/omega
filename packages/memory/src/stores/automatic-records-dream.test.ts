@@ -151,6 +151,32 @@ describe("automaticRecordLimit after a dream", { timeout: 60_000 }, () => {
     expect(await store.erasedIds()).toEqual([]);
   });
 
+  it("still trims the records a dream only weighed again, and not one a person changed", async () => {
+    const { dir, file, store } = await project();
+    for (let n = 1; n <= 4; n += 1) {
+      const said = `the quartzmodule part ${n} parser lives in the src folder`;
+      const turn = { ...question(n), content: said };
+      await store.put(turn);
+      await store.put({
+        ...turn,
+        content: `You said ${said}.`,
+        metadata: { ...turn.metadata, turnRole: "assistant" },
+      });
+    }
+    const changed = (await store.list())[1]!;
+    await store.update(changed.id, { content: "corrected by a person" });
+    const dream = await new DreamingEngine({ store }).runDreamCycle();
+    expect(dream.metrics.echoesDemoted + dream.metrics.reweightedRecords).toBeGreaterThan(2);
+    for (let n = 5; n <= 20; n += 1) await store.put(question(n));
+    expect((await contents(store)).sort()).toEqual(
+      [
+        "corrected by a person",
+        ...Array.from({ length: LIMIT }, (_, n) => question(20 - n).content),
+      ].sort(),
+    );
+    expect(mentions(await allText(dir, file))).toEqual(["quartzmodule part 1"]);
+  });
+
   it("rewrites the undo file for the first trim only", async () => {
     const { store, undo } = await project();
     for (let n = 1; n <= 8; n += 1) await store.put(episode(n));

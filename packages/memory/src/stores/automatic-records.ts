@@ -20,7 +20,8 @@ import type { MemoryLink, MemoryOperation } from "./memory.js";
 export interface MemoryAutomaticRecordOptions {
   /**
    * The most automatic records kept for one owner, workspace and organization: the turns the runtime writes after a run and
-   * the task episodes a chat writes, as long as nothing changed, linked, pinned or reviewed them. A new one removes the
+   * the task episodes a chat writes, as long as nothing changed, linked, pinned or reviewed them; a dream that only weighs
+   * them again does not count. A new one removes the
    * oldest past this number, or past 1,000 characters of text per allowed record in total, with their log entries. A record
    * anyone asked to keep (`remember`, `omega memory put`, a standing directive) is never removed. The log entry of an
    * automatic record names it without repeating its text.
@@ -54,6 +55,15 @@ const EPISODE_FIELDS = new Set([
   "memoryGuard",
 ]);
 const EPISODE_TAGS = new Set(["episode", "task-outcome", "verified-outcome", "failure-episode"]);
+/** What a dream adds to a record whose weight it changes: most turns, after one dream. That is upkeep, not a reason to keep them. */
+const DREAM_WEIGHT_FIELDS = [
+  "echoDemotedByDream",
+  "echoOf",
+  "dreamReweightedBy",
+  "dreamReweightReason",
+];
+/** The writer a dream's log entries name (`DreamingEngine`). */
+const DREAM_WRITER = "omega-memory-dreaming";
 
 /** The option as the options' own data: a positive integer, or absent for no limit. */
 export function resolveAutomaticRecordLimit(options: object): number | undefined {
@@ -64,20 +74,25 @@ export function resolveAutomaticRecordLimit(options: object): number | undefined
   return limit;
 }
 
-/** Whether `record` is a chat turn or a task episode exactly as the chat wrote it: only the tags and fields those writes set, and never updated or held for review. */
-export function isAutomaticMemoryRecord(record: MemoryRecord): boolean {
+/**
+ * Whether `record` is a chat turn or a task episode exactly as the chat wrote it: only the tags and fields those writes set, and
+ * never updated or held for review. With `weighedByDream`, the log shows that nothing but a dream updated it.
+ */
+export function isAutomaticMemoryRecord(record: MemoryRecord, weighedByDream = false): boolean {
   const metadata = ownField(record, "metadata"),
     tags = ownField(record, "tags");
   if (
     metadata === null ||
     typeof metadata !== "object" ||
     !Array.isArray(tags) ||
-    record.updatedAt !== record.createdAt ||
+    (record.updatedAt !== record.createdAt && !weighedByDream) ||
     isQuarantinedMemoryRecord(record)
   )
     return false;
   const only = (allowed: ReadonlySet<string>): boolean =>
-    Object.keys(metadata).every((key) => allowed.has(key));
+    Object.keys(metadata).every(
+      (key) => allowed.has(key) || (weighedByDream && DREAM_WEIGHT_FIELDS.includes(key)),
+    );
   if (tags.length === 1 && tags[0] === "conversation") {
     return (
       typeof ownField(metadata, "runId") === "string" &&
@@ -101,7 +116,7 @@ export function automaticRecordLogImage(record: JsonObject): JsonObject {
 
 /**
  * The ids of the automatic records to remove now that `saved`, one of them, is written: the oldest of the same owner past
- * the limit. A record a link names, or that the log says was more than written, is kept.
+ * the limit. A record a link names, or that the log says was more than written and weighed by a dream, is kept.
  */
 export function surplusAutomaticRecords(
   saved: MemoryRecord,
@@ -112,17 +127,23 @@ export function surplusAutomaticRecords(
     readonly operations: readonly MemoryOperation[];
   },
 ): ReadonlySet<string> {
-  const used = new Set<string | undefined>([saved.id]);
+  const used = new Set<string | undefined>([saved.id]),
+    weighed = new Set<string | undefined>();
   for (const link of held.links) used.add(link.sourceId).add(link.targetId);
   for (const operation of held.operations)
-    if (operation.kind !== "record.put") used.add(operation.memoryId);
+    if (operation.kind === "record.update" && operation.actorAgentId === DREAM_WRITER)
+      weighed.add(operation.memoryId);
+    else if (operation.kind !== "record.put") used.add(operation.memoryId);
   const sameOwner = (record: MemoryRecord): boolean =>
     (["orgId", "ownerId", "workspaceId"] as const).every(
       (field) => ownField(record, field) === ownField(saved, field),
     );
   const newestFirst = [...held.records]
     .filter(
-      (record) => !used.has(record.id) && sameOwner(record) && isAutomaticMemoryRecord(record),
+      (record) =>
+        !used.has(record.id) &&
+        sameOwner(record) &&
+        isAutomaticMemoryRecord(record, weighed.has(record.id)),
     )
     .reverse()
     .sort((left, right) =>
