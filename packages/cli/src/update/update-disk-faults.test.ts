@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -181,6 +182,18 @@ describe("a disk too full to write the update lock", () => {
     disk.onWrite = undefined;
     expect((await update(at, ["--yes"], { freeBytes: () => 100 * MB })).text).toContain(
       "✓ updated omega 1.0.0 → 1.1.0.",
+    );
+  });
+
+  it("says so in the log of a background update, where the log can still be written", async () => {
+    const at = installed();
+    disk.onWrite = full;
+    expect(await update(at, ["--check", "--background"], { freeBytes: () => 0 })).toEqual({
+      code: 0,
+      text: "",
+    });
+    expect(readFileSync(path.join(at.env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
+      /omega 1\.0\.0 was not updated to 1\.1\.0: it needs about \d+ MB free .*, and 0 MB is free\. omega 1\.0\.0 is still installed\.\n$/u,
     );
   });
 

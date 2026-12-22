@@ -750,6 +750,8 @@ function withSkipped(state: UpdateCheckState, env: NodeJS.ProcessEnv): UpdateChe
   return skippedVersion === undefined ? state : { ...state, skippedVersion };
 }
 
+const NOT_WRITABLE = "the npm prefix is not writable";
+
 /** Why the background refresh does not update this install by itself, or undefined when it may. */
 export function backgroundUpdateRefusal(
   method: PackageManagerInstall,
@@ -769,7 +771,7 @@ export function backgroundUpdateRefusal(
   if (context.platform === "win32") return "Windows";
   if (latest === context.skippedVersion) return `the user rolled back from ${latest}`;
   const dir = managedDir(method, context.platform);
-  if (dir === undefined || !context.writable(dir)) return "the npm prefix is not writable";
+  if (dir === undefined || !context.writable(dir)) return NOT_WRITABLE;
   return undefined;
 }
 
@@ -807,8 +809,7 @@ async function runBackgroundRefresh(
     writable: seams.writable ?? defaultWritable,
   });
   const steps = packageManagerSteps(method);
-  if (refusal !== undefined || steps === undefined) return 0;
-  if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)())) return 0;
+  if (steps === undefined || (refusal !== undefined && refusal !== NOT_WRITABLE)) return 0;
   const logFile = path.join(connectHomeDir(env), AUTO_UPDATE_LOG);
   const notUpdated = (reason: string, kept = true): string =>
     `${new Date().toISOString()} omega ${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${current} is still installed.` : ""}\n`;
@@ -828,6 +829,15 @@ async function runBackgroundRefresh(
     log(OTHERS);
     return true;
   };
+  // The other refusals are the user's own choice. This one is not, so it is worth a line.
+  if (refusal !== undefined) {
+    log(refusal);
+    return 0;
+  }
+  if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)())) {
+    log("the omega session that started this update is still open");
+    return 0;
+  }
   if (busy()) return 0;
   const locked = await withAutoUpdateLock(env, async () => {
     // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
@@ -871,6 +881,12 @@ async function runBackgroundRefresh(
     }
     return undefined;
   });
+  if (!locked.acquired && locked.writeError !== undefined && method.kind === "npm-registry")
+    log(
+      lockRefusal(env, locked.writeError, () =>
+        npmLowSpaceReason(method.prefix ?? "", method.packageName, env, seams.freeBytes),
+      ),
+    );
   const moved = locked.acquired ? locked.value : undefined;
   if (moved === undefined || moved.to === moved.from) return 0; // the notice stays
   persistUpdateCheckState(

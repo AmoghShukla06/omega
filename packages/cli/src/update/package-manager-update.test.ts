@@ -757,6 +757,35 @@ describe("the launch refresh on a global npm install", () => {
     ).toBe("a project's own copy is the project's");
   });
 
+  it("writes to the log when the npm prefix cannot be written or the session never ends; not for the user's own choice", async () => {
+    for (const [overrides, extra, reason] of [
+      [{ writable: () => false }, {}, "the npm prefix is not writable"],
+      [
+        { waitForLauncherExit: async () => false },
+        {},
+        "the omega session that started this update is still open",
+      ],
+      [{}, { OMEGA_NO_AUTO_UPDATE: "1" }, undefined],
+    ] as const) {
+      const { method, env } = npmInstall();
+      const steps: PackageManagerStep[] = [];
+      await runPackageManagerUpdate({
+        args: ["--check", "--background"],
+        io: capture(env).io,
+        env: { ...env, ...extra },
+        method,
+        seams: seams(steps, overrides),
+      });
+      expect(steps).toEqual([]);
+      const log = path.join(env["OMEGA_HOME"]!, "auto-update.log");
+      expect(existsSync(log) ? readFileSync(log, "utf8").replace(/^\S+ /u, "") : undefined).toBe(
+        reason === undefined
+          ? undefined
+          : `omega 1.0.1 was not updated to 1.4.0: ${reason}. omega 1.0.1 is still installed.\n`,
+      );
+    }
+  });
+
   it("autoUpdate:false in ~/.omega/config.json keeps the notice and runs nothing", async () => {
     const { method, env } = npmInstall();
     mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
