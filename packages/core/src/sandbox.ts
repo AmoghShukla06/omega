@@ -840,7 +840,7 @@ export class LocalSandbox implements Sandbox {
     const original = command;
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
+    const { cwd, env, shell, proxyPort } = await sandboxCommandChecks(this.preflightCommand(command, true));
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
     // Without the kernel rule (no active confinement), the read-only paths are copied first and put
@@ -1993,7 +1993,7 @@ export class DockerSandbox implements Sandbox {
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
     return this.withVerifierOperationLease(async () => {
-      await this.preflightDockerCommand(command, { ask: true, report: true });
+      await sandboxCommandChecks(this.preflightDockerCommand(command, { ask: true, report: true }));
       // A refused Docker executable fails here, before any lease or container exists.
       await this.dockerExecutable.verifyBeforeInvocation();
       const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 60_000), lifecycleTimeoutMs = dockerCommandLifecycleTimeout(timeoutMs);
@@ -7622,3 +7622,4 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
 }
+import { sandboxCommandChecks } from "./sandbox-command-refusal.js";

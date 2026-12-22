@@ -4416,8 +4416,8 @@ export class OmegaRuntime {
         verifyGateNeeded = true;
         verificationMutationEpoch += 1;
       };
-      const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>): Promise<ToolResult> => {
-        if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute();
+      const observeVerificationExecution = (call: ToolCall, execute: () => Promise<ToolResult>, ranOnce = false): Promise<ToolResult> => {
+        if (verifyBeforeFinishMax === 0 && verifyGate === undefined) return execute(); const before = { needed: verifyBeforeFinishNeeded, gate: verifyGateNeeded }; const disarmUnstarted = (result: ToolResult, epoch: number): boolean => { if (!ranOnce || !commandNeverStarted(this.tools.get(call.name), call, result)) return false; if (epoch === verificationMutationEpoch) { verifyBeforeFinishNeeded &&= before.needed; verifyGateNeeded &&= before.gate; } return true; }; // a command the sandbox refused changed nothing, so the call arms nothing; a change made meanwhile still does
         if (verifyGate === undefined && verifyBeforeFinishMode === "any_mutation") {
           const toolDef = this.tools.get(call.name);
           const classify = (res?: ToolResult): "mutation" | "verification" | "neutral" => {
@@ -4456,7 +4456,7 @@ export class OmegaRuntime {
           armVerification();
           const executionEpoch = verificationMutationEpoch;
           return execute().then((result) => {
-            const postKind = verifyBeforeFinishClassify !== undefined ? classify(result) : "mutation";
+            const postKind = verifyBeforeFinishClassify !== undefined ? classify(result) : disarmUnstarted(result, executionEpoch) ? "neutral" : "mutation";
             if (postKind === "verification" && result.ok === true && executionEpoch === verificationMutationEpoch) {
               verifyBeforeFinishNeeded = false;
             } else if (postKind !== "neutral") {
@@ -4489,7 +4489,7 @@ export class OmegaRuntime {
         armVerification();
         const executionEpoch = verificationMutationEpoch;
         return execute().then((result) => {
-          const uninterrupted = executionEpoch === verificationMutationEpoch;
+          const uninterrupted = executionEpoch === verificationMutationEpoch; if (disarmUnstarted(result, executionEpoch)) return result;
           // The host may discover project files this call created or changed; `onMutation` sees the call, never the result.
           // It runs first, so the clear decision below sees the entry points this call brought.
           if (verifyGate !== undefined) ownField(verifyGate, "onMutation")?.call(verifyGate, call);
@@ -8625,7 +8625,7 @@ export class OmegaRuntime {
                   ...(this.toolTimeoutMs !== undefined ? { timeoutMs: this.toolTimeoutMs } : {})
                 }
               )));
-            const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments));
+            const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments), toolRetry === undefined);
             // One record of the one-key model requests this call's executions start: a retry from afterTool reads it.
             const toolOneKeyAttempts = createOneKeyGatewayAttemptRecord();
             const sandboxCommandAsk = this.approveTool === undefined ? undefined : (request: SandboxCommandApprovalRequest) => this.resolveToolApproval(request.tool, { id: `${call.id}.sandbox-command-${request.sequence}-${createId("nonce")}`, name: request.tool.name, arguments: request.arguments }, context, runSignal, { reason: request.reason });
@@ -13985,4 +13985,5 @@ async function readLiveMemoryRecordsOrList(
   if (snapshot !== undefined) return snapshot;
   return await listFallback();
 }
-
+// After every line the docs cite: a command the sandbox refused before it started changed nothing (sandbox-command-refusal.ts).
+import { commandNeverStarted } from "./sandbox-command-refusal.js";
