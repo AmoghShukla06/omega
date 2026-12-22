@@ -380,7 +380,7 @@ Node has no `renameat2(RENAME_NOREPLACE)`, so the read-log scrub of an erase ren
 
 ### A process with many stores open may not notice a replaced directory
 
-When the directory of a record store or an event log is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). It holds at most 64 record store directories and 64 event log directories open for that check. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files.
+When the directory of a record store, an event log or another memory file (consolidation receipts and rollback results, temporal decisions, a FAISS sidecar, a media vault, an embedded graph database) is replaced while a process has it open, the process refuses to read or write the new one (`MEM_STORE_FILE_REFUSED`). For that check it holds open at most 64 record store directories, 64 event log directories and 64 directories of the other files together. A store or log past that limit, or one whose directory the process may not list, may not notice that its directory was removed when the replacement was given the same inode number: it can then read and write the new directory's files.
 
 Past the limit, a store or log still notices on ext4, XFS and Btrfs under Linux with `/proc/self/fd`, if one of these was true by the time the process stopped holding its directory open: the directory had changed since it was created (creating or replacing a file in it changes it), or the process had read a creation time that differs from a directory's last change. Stop the process before you replace a store's directory, or open the store or log again right after.
 
@@ -584,7 +584,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:714`, `packages/core/src/runs.ts:738`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:589`, `packages/core/src/permissions.ts:611`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1561`, `packages/core/src/sqlite.ts:1858`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:528`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:714`, `packages/core/src/runs.ts:738`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:589`, `packages/core/src/permissions.ts:611`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1561`, `packages/core/src/sqlite.ts:1858`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:549`.
 
 </details>
 

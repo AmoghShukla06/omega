@@ -297,7 +297,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         } else {
           const picked = options[sel];
           if (picked) {
-            if (onSelectModel !== undefined) { openVendor(picked); }
+            if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); }
             else { onSelect(picked.vendor); }
           }
         }
@@ -363,7 +363,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (action.index === refreshIndex) { runRefresh(); return; }
       const picked = options[action.index];
       if (picked) {
-        if (onSelectModel !== undefined) { openVendor(picked); }
+        if (onSelectModel !== undefined && picked.waiting !== true) { openVendor(picked); }
         else { onSelect(picked.vendor); }
       }
     } else if (action.kind === "move") {

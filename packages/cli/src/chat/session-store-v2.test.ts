@@ -17,9 +17,11 @@ import {
   openChatSessionStore,
   persistBackgroundArtifacts,
   persistTranscript,
+  persistTuiTurnQueue,
   resolveSessionRecord,
   restoreBackgroundArtifacts,
-  restoreTranscript
+  restoreTranscript,
+  restoreTuiTurnQueue
 } from "./session-controls.js";
 import { bindLiveChatSession, resolveContinueTarget, switchLiveChatSession } from "./session-switch.js";
 import { searchChatSessions } from "./session-search.js";
@@ -150,6 +152,26 @@ describe("ChatSessionStoreV2 layout and record IO", () => {
     expect(onDisk).not.toContain(token);
     expect(onDisk).not.toContain(stripe);
     expect(onDisk).toContain("remember");
+  });
+
+  it("masks secrets in queued prompts and in the names of their attachments, also when the session is saved again", async () => {
+    const token = `ghp_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`;
+    const record = await new ChatSessionStoreV2(legacyPath, { notify }).create({
+      agent,
+      input: { input: "start", sessionId: "sess-queue" },
+      metadata: { chatSessionId: "sess-queue" }
+    });
+    const onDisk = () => readFile(path.join(v2Paths(legacyPath).records, chatSessionRecordFileName(record.id)), "utf8");
+    const queue = [{ text: `deploy with ${token}`, attachments: [{ name: `${token}.txt` }] }];
+    await persistTuiTurnQueue(new ChatSessionStoreV2(legacyPath, { notify }), record.id, queue);
+    expect(await onDisk()).toContain("deploy with");
+    expect(await onDisk()).not.toContain(token);
+
+    const resumed = new ChatSessionStoreV2(legacyPath, { notify });
+    const restored = restoreTuiTurnQueue((await resumed.get(record.id))!) as typeof queue;
+    await persistTuiTurnQueue(resumed, record.id, [...restored, { text: `then ${token}`, attachments: [] }]);
+    expect(await onDisk()).toContain("then ");
+    expect(await onDisk()).not.toContain(token);
   });
 
   it("redacts string values, never the serialized JSON: a quote after a name=value stays escaped and the record stays readable", async () => {

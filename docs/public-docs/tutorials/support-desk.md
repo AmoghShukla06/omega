@@ -588,7 +588,7 @@ The server listens on `PORT` (default 8080) and keeps conversations in `.omega/s
 
 <details><summary>Source</summary>
 
-The registry's order of checks and its answers: 503 with no secret, 401 for a bad signature, the URL check, then `202 accepted` and the turn in the background (`packages/gateway/src/webhook-registry.ts:229-232`, `packages/gateway/src/webhook-registry.ts:274-330`). The runner denies every sender without `authorize` (`packages/gateway/src/runner.ts:115`), drops a message id it has seen in the chat, and queues turns per session (`packages/gateway/src/runner.ts:183-235`). The Slack signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`).
+The registry's order of checks and its answers: 503 with no secret, 401 for a bad signature, the URL check, then `202 accepted` and the turn in the background (`packages/gateway/src/webhook-registry.ts:229-232`, `packages/gateway/src/webhook-registry.ts:274-330`). The runner denies every sender without `authorize` (`packages/gateway/src/runner.ts:123`), drops a message id it has seen in the chat, and queues turns per session (`packages/gateway/src/runner.ts:206-258`). The Slack signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`).
 
 </details>
 

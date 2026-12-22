@@ -59,8 +59,8 @@ export interface GatewaySessionBrain {
   open(sessionId: string, source: MessageSource): Promise<ChatTurnRunner>;
   /** The session ids that have a resident runner. */
   sessions(): readonly string[];
-  /** Stops every runner; later turns are refused. */
-  stop(): void;
+  /** Refuses later and waiting turns, gives the running one `graceMs` (default 0) to finish, then stops every runner. True when it cut that turn off. */
+  stop(graceMs?: number): Promise<boolean>;
 }
 
 type IdleTimer = ReturnType<typeof setTimeout>;
@@ -105,7 +105,7 @@ export function createGatewaySessionBrain(opts: {
   const runners = new Map<string, ResidentSession>();
   let lastUsedOrder = 0;
   let tail: Promise<unknown> = Promise.resolve();
-  let stopped = false;
+  let stopped = false, cutTurn: (() => void) | undefined;
 
   const clearIdleTimer = (session: ResidentSession): void => {
     if (session.idleTimer !== undefined) {
@@ -222,9 +222,9 @@ export function createGatewaySessionBrain(opts: {
         const opening = open(sessionId, source);
         turnSession = runners.get(sessionId);
         const running = opening.then((runner) => runner.runTurn({ sessionKey, source, text }));
-        if (turnTimeoutMs <= 0) return running;
+        // A stopped runner's turn may never settle. The stop ends it here, or the deadline's timer keeps the process alive.
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const deadline = new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), turnTimeoutMs); });
+        const deadline = new Promise<"timeout">((resolve, reject) => { cutTurn = () => reject(new Error("the gateway stopped before this turn finished")); if (turnTimeoutMs > 0) timer = setTimeout(() => resolve("timeout"), turnTimeoutMs); });
         try {
           const outcome = await Promise.race([running, deadline]);
           if (outcome !== "timeout") return outcome;
@@ -234,7 +234,7 @@ export function createGatewaySessionBrain(opts: {
           if (turnSession !== undefined) evict(sessionId, turnSession);
           return timeoutReply;
         } finally {
-          if (timer !== undefined) clearTimeout(timer);
+          clearTimeout(timer); cutTurn = undefined;
         }
       }).finally(() => {
         finishSessionTurn(sessionId, turnSession);
@@ -250,12 +250,25 @@ export function createGatewaySessionBrain(opts: {
     brain,
     open,
     sessions: () => [...runners.keys()],
-    stop: () => {
+    stop: async (graceMs = 0) => {
       stopped = true;
-      for (const runner of runners.values()) {
-        clearIdleTimer(runner);
-        stopRunner(runner.runner);
+      let cut = false;
+      const end = (): void => {
+        cut = cutTurn !== undefined;
+        cutTurn?.();
+        for (const runner of runners.values()) {
+          clearIdleTimer(runner);
+          stopRunner(runner.runner);
+        }
+      };
+      if (graceMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([tail, new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
+        clearTimeout(timer);
       }
+      end();
+      await tail;
+      return cut;
     }
   };
 }

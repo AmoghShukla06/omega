@@ -53,7 +53,7 @@
       "packages/memory/src/stores/memory.ts:3909-3942": [{ "text": "snapshot,", "sha": "17d8c4f11f3c" }],
       "packages/memory/src/stores/memory.ts:3944-3973": [{ "text": "});", "sha": "19c2e31b6c52" }],
       "packages/memory/src/stores/memory.ts:5314-5322": [{ "text": "async createLink(): Promise<MemoryLink> {", "sha": "b42c73fad85a" }],
-      "packages/memory/src/stores/memory.ts:5346-5626": [{ "text": "blocks: await this.listBlocks(memoryBlockFilterFromProjection(options)),", "sha": "c1b454d584c0" }],
+      "packages/memory/src/stores/memory.ts:5346-5626": [{ "text": "blocks: await this.listBlocks(memoryBlockFilterFromProjection(options)),", "sha": "54cff2dc91b8" }],
       "packages/memory/src/stores/memory.ts:6423-6454": [{ "text": "const unchanged: MemoryVersionRef[] = [];", "sha": "76e6b39058b8" }],
       "packages/memory/src/stores/memory.ts:6543-6584": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
       "packages/memory/src/stores/memory.ts:6697-6739": [{ "text": "to: to.id,", "sha": "5ba221efbb3b" }],

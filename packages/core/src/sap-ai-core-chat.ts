@@ -270,7 +270,7 @@ function sapTransport(transport: {
     const streaming = chat.stream === true;
     const signal = init?.signal ?? undefined;
     const deploymentId = await transport.deployment(signal);
-    const url = `${transport.apiUrl}/v2/inference/deployments/${encodeURIComponent(deploymentId)}/v2/completion`;
+    const url = `${transport.apiUrl}/v2/inference/deployments/${pathSegment(deploymentId, "SAP AI Core deployment id")}/v2/completion`;
     const body = JSON.stringify(sapCompletionBody(chat, transport.settings));
     const headers = new Headers(init?.headers);
     // The lookup may have replaced the token the wrapped provider read before it: send the current one.
@@ -428,3 +428,6 @@ function utf8Length(text: string): number {
 
 // The dispatch-snapshot masking import is grouped with the value imports above.
 // Provider masking imports are kept with the other value imports above.
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { pathSegment } from "./path-segment.js";

@@ -17,7 +17,7 @@ import { FILE_READ_DEFAULT_LINE_LIMIT, FILE_READ_HARD_CHAR_CAP, windowFileConten
 import { documentSourceMaxBytes, isDocumentTextSource } from "./document-text.js";
 import { documentFileReadResult } from "./file-read-document.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
-import { readBeforeWrite, replacedFields } from "./file-write-replaced.js";
+import { appendRefusal, readBeforeWrite, replacedFields } from "./file-write-replaced.js";
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { decodeBase64FileContent, resolveBinaryWriteMaxBytes } from "./file-write-binary.js";
 import { planTerminalExecCommand, terminalExecShellLineRefusal, terminalExecSpawnArgv } from "./terminal-exec-command.js";
@@ -1162,14 +1162,8 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           // Missing file ⇒ old="" ⇒ the diff is rendered as an Added file. A file that is there but could not be
           // read gets no diff: one from "" would present it as Added too. A read failure never blocks the write.
           const before = await readBeforeWrite(context.sandbox, filePath);
-          if (mode === "append" && before.state === "unreadable") {
-            return {
-              path: filePath,
-              ok: false,
-              error: `file_write: cannot append to ${filePath} because its existing contents are unreadable. Use mode "overwrite" or make the file readable first.`,
-              evidence: { path: filePath }
-            };
-          }
+          const refusal = mode === "append" ? appendRefusal(filePath, before) : undefined;
+          if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
           const nextContent = mode === "append" && before.state === "read"
             ? before.text + content
             : content;

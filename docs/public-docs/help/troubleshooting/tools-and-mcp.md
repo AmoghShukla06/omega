@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:151-153`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7714-7719`, `packages/cli/src/chat/tui/live-controller.ts:7727-7735`, `packages/cli/src/chat/tui/live-controller.ts:7751-7759`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7308`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:151-153`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:205-223` and `packages/cli/src/chat/tui/tool-output-preview.ts:450-452`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:7723-7728`, `packages/cli/src/chat/tui/live-controller.ts:7736-7744`, `packages/cli/src/chat/tui/live-controller.ts:7760-7768`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:7317`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3283`, `packages/cli/src/chat/tui/live-controller.ts:6425-6436`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15774-15788`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:829-841`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:514`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3281`, `packages/cli/src/chat/tui/live-controller.ts:3285-3296`, `packages/cli/src/chat/tui/live-controller.ts:6400-6416`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2080`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:3283`, `packages/cli/src/chat/tui/live-controller.ts:6425-6436`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15775-15789`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:829-841`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:514`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:3281`, `packages/cli/src/chat/tui/live-controller.ts:3285-3296`, `packages/cli/src/chat/tui/live-controller.ts:6400-6416`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2080`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7677-7684`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7958-7975`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:7686-7693`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:7958-7975`.
 
 </details>
 
@@ -286,7 +286,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:540-547`, `packages/cli/src/chat/tui/live-controller.ts:7661-7664`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:540-547`, `packages/cli/src/chat/tui/live-controller.ts:7670-7673`.
 
 </details>
 

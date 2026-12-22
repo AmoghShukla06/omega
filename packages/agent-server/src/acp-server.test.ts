@@ -702,6 +702,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         sessionId: string;
       };
       const typed = "correct-horse-battery-staple";
+      const named = `ghp_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`;
       h.send({
         jsonrpc: "2.0",
         id: 3,
@@ -711,15 +712,39 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
           prompt: [
             { type: "text", text: `unlock it with passphrase=${typed}` },
             { type: "image", mimeType: "image/png", data: "aW1hZ2UtYnl0ZXM=" },
+            { type: "resource_link", name: `${named}.txt`, uri: `file:///repo/${named}.txt` },
           ],
         },
       });
       await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
       h.server.close();
 
+      // Loaded again and continued, the session is stored once more.
+      const again = createHarness(undefined, "ndjson", sessionDir);
+      servers.push(again.server);
+      again.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } });
+      again.send({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "session/load",
+        params: { sessionId, cwd: "/repo", mcpServers: [] },
+      });
+      await again.waitFor((msgs) => msgs.find((m) => m.id === 2));
+      again.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "session/prompt",
+        params: { sessionId, prompt: [{ type: "text", text: `now with password=${typed}` }] },
+      });
+      await again.waitFor((msgs) => msgs.find((m) => m.id === 3));
+      again.server.close();
+
       const stored = readFileSync(path.join(sessionDir, `${sessionId}.json`), "utf8");
       expect(stored).toContain("unlock it with passphrase=");
+      expect(stored).toContain("now with password=");
+      expect(stored).toContain("[link: ");
       expect(stored).not.toContain(typed);
+      expect(stored).not.toContain(named);
       expect(stored).toContain("[image: image/png]");
       expect(stored).not.toContain("aW1hZ2UtYnl0ZXM="); // the attachment itself stays in the live session
     } finally {

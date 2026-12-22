@@ -30308,6 +30308,8 @@ interface DockerCli {
     readonly executable: string;
     // (undocumented)
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    // (undocumented)
+    readonly runtime: ContainerRuntime;
 }
 
 // @public (undocumented)
@@ -63675,7 +63677,8 @@ export interface OmegaPluginIntegrity {
 // @public
 export function omegaPluginIntegrity(manifest: OmegaPluginManifest, files: readonly OmegaPluginFileDigest[], options?: {
     readonly legacyDigest?: boolean;
-    readonly dependencies?: OmegaPluginDependencyDigest;
+    readonly dependencies?: OmegaPluginDependencyDigest; /** Hash an empty `commands` list too, as some builds did: only to check a record, never for a new one. */
+    readonly emptyCommands?: boolean;
 }): OmegaPluginIntegrity;
 
 // @public

@@ -151,7 +151,7 @@ export async function runChatStartupRemediationShell(input: {
     writeOut(io, [
       "",
       input.actionable !== undefined
-        ? `  ⚠ Omega can't chat yet: ${input.actionable.summary}`
+        ? `  ⚠ Omega can't chat yet: ${withoutTrustCommand(input.actionable.summary)}`
         : `  ⚠ Omega can't chat yet: no working ${context.backend} sign-in or API key was found.`,
       startupFixLine(input.actionable),
       "  While you wait: /now --json shows this session · /help lists what still works · /exit quits.",
@@ -1568,7 +1568,12 @@ function startupCredentialFixCommands(context: ChatStartupFailureContext): reado
 function startupFixLine(actionable: ChatStartupActionableFailure | undefined): string {
   return (actionable?.fixes ?? []).some((fix) => fix.text === GATEWAY_ENDPOINT_FIX)
     ? `  Fix: /exit, then ${GATEWAY_ENDPOINT_FIX} and start omega chat again.`
-    : "  Fix: run `omega setup` in another terminal, then type /retry-start here.";
+    : (actionable?.fixes ?? []).some((fix) => fix.text === CONFIRM_PROVIDER_FIX) ? "  Fix: run `omega permissions trust-directory trusted` in this folder in another terminal, then type /retry-start here." : "  Fix: run `omega setup` in another terminal, then type /retry-start here.";
 }
 
-import { GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";
+/** `/trust` is not available in this shell, so a reason that offers it names only the command, as the fix below it does. */
+function withoutTrustCommand(reason: string): string {
+  return `${reason}`.replace("confirm with /trust, or omega", "confirm with omega").replace("is not trusted (/trust)", "is not trusted");
+}
+
+import { CONFIRM_PROVIDER_FIX, GATEWAY_ENDPOINT_FIX } from "./startup-runtime.js";

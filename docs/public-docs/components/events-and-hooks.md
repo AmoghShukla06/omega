@@ -768,7 +768,7 @@ One more surface reports events, on its own page:
 
 <details><summary>Source</summary>
 
-The gateway's events and its fail-soft `emit` (`packages/gateway/src/types.ts:228-234`, `packages/gateway/src/runner.ts:114-118`).
+The gateway's events and its fail-soft `emit` (`packages/gateway/src/types.ts:228-234`, `packages/gateway/src/runner.ts:122-126`).
 
 </details>
 

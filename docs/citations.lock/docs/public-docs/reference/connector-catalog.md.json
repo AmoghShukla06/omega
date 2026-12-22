@@ -14,13 +14,13 @@
       "packages/core/src/connector-catalog/catalog-data.ts:3-7": [{ "text": "export const COMPOSIO_PARITY_CATALOG_VERSION = \"2026.12.03.3\";", "sha": "16b871b8ec60" }],
       "packages/core/src/connector-catalog/index.test.ts:47-67": [{ "text": "it(\"routes across all 991 verified tools via BM25-IDF with >= 99% token reduction and sub-5ms latency\", () => {", "sha": "cc0dda1b1f04" }],
       "packages/core/src/connector-catalog/index.ts:1-11": [{ "text": "/**", "sha": "829a495adbfc" }],
-      "packages/core/src/connector-catalog/index.ts:1113-1152": [{ "text": "const ROUTER_META_TOOLS: readonly McpToolSpec[] = [", "sha": "e17113a42a48" }],
-      "packages/core/src/connector-catalog/index.ts:1155-1253": [{ "text": "export class VirtualMcpSession {", "sha": "20ba87c994b2" }],
-      "packages/core/src/connector-catalog/index.ts:426-454": [{ "text": "stats(): EnterpriseCatalogStats {", "sha": "17299ec40037" }],
-      "packages/core/src/connector-catalog/index.ts:772": [{ "text": "const TOKENS_PER_TOOL_SCHEMA = 148;", "sha": "0d1d64ffd68a" }],
-      "packages/core/src/connector-catalog/index.ts:775-910": [{ "text": "export class DynamicToolRouter {", "sha": "eebe57247008" }],
-      "packages/core/src/connector-catalog/index.ts:891-908": [{ "text": "const totalCatalogTools = tools.length;", "sha": "3b5b6c770f7f" }],
-      "packages/core/src/connector-catalog/index.ts:936-959": [{ "text": "export class TenantAuthVault {", "sha": "8dc4f63b3174" }]
+      "packages/core/src/connector-catalog/index.ts:1119-1158": [{ "text": "const ROUTER_META_TOOLS: readonly McpToolSpec[] = [", "sha": "e17113a42a48" }],
+      "packages/core/src/connector-catalog/index.ts:1161-1259": [{ "text": "export class VirtualMcpSession {", "sha": "20ba87c994b2" }],
+      "packages/core/src/connector-catalog/index.ts:427-455": [{ "text": "stats(): EnterpriseCatalogStats {", "sha": "17299ec40037" }],
+      "packages/core/src/connector-catalog/index.ts:778": [{ "text": "const TOKENS_PER_TOOL_SCHEMA = 148;", "sha": "0d1d64ffd68a" }],
+      "packages/core/src/connector-catalog/index.ts:781-916": [{ "text": "export class DynamicToolRouter {", "sha": "eebe57247008" }],
+      "packages/core/src/connector-catalog/index.ts:897-914": [{ "text": "const totalCatalogTools = tools.length;", "sha": "3b5b6c770f7f" }],
+      "packages/core/src/connector-catalog/index.ts:942-965": [{ "text": "export class TenantAuthVault {", "sha": "8dc4f63b3174" }]
     }
   }
 }

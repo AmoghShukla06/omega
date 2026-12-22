@@ -301,5 +301,7 @@ export interface ChatTurnRecord {
 export interface ChatEditDelta {
   readonly path: string;
   readonly before: string | null;
-  readonly after: string;
+  readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
+  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
+  readonly beforeUnknown?: true;
 }
