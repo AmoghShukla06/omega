@@ -11,8 +11,9 @@
  * - {@link patternCouldReference} asks, with no I/O, whether the pattern could name a given protected
  *   path or anything under it (case-insensitively, which only over-matches).
  */
-import { readdir } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
+import { cannotBeResolved } from "./path-lookups.js";
 import type { ShellPiece } from "./shell-line-expand.js";
 
 type GlobToken =
@@ -199,6 +200,7 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
       try {
         names = await readdir((await budget.directoryOnHost?.(dir)) ?? dir);
       } catch {
+        if (await cannotBeResolved(dir, (absolute) => realpath(absolute).catch(() => undefined))) return "overflow";
         names = [];
       }
       budget.entries += names.length;

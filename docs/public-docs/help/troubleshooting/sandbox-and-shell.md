@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7859-7878`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7860-7879`).
 
 </details>
 

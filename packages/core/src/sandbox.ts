@@ -7341,7 +7341,8 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], na
         }
       }
     }
-    return names.length === 0 ? undefined : protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root, real)), resolvedCandidates, forbiddenName);
+    const named = names.length === 0 ? undefined : protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root, real)), resolvedCandidates, forbiddenName);
+    return named ?? ((await cannotBeResolved(resolved, real)) ? UNRESOLVED : undefined);
   };
   return (resolved) => {
     let verdict = verdicts.get(resolved);
@@ -7781,7 +7782,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 }
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { LONGEST_PATH, pathLookup, type PathLookup } from "./path-lookups.js";
+import { LONGEST_PATH, UNRESOLVED, cannotBeResolved, pathLookup, type PathLookup } from "./path-lookups.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {
