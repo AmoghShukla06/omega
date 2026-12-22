@@ -7264,7 +7264,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
-          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor });
+          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, takenToolNames: existingNames });
           for (const d of bridged.diagnostics) mcpDiagnosticsByName.set(d.name, d);
           const fresh: ToolDefinition[] = bridged.tools.filter((t) => !existingNames.has(t.name));
           for (const t of fresh) {

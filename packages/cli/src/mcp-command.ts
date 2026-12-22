@@ -172,6 +172,11 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
           `  omega mcp add <name> --url <https://…/mcp> --transport auto  (try Streamable HTTP, fall back to SSE)\n`);
       return 2;
     }
+    const clash = nameClashRefusal(addFile, name, "added");
+    if (clash !== undefined) {
+      out(clash);
+      return 2;
+    }
     if (url) {
       // Remote (Streamable HTTP) server.
       const headers = collectKeyVals(pre, "--header");
@@ -251,6 +256,11 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       ...(oauth !== undefined ? { oauth } : {}),
       ...(rest.includes("--trusted") ? { trusted: true } : {})
     };
+    const clash = nameClashRefusal(connectFile, name, "connected");
+    if (clash !== undefined) {
+      out(clash);
+      return 2;
+    }
     upsert(connectFile, entry);
     if (json) {
       out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(entry) })}\n`);
@@ -289,6 +299,11 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     if (typeof parsed.command !== "string") {
       out(`add-json requires a "command" string.\n`);
+      return 2;
+    }
+    const clash = nameClashRefusal(file, name, "added");
+    if (clash !== undefined) {
+      out(clash);
       return 2;
     }
     const entry: McpServerEntry = {
@@ -907,3 +922,14 @@ function busyRedirectHint(error: unknown, entry: McpServerEntry): string {
 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { McpOAuthDiscoveryError, discoverMcpOAuthConfig } from "./chat/mcp-oauth-discovery.js";
+
+/** The refusal for a new name that cannot be loaded next to an existing one, or undefined when the name is free. */
+function nameClashRefusal(file: string, name: string, outcome: "added" | "connected"): string | undefined {
+  const other = clashingMcpServerName(name, readServers(file).map((server) => server.name));
+  if (other === undefined) return undefined;
+  const reason = mcpNameClashReason(name, other, (quoted) => `'${quoted}'`);
+  return `Nothing was ${outcome}: '${name}' cannot be used next to an existing server, because ${reason}. ` +
+    `Use another name, or remove '${other}' first.\n`;
+}
+
+import { clashingMcpServerName, mcpNameClashReason } from "./chat/mcp-server-names.js";

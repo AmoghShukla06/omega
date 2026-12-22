@@ -34,17 +34,9 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
+import { mcpNameClashReason, mcpServerNameClashes, mcpServerToolPrefix, sameMcpServerNameIgnoringCase } from "./mcp-server-names.js";
 
-/**
- * The LIVE tool-name prefix core gives a server's bridged tools. The bridge asks for
- * `${server.name}_` but core's `normalizeMcpToolName` rewrites every character outside
- * `[A-Za-z0-9_.-]` to `_` on the FINAL name (server "café" bridges tools as
- * `caf__<tool>`, not `café_<tool>`), so every prefix match against live tool names must use this
- * normalized form — raw-name matching silently misses exotic server names.
- */
-export function mcpServerToolPrefix(serverName: string): string {
-  return `${serverName.replace(/[^A-Za-z0-9_.-]/g, "_")}_`;
-}
+export { mcpServerToolPrefix };
 
 // the execution-layer truth behind `/mcp disable`. The core app registry only ever
 // ADDS tool definitions (`registerToolIfMissing`), so splicing a disabled server's tools out of
@@ -299,6 +291,8 @@ export interface ChatMcpBridgeOptions {
   readonly onClient?: (client: McpClient) => void;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
+  /** Tool names a running chat already has: a server added to it does not take one over. */
+  readonly takenToolNames?: ReadonlySet<string>;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
   readonly deferLoading?: boolean;
 }
@@ -452,7 +446,8 @@ async function bridgeChatMcpServer(
     clearMcpReauthNoticeFor(server.name);
     for (const tool of deselected) deselectedMcpToolsLive.add(mcpToolLiveKey(tool.name));
     for (const tool of selected) deselectedMcpToolsLive.delete(mcpToolLiveKey(tool.name));
-    const bridgedTools = selected.map((tool) => guardBridgedMcpTool(server.name, wrapMcpReauth(server.name, tool)));
+    // Not live yet: the caller first settles which server owns each tool name.
+    const bridgedTools = selected.map((tool) => wrapMcpReauth(server.name, tool));
     const offTokens = deselected.reduce((acc, tool) => acc + estimateMcpToolSchemaTokens(tool), 0);
     const note = deselected.length === 0
       ? `  + ${imported.length} tool${imported.length === 1 ? "" : "s"} from MCP server '${server.name}'${trusted ? "" : " (gated)"}`
@@ -560,14 +555,19 @@ export async function loadChatMcpTools(
   // inline values before any concurrent client or callback can persist them.
   for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
   const storedSecretNamesCache: { value?: ReadonlySet<string> } = {};
-  const settled = await Promise.allSettled(activeServers.map((server) => bridgeChatMcpServer(
-    server,
-    io,
-    options,
-    env,
-    openedClients,
-    storedSecretNamesCache
-  )));
+  // Decided from the config, before anything starts: a tool name always reaches the same server, also when it is down.
+  const nameClashes = mcpServerNameClashes(activeServers.filter((server) => server.enabled !== false));
+  const settled = await Promise.allSettled(activeServers.map((server) => {
+    const kept = nameClashes.get(server);
+    return kept !== undefined ? clashingServerOutcome(server, kept) : bridgeChatMcpServer(
+      server,
+      io,
+      options,
+      env,
+      openedClients,
+      storedSecretNamesCache
+    );
+  }));
   for (const result of settled) {
     if (result.status === "rejected") {
       for (const opened of openedClients) {
@@ -577,12 +577,25 @@ export async function loadChatMcpTools(
     }
   }
   // allSettled preserved the configured server order while allowing every import to start together.
+  const toolOwners = new Map<string, string>();
   for (const result of settled) {
     if (result.status !== "fulfilled") continue;
     const outcome = result.value;
     notes.push(outcome.note);
-    if (outcome.kind === "imported") tools.push(...outcome.tools);
-    if (outcome.kind !== "disabled") diagnostics.push(outcome.diagnostic);
+    if (outcome.kind === "imported") {
+      const { name } = outcome.diagnostic;
+      const isTaken = (tool: ToolDefinition): boolean => toolOwners.has(tool.name) || options.takenToolNames?.has(tool.name) === true;
+      const own = outcome.tools.filter((tool) => !isTaken(tool));
+      const taken = outcome.tools.filter(isTaken);
+      notes.push(...taken.map((tool) => takenToolNote(name, tool.name, toolOwners.get(tool.name))));
+      for (const tool of own) toolOwners.set(tool.name, name);
+      tools.push(...own.map((tool) => guardBridgedMcpTool(name, tool)));
+      diagnostics.push(taken.length === 0
+        ? outcome.diagnostic
+        : { ...outcome.diagnostic, toolCount: own.length, toolNames: own.map((tool) => tool.name).sort() });
+    } else if (outcome.kind !== "disabled") {
+      diagnostics.push(outcome.diagnostic);
+    }
   }
   const smartRouting = computeMcpSmartRoutingPlan({
     mcpTools: tools,
@@ -846,3 +859,31 @@ function heldMcpBearer(bearer: string): string {
 // Imports are hoisted; this one sits last so the lines above keep the numbers the docs cite.
 import { ownField } from "../own-fields.js";
 import { assertPluginMayStart } from "./plugin-mcp-servers.js";
+
+/** What happens to a server whose tools would share the names of an earlier server's: it is not started, and both are named. */
+async function clashingServerOutcome(server: ChatMcpServerConfig, kept: ChatMcpServerConfig): Promise<ChatMcpServerBridgeOutcome> {
+  const note = `  ⚠ MCP "${server.name}" not loaded — ${mcpNameClashReason(server.name, kept.name, (name) => `"${name}"`)}. ` +
+    "Rename one of them: omega mcp remove, then omega mcp add under another name";
+  // Live state is kept by lower-cased name: a report about "Echo" would replace the one about a running "echo".
+  if (sameMcpServerNameIgnoringCase(server.name, kept.name)) return { kind: "disabled", note };
+  return {
+    kind: "unavailable",
+    note,
+    diagnostic: {
+      name: server.name,
+      transport: ownField(server, "url") ? "http" : "stdio",
+      trusted: server.trusted === true,
+      status: "unavailable",
+      toolCount: 0,
+      toolNames: [],
+      note,
+      error: `tool names clash with "${kept.name}"`,
+      failure: "unavailable"
+    }
+  };
+}
+
+function takenToolNote(serverName: string, toolName: string, owner: string | undefined): string {
+  const by = owner === undefined ? "another loaded tool" : `a tool of "${owner}"`;
+  return `  ⚠ MCP "${serverName}": ${toolName} not loaded — ${by} already has this name`;
+}

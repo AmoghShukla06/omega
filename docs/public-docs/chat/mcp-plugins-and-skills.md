@@ -136,6 +136,8 @@ The tracker sets no `openWorldHint`, so even trusted, each of its tools counts a
 
 Chat names a server's tools `<server>_<tool>`. When one of those names is a name Omega reserves for its own tools, such as `file_write` from a server named `file`, chat does not bridge the server. Its note says to rename the server ([Upgrading](../help/upgrading.md#an-mcp-tool-may-not-take-a-name-omega-reserves)).
 
+Two servers cannot share those tool names. `a b` and `a_b` both give `a_b_<tool>`, so `omega mcp add` refuses the second name, and also a name that differs from an existing one only in capital letters. When a config you edited by hand holds such a pair, chat loads the first server, leaves the other out, and names both in a message. If two servers with different names still give one tool name, such as `b_c` from `a` and `c` from `a_b`, chat keeps the first server's tool and leaves out only the other one.
+
 <details><summary>Source</summary>
 
 Servers added in chat are forced to untrusted: `packages/cli/src/chat/mcp-add.ts:1-13`. A read-only sub-agent keeps only tools annotated read-only from a source whose claim counts, a trusted server among them: `packages/cli/src/chat/subagents.ts:80-82` and `countsAsReadOnlyTool`, `packages/core/src/tool-source.ts:51-91`. The line `omega mcp add --trusted` prints: `packages/cli/src/mcp-command.ts:815-825`. The gate does not take an MCP tool's own hints: `packages/core/src/tool-source.ts:1-49`.
