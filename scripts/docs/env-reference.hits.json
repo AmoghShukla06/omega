@@ -5024,10 +5024,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/command-retirement.ts:83"
+        "packages/cli/src/chat/command-retirement.ts:84"
       ],
       "named": [
-        "packages/cli/src/chat/command-retirement.ts:62"
+        "packages/cli/src/chat/command-retirement.ts:63"
       ],
       "literals": []
     },
