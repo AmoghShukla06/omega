@@ -159,9 +159,9 @@ export const PINNED_STORES: readonly PinnedStoreCase[] = [
         write: (text) => vault.put({ tenant, bytes: media(text), filename: `${text}.png` }),
         read: async () => {
           let all = "";
-          for (const meta of await vault.list(tenant)) {
-            const { bytes } = await vault.get(meta.artifactRef, tenant);
-            all += `${JSON.stringify(meta)} ${Buffer.from(bytes).toString("latin1")}\n`;
+          for (const artifact of await vault.list(tenant)) {
+            const { bytes } = await vault.get(artifact.artifactRef, tenant);
+            all += `${JSON.stringify(artifact)} ${Buffer.from(bytes).toString("latin1")}\n`;
           }
           return all;
         },
