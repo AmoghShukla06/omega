@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6719,
+      "valueCount": 6720,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -5643,6 +5643,7 @@
         "omegaSelfLearningLoopScoringPath",
         "omegaSelfLearningReplayGateToJson",
         "omegaShellCommandSegments",
+        "omegaShellCommandWords",
         "omegaTraceparent",
         "omegaTrainerResultToJson",
         "omegaTransportReadinessVerdictToJson",

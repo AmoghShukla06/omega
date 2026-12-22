@@ -67586,6 +67586,15 @@ export interface OmegaShellCommandSegments {
 // @public
 export function omegaShellCommandSegments(line: string): readonly string[];
 
+// @public
+export interface OmegaShellCommandWords {
+    readonly exact: readonly boolean[];
+    readonly words: readonly string[];
+}
+
+// @public
+export function omegaShellCommandWords(line: string): readonly OmegaShellCommandWords[];
+
 // @public (undocumented)
 export type OmegaSimulationScenarioLike = SimulationScenario | DefineSimulationScenarioOptions;
 
