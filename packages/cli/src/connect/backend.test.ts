@@ -18,6 +18,8 @@ import {
   vendorForBackend
 } from "./backend.js";
 import { OmegaConnectStore } from "./store.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { inspectFastAuthStatus } from "../startup-fast-path.js";
 import { RedactedSecret } from "./redacted-secret.js";
 
 const agent: AgentSpec = {
@@ -2500,6 +2502,34 @@ describe("zero-setup provider key files (<omega home>/<vendor>.key)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.source).toBe("store");
+  });
+
+  it("sends the login key, and reports it in status, when the vendor also has a stored provider account", async () => {
+    const accountKey = "gsk-fixture-provider-account-0001";
+    const loginKey = "gsk-fixture-login-credential-0002";
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    const send = async (): Promise<string | null> => {
+      const rec = { url: "", authorization: null as string | null };
+      const result = await resolveConnectBackend({ vendor: "groq", env, fetch: recordingAuthFetch(rec) });
+      expect(result).toMatchObject({ ok: true, source: "store", authMode: "apiKey" });
+      if (result.ok) await result.provider.generate({ ...turn, agent: { ...agent, model: result.model } });
+      return rec.authorization;
+    };
+    const status = () => inspectFastAuthStatus(env).vendors.find((entry) => entry.vendor === "groq");
+
+    await new OmegaProviderStore({ env }).addAccount({
+      providerId: "groq", label: "work", authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(accountKey, "groq-api-key") }
+    });
+    expect(await send()).toBe(`Bearer ${accountKey}`);
+    expect(status()).toMatchObject({ configured: true, credentialSource: "providers-v2" });
+
+    await new OmegaConnectStore({ env }).setCredential({
+      vendor: "groq", authMode: "apiKey", secret: new RedactedSecret(loginKey, "groq-apiKey"), source: "manual"
+    });
+    expect(await send()).toBe(`Bearer ${loginKey}`);
+    expect(status()).toMatchObject({ configured: true, credentialSource: "manual" });
+    expect(status()?.preview).toContain(loginKey.slice(-4));
   });
 
   it("a stored OAuth credential keeps top precedence over env and key file", async () => {

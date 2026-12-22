@@ -809,9 +809,9 @@ export type ConnectBackendResolution =
  *      cannot express, so it keeps top precedence unchanged;
  *   2. the vendor's api-key ENV VAR (the explicit this-process choice);
  *   3. the zero-setup KEY FILE `<omega home>/<vendor>.key` (see `./key-file.ts`);
- *   4. a stored API KEY from connect.json — interchangeable raw-key material, so the runtime-set
- *      sources above win over a persisted copy that may have drifted stale;
- *   5. a keyless local server (Ollama / LM Studio).
+ *   4. a stored API KEY from connect.json (`omega login`) — a copy that may be stale, so 2 and 3 win over it;
+ *   5. an account in providers.json (`omega providers add`), default first, then a sign-in in auth.json;
+ *   6. a keyless local server (Ollama / LM Studio).
  * Returns a typed failure (never throws) so the chat loop can present a clear "run `omega setup`"
  * message instead of crashing. Reused OpenAI subscription OAuth is synchronized read-only from
  * Codex before the ChatGPT-account provider is constructed.
@@ -1085,7 +1085,13 @@ export async function resolveConnectBackend(
     return credentialResolution(credential, "key-file");
   }
 
-  // Tier 4: accounts stored via `omega providers add <vendor>` in providers.json (v2 provider store)
+  // Tier 4: a stored API KEY (`omega login`). Below env/key-file on purpose: a dead persisted key must not
+  // shadow the working runtime-set sources. The key the person signed in with is the one sent.
+  if (storedUsable !== undefined) {
+    return credentialResolution(storedUsable, "store");
+  }
+
+  // Tier 4b: accounts stored via `omega providers add <vendor>` in providers.json (v2 provider store)
   // or `omega login --provider <vendor>` in auth.json. Build every usable account in default-first
   // order so a quota response can move the request to the next key without another /login.
   try {
@@ -1151,13 +1157,7 @@ export async function resolveConnectBackend(
       return { ok: true, provider, authMode: primaryAuthMode, source: "store", model };
     }
   } catch {
-    // Best-effort fallback; continue to the legacy single credential / keyring / local paths.
-  }
-
-  // Tier 4b: a stored API KEY from connect.json. Below env/key-file on purpose: a dead persisted
-  // key must not shadow the working runtime-set sources.
-  if (storedUsable !== undefined) {
-    return credentialResolution(storedUsable, "store");
+    // Best-effort fallback; continue to keyring / local / refusal.
   }
 
   try {
