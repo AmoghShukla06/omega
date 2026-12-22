@@ -38,7 +38,7 @@
       "packages/core/src/web-search-providers.ts:601-613": [{ "text": "{", "sha": "dfef0622dcff" }],
       "packages/core/src/web-search-providers.ts:614-624": [{ "text": "{", "sha": "406d185faa10" }, { "text": "{", "sha": "406d185faa10" }],
       "packages/core/src/web-search-providers.ts:658-666": [{ "text": "{", "sha": "3698e8fb1bf6" }],
-      "packages/core/src/web-search-providers.ts:664": [{ "text": "export const SEARCH_PROVIDER_AUTO_ORDER = [\"parallel\", \"brave\", \"tavily\", \"exa\", \"firecrawl\", \"you\", \"perplexity\", \"serper\", \"serpapi\"] as const;", "sha": "e6fdc52c1c77" }],
+      "packages/core/src/web-search-providers.ts:676": [{ "text": "export const SEARCH_PROVIDER_AUTO_ORDER = [\"parallel\", \"brave\", \"tavily\", \"exa\", \"firecrawl\", \"you\", \"context\", \"perplexity\", \"serper\", \"serpapi\"] as const;", "sha": "8315731bbd2e" }],
       "packages/core/src/web-search-providers.ts:694-707": [{ "text": "export function firstKeyedSearchProvider(", "sha": "a8f847ca4def" }],
       "packages/core/src/web-search-providers.ts:734-792": [{ "text": "export function resolveSearchProvider(options: {", "sha": "08125b219e0f" }],
       "packages/core/src/web-search-providers.ts:734-841": [{ "text": "export function resolveSearchProvider(options: {", "sha": "4dd721723a05" }],
