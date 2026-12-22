@@ -39,20 +39,20 @@ export const TASK_TREE_MODEL_MAX_CONCURRENT = 6;
 
 /**
  * How many elastic members a model may ask to work at once (3 unless it asks): at most the host's width, which only
- * the host raises (`OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, up to 32), else {@link TASK_TREE_MODEL_MAX_CONCURRENT}. The
+ * the host raises (`OMEGA_SOCIETY_FAN_OUT_CONCURRENCY`, any whole number), else {@link TASK_TREE_MODEL_MAX_CONCURRENT}. The
  * member count stays unlimited; how many of them call a model at the same time is the host's to say.
  *
- * @throws RangeError - When `OMEGA_SOCIETY_FAN_OUT_CONCURRENCY` is set to a value that is not a width.
+ * A value of that variable that is not a whole number of at least 1 is ignored here, so it never makes a call fail.
  */
 export function modelElasticConcurrency(
   value: unknown,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): number {
-  const hostWidth = (env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim().length > 0
-    ? resolveSocietyFanOutConcurrency(env)
-    : TASK_TREE_MODEL_MAX_CONCURRENT;
+  const raw = (env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV] ?? "").trim();
+  const hostWidth = /^[1-9][0-9]*$/u.test(raw) && Number.isSafeInteger(Number(raw))
+    ? Number(raw) : TASK_TREE_MODEL_MAX_CONCURRENT;
   return boundedNumber(value, Math.min(3, hostWidth), hostWidth);
 }
 
 // Imports for the host's width, here so the lines above do not move.
-import { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV, resolveSocietyFanOutConcurrency } from "@omega/core";
+import { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV } from "@omega/core";
