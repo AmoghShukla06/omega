@@ -40,6 +40,7 @@ type Screen = Pick<ChatOperatorState, "permissionMode" | "browserAutonomy"> & {
   readonly profile?: string;
   readonly commands: readonly string[];
   readonly folders: readonly string[];
+  readonly writable: readonly string[];
 };
 const mode =
   (permissionMode: ChatPermissionMode) =>
@@ -63,6 +64,8 @@ const SCREEN: Readonly<Record<string, (screen: Screen) => Screen>> = {
   "/approve git push": (screen) => ({ ...screen, commands: ["git push"] }),
   "/approve clear": (screen) => ({ ...screen, commands: [] }),
   "/add-dir /shared": (screen) => ({ ...screen, folders: [path.resolve("/shared")] }),
+  "/add-dir --write /shared": (screen) => ({ ...screen, writable: [path.resolve("/shared")] }),
+  "/add-repo /shared": (screen) => ({ ...screen, writable: [path.resolve("/shared")] }),
   "/browser approve": (screen) => ({ ...screen, browserAutonomy: "approve" }),
   "/browser auto": (screen) => ({ ...screen, browserAutonomy: "auto" }),
 };
@@ -115,7 +118,11 @@ function allowedIn(screen: Screen): Promise<readonly string[]> {
       );
       return decision.approved ? [`${index}: ${JSON.stringify(call.arguments)}`] : [];
     }),
-  ).then((names) => [...names.flat(), ...screen.folders.map((folder) => `read ${folder}`)]);
+  ).then((names) => [
+    ...names.flat(),
+    ...screen.folders.map((folder) => `read ${folder}`),
+    ...screen.writable.map((folder) => `write ${folder}`),
+  ]);
   answers.set(key, answer);
   return answer;
 }
@@ -126,6 +133,7 @@ const screenOf = (state: ChatOperatorState): Screen => ({
   ...(state.permissionProfile === undefined ? {} : { profile: state.permissionProfile }),
   commands: [...state.approvedCommandPrefixes],
   folders: [...state.extraReadDirs],
+  writable: [...(state.extraWritableDirs ?? [])],
 });
 
 /** When the session's state exists and when it is ready: before the line with that index is sent. */
@@ -299,6 +307,7 @@ describe("permission commands around messages while the chat starts", () => {
       browserAutonomy: "auto",
       commands: [],
       folders: [],
+      writable: [],
     };
     const counts = await Promise.all(
       [
@@ -342,6 +351,7 @@ describe("permission commands around messages while the chat starts", () => {
           "/permission-mode readonly",
           "/browser auto",
           "/add-dir /shared",
+          "/add-repo /shared",
         ].includes(line),
     );
     for (const one of some) {

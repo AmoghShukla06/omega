@@ -2,8 +2,50 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createChatOperatorState } from "./operator-state.js";
+import { createChatOperatorState, type ChatOperatorState } from "./operator-state.js";
 import { comparePermissions, readPermissionCommand } from "./session-permissions.js";
+
+/** Every field of the session state: true when it is a permission. A new field does not compile until it is here. */
+const FIELDS: Readonly<Record<keyof ChatOperatorState, boolean>> = {
+  permissionMode: true,
+  permissionProfile: true,
+  approvedCommandPrefixes: true,
+  extraReadDirs: true,
+  extraWritableDirs: true,
+  browserAutonomy: true,
+  declinedWritePaths: false, // filled by the user's answers, not by a command
+  rawMode: false,
+  verboseMode: false,
+  fastMode: false,
+  effort: false,
+  effortBeforeFast: false,
+  effortByModel: false,
+  effortChosen: false,
+  fastTier: false,
+  fastSteering: false,
+  personality: false,
+  outputStyle: false,
+  goal: false,
+  title: false,
+  theme: false,
+  statusline: false,
+  keymap: false,
+  vimMode: false,
+  activeAgent: false,
+  sideNotes: false,
+  feedbackItems: false,
+  archivedAt: false,
+  locale: false,
+};
+const PERMISSIONS = Object.entries(FIELDS).flatMap(([name, permission]) =>
+  permission ? [name] : [],
+);
+const anyOf = `(?:${PERMISSIONS.join("|")})`;
+/** Source code that sets a permission of the session. */
+const SETS = new RegExp(
+  String.raw`\.${anyOf} (?:\?\?)?= |\.${anyOf}[?!]*\.(?:push|pop|shift|unshift|splice|length = )|pushUniqueBounded\([\w.]*${anyOf}`,
+  "gu",
+);
 
 const context = { workspaceRoot: "/", env: { HOME: "/none", OMEGA_HOME: "/none" } };
 const read = (line: string) =>
@@ -18,6 +60,9 @@ describe("what a line does to the permissions", () => {
     ["/approve clear the cache", { commands: "looser" }],
     ["/approve clear", {}],
     ["/sandbox-add-read-dir ../shared", { folders: "looser" }],
+    ["/add-dir --write ../backend", { "writable folders": "looser" }],
+    ["/add-repo ../backend", { "writable folders": "looser" }],
+    ["/repo-add ../backend --json", { "writable folders": "looser" }],
     ["/browser approve", { browser: "stricter" }],
   ])("%s", (line, changed) => {
     const state = createChatOperatorState(undefined);
@@ -32,6 +77,9 @@ describe("what a line does to the permissions", () => {
     "/permission-profile use",
     "/mode yolo",
     "/mode nosuch",
+    "/add-dir --write",
+    "/add-dir --write /",
+    "/add-repo",
   ])("%s is refused", (line) => {
     expect(read(line)).toMatchObject({ refused: true });
   });
@@ -48,14 +96,32 @@ describe("what a line does to the permissions", () => {
     expect(read(line)).toBeUndefined();
   });
 
+  it.each(PERMISSIONS)("the search below finds code that sets %s", (field) => {
+    for (const code of [
+      `state.${field} = value;`,
+      `state.${field} ??= [];`,
+      `state.${field}.push(value);`,
+      `state.${field}?.splice(0, 1);`,
+      `state.${field}!.length = 0;`,
+      `pushUniqueBounded(input.state.${field}, value, 20);`,
+      `pushUniqueBounded(input.state.${field} ?? [], value, 20);`,
+    ]) {
+      expect(code.match(SETS), code).toHaveLength(1);
+    }
+    expect(`if (state.${field} === value) read(state.${field});`.match(SETS)).toBeNull();
+  });
+
+  it("two folders sent one after the other are both granted", () => {
+    expect(read("/add-dir --write ../two")!.replaces("/add-dir --write ../one")).toBe(false);
+    expect(read("/mode plan")!.replaces("/mode default")).toBe(true);
+  });
+
   it("every place that sets a permission of the session is known", () => {
     const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-    const sets =
-      /\.(?:permissionMode|permissionProfile|browserAutonomy) = |approvedCommandPrefixes\.(?:push|splice|length = )|extraReadDirs\.(?:push|splice|length = )|pushUniqueBounded\([\w.]*(?:approvedCommandPrefixes|extraReadDirs)/gu;
     const found: Record<string, number> = {};
     for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
       if (/\.tsx?$/u.test(file) && !/\.(?:test|test-helper)\.tsx?$/u.test(file)) {
-        const count = readFileSync(path.join(src, file), "utf8").match(sets)?.length ?? 0;
+        const count = readFileSync(path.join(src, file), "utf8").match(SETS)?.length ?? 0;
         if (count > 0) {
           found[file.split(path.sep).join("/")] = count;
         }
@@ -67,7 +133,7 @@ describe("what a line does to the permissions", () => {
       "chat-command.ts": 7,
       "chat/config.ts": 1,
       "chat/operator-state.ts": 1,
-      "chat/safety-controls-surface.ts": 6,
+      "chat/safety-controls-surface.ts": 8,
       "chat/session-permissions.ts": 1,
       "chat/slash-command-composition.ts": 1,
       "chat/tui/live-controller.ts": 10,

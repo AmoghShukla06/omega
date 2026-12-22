@@ -279,6 +279,7 @@ function runSandboxAddWriteDirCommand(input: SafetyControlSlashCommandInput, lin
     ? /^(.+)$/i.exec(parsed.value)
     : /^--write\s+(.+)$/i.exec(parsed.value);
   if (match === null || (match[1] ?? "").trim().length === 0) {
+    input.preview?.("refused");
     writeOut(input.io, formatSafetyControlArgumentError(parsed, {
       detail: "expects --write followed by a repository path",
       valid: ["/add-dir --write <path>", "/add-repo <path>", "--json"],
@@ -290,6 +291,7 @@ function runSandboxAddWriteDirCommand(input: SafetyControlSlashCommandInput, lin
   const resolved = path.resolve(input.workspaceRoot, (match[1] ?? "").trim());
   const workspace = path.resolve(input.workspaceRoot);
   if (resolved === ROOT_PATH || isPathAncestorOf(resolved, workspace)) {
+    input.preview?.("refused");
     writeOut(input.io, formatSafetyControlArgumentError(parsed, {
       detail: "cannot grant the filesystem root or an ancestor of the workspace",
       valid: ["/add-dir --write <repository-path>", "--json"],

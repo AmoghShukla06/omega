@@ -20,7 +20,8 @@ import {
 import { createPermissionModeSlashCommand } from "./slash-command-composition.js";
 import { formatBrowserAutonomyChange } from "./tui/browser-command-intent.js";
 
-export type PermissionPart = "mode" | "profile rules" | "commands" | "folders" | "browser";
+export type PermissionPart =
+  "mode" | "profile rules" | "commands" | "folders" | "writable folders" | "browser";
 export type PermissionDirection = "stricter" | "looser" | "both";
 
 /** What the commands need besides the session state. */
@@ -67,6 +68,7 @@ function permissionCommands(
   const parts: Readonly<Record<string, readonly PermissionPart[]>> = {
     "/approve": ["commands"],
     "/sandbox-add-read-dir": ["folders"],
+    "/add-dir --write": ["writable folders"],
     "/permission-profile": ["mode", "profile rules"],
   };
   const safety = createSafetyControlSlashCommands<undefined>({
@@ -106,6 +108,7 @@ export const copyPermissions = (state: ChatOperatorState): ChatOperatorState => 
   ...state,
   approvedCommandPrefixes: [...state.approvedCommandPrefixes],
   extraReadDirs: [...state.extraReadDirs],
+  extraWritableDirs: [...(state.extraWritableDirs ?? [])],
 });
 
 /** Read a line. Undefined when it sets no permission: another command, or one that only shows something. */
@@ -141,7 +144,7 @@ export function readPermissionCommand(
     refused: outcome === "refused",
     saysMode: name === "/mode",
     replaces: (other) =>
-      !["/approve", "/sandbox-add-read-dir"].includes(name) &&
+      ["/mode", "/permission-profile", "/browser"].includes(name) &&
       find(entries, other)?.command.name === name,
     run(target, say) {
       const said: string[] = [];
@@ -208,6 +211,7 @@ export function comparePermissions(
   lists("profile rules", profileRules(after, context), profileRules(before, context));
   lists("commands", before.approvedCommandPrefixes, after.approvedCommandPrefixes);
   lists("folders", before.extraReadDirs, after.extraReadDirs);
+  lists("writable folders", before.extraWritableDirs ?? [], after.extraWritableDirs ?? []);
   const asks = (state: ChatOperatorState): boolean => state.browserAutonomy === "approve";
   set("browser", asks(before) && !asks(after), !asks(before) && asks(after));
   return changed;
