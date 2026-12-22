@@ -138,7 +138,9 @@ export function createMcpSecretPlaceholders(
     const slash = rest.indexOf("/");
     const host = slash < 0 ? rest : rest.slice(0, slash);
     const at = host.includes("@")
-      ? host.lastIndexOf("@")
+      ? /^[^@]*:/u.test(host)
+        ? passwordEnd(rest)
+        : host.lastIndexOf("@")
       : /:(?!\d*$)/u.test(host)
         ? rest.lastIndexOf("@")
         : -1;
@@ -185,8 +187,11 @@ export function createMcpSecretPlaceholders(
           const content = JSON.parse(string) as string;
           // In ["--token","..."] the flag is the name, as it is among a server's arguments.
           const label = flag !== "" && !isOption(content) ? flag : name;
-          flag = FLAG.test(content) && isSecretName(content) ? content : "";
-          const kept = isSecretName(label) ? credential(label, content) : text(content, label);
+          flag =
+            FLAG.test(content) && (isSecretName(content) || takesLogin(content)) ? content : "";
+          const kept = isSecretName(label)
+            ? credential(label, content)
+            : ((takesLogin(label) ? login(content) : undefined) ?? text(content, label));
           return kept === content ? token : JSON.stringify(kept);
         }
         flag = "";
@@ -245,6 +250,8 @@ export function createMcpSecretPlaceholders(
       label = found[1]!;
       from = assigned.lastIndex;
       if (isSecretName(label)) return value.slice(0, from) + credential(label, value.slice(from));
+      const kept = shortOption(label, "", value, from);
+      if (kept !== undefined) return value.slice(0, from) + kept;
     }
     if (from > 0) return value.slice(0, from) + text(value.slice(from), label);
     if (words.length === 1 || !isShellLine(value, name, 0, runsProgram)) {
@@ -267,25 +274,133 @@ export function createMcpSecretPlaceholders(
       .join("");
   };
 
-  const args = (list: readonly string[]): string[] => {
+  /** `user:password`, with the password replaced; undefined for anything else, as `1000:1000` or `localhost:80`. */
+  const login = (value: string): string | undefined => {
+    const [, quote = "", user = "", password = ""] =
+      /^(["']?)([^\s:"']*):([\s\S]*)\1$/u.exec(value) ?? [];
+    if (URL_START.test(value) || regExpTest(FILE_PATH, value) || /^\d+$/u.test(user + password))
+      return undefined;
+    if (password === "")
+      return user === "" ? undefined : `${quote}${placeholder("user", user)}:${quote}`;
+    if (/^\d+$/u.test(password) && /^(?:localhost|[\w-]+(?:\.[\w-]+)+)$/u.test(user))
+      return undefined;
+    return `${quote}${user}:${placeholder("password", password)}${quote}`;
+  };
+
+  /** The value of a `-p`, `-k` or `-u` of `program`, from `from` on, with its credential replaced; undefined when it has none. */
+  const shortOption = (
+    flag: string,
+    program: string,
+    text: string,
+    from = 0,
+  ): string | undefined => {
+    if (takesLogin(flag)) return login(text.slice(from));
+    if ((flag !== "-p" && flag !== "-k") || regExpTest(NO_PASSWORD[flag], program))
+      return undefined;
+    const value = text.slice(from);
+    if (
+      NUMBERS.test(value) ||
+      /^["']?[a-z][a-z0-9+.-]*:\/\//iu.test(value) ||
+      ANY_REFERENCE.test(value)
+    )
+      return undefined;
+    if (/^[\w.@-]+(?:\/[\w.@-]+){2,}$/u.test(value) && !isRandom(value)) return undefined; // a folder
+    return credential(flag === "-p" ? "password" : "key", value);
+  };
+
+  /** The words of a command. `program` is what they are given to; without one it is the first word. */
+  const args = (list: readonly string[], program = ""): string[] => {
     let flag = "";
+    let runs = program;
     return list.map((arg) => {
       if (SEPARATOR.test(arg)) {
         if (/\S/u.test(arg)) flag = "";
+        if (/[\n;|&()]/u.test(arg)) runs = "";
         return arg;
       }
       const name = flag;
       flag = "";
+      const by = runs;
+      if (namesProgram(arg, by, name)) runs = programName(arg);
       if (isSecretName(name) && !isOption(arg)) return credential(name, arg);
+      if (/^-p./u.test(arg) && regExpTest(PASSWORD_ATTACHED, by))
+        return `-p${credential("password", arg.slice(2))}`;
+      if (isAttached(arg))
+        return arg.slice(0, 2) + (shortOption(arg.slice(0, 2), "", arg, 2) ?? arg.slice(2));
       if (FLAG.test(arg)) flag = arg;
-      return text(arg, name);
+      return (isOption(arg) ? undefined : shortOption(name, by, arg)) ?? text(arg, name);
     });
   };
 
-  return { text, command: (command) => text(command, "-c"), args, url, names };
+  let program = "?";
+  return {
+    text,
+    command: (command) => {
+      program = programName(command.trim().split(/\s/u)[0]!);
+      return text(command, "-c");
+    },
+    args: (list) => args(list, regExpTest(WRAPPER, program) ? "" : program),
+    url,
+    names,
+  };
 }
 
 const MAX_DEPTH = 50;
+
+/** `curl -u name:password`, `--user name:password`. */
+function takesLogin(flag: string): boolean {
+  return /^(?:-[uU]|--(?:proxy-)?user(?:name)?|--basic|--login)$/u.test(flag);
+}
+
+/** Programs that run the program named after them. */
+const WRAPPER = /^(?:exec|sudo|env|command|nohup|time|cross-env)$/u;
+/** Programs that start a package, a script or a container, and their words for it: what follows its name belongs to it. */
+const LAUNCHER =
+  /^(?:npx|pnpx|bunx|uvx|pipx|npm|pnpm|yarn|bun|uv|node|compose|docker-compose|exec|dlx|x|run|tool)$/u;
+const LAUNCHER_VALUE =
+  /^(?:-[pcCwfr]|--(?:file|env-file|profile|package|from|with|python|directory|project|registry|prefix|workspace|filter|index-url))$/u;
+/** Programs whose `-p` is a package, a folder or a setting, and whose `-k` takes no key. */
+const NO_PASSWORD = {
+  "-p": /^(?:npx|pnpx|bunx|uvx|pipx|npm|pnpm|yarn|bun|uv|exec|dlx|x|run|tool|mkdir|tsc|cp|node|tar|rsync|git|compose|docker-compose)$/u,
+  "-k": /^(?:curl|pytest|make|sort|tar)$/u,
+};
+/** `mysql -ppassword`: here the text after `-p` is always the password. */
+const PASSWORD_ATTACHED = /^(?:(?:mysql|mariadb)(?:-?(?:dump|admin|import))?|sshpass)$/u;
+/** Ports, port mappings, versions and other plain numbers: `5432`, `127.0.0.1:8080:80/tcp`. */
+const NUMBERS =
+  /^["']?(?:(?:localhost|[\d.]+|\[[\da-fA-F:]+\]):)?\d[\d.]*(?:-\d+)?(?::\d+(?:-\d+)?)?(?:\/(?:tcp|udp|sctp))?["']?$/u;
+
+function programName(word: string): string {
+  const base = regExpReplace(word, /^.*[\\/]/u, "");
+  return regExpReplace(base, /\.(?:cmd|exe|bat|ps1)$/iu, "").toLowerCase();
+}
+
+/** Whether `arg`, after the option `name` of `program`, is the program that the next words are given to. */
+function namesProgram(arg: string, program: string, name: string): boolean {
+  if (arg.startsWith("-") || /^\w+=/u.test(arg) || regExpTest(WRAPPER, arg)) return false;
+  if (arg === "compose" && /^(?:docker|podman)$/u.test(program)) return true;
+  return program === "" || (regExpTest(LAUNCHER, program) && !regExpTest(LAUNCHER_VALUE, name));
+}
+
+/** Whether `arg` is `-u`, `-p` or `-k` with its value attached: `-uname:password`, but not `-url:x` or `-port`. */
+function isAttached(arg: string): boolean {
+  return (
+    /^-[uU](?!r[li]:)[^\s:=/]*:(?!\/\/)[\s\S]/u.test(arg) ||
+    /^-[pk](?=.*[A-Za-z])(?=.*[A-Z\d])[^=/:.]{4,}$/u.test(arg)
+  );
+}
+
+/** Where the login of a URL ends, in a text with `user:` in front: a password may hold a "/" or an "@" that was not escaped. */
+function passwordEnd(rest: string): number {
+  const first = rest.indexOf("@");
+  let at = rest.lastIndexOf("@");
+  // `u:p@host.test/@scope/x`: after a whole host, an "@" that starts a folder is a part of the path.
+  const isHost = /^(?:localhost|\[[^\]]*\]|[^/:@]+\.[^/:@]+|[^/:@]+(?=:\d))(?::\d+)?\//u.test(
+    rest.slice(first + 1),
+  );
+  while (isHost && at > first && rest.charAt(at - 1) === "/") at = rest.lastIndexOf("@", at - 1);
+  return at;
+}
 
 /** Whether the text between `edge` characters on both sides starts and ends with the same quote. */
 function isQuotedFrom(text: string, edge: number): boolean {

@@ -186,6 +186,10 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
   it.each([
     ["https://user:pwFAKE@mcp.test/x", "https://user:${S_URL_PASSWORD}@mcp.test/x"],
     ["https://pwFAKE@mcp.test/x", "https://${S_URL_USER}@mcp.test/x"],
+    ["pg://user:pw@FAKE/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:pw/FAKE@pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["pg://user:pw@F.x/pwFAKE@db.test/app", "pg://user:${S_URL_PASSWORD}@db.test/app"],
+    ["https://user:pwFAKE@mcp.test/@scope/x", "https://user:${S_URL_PASSWORD}@mcp.test/@scope/x"],
     [
       "https://mcp.test/x?token=pwFAKE&team=7#frag",
       "https://mcp.test/x?token=${S_TOKEN}&team=7#frag",
@@ -195,9 +199,70 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     servers({ s: { url } });
     const preview = await migrate("detect");
     expect(preview).toContain(expected);
+    expect(preview).not.toMatch(/FAKE/u);
     expect(preview).toContain("replace by hand: ");
     await migrate("apply");
     expect(written().s!.url).toBe(expected);
+  });
+
+  // Each line is what follows the program; PW stands for the password.
+  it.each([
+    ["psql", "-h db.test -p PW", "-h db.test -p ${S_PASSWORD}"],
+    ["srv", "-k PW --port 80", "-k ${S_KEY} --port 80"],
+    ["curl", "-u name:PW https://a.test", "-u name:${S_PASSWORD} https://a.test"],
+    ["curl", "--user name:PW", "--user name:${S_PASSWORD}"],
+    ["curl", "--user=name:PW", "--user=name:${S_PASSWORD}"],
+    ["curl", "--proxy-user name:PW", "--proxy-user name:${S_PASSWORD}"],
+    ["curl", "-uname:PW", "-uname:${S_PASSWORD}"],
+    ["curl", "-u name:123456", "-u name:${S_PASSWORD}"],
+    ["curl", "-u PW:", "-u ${S_USER}:"],
+    ["mysql", "-u root -pPW app", "-u root -p${S_PASSWORD} app"],
+    ["mysqldump", "-pPW --port 3306", "-p${S_PASSWORD} --port 3306"],
+    ["node", "server.js -p PW", "server.js -p ${S_PASSWORD}"],
+    [
+      "docker",
+      "compose -f a.yml -p project exec db psql -p PW",
+      "compose -f a.yml -p project exec db psql -p ${S_PASSWORD}",
+    ],
+    ["srv", "-p=PW -k=PW", "-p=${S_PASSWORD} -k=${S_KEY}"],
+    ["srv", "-pPW1x", "-p${S_PASSWORD}"],
+    ["npx", "-y -p @scope/a a -p PW", "-y -p @scope/a a -p ${S_PASSWORD}"],
+    ["srv", '{"args":["-u","name:PW"]}', '{"args":["-u","name:${S_PASSWORD}"]}'],
+  ])("replaces the password in %s %s", async (command, line, expected) => {
+    const inLine = (text: string): string => text.replaceAll("PW", "pwFAKE");
+    servers({
+      s: { command, args: inLine(line).split(" ") },
+      t: { command: "sh", args: ["-c", `true && ${inLine(`${command} ${line}`)}; date`] },
+    });
+    const shown = (await migrate("detect")) + (await migrate("apply", "--json"));
+    expect(written().s!.args).toEqual(expected.split(" "));
+    if (!line.startsWith("{"))
+      expect(written().t!.args![1]).toBe(
+        `true && ${command} ${expected.replaceAll("${S_", "${T_")}; date`,
+      );
+    expect(shown).not.toContain("pwFAKE");
+  });
+
+  it.each([
+    ["docker", "run -p 8080:80 -p 127.0.0.1:5432:5432/tcp -p 8000-8010:8000-8010 -u 1000:1000 img"],
+    ["srv", "-p 5432 -k 3 -p=80 -p8080 -u name -u https://a.test:8443/x -u localhost:8080"],
+    ["srv", "-port 80 -profile dev -path /a/b -production -k ./tls/server.key -p ${PW} -u $U:$P"],
+    ["npx", "-y -p typescript tsc -p tsconfig.json"],
+    ["uvx", "-p 3.12 --from tool srv"],
+    ["python", "-u server.py"],
+    ["curl", "-k https://a.test/x"],
+    ["mkdir", "-p data/dir"],
+    ["docker", "compose -f a.yml -p project up -d"],
+    ["srv", "-p packages/studio/samples/desk"],
+  ])("keeps %s %s", async (command, line) => {
+    const args = line.split(" ");
+    servers({
+      s: { command, args },
+      t: { command: "sh", args: ["-c", `true && ${command} ${line}; date`] },
+    });
+    await migrate("apply");
+    expect(written().s!.args).toEqual(args);
+    expect(written().t!.args![1]).toBe(`true && ${command} ${line}; date`);
   });
 
   it("keeps everything that is not a credential as it was", async () => {
