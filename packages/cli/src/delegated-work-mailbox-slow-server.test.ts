@@ -525,24 +525,54 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     );
   }, 30_000);
 
-  it("says which delivery stays claimed while an answer command without a time limit runs", async () => {
+  it("says when the claim runs out while an answer command without a time limit runs", async () => {
     limit.settleMs = 600;
     const flags = answerWith("setTimeout(()=>console.log('this one'),2_000)", 0);
-    const says =
-      "is still running after 0.6 s and has no time limit (its timeout is 0). Delivery slow-server-work stays claimed until it ends.";
+    const says = "is still running after 0.6 s and has no time limit (its timeout is 0). ";
     const hosted = await run(askAndEnd, ...flags);
     expect(delivered).toEqual(["which one?", "this one", "the final answer"]);
     expect(hosted.err.split(says)).toHaveLength(2);
+    const { claimExpiresAt } = JSON.parse(hosted.out).results[0].delivery;
+    expect(Date.parse(claimExpiresAt)).toBeGreaterThan(Date.now());
+    expect(hosted.err).toContain(
+      `The claim on delivery slow-server-work runs out at ${claimExpiresAt}; after that another worker may run the same work. `,
+    );
     expect(hosted.code).toBe(0);
   }, 30_000);
 
   it("says the same with a local mailbox", async () => {
     limit.settleMs = 600;
     const flags = answerWith("setTimeout(()=>console.log('this one'),2_000)", 0);
-    const { code, err, stored } = await runLocal(askAndEnd, ...flags);
+    const { code, out, err, stored } = await runLocal(askAndEnd, ...flags, "--lease-ms", "90000");
     expect(stored).toEqual(["which one?", "this one", "the final answer"]);
-    expect(err).toContain("Delivery slow-server-work stays claimed until it ends.");
+    const { claimedAt, claimExpiresAt } = JSON.parse(out).results[0].delivery;
+    expect(Date.parse(claimExpiresAt) - Date.parse(claimedAt)).toBe(90_000);
+    expect(err).toContain(
+      `The claim on delivery slow-server-work runs out at ${claimExpiresAt}; after that another worker may run the same work. `,
+    );
     expect(code).toBe(0);
+  }, 30_000);
+
+  it("cuts a very long reason on stderr and keeps it whole in the output", async () => {
+    const { code, out, err } = await run(
+      askOnly,
+      ...answerWith("console.error('E'.repeat(5_000));process.exitCode=3"),
+    );
+    expect(code).toBe(1);
+    const [{ reason }] = JSON.parse(out).results[0].workerEventParseErrors;
+    expect(reason).toContain("E".repeat(5_000));
+    expect(err).toContain(`The first: ${reason.slice(0, 1_000)}...\n`);
+  }, 30_000);
+
+  it("prints no control sequences of the answer command, but keeps its lines", async () => {
+    const { err } = await run(
+      askOnly,
+      ...answerWith(
+        "console.error('\\x1b[2J\\x1b]0;title\\x07no key\\nset one');process.exitCode=3",
+      ),
+    );
+    expect(err).toContain("failed with exit 3: no key\nset one\n");
+    expect(err).not.toMatch(/[\x07\x1b]/u);
   }, 30_000);
 
   it("adds what was not confirmed to a summary given with --ack-summary", async () => {

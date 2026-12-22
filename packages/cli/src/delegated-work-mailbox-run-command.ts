@@ -314,7 +314,7 @@ export async function delegatedWorkMailboxRunCommand(
           if (answerDelivery !== undefined) {
             interactiveWorkerEventDeliveries.push(answerDelivery);
           }
-        }, workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery.id, seconds); })
+        }, workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery, seconds); })
       : undefined;
     const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
       ? await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
@@ -714,7 +714,7 @@ async function delegatedWorkMailboxRunRemote(
               interactiveWorkerEventDeliveries.push(hostedAnswerDelivery);
             }
           }
-        }), workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery.id, seconds); })
+        }), workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery, seconds); })
       : undefined;
     const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
       ? await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
@@ -976,19 +976,20 @@ function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagent
   const first = parser.errors.find((error) => lost.has(error)); // what came first caused the rest
   if (first === undefined) return;
   process.stderr.write(
-    `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${cutForDisplay(first.reason.trim(), 1_000, "...")}\n` +
+    `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${displayText(first.reason.trim(), { max: 1_000, suffix: "...", keepTab: true, keepNewline: true })}\n` +
     `The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`
   );
 }
 
 /** Without a time limit nothing else would ever say why the run does not end. */
-function warnOfEndlessAnswerCommand(deliveryId: string, seconds: number): void {
+function warnOfEndlessAnswerCommand(delivery: AgentMailboxDelivery, seconds: number): void {
   process.stderr.write(
     `omega delegated-work mailbox-run: the command that answers the worker's question is still running after ${seconds} s and has no time limit (its timeout is 0). ` +
-    `Delivery ${deliveryId} stays claimed until it ends. Give it a limit with --worker-control-answer-timeout-ms.\n`
+    `The claim on delivery ${delivery.id} ${delivery.claimExpiresAt === undefined ? "can run out" : `runs out at ${delivery.claimExpiresAt}`}; after that another worker may run the same work. ` +
+    "Give the command a limit with --worker-control-answer-timeout-ms, or the claim more time with --lease-ms.\n"
   );
 }
 
 // At the end so that no line above moves.
-import { cutForDisplay } from "./display-cut.js";
+import { displayText } from "./display-cut.js";
 import { withOmegaServerLimit, withOmegaServerSignal } from "./omega-server-unreachable.js";
