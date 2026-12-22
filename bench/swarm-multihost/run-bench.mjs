@@ -10,10 +10,10 @@
  *   node bench/swarm-multihost/run-bench.mjs --live --hub-url https://hub:8443 \
  *     --hub-host swarm-p2-hub --operator-token-file /tmp/operator-token \
  *     --swarm-token-file /tmp/swarm-token --worker-hosts swarm-p2-w01,...,swarm-p2-w20 \
- *     --project fagi-omega-staging --zone us-central1-a
+ *     --project YOUR_PROJECT --zone us-central1-a
  *
- * Pass --provision to create the names from --hub-host/--worker-hosts from --source-instance with the required SPOT
- * shapes and labels. Pass --provisioned when an external provisioning step created those names, so cleanup still deletes
+ * Pass --provision with --owner to create the names from --hub-host/--worker-hosts from --source-instance with the
+ * required SPOT shapes, labelled owner=<owner>. Pass --provisioned when an external provisioning step created those names, so cleanup still deletes
  * them in finally. The hub's serve/TLS/Postgres bootstrap remains an explicit operator step on the source image.
  */
 
@@ -34,12 +34,11 @@ export const P2_GATES = Object.freeze({
 });
 
 const DEFAULTS = Object.freeze({
-  project: "fagi-omega-staging",
   zone: "us-central1-a",
   workerCount: 20,
   slots: 100,
   itemCount: 4_000,
-  seed: 3342,
+  seed: 1,
   minDurationMs: 5_000,
   maxDurationMs: 120_000,
   failureRate: 0.05,
@@ -146,7 +145,7 @@ export function evaluateGates(report, gates = P2_GATES) {
 }
 
 function parseArgs(argv) {
-  const options = { ...DEFAULTS, live: false, provision: false, provisioned: false, directSsh: false, sshUser: "nikhil_futureagi_com", sshKey: "~/.ssh/google_compute_engine", hubUrl: undefined, hubHost: undefined, sourceInstance: "tui-batch-p4", operatorToken: undefined, swarmToken: undefined, workerHosts: [], workerCommand: "omega", out: DEFAULTS.report };
+  const options = { ...DEFAULTS, live: false, provision: false, provisioned: false, directSsh: false, sshUser: undefined, sshKey: "~/.ssh/google_compute_engine", hubUrl: undefined, hubHost: undefined, project: undefined, owner: undefined, sourceInstance: undefined, operatorToken: undefined, swarmToken: undefined, workerHosts: [], workerCommand: "omega", out: DEFAULTS.report };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     const value = argv[index + 1];
@@ -157,6 +156,7 @@ function parseArgs(argv) {
     else if (flag === "--provision") options.provision = true, options.provisioned = true;
     else if (flag === "--provisioned") options.provisioned = true;
     else if (flag === "--project") options.project = String(value), index += 1;
+    else if (flag === "--owner") options.owner = String(value), index += 1;
     else if (flag === "--zone") options.zone = String(value), index += 1;
     else if (flag === "--hub-url") options.hubUrl = String(value), index += 1;
     else if (flag === "--hub-host") options.hubHost = String(value), index += 1;
@@ -184,9 +184,9 @@ function usage() {
     "P2 multi-host proof",
     "  --live --hub-url https://host:port --hub-host name --worker-hosts name,...",
     "  --operator-token value|--operator-token-file path --swarm-token value|--swarm-token-file path",
-    "  --project fagi-omega-staging --zone us-central1-a --worker-count 20 --slots 100 --items 4000",
-    "  --direct-ssh uses the controller VM's OS Login key for instance IPs, avoiding a second gcloud control plane.",
-    "  --provision creates SPOT e2-standard-8/e2-standard-4 instances from --source-instance and deletes them in finally.",
+    "  --project YOUR_PROJECT --zone us-central1-a --worker-count 20 --slots 100 --items 4000",
+    "  --direct-ssh --ssh-user name uses the controller VM's OS Login key for instance IPs, avoiding a second gcloud control plane.",
+    "  --provision --owner name --source-instance name creates SPOT e2-standard-8/e2-standard-4 instances labelled owner=<name> and deletes them in finally.",
     "  --provisioned enables deletion of the named hub and workers in the cleanup guard.",
     "  Without --live, prints the deterministic work-item plan and exits without network or cloud calls.",
   ].join("\n");
@@ -257,7 +257,7 @@ async function provisionInstances(options) {
       "--instance-termination-action=DELETE",
       "--maintenance-policy=TERMINATE",
       "--no-restart-on-failure",
-      "--labels=owner=claude-tui-session,ephemeral=true",
+      `--labels=owner=${options.owner},ephemeral=true`,
       `--project=${options.project}`,
       `--zone=${options.zone}`,
     ], { maxBuffer: 1 * 1024 * 1024 });
@@ -280,7 +280,7 @@ async function startWorker(options, host, index, swarmToken) {
     "  wait \"$child\" || true",
     "  sleep 1",
     "done",
-  ].join("\\n");
+  ].join("\n");
   await gcloud(options, host, `nohup bash -lc ${shellQuote(command)} >${runDir}/${workerId}.supervisor.log 2>&1 </dev/null &`);
   return { host, workerId };
 }
@@ -341,10 +341,10 @@ function sseCounter(url, token) {
         const chunk = await reader.read();
         if (chunk.done) break;
         buffer += decoder.decode(chunk.value, { stream: true });
-        const frames = buffer.split("\\n\\n");
+        const frames = buffer.split("\n\n");
         buffer = frames.pop() ?? "";
         for (const frame of frames) {
-          if (!frame.split("\\n").some((line) => line.startsWith("event: "))) continue;
+          if (!frame.split("\n").some((line) => line.startsWith("event: "))) continue;
           state.events += 1;
           const elapsedSeconds = Math.max(0.001, (Date.now() - state.startedAt) / 1_000);
           state.maxEventsPerSecond = Math.max(state.maxEventsPerSecond, state.events / elapsedSeconds);
@@ -357,7 +357,22 @@ function sseCounter(url, token) {
   return state;
 }
 
+/** The flags a live run cannot guess: whose project it bills, who owns the VMs, which login it uses. */
+export function missingLiveFlags(options) {
+  const missing = (names) => names.filter((name) => {
+    const value = options[name.replace(/-([a-z])/gu, (_, letter) => letter.toUpperCase())];
+    return typeof value !== "string" || value.trim() === "";
+  }).map((name) => `--${name}`);
+  return missing([
+    ...(options.directSsh && !options.provisioned ? [] : ["project"]),
+    ...(options.directSsh ? ["ssh-user"] : []),
+    ...(options.provision ? ["owner", "source-instance"] : []),
+  ]);
+}
+
 async function runLive(options) {
+  const missing = missingLiveFlags(options);
+  if (missing.length > 0) throw new Error(`Live mode needs ${missing.join(", ")}.`);
   let createdInstances = [];
   if (options.provision) {
     const provisioned = await provisionInstances(options);
@@ -437,7 +452,7 @@ async function runLive(options) {
       const resultResponse = await fetch(`${baseUrl}/swarm/v1/swarms/p2/results?after=${after}`, { headers: { authorization: `Bearer ${swarmToken}` } });
       if (!resultResponse.ok) throw new Error(`results returned ${resultResponse.status}`);
       const text = await resultResponse.text();
-      for (const line of text.split("\\n")) {
+      for (const line of text.split("\n")) {
         if (!line.startsWith("id: ")) continue;
         const id = Number(line.slice(4));
         if (Number.isSafeInteger(id)) after = Math.max(after, id);

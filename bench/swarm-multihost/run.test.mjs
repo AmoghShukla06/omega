@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluateGates, lognormalDuration, percentile, P2_GATES, syntheticItems } from "./run-bench.mjs";
+import { evaluateGates, lognormalDuration, missingLiveFlags, percentile, P2_GATES, syntheticItems } from "./run-bench.mjs";
 
 test("lognormal durations stay inside the P2 work envelope", () => {
   let state = 11;
@@ -16,8 +16,8 @@ test("lognormal durations stay inside the P2 work envelope", () => {
 });
 
 test("the synthetic item plan is deterministic and carries idempotency effects", () => {
-  const first = syntheticItems({ count: 400, seed: 3342 });
-  const second = syntheticItems({ count: 400, seed: 3342 });
+  const first = syntheticItems({ count: 400, seed: 7 });
+  const second = syntheticItems({ count: 400, seed: 7 });
   assert.deepEqual(first, second);
   assert.equal(new Set(first.map((item) => item.payload.effectKey)).size, first.length);
   assert.ok(first.every((item) => item.payload.durationMs >= 5_000 && item.payload.durationMs <= 120_000));
@@ -67,4 +67,11 @@ test("a missing measurement fails closed rather than becoming a pass", () => {
   assert.equal(verdict.passed, false);
   assert.equal(verdict.checks.leaseP99, false);
   assert.equal(verdict.checks.hubRss, false);
+});
+
+test("a live run names the project, owner and login it needs instead of assuming one", () => {
+  assert.deepEqual(missingLiveFlags({}), ["--project"]);
+  assert.deepEqual(missingLiveFlags({ directSsh: true }), ["--ssh-user"]);
+  assert.deepEqual(missingLiveFlags({ provision: true, provisioned: true, project: "p" }), ["--owner", "--source-instance"]);
+  assert.deepEqual(missingLiveFlags({ provision: true, provisioned: true, project: "p", owner: "o", sourceInstance: "s" }), []);
 });
