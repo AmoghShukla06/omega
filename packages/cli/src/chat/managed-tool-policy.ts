@@ -128,8 +128,13 @@ function fileUrlPaths(value: string): string[] {
     const spelled = spelledFileUrlPath(value, url.host !== "");
     return spelled === parsed ? [parsed] : [parsed, spelled];
   } catch {
-    // An encoded `/` (`build%2Fsecrets`) or a malformed escape: decode what can be.
-    return [decodeOrKeep(value.replace(/^file:(?:\/\/)?/iu, ""))];
+    // An encoded `/` (`build%2Fsecrets`) or a malformed escape: decode what can be, with the authority
+    // read both as a first path segment and as a host (`file://localhost/x/build%2Fsecrets`).
+    const readings = [
+      decodeOrKeep(value.replace(/^file:(?:\/\/)?/iu, "")),
+      spelledFileUrlPath(value, false),
+    ].filter((reading) => reading.length > 0);
+    return [...new Set(readings)];
   }
 }
 
@@ -146,12 +151,15 @@ function spelledFileUrlPath(value: string, withHost: boolean): string {
       : spelledPath;
 }
 
+/** Decode every run of valid escapes, as a lenient decoder does: one bad `%` keeps only itself. */
 function decodeOrKeep(text: string): string {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
+  return text.replace(/(?:%[0-9A-Fa-f]{2})+/gu, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+  });
 }
 
 /** A name's lower-case words: `searchAndReplace`, `search_and_replace` and `search-and-replace` alike. */

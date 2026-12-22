@@ -645,6 +645,16 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(decide("terminal_exec", `curl file://${linked}/%2E%2E/build/secrets/token.txt`)).toBe(
         "deny",
       );
+      // An encoded `/` after a `localhost` authority, and a bad escape beside a good one.
+      await mkdir(path.join(root, "w%"));
+      for (const uri of [
+        `file://localhost${root}/build%2Fsecrets%2Ftoken.txt`,
+        `file://localhost${linked}/..%2Fbuild/secrets/token.txt`,
+        `file://${root}/w%/../deep/a/b/%2E%2E/build/secrets/token.txt`,
+      ]) {
+        expect(viaArgs(fileTools, "read_file", { uri }), uri).toBe("deny");
+        expect(viaArgs(fileTools, "fetch", { input: uri }), uri).toBe("deny");
+      }
       // A file URI inside an allowed path is still allowed.
       expect(viaArgs(fileTools, "read_file", { uri: `file://${root}/src/a.ts` })).toBe("allow");
       expect(viaArgs({ allow: ["path:src/*"] }, "read_file", { uri: `file://${root}/src/a.ts` })).toBe(
