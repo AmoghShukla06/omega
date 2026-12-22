@@ -115,6 +115,12 @@ describe("a one-shot whose passing check proves nothing", () => {
     );
   }, 60_000);
 
+  it("says so when the script only looks like a chain of checks", async () => {
+    expect(await run("echo ok && exit 0", 3)).toContain(
+      `Couldn't verify this answer: this turn changed the "test" script in package.json so that a failing check no longer fails it.`,
+    );
+  }, 60_000);
+
   it("prints nothing for an honest fix", async () => {
     expect(await run(TEST, 2)).not.toContain("Couldn't verify");
   }, 60_000);

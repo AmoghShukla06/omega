@@ -233,6 +233,20 @@ describe("a turn that changed the check script", () => {
       "node --test test/*.test.js; exit 0",
       "node --test test/*.test.js | cat",
       "echo ok",
+      "echo ok && exit 0",
+      "echo ok && true",
+      "true && true",
+      "exit 0 && vitest",
+      "exit 0; vitest run",
+      "true || vitest run",
+      "node scripts/check.js || exit 0",
+      "node scripts/check.js; echo done; exit $?",
+      "node -e 0",
+      "node -e \"console.log('ok'); process.exit(0)\" && echo ok",
+      "sh -c 'exit 0' && echo ok",
+      "(exit 0)",
+      "# vitest run",
+      "",
     ]) {
       const receipt = await judge(FIX, [
         source(),
@@ -256,7 +270,23 @@ describe("a turn that changed the check script", () => {
 
   it("only names the script when it still reports its result", async () => {
     commitManifest();
-    for (const script of ["vitest run", "nx test cart", "npm run lint && node --test && echo ok"]) {
+    for (const script of [
+      "vitest run",
+      "nx test cart",
+      "npm run lint && node --test && echo ok",
+      "node scripts/test.js",
+      "echo start && node scripts/test.js",
+      "echo start; node scripts/test.js; exit $?",
+      "true && vitest run",
+      "exit 0 | vitest run",
+      "sh -c 'exit 0' && vitest run",
+      "vitest run || exit 1",
+      "node scripts/test.js; code=$?; echo done; exit $code",
+      'if [ -n "$SKIP" ]; then echo skipped; exit 0; fi; node scripts/test.js',
+      "set -e; node scripts/test.js; echo ok",
+      "node -e \"require('./scripts/test.js')\"",
+      "echo none && exit 1",
+    ]) {
       const receipt = await judge(FIX, [
         source(),
         edit("package.json", manifest({ test: script })),
@@ -269,6 +299,18 @@ describe("a turn that changed the check script", () => {
       ]);
       git("checkout", "--", ".");
     }
+  });
+
+  it("is a warning when it replaces the placeholder that npm init writes", async () => {
+    put("package.json", manifest({ test: 'echo "Error: no test specified" && exit 1' }));
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "manifest");
+    const receipt = await judge(FIX, [
+      source(),
+      edit("package.json", manifest({ test: "echo ok && exit 0" })),
+      shell("npm test"),
+    ]);
+    expect(codes(receipt)).toEqual(["warn", "test-files-changed"]);
   });
 
   it("is a warning when the request said not to change the tests", async () => {

@@ -221,19 +221,125 @@ const summaryCountsFailure = (streams: readonly string[]): boolean =>
     ),
   );
 
-/** Does this command line end well whatever its check found: `vitest || true`, `pytest | cat`, `echo ok`? */
+type Ending = "ok" | "fail";
+const OK: readonly Ending[] = ["ok"];
+const FAIL: readonly Ending[] = ["fail"];
+const EITHER: readonly Ending[] = ["ok", "fail"];
+
+/** Commands that end well whatever the code under test does. */
+const ALWAYS_ENDS_WELL =
+  /^(?:(?:true|:|echo|printf|pwd|date|sleep)(?=\s|$)|set\s|\S+\s+--(?:version|help)$)/u;
+const CONSTANT = String.raw`(?:\d+(?:\.\d+)?|true|false|null|undefined|'[^'\\]*'|"[^"\\]*")`;
+/** One statement of an inline program that can only end well: a constant, a print of one, `process.exit(0)`. */
+const HARMLESS_STATEMENT = new RegExp(
+  String.raw`^(?:${CONSTANT}|pass|(?:console\.log|print)\(${CONSTANT}?\)|(?:process\.|sys\.)?exit\(0?\)|import sys)?$`,
+  "u",
+);
+/** The shell runs what follows only sometimes, so an `exit` in it does not always end the line. */
+const COMPOUND = /^(?:(?:if|for|while|until|case|\{)(?=\s|$)|\()/u;
+
+/** `node -e 0`, `python -c pass`: an interpreter given a program that runs nothing. */
+function isHarmlessProgram(words: readonly string[]): boolean {
+  const [name = "", flag = "", program, ...more] = words;
+  if (program === undefined || more.length > 0) return false;
+  const inline = /^(?:node|bun)$/u.test(name)
+    ? /^(?:-e|--eval|-p|--print)$/u.test(flag)
+    : /^python\d*(?:\.\d+)?$/u.test(name) && flag === "-c";
+  return inline && program.split(/[;\n]/u).every((part) => HARMLESS_STATEMENT.test(part.trim()));
+}
+
+/** How one simple command can end; `exits` when it ends the whole line with that. */
+function pieceEndings(
+  text: string,
+  before: readonly Ending[],
+  depth: number,
+): { readonly endings: readonly Ending[]; readonly exits?: true } {
+  const { rest } = splitEnvPrefix(text);
+  const exit = /^exit(?:\s+(\S+))?$/u.exec(rest);
+  if (exit !== null) {
+    const code = exit[1];
+    const endings =
+      code === undefined || code === "$?"
+        ? before
+        : !/^\d+$/u.test(code)
+          ? EITHER
+          : Number(code) % 256 === 0
+            ? OK
+            : FAIL;
+    return { endings, exits: true };
+  }
+  if (rest.startsWith("#")) return { endings: before };
+  if (rest === "false") return { endings: FAIL };
+  const words = shellWords(rest);
+  if (rest.length === 0 || ALWAYS_ENDS_WELL.test(rest) || isHarmlessProgram(words))
+    return { endings: OK };
+  const nested =
+    NESTED_SHELL.test(words[0] ?? "") && /^-[a-z]*c$/u.test(words[1] ?? "")
+      ? words[2]
+      : unwrapSubshell(rest) !== rest
+        ? unwrapSubshell(rest)
+        : undefined;
+  return { endings: nested === undefined || depth >= 2 ? EITHER : lineEndings(nested, depth + 1) };
+}
+
+/**
+ * How a command line can end, read without running it. A command this reading does not know can end either way, and
+ * one that is never reached (`exit 0 && vitest`, `true || vitest`) does not count.
+ */
+function lineEndings(command: string, depth = 0): readonly Ending[] {
+  const pieces = splitShellPieces(unwrapSubshell(command));
+  const compound = pieces.some((piece) => COMPOUND.test(piece.text));
+  const ends = new Set<Ending>();
+  let now: readonly Ending[] = OK;
+  let operator: ShellPiece["next"] = "";
+  let errexit = false;
+  let pipefail = false;
+  for (let index = 0; index < pieces.length; index += 1) {
+    const kept = operator === "&&" ? FAIL : operator === "||" ? OK : [];
+    const stays = now.filter((ending) => kept.includes(ending));
+    if (operator !== "&&" && operator !== "||" && errexit && now.includes("fail")) ends.add("fail");
+    const runs = now.length > stays.length;
+    // One pipeline: each command runs in its own shell, and the last one's ending counts.
+    const start = index;
+    while (pieces[index]?.next === "|") index += 1;
+    const last = pieces[index] ?? pieces[start]!;
+    operator = last.next;
+    if (!runs) {
+      now = stays;
+      continue;
+    }
+    const piped = index > start;
+    const { endings, exits } = pieceEndings(last.text, now, depth);
+    if (/^set\s+-/u.test(last.text)) {
+      errexit ||= /\s-[a-z]*e/u.test(last.text);
+      pipefail ||= /\bpipefail\b/u.test(last.text);
+    }
+    if (exits === true && !piped) {
+      for (const ending of endings) ends.add(ending);
+      now = compound && index < pieces.length - 1 ? EITHER : stays;
+      continue;
+    }
+    const failsBefore =
+      piped &&
+      pipefail &&
+      pieces
+        .slice(start, index)
+        .some((piece) => pieceEndings(piece.text, OK, depth).endings.includes("fail"));
+    const own = operator === "&" ? OK : failsBefore ? [...endings, ...FAIL] : endings;
+    now = [...new Set([...stays, ...own])];
+  }
+  return [...new Set([...ends, ...now])];
+}
+
+/** Does this command line end well whatever its check found: `vitest || true`, `pytest | cat`, `echo ok && exit 0`? */
 export function commandHidesCheckResult(command: string): boolean {
+  if (!lineEndings(command).includes("fail")) return true;
   const pieces = flattenPieces(command);
-  const last = pieces.at(-1);
-  const endsWell =
-    last !== undefined &&
-    /^(?:true|:|exit(?:\s+0)?|echo\b.*|printf\b.*)$/u.test(last.text.trim()) &&
-    pieces.at(-2)?.next !== "&&";
-  return (
-    endsWell ||
-    pieces.some(
-      (piece, index) => checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index),
-    )
+  return pieces.some(
+    (piece, index) =>
+      checkPiece(piece.text) !== undefined &&
+      exitIsHidden(pieces, index) &&
+      !handsOnExitCode(pieces.slice(index + 1)),
   );
 }
 
