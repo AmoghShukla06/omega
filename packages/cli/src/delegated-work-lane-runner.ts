@@ -33,14 +33,14 @@ interface DelegatedWorkLaneJob {
 interface DelegatedWorkLaneRunOptions<TJob extends DelegatedWorkLaneJob> {
   readonly concurrency: number;
   readonly continueOnFailure: boolean;
-  /** Calls `goOn` when the job failed for a reason that says nothing about the next one: a question got no complete answer. */
-  readonly executeJob: (job: TJob, goOn: () => void) => Promise<number>;
+  /** Calls `onDeliveryFailed` for each failed delivery: does the failure stop the next job, and does it last when a retry succeeds? */
+  readonly executeJob: (job: TJob, onDeliveryFailed: (failure: { readonly stops: boolean; readonly lasts: boolean }) => void) => Promise<number>;
   readonly toWorkerRun: (job: TJob, exitCode: number) => JsonObject;
 }
 
 export interface DelegatedWorkLaneRunResult {
   readonly workerRuns: readonly JsonObject[];
-  readonly failure: boolean;
+  readonly failure: boolean; /** The workers with a failure that no retry makes up for. */ readonly lastingFailures: readonly string[];
 }
 
 export async function runDelegatedWorkDispatchRunWorkerJobs(
@@ -86,10 +86,10 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
   options: DelegatedWorkLaneRunOptions<TJob>
 ): Promise<DelegatedWorkLaneRunResult> {
   if (jobs.length === 0) {
-    return { workerRuns: [], failure: false };
+    return { workerRuns: [], failure: false, lastingFailures: [] };
   }
   const workerRuns: JsonObject[] = new Array<JsonObject>(jobs.length);
-  let nextIndex = 0;
+  let nextIndex = 0; const lastingFailures: string[] = [];
   let failure = false;
   let stop = false;
 
@@ -110,11 +110,11 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
       let error: string | undefined;
       let goOn = false;
       try {
-        exitCode = await options.executeJob(job, () => {
-          goOn = true;
+        exitCode = await options.executeJob(job, ({ stops, lasts }) => {
+          goOn = !stops; if (lasts) lastingFailures.push(job.workerId);
         });
       } catch (caught) {
-        exitCode = 1;
+        exitCode = 1; goOn = false;
         error = maskCaughtErrorText(caught, caught instanceof Error ? caught.message : String(caught));
       }
       const workerRun = options.toWorkerRun(job, exitCode);
@@ -130,7 +130,7 @@ async function runBoundedDelegatedWorkLaneJobs<TJob extends DelegatedWorkLaneJob
   await Promise.all(Array.from({ length: laneCount }, () => runLane()));
   return {
     workerRuns: workerRuns.filter((workerRun): workerRun is JsonObject => workerRun !== undefined),
-    failure
+    failure, lastingFailures
   };
 }
 

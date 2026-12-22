@@ -4400,10 +4400,10 @@ function delegatedWorkMailboxInteractionDeps(): DelegatedWorkMailboxInteractionD
 async function executeDelegatedWorkLaneJob(job: {
   readonly runArgs: readonly string[];
   readonly executor: DelegatedWorkLaneExecutor;
-}, goOn: () => void): Promise<number> {
+}, onDeliveryFailed: DelegatedWorkMailboxRunCommandDeps["onDeliveryFailed"]): Promise<number> {
   return job.executor === "native_code_worker"
     ? runDelegatedWorkNativeCodeWorkerMailboxRun(job.runArgs)
-    : delegatedWorkMailboxRunCommand([...job.runArgs], { ...delegatedWorkMailboxRunCommandDeps(), onOnlyAnswersFailed: goOn });
+    : delegatedWorkMailboxRunCommand([...job.runArgs], { ...delegatedWorkMailboxRunCommandDeps(), ...(onDeliveryFailed !== undefined ? { onDeliveryFailed } : {}) });
 }
 
 async function delegatedWorkDispatchPolicyFromEvalRecords(

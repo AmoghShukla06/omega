@@ -152,7 +152,7 @@ export interface DelegatedWorkMailboxRunCommandDeps {
   readonly claimRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, sessionId: string, input: JsonObject) => Promise<AgentMailboxDelivery | undefined>;
   readonly appendRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, sessionId: string, input: JsonObject) => Promise<AgentMailboxDelivery>;
   readonly acknowledgeRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, deliveryId: string, input: JsonObject) => Promise<AgentMailboxDelivery>;
-  readonly saveRemoteDelegatedWorkArtifactRecord: (serverUrl: string, auth: ServerAuth, input: JsonObject) => Promise<OmegaDelegatedWorkArtifactRecord>; /** Called at the end of a run that failed only because questions got no complete answer. */ readonly onOnlyAnswersFailed?: () => void;
+  readonly saveRemoteDelegatedWorkArtifactRecord: (serverUrl: string, auth: ServerAuth, input: JsonObject) => Promise<OmegaDelegatedWorkArtifactRecord>; /** Called for each delivery that failed. `stops`: a failure so far may meet the next delivery too. `lasts`: the delivery is finished, so no retry makes up for it. */ readonly onDeliveryFailed?: (failure: { readonly stops: boolean; readonly lasts: boolean }) => void;
 }
 
 export async function delegatedWorkMailboxRunCommand(
@@ -480,7 +480,7 @@ export async function delegatedWorkMailboxRunCommand(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true;
+      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
       if (stops && !hasFlag(args, "--continue-on-failure")) {
         stopReason = "failure";
         break;
@@ -527,7 +527,7 @@ export async function delegatedWorkMailboxRunCommand(
       process.stdout.write(`Mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
     }
   }
-  if (failure && !stops) deps.onOnlyAnswersFailed?.(); return failure ? 1 : 0;
+  return failure ? 1 : 0;
 }
 
 async function delegatedWorkMailboxRunRemote(
@@ -885,7 +885,7 @@ async function delegatedWorkMailboxRunRemote(
     });
     results.push(result);
     if (subagentSession.status !== "succeeded" || undeliveredNote !== "") {
-      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true;
+      failure = true; stops ||= subagentSession.status !== "succeeded" || mailboxRefused(workerEventParser) || workerEventParser?.gaveUp === true; deps.onDeliveryFailed?.({ stops, lasts: ackStatus !== "failed" && ackStatus !== "blocked" });
       if (stops && !hasFlag(args, "--continue-on-failure")) {
         stopReason = "failure";
         break;
@@ -931,7 +931,7 @@ async function delegatedWorkMailboxRunRemote(
       process.stdout.write(`Hosted mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
     }
   }
-  if (failure && !stops) deps.onOnlyAnswersFailed?.(); return failure ? 1 : 0;
+  return failure ? 1 : 0;
 }
 
 /** Binds the server requests made while one event is delivered to the parser's signal, so that giving up on the event stops them. */

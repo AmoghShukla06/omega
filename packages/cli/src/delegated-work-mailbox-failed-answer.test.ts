@@ -171,6 +171,72 @@ describe("a queue of deliveries when the first question gets no answer", () => {
     60_000,
   );
 
+  const poolOfA = ["worker-pool", "--worker", "agent:a", "--max-retries", "2"];
+  /** The worker fails in its nth run. */
+  const failsInRun = (nth: number): string =>
+    `${worker(dir)}if(fs.readFileSync(${JSON.stringify(path.join(dir, "runs"))},'utf8').length===${nth})process.exitCode=1;`;
+  const workersOf = (out: string) => {
+    const json = JSON.parse(out);
+    return {
+      exitCodes: json.workers.map((item: { exitCode: number }) => item.exitCode),
+      receipt: json.poolRecord.artifact.workers,
+    };
+  };
+
+  it.each([
+    ["", []],
+    ["--continue-on-failure", ["--continue-on-failure"]],
+  ])(
+    "worker-pool --max-retries 2 %s still exits with 1 when the retry of another delivery succeeds",
+    async (_name, flags) => {
+      await queue("a", 2);
+      const result = await run([...poolOfA, ...flags], failsInRun(2), firstFails(dir, "fails"));
+      expect(result).toMatchObject({ code: 1, runs: 3, left: ["a2"] });
+      const { exitCodes, receipt } = workersOf(result.out);
+      expect(exitCodes).toEqual([1, 0]);
+      expect(receipt).toMatchObject([{ status: "failed", failed: 1, exitCode: 1, attempts: 2 }]);
+    },
+    60_000,
+  );
+
+  it("worker-pool --max-retries 2 still exits with 1 when the mailbox refused a turn and the retry of another delivery succeeds", async () => {
+    await queue("a", 2);
+    const append = FileAgentMailboxStore.prototype.appendDelivery;
+    let refused = 0;
+    const spy = vi
+      .spyOn(FileAgentMailboxStore.prototype, "appendDelivery")
+      .mockImplementation(function (this: FileAgentMailboxStore, input) {
+        if (input.message.metadata?.workerTurnKind === "question" && refused++ === 0)
+          return Promise.reject(new Error("refused"));
+        return append.call(this, input);
+      });
+    try {
+      const flags = [...poolOfA, "--continue-on-failure"];
+      const result = await run(flags, failsInRun(2), "console.log('this one')");
+      expect(result).toMatchObject({ code: 1, runs: 3, left: ["a2"] });
+      expect(workersOf(result.out).exitCodes).toEqual([1, 0]);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+
+  it.each([
+    ["failed", 1, []],
+    ["was recorded as failed with --ack-status", 0, ["--ack-status", "failed"]],
+  ])(
+    "worker-pool --max-retries 2 exits with 0 when a delivery without an answer %s and its retry gets one",
+    async (_name, failingRun, flags) => {
+      await queue("a", 1);
+      const pool = ["worker-pool", "--worker", "agent:a", "--max-retries", "1", ...flags];
+      const result = await run(pool, failsInRun(failingRun), firstFails(dir, "fails"));
+      expect(result).toMatchObject({ code: 0, runs: 2, left: ["a1"] });
+      const { exitCodes, receipt } = workersOf(result.out);
+      expect(exitCodes).toEqual([1, 0]);
+      expect(receipt).toMatchObject([{ status: "ready", failed: 0, exitCode: 0, attempts: 2 }]);
+    },
+    60_000,
+  );
+
   it.each([
     ["mailbox-run --max-deliveries 3", [...a, "--max-deliveries", "3"], 3],
     ["mailbox-run --watch", [...a, ...watch], 3],
