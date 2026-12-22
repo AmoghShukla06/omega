@@ -109,7 +109,7 @@ describe("omega web: a streamed answer is live", () => {
     const model = scriptedModel([
       {
         words: ["Probably ", "Lyon."],
-        toolCalls: [{ id: "call_1", name: "file_list", input: { path: "." } }],
+        toolCalls: [{ id: "call_1", name: "file_list", arguments: { path: "." } }],
       },
       { words: ["The capital ", "is Paris."] },
     ]);
