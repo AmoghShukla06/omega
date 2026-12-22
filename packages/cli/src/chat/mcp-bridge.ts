@@ -747,7 +747,7 @@ async function bridgeChatMcpServer(
       options.hintSurface ?? "interactive",
       shown
     );
-    const sandboxHint = pluginMcpSandboxHint(server, env);
+    const sandboxHint = pluginMcpSandboxHint(server, env, raw);
     const note = sandboxHint === undefined ? hint.note : `${hint.note}\n    ${sandboxHint}`;
     return {
       kind: "unavailable",
@@ -885,16 +885,25 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
  * The one line that says what a confined plugin server may reach and how to widen it. A plugin server
  * that needs the network fails inside the sandbox; this line goes with that failure so it is not silent.
  */
-export function pluginMcpSandboxHint(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): string | undefined {
+export function pluginMcpSandboxHint(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv, failure?: string): string | undefined {
   const config = server.pluginSandbox;
   if (config === undefined) return undefined;
   const managedForced = loadManagedSettings(env).settings.sandbox?.confineMcp === true;
   if (!config.confine && !managedForced) return undefined;
+  if (failure !== undefined && /Sandbox shell confinement is required but unavailable|cannot be enforced for a local command on this host/u.test(failure)) {
+    const host = process.platform === "linux"
+      ? ` Linux needs python3, unprivileged user namespaces (on Ubuntu: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0)${config.network.length > 0 ? " and the ip command (iproute2)" : ""}.`
+      : "";
+    const without = managedForced
+      ? "Managed policy keeps it confined, so it cannot run here without the sandbox."
+      : `To run it without the sandbox, with your full access, add "confine": false to this server in the plugin's manifest, then run omega plugins add again.`;
+    return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' was not started, because this computer cannot make the sandbox it runs in.${host} ${without}`;
+  }
   const reach = config.network.length > 0 ? `network only to ${config.network.join(", ")}` : "no network";
   const widen = managedForced
     ? "managed policy keeps it confined"
     : `if it needs more, add "network": ["<host>"] or "confine": false to this server in the plugin's manifest, then run omega plugins add again`;
-  return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' runs in the sandbox with ${reach}; ${widen}.`;
+  return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' runs in the sandbox with ${reach} and writes only to its own folder; ${widen}.`;
 }
 
 /** Append the sandbox line to a failed call's error, keeping the error object (and sync throws) as they were. */
@@ -1011,7 +1020,11 @@ function pluginMcpSandboxClient(
     spawn: (request) => sandbox.spawn({
       command: request.command,
       args: [...request.args],
-      env: Object.fromEntries(Object.entries(request.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+      env: {
+        // Node's own fetch reads the sandbox's proxy variables only when told to, and npx needs a cache folder it may write.
+        ...(config.network.length > 0 ? { NODE_USE_ENV_PROXY: "1", npm_config_cache: path.join(config.root, ".npm") } : {}),
+        ...Object.fromEntries(Object.entries(request.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+      }
     }),
     dispose: () => sandbox.dispose()
   });

@@ -51,7 +51,7 @@ The manifest parser and its rules (`packages/core/src/plugin-manifest.ts:19-23`,
 
 A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16](../../../examples/cookbook/16-mcp-notes-agent/README.md)'s notes server, copied into the directory as `notes-server.mjs`:
 
-<!-- include: examples/docs/integrations/ix2/plugins/notes-plugin/omega.plugin.json#L1-L29 -->
+<!-- include: examples/docs/integrations/ix2/plugins/notes-plugin/omega.plugin.json#L1-L30 -->
 ```json
 {
   "manifest": "omega-plugin/v1",
@@ -76,6 +76,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
         "command": "node",
         "args": ["${pluginRoot}/notes-server.mjs"],
         "env": { "NOTES_FILE": "${config:NOTES_FILE}" },
+        "confine": false,
         "tools": ["add_note", "list_notes"]
       }
     ],
@@ -84,7 +85,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
 }
 ```
 
-`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
+`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. In `omega chat` a plugin's server runs in the sandbox, where it writes only to its own folder and has no network; this one writes a file you choose, so its manifest says `"confine": false`. `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
 
 ### Read what it will do, then install it
 
@@ -197,7 +198,7 @@ The first run has no `NOTES_FILE`, so nothing starts; the second has it. Pass `i
 
 ## A third-party server as a plugin
 
-A plugin needs no code of its own. This manifest runs the MCP project's `filesystem` server with `npx`, limited to the folder in `FILES_ROOT`, and allows two of its tools:
+A plugin needs no code of its own. This manifest runs the MCP project's `filesystem` server with `npx`, limited to the folder in `FILES_ROOT`, and allows two of its tools. `network` names the one host `npx` needs, because chat gives a plugin's server no other:
 
 <!-- include: examples/docs/integrations/ix2/plugins/files-plugin/omega.plugin.json -->
 ```json
@@ -223,6 +224,7 @@ A plugin needs no code of its own. This manifest runs the MCP project's `filesys
         "name": "files",
         "command": "npx",
         "args": ["-y", "@modelcontextprotocol/server-filesystem@2026.8.31", "${config:FILES_ROOT}"],
+        "network": ["registry.npmjs.org"],
         "tools": ["list_directory", "read_text_file"]
       }
     ]

@@ -52,6 +52,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
         "command": "node",
         "args": ["${pluginRoot}/notes-server.mjs"],
         "env": { "NOTES_FILE": "${config:NOTES_FILE}" },
+        "confine": false,
         "tools": ["add_note", "list_notes"]
       }
     ]
@@ -59,7 +60,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 }
 ```
 
-`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. Read the program it runs, `notes-server.mjs`, first.
+`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` runs the server outside chat's sandbox, because it writes a file you choose; without it a plugin's server writes only to its own folder and reaches only the hosts its `network` list names. Read the program it runs, `notes-server.mjs`, first.
 
 ### Install it switched off
 

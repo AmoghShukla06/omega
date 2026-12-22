@@ -21,6 +21,7 @@
         "command": "node",
         "args": ["${pluginRoot}/notes-server.mjs"],
         "env": { "NOTES_FILE": "${config:NOTES_FILE}" },
+        "confine": false,
         "tools": ["add_note", "list_notes"]
       }
     ]

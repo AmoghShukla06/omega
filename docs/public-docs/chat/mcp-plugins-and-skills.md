@@ -263,12 +263,15 @@ A plugin is a directory with an `omega.plugin.json` that declares an MCP server.
         "command": "node",
         "args": ["${pluginRoot}/tracker-server.ts"],
         "env": { "TRACKER_FILE": "${config:TRACKER_FILE}" },
+        "confine": false,
         "tools": ["list_issues", "get_issue", "comment_on_issue"]
       }
     ]
   }
 }
 ```
+
+`"confine": false` lets this server write the tracker file you choose. Without it, chat runs a plugin's server in the sandbox, where it writes only to its own folder and reaches only the hosts its `network` list names.
 
 Install it, then start the chat before and after its setting is in the environment:
 

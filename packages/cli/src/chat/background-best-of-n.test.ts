@@ -70,9 +70,9 @@ describe("background best-of-N", () => {
         command: "env; echo verified",
         cwd: worktree,
       });
-      // A host that cannot hold network "none" (for example Ubuntu with unprivileged user namespaces
-      // restricted) fails the check closed, with the fix in its output, instead of running it with network.
-      if (!result.passed && /network 'none' cannot be enforced/u.test(result.output ?? ""))
+      // A host that cannot make the sandbox or hold network "none" (for example Ubuntu with unprivileged user
+      // namespaces restricted) fails the check closed, with the fix in its output, instead of running it with network.
+      if (!result.passed && /network 'none' cannot be enforced|Sandbox shell confinement is required but unavailable/u.test(result.output ?? ""))
         context.skip();
       expect(result.passed).toBe(true);
       expect(result.output).toContain("verified");

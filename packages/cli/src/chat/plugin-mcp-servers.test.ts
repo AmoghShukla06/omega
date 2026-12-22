@@ -214,13 +214,26 @@ describe("a confined plugin server that needs the network", () => {
   it("names the plugin, what it may reach and how to declare hosts or opt out", () => {
     const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
     expect(pluginMcpSandboxHint(server({ network: [], confine: true }), env)).toBe(
-      "Plugin acme.wordcount: MCP server 'acme.wordcount.wordcount' runs in the sandbox with no network; if it needs more, add \"network\": [\"<host>\"] or \"confine\": false to this server in the plugin's manifest, then run omega plugins add again."
+      "Plugin acme.wordcount: MCP server 'acme.wordcount.wordcount' runs in the sandbox with no network and writes only to its own folder; if it needs more, add \"network\": [\"<host>\"] or \"confine\": false to this server in the plugin's manifest, then run omega plugins add again."
     );
     expect(pluginMcpSandboxHint(server({ network: ["api.acme.example"], confine: true }), env)).toContain("network only to api.acme.example");
     expect(pluginMcpSandboxHint(server({ network: [], confine: false }), env)).toBeUndefined();
     expect(pluginMcpSandboxHint({ name: "own", command: "node" }, env)).toBeUndefined();
   });
 
+  it("says the server was not started, and how to run it, on a computer that cannot make the sandbox", async () => {
+    const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
+    for (const refusal of [
+      "Sandbox shell confinement is required but unavailable, so the command was refused: no mechanism available.",
+      "Sandbox network 'none' cannot be enforced for a local command on this host, so the command was refused: no user namespace."
+    ]) {
+      const failed = await loadChatMcpTools([server({ network: [], confine: true })], { env, mcpClientFactory: () => { throw new Error(refusal); } });
+      const notes = failed.notes.join("\n");
+      expect(notes).toContain("MCP server 'acme.wordcount.wordcount' was not started, because this computer cannot make the sandbox it runs in.");
+      expect(notes).toContain('To run it without the sandbox, with your full access, add "confine": false to this server');
+      expect(notes).not.toContain("runs in the sandbox with no network");
+    }
+  });
   it("puts that line on a failed start and on a failed call", async () => {
     const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
     const failed = await loadChatMcpTools([server({ network: [], confine: true })], {

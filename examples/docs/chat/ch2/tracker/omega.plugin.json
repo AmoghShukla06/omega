@@ -21,6 +21,7 @@
         "command": "node",
         "args": ["${pluginRoot}/tracker-server.ts"],
         "env": { "TRACKER_FILE": "${config:TRACKER_FILE}" },
+        "confine": false,
         "tools": ["list_issues", "get_issue", "comment_on_issue"]
       }
     ]

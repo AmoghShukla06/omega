@@ -20,6 +20,7 @@
         "name": "files",
         "command": "npx",
         "args": ["-y", "@modelcontextprotocol/server-filesystem@2026.8.31", "${config:FILES_ROOT}"],
+        "network": ["registry.npmjs.org"],
         "tools": ["list_directory", "read_text_file"]
       }
     ]
