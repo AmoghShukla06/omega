@@ -2,14 +2,14 @@
 // a decision on that step is taken only from a listed caller: the serve auth user's identity or email, or the id of a
 // `user:<id>` receipt actor. Every decision path calls checkStepApprovers before it claims the row
 // (interrupts/decisions.ts: one interrupt, a batch, and so the approvals route and channels too), and the run's resume
-// route on the gate its body selected before the run goes on (routes/run-actions.ts), so a refusal decides nothing. A value that is not a non-empty list of non-blank strings refuses everyone (fail closed), and so does a gate
-// whose step cannot be found (one in a subworkflow or map is found by its lifted path). A step that names no approvers
-// keeps the roles check alone. Under `omega dev` the one local caller is OMEGA_APPROVER when set, else the
-// OS user name (as `omega workflow approve` names the CLI user), and a step's approvers are checked against that name.
+// route on the gate its body selected before the run goes on (routes/run-actions.ts), so a refusal decides nothing. A value that is not a non-empty list of non-blank strings refuses everyone (fail closed), as does a gate
+// whose step cannot be found (one in a subworkflow or map is found by its lifted path) or whose run's workflow cannot be
+// read. A step that names no approvers keeps the roles check alone. Under `omega dev` the one local caller is OMEGA_APPROVER
+// when set, else the OS user name (as `omega workflow approve` names the CLI user), and a step's approvers are checked against it.
 
 import { userInfo } from "node:os";
 import { workflowRunApprovalPath, workflowRunApprovalRequests, type AgentWorkflow, type WorkflowRunRecord } from "@omega/core";
-import { approvalRefusalError } from "@omega/studio-protocol";
+import { approvalRefusalError, StudioProtocolError } from "@omega/studio-protocol";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import type { StudioServerState } from "../routes/route.js";
 import type { StudioInterruptRow } from "../interrupts/interrupt-store.js";
@@ -138,17 +138,25 @@ export function localApproverIdentity(env: NodeJS.ProcessEnv = process.env): str
  * Refuses (403 APPROVAL_NOT_ALLOWED) a decision on an approval step that names approvers when the caller is not one of
  * them: under omega serve the authenticated caller (the operator key included), under omega dev the local approver
  * name (localApproverIdentity). A gate inside a subworkflow or map is the embedded step `path` (approvalPathOf) leads
- * to, and a gate whose step cannot be found refuses everyone. Any other row, or a step with no approvers, passes.
+ * to. A gate whose step or run's workflow cannot be read refuses everyone. Any other row, or a step with no approvers, passes.
  */
 export function checkStepApprovers(
   state: Pick<StudioServerState, "identity">, row: Pick<StudioInterruptRow, "id" | "kind" | "nodeId">, workflow: WorkflowShape | undefined,
   actor: string, user: ServeAuthUser | undefined, path?: readonly string[]
 ): void {
   if (row.kind !== "approval") return;
+  if (workflow === undefined) throw unreadableWorkflowRefusal(row.id);
   const approvers = stepApproversOf(workflow, row.nodeId, path);
   if (approvers === undefined) return;
   const local = localApproverIdentity();
   const ids = state.identity?.mode === "serve" ? approverIdentitiesOf(actor, user) : local === undefined ? [] : [local];
   if (approvers !== "invalid" && ids.some((id) => approvers.includes(id))) return;
   throw approvalRefusalError("APPROVAL_NOT_ALLOWED", { interruptId: row.id });
+}
+
+/** The 403 for an approval on a run whose workflow cannot be read: no step to read approvers from, so no one may decide it. */
+function unreadableWorkflowRefusal(interruptId: string): StudioProtocolError {
+  const cause = "The run's workflow cannot be read, so who may decide this approval cannot be checked.";
+  const next = "Check that the run's record is in the run store, then decide again.";
+  return new StudioProtocolError("approval_not_allowed", cause, 403, { refusal: { code: "APPROVAL_NOT_ALLOWED", kind: "policy", cause, next }, interruptId });
 }

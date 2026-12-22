@@ -626,7 +626,7 @@ export async function main(endpoint = process.env.SECRETS_URL ?? "http://127.0.0
 
 <!-- annotations -->
 1. Named in the evidence, like every provider's `id`.
-2. Every request goes to this URL, as given.
+2. Every request goes to this URL, as given. It must be `https`, or `http` on a loopback address.
 3. Sent with every request, after `content-type: application/json`.
 4. Every request goes through this function: here the global `fetch`, with a timeout of one second.
 5. The body is the reference without its `providerId`: `name`, `namespace`, `version`, `path` and `metadata`, when present.
@@ -658,7 +658,7 @@ The last two lines are the first request the service received.
 | a body that is not JSON, or no answer before `fetch` fails | `failed`, with the error in `summary` |
 
 - **`id`** is required, and names the provider as for the callback provider.
-- **`endpoint`** is required: the URL of every request, used as given. The service reads the reference from the body. The URL is not checked when the provider is made; one that `fetch` cannot use makes every secret `failed`.
+- **`endpoint`** is required: the URL of every request, used as given. The service reads the reference from the body. It must be `https`, or plain `http` to this machine (`localhost`, `127.x.x.x` or `[::1]`). The URL is checked at each resolve, not when the provider is made: any other endpoint, or one that `fetch` cannot use, makes every secret `failed` with nothing sent. Put a plain-http service on another host behind `https` or a loopback proxy. A redirect is not followed: it is `failed`, so the headers reach the endpoint only.
 - **`headers`** are added to every request after `content-type: application/json`, and are read at each request, so a change to the object reaches the next one. Put the service's credential here. A lowercase `content-type` key replaces the default. A `Content-Type` key is a second header, and the service receives both values joined.
 - **`fetch`** replaces the global `fetch` for every request. The provider does not retry, and passes `fetch` a signal that aborts the request after `timeoutMs`. With `timeoutMs` set to `0` there is no signal, so a service that does not answer keeps the resolve and its worker blocked as long as `fetch` keeps waiting. Pass a `fetch` that adds a timeout, a proxy or a client certificate, or answers in tests. When neither it nor the global `fetch` is a function, every secret is `failed`.
 
@@ -666,7 +666,7 @@ A 2xx answer of `{"status":"resolved"}` with no `value` is `missing`, as for the
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/secrets.ts:124-131`. The provider reads `fetch` at each resolve, fails when it is not a function, sets a timeout signal from `timeoutMs`, 10000 ms by default, posts the reference's fields with the headers after `content-type`, maps an error status, and reads the body's value or status (`packages/core/src/secrets.ts:201-267`); an empty or non-object body is read as `{}`, and a body that is not JSON throws (`packages/core/src/secrets.ts:586-593`), which `resolveOmegaSecretReference` grades `failed` (`packages/core/src/secrets.ts:305-313`). `invoke` and `invocation-poll` build their provider from the flags (`packages/cli/src/runtime-adapter-command.ts:631-647`, `packages/cli/src/runtime-adapter-command.ts:810-816`, `packages/cli/src/runtime-adapter-command.ts:1124-1165`). The test also checks each error status, the headers object read at each request, a `Content-Type` sent next to the default, an endpoint that is not a URL, a body that is not JSON, a `fetch` that is not a function, and a `resolved` answer with no value graded `missing`, which blocks both adapters.
+The options are `packages/core/src/secrets.ts:124-131`. The provider reads `fetch` at each resolve, fails when it is not a function or the endpoint is neither `https` nor loopback `http`, does not follow a redirect, sets a timeout signal from `timeoutMs`, 10000 ms by default, posts the reference's fields with the headers after `content-type`, maps an error status, and reads the body's value or status (`packages/core/src/secrets.ts:201-267`); an empty or non-object body is read as `{}`, and a body that is not JSON throws (`packages/core/src/secrets.ts:586-593`), which `resolveOmegaSecretReference` grades `failed` (`packages/core/src/secrets.ts:305-313`). `invoke` and `invocation-poll` build their provider from the flags (`packages/cli/src/runtime-adapter-command.ts:631-647`, `packages/cli/src/runtime-adapter-command.ts:810-816`, `packages/cli/src/runtime-adapter-command.ts:1124-1165`). The test also checks each error status, the headers object read at each request, a `Content-Type` sent next to the default, a plain-http endpoint on another host and a redirect (both `failed`, with nothing sent after them), an endpoint that is not a URL, a body that is not JSON, a `fetch` that is not a function, and a `resolved` answer with no value graded `missing`, which blocks both adapters.
 
 </details>
 
