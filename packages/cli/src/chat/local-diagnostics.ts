@@ -152,11 +152,15 @@ function entryHash(key: Buffer, entry: Omit<DiagnosticEntry, "hash">): string {
     entry.detail ?? "",
     entry.latencyMs !== undefined ? String(entry.latencyMs) : ""
   ];
-  // Keep the original hash preimage for old ledgers. New structured receipts add one final field,
-  // so existing opt-in history remains verifiable after an upgrade.
+  // Only a timing sample adds a field, so entries recorded without one keep their original hash.
   if (entry.perf !== undefined) fields.push(JSON.stringify(entry.perf));
   fields.push(entry.createdAt, entry.sessionId ?? "", entry.prevHash);
   return createHmac("sha256", key).update(fields.join("\n")).digest("hex");
+}
+
+/** Signs the operator's opt-in, so an `enabled` flag that arrives with a cloned repo turns nothing on. */
+function consentSignature(key: Buffer, consentAt: string): string {
+  return createHmac("sha256", key).update([LOCAL_DIAGNOSTICS_PROTOCOL, "consent", consentAt].join("\n")).digest("hex");
 }
 
 /** True when `entries` form an intact keyed-HMAC chain from genesis under this machine's key. */
@@ -194,9 +198,13 @@ export function loadLocalDiagnostics(workspaceRoot: string, env: NodeJS.ProcessE
   } catch {
     return { enabled: false, entries: [], chainOk: false };
   }
-  const container = parsed as { readonly enabled?: unknown; readonly consentAt?: unknown; readonly entries?: unknown; readonly quarantined?: unknown };
-  const enabled = container?.enabled === true;
+  const container = parsed as { readonly enabled?: unknown; readonly consentAt?: unknown; readonly consentSig?: unknown; readonly entries?: unknown; readonly quarantined?: unknown };
   const consentAt = typeof container?.consentAt === "string" ? container.consentAt : undefined;
+  const key = readKey(env);
+  const enabled = container?.enabled === true
+    && consentAt !== undefined
+    && key !== undefined
+    && container.consentSig === consentSignature(key, consentAt);
   const quarantined = readQuarantineNotices(container?.quarantined, workspaceRoot);
   const list = Array.isArray(container?.entries) ? container.entries : undefined;
   if (list === undefined) {
@@ -306,7 +314,7 @@ export function setLocalDiagnosticsConsent(input: SetDiagnosticsConsentInput): L
   const now = input.now ?? (() => new Date());
   const snapshot = loadLocalDiagnostics(input.workspaceRoot, env);
   const consentAt = now().toISOString();
-  writeLedger(input.workspaceRoot, {
+  writeLedger(input.workspaceRoot, env, {
     enabled: input.enabled,
     consentAt,
     entries: snapshot.entries,
@@ -383,7 +391,7 @@ export function recordDiagnosticEvent(input: RecordDiagnosticInput): RecordDiagn
     ...(input.latencyMs !== undefined ? { latencyMs: input.latencyMs } : {}),
     ...(perf !== undefined ? { perf } : {}),
     createdAt: now().toISOString(),
-    ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+    ...(input.sessionId !== undefined ? { sessionId: redactSensitiveText(input.sessionId) } : {}),
     prevHash: base.length > 0 ? (base[base.length - 1] as DiagnosticEntry).hash : GENESIS_HASH
   };
   let entries: DiagnosticEntry[] = [...base, { ...unhashed, hash: entryHash(key, unhashed) }];
@@ -391,7 +399,7 @@ export function recordDiagnosticEvent(input: RecordDiagnosticInput): RecordDiagn
   if (excess > 0) {
     entries = rechain(key, entries.filter((candidate) => candidate.perf === undefined || excess-- <= 0));
   }
-  writeLedger(input.workspaceRoot, {
+  writeLedger(input.workspaceRoot, env, {
     enabled: true,
     ...(snapshot.consentAt !== undefined ? { consentAt: snapshot.consentAt } : {}),
     entries,
@@ -446,8 +454,9 @@ export function buildDiagnosticPerfReport(
     if (perf === undefined) return [];
     return [{ id: entry.id, createdAt: entry.createdAt, ...(entry.sessionId !== undefined ? { sessionId: entry.sessionId } : {}), ...perf }];
   });
-  const current = all.filter((sample) => sample.sessionId === currentSessionId);
-  const baseline = all.filter((sample) => sample.sessionId !== currentSessionId);
+  const storedSessionId = redactSensitiveText(currentSessionId);
+  const current = all.filter((sample) => sample.sessionId === storedSessionId);
+  const baseline = all.filter((sample) => sample.sessionId !== storedSessionId);
   const latestCurrent = current.at(-1);
   const contextHigh = latestCurrent !== undefined && latestCurrent.context.pct >= 80;
   const currentSession = perfStats(current);
@@ -489,6 +498,7 @@ function quarantineLedger(workspaceRoot: string, at: Date): string {
 
 function writeLedger(
   workspaceRoot: string,
+  env: NodeJS.ProcessEnv,
   ledger: {
     readonly enabled: boolean;
     readonly consentAt?: string;
@@ -505,6 +515,7 @@ function writeLedger(
         protocol: LOCAL_DIAGNOSTICS_PROTOCOL,
         enabled: ledger.enabled,
         ...(ledger.consentAt !== undefined ? { consentAt: ledger.consentAt } : {}),
+        ...(ledger.enabled && ledger.consentAt !== undefined ? { consentSig: consentSignature(loadOrCreateKey(env), ledger.consentAt) } : {}),
         ...(ledger.quarantined.length > 0 ? { quarantined: ledger.quarantined } : {}),
         entries: ledger.entries
       },

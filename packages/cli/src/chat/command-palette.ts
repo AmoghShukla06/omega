@@ -2597,7 +2597,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/health": "/health [--json] | /reliability [--json]",
   "/framework": "/framework [--json]",
   "/platforms": "/platforms [query] [--category continue-session|account|cloud-workflow|integration|terminal] [--status local-alternative-available|external-action-required|workflow-equivalent-available] [--include-compat] [--parity] [--coverage native|native-alias|posture|workflow-equivalent] [--json] | /compat [query] [--category <category>] [--status <status>] [--include-compat] [--json] | /parity [query] [--category <category>] [--status <status>] [--json]",
-  "/doctor": "/doctor [--json]",
+  "/doctor": "/doctor [perf] [--json]",
   "/debug": "/debug [--json]",
   "/models": "/models [--json]",
   "/model": "/model [name] [--json]",

@@ -47,7 +47,7 @@ async function startController(diagnostics: boolean) {
   const c = collector();
   await controller.start(c.handlers);
   controller.setWorkflowMode?.("direct");
-  return { controller, c, workspaceRoot };
+  return { controller, c, provider, workspaceRoot };
 }
 
 describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () => {
@@ -64,6 +64,7 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
     const [entry] = snapshot.entries;
     expect(entry).toMatchObject({ kind: "latency", summary: "TUI turn settled" });
     expect(["context", "durationMs", "toolCount", "toolTimeMs", "ttftMs", "version"]).toEqual(expect.arrayContaining(Object.keys(entry!.perf!)));
+    expect(entry!.perf!.ttftMs).toBeLessThanOrEqual(entry!.perf!.durationMs);
     const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
     expect(raw).not.toContain("4f1c");
     expect(raw).not.toContain("9b2e");
@@ -77,6 +78,24 @@ describe("TUI turn-timing receipt in the opt-in local diagnostics ledger", () =>
       expect(line).not.toBe("");
     }, { timeout: 10_000 });
     expect(JSON.parse(line)).toMatchObject({ perf: { enabled: true, chainOk: true, currentSession: { count: 1 }, baseline: { count: 0 } } });
+  }, 60_000);
+
+  it("counts the turn's settled tools and never stores a tool name or its arguments", async () => {
+    const { controller, c, provider, workspaceRoot } = await startController(true);
+    const fixture = provider as unknown as { reply: () => Promise<unknown> };
+    const answer = fixture.reply.bind(provider);
+    let calls = 0;
+    fixture.reply = async () => {
+      calls += 1;
+      return calls === 1 ? { content: "", toolCalls: [{ id: "t1", name: "fixture_missing_tool", arguments: { q: "7d3a" } }] } : answer();
+    };
+    await settleTurn(controller, c, PROMPT);
+
+    await vi.waitFor(() => { expect(loadLocalDiagnostics(workspaceRoot).entries).toHaveLength(1); }, { timeout: 5_000 });
+    expect(loadLocalDiagnostics(workspaceRoot).entries[0]!.perf).toMatchObject({ toolCount: 1 });
+    const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
+    expect(raw).not.toContain("fixture_missing_tool");
+    expect(raw).not.toContain("7d3a");
   }, 60_000);
 
   it("writes no ledger and no key when diagnostics are off", async () => {

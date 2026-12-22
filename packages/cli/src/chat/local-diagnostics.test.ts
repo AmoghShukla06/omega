@@ -1,11 +1,12 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   buildDiagnosticPerfReport,
   loadLocalDiagnostics,
+  localDiagnosticsKeyPath,
   localDiagnosticsPath,
   MAX_PERF_SAMPLES,
   recordDiagnosticEvent,
@@ -218,6 +219,25 @@ describe("local diagnostics — opt-in ledger", () => {
     expect(report.contextHigh).toBe(true);
     expect(report.hint).toContain("/compact");
     expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(true);
+  });
+
+  it("ignores an enabled flag this machine never signed, so a cloned repo cannot turn recording on", () => {
+    const file = localDiagnosticsPath(workspaceRoot);
+    mkdirSync(path.dirname(file), { recursive: true });
+    for (const forged of [{ enabled: true, entries: [] }, { enabled: true, consentAt: "2026-07-02T10:00:00.000Z", consentSig: "0".repeat(64), entries: [] }]) {
+      writeFileSync(file, JSON.stringify(forged));
+      const record = () => recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", env, now });
+      expect(record()).toEqual({ recorded: false, reason: "disabled" });
+      expect(existsSync(localDiagnosticsKeyPath(env))).toBe(false);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(forged);
+    }
+
+    // The operator's own opt-in is signed and survives each append; a flag signed on another machine is not ours.
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "error", summary: "one", env, now });
+    expect(loadLocalDiagnostics(workspaceRoot, env)).toMatchObject({ enabled: true, chainOk: true });
+    writeFileSync(localDiagnosticsKeyPath(env), "a".repeat(64));
+    expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(false);
   });
 
   const timing = { version: "1.6.0", durationMs: 120, toolCount: 0, toolTimeMs: 0, context: { used: 10, max: 100, pct: 10, estimated: true } };
