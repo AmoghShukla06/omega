@@ -74,6 +74,48 @@ describe("/merge-task: the merge turn reads the lane's new files from its checko
     expectMergeTurnRead(provider);
   }, 60_000);
 
+  it("leaves the content of new files under protected paths out of the prompt, and says they are not merged", async () => {
+    const workspace = gitWorkspace({ "a.txt": "base\n" });
+    roots.push(workspace);
+    const provider = new LaneMergeProvider({
+      lane: (checkout) =>
+        writeFiles(checkout, {
+          ".env": "kept back one\n",
+          ".env.example": "for everyone\n",
+          ".ssh/id": "kept back two\n",
+          "secrets/k.txt": "kept back three\n",
+        }),
+      merge: (checkout) => [
+        { name: "file_read", arguments: { path: `${checkout}/secrets/k.txt` } },
+        { name: "file_write", arguments: { path: ".env.example", content: "for everyone\n" } },
+      ],
+    });
+    let output = "";
+    await chatCommand(["--model", "fixture", "--session", "merge-protected"], {
+      stdout: {
+        write: (text) => {
+          output += text;
+          return true;
+        },
+      },
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: (async function* () {
+        for (const line of ["/background coder add the files", "/tasks", "/merge-task bg-1", "/exit"])
+          yield line;
+      })(),
+      confirm: async () => true,
+    });
+    expect(provider.mergePrompt).toContain("?? secrets/k.txt");
+    expect(provider.mergePrompt).toContain("+for everyone");
+    expect(provider.mergePrompt).not.toContain("kept back");
+    expect(provider.results.at(-1)?.text).toContain("protected path");
+    expect(output).toContain("3 files not merged yet (.env, .ssh/id, secrets/k.txt)");
+  }, 60_000);
+
   it("full-screen chat", async () => {
     const workspace = gitWorkspace({ "a.txt": "base\n" });
     roots.push(workspace);

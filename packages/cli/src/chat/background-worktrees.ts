@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
 import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js"; import { chatDiffExclusions } from "./diff-exclusions.js";
+import { recordedDiffParts } from "./background-worktree-base.js";
 
 /**
  * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
@@ -205,7 +206,13 @@ export async function sweepStaleBackgroundWorktrees(input: {
   return removedCount;
 }
 
-/** What the lane changed: its status, stat and diff, new files included, tracked changes first. */
+/** `recordedDiffParts` reads the file names back, whatever prefixes git is set to print. */
+const DIFF_FOR_RECORD = ["diff", "--color=never", "--src-prefix=a/", "--dst-prefix=b/"] as const;
+
+/**
+ * What the lane changed: its status, stat and diff, new files included, tracked changes first. The diff goes into a
+ * model prompt, so it leaves out the content of chat's protected paths; the status and the stat still name those files.
+ */
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
   if (!isBackgroundWorktreePath(worktree.path)) {
     return worktree;
@@ -213,7 +220,7 @@ export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktr
   const [everyFile, trackedStat, trackedDiff] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=all"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
-    gitOutput(worktree.path, ["diff", "--color=never", "HEAD", "--", ".", ...chatDiffExclusions(worktree.path)], GIT_DIFF_TIMEOUT_MS)
+    gitOutput(worktree.path, [...DIFF_FOR_RECORD, "HEAD", "--", ".", ...chatDiffExclusions(worktree.path)], GIT_DIFF_TIMEOUT_MS)
   ]);
   const listed = everyFile !== undefined && everyFile.length <= MAX_STATUS_CHARS;
   const added = listed && /^\?\? /mu.test(everyFile) ? await newFilesDiff(worktree.path) : undefined;
@@ -240,7 +247,7 @@ async function newFilesDiff(checkout: string): Promise<{ readonly stat: string |
     const [stat, diff] = await Promise.all([
       gitOutput(checkout, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS, env),
       // Against the index, only the files just marked count as added.
-      gitOutput(checkout, ["diff", "--color=never", "--diff-filter=A"], GIT_DIFF_TIMEOUT_MS, env)
+      gitOutput(checkout, [...DIFF_FOR_RECORD, "--diff-filter=A", "--", ".", ...chatDiffExclusions(checkout)], GIT_DIFF_TIMEOUT_MS, env)
     ]);
     return { stat, diff };
   } catch {
@@ -309,11 +316,10 @@ export async function compareRecordWithWorkspace(input: {
   if (topLevel === undefined) return undefined;
   const now = repositoryPaths(input.workspaceRoot, topLevel, input.written);
   const before = repositoryPaths(input.workspaceRoot, topLevel, input.writtenBefore);
-  const whole = (input.worktree.diffSummary ?? "").split(/^(?=diff --git )/mu)
-    .filter((part) => !part.endsWith("\n... truncated ...") && !/^Binary files .* differ$/mu.test(part));
+  const parts = recordedDiffParts(input.worktree.diffSummary);
   const pending = input.changed.filter((file) => {
-    const part = whole.find((candidate) => candidate.split("\n", 1)[0]!.endsWith(` b/${file}`));
-    if (part === undefined) return true;
+    const part = parts.get(file);
+    if (part === undefined || part.endsWith("\n... truncated ...") || /^Binary files .* differ$/mu.test(part)) return true;
     if (/^deleted file mode /mu.test(part)) return existsSync(path.join(topLevel, file));
     return !now.has(file) && !before.has(file);
   });

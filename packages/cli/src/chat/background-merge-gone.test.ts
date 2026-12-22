@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  git,
   gitWorkspace,
   LaneMergeProvider,
   laneRuntime,
@@ -20,9 +21,14 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-async function laneWithoutCheckout(files: Readonly<Record<string, string | Uint8Array>>) {
-  const workspace = gitWorkspace({ "a.txt": "base\n" });
+async function laneWithoutCheckout(
+  files: Readonly<Record<string, string | Uint8Array>>,
+  base: Readonly<Record<string, string>> = {},
+  gitConfig: Readonly<Record<string, string>> = {},
+) {
+  const workspace = gitWorkspace({ "a.txt": "base\n", ...base });
   roots.push(workspace);
+  for (const [key, value] of Object.entries(gitConfig)) git(workspace, "config", key, value);
   const { runtime } = await laneRuntime(
     workspace,
     new LaneMergeProvider({ lane: (checkout) => writeFiles(checkout, files) }),
@@ -65,6 +71,53 @@ describe("a task whose checkout is gone", () => {
     expect(routed.prompt).toContain("incomplete");
     expect(routed.prompt).toMatch(/do not recreate/i);
     expect(routed.note).toContain("incomplete");
+  });
+
+  it.each([
+    ["new", {}],
+    ["changed", { ".env": "base\n" }],
+  ])(
+    "says that a %s file under a protected path is only named, and never counts it as merged",
+    async (_name, base) => {
+      const { workspace, runtime, task, routed } = await laneWithoutCheckout(
+        { ".env": "kept back\n", ".env.example": "for everyone\n" },
+        base,
+      );
+      expect(routed.prompt).toContain("+for everyone");
+      expect(routed.prompt).not.toContain("kept back");
+      expect(routed.prompt).toContain("incomplete (some files are only named)");
+      expect(routed.note).toContain("incomplete: some files are only named");
+      const written = { ".env": "guessed\n", ".env.example": "for everyone\n" };
+      writeFiles(workspace, written);
+      const artifact = await runtime.recordMergeReceipt({
+        taskId: task.id,
+        artifactId: task.artifact!.id,
+        turn: 1,
+        deltas: Object.entries(written).map(([file, after]) => ({ path: file, before: null, after })),
+      });
+      expect(artifact?.mergeReceipts?.at(-1)).toMatchObject({
+        status: "applied",
+        pending: [".env"],
+      });
+    },
+  );
+
+  it("reads the recorded diff for any file name and whatever diff prefix git is set to", async () => {
+    const files = { "a.txt": "lane\n", "über b/a.txt": "one\n", "two words.txt": "two\n" };
+    const { workspace, runtime, task, routed } = await laneWithoutCheckout(
+      files,
+      {},
+      { "diff.mnemonicPrefix": "true" },
+    );
+    expect(routed.prompt).not.toContain("incomplete");
+    writeFiles(workspace, files);
+    const artifact = await runtime.recordMergeReceipt({
+      taskId: task.id,
+      artifactId: task.artifact!.id,
+      turn: 1,
+      deltas: Object.entries(files).map(([file, after]) => ({ path: file, before: null, after })),
+    });
+    expect(artifact?.mergeReceipts?.at(-1)?.pending).toBeUndefined();
   });
 
   it("offers no merge once everything is merged", async () => {

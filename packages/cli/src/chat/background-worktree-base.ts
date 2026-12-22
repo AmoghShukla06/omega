@@ -408,3 +408,16 @@ async function gitText(
 function errorSummary(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 160);
 }
+
+/** Each file's part of a lane's recorded diff, by its path from the repository root. A file the diff left out has none. */
+export function recordedDiffParts(diffSummary: string | undefined): ReadonlyMap<string, string> {
+  return new Map((diffSummary ?? "").split(/^(?=diff --git )/mu).flatMap((part) => {
+    // `diff --git a/<path> b/<path>`, each side quoted on its own; only a rename has two paths, and names the new one.
+    const names = /^diff --git (.+)/u.exec(part)?.[1] ?? "";
+    const half = (names.length + 1) / 2;
+    const [from, to] = [names.slice(0, half - 1), names.slice(half)].map(unquoteGitPath) as [string, string];
+    const renamed = /^(?:rename|copy) to (.+)$/mu.exec(part)?.[1];
+    if (renamed !== undefined) return [[unquoteGitPath(renamed), part] as const];
+    return to.startsWith("b/") && from === `a/${to.slice(2)}` ? [[to.slice(2), part] as const] : [];
+  }));
+}

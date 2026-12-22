@@ -20,7 +20,7 @@ import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
-} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js";
+} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js"; import { recordedDiffParts, statusPaths } from "./background-worktree-base.js";
 
 /** The task's checkout while it exists: a sweep or another window can remove it. */
 function liveCheckout(task: ChatBackgroundTask): ChatBackgroundWorktreeArtifact | undefined {
@@ -1026,11 +1026,12 @@ export function formatBackgroundResumeUnavailable(
 /** What the recorded status and diff of a lane do not hold of its changes; undefined when they hold everything. */
 function recordedDiffGaps(worktree: ChatBackgroundWorktreeArtifact): string | undefined {
   const diff = worktree.diffSummary ?? "";
+  const parts = recordedDiffParts(diff);
   const gaps = [
     ...(diff.endsWith("\n... truncated ...") ? ["the diff is cut"] : []),
     ...(/^Binary files .* differ$/mu.test(diff) ? ["binary files have no content"] : []),
-    // Git quotes a path with unusual characters the same way in both.
-    ...((ownField(worktree, "status") ?? "").split("\n").some((line) => line.startsWith("?? ") && !diff.includes(line.slice(3).replaceAll("\"", ""))) ? ["some new files are only named"] : [])
+    // Files under protected paths, and those of a folder that was recorded as a whole.
+    ...(statusPaths(ownField(worktree, "status") ?? "").some((file) => !parts.has(file)) ? ["some files are only named"] : [])
   ];
   return gaps.length > 0 ? gaps.join(", ") : undefined;
 }
