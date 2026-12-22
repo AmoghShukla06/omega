@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:46-55`
-- `packages/cli/src/society-run-command.ts:239-349`
+- `packages/cli/src/society-run-command.ts:239-368`
 
 </details>
 

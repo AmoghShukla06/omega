@@ -4,6 +4,8 @@
   "docs": {
     "docs/public-docs/tutorials/supervisor-team.md": {
       "packages/core/src/delegate-society-tool.ts:1075-1078": [{ "text": "...(criterionVerificationEnabled ? {", "sha": "2a5da491cf09" }],
+      "packages/core/src/delegate-society-tool.ts:1186-1257": [{ "text": "function delegateSocietyInputSchema(admission: DelegateSocietyAdmissionMode, bounds: DelegateSocietyBounds): JsonObject {", "sha": "9a5f633a93fa" }],
+      "packages/core/src/delegate-society-tool.ts:1260-1340": [{ "text": "function fanOutChildrenSchema(description: string, maxProposalChildren: number): JsonObject {", "sha": "dd24cf207d51" }],
       "packages/core/src/delegate-society-tool.ts:1385-1395": [{ "text": "if (decision.kind === \"solve\") {", "sha": "e7853a426d6d" }],
       "packages/core/src/delegate-society-tool.ts:1416-1436": [{ "text": "// the member works, so it is caught HERE, where the author can still fix it. The gate is defined by the", "sha": "5653bdbe1cad" }],
       "packages/core/src/delegate-society-tool.ts:1499-1510": [{ "text": "// Members share ONE workspace unless the host proves otherwise, so any lane that may mutate serializes the", "sha": "14f494b204be" }],

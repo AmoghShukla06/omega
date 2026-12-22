@@ -28,7 +28,7 @@
       "packages/agent-server/src/serve/mounts/index.ts:28-31": [{ "text": "export function serveMountFor(request: ServeMountRequest, mounts: readonly ServeMount[] = SERVE_MOUNTS): ServeMount {", "sha": "5881f9235c21" }],
       "packages/agent-server/src/serve/mounts/types.ts:29-43": [{ "text": "export interface ServeMountContext extends ServeMountRequest {", "sha": "223a3db12a51" }],
       "packages/studio-protocol/src/conformance/openapi.ts:110-114": [{ "text": "{", "sha": "598b6f793dba" }],
-      "packages/studio-protocol/src/conformance/shape-suite.ts:443-446": [{ "text": "export function findOperation(method: string, url: string): StudioOperation | undefined {", "sha": "01b45a3ad640" }]
+      "packages/studio-protocol/src/conformance/shape-suite.ts:445-448": [{ "text": "export function findOperation(method: string, url: string): StudioOperation | undefined {", "sha": "01b45a3ad640" }]
     }
   }
 }

@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5075,
+    "filesScanned": 5083,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -598,8 +598,8 @@
         "packages/cli/src/chat/managed-settings.ts:853",
         "packages/cli/src/mcp-command.ts:267",
         "packages/cli/src/startup-fast-path.ts:43",
-        "packages/cli/src/startup-fast-path.ts:462",
-        "packages/cli/src/startup-fast-path.ts:478",
+        "packages/cli/src/startup-fast-path.ts:461",
+        "packages/cli/src/startup-fast-path.ts:477",
         "packages/core/src/one-key-gateway.ts:58",
         "packages/studio-protocol/src/manifest.ts:277",
         "packages/studio/src/keys/one-key.ts:34"
@@ -4534,7 +4534,7 @@
         "packages/cli/src/gateway-cli-commands.ts:560"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:464"
+        "packages/cli/src/startup-fast-path.ts:463"
       ],
       "literals": []
     },
@@ -4662,7 +4662,7 @@
         "packages/cli/src/chat/managed-settings.ts:870",
         "packages/cli/src/chat/permission-profiles.ts:76",
         "packages/cli/src/deploy-profile-connection.ts:181",
-        "packages/cli/src/startup-fast-path.ts:244",
+        "packages/cli/src/startup-fast-path.ts:243",
         "packages/core/src/oss-telemetry/config.ts:80",
         "packages/core/src/sandbox-linux-mount-confinement.ts:348",
         "packages/core/src/sandbox-shell-confinement.ts:174",
@@ -6158,7 +6158,7 @@
       "named": [
         "packages/cli/src/connect/store.ts:154",
         "packages/cli/src/profiles-command.ts:136",
-        "packages/cli/src/startup-fast-path.ts:246"
+        "packages/cli/src/startup-fast-path.ts:245"
       ],
       "literals": [
         "packages/cli/src/deploy-profile-connection.ts:81",
@@ -6209,7 +6209,7 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:191",
-        "packages/cli/src/startup-fast-path.ts:328"
+        "packages/cli/src/startup-fast-path.ts:327"
       ],
       "literals": []
     },
@@ -7034,7 +7034,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:273"
+        "packages/cli/src/society-run-command.ts:274"
       ],
       "named": [],
       "literals": []
@@ -7047,7 +7047,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:790",
+        "packages/cli/src/society-run-command.ts:792",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -7062,10 +7062,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society/society-turn.ts:351"
+        "packages/cli/src/society/society-turn.ts:357"
       ],
       "named": [
-        "packages/cli/src/society/society-turn.ts:340"
+        "packages/cli/src/society/society-turn.ts:346"
       ],
       "literals": []
     },
@@ -7076,7 +7076,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:442"
+        "packages/cli/src/society-run-command.ts:444"
       ],
       "named": [],
       "literals": []
@@ -7088,10 +7088,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society/society-turn.ts:122"
+        "packages/cli/src/society/society-turn.ts:128"
       ],
       "named": [
-        "packages/cli/src/society/society-turn.ts:111"
+        "packages/cli/src/society/society-turn.ts:117"
       ],
       "literals": []
     },
@@ -7102,11 +7102,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:441",
+        "packages/cli/src/society-run-command.ts:443",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:517",
+        "packages/cli/src/society-run-command.ts:519",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []
