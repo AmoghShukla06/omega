@@ -2,7 +2,7 @@
 "@omega/cli": patch
 ---
 
-Fixed: `omega update rollback` waits its turn. While an update of the same user runs, it changes nothing and says so; before, both could report success and one of the two versions was lost.
+Fixed: `omega update rollback` no longer runs at the same time as an update. While an update of the same user runs, it changes nothing and says so; before, both could report success and one of the two versions was lost.
 
 Fixed: a power cut soon after an update of an npm install no longer leaves an omega of empty files. The new copy is written through to the disk before it replaces the old one.
 
