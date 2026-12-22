@@ -74,13 +74,24 @@ interface ChatActivityPaint {
 const activityPaint = new WeakMap<object, ChatActivityPaint>();
 
 function paintFor(io: ChatCommandIo): ChatActivityPaint {
-  const output = io.stdout ?? process.stdout;
+  return paintForOutput(io.stdout ?? process.stdout);
+}
+
+function paintForOutput(output: object): ChatActivityPaint {
   let paint = activityPaint.get(output);
   if (paint === undefined) {
     paint = { pauses: 0, clearFrames: new Set() };
     activityPaint.set(output, paint);
   }
   return paint;
+}
+
+/**
+ * Make `wrapper`, an output that writes through to `output`, one terminal with it for {@link pauseChatActivity}.
+ * An approval prompts on the terminal itself while the turn's activity line may write through a filter.
+ */
+export function shareChatActivityPaint(wrapper: object, output: object): void {
+  activityPaint.set(wrapper, paintForOutput(output));
 }
 
 /** Clear transient paint before a card takes input. The idempotent return value resumes painting.

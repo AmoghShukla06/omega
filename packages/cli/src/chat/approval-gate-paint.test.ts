@@ -3,6 +3,7 @@ import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
 import * as activity from "./activity-indicator.js";
 import { makeChatApproveTool, requestChatConfirmation } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { withDebugReceiptFilter } from "./debug-receipt-lines.js";
 import { handleStreamRender } from "./stream-records.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -76,6 +77,38 @@ describe("approval paint ownership (UX-001)", () => {
       });
     }
   }
+
+  // Line mode's own wiring: the turn's spinner writes through the receipt filter, approvals through the unfiltered io.
+  it.each(["shell", "file_write", "edit_file", "file_delete"] as const)("stops a spinner that writes through the receipt filter while %s waits", async (kind) => {
+    vi.useFakeTimers();
+    const out = capture();
+    const answer = deferred<string>();
+    const reading = deferred<void>();
+    const promptIo: ChatCommandIo = { stdout: out.stdout, color: false, readControlLine: () => {
+      out.stdout.write("▸ ");
+      reading.resolve();
+      return answer.promise;
+    } };
+    const spinner = indicator(withDebugReceiptFilter(promptIo, () => false));
+    spinner.start();
+    const pending = kind === "shell"
+      ? requestChatConfirmation(promptIo, true, { command: "rm note.txt", risk: "high" })
+      : makeChatApproveTool(promptIo, true, sandbox, false, () => [])(request(kind));
+    try {
+      await reading.promise;
+      const prompt = out.text();
+      expect(prompt.endsWith("▸ ")).toBe(true);
+      await vi.advanceTimersByTimeAsync(480);
+      expect(out.text()).toBe(prompt);
+    } finally {
+      answer.resolve("n");
+      await pending;
+    }
+    const settled = out.text();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(out.text().slice(settled.length)).toContain("running tool");
+    spinner.stop();
+  });
 
   it.each(["shell", "file_write", "file_delete"])("pauses %s during injected confirmation and resumes after rejection", async (kind) => {
     vi.useFakeTimers();
