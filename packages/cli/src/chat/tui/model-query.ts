@@ -16,7 +16,9 @@ import type { TuiModelOption } from "./types.js";
  *   /model <vendor>          → switch to that vendor's default model
  *   /model <vendor> <id>     → switch to that vendor with this exact id (the custom-id path; ids are
  *                              passed through, so a model the catalog does not list yet still works)
- *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie)
+ *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie). When only a
+ *                              vendor that is not connected lists it, and another provider is, the picker, with a
+ *                              note that names both: a bare name never opens another vendor's key field
  *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
  *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
  *   anything else            → the picker, with a note that says why
@@ -99,11 +101,15 @@ export function resolveTypedModelTarget(
         Number(b.vendor.toLowerCase() === activeLower) - Number(a.vendor.toLowerCase() === activeLower) ||
         Number(b.configured) - Number(a.configured)
     );
+    // The first vendor that lists the id but cannot be used yet: it needs a key or a login first.
+    let unconnected: { readonly option: TuiModelOption; readonly modelId: string } | undefined;
     for (const option of ranked) {
       const listed = [option.defaultModel, ...vendorModels(option)].find((id) => id.toLowerCase() === needle);
-      if (listed !== undefined) {
+      if (listed === undefined) continue;
+      if (option.configured || option.via === "local" || option.vendor.toLowerCase() === activeLower) {
         return { kind: "switch", vendor: option.vendor, modelId: listed };
       }
+      unconnected ??= { option, modelId: listed };
     }
     if (slashMatch !== undefined) {
       return slashMatch;
@@ -111,6 +117,15 @@ export function resolveTypedModelTarget(
     const shorthand = activeVendorShorthand(head, options, activeVendor);
     if (shorthand !== undefined) {
       return shorthand;
+    }
+    if (unconnected !== undefined) {
+      const { option, modelId } = unconnected;
+      const connected = ranked.find((candidate) => candidate.configured && candidate.vendor !== "echo");
+      if (connected === undefined) return { kind: "switch", vendor: option.vendor, modelId };
+      return {
+        kind: "picker",
+        note: `${connected.label} does not list "${head}" — opening the picker. To use it there anyway, type /model ${connected.vendor} ${head}. ${option.label} lists it but is not connected: /model ${option.vendor} ${modelId}.`,
+      };
     }
   }
   const vendors = options.map((option) => option.vendor).slice(0, 4).join(", ");
