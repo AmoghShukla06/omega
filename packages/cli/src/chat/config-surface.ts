@@ -55,7 +55,15 @@ import {
   type ConfigKeyProvenance
 } from "./config-forensics.js";
 import type { ChatCommandIo } from "./types.js";
+import {
+  CHAT_LOCALE_PREFERENCES,
+  chatLocaleMessages,
+  normalizeChatLocale,
+  resolveChatLocale,
+  type ChatLocale
+} from "./locale.js";
 import { writeOut } from "./utils.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 
 const PERMISSIONS_READONLY_PROTOCOL = "omega-chat-permissions-readonly/v0";
 const PERMISSIONS_BRIDGE_PROTOCOL = "omega-chat-permissions-bridge/v0";
@@ -153,6 +161,40 @@ export function createConfigSafetySlashCommands<Ctx>(
     configCommand("/config", "show effective non-secret chat config"),
     configCommand("/settings", "show effective settings (alias of /config)"),
     configCommand("/debug-config", "structured config/debug settings snapshot"),
+    {
+      name: "/language",
+      aliases: ["/lang", "/locale"],
+      summary: "choose the chat language — /language auto|en|es|fr|de|pt-BR|ja|zh-CN",
+      source: "builtin",
+      acceptsArgs: true,
+      match: (line) => ["/language", "/lang", "/locale"].includes(slashToken(line)),
+      run: (line) => {
+        const parsed = parseLanguageArgs(line, input.json);
+        if (!parsed.ok) {
+          writeOut(input.io, formatLanguageError(line, parsed, input.json));
+          return;
+        }
+        if (parsed.mode === "help") {
+          writeOut(input.io, formatLanguageHelp(parsed.json));
+          return;
+        }
+        const preference = input.operatorState?.locale ?? "auto";
+        if (parsed.mode === "set") {
+          if (input.operatorState === undefined) {
+            writeOut(input.io, formatConfigSetError(line, "/language", parsed.preference, parsed.json, "setting-unavailable"));
+            return;
+          }
+          input.operatorState.locale = parsed.preference;
+        }
+        writeOut(input.io, formatLanguageReceipt({
+          command: line.trim(),
+          invokedAs: slashToken(line) || "/language",
+          json: parsed.json,
+          preference: parsed.mode === "set" ? parsed.preference : preference,
+          env: input.io.env ?? process.env
+        }));
+      }
+    },
     {
       name: "/permissions",
       aliases: ["/allowed-tools"],
@@ -480,6 +522,90 @@ function parseConfigAssignment(raw: string): ConfigAssignment | undefined {
   return key.length > 0 && value.length > 0 ? { raw, key, value } : undefined;
 }
 
+type ParsedLanguageArgs =
+  | { readonly ok: true; readonly json: boolean; readonly mode: "status" | "help" }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "set"; readonly preference: ChatLocale }
+  | { readonly ok: false; readonly json: boolean; readonly args: string };
+
+function parseLanguageArgs(line: string, globalJson: boolean): ParsedLanguageArgs {
+  const args = line.trim().split(/\s+/u).slice(1);
+  const json = globalJson || args.includes("--json");
+  const extras = args.filter((arg) => arg !== "--json");
+  if (extras.length === 0) return { ok: true, json, mode: "status" };
+  if (extras.length === 1 && (extras[0] === "help" || extras[0] === "--help")) {
+    return { ok: true, json, mode: "help" };
+  }
+  if (extras.length === 1) {
+    const preference = normalizeChatLocale(extras[0]!);
+    if (preference !== undefined) return { ok: true, json, mode: "set", preference };
+  }
+  return { ok: false, json, args: args.join(" ") };
+}
+
+function formatLanguageHelp(json: boolean): string {
+  const payload = {
+    protocol: "omega-chat-language-help/v0",
+    command: "/language --help",
+    values: CHAT_LOCALE_PREFERENCES,
+    examples: ["/language --json", "/language es", "/language auto"]
+  };
+  if (json) return `${JSON.stringify({ languageHelp: payload })}\n`;
+  return [
+    "",
+    "  Chat language",
+    `  Values: ${CHAT_LOCALE_PREFERENCES.join(", ")}`,
+    `  Try: ${payload.examples.join(" | ")}`,
+    "  The setting is session-local; use terminalPreferences.locale in chat.config.json for a default.",
+    ""
+  ].join("\n");
+}
+
+function formatLanguageError(line: string, parsed: Extract<ParsedLanguageArgs, { readonly ok: false }>, globalJson: boolean): string {
+  const error = {
+    protocol: "omega-chat-command-error/v0",
+    input: line.trim(),
+    token: slashToken(line) || "/language",
+    reason: "invalid-language",
+    args: parsed.args,
+    valid: ["--json", "--help", ...CHAT_LOCALE_PREFERENCES],
+    examples: ["/language --help", "/language auto", "/language es --json"]
+  };
+  if (globalJson || parsed.json) return `${JSON.stringify({ commandError: error })}\n`;
+  return [
+    "",
+    `  Command not run: ${error.token} ${chatLocaleMessages(undefined).languageInvalid}.`,
+    `  Arguments: ${parsed.args}`,
+    `  Try: ${error.examples.join(" | ")}`,
+    ""
+  ].join("\n");
+}
+
+function formatLanguageReceipt(input: {
+  readonly command: string;
+  readonly invokedAs: string;
+  readonly json: boolean;
+  readonly preference: ChatLocale;
+  readonly env: NodeJS.ProcessEnv;
+}): string {
+  const effective = resolveChatLocale(input.preference, input.env);
+  const messages = chatLocaleMessages(effective);
+  const payload = {
+    protocol: "omega-chat-language/v0",
+    command: input.command,
+    invokedAs: input.invokedAs,
+    ok: true,
+    preference: input.preference,
+    effective,
+    available: CHAT_LOCALE_PREFERENCES,
+    safety: configSetSafety()
+  };
+  if (input.json) return `${JSON.stringify({ language: payload })}\n`;
+  const detail = input.preference === "auto"
+    ? `${messages.languageAuto} (${effective})`
+    : `${messages.languageSet} ${effective}`;
+  return `\n  ${messages.language}: ${detail}.\n`;
+}
+
 const CONFIG_HELP_PROTOCOL = "omega-chat-config-help/v0";
 const CONFIG_SET_PROTOCOL = "omega-chat-config-set/v0";
 const CONFIG_SET_KEYS = [
@@ -495,7 +621,8 @@ const CONFIG_SET_KEYS = [
   "style",
   "output-style",
   "title",
-  "goal"
+  "goal",
+  "locale"
 ] as const;
 
 type ConfigSetReason =
@@ -607,6 +734,12 @@ function applyConfigAssignment(
     case "goal":
       state.goal = /^(clear|reset|none|off|cancel)$/iu.test(value) ? undefined : value.slice(0, 500);
       return { ok: true, applied: { goal: state.goal ?? "none" } };
+    case "locale": {
+      const locale = normalizeChatLocale(value);
+      if (locale === undefined) return { ok: false, assignment, reason: "invalid-value" };
+      state.locale = locale;
+      return { ok: true, applied: { locale: state.locale } };
+    }
     default:
       return { ok: false, assignment, reason: "unknown-key" };
   }
@@ -1041,7 +1174,7 @@ async function formatPermissionsReadOnlyBridge(
   action: PermissionsReadOnlyAction,
   sourceCommand: string
 ): Promise<string> {
-  const path = permissionStorePath(input.workspaceRoot);
+  const path = permissionStorePath(input.workspaceRoot, input.env);
   const store = new FilePermissionStore(path);
   const safety = permissionsBridgeSafety(input);
   const commands = permissionBridgeCommands(path);
@@ -1093,8 +1226,8 @@ async function formatPermissionsReadOnlyBridge(
   return formatPermissionsReadOnlyHuman("grants", receipt);
 }
 
-function permissionStorePath(workspaceRoot: string): string {
-  return path.join(workspaceRoot, PERMISSIONS_STORE_DEFAULT);
+function permissionStorePath(workspaceRoot: string, env?: Readonly<Record<string, string | undefined>>): string {
+  return path.join(resolveChatStateDirectory(workspaceRoot, env as NodeJS.ProcessEnv | undefined), path.basename(PERMISSIONS_STORE_DEFAULT));
 }
 
 function permissionBridgeCommands(storePath: string): {

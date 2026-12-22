@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { withFileLockSync } from "@omega/core";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { ownField, ownJsonCopy } from "../own-fields.js";
@@ -173,10 +174,12 @@ export function appendConfigHistory(
   now: () => Date = () => new Date()
 ): ConfigHistoryEntry | undefined {
   try {
-    const snapshot = loadConfigHistory(workspaceRoot);
-    const last = snapshot.entries[snapshot.entries.length - 1];
-    const id = snapshot.entries.reduce((max, entry) => Math.max(max, entry.id), 0) + 1;
-    const unhashed: Omit<ConfigHistoryEntry, "hash"> = {
+    ensurePrivateOmegaDir(path.dirname(configHistoryPath(workspaceRoot)));
+    return withFileLockSync(`${configHistoryPath(workspaceRoot)}.lock`, () => {
+      const snapshot = loadConfigHistory(workspaceRoot);
+      const last = snapshot.entries[snapshot.entries.length - 1];
+      const id = snapshot.entries.reduce((max, entry) => Math.max(max, entry.id), 0) + 1;
+      const unhashed: Omit<ConfigHistoryEntry, "hash"> = {
       id,
       at: now().toISOString(),
       actor: input.actor,
@@ -197,7 +200,8 @@ export function appendConfigHistory(
       { mode: 0o600 }
     );
     renameSync(tmp, file);
-    return entry;
+      return entry;
+    });
   } catch {
     return undefined;
   }

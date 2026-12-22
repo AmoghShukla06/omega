@@ -273,6 +273,8 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--openapi"], families: ["schema"], authored: "an OpenAPI document for the generated clients" },
   { options: ["--receipt"], families: ["workflow"], authored: "a dispatch-policy promotion receipt (save also builds one from flags)" },
   { options: ["--roster", "--roles"], families: ["society"], authored: "a society's candidate roster and its named roles (JSON arrays)" },
+  { options: ["--goal-file"], families: ["society"], authored: "run: the goal as a text file, for one too long for --goal; not empty, and not together with --goal" },
+  { options: ["--copies-dir"], families: ["society"], authored: "run with --member-copies: the folder the run's copies are made in; a folder in the workspace has to be inside its .omega" },
   { options: ["--fitness", "--current"], families: ["society"], authored: "agent-task fitness records and the allocation in force (JSON)" },
   {
     options: ["--release-artifact"],

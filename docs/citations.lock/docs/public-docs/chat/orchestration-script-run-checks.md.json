@@ -3,16 +3,16 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/orchestration-script-run-checks.md": {
-      "packages/cli/src/chat/approval-gate.ts:270-276": [{ "text": "function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefined, sessionId: string | undefined): string | undefined {", "sha": "14ec070b62a5" }],
-      "packages/cli/src/chat/background-runtime.ts:1266-1274": [{ "text": "// A script lane is read-only by its provenance too, so a direct caller that omits requireReadOnly is refused alike.", "sha": "c5229813b5a7" }],
-      "packages/cli/src/chat/background-runtime.ts:1299-1320": [{ "text": "let admittedModel: ChatBackgroundLaunchExtras[\"admittedModel\"];", "sha": "fb2703a5a374" }],
-      "packages/cli/src/chat/background-runtime.ts:170-175": [{ "text": "/** Fixed roster used when a live roster getter is not supplied. */", "sha": "6cc15dd9e99c" }],
-      "packages/cli/src/chat/background-runtime.ts:347-382": [{ "text": "const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS);", "sha": "6dbb32a4743d" }],
-      "packages/cli/src/chat/background-runtime.ts:895-916": [{ "text": "// Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.", "sha": "45358e4e4e45" }],
-      "packages/cli/src/chat/background-runtime.ts:907-914": [{ "text": "if (requireReadOnly) {", "sha": "73a7bc2771cc" }],
-      "packages/cli/src/chat/background-runtime.ts:917-918": [{ "text": "const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; }; // charged once a model request is sent", "sha": "d7bc69b747f8" }],
+      "packages/cli/src/chat/approval-gate.ts:276-282": [{ "text": "function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefined, sessionId: string | undefined): string | undefined {", "sha": "14ec070b62a5" }],
+      "packages/cli/src/chat/background-runtime.ts:1027-1044": [{ "text": "// Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.", "sha": "8790b89b496b" }],
+      "packages/cli/src/chat/background-runtime.ts:1035-1042": [{ "text": "if (requireReadOnly) {", "sha": "73a7bc2771cc" }],
+      "packages/cli/src/chat/background-runtime.ts:1045-1046": [{ "text": "const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; }; // charged once a model request is sent", "sha": "d7bc69b747f8" }],
+      "packages/cli/src/chat/background-runtime.ts:1254-1262": [{ "text": "// A script lane is read-only by its provenance too, so a direct caller that omits requireReadOnly is refused alike.", "sha": "c5229813b5a7" }],
+      "packages/cli/src/chat/background-runtime.ts:1287-1308": [{ "text": "let admittedModel: ChatBackgroundLaunchExtras[\"admittedModel\"];", "sha": "fb2703a5a374" }],
+      "packages/cli/src/chat/background-runtime.ts:167-172": [{ "text": "/** Fixed roster used when a live roster getter is not supplied. */", "sha": "6cc15dd9e99c" }],
+      "packages/cli/src/chat/background-runtime.ts:357-392": [{ "text": "const getSubagents = input.getSubagents ?? (() => input.subagents ?? CHAT_SUBAGENTS);", "sha": "6dbb32a4743d" }],
       "packages/cli/src/chat/background-script-lane.ts:10-21": [{ "text": "export const SCRIPT_NOT_APPROVED = \"script_not_approved\";", "sha": "0df36a0656a4" }],
-      "packages/cli/src/chat/background-task-tool.ts:20-29": [{ "text": "/** Host-only: the orchestration-script step this lane runs, so a relaunch of the run can adopt it. */", "sha": "09e2f5a7a6c3" }],
+      "packages/cli/src/chat/background-task-tool.ts:26-35": [{ "text": "/** Host-only: the orchestration-script step this lane runs, so a relaunch of the run can adopt it. */", "sha": "09e2f5a7a6c3" }],
       "packages/cli/src/chat/orchestration-script-card.ts:168": [{ "text": "`Run: ${runId !== undefined ? `relaunch of ${escapeOrchestrationScriptText(runId)}` : \"new run\"}`,", "sha": "c53e28f485b1" }],
       "packages/cli/src/chat/orchestration-script-journal.ts:579-598": [{ "text": "const headerAttempts = new Set(headers.map((header) => header.attempt));", "sha": "333ff585ab21" }],
       "packages/cli/src/chat/orchestration-script-journal.ts:682-702": [{ "text": "function linuxStartTime(pid: number): string | undefined {", "sha": "27067d139167" }],
@@ -38,9 +38,9 @@
       "packages/cli/src/chat/orchestration-script-tool.ts:49": [{ "text": "export const ORCHESTRATION_SCRIPT_STATUS_HINT = \"call run_orchestration_script with runId to check or resume\";", "sha": "0825f2a0b75f" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:55-60": [{ "text": "/** True when orchestration scripts were turned on (flag or env) and not turned off. */", "sha": "3d0e922997c7" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:62-73": [{ "text": "export interface CreateOrchestrationScriptToolOptions {", "sha": "20e4a51a81ec" }],
-      "packages/core/src/runtime.ts:13515-13530": [{ "text": "function firstModelDispatchAdmission(options: object): (() => void) | undefined {", "sha": "26331fbac19b" }],
-      "packages/core/src/runtime.ts:9636": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.reviewed\", {", "sha": "f41ef2531b9b" }],
-      "packages/core/src/runtime.ts:9704-9713": [{ "text": "// let a permanently-firing Rule-2 mask the stuck/stall ladder (same masking class the", "sha": "925cd4b87b07" }],
+      "packages/core/src/runtime.ts:13554-13569": [{ "text": "function firstModelDispatchAdmission(options: object): (() => void) | undefined {", "sha": "26331fbac19b" }],
+      "packages/core/src/runtime.ts:9675": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.reviewed\", {", "sha": "f41ef2531b9b" }],
+      "packages/core/src/runtime.ts:9743-9752": [{ "text": "// let a permanently-firing Rule-2 mask the stuck/stall ladder (same masking class the", "sha": "925cd4b87b07" }],
       "packages/core/src/streaming.ts:60-69": [{ "text": "request = maskModelRequestForProvider(request); yield {", "sha": "828f40223131" }]
     }
   }

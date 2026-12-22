@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseAgentSpec } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
@@ -37,6 +37,77 @@ export interface WorkspaceSubagentIo {
   readonly readFile?: (file: string) => string;
   /** The environment naming the Omega home whose directory-trust log is read (default: process.env). */
   readonly env?: NodeJS.ProcessEnv;
+}
+
+export interface WorkspaceSubagentDraft {
+  readonly descriptor: ChatSubAgentDescriptor;
+  readonly spec: {
+    readonly id: string;
+    readonly name: string;
+    readonly instructions: string;
+    readonly model: string;
+  };
+  /** Workspace-relative path shown in receipts and stored on the descriptor. */
+  readonly path: string;
+  readonly file: string;
+  readonly content: string;
+}
+
+/** Build a safe, read-only-by-default AgentSpec from a one-line role description. */
+export function draftWorkspaceSubagent(workspaceRoot: string, description: string, model: string): WorkspaceSubagentDraft {
+  const normalized = description.trim().replace(/\s+/gu, " ");
+  if (normalized.length === 0) throw new Error("role description cannot be empty");
+  const baseId = normalized
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, 64)
+    .replace(/-+$/gu, "") || "assistant";
+  const usedIds = workspaceAgentIds(workspaceRoot);
+  let id = baseId;
+  let suffix = 2;
+  while (usedIds.has(id)) {
+    const suffixText = `-${suffix++}`;
+    id = `${baseId.slice(0, 64 - suffixText.length)}${suffixText}`;
+  }
+  const name = normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  const spec = {
+    id,
+    name,
+    instructions: normalized,
+    model: model.trim() || "echo"
+  } as const;
+  const pathWithinWorkspace = path.join(WORKSPACE_AGENTS_DIR, `${id}.json`);
+  return {
+    descriptor: { ...spec, scope: "read-only", source: "workspace", path: pathWithinWorkspace },
+    spec,
+    path: pathWithinWorkspace,
+    file: path.join(workspaceRoot, pathWithinWorkspace),
+    content: `${JSON.stringify(spec, null, 2)}\n`
+  };
+}
+
+/** Persist a reviewed workspace-agent draft without overwriting another role. */
+export function writeWorkspaceSubagent(draft: WorkspaceSubagentDraft): ChatSubAgentDescriptor {
+  mkdirSync(path.dirname(draft.file), { recursive: true });
+  writeFileSync(draft.file, draft.content, { encoding: "utf8", flag: "wx" });
+  return draft.descriptor;
+}
+
+function workspaceAgentIds(workspaceRoot: string): Set<string> {
+  const ids = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
+  const dir = path.join(workspaceRoot, WORKSPACE_AGENTS_DIR);
+  let names: readonly string[];
+  try {
+    names = [...readdirSync(dir)].filter((name) => name.toLowerCase().endsWith(".json"));
+  } catch {
+    return ids;
+  }
+  for (const name of names) {
+    const descriptor = readWorkspaceSubagent(path.join(dir, name), (file) => readFileSync(file, "utf8"));
+    if (descriptor !== undefined) ids.add(descriptor.id);
+  }
+  return ids;
 }
 
 export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {

@@ -115,7 +115,7 @@ export async function main(workspace = process.cwd()) {
 
 <details><summary>Source</summary>
 
-`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:974-988`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6810-6818`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1770-1798`, `packages/core/src/worker-command-approval.ts:307`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:207`, `packages/core/src/baseline-bash-tools.ts:235-267`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:684`).
+`LocalSandbox.run` grades the line, resolves the working directory inside the root and builds the environment before it spawns (`packages/core/src/sandbox.ts:996-1010`). Without `inheritEnv`, it copies only `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP` and the Windows system keys (`packages/core/src/sandbox.ts:6873-6881`). The grade must not pass `autoApproveMaxRisk`, `moderate` by default (`packages/core/src/sandbox.ts:1792-1820`, `packages/core/src/worker-command-approval.ts:621`). The shell confinement report records Seatbelt on macOS and Landlock on Linux (`packages/core/src/sandbox-shell-confinement.ts:358-370`). The `shell` tool runs `bash -c` or `bash -lc` through `context.sandbox`, with an `on-risk` policy at `high` risk (`packages/core/src/baseline-bash-tools.ts:207`, `packages/core/src/baseline-bash-tools.ts:235-267`). `fetch_url` is added only when `allowNetwork` is not `false` (`packages/core/src/baseline-bash-tools.ts:687`).
 
 </details>
 
@@ -175,7 +175,7 @@ CI builds this sandbox and checks its file rules. The Docker test under [When to
 
 <details><summary>Source</summary>
 
-Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2133-2175`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6847-6849`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2859-2866`). The field is optional (`packages/core/src/sandbox.ts:1961-1962`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2844-2858`, `packages/core/src/sandbox.ts:2935-2965`).
+Each `run` creates a container from `image`, with the root mounted and the network mode from the policy (`packages/core/src/sandbox.ts:2184-2228`); only `"none"` turns the network off (`packages/core/src/sandbox.ts:6913-6915`). The CLI path must be absolute (`packages/core/src/sandbox.ts:2912-2919`). The field is optional (`packages/core/src/sandbox.ts:1995-1996`); without it, the constructor resolves `docker` from `PATH` (`packages/core/src/sandbox.ts:2897-2911`, `packages/core/src/sandbox.ts:2988-3018`).
 
 </details>
 
@@ -196,7 +196,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2392-2396`, `packages/core/src/sandbox.ts:519-521`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:624-643`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2394-2398`, `packages/core/src/sandbox.ts:578-580`).
 
 </details>
 

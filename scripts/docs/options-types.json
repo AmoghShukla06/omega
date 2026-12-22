@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13858
+    "fields": 13872
   },
   "types": [
     {
@@ -5879,6 +5879,7 @@
         "permissionController",
         "permissionEnforcement",
         "enableViewImage",
+        "pdfVisionModel",
         "terminalExecShellLines",
         "maxBinaryWriteBytes"
       ]
@@ -9762,6 +9763,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9787,6 +9798,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "trustedCommandLines",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "commandDenylist",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -9803,11 +9819,6 @@
         },
         {
           "name": "egressAllowedPorts",
-          "from": "LocalSandboxPolicy",
-          "in": "packages/core/src/sandbox.ts"
-        },
-        {
-          "name": "egressDecisionSink",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -10235,6 +10246,7 @@
         "pollIntervalMs",
         "idleTimeoutMs",
         "maxRuns",
+        "concurrency",
         "recoverStaleAfterMs",
         "metadata"
       ]
@@ -12391,6 +12403,11 @@
           "in": "packages/core/src/personal-tools.ts"
         },
         {
+          "name": "pdfVisionModel",
+          "from": "CorePersonalToolOptions",
+          "in": "packages/core/src/personal-tools.ts"
+        },
+        {
           "name": "terminalExecShellLines",
           "from": "CorePersonalToolOptions",
           "in": "packages/core/src/personal-tools.ts"
@@ -12774,7 +12791,8 @@
         "sessionKey",
         "resolveAccount",
         "onEvent",
-        "dedupeCap"
+        "dedupeCap",
+        "dedupeStore"
       ]
     },
     {
@@ -15965,6 +15983,8 @@
         "version",
         "bytes",
         "mimeType",
+        "declaredMimeType",
+        "detectedMimeType",
         "ref"
       ]
     },
@@ -16024,6 +16044,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "dockerNetwork",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "dockerSocket",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "timeoutMs",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16049,6 +16079,11 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "trustedCommandLines",
+          "from": "SandboxPolicy",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "commandDenylist",
           "from": "SandboxPolicy",
           "in": "packages/core/src/types.ts"
@@ -16060,7 +16095,6 @@
         },
         "antiLeak",
         "egressAllowedPorts",
-        "egressDecisionSink",
         "commandApproval",
         "commandApprover",
         "confineShell",
@@ -17005,8 +17039,6 @@
         "args",
         "cwd",
         "env",
-        "spawn",
-        "dispose",
         "protocolVersion",
         "cacheToolsList",
         "clientInfo",
@@ -23665,7 +23697,8 @@
         "url",
         "waitUntil",
         "timeoutMs",
-        "includeScreenshot"
+        "includeScreenshot",
+        "dismissConsent"
       ]
     },
     {
@@ -26747,11 +26780,6 @@
           "in": "packages/core/src/plugin-registry.ts"
         },
         {
-          "name": "configOf",
-          "from": "OmegaPluginAvailabilityOptions",
-          "in": "packages/core/src/plugin-registry.ts"
-        },
-        {
           "name": "omegaVersion",
           "from": "OmegaPluginAvailabilityOptions",
           "in": "packages/core/src/plugin-registry.ts"
@@ -29061,6 +29089,7 @@
         "pendingToolTurn",
         "receiptCarry",
         "signal",
+        "shellJobs",
         "initialToolChoice",
         "parallelToolCalls",
         "initialReasoningEffort",
@@ -36180,7 +36209,8 @@
         "wrapToolCall",
         "wrapToolExecution",
         "beforeTool",
-        "afterTool"
+        "afterTool",
+        "editsArguments"
       ]
     },
     {
@@ -36523,6 +36553,7 @@
       "fields": [
         "forbiddenPaths",
         "readOnlyPaths",
+        "protectIgnoredPaths",
         "forbiddenCommandTokens",
         "commandMutationExemptPaths",
         "commandMutationMetadataOnlyPaths",
@@ -36688,11 +36719,14 @@
         "containerWorkspaceRoot",
         "root",
         "network",
+        "dockerNetwork",
+        "dockerSocket",
         "timeoutMs",
         "env",
         "inheritEnv",
         "secretEnv",
         "commandAllowlist",
+        "trustedCommandLines",
         "commandDenylist",
         "maxOutputBytes"
       ]

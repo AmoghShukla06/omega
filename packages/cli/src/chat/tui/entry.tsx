@@ -26,6 +26,7 @@ import { createDemoTuiController, DEMO_STATUS_LABEL } from "./mock-controller.js
 import { createWorkspaceTuiController, resolveWorkspaceTuiControllerSelection } from "./workspace-controller.js";
 import { currentGitBranchAsync } from "../git-branch.js";
 import { loadChatConfig, augmentArgsWithConfig } from "../config.js";
+import { withConfiguredChatStateDirectory } from "../state-directory.js";
 import { readOnboardingDismissal } from "../onboarding-persistence.js";
 import { ensureWorkspaceOmegaDirGitignore } from "../omega-dir-gitignore.js";
 import {
@@ -41,6 +42,7 @@ import { loadGatewayAuth } from "../../gateway-auth-store.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
+import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
   nodeTerminalBackgroundIo,
   persistTerminalBackgroundProfile,
@@ -528,7 +530,7 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
  * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
  */
 export function resolveTuiWorkspaceRoot(args: readonly string[], workspace?: string): string {
-  return workspace ?? valueAfter(args, "--workspace") ?? process.cwd();
+  return chatLaunchWorkspaceRoot(args, workspace);
 }
 
 /**
@@ -648,6 +650,7 @@ export async function prepareChatTuiLaunch(
   // than flashing the offline "echo" default before async startup catches up. The live controller resolves
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
+  if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
   const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
   let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
@@ -764,6 +767,7 @@ export async function prepareChatTuiLaunch(
   const branch = gitContext.branch;
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
+    workspacePath: path.resolve(workspaceRoot),
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
     // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
@@ -918,6 +922,8 @@ export async function prepareChatTuiLaunch(
         : {}),
       ...(trustCeremony !== undefined ? { trustCeremony } : {}),
       workspaceRoot: path.resolve(workspaceRoot),
+      speechArgs: cfgArgs,
+      ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),

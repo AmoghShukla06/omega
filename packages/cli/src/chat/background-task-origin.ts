@@ -11,6 +11,8 @@ export interface ChatBackgroundTaskOriginPlanNode {
   readonly dependsOn: readonly string[];
   readonly successCriteria: readonly string[];
   readonly expectedEvidence: readonly string[];
+  readonly writeScope?: readonly string[];
+  readonly resourceClaims?: readonly string[];
 }
 
 export interface ChatBackgroundTaskOrigin {
@@ -41,6 +43,8 @@ export function normalizeBackgroundTaskOrigin(origin: ChatBackgroundTaskOrigin):
       dependsOn: [...origin.node.dependsOn],
       successCriteria: [...origin.node.successCriteria],
       expectedEvidence: [...origin.node.expectedEvidence],
+      ...(origin.node.writeScope !== undefined ? { writeScope: [...origin.node.writeScope] } : {}),
+      ...(origin.node.resourceClaims !== undefined ? { resourceClaims: [...origin.node.resourceClaims] } : {}),
     } as JsonObject,
   };
 }
@@ -76,6 +80,8 @@ export function parseBackgroundTaskOrigin(value: unknown): ChatBackgroundTaskOri
   const dependsOn = parseTaskTreeNodeEvidence(node.dependsOn, 16);
   const successCriteria = parseTaskTreeNodeEvidence(node.successCriteria);
   const expectedEvidence = parseTaskTreeNodeEvidence(node.expectedEvidence);
+  const writeScope = parseTaskTreeNodeEvidence(node.writeScope, 16);
+  const resourceClaims = parseTaskTreeNodeEvidence(node.resourceClaims, 16);
   if (id === undefined || title === undefined || role === undefined || lane === undefined ||
     dependsOn === undefined || successCriteria === undefined || expectedEvidence === undefined) {
     return undefined;
@@ -94,6 +100,8 @@ export function parseBackgroundTaskOrigin(value: unknown): ChatBackgroundTaskOri
       dependsOn,
       successCriteria,
       expectedEvidence,
+      ...(writeScope !== undefined && writeScope.length > 0 ? { writeScope } : {}),
+      ...(resourceClaims !== undefined && resourceClaims.length > 0 ? { resourceClaims } : {}),
     },
   };
 }

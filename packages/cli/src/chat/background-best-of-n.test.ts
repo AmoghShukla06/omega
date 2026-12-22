@@ -33,6 +33,20 @@ describe("background best-of-N", () => {
     });
   });
 
+  it("takes a base ref and an attempt count together, in either order", () => {
+    for (const line of [
+      "coder --from release/2 --tries 2 fix the parser",
+      "coder --tries=2 fix the parser --base-ref=release/2",
+    ]) {
+      expect(parseBackgroundCommand(line, agents)).toMatchObject({
+        ok: true,
+        agent: agents[1],
+        task: "fix the parser",
+        tries: 2,
+        baseRef: "release/2",
+      });
+    }
+  });
   it("ranks passing attempts before the smallest diff", () => {
     expect(diffSizeFromStat(" 3 files changed, 4 insertions(+), 2 deletions(-)\n")).toBe(6);
     const ranked = rankBackgroundBestOfCandidates([

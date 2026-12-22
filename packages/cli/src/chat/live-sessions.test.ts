@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sessionsCommand } from "../sessions-command.js";
-import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, sendLiveSessionMessage } from "./live-sessions.js";
+import { LIVE_SESSION_PROTOCOL, formatLiveSessions, listConcurrentLiveSessions, listLiveSessions, liveSessionsDir, registerLiveSession, sendLiveSessionMessage } from "./live-sessions.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -96,5 +96,24 @@ describe("live sessions registry", () => {
     expect(listed.map((entry) => entry.sessionId)).toEqual(["chat-live"]);
     expect(existsSync(stale)).toBe(false);
     alive.close();
+  });
+
+  it("finds another live chat in the same checkout but ignores worktrees and this process", () => {
+    const e = env();
+    const workspace = path.join(e.OMEGA_HOME!, "checkout");
+    const foreignPid = process.pid + 10_000;
+    const sameCheckout = registerLiveSession({ sessionId: "chat-same", workspace, surface: "line", env: e, pid: foreignPid });
+    const worktreePath = path.join(workspace, ".omega", "worktrees", "lane-a");
+    const worktree = registerLiveSession({ sessionId: "chat-worktree", workspace: worktreePath, surface: "fullscreen", env: e, pid: foreignPid + 1 });
+    const own = registerLiveSession({ sessionId: "chat-own", workspace, surface: "line", env: e, pid: process.pid });
+
+    const conflicts = listConcurrentLiveSessions(workspace, { env: e, isAlive: () => true });
+    const worktreeConflicts = listConcurrentLiveSessions(worktreePath, { env: e, isAlive: () => true });
+
+    expect(conflicts.map((entry) => entry.sessionId)).toEqual(["chat-same"]);
+    expect(worktreeConflicts).toEqual([]);
+    sameCheckout.close();
+    worktree.close();
+    own.close();
   });
 });

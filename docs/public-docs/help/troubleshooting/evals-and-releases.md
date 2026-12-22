@@ -39,7 +39,7 @@ output.contains: Output contained 0/1 expected text fragment(s). Missing expecte
 
 <details><summary>Source</summary>
 
-Text output (`packages/cli/src/cli-main.ts:8735-8754`, `packages/cli/src/cli-main.ts:8680-8690`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:982-1050`) and the reason (`packages/core/src/evals.ts:1096-1106`).
+Text output (`packages/cli/src/cli-main.ts:8718-8737`, `packages/cli/src/cli-main.ts:8663-8673`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:982-1050`) and the reason (`packages/core/src/evals.ts:1096-1106`).
 
 </details>
 
@@ -261,7 +261,7 @@ Reasons:
 
 <details><summary>Source</summary>
 
-The check (`packages/core/src/agent-contract.ts:1017-1034`), the refusal (`packages/core/src/agent-contract.ts:482`), and where the CLI reads `omega.capabilities.json` (`packages/cli/src/contract-registries.ts:143-156`).
+The check (`packages/core/src/agent-contract.ts:1018-1035`), the refusal (`packages/core/src/agent-contract.ts:483`), and where the CLI reads `omega.capabilities.json` (`packages/cli/src/contract-registries.ts:143-156`).
 
 </details>
 

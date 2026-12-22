@@ -883,7 +883,7 @@ after reset: 0 calls in the window
 
 <details><summary>Source</summary>
 
-The anti-thrash guard (`packages/core/src/anti-thrash-guard.ts:89-191`), the route controller (`packages/core/src/route-control.ts:35-100`), the exploration controller (`packages/core/src/exploration-control.ts:26-162`), the tracker's thresholds (`packages/core/src/tool-repetition.ts:19-29`) and its record loop (`packages/core/src/tool-repetition.ts:1114-1462`).
+The anti-thrash guard (`packages/core/src/anti-thrash-guard.ts:89-191`), the route controller (`packages/core/src/route-control.ts:35-100`), the exploration controller (`packages/core/src/exploration-control.ts:26-162`), the tracker's thresholds (`packages/core/src/tool-repetition.ts:19-29`) and its record loop (`packages/core/src/tool-repetition.ts:1120-1468`).
 
 </details>
 

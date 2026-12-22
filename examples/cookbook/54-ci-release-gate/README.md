@@ -65,7 +65,7 @@ This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega eval` 
 
 <details><summary>Source</summary>
 
-The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:10210-10211`).
+The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:10193-10194`).
 
 </details>
 
@@ -99,7 +99,7 @@ An agent with its own tools needs them registered where the gate runs, which on 
 
 <details><summary>Source</summary>
 
-The `release` contract policy (`packages/core/src/agent-contract.ts:269-285`) and the `tools.empty` warning (`packages/core/src/agent-contract.ts:420-427`); the `release` release policy (`packages/core/src/releases.ts:2249-2310`) and how warnings set the status (`packages/core/src/releases.ts:7193-7205`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:25-37`).
+The `release` contract policy (`packages/core/src/agent-contract.ts:270-286`) and the `tools.empty` warning (`packages/core/src/agent-contract.ts:421-428`); the `release` release policy (`packages/core/src/releases.ts:2249-2310`) and how warnings set the status (`packages/core/src/releases.ts:7193-7205`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:25-37`).
 
 </details>
 

@@ -237,7 +237,7 @@ workspace files: AGENTS.md, SOUL.md, USER.md, IDENTITY.md, TOOLS.md, HEARTBEAT.m
 
 <details><summary>Source</summary>
 
-The brief compiler (`packages/core/src/builder.ts:572-646`), its keywords and category rule (`packages/core/src/builder-brief-signals.ts:48-58`, `:93-145`), whole-word matching (`:180-201`) and the labelled briefs (`packages/core/test/fixtures/builder-brief-categories.json`, scored by `packages/core/src/builder-brief-signals.test.ts`); its guardrails (`packages/core/src/builder.ts:2454-2477`); the first-run assets (`:606-663`); the templates (`:284-505`); the app (`packages/core/src/framework.ts:3009-3111`) and your tools first (`packages/core/src/framework.ts:5572-5585`); the evidence packet (`packages/core/src/framework.ts:3113-3135`); the readiness verdict (`packages/core/src/prototype-readiness.ts:166-228`); the connectors and the kit (`packages/core/src/connectors.ts:1179-1227`, `:228-264`), the default connectors, with Desktop Control (`:1119-1157`), the status of each entry (`:56-66`, `:1436-1442`) and the kit's default model (`:1277`); the CLI packet (`packages/cli/src/cli-main.ts:1022`).
+The brief compiler (`packages/core/src/builder.ts:572-646`), its keywords and category rule (`packages/core/src/builder-brief-signals.ts:48-58`, `:93-145`), whole-word matching (`:180-201`) and the labelled briefs (`packages/core/test/fixtures/builder-brief-categories.json`, scored by `packages/core/src/builder-brief-signals.test.ts`); its guardrails (`packages/core/src/builder.ts:2456-2479`); the first-run assets (`:606-663`); the templates (`:284-505`); the app (`packages/core/src/framework.ts:3009-3111`) and your tools first (`packages/core/src/framework.ts:5572-5585`); the evidence packet (`packages/core/src/framework.ts:3113-3135`); the readiness verdict (`packages/core/src/prototype-readiness.ts:166-228`); the connectors and the kit (`packages/core/src/connectors.ts:1179-1227`, `:228-264`), the default connectors, with Desktop Control (`:1119-1157`), the status of each entry (`:56-66`, `:1436-1442`) and the kit's default model (`:1277`); the CLI packet (`packages/cli/src/cli-main.ts:1023`).
 
 </details>
 
@@ -255,7 +255,7 @@ The first-run proof makes the same check. For a local sandbox with no network th
 
 <details><summary>Source</summary>
 
-The template's adaptation (`packages/core/src/builder.ts:557-566`, `packages/core/src/builder.ts:183-186`) and the kit's sandbox (`packages/core/src/connectors.ts:1229-1233`, `packages/core/src/connectors.ts:1310`); the first-run posture (`packages/core/src/builder.ts:2569-2574`, `packages/core/src/builder.ts:2599-2614`); the host check and the docker policy (`packages/core/src/sandbox-network-host.ts:234-304`), and Docker's probe with `docker info` (`packages/core/src/sandbox-network-host.ts:155-209`).
+The template's adaptation (`packages/core/src/builder.ts:557-566`, `packages/core/src/builder.ts:183-186`) and the kit's sandbox (`packages/core/src/connectors.ts:1229-1233`, `packages/core/src/connectors.ts:1310`); the first-run posture (`packages/core/src/builder.ts:2571-2576`, `packages/core/src/builder.ts:2601-2616`); the host check and the docker policy (`packages/core/src/sandbox-network-host.ts:234-304`), and Docker's probe with `docker info` (`packages/core/src/sandbox-network-host.ts:155-209`).
 
 </details>
 

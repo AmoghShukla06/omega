@@ -24,7 +24,7 @@ const jwk = { ...pair.publicKey.export({ format: "jwk" }), kid: "multi-entry-key
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const SERVICE = "https://smba.trafficmanager.net/teams/";
 const slackConfig = (entryId: string): slackChannels.SlackChannelConfig => ({
-  deploymentId: "multi-entry-fixture", entryId, teamId: "T-fixture", appId: `A-${entryId}`, botUserId: `U-bot-${entryId}`,
+  deploymentId: "multi-entry-fixture", entryId, teamId: "T-fixture", appId: `A-${entryId}`, botUserId: `U-bot-${entryId}`, requireMention: false,
   allowedChannels: ["C-fixture"], allowedUsers: ["U-one"],
   signingSecretRef: { env: `Multi_Slack_${entryId}_Signing` }, botTokenRef: { env: `Multi_Slack_${entryId}_Token` }
 });

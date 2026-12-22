@@ -93,6 +93,7 @@ export function trayEntriesFromProcesses(
         id: `shell:${p.id}`,
         kind: "shell",
         label: p.label,
+        ...(p.output !== undefined && p.output.trim().length > 0 ? { detail: p.output } : {}),
         since: startedAt(p.startedAt, now),
         status: "running",
       });

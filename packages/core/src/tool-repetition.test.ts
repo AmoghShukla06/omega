@@ -715,6 +715,23 @@ describe("long-range exact-call stagnation", () => {
       .filter((notice) => notice.kind === "same_call_stagnation")).toHaveLength(0);
   });
 
+  it("ignores per-call timing when deciding a result is unchanged", () => {
+    const tracker = createToolRepetitionTracker();
+    const kinds: string[] = [];
+    for (let index = 0; index < TOOL_REPETITION_EXACT_CALL_STAGNATION_AT; index += 1) {
+      const decision = tracker.record({
+        call: call("browser_click", { ref: "e12" }),
+        result: result("browser_click", {
+          ok: true,
+          snapshot: "same page",
+          timing: { durationMs: 40 + index, slowestPhaseMs: 30 + index, phases: [{ name: "click", durationMs: 30 + index }] },
+        }),
+      });
+      kinds.push(...decision.notices.map((notice) => notice.kind));
+    }
+    expect(kinds).toContain("same_call_stagnation");
+  });
+
   it("bounds exact-call history and restarts counting after LRU eviction", () => {
     const tracker = createToolRepetitionTracker();
     const target = () => tracker.record({

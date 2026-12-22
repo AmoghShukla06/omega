@@ -36,6 +36,8 @@ export interface RunningProcess {
   readonly kind: ProcessKind;
   readonly label: string;
   readonly status: ProcessStatus;
+  /** The newest redacted output line from a shell job, shown in the process panel/tray. */
+  readonly output?: string;
   /** ISO timestamp the work started, when the source knows it. */
   readonly startedAt?: string;
   /** A short one-line detail (e.g. the agent target, the command, the server transport). */
@@ -58,12 +60,19 @@ export interface SnapshotBackgroundTask {
 /** A governed `!cmd` / shell job in a snapshot. */
 export interface SnapshotShellJob {
   readonly id: string;
+  /** Short fallback command name, used when the full command line is unavailable. */
   readonly command: string;
+  /** Redacted command line used to distinguish retained jobs in the process panel. */
+  readonly commandLine?: string;
   /** When omitted, treated as still running. */
   readonly state?: string;
+  /** Exit status for an exited job; zero is a successful completion. */
+  readonly exitCode?: number;
   readonly startedAt?: string;
   /** Seam-supplied origin (e.g. "! shell", "shell tool · this turn"); shown as the row's detail. */
   readonly detail?: string;
+  /** Redacted cumulative output; the aggregator keeps only its latest non-empty line for display. */
+  readonly output?: string;
 }
 
 /** A scheduled / recurring job in a snapshot. */
@@ -187,6 +196,13 @@ export function processStatusGlyph(status: ProcessStatus): string {
  * is a failure; starting/ready/restarting/degraded are all live processes (still up or being brought
  * back), so they render running — the DETAIL line, not the glyph, carries the degraded/restarting truth.
  */
+/** Keep the newest useful shell output visible even when the source retains a cumulative buffer. */
+export function latestProcessOutput(output: string): string {
+  const latest = [...output.split(/\r?\n/u)].reverse().find((line) => line.trim().length > 0)?.trim() ?? "";
+  const maxChars = 240;
+  return latest.length > maxChars ? `…${latest.slice(-(maxChars - 1))}` : latest;
+}
+
 export function mcpLifecycleStatus(state: McpLifecycleState): ProcessStatus {
   return state === "dead" ? "failed" : "running";
 }
@@ -244,13 +260,16 @@ export function aggregateProcesses(snapshot: ProcessSnapshot): RunningProcess[] 
   }
 
   for (const job of snapshot.shellJobs ?? []) {
+    const output = job.output !== undefined ? latestProcessOutput(job.output) : "";
+    const state = job.state === "exited" && job.exitCode === 0 ? "done" : job.state;
     out.push({
       id: job.id,
       kind: "shell",
-      label: job.command,
-      status: normalizeStatus(job.state),
+      label: job.commandLine ?? job.command,
+      status: normalizeStatus(state),
       ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
-      ...(job.detail !== undefined ? { detail: job.detail } : {})
+      ...(job.detail !== undefined ? { detail: job.detail } : {}),
+      ...(output.length > 0 ? { output } : {})
     });
   }
 

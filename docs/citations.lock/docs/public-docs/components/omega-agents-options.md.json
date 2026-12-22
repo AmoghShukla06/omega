@@ -48,16 +48,16 @@
       "packages/agent-harness/src/agents/types.ts:337-338": [{ "text": "/** Cumulative named-session model-call cap, including summaries and specialists; nonnegative integer, 0 forbids calls. No session cap when absent; ignored for ephemeral runs. */", "sha": "22161b524c6c" }],
       "packages/agent-harness/src/agents/types.ts:339-340": [{ "text": "/** Cumulative named-session tool executions (including failed/canceled starts and specialists), not planned or denied calls. Positive safe integer; absent means no cap. Persisted across runs/resumes; ignored for ephemeral handles. A final answer may still complete at the cap. */", "sha": "98dae5fa387b" }],
       "packages/agent-harness/src/agents/workspace.ts:49-56": [{ "text": "/** No shell port is exposed. File bytes and mutations reuse core's sandbox APIs. */", "sha": "f54d51088d74" }],
-      "packages/browser-tools-provider/src/index.ts:7586-7596": [{ "text": "canonical.add(`*.${host}`);", "sha": "7971bc145117" }],
-      "packages/browser-tools-provider/src/index.ts:7598-7611": [{ "text": "url.password.length > 0 ||", "sha": "d85a23e73413" }],
-      "packages/browser-tools-provider/src/index.ts:7914-7939": [{ "text": "const target = control?.getAttribute('formtarget') || form?.getAttribute('target') || baseTarget();", "sha": "a7ae4dd694a9" }],
-      "packages/core/src/context-budget.ts:304-316": [{ "text": "const header = input.summaryHeader ?? ORGANIZED_COMPACTION_SUMMARY_HEADER;", "sha": "78ef51a300c5" }],
-      "packages/core/src/mcp.ts:4351-4367": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
+      "packages/browser-tools-provider/src/index.ts:7732-7742": [{ "text": "canonical.add(`*.${host}`);", "sha": "7971bc145117" }],
+      "packages/browser-tools-provider/src/index.ts:7744-7757": [{ "text": "url.password.length > 0 ||", "sha": "d85a23e73413" }],
+      "packages/browser-tools-provider/src/index.ts:8060-8085": [{ "text": "const target = control?.getAttribute('formtarget') || form?.getAttribute('target') || baseTarget();", "sha": "a7ae4dd694a9" }],
+      "packages/core/src/context-budget.ts:305-317": [{ "text": "const header = input.summaryHeader ?? ORGANIZED_COMPACTION_SUMMARY_HEADER;", "sha": "78ef51a300c5" }],
+      "packages/core/src/mcp.ts:4330-4346": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
       "packages/core/src/models.ts:3132-3133": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
       "packages/core/src/models.ts:5228-5233": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
-      "packages/core/src/runtime-context-manager.ts:1449": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
-      "packages/core/src/runtime-context-manager.ts:1465-1469": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9319-9327": [{ "text": ");", "sha": "25fdd30b0747" }]
+      "packages/core/src/runtime-context-manager.ts:1453": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
+      "packages/core/src/runtime-context-manager.ts:1469-1473": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
+      "packages/core/src/runtime.ts:9358-9366": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }

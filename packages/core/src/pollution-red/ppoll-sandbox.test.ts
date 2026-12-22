@@ -144,6 +144,7 @@ function antiLeakCases(): Record<string, FieldCase> {
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"], setup: empty },
     forbiddenPaths: { poison: () => [PROBE_NAME], setup: empty },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { forbiddenCommandTokens: ["ppoll-probe"] } } },
+    protectIgnoredPaths: { poison: () => true, setup: empty },
     readOnlyPaths: { poison: () => [INHERITED_CWD], setup: empty }
   };
 }
@@ -169,6 +170,9 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     confinedDeletePrograms: { poison: () => [PROBE_NAME], setup: policy({ commandDenylist: [PROBE_NAME], confineShell: "auto" }) },
     // SandboxPolicy's since R1-cli-B: DockerSandbox mounts the workspace there; LocalSandbox never reads it.
     containerWorkspaceRoot: { poison: () => "/ppoll-inherited-workspace" },
+    // Docker-only network and socket opt-ins: a local sandbox reads neither, a docker one reads only its own.
+    dockerNetwork: { poison: () => "ppoll-inherited-network" },
+    dockerSocket: { poison: () => "host" },
     // The egress proxy's port filter: read only when `network: "egress"` is enforced, so a default policy never consults it.
     egressAllowedPorts: { poison: () => [1] },
     // The egress proxy's decision callback: like the port filter, read only when `network: "egress"` is enforced.
@@ -185,7 +189,9 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     provider: { poison: () => "ppoll-inherited-provider" },
     secretEnv: { poison: () => [HOST_ONLY] },
     tempDirectory: { poison: () => "private" },
-    timeoutMs: { poison: () => 1 }
+    timeoutMs: { poison: () => 1 },
+    // An inherited trusted line must never let a line the caller's own allowlist refuses run.
+    trustedCommandLines: { poison: () => [PROBE_NAME], setup: policy({ commandAllowlist: ["ppoll-nothing-allowed"] }) }
   };
   if (adapter === "LocalSandbox") {
     // A docker-only field since R1-cli-B moved it into SandboxPolicy: a local sandbox reads none.
@@ -212,6 +218,8 @@ function sandboxPolicyCases(adapter: "RemoteSandbox" | "createSandbox"): Record<
     commandAllowlist: { poison: () => ["ppoll-nothing-allowed"] },
     commandDenylist: { poison: () => [PROBE_NAME] },
     containerWorkspaceRoot: { poison: () => "/ppoll-inherited-workspace" },
+    dockerNetwork: { poison: () => "ppoll-inherited-network" },
+    dockerSocket: { poison: () => "host" },
     egressAllowlist: { poison: () => ["ppoll.invalid"] },
     env: { poison: () => ({ PPOLL_POLICY_ENV: "inherited" }) },
     image: { poison: () => "ppoll-inherited:image" },
@@ -221,7 +229,8 @@ function sandboxPolicyCases(adapter: "RemoteSandbox" | "createSandbox"): Record<
     provider: { poison: () => REMOTE_PROVIDER },
     root: { poison: () => fixture.other },
     secretEnv: { poison: () => [HOST_ONLY] },
-    timeoutMs: { poison: () => 1 }
+    timeoutMs: { poison: () => 1 },
+    trustedCommandLines: { poison: () => [PROBE_NAME] }
   };
   if (adapter === "RemoteSandbox") {
     // The caller names no provider: the policy is refused, never served by an inherited (registered) provider.
@@ -821,6 +830,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [DOCKER_WRITE_TARGET] } } },
+    protectIgnoredPaths: { poison: () => true },
     readOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET] }
   },
   staging: {
@@ -829,6 +839,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [PROBE_NAME] } } },
+    protectIgnoredPaths: { poison: () => true },
     readOnlyPaths: { poison: () => [PROBE_NAME] }
   }
 };

@@ -401,7 +401,7 @@ export interface DurableRunDispatchNextOptions extends DurableRunDispatchOptions
   readonly recoverStaleAfterMs?: number;
 }
 
-/** Options for `new DurableRunWorker(...)`, a loop that dispatches queued runs one at a time. */
+/** Options for `new DurableRunWorker(...)`, a loop that dispatches queued runs. */
 export interface DurableRunWorkerOptions {
   /** Retry policy; a policy already stored on the run takes precedence over worker defaults. */
   readonly retry?: DurableRunRetryOptions;
@@ -418,6 +418,8 @@ export interface DurableRunWorkerOptions {
   readonly idleTimeoutMs?: number;
   /** `run()` stops with `max-runs` after dispatching this many runs. Default: no limit. */
   readonly maxRuns?: number;
+  /** Number of runs to execute concurrently. Default: 1. */
+  readonly concurrency?: number;
   /** Passed to every `dispatchNext`: re-queue a `running` run whose latest valid `updatedAt` or `startedAt` is at least this many ms old. With 30 ms or more, the worker's own runs heartbeat at least every third of it, so a worker with the same value does not recover them. Default: no recovery. */
   readonly recoverStaleAfterMs?: number;
   /** Free-form JSON merged into the metadata of every run this worker claims. */
@@ -1546,6 +1548,7 @@ export class DurableRunWorker {
   readonly pollIntervalMs: number;
   readonly idleTimeoutMs: number | undefined;
   readonly maxRuns: number | undefined;
+  readonly concurrency: number;
   readonly recoverStaleAfterMs: number | undefined;
   readonly metadata: JsonObject | undefined;
 
@@ -1559,6 +1562,7 @@ export class DurableRunWorker {
     this.pollIntervalMs = Math.max(50, options.pollIntervalMs ?? 1000);
     this.idleTimeoutMs = options.idleTimeoutMs;
     this.maxRuns = options.maxRuns;
+    this.concurrency = Math.max(1, Math.floor(options.concurrency ?? 1));
     this.recoverStaleAfterMs = options.recoverStaleAfterMs;
     this.metadata = options.metadata;
   }
@@ -1580,9 +1584,17 @@ export class DurableRunWorker {
     let stoppedReason: DurableRunWorkerResult["stoppedReason"] = "idle";
 
     while (true) {
-      const record = await this.runOnce();
-      if (record) {
-        runs.push(record);
+      const slots = this.maxRuns === undefined
+        ? this.concurrency
+        : Math.min(this.concurrency, Math.max(0, this.maxRuns - runs.length));
+      if (slots === 0) {
+        stoppedReason = "max-runs";
+        break;
+      }
+      const dispatched = await Promise.all(Array.from({ length: slots }, () => this.runOnce()));
+      const claimed = dispatched.filter((record): record is DurableRunRecord => record !== undefined);
+      if (claimed.length > 0) {
+        runs.push(...claimed);
         idlePolls = 0;
         if (this.maxRuns !== undefined && runs.length >= this.maxRuns) {
           stoppedReason = "max-runs";
