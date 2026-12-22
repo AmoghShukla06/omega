@@ -15,11 +15,15 @@ import { DockerSandbox } from "./sandbox.js";
 const REFUSAL = "Sandbox anti-leak policy forbids command referencing protected path: secrets";
 const dirs: string[] = [];
 afterEach(async () => {
-  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(
+    dirs.splice(0).map((dir) => rm(path.dirname(dir), { recursive: true, force: true })),
+  );
 });
 
 async function sandbox(extra: Record<string, unknown> = {}): Promise<DockerSandbox> {
-  const root = await mkdtemp(path.join(tmpdir(), "omega-docker-forbidden-"));
+  // In a folder of its own: `../secre*` lists the parent, and a crowded temp folder is more than the guard reads.
+  const root = path.join(await mkdtemp(path.join(tmpdir(), "omega-docker-forbidden-")), "ws");
+  await mkdir(root);
   dirs.push(root);
   await mkdir(path.join(root, "secrets"));
   await writeFile(path.join(root, "secrets", "key"), "fixture\n");
