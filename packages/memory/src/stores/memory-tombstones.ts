@@ -1505,7 +1505,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       configurable: true,
       writable: true,
       value: async function (this: StoreInternals, id: string, given?: MemoryDeleteOptions): Promise<boolean> {
-        const options = memoryDeleteOptionsAtCall(given); bindReadLogErasedCheck(this); // read once, before the first await: a caller that changes them while this erase waits changes nothing it does
+        const options = memoryDeleteOptionsAtCall(given, ctor === file); bindReadLogErasedCheck(this); // read once, before the first await: a caller that changes them while this erase waits changes nothing it does
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
@@ -2732,28 +2732,32 @@ function bindReadLogErasedCheck(store: StoreInternals): void {
 /**
  * One delete's options, read once at the call into a frozen copy with no prototype, so a caller that changes them while the erase
  * waits (for its document pin or a lock) cannot change what it deletes, logs or waits on. Each field is read as its reader on the
- * delete path reads it, so the copy answers every later read as the options would have answered at the call: the gate's fields
- * (`holdsField`, then `ownField`; an `identity` key that holds no object still names a caller) and, of `actor` and `identity`, only
- * the fields the gate reads; `redactContent`, `signal` and `lockTimeoutMs` as the stores read them; and a tenant view's redaction
- * mark wherever the erasure would find one. It checks nothing: the gate still refuses what it refuses.
+ * delete path reads it, so the copy answers every later read as the options would have answered at the call: the gate's fields, in
+ * the gate's order (`holdsField`, then `ownField`; an `identity` key that holds no object still names a caller) and, of `actor` and
+ * `identity`, only the fields the gate reads; `redactContent`, and for a file store `signal` and `lockTimeoutMs`, as the stores read
+ * them; and a tenant view's redaction mark wherever the erasure would find one. A read that throws is held too, and throws again
+ * where a later step reads that field. So the copy refuses nothing itself: the gate still refuses first, and a field no step reads
+ * fails nothing.
  */
-function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined): MemoryDeleteOptions | undefined {
+function memoryDeleteOptionsAtCall(options: MemoryDeleteOptions | undefined, fileStore: boolean): MemoryDeleteOptions | undefined {
   if (options === null || typeof options !== "object") return options;
-  const copy = Object.create(null) as Record<PropertyKey, unknown>;
-  const fieldsOf = (value: object, fields: readonly string[]): object => {
-    const held = Object.create(null) as Record<string, unknown>;
-    for (const field of fields) { const read: unknown = ownField(value, field); if (read !== undefined) held[field] = read; }
-    return Object.freeze(held);
+  type Held = Record<PropertyKey, unknown>;
+  const hold = (copy: Held, key: string, read: () => void): void => {
+    try { read(); } catch (error) { Object.defineProperty(copy, key, { __proto__: null, enumerable: true, get: () => { throw error; } } as PropertyDescriptor); }
   };
-  for (const [key, fields] of [["allTenants", undefined], ["actor", ["agentId", "userId", "metadata"]], ["identity", MEMORY_IDENTITY_FIELDS]] as const) {
-    if (!holdsField(options, key)) continue;
-    const value: unknown = ownField(options, key);
-    copy[key] = fields === undefined || value === null || typeof value !== "object" ? value : fieldsOf(value, fields);
-  }
-  for (const key of ["redactContent", "signal", "lockTimeoutMs"] as const) {
-    const value: unknown = (options as MemoryDeleteOptions & { readonly signal?: unknown; readonly lockTimeoutMs?: unknown })[key];
-    if (value !== undefined) copy[key] = value;
-  }
+  const holdOwn = (copy: Held, from: object, key: string, fields?: readonly string[]): void => hold(copy, key, () => {
+    if (!holdsField(from, key)) return;
+    const value: unknown = ownField(from, key);
+    if (fields === undefined || value === null || typeof value !== "object") { copy[key] = value; return; }
+    const held = Object.create(null) as Held;
+    for (const field of fields) holdOwn(held, value, field);
+    copy[key] = Object.freeze(held);
+  });
+  const copy = Object.create(null) as Held;
+  holdOwn(copy, options, "allTenants");
+  holdOwn(copy, options, "identity", MEMORY_IDENTITY_FIELDS);
+  holdOwn(copy, options, "actor", ["agentId", "userId", "metadata"]);
+  for (const key of fileStore ? ["redactContent", "signal", "lockTimeoutMs"] : ["redactContent"]) hold(copy, key, () => { copy[key] = (options as Held)[key]; });
   if (erasureCallViaTenantView(options)) copy[ERASURE_TENANT_REDACTION_GUARD] = true;
   return Object.freeze(copy) as MemoryDeleteOptions;
 }
