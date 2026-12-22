@@ -254,6 +254,7 @@ export interface GatewayDedupeStore {
 export interface GatewayDedupeStoreOptions {
     readonly cap?: number;
     readonly now?: () => number;
+    readonly scope?: string;
 }
 
 // @public
