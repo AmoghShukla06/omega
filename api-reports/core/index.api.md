@@ -26158,7 +26158,7 @@ export function createWorkflowEvalSuiteRecord(input: WorkflowEvalSuiteRecordCrea
 export function createWorkflowRegressionSuiteFromTraceEvents(events: readonly TraceEvent[], options: WorkflowRegressionSuiteFromTraceOptions): WorkflowEvalSuite;
 
 // @public
-export function createWorkQueue(options?: WorkQueueOptions): WorkQueue;
+export function createWorkQueue(options?: WorkQueueOptions): ShardWorkQueue;
 
 // @public
 export function createWorkQueuePostgresEventStore(options: WorkQueuePostgresEventStoreOptions): WorkQueueEventStore;
@@ -43086,7 +43086,7 @@ export function isWorkflowLoopEdge(edge: AgentWorkflowEdge): boolean;
 export function isWorkflowRunRecord(value: unknown): value is WorkflowRunRecord;
 
 // @public
-export function isWorkQueueEvent(value: unknown): value is WorkQueueEvent;
+export function isWorkQueueEvent(value: unknown): value is WorkQueueLogEvent;
 
 // @public
 export function isWrappedTurnOutcome<R = unknown, C = unknown>(value: unknown): value is WrappedTurnOutcome<R, C>;
@@ -88300,6 +88300,21 @@ export interface ShardedWorkTask<TPayload = JsonObject> {
 export function shardForKey(key: string, shardCount: number): number;
 
 // @public
+export interface ShardWorkQueue extends WorkQueue {
+    cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent;
+    compact(options?: WorkQueueCheckpointOptions): WorkQueueCheckpointEvent;
+    expireLeases(options?: WorkQueueTimeOptions & {
+        readonly tenantId?: string;
+    }): readonly WorkQueueItem[];
+    getByLease(leaseId: string): WorkQueueItem | undefined;
+    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & {
+        readonly payload?: JsonObject;
+    }): WorkQueueItem;
+}
+
+// @public
 export interface SharedCapability {
     readonly adoptions: number;
     readonly authorNode: string;
@@ -107022,30 +107037,20 @@ export interface WorkPressureSignal {
 
 // @public
 export interface WorkQueue {
-    cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
-    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
-    compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
-    expireLeases(options?: WorkQueueTimeOptions & {
-        readonly tenantId?: string;
-    }): readonly WorkQueueItem[];
+    expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
-    getByLease(leaseId: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
-    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
-    requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & {
-        readonly payload?: JsonObject;
-    }): WorkQueueItem;
     size(): number;
 }
 
@@ -107054,7 +107059,7 @@ export type WorkQueueAppendIfCurrentResult = {
     readonly appended: true;
 } | {
     readonly appended: false;
-    readonly newer: readonly WorkQueueEvent[];
+    readonly newer: readonly WorkQueueLogEvent[];
 };
 
 // @public
@@ -107097,22 +107102,36 @@ export class WorkQueueError extends Error {
 // @public
 export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "not_live" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
 
-// @public (undocumented)
-export type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
-
 // @public
-export interface WorkQueueEventStore {
-    append(event: WorkQueueEvent): void;
-    appendBatch?(events: readonly WorkQueueEvent[]): void;
-    appendIfCurrent?(event: WorkQueueEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
-    close?(): void;
-    load(): readonly WorkQueueEvent[];
-    loadAfter?(seq: number): readonly WorkQueueEvent[];
-    replace?(events: readonly WorkQueueEvent[]): void;
+export interface WorkQueueEvent {
+    readonly at: number;
+    readonly error?: string;
+    readonly item: WorkQueueItem;
+    readonly itemId: string;
+    readonly leaseId?: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
+    readonly reason?: string;
+    readonly seq: number;
+    readonly streamId?: string;
+    // (undocumented)
+    readonly type: WorkQueueEventType;
+    readonly workerId?: string;
 }
 
 // @public
-export type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered" | "checkpoint";
+export interface WorkQueueEventStore {
+    append(event: WorkQueueLogEvent): void;
+    appendBatch?(events: readonly WorkQueueLogEvent[]): void;
+    appendIfCurrent?(event: WorkQueueLogEvent, expectedLastSeq: number): WorkQueueAppendIfCurrentResult;
+    close?(): void;
+    load(): readonly WorkQueueLogEvent[];
+    loadAfter?(seq: number): readonly WorkQueueLogEvent[];
+    replace?(events: readonly WorkQueueLogEvent[]): void;
+}
+
+// @public
+export type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered";
 
 // @public
 export interface WorkQueueItem {
@@ -107159,21 +107178,7 @@ export interface WorkQueueLeaseOptions extends WorkQueueTimeOptions {
 }
 
 // @public
-export interface WorkQueueMutationEvent {
-    readonly at: number;
-    readonly error?: string;
-    readonly item: WorkQueueItem;
-    readonly itemId: string;
-    readonly leaseId?: string;
-    // (undocumented)
-    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-    readonly reason?: string;
-    readonly seq: number;
-    readonly streamId?: string;
-    // (undocumented)
-    readonly type: Exclude<WorkQueueEventType, "checkpoint">;
-    readonly workerId?: string;
-}
+export type WorkQueueLogEvent = WorkQueueEvent | WorkQueueCheckpointEvent;
 
 // @public
 export interface WorkQueueOptions {

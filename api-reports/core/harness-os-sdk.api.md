@@ -4003,66 +4003,42 @@ interface VerifySandbox {
 
 // @public
 interface WorkQueue {
-    cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
-    checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
-    compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
-    expireLeases(options?: WorkQueueTimeOptions & {
-        readonly tenantId?: string;
-    }): readonly WorkQueueItem[];
+    expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
-    getByLease(leaseId: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
-    heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
     list(filter?: ListWorkFilter): readonly WorkQueueItem[];
     listDead(): readonly WorkQueueItem[];
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
-    requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & {
-        readonly payload?: JsonObject;
-    }): WorkQueueItem;
     size(): number;
 }
 
 // @public
-interface WorkQueueCheckpointEvent {
-    // (undocumented)
+interface WorkQueueEvent {
     readonly at: number;
-    readonly fairness?: readonly {
-        readonly tenant: string;
-        readonly count: number;
-        readonly lastServedAt: number;
-    }[];
-    // (undocumented)
-    readonly items: readonly WorkQueueItem[];
+    readonly error?: string;
+    readonly item: WorkQueueItem;
+    readonly itemId: string;
+    readonly leaseId?: string;
     // (undocumented)
     readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-    readonly recentLeaseIds?: readonly string[];
-    // (undocumented)
+    readonly reason?: string;
     readonly seq: number;
-    // (undocumented)
     readonly streamId?: string;
     // (undocumented)
-    readonly type: "checkpoint";
+    readonly type: WorkQueueEventType;
+    readonly workerId?: string;
 }
 
 // @public
-interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
-    readonly keep?: (item: WorkQueueItem) => boolean;
-    readonly settledEventRetentionMs?: number;
-}
-
-// @public (undocumented)
-type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
-
-// @public
-type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered" | "checkpoint";
+type WorkQueueEventType = "enqueued" | "leased" | "lease_renewed" | "completed" | "failed" | "expired" | "rescheduled" | "dead_lettered";
 
 // @public
 interface WorkQueueItem {
@@ -4097,23 +4073,6 @@ interface WorkQueueLeaseOptions extends WorkQueueTimeOptions {
     readonly idempotencyKey?: string;
     readonly kind?: string;
     readonly tenantId?: string;
-}
-
-// @public
-interface WorkQueueMutationEvent {
-    readonly at: number;
-    readonly error?: string;
-    readonly item: WorkQueueItem;
-    readonly itemId: string;
-    readonly leaseId?: string;
-    // (undocumented)
-    readonly protocol: typeof OMEGA_WORK_QUEUE_EVENT_PROTOCOL;
-    readonly reason?: string;
-    readonly seq: number;
-    readonly streamId?: string;
-    // (undocumented)
-    readonly type: Exclude<WorkQueueEventType, "checkpoint">;
-    readonly workerId?: string;
 }
 
 // @public

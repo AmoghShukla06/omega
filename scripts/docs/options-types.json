@@ -41545,7 +41545,7 @@
       "name": "WorkQueueTimeOptions",
       "module": "@omega/core",
       "declaredIn": "packages/core/src/harness-os/process-queue/types.ts",
-      "reachedFrom": "createWorkQueue().enqueue(options) (@omega/core API imported by a docs example)",
+      "reachedFrom": "createWorkQueue().heartbeat(options) (@omega/core API imported by a docs example)",
       "fields": [
         "now"
       ]

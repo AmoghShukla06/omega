@@ -27,6 +27,7 @@ import { OutboundFile } from '@omega/gateway';
 import { RevisionDrainState } from '@omega/studio';
 import { RunControlRecord } from '@omega/studio-protocol';
 import type { ServerResponse } from 'node:http';
+import { ShardWorkQueue } from '@omega/core';
 import { SocietyBoardMember } from '@omega/studio-protocol';
 import { SocietyBoardSnapshot } from '@omega/studio-protocol';
 import { SocietyBoardStatus } from '@omega/studio-protocol';
@@ -44,7 +45,6 @@ import { StudioStoreExclusion } from '@omega/studio';
 import { StudioWorkerHost } from '@omega/studio';
 import type { StudioWorkerInfo } from '@omega/studio-protocol';
 import { TenantLeaseStore } from '@omega/core';
-import { WorkQueue } from '@omega/core';
 import { WorkQueueItem } from '@omega/core';
 import { WorkQueueItemPriority } from '@omega/core';
 
@@ -4786,7 +4786,7 @@ export interface SwarmHubOptions {
     // (undocumented)
     readonly ownerId?: string;
     // (undocumented)
-    readonly queue?: WorkQueue;
+    readonly queue?: ShardWorkQueue;
     // (undocumented)
     readonly shardCount?: number;
 }
