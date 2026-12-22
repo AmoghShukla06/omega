@@ -47,7 +47,16 @@ export function parseDeployDataArgs(args: readonly string[], cwd = process.cwd()
   if (id !== undefined) route += `/${encodeURIComponent(id)}${verb === "history" ? "/history" : ""}`;
   if (query.size > 0) route += `?${query.toString()}`;
   // Validation above precedes target resolution and every credential read.
-  const target: DeployCronArgs = parseDeployCronArgs(targetArgs, cwd, env);
+  let target: DeployCronArgs;
+  try {
+    target = parseDeployCronArgs(targetArgs, cwd, env);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.startsWith("omega deploy cron ")) {
+      throw new Error(`omega deploy ${resource} ${verb} ${message.slice("omega deploy cron ".length)}`);
+    }
+    throw error;
+  }
   return { resource, verb, route, target, out, max };
 }
 
