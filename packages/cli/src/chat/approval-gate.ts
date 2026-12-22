@@ -55,7 +55,7 @@ import { declineElicitation, cancelElicitation, type ElicitationRequest, type El
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
 import { chatShellUnconfined } from "./shell-confinement-posture.js";
 import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWSER_AUTONOMY, PLAN_MODE_REFUSAL_PREFIX, type ChatBrowserAutonomy, type ChatPermissionMode } from "./operator-state.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
+import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js"; import { backgroundShellField, backgroundShellLine } from "./background-shell-approval.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
 import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
@@ -875,7 +875,7 @@ function makeChatApproveToolBase(
         command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
         risk: "high",
         factor: policyLabel,
-        tool: request.toolName,
+        tool: request.toolName, ...backgroundShellField(request),
         grants: []
       });
       return confirmOutcome.approved
@@ -1222,7 +1222,7 @@ async function approveTerminalCommand(
   }
   const confirmRequest: ChatConfirmRequest = {
     command,
-    ...(detail.length > 0 ? { detail } : {}),
+    ...(detail.length > 0 ? { detail } : {}), ...backgroundShellField(request),
     ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
     risk: level,
     ...(factor !== undefined ? { factor } : {}),
@@ -2453,7 +2453,7 @@ export function renderConfirmGate(
   const rows = [
     ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...renderSafetyCardField("command", request.command, redactField ? (n) => { maskedSpans += n; } : undefined),
-    ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...(request.backgroundLimitMs !== undefined ? renderSafetyCardField("runs", backgroundShellLine(request.backgroundLimitMs, false)) : []), ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...(request.detail !== undefined && request.detail.length > 0 ? renderSafetyCardField(request.kind === "orchestration-script" ? "script" : "change", request.detail, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
     ...renderSafetyCardField("risk", request.risk, redactField ? (n) => { maskedSpans += n; } : undefined),
     ...renderSafetyCardField("factor", factor, redactField ? (n) => { maskedSpans += n; } : undefined),

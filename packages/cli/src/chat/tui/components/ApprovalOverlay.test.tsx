@@ -2134,3 +2134,22 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(cleanFrame).not.toContain("Display masked");
   });
 });
+
+describe("a command that runs in the background", () => {
+  const background = "runs in the background · can go on after this turn, for up to 4 hours or until the chat closes";
+  const request = { ...baseRequest, command: Array.from({ length: 40 }, (_, line) => `echo ${line}`).join("\n"), background };
+  it.each([[100, 40], [60, 24], [44, 18]])("says so on the card at %i by %i, and on the whole-request view", async (columns, rows) => {
+    const { lastFrame, stdin, unmount } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} columns={columns} rows={rows} onDecide={() => {}} />);
+    await sleep(SETTLE);
+    expect(plain(lastFrame() ?? "")).toContain(background);
+    // On a busy machine the first key can arrive before Ink listens; the key also closes the view, so it is not hurried.
+    let pressedAt = 0;
+    await vi.waitFor(() => {
+      if (plain(lastFrame() ?? "").includes("the whole request")) return;
+      if (Date.now() - pressedAt > 5_000) { pressedAt = Date.now(); stdin.write("\u000f"); }
+      throw new Error("the whole-request view is not open yet");
+    }, { timeout: 20_000, interval: 50 });
+    expect(plain(lastFrame() ?? "")).toContain(background);
+    unmount();
+  }, 30_000);
+});

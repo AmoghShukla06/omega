@@ -6863,7 +6863,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 risk: String(request.risk),
                 ...(request.factor !== undefined ? { factor: request.factor } : {}),
                 // F3/F4 — what the card is about and its reviewable body (an edit's diff).
-                ...(request.kind !== undefined ? { kind: request.kind } : {}),
+                ...(request.kind !== undefined ? { kind: request.kind } : {}), ...(request.backgroundLimitMs !== undefined ? { background: backgroundShellLine(request.backgroundLimitMs, options.headless !== true && request.origin === undefined) } : {}),
                 ...(request.refusalReason !== undefined ? { detail: request.refusalReason }
                   : request.detail !== undefined ? { detail: request.detail } : {}),
                 // Where the edit lands, as the gate resolved it — the only input that can open an edit
@@ -14794,7 +14794,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
 // SOC-S2: the per-member token line of a society recap. Imported at the end so the lines the docs cite keep their numbers.
 import { withSocietyUsageRecap } from "../../society/society-usage-ledger.js";
-import { createChatShellJobs } from "./session-shell-jobs.js";
+import { createChatShellJobs } from "./session-shell-jobs.js"; import { backgroundShellLine } from "../background-shell-approval.js";
 
 // NT03: capture the registry API at module load. No local latch, message, or reset path.
 const assertControllerHeldAdmission = heldValueRegistry.assertHeldSecretAdmission;

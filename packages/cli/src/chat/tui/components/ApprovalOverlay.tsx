@@ -401,7 +401,7 @@ export function ApprovalOverlay({
   const executionTargetLine = request.executionTarget === undefined
     ? undefined
     : `on remote workspace ${sanitizeExternalTerminalText(request.executionTarget)}`;
-  const queueBits = [originLine, executionTargetLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const queueBits = [originLine, executionTargetLine, request.background, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
     ? "resume"
@@ -946,7 +946,7 @@ export function ApprovalOverlay({
     const position = `${viewLabel} · lines ${start + 1}–${Math.min(fullViewRows.length, start + count)} of ${fullViewRows.length}`;
     const chrome = [viewHeadline, ...(hidden ? [APPROVAL_HIDDEN_TEXT_WARNING] : []),
       ...(maskedSpanCount > 0 ? [formatApprovalMaskedNotice(maskedSpanCount)] : []),
-      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), position, viewHint];
+      ...(originLine !== undefined ? [originLine] : []), ...(executionTargetLine !== undefined ? [executionTargetLine] : []), ...(request.background !== undefined ? [request.background] : []), position, viewHint];
     const body = fullViewRows.slice(start, start + count);
     const fits = panelWidth >= 7 && 2 + chrome.reduce((sum, text) => sum + wrappedRows(text, inner), 0)
       + body.reduce((sum, row) => sum + wrappedRows(row.text || " ", plan.bodyWidth), 0) <= approvalCardRowBudget(rows)
@@ -961,7 +961,7 @@ export function ApprovalOverlay({
   fullViewSizeRef.current = { total: fullViewRows.length, page: viewRows };
   // Row identities are positional. Same-looking additions and revisits never
   // stand in for an unseen continuation. Authority and width changes reset them.
-  const reviewKey = JSON.stringify([request.id, request.command, request.origin, request.detail, request.takeover, plan.bodyWidth]);
+  const reviewKey = JSON.stringify([request.id, request.command, request.origin, request.background, request.detail, request.takeover, plan.bodyWidth]);
   if (editReviewRef.current.key !== reviewKey) {
     editReviewRef.current = { key: reviewKey, seen: new Set<number>(), allowed: false };
   }
@@ -1004,7 +1004,7 @@ export function ApprovalOverlay({
         {hidden ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(APPROVAL_HIDDEN_TEXT_WARNING, inner).join("\n")}</Text></Box> : null}
         {maskedSpanCount > 0 ? <Box width={inner} flexShrink={0}><Text color={theme.warn} wrap="wrap">{wrapApprovalText(formatApprovalMaskedNotice(maskedSpanCount), inner).join("\n")}</Text></Box> : null}
         {originLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(originLine, inner).join("\n")}</Text></Box> : null}
-        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}
+        {executionTargetLine !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(executionTargetLine, inner).join("\n")}</Text></Box> : null}{request.background !== undefined ? <Box width={inner} flexShrink={0}><Text color={theme.dim}>{wrapApprovalText(request.background, inner).join("\n")}</Text></Box> : null}
         <Box width={inner} flexShrink={0}>
           <Text color={theme.dim}>{wrapApprovalText(viewPage.position, inner).join("\n")}</Text>
         </Box>

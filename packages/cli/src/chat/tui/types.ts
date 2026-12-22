@@ -348,7 +348,7 @@ export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Server or gate context that supplements the actionable command preview. */
   readonly detail?: string;
   /** Structured action kind when the approval source provides one. */
-  readonly kind?: string;
+  readonly kind?: string; /** Omega's own line about a command that runs in the background: for how long, and past what. */ readonly background?: string;
   /** Original request timestamp when available. */
   readonly requestedAt?: string;
   /** Explicit capabilities for this approval; omitted for the local once/session/always/deny flow. */
