@@ -41,6 +41,8 @@ export interface StoreFileWriteOptions {
   readonly afterCommit?: (temp: Stats) => void | Promise<void>;
   /** Async form only. The directory to write in, known from an earlier look: any other one at the path is refused before a byte is written. */
   readonly directory?: StoreEntryIdentity | undefined;
+  /** Sync form only. The pin a caller took of the directory when it opened its store: any other directory at the path is refused before a byte is written. Default: the pin of a store root. */
+  readonly pin?: StoreDirectoryPin | undefined;
 }
 
 /** The bytes of a write, or a producer that hands the bytes over in chunks (a large file that is not built in memory). */
@@ -77,7 +79,7 @@ export function fsyncStoreDirectorySync(directory: string): void {
 export function writeStoreFileSync(target: string, data: StoreFileData, options?: StoreFileWriteOptions): void {
   const refused = refusalOf(target, true);
   if (refused !== undefined) throw refused;
-  const held = HeldStoreDirectory.openSync(path.dirname(target)); // the temp, the rename and the directory fsync go through it
+  const held = HeldStoreDirectory.openSync(path.dirname(target), options?.pin); // the temp, the rename and the directory fsync go through it
   try { replaceInHeldDirectorySync(held, target, data, options); } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); }
 }
 
@@ -93,6 +95,7 @@ function replaceInHeldDirectorySync(held: HeldStoreDirectory, target: string, da
     while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written);
   };
   try {
+    held.verifyOpenedSync(fd, path.basename(temp)); // before a byte is written: where the open goes by path, a directory swapped in gets no data
     if (typeof data === "function") data(put); else put(data);
     if (options?.sync !== false) fsyncSync(fd);
   } catch (error) {
@@ -155,14 +158,14 @@ async function replaceInHeldDirectory(held: HeldStoreDirectory, target: string, 
   if (tempStats !== undefined) await options?.afterCommit?.(tempStats);
 }
 
-/** Append `data` to `target` (created 0600 when absent): no-follow open, refuses a symlinked target or parent; the bytes are synced when `sync` is not false. */
-export function appendStoreFileSync(target: string, data: string | Uint8Array, options?: { readonly mode?: number; readonly sync?: boolean }): void {
+/** Append `data` to `target` (created 0600 when absent): no-follow open, refuses a symlinked target or parent; the bytes are synced when `sync` is not false. `pin` is the directory the caller opened its store in. */
+export function appendStoreFileSync(target: string, data: string | Uint8Array, options?: { readonly mode?: number; readonly sync?: boolean; readonly pin?: StoreDirectoryPin | undefined }): void {
   const refused = refusalOf(target, false);
   if (refused !== undefined) throw refused;
   const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
-  const fd = openPinnedStoreFileSync(target, APPEND_FLAGS, options?.mode ?? 0o600); // inside the parent directory pinned at first use (r6 P1-2)
+  const mode = options?.mode ?? 0o600, fd = options?.pin?.openSync(path.basename(target), APPEND_FLAGS, mode) ?? openPinnedStoreFileSync(target, APPEND_FLAGS, mode); // inside the caller's pinned directory, else the parent pinned at first use (r6 P1-2)
   try {
-    fchmodSync(fd, options?.mode ?? 0o600);
+    fchmodSync(fd, mode);
     let written = 0;
     while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written);
     if (options?.sync !== false) fsyncSync(fd);
@@ -732,12 +735,12 @@ export function unlinkStoreEntrySync(target: string): void {
 import { realpathSync as pinRealpathSync } from "node:fs";
 
 /**
- * The directory of `target`, held for one read, when a store pinned it as its root; undefined for any other directory (the read goes by path). Throws a
+ * The directory of `target`, held for one read, when the caller (`own`) or a store root pinned it; undefined for any other directory (the read goes by path). Throws a
  * read refusal when the path names another directory now: the file there is another store's, and serving it, or merging it into the next save, would
  * hand one store's records to the other. The caller opens `entry(name)`, calls `refuseMovedReadSync`, and closes the hold once the file is open.
  */
-export function holdStoreRootForReadSync(target: string): HeldStoreDirectory | undefined {
-  const directory = path.dirname(target), pin = storeRootPin(directory);
+export function holdStoreRootForReadSync(target: string, own?: StoreDirectoryPin): HeldStoreDirectory | undefined {
+  const directory = path.dirname(target), pin = own ?? storeRootPin(directory);
   if (pin === undefined) return undefined;
   try { return HeldStoreDirectory.openSync(directory, pin); } catch (error) { throw error instanceof StoreFileRefusedError ? new StoreFileRefusedError(error.reason, "read") : error; }
 }

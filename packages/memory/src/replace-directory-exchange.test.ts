@@ -791,6 +791,111 @@ describe.skipIf(process.platform !== "linux")("files moved aside or removed besi
   });
 });
 
+describe.skipIf(process.platform !== "linux")("the vector cache of an event log", () => {
+  const cacheName = "events.jsonl.vectors.jsonl";
+  const line = (key: string, value: number) => `${JSON.stringify({ k: key, v: [value] })}\n`;
+  const openLog = () =>
+    loaded.log.createMemoryEventLog({ filePath: path.join(ana, "events.jsonl"), fsync: false });
+
+  for (const when of ["before", "during"])
+    it(`the first vector goes nowhere when the directory was exchanged ${when} the write`, () => {
+      writeFileSync(path.join(bo, cacheName), "Bo's cache\n");
+      const cache = openLog().vectorCache!; // nothing was written through this log yet
+      const at = whereabouts();
+      if (when === "before") exchangeNow();
+      else exchangeAround("lstat", "ana", false); // the first look the write takes at the directory
+      cache.put("ana", [1]);
+      expect(seam.hits).toBe(when === "before" ? 0 : 1);
+      expect(files(at().bo)).toEqual({ [cacheName]: "Bo's cache\n" });
+      expect(files(at().ana)).toEqual({});
+      expect(cache.get("ana")).toEqual([1]); // recall goes on from memory
+      openLog().vectorCache!.put("bo", [2]); // opened now: the directory that is there now
+      expect(files(at().bo)).toEqual({ [cacheName]: `Bo's cache\n${line("bo", 2)}` });
+    });
+
+  it("a cache opened on its own keeps its first vector in the directory it was opened in", async () => {
+    const { createMemoryVectorJsonlStore } = loaded.log;
+    const errors: unknown[] = [];
+    const cache = createMemoryVectorJsonlStore({
+      filePath: path.join(ana, "v.jsonl"),
+      onError: (phase, error) => errors.push([phase, (error as { code?: string }).code]),
+    });
+    exchangeNow();
+    cache.put("ana", [1]);
+    expect([files(ana), files(bo)]).toEqual([{}, {}]);
+    expect(errors).toEqual([["append", "MEM_STORE_FILE_REFUSED"]]);
+  });
+
+  for (const back of [true, false])
+    it(`a rewrite of the cache, directories exchanged as it opens the directory ${back ? "and put back right after it" : "and left exchanged"}: Bo's cache keeps its bytes`, () => {
+      // One line more than the file may hold before the next vector rewrites it.
+      let full = "";
+      for (let index = 0; index <= 20_000; index += 1) full += line(`k${index}`, index);
+      const file = path.join(ana, cacheName);
+      writeFileSync(file, full);
+      writeFileSync(path.join(bo, cacheName), "Bo's cache\n");
+      const cache = openLog().vectorCache!;
+      const at = whereabouts();
+      seam.around = {
+        a: ana,
+        b: bo,
+        back,
+        match: (call, name) =>
+          call === "open" && name === "ana" && readFileSync(file, "utf8") === full + line("ana", 1), // its line is added, the rewrite is next
+      };
+      cache.put("ana", [1]);
+      expect(seam.hits).toBe(1);
+      expect(files(at().bo)).toEqual({ [cacheName]: "Bo's cache\n" });
+      expect(files(at().ana)).toEqual({ [cacheName]: full + line("ana", 1) }); // not rewritten, nothing lost, no temp left
+    });
+
+  it("a rewrite of the cache lands in the log's own directory", () => {
+    const { createMemoryVectorJsonlStore } = loaded.log;
+    const cache = createMemoryVectorJsonlStore({
+      filePath: path.join(ana, "v.jsonl"),
+      maxEntries: 1,
+    });
+    cache.put("a", [1]);
+    cache.put("b", [2]);
+    exchangeInside("v.jsonl", true);
+    cache.put("c", [3]);
+    expect(seam.hits).toBe(1);
+    expect(files(bo)).toEqual({});
+    expect(files(ana)).toEqual({ "v.jsonl": line("c", 3) });
+  });
+
+  it("a rewrite without /proc/self/fd writes no vector into the directory that took its place", () => {
+    seam.procOff = true;
+    const { createMemoryVectorJsonlStore } = loaded.log;
+    const errors: unknown[] = [];
+    const cache = createMemoryVectorJsonlStore({
+      filePath: path.join(ana, "v.jsonl"),
+      maxEntries: 1,
+      onError: (phase, error) => errors.push([phase, (error as { code?: string }).code]),
+    });
+    cache.put("a", [1]);
+    cache.put("b", [2]);
+    writeFileSync(path.join(bo, "v.jsonl"), "Bo's cache\n");
+    const at = whereabouts();
+    exchangeAround("open", /^v\.jsonl\.[0-9a-f]{16}$/, false);
+    cache.put("c", [3]);
+    expect(seam.hits).toBe(1);
+    expect(files(at().bo)).toEqual({ "v.jsonl": "Bo's cache\n" });
+    expect(files(at().ana)).toEqual({ "v.jsonl": line("a", 1) + line("b", 2) + line("c", 3) });
+    expect(errors).toEqual([["compact", "MEM_STORE_FILE_REFUSED"]]);
+  });
+
+  it("the cache is read from the log's own directory", () => {
+    writeFileSync(path.join(ana, cacheName), line("ana", 1));
+    writeFileSync(path.join(bo, cacheName), line("bo", 2));
+    const cache = openLog().vectorCache!;
+    exchangeAround("open", cacheName, true);
+    expect(cache.get("bo")).toBeUndefined();
+    expect(cache.get("ana")).toEqual([1]);
+    expect(seam.hits).toBe(1);
+  });
+});
+
 describe.skipIf(process.platform !== "linux")("without a usable /proc/self/fd", () => {
   for (const kind of ["missing", "a stand-in that answers for another directory"] as const)
     it(`a normal save, erase and replace work (${kind})`, async () => {
