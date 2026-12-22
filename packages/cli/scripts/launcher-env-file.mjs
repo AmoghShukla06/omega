@@ -21,6 +21,9 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const util = require('node:util');
 process.title = 'omega'; // ps and terminal tabs read omega, not node
+// Commands the agent runs, MCP servers and Studio workers run as this user: SIGUSR1 would open Node's inspector here
+// and let them run code in this process, so it takes the signal instead. Windows has no SIGUSR1.
+if (process.platform !== 'win32') process.on('SIGUSR1', () => {});
 const REQUIRED_MAJOR = ${minNodeMajor};
 const REQUIRED_MINOR = ${minNodeMinor};
 const REQUIRED_VERSION = '${minNodeVersion}';

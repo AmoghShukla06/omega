@@ -326,6 +326,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
     gate: "each release's online-eval window, which the worker reports ready or blocked (the same as --gate-promotion)"
   },
   { options: ["--token-file"], families: ["serve", "dev"], output: "this start's access token, removed on exit" },
+  { options: ["--atif-path"], families: ["chat"], output: "the chat's ATIF-v1.6 trajectory, one JSON file rewritten as the chat goes on" },
   { options: ["--tunnel"], families: ["dev"], authored: "explicit opt-in to a public HTTPS cloudflared quick tunnel; the Studio key is still required" },
 
   // The file omega serve token writes and reads again: created (0600) when missing, read when reused; only its sha256
@@ -336,6 +337,10 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
   { options: ["--memory-store"], writtenBy: ["memory put", "chat"] },
   { options: ["--session-store"], writtenBy: ["chat"] },
   { options: ["--worktree"], families: ["chat"], authored: "a worktree name (letters, digits, dot, dash or underscore): the chat starts in <repo>/.omega/worktrees/<name> on branch omega/worktree/<name>, made on first use and reopened after" },
+  { options: ["--image"], families: ["chat"], authored: "a local PNG, JPEG, GIF or WebP file sent with the first message; repeat for more images" },
+  { options: ["--attach"], families: ["chat"], authored: "a local text or document file sent with the first message; repeat for more files" },
+  { options: ["--tls-cert"], families: ["web"], authored: "a PEM certificate file for direct HTTPS, given together with --tls-key" },
+  { options: ["--tls-key"], families: ["web"], authored: "the PEM private key file for the --tls-cert certificate" },
   { options: ["--from"], families: ["sessions"], authored: "import: claude-code or codex, the coding-agent CLI whose local session files are read; they are never changed" },
   { options: ["--all"], families: ["sessions"], authored: "import: import every session found, not only the ones that ran in this folder" },
   { options: ["--dry-run"], families: ["sessions"], authored: "import: list what would be imported and write nothing" },

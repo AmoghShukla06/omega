@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DOCTOR_CHECK_IDS } from "./checks.js";
 import { collectDoctorChecks, runDoctorCommand } from "./doctor-command.js";
 import { CONFINING_HOST } from "./host-sandbox.test-helper.js";
-import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID } from "./sandbox-command.js";
+import { buildDoctorSandboxReport, checkHostSandbox, DOCTOR_HOST_SANDBOX_ID, formatDoctorSandboxReport } from "./sandbox-command.js";
 
 const RESTRICTED_PROBE = () => ({
   ok: false as const,
@@ -128,6 +128,17 @@ describe("plain omega doctor reports this host's sandbox when it is not enforced
     expect(code).toBe(0);
     expect(hostRow(out)).toBe("    ▲ shell sandbox · could not be checked: probe exploded · fix: omega doctor sandbox");
     expect(out).not.toContain("all good");
+  });
+
+  it("shows the selected shell and an actionable failure when OMEGA_SHELL is missing", () => {
+    const report = buildDoctorSandboxReport(workspace, {
+      ...CONFINING_HOST,
+      env: { OMEGA_SHELL: "/definitely/missing/zsh" }
+    });
+    expect(report.shell.available).toBe(false);
+    expect(formatDoctorSandboxReport(workspace, report)).toContain(
+      "resolved shell: unavailable (Shell \"/definitely/missing/zsh\" from OMEGA_SHELL was not found or is not executable"
+    );
   });
 
   it("chat's /doctor registry (collectDoctorChecks) is unchanged: the row is plain omega doctor's", () => {

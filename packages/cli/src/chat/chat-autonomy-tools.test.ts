@@ -834,6 +834,38 @@ describe("chat autonomy tools", () => {
 });
 
 
+describe("task-tree elastic node with a member that could not do its part", () => {
+  it("is not a completed node: its receipt and artifact are not deliverable, and the finished work is kept", async () => {
+    const statuses: unknown[] = [];
+    const autonomy = createChatAutonomyTools({
+      provider: {
+        id: "partial-provider",
+        supports: ["text"],
+        async generate(request: ModelRequest): Promise<ModelResponse> {
+          return { content: request.agent.id === "elastic-decomposer" ? JSON.stringify(["read the plan", "read the tests"]) : "joined: the plan is sound" };
+        },
+      },
+      createElasticMemberRunner: () => async (input) => (input.unit.id === "u1" ? '{"findings":[]}' : "the plan is sound"),
+    });
+    autonomy.attachBackgroundRuntime({
+      getBackgroundTasks: () => [DONE_INSPECT_TASK],
+      waitForRunningBackgroundTasks: async () => {},
+      prepareMergeTask: (id) => ({ id }),
+      startBackgroundTaskFromTool: async () => ({ ok: true, id: "unused" }),
+      recordTaskTreeNodeArtifact: async (artifact) => {
+        statuses.push(artifact.status);
+        return { ok: true, taskId: "bg-elastic-partial", artifactId: "artifact-elastic-partial" };
+      },
+    });
+    const result = await autonomy.tools.find((tool) => tool.name === "run_task_tree_elastic")!.execute({
+      dispatch: TOOL_ACCESS_DISPATCH, nodeId: "integrate",
+    }, {} as never) as JsonObject;
+    expect(result).toMatchObject({ ok: false, reason: "node_result_not_deliverable", elasticResult: { deliverable: false } });
+    expect((result["elasticResult"] as JsonObject)["text"]).toMatch(/^joined: the plan is sound\n\n_Partial result: 1 of 2 members .*u1 "read the tests" returned an empty result/u);
+    expect(statuses).toEqual(["failed"]);
+  });
+});
+
 describe("fixed task-tree society shared admission and cancellation", () => {
   async function run(autonomy: ReturnType<typeof createChatAutonomyTools>): Promise<JsonObject> {
     autonomy.attachBackgroundRuntime({

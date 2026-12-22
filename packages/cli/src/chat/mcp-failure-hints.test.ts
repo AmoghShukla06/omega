@@ -158,6 +158,16 @@ describe("classifyMcpFailure — the note IS the fix", () => {
     expect(hint.details).toBe("    details: MCP server 'broken' unavailable: connection refused");
   });
 
+  it("credential-store: an unreadable token file names the path and repair action", () => {
+    const raw = 'MCP credential store is unreadable at "/tmp/omega/mcp-tokens.json"; fix its permissions or remove the file, then sign in again.';
+    const hint = classifyMcpFailure(stdio("notion"), raw, {});
+    expect(hint.kind).toBe("credential-store");
+    expect(hint.headline).toContain("/tmp/omega/mcp-tokens.json");
+    expect(hint.headline).toContain("fix its permissions or remove the file");
+    expect(hint.headline).toContain("/mcp reconnect notion");
+    expect(hint.details).toContain("MCP server 'notion' unavailable:");
+  });
+
   it("details tail stays capped at 120 chars of raw error", () => {
     const raw = "x".repeat(500);
     const hint = classifyMcpFailure(stdio("big"), raw, {});

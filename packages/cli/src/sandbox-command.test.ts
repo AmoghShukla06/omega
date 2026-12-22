@@ -323,3 +323,22 @@ describe("omega sandbox", () => {
     expect(f.seen.filter((s) => s.path.endsWith("/processes") && s.method === "GET")).toHaveLength(2);
   });
 });
+
+describe("omega sandbox create --network egress", () => {
+  const providers = ["modal", "e2b", "daytona"] as const;
+  const created = { sandbox_id: "box-m", sandboxID: "box-1", id: "box-2" };
+  const keys = { ...env, MODAL_TOKEN_ID: "fixture-modal-id", MODAL_TOKEN_SECRET: "fixture-modal-secret" };
+  it.each(providers)("refuses egress for %s before any request: its create call has no allow-list", async (provider) => {
+    const f = await fixture(() => ({ body: created }));
+    const r = await f.run(["create", "--provider", provider, "--network", "egress", "--json"], { env: keys, apiUrls: { e2b: `${f.base}/e2b`, daytona: `${f.base}/daytona`, modal: `${f.base}/modal` } });
+    expect(r.code).toBe(2);
+    expect(r.text).toContain("--network egress is not supported");
+    expect(f.seen).toEqual([]);
+  });
+  it.each(providers)("still creates a %s sandbox with --network none", async (provider) => {
+    const f = await fixture(() => ({ body: created }));
+    const r = await f.run(["create", "--provider", provider, "--network", "none", "--json"], { env: keys, apiUrls: { e2b: `${f.base}/e2b`, daytona: `${f.base}/daytona`, modal: `${f.base}/modal` } });
+    expect(r.code).toBe(0);
+    expect(f.seen.map((s) => s.method)).toEqual(["POST"]);
+  });
+});

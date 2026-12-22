@@ -16,6 +16,7 @@ import { hardenOmegaEntryPoint, registerWorkerCore } from "./core-origin.js";
 import { StudioSecretValues } from "../http/redaction.js";
 import type { LoadedWorkerProject } from "./entries.js";
 import { studioTryModel } from "../call-try/try-model.js";
+import { controlStudioSociety } from "../society/watch.js";
 import { listRuntimeMemory, MEMORY_UNAVAILABLE } from "../runs/memory-list.js";
 import { fixtureMemoryWriter } from "../runs/memory-write.js";
 import { abortWorkerAttempt, executeWorkerAttempt } from "./exec.js";
@@ -302,6 +303,11 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
   ipc.handle("steer", ({ runId, message, from }) => {
     lifecycle.assertServing();
     return steerRun(runId, from === undefined ? { message } : { message, from });
+  });
+
+  ipc.handle("societyControl", (request) => {
+    lifecycle.assertServing();
+    return controlStudioSociety(request);
   });
 
   ipc.handle("shutdown", async () => {

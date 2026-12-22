@@ -15,13 +15,15 @@ export function createElasticExecutionBound(caller: AbortSignal | undefined, dur
   const controller = new AbortController();
   const startedAt = Date.now();
   const deadlineAt = startedAt + durationMs;
-  let reason: "deadline" | "aborted" | "tool_budget_exhausted" | "spend_budget" | undefined;
-  /** `detail` names the session budget a `spend_budget` stop reached (`session token budget`). */
+  let reason: "deadline" | "aborted" | "tool_budget_exhausted" | "spend_budget" | "provider_refusal" | "members_unable" | undefined;
+  /** `detail` names the session budget a `spend_budget` stop reached (`session token budget`), or what a
+   *  `provider_refusal` or `members_unable` stop found. */
   const stop = (next: NonNullable<typeof reason>, detail?: string) => {
     if (reason !== undefined) return;
     reason = next;
     controller.abort(new Error(`${label} ${next === "deadline" ? "stopped at its wall-clock deadline"
       : next === "tool_budget_exhausted" ? "stopped because no delegated tool-call allowance remains"
+      : next === "provider_refusal" || next === "members_unable" ? `stopped: ${detail ?? (next === "provider_refusal" ? "the provider refused the content" : "no member could do its part")}`
       : next === "spend_budget" ? `stopped at the ${detail ?? "session budget"}` : "aborted by the caller"}`));
   };
   const onCallerAbort = () => stop("aborted");

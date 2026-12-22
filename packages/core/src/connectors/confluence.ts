@@ -6,6 +6,8 @@
  *   risk, so the runtime holds each call for approval unless an approval handler allows it; `readOnly: true` leaves
  *   the writes out. There is no delete tool.
  * - {@link loadConfluencePages} reads pages into documents for retrieval, by space, by page ids or by a CQL query.
+ * - {@link syncConfluencePages} incrementally reconciles a space into a knowledge-base target, retaining page markers
+ *   and a completion cursor so a scheduler can run it repeatedly.
  *
  * Requests go to the Confluence Cloud REST API through an injected `fetch`, with a deadline and the run's abort
  * signal: the v2 API for spaces and pages
@@ -122,6 +124,53 @@ export interface ConfluenceLoaderOptions extends ConfluenceConnectionOptions {
   readonly includeChildren?: boolean;
   /** Cancels the load. Anything other than an `AbortSignal` throws a `TypeError`. */
   readonly signal?: AbortSignal;
+}
+
+/** One plain-text Confluence page ready for a retrieval or ingestion pipeline. */
+export interface ConfluenceDocument {
+  readonly pageContent: string;
+  readonly metadata: Record<string, unknown>;
+}
+
+/** The persisted state for one {@link syncConfluencePages} space. */
+export interface ConfluenceSyncState {
+  /** An opaque completion cursor. It is the timestamp returned by the last successful run. */
+  readonly cursor: string | null;
+  /** The last successful run's wall-clock time, also suitable for a status surface. */
+  readonly lastSyncedAt: string | null;
+  /** The last run status. A failed run never replaces the previous state. */
+  readonly status: "success";
+  /** Page ids and the version marker observed in the source listing. `null` means Confluence did not expose a marker. */
+  readonly pages: Readonly<Record<string, string | null>>;
+}
+
+/** The knowledge-base operations a Confluence sync applies after fetching changed pages. */
+export interface ConfluenceSyncTarget {
+  /** Replace or insert one changed page, identified by `document.metadata.pageId`. */
+  upsert(document: ConfluenceDocument): void | Promise<void>;
+  /** Remove a page that is no longer current in the source space. */
+  remove(pageId: string): void | Promise<void>;
+}
+
+/** Options for {@link syncConfluencePages}. `spaceId`, `state` and `target` are required. */
+export interface ConfluenceSyncOptions extends ConfluenceLoaderOptions {
+  /** The space to reconcile. */
+  readonly spaceId: string;
+  /** The state returned by the previous successful run. Omit for the first full sync. */
+  readonly state?: ConfluenceSyncState;
+  /** The retrieval/knowledge-base sink to update. */
+  readonly target: ConfluenceSyncTarget;
+  /** A clock used to record a completion cursor; defaults to the current UTC time. */
+  readonly now?: () => string;
+}
+
+/** What one successful sync changed and the state to persist for its next run. */
+export interface ConfluenceSyncResult {
+  readonly status: "success";
+  readonly changedPageIds: readonly string[];
+  readonly removedPageIds: readonly string[];
+  readonly documents: readonly ConfluenceDocument[];
+  readonly state: ConfluenceSyncState;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -509,7 +558,7 @@ export function createConfluenceTools(options: ConfluenceToolsOptions): ToolDefi
  * `spaceId`, `pageIds` and `cql`; `includeChildren` adds descendants. At most `maxPages` pages are loaded. Ids and
  * CQL are checked before any request. Failures are {@link ConfluenceToolError}s.
  */
-export async function loadConfluencePages(options: ConfluenceLoaderOptions): Promise<{ pageContent: string; metadata: Record<string, unknown> }[]> {
+export async function loadConfluencePages(options: ConfluenceLoaderOptions): Promise<ConfluenceDocument[]> {
   const tool = "loadConfluencePages";
   const conn = connect(options, tool);
   const givenSignal: unknown = ownField(options, "signal");
@@ -546,7 +595,7 @@ export async function loadConfluencePages(options: ConfluenceLoaderOptions): Pro
       }
     }
   }
-  const documents: { pageContent: string; metadata: Record<string, unknown> }[] = [];
+  const documents: ConfluenceDocument[] = [];
   for (const id of ids) {
     const page = await request(conn, tool, signal, "GET", api(`/api/v2/pages/${id}?body-format=storage`));
     const summary = pageSummary(conn, tool, page);
@@ -557,4 +606,110 @@ export async function loadConfluencePages(options: ConfluenceLoaderOptions): Pro
     });
   }
   return documents;
+}
+
+interface ConfluenceSyncPage {
+  readonly id: string;
+  readonly marker: string | null;
+}
+
+function syncPageMarker(value: unknown): string | null {
+  const version = field(field(value, "version"), "number");
+  if (typeof version === "number" && Number.isSafeInteger(version) && version >= 1) return `version:${version}`;
+  const createdAt = str(field(field(value, "version"), "createdAt"));
+  if (createdAt !== null) return `modified:${createdAt}`;
+  const updatedAt = str(field(value, "updatedAt")) ?? str(field(value, "lastModified"));
+  return updatedAt === null ? null : `modified:${updatedAt}`;
+}
+
+function syncStatePages(value: unknown, tool: string): Map<string, string | null> {
+  if (value === undefined) return new Map();
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${tool}: state must be an object.`);
+  const status = field(value, "status"), cursor = field(value, "cursor"), lastSyncedAt = field(value, "lastSyncedAt");
+  if (status !== "success" || (cursor !== null && typeof cursor !== "string") || (lastSyncedAt !== null && typeof lastSyncedAt !== "string")) {
+    throw new TypeError(`${tool}: state is not a successful sync state.`);
+  }
+  const pages = field(value, "pages");
+  if (pages === null || typeof pages !== "object" || Array.isArray(pages)) throw new TypeError(`${tool}: state.pages must be an object.`);
+  const result = new Map<string, string | null>();
+  for (const [id, marker] of Object.entries(pages)) {
+    if (!regExpTest(ID, id) || (marker !== null && typeof marker !== "string")) throw new TypeError(`${tool}: state.pages is invalid.`);
+    result.set(id, marker as string | null);
+  }
+  return result;
+}
+
+function syncTarget(value: unknown, tool: string): ConfluenceSyncTarget {
+  if (value === null || typeof value !== "object" || Array.isArray(value)
+    || typeof ownField(value, "upsert") !== "function" || typeof ownField(value, "remove") !== "function") {
+    throw new TypeError(`${tool}: target must provide upsert and remove functions.`);
+  }
+  return value as ConfluenceSyncTarget;
+}
+
+function syncPageList(items: unknown[], tool: string): ConfluenceSyncPage[] {
+  const pages: ConfluenceSyncPage[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const id = field(item, "id");
+    if (typeof id !== "string" || !regExpTest(ID, id)) throw badResponse(tool);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    pages.push({ id, marker: syncPageMarker(item) });
+  }
+  return pages;
+}
+
+/**
+ * Reconciles the current pages in one space with a caller-owned knowledge-base target.
+ *
+ * The Confluence space listing supplies the incremental marker (normally its version number), so unchanged pages are
+ * not downloaded again. Pages absent from the listing are removed from the target. Persist the returned `state` and
+ * pass it to the next run; a failed run throws before returning a replacement state. The completion cursor is an
+ * opaque timestamp for scheduling/status displays because the Confluence v2 listing has no `updated-since` parameter.
+ * The target is updated only after the listing succeeds, and its upserts run before removals. A target failure can leave
+ * a partial target update; do not persist the returned state unless this function resolves.
+ */
+export async function syncConfluencePages(options: ConfluenceSyncOptions): Promise<ConfluenceSyncResult> {
+  const tool = "syncConfluencePages";
+  const conn = connect(options, tool);
+  const spaceId = ownField(options, "spaceId");
+  if (typeof spaceId !== "string" || !regExpTest(ID, spaceId)) throw invalid(tool);
+  const signalValue = ownField(options, "signal");
+  if (signalValue !== undefined && !(signalValue instanceof AbortSignal)) throw new TypeError(`${tool}: signal must be an AbortSignal.`);
+  const signal = signalValue as AbortSignal | undefined;
+  const maxPages = integer(ownField(options, "maxPages"), "maxPages", MAX_LOADED_PAGES, MAX_LOADED_PAGES, tool);
+  const previous = syncStatePages(ownField(options, "state"), tool);
+  const target = syncTarget(ownField(options, "target"), tool);
+  const now = ownField(options, "now");
+  if (now !== undefined && typeof now !== "function") throw new TypeError(`${tool}: now must be a function.`);
+  const completedAt = now === undefined ? new Date().toISOString() : Reflect.apply(now as () => unknown, undefined, []);
+  if (typeof completedAt !== "string" || completedAt.length === 0) throw new TypeError(`${tool}: now must return a non-empty string.`);
+
+  const api = (path: string): string => `${conn.api}/wiki${path}`;
+  const listed = await collect(conn, tool, signal, api(`/api/v2/spaces/${spaceId}/pages?limit=100&status=current`), maxPages, MAX_PAGE_REQUESTS);
+  // Never turn a capped listing into deletions: the caller must raise maxPages or split the space.
+  if (listed.truncated) throw badResponse(tool);
+  const current = syncPageList(listed.items, tool);
+  const currentIds = new Set(current.map((page) => page.id));
+  const changedPageIds = current.filter((page) => previous.get(page.id) !== page.marker || page.marker === null).map((page) => page.id);
+  const removedPageIds = [...previous.keys()].filter((id) => !currentIds.has(id));
+
+  let documents: ConfluenceDocument[] = [];
+  if (changedPageIds.length > 0) {
+    const loaderOptions = {
+      siteUrl: ownField(options, "siteUrl"), email: ownField(options, "email"), cloudId: ownField(options, "cloudId"),
+      token: ownField(options, "token"), getToken: ownField(options, "getToken"), fetch: ownField(options, "fetch"),
+      timeoutMs: ownField(options, "timeoutMs"), maxTextChars: ownField(options, "maxTextChars"),
+      pageIds: changedPageIds, maxPages: changedPageIds.length, signal
+    } as unknown as ConfluenceLoaderOptions;
+    documents = await loadConfluencePages(loaderOptions);
+    for (const document of documents) await target.upsert(document);
+  }
+  for (const pageId of removedPageIds) await target.remove(pageId);
+
+  const pages: Record<string, string | null> = {};
+  for (const page of current) pages[page.id] = page.marker;
+  const state: ConfluenceSyncState = { cursor: completedAt, lastSyncedAt: completedAt, status: "success", pages };
+  return { status: "success", changedPageIds, removedPageIds, documents, state };
 }

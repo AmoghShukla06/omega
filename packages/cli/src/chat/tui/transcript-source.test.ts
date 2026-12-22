@@ -72,6 +72,16 @@ describe("buildTranscriptEntries — durable record + live view merge", () => {
     });
   });
 
+  it("numbers editable user turns while leaving slash commands unnumbered", () => {
+    const source = buildTranscriptEntries([
+      msg("user", "first question"),
+      msg("assistant", "first answer"),
+      msg("user", "/status"),
+      msg("user", "second question")
+    ], undefined);
+    expect(source.entries.map((entry) => entry.turn)).toEqual([1, undefined, undefined, 2]);
+  });
+
   it("overlays the durable record's EXPANDED payload onto a collapsed paste echo", () => {
     const live = [msg("user", "[pasted 3 lines — sent in full]"), msg("assistant", "got it")];
     const durable = [msg("user", "line1\nline2\nline3"), msg("assistant", "got it")];
@@ -355,6 +365,13 @@ describe("copy delivery — OSC-52, bridges, TRUE receipts", () => {
     expect(clipboardWriteCommands("darwin")).toEqual([{ cmd: "pbcopy", args: [] }]);
     expect(clipboardWriteCommands("win32")).toEqual([{ cmd: "clip", args: [] }]);
     expect(clipboardWriteCommands("linux").map((c) => c.cmd)).toEqual(["wl-copy", "xclip", "xsel"]);
+  });
+
+  it("wraps OSC-52 for tmux and honors a configured payload cap", () => {
+    const plain = osc52Sequence("hello");
+    const tmux = osc52Sequence("hello", { env: { TMUX: "/tmp/tmux" } });
+    expect(tmux).toBe(`\u001bPtmux;\u001b${plain}\u001b\\`);
+    expect(osc52Sequence("hello", { env: { OMEGA_OSC52_MAX_TEXT_BYTES: "4" } })).toBeUndefined();
   });
 
   it("receipts claim exactly what landed", () => {

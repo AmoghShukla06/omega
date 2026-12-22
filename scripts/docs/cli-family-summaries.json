@@ -17,7 +17,7 @@
     "living-agents": "Records outcomes for deployed agents so the self-improvement loop can learn from them.",
     "orchestrate": "Runs one gated cycle of the orchestration scheduler against a plan.",
     "os": "Operates a hosted Omega OS daemon over `--url`.",
-    "personal": "Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which the open-source packages do not include.",
+    "personal": "Checks and stops a personal Omega process, and removes a service artifact left by hosted personal-service use. Starting one needs the hosted Future AGI product, which the open-source packages do not include.",
     "portable": "Replays recorded runs across transports to check that they produce the same receipts.",
     "prototype": "Readiness checks for prototype work. Their options and output change between releases.",
     "realtime": "Drives realtime voice and media sessions on a hosted realtime server.",

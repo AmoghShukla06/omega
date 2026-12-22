@@ -6,7 +6,7 @@
       "packages/core/src/harness-os/promotion/tool-admission.ts:157-166": [{ "text": "function checkForProbe(", "sha": "4d2c59115ea8" }],
       "packages/core/src/harness-os/promotion/tool-admission.ts:157-206": [{ "text": "function checkForProbe(", "sha": "144b39c26555" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],
-      "packages/core/src/harness-os/sandbox/local-provider.ts:139": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:140": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
       "packages/core/src/harness-os/sandbox/local-provider.ts:4-8": [{ "text": "* {@link LocalSandboxProvider}: the real local {@link SandboxProvider} backed by", "sha": "8a399e1690ac" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62-64": [{ "text": "if (!info.isDirectory() || info.isSymbolicLink()) {", "sha": "9d0e7a2a7dd2" }],
       "packages/core/src/harness-os/sdk/define-tool.ts:132-138": [{ "text": "async admit(): Promise<ToolAdmissionVerifiedResult> {", "sha": "65e67431c6ea" }],

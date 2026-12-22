@@ -33,7 +33,7 @@ export function createTaskTreeSocietyTool(
         },
         depth: {
           type: "number",
-          description: "Optional society recursion depth passed to delegate_to_society, capped at 4.",
+          description: "Optional society recursion depth passed to delegate_to_society, up to its own limit.",
         },
         roles: {
           type: "array",
@@ -45,7 +45,7 @@ export function createTaskTreeSocietyTool(
           items: { type: "string" },
           description:
             "Optional independent root teams to seed as parallel child societies. " +
-            "Use when branches have isolated artifacts/workspaces or are merge-gated. Capped at 4; depth should be 2+.",
+            "Use when branches have isolated artifacts/workspaces or are merge-gated. Depth should be 2+.",
         },
       },
       required: ["dispatch"],

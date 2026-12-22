@@ -99,7 +99,8 @@ export class FutureAgiTraceExporter {
     } finally {
       for (const event of events) releaseTraceEventDetail(event);
     }
-    const response = await this.fetchImpl(this.url, { method: "POST", headers: this.headers, body });
+    // The keys go to this URL only: a redirect is an error, never followed with them.
+    const response = await this.fetchImpl(this.url, { method: "POST", headers: this.headers, body, redirect: "manual" });
     if (!response.ok) {
       throw new Error(`Future AGI trace export failed: ${response.status} ${await response.text()}`);
     }
