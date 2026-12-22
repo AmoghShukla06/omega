@@ -1,4 +1,5 @@
 import path from "node:path";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import {
   FilePermissionStore,
   createId,
@@ -218,13 +219,13 @@ export const acceptElicitation = (content: ElicitationContent): ElicitationResul
 export const declineElicitation = (): ElicitationResult => ({ action: "decline" });
 export const cancelElicitation = (): ElicitationResult => ({ action: "cancel" });
 /** The security kernel's queue file for `workspaceRoot` (same path `omega permissions` uses by default). */
-export function elicitationStorePath(workspaceRoot: string): string {
-  return path.join(workspaceRoot, ".omega", "tool-permissions.json");
+export function elicitationStorePath(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "tool-permissions.json");
 }
 
 /** A `FilePermissionStore` bound to the queue file for `workspaceRoot`. */
-export function openElicitationQueue(workspaceRoot: string): PermissionStore {
-  return new FilePermissionStore(elicitationStorePath(workspaceRoot));
+export function openElicitationQueue(workspaceRoot: string, env: NodeJS.ProcessEnv = process.env): PermissionStore {
+  return new FilePermissionStore(elicitationStorePath(workspaceRoot, env));
 }
 
 /** The schema (never values) recorded in the queue so a watcher can see what was asked. */

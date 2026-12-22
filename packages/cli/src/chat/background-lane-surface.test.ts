@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { createBackgroundLaneSlashCommands, type BackgroundLaneSlashContext } from "./background-lane-surface.js";
+import { describe, expect, it, vi } from "vitest";
+import { createBackgroundLaneSlashCommands, createFollowLineBuffer, type BackgroundLaneSlashContext } from "./background-lane-surface.js";
 import {
   BACKGROUND_LANE_PROTOCOL,
   formatBackgroundCancelUnavailable,
@@ -653,6 +653,76 @@ describe("/merge-task from a subfolder workspace", () => {
       expect(merged.prompt).toBe("merge background artifact");
     } finally {
       rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
+
+describe("/task --follow", () => {
+  it("streams lane output and returns a settled receipt", async () => {
+    const out = capture();
+    const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
+    const streamed: string[] = [];
+    const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+      io: { stdout: out.stdout },
+      json: false,
+      getBackgroundTasks: () => [],
+      waitForRunningBackgroundTasks: async () => undefined,
+      startBackgroundTask: async () => undefined,
+      resumeBackgroundTask: async () => "",
+      cancelBackgroundTask: async () => "",
+      routeMergeTask: () => ({ id: "bg-1" }),
+      followBackgroundTask: async (_id, onOutput) => {
+        onOutput("partial output");
+        return { ok: true, id: "bg-1", status: "done" };
+      },
+      onFollowOutput: (text) => streamed.push(text),
+    });
+    await commands.find((command) => command.name === "/task")!.run("/task bg-1 --follow", ctx);
+    expect(streamed).toEqual(["partial output", expect.stringContaining("background task bg-1 stopped following")]);
+    expect(out.text()).toBe("");
+  });
+
+  it("joins per-token deltas into whole lines, keeping the spaces between them", async () => {
+    const ctx: BackgroundLaneSlashContext = { pendingTurnInput: undefined };
+    const streamed: string[] = [];
+    const deltas = ["Read", "ing", " the", " ", "file", "\n", "Fix", "ed", " one", " bug", "\n", "Run", "ning", " tests"];
+    const commands = createBackgroundLaneSlashCommands<BackgroundLaneSlashContext>({
+      io: { stdout: capture().stdout },
+      json: false,
+      getBackgroundTasks: () => [],
+      waitForRunningBackgroundTasks: async () => undefined,
+      startBackgroundTask: async () => undefined,
+      resumeBackgroundTask: async () => "",
+      cancelBackgroundTask: async () => "",
+      routeMergeTask: () => ({ id: "bg-1" }),
+      followBackgroundTask: async (_id, onOutput) => {
+        for (const delta of deltas) onOutput(delta);
+        return { ok: true, id: "bg-1", status: "done" };
+      },
+      onFollowOutput: (text) => streamed.push(text),
+    });
+    await commands.find((command) => command.name === "/task")!.run("/task bg-1 --follow", ctx);
+    // Three rows for fourteen deltas.
+    expect(streamed.slice(0, -1)).toEqual(["Reading the file", "Fixed one bug", "Running tests"]);
+    expect(streamed.at(-1)).toContain("background task bg-1 stopped following");
+  });
+
+  it("sends a partial line once the lane pauses", async () => {
+    vi.useFakeTimers();
+    try {
+      const rows: string[] = [];
+      const buffer = createFollowLineBuffer((text) => rows.push(text), 250);
+      buffer.push("still ");
+      buffer.push("thinking");
+      expect(rows).toEqual([]);
+      vi.advanceTimersByTime(250);
+      expect(rows).toEqual(["still thinking"]);
+      buffer.push(" more\n");
+      buffer.end();
+      expect(rows).toEqual(["still thinking", " more"]);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

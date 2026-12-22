@@ -18,6 +18,7 @@ import type {
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInitiator } from "./run-initiator.js";
 
 export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
@@ -249,10 +250,19 @@ export interface ChatSentinelRecord {
 
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
+  /** The human or automation identity that triggered this turn, when the launch supplied one. */
+  readonly initiator?: ChatInitiator;
   readonly turn: number;
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  readonly completionFileCheck?: {
+    readonly protocol: "omega-chat-completion-file-check/v1";
+    readonly written: readonly string[];
+    readonly missing: readonly string[];
+    readonly unchecked: readonly string[];
+    readonly notice?: string;
+  };
   readonly runId: string;
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];

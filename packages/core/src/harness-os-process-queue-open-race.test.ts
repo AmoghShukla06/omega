@@ -36,8 +36,13 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** Run `open`, and run `other` once, right after `open` first looked for the log (`existsSync`) or read its bytes. */
-function openWhile<T>(file: string, after: "look" | "read", other: () => void, open: () => T): T {
+/** Run `open`, and run `other` once, right after `open` first looked for the log, opened it, or read its bytes. */
+function openWhile<T>(
+  file: string,
+  after: "look" | "open" | "read",
+  other: () => void,
+  open: () => T,
+): T {
   const real = { existsSync: fs.existsSync, openSync: fs.openSync, readFileSync: fs.readFileSync };
   let logFd: number | undefined;
   let ran = false;
@@ -55,6 +60,7 @@ function openWhile<T>(file: string, after: "look" | "read", other: () => void, o
   fs.openSync = ((...args: Parameters<typeof fs.openSync>) => {
     const fd = real.openSync(...args);
     if (args[0] === file) logFd = fd;
+    if (after === "open" && args[0] === file) once();
     return fd;
   }) as typeof fs.openSync;
   fs.existsSync = (target) => {
@@ -77,20 +83,28 @@ function openWhile<T>(file: string, after: "look" | "read", other: () => void, o
 }
 
 describe("a queue opened on a log another process appends to", () => {
-  it("dedupes against a job added between its read of the log and the end of its open", () => {
+  it.each([
+    ["just before its read of the log", "open"],
+    ["between its read of the log and the end of its open", "read"],
+  ] as const)("dedupes against a job added %s, and sees it once", (_when, after) => {
     const file = path.join(root, "work.jsonl");
     const a = createWorkQueue({ filePath: file });
     a.enqueue(job("first"));
     const b = openWhile(
       file,
-      "read",
+      after,
       () => a.enqueue(job("same")),
       () => createWorkQueue({ filePath: file }),
     );
-
     expect(b.enqueue(job("same")).deduped).toBe(true);
     expect(b.list().map((item) => item.idempotencyKey)).toEqual(["first", "same"]);
-    expect(eventsIn(file).map((event) => event.item.idempotencyKey)).toEqual(["first", "same"]);
+    expect(b.enqueue(job("third")).deduped).toBe(false);
+    expect(eventsIn(file).map((event) => [event.seq, event.item.idempotencyKey])).toEqual([
+      [0, "first"],
+      [1, "same"],
+      [2, "third"],
+    ]);
+    expect(b.listEvents().map((event) => event.seq)).toEqual([0, 1, 2]);
   });
 
   it("does not lease a job another worker leased in that gap, and that worker can complete it", () => {
@@ -144,6 +158,34 @@ describe("a queue opened on a log another process appends to", () => {
     );
 
     expect(b.enqueue(job("same")).deduped).toBe(true);
+  });
+
+  it.each([
+    ["just before its read of the log", "open"],
+    ["between its read of the log and the end of its open", "read"],
+  ] as const)("sees a half-written event that is completed %s once", (_when, after) => {
+    const file = path.join(root, "work.jsonl");
+    const a = createWorkQueue({ filePath: file });
+    a.enqueue(job("first"));
+    const start = readFileSync(file).length;
+    a.enqueue(job("same"));
+    const line = readFileSync(file).subarray(start);
+    const half = Math.floor(line.length / 2);
+    truncateSync(file, start + half);
+    const b = openWhile(
+      file,
+      after,
+      () => appendFileSync(file, line.subarray(half)),
+      () => createWorkQueue({ filePath: file }),
+    );
+    expect(b.enqueue(job("same")).deduped).toBe(true);
+    expect(b.enqueue(job("third")).deduped).toBe(false);
+    expect(eventsIn(file).map((event) => event.item.idempotencyKey)).toEqual([
+      "first",
+      "same",
+      "third",
+    ]);
+    expect(b.listEvents().map((event) => event.seq)).toEqual([0, 1, 2]);
   });
 
   it("applies a last line that was half written when it opened, once the line is whole", () => {

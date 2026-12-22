@@ -1,7 +1,7 @@
 // on stock Ubuntu 24.04 (kernel.apparmor_restrict_unprivileged_userns=1, no Docker) plain `omega doctor`
 // printed "✓ all good" while chat's shell ran without filesystem isolation; only `omega doctor sandbox` said so.
 // The host is simulated through the probes' seams (as sandbox-start-line.test.ts does); the real host is not changed.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SandboxDockerProbe, SandboxMountNamespaceReport, SandboxNetworkNoneHostInput } from "@omega/core";
@@ -40,6 +40,24 @@ const STOCK_UBUNTU = { sandboxNetworkHost: ubuntu(DOCKER_ABSENT), sandboxShellMo
 const SYSCTL_FIX =
   "allow unprivileged user namespaces host-wide with sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 (lowers a kernel protection for the whole machine); omega doctor sandbox lists every fix";
 const SHELL_CLAUSE = "chat's shell runs without filesystem isolation (no user namespaces), so the home directory's credential stores stay readable";
+
+describe("omega doctor sandbox on a Docker project", () => {
+  it("asks Docker directly on a host that confines the local sandbox, so a usable daemon reads as usable", () => {
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-docker-project-"));
+    try {
+      writeFileSync(path.join(workspace, "omega.agent.json"), JSON.stringify({ sandbox: { mode: "docker", network: "full", dockerSocket: "host" } }));
+      for (const [docker, expected] of [[DOCKER_PRESENT, "Docker is usable"], [DOCKER_ABSENT, "Docker is not usable here"]] as const) {
+        const host = { sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true, probeDocker: () => docker }, sandboxShellMountNamespace: () => undefined };
+        const report = buildDoctorSandboxReport(workspace, host);
+        expect(report.networkNone.enforceable).toBe(true);
+        expect(report.networkNone.docker).toBeUndefined();
+        expect(formatDoctorSandboxReport(workspace, report)).toContain(expected);
+      }
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("plain omega doctor reports this host's sandbox when it is not enforced", () => {
   let workspace: string;

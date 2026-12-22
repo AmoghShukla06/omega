@@ -125,6 +125,23 @@ describe("cancel receipts", () => {
     });
   });
 
+  it("reports a bounded cancel that is still settling instead of claiming it stopped", () => {
+    const text = formatBackgroundCancelled(cancelledTask(), "running", false, {
+      abortedInFlight: true,
+      settled: false,
+      waitedMs: 1_500,
+      worktreeReleased: false,
+    });
+    expect(text).toContain("still stopping after 2 s");
+    const json = JSON.parse(formatBackgroundCancelled(cancelledTask(), "running", true, {
+      abortedInFlight: true,
+      settled: false,
+      waitedMs: 1_500,
+      worktreeReleased: false,
+    })) as { cancelTask: Record<string, unknown> };
+    expect(json.cancelTask).toMatchObject({ settled: false, waitedMs: 1_500 });
+  });
+
   it("never claims an abort for a lane with no run in flight (stale cancel)", () => {
     const text = formatBackgroundCancelled(cancelledTask(), "stale", false, {
       abortedInFlight: false,
@@ -335,6 +352,7 @@ describe("cancelBackgroundTask aborts the in-flight lane run", () => {
       status: "cancelled",
       runtimeAbortSupported: true,
       abortedInFlight: true,
+      settled: true,
       worktreeReleased: false,
     });
   });

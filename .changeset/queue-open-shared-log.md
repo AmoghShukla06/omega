@@ -6,4 +6,4 @@ Fixed: work queues that several processes on one machine open on the same file n
 
 With `createWorkQueueSqliteEventStore`, several processes that opened a new database file together could fail at once with "database is locked". The open now waits for the others, usually for no longer than `timeoutMs` (5 seconds by default) and at most for about twice that. If the file is still held then, it throws a `WorkQueueError` with the code `lock_timeout`.
 
-Upgrade: nothing needs changing. Existing JSONL logs and SQLite files open as they are. Update every process that shares a queue, because one on an older version can still miss an event. A log that already holds the same job twice keeps both entries.
+Upgrade: nothing needs changing. Existing JSONL logs and SQLite files open as they are. Update every process that shares a queue, because one on an older version can still miss an event. A log that already holds the same job twice keeps both entries; complete or fail the extra one.

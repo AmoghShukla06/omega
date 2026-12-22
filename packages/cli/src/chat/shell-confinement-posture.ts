@@ -2,7 +2,10 @@ import type { LocalSandbox } from "@omega/core";
 
 /** The part of a sandbox confinement report this posture reads: chat's shell and its Linux mount namespace, when reported. */
 export interface ShellMountNamespaceReport {
-  readonly shell: { readonly mountNamespace?: { readonly enforced: boolean } };
+  readonly shell: {
+    readonly writeConfinement?: "enforced" | "unenforced";
+    readonly mountNamespace?: { readonly enforced: boolean };
+  };
 }
 
 /**
@@ -10,7 +13,9 @@ export interface ShellMountNamespaceReport {
  * Linux, or with mount confinement off) is false.
  */
 export function confinementReportUnconfined(report: ShellMountNamespaceReport): boolean {
-  const mount = report.shell.mountNamespace;
+  const shell = report.shell;
+  if (shell.writeConfinement === "unenforced") return true;
+  const mount = shell.mountNamespace;
   return mount !== undefined && !mount.enforced;
 }
 

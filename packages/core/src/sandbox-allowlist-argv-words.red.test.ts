@@ -99,9 +99,9 @@ describe("DockerSandbox: the runner's own docker CLI argv is not judged by the a
 });
 
 const SETS_VARIABLE =
-  "Sandbox command is not in commandAllowlist: the line sets a variable that runs code or changes which program or startup file runs (LD_*, BASH_ENV, ENV, PS4, HOME, ZDOTDIR, PATH…)";
+  "Sandbox command is not in commandAllowlist: the line sets a variable that runs code or changes which program or startup file runs (LD_*, BASH_ENV, ENV, PS4, HOME, ZDOTDIR, PATH…). Add the exact canonical line to trustedCommandLines to allow a deliberately nested command.";
 const MAKE_ASSIGNS =
-  "Sandbox command is not in commandAllowlist: make reads a NAME=VALUE operand, --eval or -E as makefile text, which can choose the programs its recipes run";
+  "Sandbox command is not in commandAllowlist: make reads a NAME=VALUE operand, --eval or -E as makefile text, which can choose the programs its recipes run. Add the exact canonical line to trustedCommandLines to allow a deliberately nested command.";
 
 interface Arm {
   readonly name: string;
@@ -128,18 +128,18 @@ const refusedAgentArgv: ReadonlyArray<readonly [string, Record<string, unknown>,
     { command: "docker", args: ["create", "--env", "HOME=/tmp", "--env", "LD_PRELOAD_X=1", "alpine", "true"] }, SETS_VARIABLE],
   ["make CC=x", { commandAllowlist: ["make"] }, { command: "make", args: ["CC=x"] }, MAKE_ASSIGNS],
   ["git -c core.sshCommand=x status", { commandAllowlist: ["git"] }, { command: "git", args: ["-c", "core.sshCommand=x", "status"] },
-    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (git -c sets configuration that can start a program)"],
+    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (git -c sets configuration that can start a program). Add the exact canonical line to trustedCommandLines to allow a deliberately nested command."],
   ["docker run -e LD_PRELOAD=x img", { commandAllowlist: ["docker"] }, { command: "docker", args: ["run", "-e", "LD_PRELOAD=x", "img"] }, SETS_VARIABLE],
   ["env HOME=x prog", { commandAllowlist: ["env", "prog"] }, { command: "env", args: ["HOME=x", "prog"] }, SETS_VARIABLE],
   ["env HOME=/x prog", { commandAllowlist: ["env", "prog"] }, { command: "env", args: ["HOME=/x", "prog"] }, SETS_VARIABLE],
   ["env LD_PRELOAD=/x prog", { commandAllowlist: ["env", "prog"] }, { command: "env", args: ["LD_PRELOAD=/x", "prog"] },
-    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (LD_PRELOAD is run as code)"],
+    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (LD_PRELOAD is run as code). Add the exact canonical line to trustedCommandLines to allow a deliberately nested command."],
   ["sh -c \"HOME=/x prog\"", { commandAllowlist: ["sh", "prog"] }, { command: "sh", args: ["-c", "HOME=/x prog"] }, SETS_VARIABLE],
   ["sh -c \"export BASH_ENV=/x; prog\"", { commandAllowlist: ["sh", "prog"] }, { command: "sh", args: ["-c", "export BASH_ENV=/x; prog"] },
-    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (sets a variable bash or the loader runs as code)"],
+    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (sets a variable bash or the loader runs as code). Add the exact canonical line to trustedCommandLines to allow a deliberately nested command."],
   ["sh -c \"PATH=/x prog\"", { commandAllowlist: ["sh", "prog"] }, { command: "sh", args: ["-c", "PATH=/x prog"] }, SETS_VARIABLE],
   ["timeout 5 env BASH_ENV=/x prog", { commandAllowlist: ["timeout", "env", "prog"] }, { command: "timeout", args: ["5", "env", "BASH_ENV=/x", "prog"] },
-    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (BASH_ENV is run as code)"],
+    "Sandbox command is not in commandAllowlist: the line cannot be checked program by program (BASH_ENV is run as code). Add the exact canonical line to trustedCommandLines to allow a deliberately nested command."],
   ["xargs env ENV=/x prog", { commandAllowlist: ["xargs", "env", "prog"] }, { command: "xargs", args: ["env", "ENV=/x", "prog"] }, SETS_VARIABLE],
   ["a call env setting LD_PRELOAD", { commandAllowlist: ["prog"] }, { command: "prog", env: { LD_PRELOAD: "/x" } },
     "Sandbox command is not in commandAllowlist: the environment sets LD_PRELOAD, which runs code in the programs it starts"],

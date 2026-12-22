@@ -296,7 +296,7 @@ Settling a job needs its current lease id. The dead worker's lease id was replac
 
 <details><summary>Source</summary>
 
-Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/queue.ts:393-414`, `packages/core/src/harness-os/process-queue/errors.ts:26-89`.
+Resolving a lease, and its errors: `packages/core/src/harness-os/process-queue/queue.ts:398-414`, `packages/core/src/harness-os/process-queue/errors.ts:26-89`.
 
 </details>
 

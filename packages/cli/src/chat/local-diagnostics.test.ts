@@ -1,11 +1,15 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createPrefixedIdentifier } from "../identifiers.js";
 import {
+  buildDiagnosticPerfReport,
   loadLocalDiagnostics,
+  localDiagnosticsKeyPath,
   localDiagnosticsPath,
+  MAX_PERF_SAMPLES,
   recordDiagnosticEvent,
   redactSensitiveText,
   redactApprovalTextWithCount,
@@ -182,6 +186,146 @@ describe("local diagnostics — opt-in ledger", () => {
 
     // 0600 permissions on the ledger.
     expect(statSync(localDiagnosticsPath(workspaceRoot)).mode & 0o777).toBe(0o600);
+  });
+
+  it("builds a bounded perf receipt with current-session percentiles and a prior-session baseline", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    const sample = (durationMs: number, sessionId: string, contextPct = 40) => recordDiagnosticEvent({
+      workspaceRoot,
+      kind: "latency",
+      summary: "TUI turn settled",
+      latencyMs: durationMs,
+      sessionId,
+      perf: {
+        version: "1.6.0",
+        durationMs,
+        toolCount: 2,
+        toolTimeMs: 50,
+        context: { used: contextPct * 2, max: 200, pct: contextPct, estimated: false }
+      },
+      env,
+      now
+    });
+    sample(100, "older-session");
+    sample(200, "older-session");
+    sample(300, "current-session", 82);
+    sample(500, "current-session", 85);
+
+    const report = buildDiagnosticPerfReport(workspaceRoot, "current-session", env);
+    expect(report.chainOk).toBe(true);
+    expect(report.samples).toHaveLength(4);
+    expect(report.currentSession).toEqual({ count: 2, medianMs: 400, p95Ms: 500 });
+    expect(report.baseline).toEqual({ count: 2, medianMs: 150, p95Ms: 200 });
+    expect(report.p95DeltaMs).toBe(300);
+    expect(report.contextHigh).toBe(true);
+    expect(report.hint).toContain("/compact");
+    expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(true);
+  });
+
+  it("ignores an enabled flag this machine never signed, so a cloned repo cannot turn recording on", () => {
+    const file = localDiagnosticsPath(workspaceRoot);
+    mkdirSync(path.dirname(file), { recursive: true });
+    for (const forged of [{ enabled: true, entries: [] }, { enabled: true, consentAt: "2026-07-02T10:00:00.000Z", consentSig: "0".repeat(64), entries: [] }]) {
+      writeFileSync(file, JSON.stringify(forged));
+      const record = () => recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", env, now });
+      expect(record()).toEqual({ recorded: false, reason: "disabled" });
+      expect(existsSync(localDiagnosticsKeyPath(env))).toBe(false);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(forged);
+    }
+
+    // The operator's own opt-in is signed and survives each append; a flag signed on another machine is not ours.
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "error", summary: "one", env, now });
+    expect(loadLocalDiagnostics(workspaceRoot, env)).toMatchObject({ enabled: true, chainOk: true });
+    writeFileSync(localDiagnosticsKeyPath(env), "a".repeat(64));
+    expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32").each([
+    ["a link to its ledger", "local-diagnostics.json", symlinkSync],
+    ["a link to its .omega folder", "", symlinkSync],
+    ["a copy of its .omega folder", "", (from: string, to: string) => cpSync(from, to, { recursive: true })]
+  ])("keeps recording off in a project that ships %s from an opted-in project", (_label, name, plant) => {
+    const optedIn = path.join(workspaceRoot, "opted-in");
+    const cloned = path.join(workspaceRoot, "cloned");
+    setLocalDiagnosticsConsent({ workspaceRoot: optedIn, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot: optedIn, kind: "latency", summary: "TUI turn settled", sessionId: "s", env, now });
+    const ledger = readFileSync(localDiagnosticsPath(optedIn), "utf8");
+    const planted = path.join(cloned, ".omega", name);
+    mkdirSync(path.dirname(planted), { recursive: true });
+    plant(path.join(optedIn, ".omega", name), planted);
+    const linked = lstatSync(planted).isSymbolicLink();
+
+    expect(loadLocalDiagnostics(cloned, env).enabled).toBe(false);
+    expect(recordDiagnosticEvent({ workspaceRoot: cloned, kind: "latency", summary: "TUI turn settled", env, now })).toEqual({ recorded: false, reason: "disabled" });
+    expect(lstatSync(planted).isSymbolicLink()).toBe(linked);
+    expect(readFileSync(localDiagnosticsPath(cloned), "utf8")).toBe(ledger);
+    expect(readFileSync(localDiagnosticsPath(optedIn), "utf8")).toBe(ledger);
+
+    // The opted-in project stays on, also when it is opened through another path to the same folder.
+    const alias = path.join(workspaceRoot, "alias");
+    symlinkSync(optedIn, alias);
+    expect(loadLocalDiagnostics(alias, env)).toMatchObject({ enabled: true, chainOk: true });
+  });
+
+  const timing = { version: "1.6.0", durationMs: 120, toolCount: 0, toolTimeMs: 0, context: { used: 10, max: 100, pct: 10, estimated: true } };
+
+  it("stores only the known timing fields, and drops a sample that is not finite instead of breaking the chain", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    const smuggled = { ...timing, prompt: "perf-ledger-prompt-marker", context: { ...timing.context, model: "perf-ledger-model-marker" } };
+    recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId: "s", perf: smuggled, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId: "s", perf: { ...timing, durationMs: Number.NaN }, env, now });
+
+    const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
+    expect(raw).not.toContain("marker");
+    const snapshot = loadLocalDiagnostics(workspaceRoot, env);
+    expect(snapshot.chainOk).toBe(true);
+    expect(snapshot.entries.map((entry) => entry.perf)).toEqual([timing, undefined]);
+    expect(JSON.stringify(buildDiagnosticPerfReport(workspaceRoot, "s", env))).not.toContain("marker");
+  });
+
+  it("keeps a generated session id as it is and redacts a session named after a credential", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    const generated = createPrefixedIdentifier("chat");
+    for (const sessionId of [generated, SECRETS.openaiKey]) {
+      recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId, perf: timing, env, now });
+    }
+
+    expect(loadLocalDiagnostics(workspaceRoot, env).entries[0]!.sessionId).toBe(generated);
+    expect(readFileSync(localDiagnosticsPath(workspaceRoot), "utf8")).not.toContain(SECRETS.openaiKey);
+    for (const sessionId of [generated, SECRETS.openaiKey]) {
+      expect(buildDiagnosticPerfReport(workspaceRoot, sessionId, env)).toMatchObject({ currentSession: { count: 1 }, baseline: { count: 1 } });
+    }
+  });
+
+  it("covers the timing fields with the entry HMAC", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", perf: timing, env, now });
+    const file = localDiagnosticsPath(workspaceRoot);
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as { entries: Array<{ perf: { durationMs: number } }> };
+    parsed.entries[0]!.perf.durationMs = 1;
+    writeFileSync(file, JSON.stringify(parsed));
+
+    expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(false);
+    expect(buildDiagnosticPerfReport(workspaceRoot, "s", env)).toMatchObject({ chainOk: false, samples: [] });
+  });
+
+  it("keeps the newest timing samples only, never drops crash or error entries, and the chain still verifies", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "crash", summary: "first crash", env, now });
+    for (let index = 0; index < MAX_PERF_SAMPLES + 5; index += 1) {
+      recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", perf: { ...timing, durationMs: index }, env, now });
+    }
+    const last = recordDiagnosticEvent({ workspaceRoot, kind: "error", summary: "later error", env, now });
+
+    const snapshot = loadLocalDiagnostics(workspaceRoot, env);
+    expect(snapshot.chainOk).toBe(true);
+    expect(last.entry).toEqual(snapshot.entries.at(-1));
+    expect(summarizeDiagnostics(snapshot.entries)).toEqual({ crash: 1, error: 1, latency: MAX_PERF_SAMPLES });
+    const durations = snapshot.entries.flatMap((entry) => (entry.perf === undefined ? [] : [entry.perf.durationMs]));
+    expect(durations[0]).toBe(5);
+    expect(durations.at(-1)).toBe(MAX_PERF_SAMPLES + 4);
+    expect(snapshot.entries[0]?.summary).toBe("first crash");
   });
 
   it("keeps existing entries when consent is toggled off (nothing uploaded, history preserved)", () => {

@@ -11,7 +11,7 @@
       "packages/core/src/harness-os/process-queue/queue.ts:310-312": [{ "text": "} else if (filePath !== undefined) {", "sha": "27b5c4763e50" }],
       "packages/core/src/harness-os/process-queue/queue.ts:341-479": [{ "text": "}", "sha": "7681e061f7da" }],
       "packages/core/src/harness-os/process-queue/queue.ts:382": [{ "text": "throw new WorkQueueError(\"invalid_argument\", `\"now\" must be a finite epoch-ms number, got ${String(at)}.`);", "sha": "c0caf85e7500" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:393-414": [{ "text": "/**", "sha": "f469f8d39d98" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:398-414": [{ "text": "function resolveCurrentLease(leaseId: string, operation: string, at: number): WorkQueueItem {", "sha": "b34fc33ad630" }],
       "packages/core/src/harness-os/process-queue/queue.ts:426-432": [{ "text": "const dead = attempts > item.maxAttempts;", "sha": "0fe77fefc4b6" }],
       "packages/core/src/harness-os/process-queue/queue.ts:501-503": [{ "text": "ageUpMs,", "sha": "6e8d13a2dc9a" }],
       "packages/core/src/harness-os/process-queue/queue.ts:55-59": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "19f656bc2406" }],

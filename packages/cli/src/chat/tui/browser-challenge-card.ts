@@ -69,3 +69,18 @@ export function browserChallengeDetail(detail: string | undefined, content: unkn
   const marker = `${BROWSER_CHALLENGE_DETAIL_MARKER}${vendor}`;
   return detail === undefined || detail.length === 0 ? marker : `${marker} · ${detail}`;
 }
+
+function formatTimingMs(value: number): string {
+  const seconds = Math.max(0, value) / 1_000;
+  return seconds < 10 ? `${seconds.toFixed(1)}s` : `${Math.round(seconds)}s`;
+}
+
+/** A compact, operator-facing explanation for a browser result's slowest measured phase. */
+export function browserTimingDetail(content: unknown): string | undefined {
+  if (!isRecord(content)) return undefined;
+  const timing = content["timing"];
+  if (!isRecord(timing) || typeof timing["slowestPhase"] !== "string" || typeof timing["slowestPhaseMs"] !== "number") {
+    return undefined;
+  }
+  return `slowest ${timing["slowestPhase"]} (${formatTimingMs(timing["slowestPhaseMs"])})`;
+}

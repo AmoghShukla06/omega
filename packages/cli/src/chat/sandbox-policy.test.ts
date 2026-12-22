@@ -6,12 +6,50 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
-import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import {
+  CHAT_HOME_SECRET_DIRS,
+  chatSandboxPolicy,
+  ignoredChatKernelReadablePaths,
+  isIsolatedLinuxContainer,
+  resolveChatSecretEnvNames,
+  resolveChatShellEnvironment
+} from "./sandbox-policy.js";
 
 const roots: string[] = [];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("chat shell environments", () => {
+  it("projects venv and conda selections into the child environment", () => {
+    const root = "/workspace/project";
+    expect(resolveChatShellEnvironment(root, { kind: "venv", path: ".venv" }, "/usr/bin")).toEqual({
+      path: path.join(root, ".venv"),
+      env: { PATH: `${path.join(root, ".venv", "bin")}${path.delimiter}/usr/bin`, VIRTUAL_ENV: path.join(root, ".venv") }
+    });
+    expect(resolveChatShellEnvironment(root, { kind: "conda", path: "/opt/conda/envs/demo" }, "/usr/bin")).toEqual({
+      path: "/opt/conda/envs/demo",
+      env: {
+        PATH: `/opt/conda/envs/demo/bin${path.delimiter}/usr/bin`,
+        CONDA_PREFIX: "/opt/conda/envs/demo",
+        CONDA_DEFAULT_ENV: "demo"
+      }
+    });
+  });
+
+  it("sources a configured BASH_ENV for every shell command", async () => {
+    const root = await workspace();
+    const bashEnv = path.join(root, "shell-env.bash");
+    await writeFile(bashEnv, "export OMEGA_PROJECT_ENV=ready\n", "utf8");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, {
+      confineShell: "off",
+      shellEnvironment: { kind: "bash-env", path: "shell-env.bash" }
+    }));
+
+    await expect(sandbox.run({ command: "bash", args: ["-lc", "printf '%s' \"$OMEGA_PROJECT_ENV\""] }))
+      .resolves.toMatchObject({ exitCode: 0, stdout: "ready" });
+  });
 });
 
 describe("chatSandboxPolicy terminal mutation evidence", () => {
@@ -184,6 +222,51 @@ describe("the home credential stores and the operator-only reopen knob", () => {
       if (previous === undefined) delete process.env.OMEGA_SHELL_KERNEL_READABLE;
       else process.env.OMEGA_SHELL_KERNEL_READABLE = previous;
     }
+  });
+});
+
+describe("chat shell named secrets", () => {
+  it("passes only selected names and can add one after the session starts", async () => {
+    const root = await workspace();
+    const { createReadRootSandbox } = await import("./read-root-sandbox.js");
+    const sandbox = createReadRootSandbox({
+      primaryRoot: root,
+      policyOptions: { confineShell: "off", secretEnv: ["DEPLOY_TOKEN"] },
+      chatSecretEnv: { DEPLOY_TOKEN: "fixture-deploy-secret", OTHER_TOKEN: "not-selected" }
+    });
+    const probe = ["process.stdout.write(`${process.env.DEPLOY_TOKEN ?? \"missing\"}|${process.env.OTHER_TOKEN ?? \"missing\"}`)"];
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", ...probe] }))
+      .resolves.toMatchObject({ stdout: "[redacted]|missing" });
+    sandbox.setChatSecret("OTHER_TOKEN", "fixture-other-secret");
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", "process.stdout.write(`${process.env.DEPLOY_TOKEN}|${process.env.OTHER_TOKEN}`)"] }))
+      .resolves.toMatchObject({ stdout: "[redacted]|[redacted]" });
+  });
+
+  it("masks the selected values in streamed chunks too, even split across two chunks", async () => {
+    const root = await workspace();
+    const { createReadRootSandbox, createSecretChunkMasker } = await import("./read-root-sandbox.js");
+    const sandbox = createReadRootSandbox({
+      primaryRoot: root,
+      policyOptions: { confineShell: "off", secretEnv: ["DEPLOY_TOKEN"] },
+      chatSecretEnv: { DEPLOY_TOKEN: "fixture-deploy-secret" }
+    });
+    const seen: string[] = [];
+    const program = "process.stdout.write(process.env.DEPLOY_TOKEN.slice(0, 9)); setTimeout(() => process.stdout.write(process.env.DEPLOY_TOKEN.slice(9) + ' done'), 50)";
+    const result = await sandbox.run({ command: process.execPath, args: ["-e", program], onStdoutChunk: (chunk) => { seen.push(chunk); } });
+    expect(result.stdout).toBe("[redacted] done");
+    expect(seen.join("")).toBe("[redacted] done");
+    expect(seen.join("")).not.toContain("fixture-deploy");
+
+    const forwarded: string[] = [];
+    const masker = createSecretChunkMasker(["fixture-deploy-secret"], (chunk) => { forwarded.push(chunk); });
+    for (const chunk of ["log: fixture-de", "ploy-sec", "ret and fixture-deploy-secret", " end"]) masker.push(chunk);
+    masker.flush();
+    expect(forwarded.join("")).toBe("log: [redacted] and [redacted] end");
+    expect(forwarded.some((chunk) => chunk.includes("fixture-de"))).toBe(false);
+  });
+
+  it("parses the launch setting as names only", () => {
+    expect(resolveChatSecretEnvNames({ OMEGA_CHAT_SECRET_ENV: "DEPLOY_TOKEN, OTHER_TOKEN bad-name" })).toEqual(["DEPLOY_TOKEN", "OTHER_TOKEN"]);
   });
 });
 

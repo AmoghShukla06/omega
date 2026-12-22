@@ -74,6 +74,22 @@ const TOUR_STEPS: readonly TourStep[] = [
     tryIt: "/memory        ·  /correct <convention text>"
   },
   {
+    title: "Work with a team",
+    body: [
+      "Choose a repeatable team route with /workflow, or hand a focused task to a specialist with /delegate.",
+      "A team can research, implement, and report back while you keep the overall goal in view."
+    ],
+    tryIt: "/workflow     ·  /delegate coder implement the fix"
+  },
+  {
+    title: "Finish a unit of work",
+    body: [
+      "Before you call a task done, review the actual diff and package the result for the next person or session.",
+      "That makes the handoff explicit instead of leaving the work stranded in chat history."
+    ],
+    tryIt: "/review --uncommitted   ·  /handoff"
+  },
+  {
     title: "Sessions & evals",
     body: [
       "Every chat is a resumable session. List them, then jump back by number.",

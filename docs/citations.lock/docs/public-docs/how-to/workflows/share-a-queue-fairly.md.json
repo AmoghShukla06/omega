@@ -11,7 +11,7 @@
       "packages/core/src/harness-os/process-queue/queue.ts:300-339": [{ "text": "if (appendIfCurrent !== undefined) {", "sha": "98ff8d8f2f66" }],
       "packages/core/src/harness-os/process-queue/queue.ts:341-385": [{ "text": "}", "sha": "a55b637b56fc" }],
       "packages/core/src/harness-os/process-queue/queue.ts:341-479": [{ "text": "}", "sha": "7681e061f7da" }],
-      "packages/core/src/harness-os/process-queue/queue.ts:393-414": [{ "text": "/**", "sha": "f469f8d39d98" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:398-414": [{ "text": "function resolveCurrentLease(leaseId: string, operation: string, at: number): WorkQueueItem {", "sha": "b34fc33ad630" }],
       "packages/core/src/harness-os/process-queue/queue.ts:501-503": [{ "text": "ageUpMs,", "sha": "6e8d13a2dc9a" }],
       "packages/core/src/harness-os/process-queue/queue.ts:55-57": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "f7439d520497" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:1-23": [{ "text": "/**", "sha": "0939d43958bb" }],
