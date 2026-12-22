@@ -192,7 +192,7 @@ The two listed tools ran. `cancel_order` was refused before its body ran, and th
 
 <details><summary>Source</summary>
 
-`composeSkillSetPreActionAuthorizer` is `packages/core/src/skill-artifact.ts:224-245`, and its skill-set authorizer denies every tool when the set fails verification (`packages/core/src/skill-artifact.ts:195-208`); `omega skill verify` is `packages/cli/src/skill-command.ts:151-260`.
+`composeSkillSetPreActionAuthorizer` is `packages/core/src/skill-artifact.ts:224-245`, and its skill-set authorizer denies every tool when the set fails verification (`packages/core/src/skill-artifact.ts:195-208`); `omega skill verify` is `packages/cli/src/skill-command.ts:172-281`.
 
 </details>
 

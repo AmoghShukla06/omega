@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/tools/skills.md": {
       "packages/cli/src/capability-packs-command.ts:923": [{ "text": "return valueAfter(args, \"--store\") ?? \".omega/skillpacks/installations.json\";", "sha": "620201a7f2c0" }],
-      "packages/cli/src/skill-command.ts:47-231": [{ "text": "const HELP = [", "sha": "b9c55300c21a" }],
+      "packages/cli/src/skill-command.ts:51-281": [{ "text": "const HELP = [", "sha": "4ff659d58dbc" }],
       "packages/core/src/agent-contract.ts:1037-1051": [{ "text": "function resolveSkills(", "sha": "82b8594f1138" }],
       "packages/core/src/capability-empowerment.ts:120-137": [{ "text": "export async function rewardForCapability(input: {", "sha": "38aa15e143fa" }],
       "packages/core/src/capability-empowerment.ts:75-92": [{ "text": "export async function measureEmpowerment(input: EmpowermentInput): Promise<EmpowermentResult> {", "sha": "3d596454b38e" }],

@@ -1732,6 +1732,7 @@ omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | conne
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]
 omega mcp test <name> [--scope user|project] [--json]
+omega mcp trust <name>|--reset [--json]
 omega mcp login <name> [--paste] [--scope user|project] [--json]
 omega mcp logout <name> [--scope user|project] [--json]
 omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]

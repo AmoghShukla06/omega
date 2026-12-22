@@ -199,7 +199,7 @@ The tool's annotations and its report (`packages/core/src/harness-os/wide-resear
 
 <details><summary>Source</summary>
 
-The chat's tool list (`packages/cli/src/chat/agent-runtime.ts:94-126`), built for the chat's provider (`packages/cli/src/chat/tool-runtime.ts:1388-1392`); the run's signal reaching the sweep (`packages/core/src/harness-os/wide-research/wide-research.ts:306-308`).
+The chat's tool list (`packages/cli/src/chat/agent-runtime.ts:94-126`), built for the chat's provider (`packages/cli/src/chat/tool-runtime.ts:1393-1397`); the run's signal reaching the sweep (`packages/core/src/harness-os/wide-research/wide-research.ts:306-308`).
 
 </details>
 

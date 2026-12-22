@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13872
+    "fields": 13877
   },
   "types": [
     {
@@ -9823,6 +9823,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "egressDecisionSink",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "commandApproval",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -16095,6 +16100,7 @@
         },
         "antiLeak",
         "egressAllowedPorts",
+        "egressDecisionSink",
         "commandApproval",
         "commandApprover",
         "confineShell",
@@ -17039,6 +17045,8 @@
         "args",
         "cwd",
         "env",
+        "spawn",
+        "dispose",
         "protocolVersion",
         "cacheToolsList",
         "clientInfo",
@@ -26776,6 +26784,11 @@
         "joinPath",
         {
           "name": "env",
+          "from": "OmegaPluginAvailabilityOptions",
+          "in": "packages/core/src/plugin-registry.ts"
+        },
+        {
+          "name": "configOf",
           "from": "OmegaPluginAvailabilityOptions",
           "in": "packages/core/src/plugin-registry.ts"
         },
