@@ -342,8 +342,60 @@ These are settings and registrations only the owner can make. Until each is done
    The token it mints can reach only `future-agi/homebrew-tap`. The tap's ruleset requires a pull request on
    `main`, so a person still merges each one.
 
+9. Provision and pin the standalone CLI release signing key (details below). `RELEASE_SIGNING_PRIVATE_KEY` is
+   provisioned in the `github-release` environment and its SPKI public key (`scripts/release/release-signing-public.pem`,
+   SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. Repository variable
+   `REQUIRE_RELEASE_SIGNING=true` will be flipped only after the next release dry run signs and verifies cleanly.
+
 The npm trusted publisher is bound to the file name `publish.yml` and the `npm-publish` environment:
 renaming any of them breaks publishing until the registrations are updated.
+
+### CLI release archive signing key (long-lived Ed25519 custody, pinning, and rotation)
+
+`publish.yml`'s `publish-github-release` job signs the standalone Omega CLI archive, SLSA v1.0 provenance
+statement, CycloneDX 1.5 SBOM, `SHA256SUMS.txt`, and `release-metadata.json` using a **long-lived Ed25519
+keypair** (not keyless OIDC / Fulcio signing) so clean machines can verify releases with zero-dependency
+`openssl pkeyutl` or `scripts/release/cli-archive-provenance.mjs verify`.
+
+1. **Generate and provision the private key (owner only, offline):**
+   - Generate an Ed25519 private key and derive its SPKI public key and SHA-256 fingerprint offline on a
+     trusted owner machine:
+     ```bash
+     umask 077
+     openssl genpkey -algorithm ED25519 -out /tmp/omega-release-signing-private.pem
+     openssl pkey -in /tmp/omega-release-signing-private.pem -pubout -out /tmp/release-signing-public.pem
+     sha256sum /tmp/release-signing-public.pem
+     ```
+   - Store the contents of `/tmp/omega-release-signing-private.pem` in the protected `github-release` GitHub
+     Environment secret `RELEASE_SIGNING_PRIVATE_KEY` (never as a repository-wide or organization secret, and
+     never committed to git). Shred the temporary private key file from local disk after backing it up in the
+     owner's encrypted offline vault / hardware-backed password manager.
+   - The `publish-github-release` job reads `RELEASE_SIGNING_PRIVATE_KEY` only from the environment in memory,
+     never writes the private key to disk, and never uploads it as a release asset or workflow artifact.
+2. **Pin the derived public key SHA-256 fingerprint out of band in the repository:**
+   - Commit `scripts/release/release-signing-public.pem`, record its 64-hex SHA-256 digest (`50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) in
+     `scripts/release/release-signing-key.json` (`pinnedPublicKeySha256`), and update the pinned fingerprint
+     reference in `docs/maintainers/release-verification.md`.
+   - After merging that PR and confirming the next release dry run signs and verifies cleanly, set the repository
+     variable `REQUIRE_RELEASE_SIGNING` to `true`. Once set,
+     `publish-github-release` fails closed if `RELEASE_SIGNING_PRIVATE_KEY` is missing, malformed, or derives a
+     public key whose SHA-256 does not match `scripts/release/release-signing-key.json`.
+   - Out-of-band pinning is mandatory: `release-signing-public.pem` attached to a GitHub Release is not trusted
+     until its SHA-256 matches the pinned value in the repository (or `--expected-key-sha256`).
+3. **Custody, access control, rotation, and emergency revocation:**
+   - **Custody & access control:** Only repository approvers listed in `publish.approvers` may access the
+     offline backup of the private key or modify secrets in the `github-release` environment. Keep the
+     `github-release` environment locked down as in step 3 (no administrator bypass, `v*` tag and `main` branch
+     rules only).
+   - **Planned rotation:** Generate a new Ed25519 keypair offline, append the previous key's SHA-256 and active
+     release range to `rotatedFrom` in `scripts/release/release-signing-key.json`, update `pinnedPublicKeySha256`
+     to the new key's SHA-256, update `docs/maintainers/release-verification.md`, merge the PR to `main`, and
+     replace `RELEASE_SIGNING_PRIVATE_KEY` in the `github-release` environment before cutting the next release.
+   - **Emergency revocation (suspected key compromise):** Immediately delete or replace `RELEASE_SIGNING_PRIVATE_KEY`
+     in the `github-release` environment, mark the compromised key's entry in `scripts/release/release-signing-key.json`
+     (`rotatedFrom`) and `docs/maintainers/release-verification.md` as revoked with the last-known-good release
+     tag, audit GitHub Release assets and `github-release` workflow runs since the compromise window, and cut a
+     fresh signed patch release with the newly pinned key.
 
 ## Not covered here
 

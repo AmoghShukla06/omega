@@ -2643,9 +2643,10 @@ function fallbackGoalSubject(goal: string): string {
 /** What the model integrator (`integrate: true`) is told. */
 const SOCIETY_INTEGRATOR_INSTRUCTIONS =
   "You integrate the work of a society of agents into one final answer to its goal. Below are the goal and each " +
-  "member's result. Write the single answer the goal asks for from those results only: keep each part's facts and " +
-  "decisions, resolve overlaps between parts, and do not add what no result says. Name each part listed as not " +
-  "done instead of filling it in.";
+  "member's result. Write the single complete answer the goal asks for from those results only: preserve concrete " +
+  "details, figures, code blocks, and any output format requested by the goal; keep each part's facts and " +
+  "decisions, resolve overlaps and contradictions between parts, and do not add what no result says. Name each part " +
+  "listed as not done instead of filling it in.";
 
 /** The model integrator's input: the goal, each part's artifact (each within its share of the handoff budget), the parts not done and the conflicts. */
 function societyIntegratorInput(input: SocietyIntegrationInput): string {
@@ -3285,6 +3286,7 @@ export async function runSociety(
     plannedOwners,
     // Above 1 the planner is told how many members work at the same time; at 1 it gets the text it always got.
     ...(maxConcurrentSubtasks > 1 ? { maxConcurrentSubtasks } : {}),
+    ...(options.integrate !== undefined && !(maxConcurrentSubtasks > 1) ? { hasIntegrator: true } : {}),
     onPlanShape: (record) => { plannedShape.record = record; },
     // An admitted plan is the host's, not the planner's: a chain in it is not judged.
     ...(decompositionIsFixed ? { fixedPlan: true } : {}), requireChainReason: options.requireChainReason ?? maxConcurrentSubtasks > 1,

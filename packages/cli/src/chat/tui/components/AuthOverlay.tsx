@@ -17,6 +17,7 @@ import {
 import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
 import type { ConnectVendor } from "../../../connect/store.js";
 import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
 export {
@@ -58,8 +59,8 @@ export type AuthOverlayAction =
 
 /**
  * The order: API key first and highlighted (works for every supported provider, no browser or
- * terms prompt), then Subscription / OAuth sign-in (ChatGPT, GitHub Copilot, xAI,
- * Google Gemini AI Ultra pilot, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
+ * terms prompt), then Subscription / OAuth sign-in (Anthropic Claude Pro/Max, Claude Code import, ChatGPT, GitHub
+ * Copilot, xAI, Google Gemini / AI Ultra, Qwen Code, OpenRouter PKCE, Snowflake Cortex, DigitalOcean GenAI), Anthropic Console, and Future AGI AI Gateway.
  */
 export interface AuthMethodEntry {
   readonly method: AuthMethod;
@@ -76,7 +77,7 @@ export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
   {
     method: "oauth",
     label: "Sign in with a subscription / OAuth",
-    hint: "Claude Code (Pro/Max), ChatGPT, GitHub Copilot, xAI, OpenCode, Hugging Face, Kimi, OpenRouter, Google"
+    hint: "Claude Pro/Max, ChatGPT, Google, Vertex AI, GitHub Copilot, Azure CLI and more providers"
   },
   {
     method: "browser-anthropic",
@@ -252,7 +253,7 @@ export function AuthOverlay({
       : selectedVendor !== undefined
         ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
         : undefined;
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string, reserve = 0): string => contentWidth === undefined
     ? text

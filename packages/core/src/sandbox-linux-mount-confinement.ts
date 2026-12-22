@@ -42,7 +42,7 @@ export interface LinuxMountPlan {
    * is a socket when the command is built is treated as one even when this list leaves it out.
    */
   readonly sockets?: readonly string[];
-  /** `false` when the socket census stopped at its entry limit: a sandbox refuses the command (fail closed). Absent with no census. */
+  /** `false` when the socket census stopped at its entry limit or could not list a reachable directory: a sandbox refuses the command (fail closed). Absent with no census. */
   readonly socketCensusComplete?: boolean;
   readonly skipped: readonly { readonly path: string; readonly reason: string }[];
   /**
@@ -546,6 +546,7 @@ interface CachedChildSubtree {
   readonly skipped: readonly { readonly path: string; readonly reason: string }[];
   readonly entryCount: number;
   readonly complete: boolean;
+  readonly usedProcFallback: boolean;
   readonly scannedAt: number;
 }
 
@@ -558,6 +559,7 @@ interface CachedSocketCensusRoot {
   readonly rootEntryCount: number;
   readonly children: Map<string, CachedChildSubtree>;
   readonly complete: boolean;
+  readonly usedProcFallback: boolean;
   readonly scannedAt: number;
   readonly procPathsAtScan: ReadonlySet<string>;
   dirty: boolean;
@@ -573,20 +575,152 @@ function clearSocketCensusCache(): void {
   socketCensusCache.clear();
 }
 
-function readDirStatWithIdentity(dir: string): { readonly identity: string; readonly stamp: DirStatStamp } | undefined {
+const SOCKET_CENSUS_UNLISTABLE_DIR_REASON =
+  "the directory cannot be listed by this user, so a socket in it is not found by the census";
+
+interface DirStatWithIdentity {
+  readonly identity: string;
+  readonly uid: number;
+  readonly mode: number;
+  readonly stamp: DirStatStamp;
+}
+
+type DirStatResult =
+  | { readonly status: "ok"; readonly info: DirStatWithIdentity }
+  | { readonly status: "missing" }
+  | { readonly status: "error"; readonly code: string | undefined };
+
+function errnoCode(error: unknown): string | undefined {
+  if (error !== null && typeof error === "object" && "code" in error && typeof (error as { code?: unknown }).code === "string") {
+    return (error as { code: string }).code;
+  }
+  return undefined;
+}
+
+function uncachedRacyStamp(dir: string): DirStatStamp {
+  return { dir, mtimeNs: 0n, ctimeNs: 0n, nlink: 0n, size: 0n, racy: true };
+}
+
+let socketCensusDirOwnerOverridesForTests: ReadonlyMap<string, number> | undefined;
+
+/** Test seam: override the observed owner uid of specific directories during the Linux socket census (`undefined` restores real `lstat` uids). */
+export function setLinuxSocketCensusDirOwnerOverrideForTests(overrides: Readonly<Record<string, number>> | undefined): void {
+  if (overrides === undefined) {
+    socketCensusDirOwnerOverridesForTests = undefined;
+  } else {
+    const map = new Map<string, number>();
+    for (const [dir, uid] of Object.entries(overrides)) {
+      map.set(realpathOrUndefined(dir) ?? path.resolve(dir), uid);
+    }
+    socketCensusDirOwnerOverridesForTests = map;
+  }
+  clearSocketCensusCache();
+}
+
+function readDirStatResult(dir: string): DirStatResult {
   try {
     const nowNs = BigInt(Date.now()) * 1_000_000n;
     const st = lstatSync(dir, { bigint: true });
     const wholeSecond = st.mtimeNs % NS_PER_SECOND === 0n || st.ctimeNs % NS_PER_SECOND === 0n;
     const recentNs = nowNs - (wholeSecond ? SOCKET_CENSUS_RACY_COARSE_STAMP_MARGIN_NS : SOCKET_CENSUS_RACY_STAMP_MARGIN_NS);
     const racy = st.mtimeNs > recentNs || st.ctimeNs > recentNs;
+    const overrideUid = socketCensusDirOwnerOverridesForTests?.get(dir);
     return {
-      identity: `${st.dev}:${st.ino}`,
-      stamp: { dir, mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, nlink: st.nlink, size: st.size, racy }
+      status: "ok",
+      info: {
+        identity: `${st.dev}:${st.ino}`,
+        uid: overrideUid ?? Number(st.uid),
+        mode: Number(st.mode),
+        stamp: { dir, mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, nlink: st.nlink, size: st.size, racy }
+      }
     };
-  } catch {
-    return undefined;
+  } catch (error) {
+    const code = errnoCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return { status: "missing" };
+    }
+    return { status: "error", code };
   }
+}
+
+function readDirStatWithIdentity(dir: string): DirStatWithIdentity | undefined {
+  const result = readDirStatResult(dir);
+  return result.status === "ok" ? result.info : undefined;
+}
+
+function procSocketsUnder(rootProcPaths: ReadonlySet<string>, directory: string): string[] {
+  const prefix = directory.endsWith("/") ? directory : `${directory}/`;
+  const matches: string[] = [];
+  for (const sock of rootProcPaths) {
+    if (sock === directory || sock.startsWith(prefix)) matches.push(sock);
+  }
+  return matches;
+}
+
+type UnreadableChildDirOutcome =
+  | { readonly kind: "ignore" }
+  | { readonly kind: "fail-closed" }
+  | { readonly kind: "proc-covered"; readonly procSockets: readonly string[] };
+
+/**
+ * Classify an unlistable child directory under a reachable census root:
+ *
+ * - Neither traversable (`X_OK` denied by kernel DAC) nor owned by the caller (e.g. root-owned
+ *   `0700` `/run/cryptsetup`, `/run/lvm`, `/tmp/systemd-private-*`): unreachable by the confined
+ *   command, so skip without failing closed.
+ * - Traversable (`X_OK`) and not owned by the caller (e.g. root-owned `0711` `/run/containerd`,
+ *   `/run/sudo`): the confined user cannot `chmod` it, and any bound host Unix domain sockets
+ *   under it are enumerated by `/proc/net/unix`. When `/proc/net/unix` was read cleanly
+ *   (`procOk`), hide every `/proc/net/unix` socket under that directory and keep the census
+ *   complete; when `/proc/net/unix` could not be read, fail closed.
+ * - Caller-owned (`0000` or `0111`): fail closed (except the verified empty `systemd --user`
+ *   placeholder `/run/user/<uid>/systemd/inaccessible/dir`), because the confined user could
+ *   `chmod` it or reach sockets inside it.
+ */
+function classifyUnreadableChildDir(
+  directory: string,
+  info: DirStatWithIdentity,
+  code: string | undefined,
+  procOk: boolean,
+  rootProcPaths: ReadonlySet<string>
+): UnreadableChildDirOutcome {
+  if (code !== "EACCES" && code !== "EPERM") return { kind: "fail-closed" };
+  const callerUid = process.getuid?.();
+  if (callerUid === undefined) return { kind: "fail-closed" };
+
+  let traversable = false;
+  try {
+    accessSync(directory, fsConstants.X_OK);
+    traversable = true;
+  } catch (error) {
+    const accessCode = errnoCode(error);
+    if (accessCode === "ENOENT" || accessCode === "ENOTDIR") return { kind: "ignore" };
+    if (accessCode !== "EACCES" && accessCode !== "EPERM") return { kind: "fail-closed" };
+  }
+
+  const ownedByCaller = info.uid === callerUid;
+  if (!traversable && !ownedByCaller) {
+    return { kind: "ignore" };
+  }
+
+  if (
+    !traversable
+    && ownedByCaller
+    && directory === `/run/user/${callerUid}/systemd/inaccessible/dir`
+    && (info.mode & 0o7777) === 0
+    && info.stamp.nlink === 2n
+    && info.stamp.size <= 40n
+    && procSocketsUnder(rootProcPaths, directory).length === 0
+  ) {
+    return { kind: "ignore" };
+  }
+
+  if (traversable && !ownedByCaller) {
+    if (!procOk) return { kind: "fail-closed" };
+    return { kind: "proc-covered", procSockets: procSocketsUnder(rootProcPaths, directory) };
+  }
+
+  return { kind: "fail-closed" };
 }
 
 function sameDirStatStamp(expected: DirStatStamp): boolean {
@@ -608,7 +742,7 @@ function readLinuxFilesystemUnixSockets(): LinuxProcNetUnixSockets {
     return { ok: false, paths: [], relativePaths: [] };
   }
   const lines = text.split(/\r?\n/u).filter((line) => line.trim().length > 0);
-  if (lines.length < 2 || !PROC_NET_UNIX_HEADER.test(lines[0]!)) {
+  if (lines.length < 1 || !PROC_NET_UNIX_HEADER.test(lines[0]!)) {
     return { ok: false, paths: [], relativePaths: [] };
   }
   const paths = new Set<string>();
@@ -622,6 +756,10 @@ function readLinuxFilesystemUnixSockets(): LinuxProcNetUnixSockets {
     if (raw.length === 0 || raw.startsWith("@")) continue;
     if (raw.startsWith("/")) {
       paths.add(raw);
+      const real = realpathOrUndefined(raw);
+      if (real !== undefined) {
+        paths.add(real);
+      }
     } else {
       relativePaths.add(raw);
     }
@@ -634,10 +772,29 @@ function walkChildSubtree(
   workspace: string,
   rootIdentity: string,
   budgetLimit: number,
-  now: number
+  now: number,
+  procOk: boolean,
+  rootProcPaths: ReadonlySet<string>
 ): CachedChildSubtree | undefined {
-  const rootInfo = readDirStatWithIdentity(childDir);
-  if (rootInfo === undefined || rootInfo.identity === rootIdentity || contains(workspace, childDir)) {
+  if (contains(workspace, childDir)) return undefined;
+  const rootStat = readDirStatResult(childDir);
+  if (rootStat.status === "missing") return undefined;
+  if (rootStat.status === "error") {
+    return {
+      childDir,
+      childStamp: uncachedRacyStamp(childDir),
+      nestedDirStamps: [],
+      nonSocketSymlinks: [],
+      found: [],
+      skipped: [{ path: childDir, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      entryCount: 0,
+      complete: false,
+      usedProcFallback: false,
+      scannedAt: now
+    };
+  }
+  const rootInfo = rootStat.info;
+  if (rootInfo.identity === rootIdentity) {
     return undefined;
   }
   const found: string[] = [];
@@ -648,12 +805,26 @@ function walkChildSubtree(
   const nonSocketSymlinks: string[] = [];
   let entryCount = 0;
   let budget = budgetLimit;
+  let complete = true;
+  let usedProcFallback = false;
 
   while (pending.length > 0) {
     const directory = pending.shift()!;
     if (contains(workspace, directory)) continue;
-    const info = directory === childDir ? rootInfo : readDirStatWithIdentity(directory);
-    if (info === undefined || walked.has(info.identity)) continue;
+    let info: DirStatWithIdentity;
+    if (directory === childDir) {
+      info = rootInfo;
+    } else {
+      const dirStat = readDirStatResult(directory);
+      if (dirStat.status === "missing") continue;
+      if (dirStat.status === "error") {
+        skipped.push({ path: directory, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+        complete = false;
+        continue;
+      }
+      info = dirStat.info;
+    }
+    if (walked.has(info.identity)) continue;
     walked.add(info.identity);
     if (directory !== childDir) {
       nestedDirStamps.push(info.stamp);
@@ -661,8 +832,23 @@ function walkChildSubtree(
     let entries: Dirent[];
     try {
       entries = readdirSync(directory, { withFileTypes: true });
-    } catch {
-      skipped.push({ path: directory, reason: "the directory cannot be listed by this user, so a socket in it is not found by the census" });
+    } catch (error) {
+      const code = errnoCode(error);
+      if (code === "ENOENT") continue;
+      if (code === "ENOTDIR") {
+        if (isSocket(directory) || resolvesToSocket(directory)) found.push(directory);
+        continue;
+      }
+      skipped.push({ path: directory, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+      const outcome = classifyUnreadableChildDir(directory, info, code, procOk, rootProcPaths);
+      if (outcome.kind === "fail-closed") {
+        complete = false;
+      } else if (outcome.kind === "proc-covered") {
+        usedProcFallback = true;
+        for (const sock of outcome.procSockets) {
+          found.push(sock);
+        }
+      }
       continue;
     }
     for (const entry of entries) {
@@ -677,6 +863,7 @@ function walkChildSubtree(
           skipped,
           entryCount,
           complete: false,
+          usedProcFallback,
           scannedAt: now
         };
       }
@@ -704,7 +891,8 @@ function walkChildSubtree(
     found,
     skipped,
     entryCount,
-    complete: true,
+    complete,
+    usedProcFallback,
     scannedAt: now
   };
 }
@@ -774,25 +962,47 @@ function scanRootIncremental(
   realRoot: string,
   workspace: string,
   previous: CachedSocketCensusRoot | undefined,
+  procOk: boolean,
   rootProcPaths: ReadonlySet<string>,
+  rescanProcFallback: boolean,
   forceFull: boolean,
   now: number
 ): CachedSocketCensusRoot | undefined {
-  const rootInfo = readDirStatWithIdentity(realRoot);
-  if (rootInfo === undefined) return undefined;
+  const rootStat = readDirStatResult(realRoot);
+  if (rootStat.status === "missing") return undefined;
+  if (rootStat.status === "error") {
+    return {
+      rootStamp: uncachedRacyStamp(realRoot),
+      rootIdentity: "",
+      rootSockets: [],
+      rootNonSocketSymlinks: [],
+      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
+      rootEntryCount: 0,
+      children: new Map(),
+      complete: false,
+      usedProcFallback: false,
+      scannedAt: now,
+      procPathsAtScan: rootProcPaths,
+      dirty: false
+    };
+  }
+  const rootInfo = rootStat.info;
   let entries: Dirent[];
   try {
     entries = readdirSync(realRoot, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    const code = errnoCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
     return {
       rootStamp: rootInfo.stamp,
       rootIdentity: rootInfo.identity,
       rootSockets: [],
       rootNonSocketSymlinks: [],
-      rootSkipped: [{ path: realRoot, reason: "the directory cannot be listed by this user, so a socket in it is not found by the census" }],
+      rootSkipped: [{ path: realRoot, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON }],
       rootEntryCount: 0,
       children: new Map(),
-      complete: true,
+      complete: false,
+      usedProcFallback: false,
       scannedAt: now,
       procPathsAtScan: rootProcPaths,
       dirty: false
@@ -818,6 +1028,7 @@ function scanRootIncremental(
         rootEntryCount,
         children: new Map(),
         complete: false,
+        usedProcFallback: false,
         scannedAt: now,
         procPathsAtScan: rootProcPaths,
         dirty: false
@@ -840,16 +1051,24 @@ function scanRootIncremental(
 
   const children = new Map<string, CachedChildSubtree>();
   let complete = true;
+  let usedProcFallback = false;
   for (const childDir of childDirs) {
     const prevChild = !forceFull ? previous?.children.get(childDir) : undefined;
-    if (prevChild !== undefined && prevChild.entryCount <= budget && childSubtreeFresh(prevChild, now)) {
+    if (
+      prevChild !== undefined
+      && (!prevChild.usedProcFallback || (procOk && !rescanProcFallback))
+      && prevChild.entryCount <= budget
+      && childSubtreeFresh(prevChild, now)
+    ) {
       budget -= prevChild.entryCount;
+      if (prevChild.usedProcFallback) usedProcFallback = true;
       children.set(childDir, prevChild);
       continue;
     }
-    const scanned = walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now);
+    const scanned = walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now, procOk, rootProcPaths);
     if (scanned === undefined) continue;
     budget -= scanned.entryCount;
+    if (scanned.usedProcFallback) usedProcFallback = true;
     children.set(childDir, scanned);
     if (!scanned.complete) {
       complete = false;
@@ -866,6 +1085,7 @@ function scanRootIncremental(
     rootEntryCount,
     children,
     complete,
+    usedProcFallback,
     scannedAt: now,
     procPathsAtScan: rootProcPaths,
     dirty: false
@@ -890,6 +1110,21 @@ function cachedDirectorySocketCensus(
     }
   }
 
+  let procPathsChanged = false;
+  let newProcSocket = false;
+  if (proc.ok && existing !== undefined) {
+    for (const sock of rootProcPaths) {
+      if (!existing.procPathsAtScan.has(sock)) {
+        newProcSocket = true;
+        procPathsChanged = true;
+        break;
+      }
+    }
+    if (!procPathsChanged && rootProcPaths.size !== existing.procPathsAtScan.size) {
+      procPathsChanged = true;
+    }
+  }
+
   if (
     existing !== undefined
     && existing.complete
@@ -897,6 +1132,7 @@ function cachedDirectorySocketCensus(
     && (now - existing.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
     && sameDirStatStamp(existing.rootStamp)
     && !existing.rootNonSocketSymlinks.some(resolvesToSocket)
+    && (!existing.usedProcFallback || (proc.ok && !procPathsChanged))
   ) {
     let allChildrenFresh = true;
     for (const child of existing.children.values()) {
@@ -905,30 +1141,19 @@ function cachedDirectorySocketCensus(
         break;
       }
     }
-    if (allChildrenFresh) {
-      // Additive defense-in-depth: if /proc/net/unix reports a NEW socket under this root
-      // that was not present at scan time, force an immediate rescan.
-      const flattened = flattenCachedRoot(existing);
-      if (proc.ok) {
-        let newProcSocket = false;
-        for (const sock of rootProcPaths) {
-          if (!existing.procPathsAtScan.has(sock)) {
-            newProcSocket = true;
-            break;
-          }
-        }
-        if (!newProcSocket) {
-          return flattened;
-        }
-      } else {
-        return flattened;
-      }
+    if (allChildrenFresh && !newProcSocket) {
+      return flattenCachedRoot(existing);
     }
   }
 
   const forceFull = existing === undefined || (now - existing.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS;
-  const scanned = scanRootIncremental(realRoot, workspace, existing, rootProcPaths, forceFull, now);
+  const rescanProcFallback = !proc.ok || procPathsChanged;
+  const scanned = scanRootIncremental(realRoot, workspace, existing, proc.ok, rootProcPaths, rescanProcFallback, forceFull, now);
   if (scanned === undefined) {
+    if (existing !== undefined) {
+      try { existing.watcher?.close(); } catch { /* already closed */ }
+      socketCensusCache.delete(cacheKey);
+    }
     return { found: [], skipped: [], complete: true };
   }
   storeSocketCensusRoot(cacheKey, realRoot, scanned);
@@ -955,7 +1180,15 @@ function socketCensus(
 
   for (const root of roots) {
     let real: string;
-    try { real = realpathSync(root); } catch { continue; }
+    try {
+      real = realpathSync(root);
+    } catch (error) {
+      const code = errnoCode(error);
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      skipped.push({ path: root, reason: SOCKET_CENSUS_UNLISTABLE_DIR_REASON });
+      complete = false;
+      continue;
+    }
     if (seenRoots.has(real) || contains(workspace, real)) continue;
     seenRoots.add(real);
     const result = cachedDirectorySocketCensus(real, workspace, proc);

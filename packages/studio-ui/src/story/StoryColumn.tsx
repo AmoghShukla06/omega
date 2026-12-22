@@ -150,6 +150,8 @@ export interface StoryColumnProps {
   readonly onRunMany?: (() => void) | undefined;
   /** Opens the Subagents drawer for a turn's run (each turn whose run started subagents shows their chip). */
   readonly onSubagents?: ((runId: string, focus?: string) => void) | undefined;
+  /** Opens Edit state and fork for a paused turn's run when available. */
+  readonly onEditStateAndFork?: ((runId: string) => void) | undefined;
   /** Shown in the composer's footer before Run settings: the model choice. */
   readonly composerExtra?: ReactNode;
   /** A chat agent's conversation with earlier messages: the composer says when a run would not see them (Composer earlierMessages). */
@@ -553,6 +555,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
           startsConversation={threadId === undefined && props.stateless !== true}
           onSend={sendTurn} onCancel={() => { if (last !== undefined) props.onCancel(last.version.runId); }}
           onStopAndUndo={props.onStopAndUndo === undefined || last === undefined ? undefined : () => props.onStopAndUndo?.(last.version.runId)}
+          onEditStateAndFork={props.onEditStateAndFork === undefined || last === undefined ? undefined : () => props.onEditStateAndFork?.(last.version.runId)}
           onContinue={() => {
             if (last === undefined) return;
             if (bridged !== undefined) props.onContinueBreakpoint?.(last.version.runId, bridged.id); else props.onContinue(last.version.runId);

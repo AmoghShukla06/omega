@@ -13,6 +13,11 @@ const shellCall: ToolCall = {
   name: "shell" as ToolCall["name"],
   arguments: { command: `touch ${marker}` }
 };
+const lowRiskShellCall: ToolCall = {
+  id: "fixture-shell-low-risk",
+  name: "shell" as ToolCall["name"],
+  arguments: { command: "echo synthetic-web-shell-ok" }
+};
 const fetchCall: ToolCall = {
   id: "fixture-fetch",
   name: "web_fetch" as ToolCall["name"],
@@ -105,8 +110,10 @@ describe("omega web directory trust", () => {
   }, 60_000);
 
   it("control: a trusted directory runs a low-risk shell command unattended", async () => {
-    const turn = await webTurn("trusted", [shellCall]);
-    expect(turn.shellRan).toBe(true);
+    const turn = await webTurn("trusted", [lowRiskShellCall]);
+    const toolMessage = turn.toolMessages.get(lowRiskShellCall.id) ?? "";
+    expect(toolMessage).toContain("synthetic-web-shell-ok");
+    expect(toolMessage).not.toContain('"approval":"rejected"');
     expect(turn.notice).not.toContain("omega web: this directory is running REDUCED (directory trust)");
   }, 60_000);
 });

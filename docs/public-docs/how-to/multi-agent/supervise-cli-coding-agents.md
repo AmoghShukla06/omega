@@ -124,7 +124,7 @@ export function compareRuns(baseline: SubagentSessionRecord, candidate: Subagent
 
 <details><summary>Source</summary>
 
-A run's working directory, time limit and environment (`packages/core/src/subagents.ts:1024-1034`), and the sandbox root it runs in (`packages/core/src/sandbox.ts:918-919`); a session's time limit and store (`packages/core/src/subagents.ts:782-888`); the status of a finished run (`packages/core/src/subagents.ts:1105-1109`); the comparison and its timing default (`packages/core/src/subagents.ts:1791-1819`, `packages/core/src/subagents.ts:2004-2026`, `packages/core/src/subagents.ts:1906-1909`).
+A run's working directory, time limit and environment (`packages/core/src/subagents.ts:1024-1034`), and the sandbox root it runs in (`packages/core/src/sandbox.ts:932-933`); a session's time limit and store (`packages/core/src/subagents.ts:782-888`); the status of a finished run (`packages/core/src/subagents.ts:1105-1109`); the comparison and its timing default (`packages/core/src/subagents.ts:1791-1819`, `packages/core/src/subagents.ts:2004-2026`, `packages/core/src/subagents.ts:1906-1909`).
 
 </details>
 
@@ -207,11 +207,11 @@ The task goes to the command's stdin, and the command runs through the sandbox (
 > **Limits.**
 > - Even with `confineShell`, the agent can read any file your user can, except paths an `antiLeak` policy protects. A local sandbox does not isolate the network; [Docker mode](../../components/sandbox.md#dockersandbox) with `network: "none"` does.
 > - The agent sees only `PATH`, `HOME` and a few basic variables. Give it its API key with `--pass-env <NAME>`.
-> - Subagents have not been run on Windows. [Known issue](../../help/known-issues.md#subagents-are-untested-on-windows).
+> - On Windows, CI runs only a setup-and-one-shell smoke and two subagent test files; subagents are not otherwise run there. [Known issue](../../help/known-issues.md#subagents-have-partial-windows-coverage).
 
 <details><summary>Source</summary>
 
-What a local sandbox confines, and the Docker network (`packages/core/src/sandbox.ts:9-49`); the secret paths a confined command cannot read come only from `antiLeak.forbiddenPaths` (`packages/core/src/sandbox.ts:594-607`, `packages/core/src/sandbox-kernel-rules.ts:205-226`).
+What a local sandbox confines, and the Docker network (`packages/core/src/sandbox.ts:9-49`); the secret paths a confined command cannot read come only from `antiLeak.forbiddenPaths` (`packages/core/src/sandbox.ts:608-621`, `packages/core/src/sandbox-kernel-rules.ts:205-226`).
 
 </details>
 
@@ -225,7 +225,7 @@ More errors are listed under [Societies and subagents](../../help/troubleshootin
 
 <details><summary>Source</summary>
 
-The variables a sandbox with `inheritEnv: false` passes (`packages/core/src/sandbox.ts:6707-6743`); a program that cannot start (`packages/core/src/subagents.ts:1160-1180`); the failed and timed-out sessions, tested in `examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.test.ts:57-86`.
+The variables a sandbox with `inheritEnv: false` passes (`packages/core/src/sandbox.ts:6745-6781`); a program that cannot start (`packages/core/src/subagents.ts:1160-1180`); the failed and timed-out sessions, tested in `examples/docs/how-to/multi-agent/hma2/supervise-coding-agent.test.ts:57-86`.
 
 </details>
 

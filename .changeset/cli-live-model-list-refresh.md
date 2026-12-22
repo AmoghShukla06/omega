@@ -1,5 +1,0 @@
----
-"@omega/cli": minor
----
-
-Added: the model list now refreshes itself. At full-screen `omega chat` launch, at most every 6 hours and in the background, Omega re-reads models.dev and the model list of each connected provider (OpenAI `/v1/models`, OpenRouter, Gemini `models.list`, Anthropic `/v1/models` with an API key, a local Ollama's `/api/tags`), so models a provider ships appear under that provider in `/model` and `omega models` without an Omega release. `/model refresh` (or `/models refresh`), the picker's "↻ refresh model list" row and `omega models refresh [--json]` refresh now and say what was added: `model list updated: +N new (…)`. A model a refresh added is marked `new` in `/model` for 7 days, and a model with no known rate shows `price unknown`, never an estimate. A failed refresh keeps the previous list; `OMEGA_OFFLINE=1` (or `OMEGA_MODELS_DEV_REFRESH=0`) makes no request at all. An API key goes only to its own provider's endpoint; a ChatGPT or Anthropic sign-in (OAuth) token is never sent, and a ChatGPT sign-in keeps its Codex model list.

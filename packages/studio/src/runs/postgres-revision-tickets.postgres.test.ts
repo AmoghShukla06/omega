@@ -98,16 +98,21 @@ describe.skipIf(url === undefined || url === "")("admission tickets and the swit
       expect(await count(first, "SELECT COUNT(*) AS n FROM studio_revision_barrier")).toBe(0);
     });
 
-    it("gives a barrier a 30 second deadline and never releases it by itself (postgres)", async () => {
+    it("gives a barrier a 30 second deadline and auto-releases an expired barrier on ticket issuance or new switch (postgres)", async () => {
       const closeRevisionBarrier = P("closeRevisionBarrier"), issueAdmissionTicket = P("issueAdmissionTicket");
       const { first } = await admitted();
       await closeRevisionBarrier(first, close("switch-1"));
       const row = (await first.query(`SELECT deadline_at - ${NOW_MS} AS left, state FROM studio_revision_barrier`)).rows[0]!;
       expect(Number(row.left)).toBeGreaterThan(25_000);
       expect(Number(row.left)).toBeLessThanOrEqual(30_000);
+      expect(await issueAdmissionTicket(first, issue("during-hold"))).toEqual({ issued: false, reason: "barrier" });
       await first.query("UPDATE studio_revision_barrier SET deadline_at = 0");
-      expect(await issueAdmissionTicket(first, issue("late"))).toEqual({ issued: false, reason: "barrier" });
-      expect((await first.query("SELECT state FROM studio_revision_barrier")).rows[0]?.state).toBe("holding");
+      expect(await issueAdmissionTicket(first, issue("late"))).toMatchObject({ issued: true, switchGeneration: 1 });
+      expect((await first.query("SELECT state FROM studio_revision_barrier")).rows[0]?.state).toBe("released");
+      expect(await closeRevisionBarrier(first, close("switch-2"))).toMatchObject({ closed: true });
+      await first.query("UPDATE studio_revision_barrier SET deadline_at = 0");
+      expect(await closeRevisionBarrier(first, close("switch-3"))).toMatchObject({ closed: true });
+      expect((await first.query("SELECT switch_id, state FROM studio_revision_barrier")).rows[0]).toEqual({ switch_id: "switch-3", state: "holding" });
     });
 
     it("issues a server-checked ticket: one per request id, owner and lease required, bounded body timeout (postgres)", async () => {

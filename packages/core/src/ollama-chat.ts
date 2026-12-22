@@ -28,6 +28,7 @@ import { modelServerEndpoints, parseGenAiServerEndpoint } from "./trace-context/
 import { rejectNamedToolChoice } from "./named-tool-choice.js";
 import { modelCall, type ModelCall } from "./model-call-deadline.js";
 import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
+import { isHostedOllamaBaseUrl } from "./model-stream-stall.js";
 import { toolResultMessageToSafeText } from "./model-provider-media.js";
 import { ollamaFormatField } from "./structured-output-native.js";
 import { OLLAMA_TOOL_RESULT_MEDIA, bridgeOllamaToolResultImages } from "./ollama-tool-images.js";
@@ -131,6 +132,10 @@ export interface OllamaChatProviderOptions {
    * this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds; local Ollama defaults to 300 seconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds; local Ollama defaults to 300 seconds. */
+  readonly streamIdleTimeoutMs?: number;
   /**
    * The `fetch` implementation, captured when the provider is built. When absent, the global `fetch` as it
    * is then, sent through the undici global dispatcher with no 300 s limit (`globalModelFetch()`). You can pass `trackModelFetch(myFetch)`; each request is tracked once.
@@ -266,7 +271,10 @@ export class OllamaChatProvider implements ModelProvider {
     await this.refuseImagesForTextOnlyModel(request);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const names = nativeToolNames(providerRequest.toolChoice === "none" ? [] : providerRequest.tools, `ollama:${this.id}`, true);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: !isHostedOllamaBaseUrl(this.baseUrl())
+    });
     const signal = call.signal;
     const response = await this.post(providerRequest, true, names, call);
     if (!response.body) throw new Error(`Model provider ${this.id} did not return a stream body.`);

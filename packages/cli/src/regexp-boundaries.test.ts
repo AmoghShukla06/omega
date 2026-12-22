@@ -57,7 +57,7 @@ async function polluted<T>(
   mode: Mode,
   run: () => T | Promise<T>,
 ): Promise<{ value: T; lateCalls: number }> {
-  const probe = /rl1906-pollution-positive-control/g;
+  const probe = /ref1906-pollution-positive-control/g;
   const sources = new Set([...patterns, probe].map(patternKey));
   const matches = (value: unknown): boolean =>
     value instanceof RegExp && sources.has(patternKey(value));
@@ -87,7 +87,7 @@ async function polluted<T>(
     if (mode === "exec" || mode === "combined") replace(RegExp.prototype, "exec", () => null);
     if (mode === "symbols" || mode === "combined") {
       replace(RegExp.prototype, Symbol.replace, (_receiver, args) => String(args[0]));
-      replace(RegExp.prototype, Symbol.split, () => ["RL1906_ERASED"]);
+      replace(RegExp.prototype, Symbol.split, () => ["TEST_BOUNDARY_ERASED"]);
       replace(RegExp.prototype, Symbol.match, () => null);
       replace(RegExp.prototype, Symbol.matchAll, () => [][Symbol.iterator]());
     }
@@ -132,7 +132,7 @@ let root: string;
 let originalEnv: NodeJS.ProcessEnv;
 let storeState: ReturnType<typeof sharedStoreState>;
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), "omega-rl1906-"));
+  root = mkdtempSync(path.join(tmpdir(), "omega-ref1906-"));
   // Use only synthetic fixture state, never a developer's saved credentials or environment.
   originalEnv = process.env;
   process.env = {
@@ -151,13 +151,13 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
+describe.sequential("captured CLI regular-expression boundaries", () => {
   it("environment-name admission and generated-token masking retain every classifier branch", async () => {
     const token = "Orchid7Meadow8Fern9";
     await invariant(
       [/^[A-Za-z_][A-Za-z0-9_]*$/, /[0-9]/, /[A-Za-z]/, /^[A-Za-z0-9]{16,}$/, /^[0-9A-Fa-f]+$/],
       () => [
-        isEnvironmentVariableName("RL1906_API_KEY"),
+        isEnvironmentVariableName("TEST_BOUNDARY_API_KEY"),
         !isEnvironmentVariableName("bad/name"),
         !isEnvironmentVariableName(`PREFIX_${token}`),
         looksLikeGeneratedToken(token),
@@ -174,8 +174,8 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
   it("secret environment collection and keyless/scaffold forwarding keep their policy", async () => {
     const secret = "orchid meadow fern";
     const env = {
-      RL1906_API_KEY: secret,
-      RL1906_SESSION: "session fixture",
+      TEST_BOUNDARY_API_KEY: secret,
+      TEST_BOUNDARY_SESSION: "session fixture",
       MAX_TOKENS: "2048",
       PATH: "/synthetic/bin",
     };
@@ -193,14 +193,14 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
         });
         const child = keylessEnv(env);
         return [
-          secretEnvNameStrength("__rl1906.api--key__") === "strong",
-          secretEnvNameStrength("RL1906_SESSION") === "weak",
+          secretEnvNameStrength("__test_boundary.api--key__") === "strong",
+          secretEnvNameStrength("TEST_BOUNDARY_SESSION") === "weak",
           secretEnvNameStrength("MAX_TOKENS") === undefined,
           hostSecretValues(env).includes(secret),
           secrets.includes(secret) && secrets.includes("xy"),
           !secrets.includes("2048"),
           redactSecretValues({ task: secret }, secrets).task === "[redacted]",
-          child.RL1906_API_KEY === undefined && child.PATH === env.PATH,
+          child.TEST_BOUNDARY_API_KEY === undefined && child.PATH === env.PATH,
           JSON.stringify(toolSecretEnv(["OPENAI_API_KEY", "WORKSPACE_ACCESS"])) ===
             JSON.stringify({ secretEnv: ["WORKSPACE_ACCESS"] }),
           Object.keys(toolSecretEnv(["OMEGA_MODEL_API_KEY"])).length === 0,
@@ -425,7 +425,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
           );
         }),
         findLiteralSecretsInAdapterManifest({
-          metadata: { tokenBudget: " 5000.5 ", apiKeyEnv: "RL1906_API_KEY" },
+          metadata: { tokenBudget: " 5000.5 ", apiKeyEnv: "TEST_BOUNDARY_API_KEY" },
         }).length === 0,
         findLiteralSecretsInAdapterManifest({ args: ["--token-budget", "5000"] }).length === 0,
         findLiteralSecretsInAdapterManifest(
@@ -440,14 +440,14 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
     writeFileSync(path.join(root, "omega.studio.json"), JSON.stringify({ env: "fixture.env" }));
     writeFileSync(
       path.join(root, "fixture.env"),
-      "export RL1906_API_KEY=orchid meadow fern\r\nEMPTY=\r\n# ignored=value\n  SECOND_TOKEN = violet fixture\ninvalid-name=value\r\nBLANK=  \r\n",
+      "export TEST_BOUNDARY_API_KEY=orchid meadow fern\r\nEMPTY=\r\n# ignored=value\n  SECOND_TOKEN = violet fixture\ninvalid-name=value\r\nBLANK=  \r\n",
     );
     await invariant(
       [/\r?\n/, /\r\n/g, /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\S/],
       () => {
         const names = declaredEnvNames(root);
         return [
-          names.length === 2 && names[0] === "RL1906_API_KEY" && names[1] === "SECOND_TOKEN",
+          names.length === 2 && names[0] === "TEST_BOUNDARY_API_KEY" && names[1] === "SECOND_TOKEN",
           !JSON.stringify(names).includes("orchid"),
         ];
       },
@@ -462,16 +462,16 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
       status: "needs_review",
       detail: "fixture",
       next: "fixture",
-      evidence: "RL1906_API_KEY, orchid meadow fern, lower_name",
+      evidence: "TEST_BOUNDARY_API_KEY, orchid meadow fern, lower_name",
     };
     await invariant([/^[A-Z][A-Z0-9_]*$/], () => {
       const result = checkFirstRunCredential(item, {
         model: undefined,
-        availableSecrets: ["RL1906_API_KEY"],
+        availableSecrets: ["TEST_BOUNDARY_API_KEY"],
       });
       return [
         result.passed,
-        result.checks.length === 1 && result.checks[0] === "RL1906_API_KEY availability recorded",
+        result.checks.length === 1 && result.checks[0] === "TEST_BOUNDARY_API_KEY availability recorded",
         result.missing.length === 0,
       ];
     });
@@ -483,7 +483,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
       [/^[A-Z][A-Z0-9_]*$/, /^[A-Za-z_][A-Za-z0-9_]*$/, /[0-9]/, /[A-Za-z]/],
       async () => {
         const controls: boolean[] = [];
-        for (const ref of ["lower_name", "orchid meadow fern", "RL1906_API_KEY"]) {
+        for (const ref of ["lower_name", "orchid meadow fern", "TEST_BOUNDARY_API_KEY"]) {
           const dir = path.join(root, `case-${serial++}`);
           let output = "";
           let refused = false;
@@ -502,7 +502,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
           }
           const file = path.join(dir, ".omega", "first-run-evidence.json");
           controls.push(
-            ref === "RL1906_API_KEY"
+            ref === "TEST_BOUNDARY_API_KEY"
               ? code === 0 && existsSync(file) && output.includes(ref)
               : refused && !existsSync(file) && !output.includes(ref),
           );
@@ -538,7 +538,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
         const expectedCode = `${codePrefix}${"x".repeat(120 - codePrefix.length)}...`;
         let calls = 0;
         const provider: ModelProvider = {
-          id: "rl1906-scripted-failure",
+          id: "ref1906-scripted-failure",
           supports: ["text"],
           generate: async () => {
             calls += 1;
@@ -566,7 +566,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
               "--sandbox-root",
               root,
               "--session-id",
-              "rl1906-fixture",
+              "ref1906-fixture",
               "--minimal",
               "--model-retries",
               "1",
@@ -603,13 +603,13 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
     );
   }, 20_000);
 
-  it("literal splits never consult a post-import String.prototype[Symbol.split] (RL1906 r2)", async () => {
+  it("literal splits never consult a post-import String.prototype[Symbol.split]", async () => {
     const secret = "orchid meadow fern";
-    const env = { RL1906_API_KEY: secret, MAX_TOKENS: "2048", PATH: "/synthetic/bin" };
+    const env = { TEST_BOUNDARY_API_KEY: secret, MAX_TOKENS: "2048", PATH: "/synthetic/bin" };
     writeFileSync(path.join(root, "omega.studio.json"), JSON.stringify({ env: "fixture.env" }));
     writeFileSync(
       path.join(root, "fixture.env"),
-      "export RL1906_API_KEY=orchid meadow fern\r\nEMPTY=\r\n  SECOND_TOKEN = violet fixture\n",
+      "export TEST_BOUNDARY_API_KEY=orchid meadow fern\r\nEMPTY=\r\n  SECOND_TOKEN = violet fixture\n",
     );
     const item: AgentBuilderFirstRunPostureItem = {
       id: "model-credential",
@@ -618,7 +618,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
       status: "needs_review",
       detail: "fixture",
       next: "fixture",
-      evidence: "RL1906_API_KEY, orchid meadow fern, lower_name",
+      evidence: "TEST_BOUNDARY_API_KEY, orchid meadow fern, lower_name",
     };
     let serial = 0;
     const evidenceRefused = async (ref: string): Promise<boolean> => {
@@ -647,22 +647,22 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
       const names = declaredEnvNames(root);
       const credential = checkFirstRunCredential(item, {
         model: undefined,
-        availableSecrets: ["RL1906_API_KEY"],
+        availableSecrets: ["TEST_BOUNDARY_API_KEY"],
       });
       return [
-        isEnvironmentVariableName("RL1906_API_KEY"),
+        isEnvironmentVariableName("TEST_BOUNDARY_API_KEY"),
         !isEnvironmentVariableName("PREFIX_Orchid7Meadow8Fern9"),
         credential.passed &&
           credential.checks.length === 1 &&
-          credential.checks[0] === "RL1906_API_KEY availability recorded",
+          credential.checks[0] === "TEST_BOUNDARY_API_KEY availability recorded",
         await evidenceRefused("JBSWY3DPEHPK3PXP"),
-        secretEnvNameStrength("RL1906_API_KEY") === "strong",
-        secretEnvNameStrength("__rl1906.api--key__") === "strong",
+        secretEnvNameStrength("TEST_BOUNDARY_API_KEY") === "strong",
+        secretEnvNameStrength("__test_boundary.api--key__") === "strong",
         secretEnvNameStrength("MAX_TOKENS") === undefined,
         hostSecretValues(env).includes(secret),
         redactSecretValues({ task: `before ${secret} after` }, [secret]).task ===
           "before [redacted] after",
-        names.length === 2 && names[0] === "RL1906_API_KEY" && names[1] === "SECOND_TOKEN",
+        names.length === 2 && names[0] === "TEST_BOUNDARY_API_KEY" && names[1] === "SECOND_TOKEN",
         findLiteralSecretsInAdapterManifest({ metadata: { apiToken: secret } }).length === 1,
         findLiteralSecretsInAdapterManifest({ metadata: { tokenBudget: "5000" } }).length === 0,
       ];
@@ -677,8 +677,10 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
     // gets the built-in literal-split result, so nothing outside the boundary under test sees the pollution and a
     // regression fails instead of disturbing unrelated code while the hook is installed.
     const markers = [
-      "RL1906",
-      "rl1906",
+      "REF1906",
+      "ref1906",
+      "TEST_BOUNDARY",
+      "test_boundary",
       "Orchid",
       "orchid",
       "ORCHID",
@@ -730,7 +732,7 @@ describe.sequential("RL1906 captured CLI regular-expression boundaries", () => {
         "unrelated splits keep the built-in result while the hook is installed",
       ).toBe(true);
       expect(
-        "RL1906 control".split(" ").length === 1 && calls === 1,
+        "REF1906 control".split(" ").length === 1 && calls === 1,
         "positive control: a fixture split reaches String.prototype[Symbol.split]",
       ).toBe(true);
       calls = 0;

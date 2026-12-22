@@ -35,6 +35,8 @@ export interface ChatReasoningEffortProviderOptions {
   readonly getSpeed?: () => "fast" | "standard" | undefined;
   /** Strict release routes own the effective effort and may not honor a caller-provided override. */
   readonly overrideExplicitRequestEffort?: boolean;
+  /** Explicit launch-time effort (--effort / OMEGA_REASONING_EFFORT) forwarded on generic gateway routes. */
+  readonly getExplicitWireEffort?: () => ChatNativeReasoningEffort | undefined;
   /**
    * Declare the inner route's limits on the wrapper, so the runtime sizes each turn against the
    * route window. Chat sets it only while automatic folds are on; omitted, the wrapper declares no
@@ -74,7 +76,8 @@ export function createChatReasoningEffortProvider(
     if (sped.reasoningEffort !== undefined && options.overrideExplicitRequestEffort !== true) {
       return sped;
     }
-    const effort = resolveRouteReasoningEffort(options.getEffort(), current, options.getEffortChosen?.() === true);
+    const effort = resolveRouteReasoningEffort(options.getEffort(), current, options.getEffortChosen?.() === true)
+      ?? options.getExplicitWireEffort?.();
     return effort === undefined ? sped : { ...sped, reasoningEffort: effort };
   };
   const spendBinding = inner[OMEGA_MODEL_PROVIDER_SPEND_BINDING];

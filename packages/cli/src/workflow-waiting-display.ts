@@ -1,5 +1,5 @@
 import type { WorkflowRunRecord } from "@omega/core";
-import { workflowApprovalDisplayText, workflowResumeCommand } from "./workflow-approval-display.js";
+import { WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION, quoteApprovalArgument, workflowApprovalDisplayText, workflowApprovalHasHiddenCharacters, workflowResumeCommand } from "./workflow-approval-display.js";
 import { DEFAULT_WORKFLOW_RUN_STORE_PATH } from "./workflow-run-store-path.js";
 import { workflowWaitStates } from "./workflow-resume-claim.js";
 
@@ -47,6 +47,13 @@ export function workflowWaitingLines(
   const store = runStorePath === undefined || runStorePath === DEFAULT_WORKFLOW_RUN_STORE_PATH ? undefined : runStorePath;
   const seen = new Set<string>();
   const sanitizedMissingAgents = missingAgents.map((name) => workflowApprovalDisplayText(name));
+  const missingSpecFlags = missingAgents.map((rawName, index) => {
+    const sanitized = sanitizedMissingAgents[index]!;
+    if (rawName.startsWith("(node ") || sanitized !== rawName || workflowApprovalHasHiddenCharacters([rawName])) {
+      return "--spec <agent.json>";
+    }
+    return `--spec ${quoteApprovalArgument(`${sanitized}.agent.json`)}`;
+  });
   return workflowWaitStates(record).flatMap((state) => {
     if (typeof state.resumeKey !== "string" || seen.has(state.resumeKey)) return [];
     seen.add(state.resumeKey);
@@ -58,7 +65,9 @@ export function workflowWaitingLines(
     const answer = !cliCanResume
       ? `${indent}${ANSWER_FROM_CODE}`
       : sanitizedMissingAgents.length > 0
-        ? `${indent}Answer it from your code (AgentWorkflowRunner.resume), or pass --spec for ${sanitizedMissingAgents.join(", ")}: ${baseCommand} ${sanitizedMissingAgents.map((name) => `--spec ${name}.agent.json`).join(" ")}`
+        ? baseCommand === WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION
+          ? `${indent}Answer it from your code (AgentWorkflowRunner.resume), or pass --spec for ${sanitizedMissingAgents.join(", ")}: ${baseCommand}`
+          : `${indent}Answer it from your code (AgentWorkflowRunner.resume), or pass --spec for ${sanitizedMissingAgents.join(", ")}: ${baseCommand} ${missingSpecFlags.join(" ")}`
         : `${indent}Answer it: ${baseCommand}`;
     if (detail === undefined) return [head, answer];
     const [first = "", ...rest] = detail.split("\n").map((line) => workflowApprovalDisplayText(line.replace(/\r$/, "")));

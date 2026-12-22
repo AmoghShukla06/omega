@@ -24,7 +24,7 @@ const dana = { scope: "user" as const, ownerId: "dana", workspaceId: "ws-demo", 
 
 describe("omega memory list marks a corrected fact", () => {
   it("prints `(replaced by <id>)` after the older record; --json keeps the records as stored", { timeout: 60_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-replaced-")); dirs.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-replaced-")); dirs.push(dir);
     const file = path.join(dir, "chat-memory.json");
     const store = new FileMemoryStore(file);
     const lisbon = await store.put({ ...dana, content: "Dana lives in Lisbon." });
@@ -40,7 +40,7 @@ describe("omega memory list marks a corrected fact", () => {
   });
 
   it("marks nothing for a link from another owner, and nothing in a list without corrections", { timeout: 60_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-replaced-")); dirs.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-replaced-")); dirs.push(dir);
     const file = path.join(dir, "chat-memory.json");
     const store = new FileMemoryStore(file);
     const lisbon = await store.put({ ...dana, content: "Dana lives in Lisbon." });

@@ -109,3 +109,23 @@ describe("category accuracy on a labelled brief set", () => {
     expect(accuracy).toBeGreaterThanOrEqual(0.84);
   });
 });
+
+describe("builder brief scaffold descriptions", () => {
+  it("never emits generator jargon (builder brief or Signals:) or double periods in instructions", () => {
+    const built = plan("Build a reliable local agent for My Agent.");
+    expect(built.agent.description).toBe("Build a reliable local agent for My Agent.");
+    expect(built.agent.description).not.toMatch(/builder brief/i);
+    expect(built.agent.description).not.toContain("Signals:");
+    expect(built.agent.instructions).not.toContain("..");
+    expect(built.workflow.metadata?.briefSignals).toEqual(built.signals);
+  });
+
+  it("keeps template descriptions clean and falls back to category description for empty briefs", () => {
+    for (const template of OMEGA_BUILDER_TEMPLATES) {
+      expect(template.agent.description ?? "").not.toMatch(/builder brief/i);
+      expect(template.agent.description ?? "").not.toContain("Signals:");
+    }
+    const built = plan("Handles customer billing questions.");
+    expect(built.agent.description).toBe("Handles customer billing questions.");
+  });
+});

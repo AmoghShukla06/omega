@@ -20,7 +20,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 describe("desktop UX round 12 item 1: the documented build command is silent", () => {
   const SILENT = "pnpm -s build:computer-use";
   const places = [
-    "docs/public-docs/integrations/tools/computer-use.md",
+    "docs/public-docs/integrations/tools/computer-use-options.md",
     "docker/computer-use/build.sh",
     "scripts/build-computer-use.sh",
     "examples/docs/integrations/tools/computer-use/machine-desktop.ts",

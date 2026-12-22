@@ -20,7 +20,7 @@ const AWS = "AKIA" + "IOSFODNN7EXAMPLE";
 
 let tmp: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(path.join(tmpdir(), "omega-ome848-exact-"));
+  tmp = await mkdtemp(path.join(tmpdir(), "omega-ref848-exact-"));
 });
 afterEach(async () => {
   await rm(tmp, { recursive: true, force: true });

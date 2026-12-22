@@ -36,11 +36,11 @@ export const CALLER_CONTROLS: readonly CallerControl[] = [
   // Run several inputs starts runs without a conversation (POST /studio/v1/runs/batch); its sheet's Run button is off the same way.
   { action: "Run several inputs", abilities: ["runs:create"], controls: ["run-many-open"] },
   { action: "Open an agent's code", abilities: ["source:read"], controls: ["node-code", "step-view-node-code"] },
-  // The header's Deploy, and on a phone the ☰ menu's Deployment item that stands in for it.
-  { action: "Deploy", abilities: ["deployment:deploy"], controls: ["header-deploy", "header-menu-deploy"] },
+  // The header's Deploy, on a phone the ☰ menu's Deployment item that stands in for it, and inside an agent the Deploy menu's item.
+  { action: "Deploy", abilities: ["deployment:deploy"], controls: ["header-deploy", "header-menu-deploy", "header-deploy-menu-deploy"] },
   // Its own gate: with Deploy refused, the header's Stop or resume opens Stop and Resume alone (with Deploy, they sit in the Deploy panel);
-  // on a phone the ☰ menu's item opens them.
-  { action: "Stop or resume the deployment", abilities: ["deployment:stop"], controls: ["header-stop", "header-menu-stop"] },
+  // on a phone the ☰ menu's item opens them, and inside an agent the Deploy menu's.
+  { action: "Stop or resume the deployment", abilities: ["deployment:stop"], controls: ["header-stop", "header-menu-stop", "header-deploy-menu-stop"] },
   { action: "Create a tracing project", abilities: ["projects:create"], controls: ["project-new"] },
   { action: "Rename a tracing project", abilities: ["projects:update"], controls: ["project-rename"] },
   { action: "Delete a tracing project", abilities: ["projects:delete"], controls: ["project-delete"] },

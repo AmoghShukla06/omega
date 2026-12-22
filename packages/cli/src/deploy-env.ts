@@ -476,7 +476,7 @@ async function localEnvChange(parsed: DeployArgs, io: DeployCommandIo, output: D
     supplied = secrets();
     const result = await callWithEnvironmentSecrets(parsed, io, output, supplied, (withSecrets, keptSecretNames) => changeLocalDockerEnv({ projectPath: projectRoot, name, set, unset, secrets: withSecrets, keepSecretValues: true, ...(keptSecretNames.length === 0 ? {} : { keptSecretNames }), ...(prefix === undefined ? {} : { prefix }),
       ...(ownField(parsed, "skipReleaseCommand") === true ? { skipReleaseCommand: true } : {}),
-      ...(timeout === undefined ? {} : { healthTimeoutMs: timeout * 1000 }), ...(json ? {} : { log: (line: string) => io.print(output.text(`  ${line}`)) }) }));
+      healthTimeoutMs: (timeout ?? 120) * 1000, ...(json ? {} : { log: (line: string) => io.print(output.text(`  ${line}`)) }) }));
     done = result.result; supplied = result.supplied; fromEnvironment = result.fromEnvironment;
   } catch (caught) {
     const error = await withSecretsInvocation(caught, parsed, supplied, projectRoot, name);

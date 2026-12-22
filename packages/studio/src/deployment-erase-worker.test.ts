@@ -13,6 +13,7 @@ import {
   BRIDGE_POSTGRES_ADMIN_PATH_VARIABLE, BRIDGE_POSTGRES_KEY_PATH_VARIABLE, BRIDGE_POSTGRES_PYTHON_VARIABLE, allowBridgeStarts, startBridgeProcess, stopAllBridgeProcesses
 } from "@omega/studio-adapter-bridge";
 import { StudioClient } from "@omega/studio-protocol";
+import { resetHostLaunchEnvironmentForTest } from "./boundary/host-launch-environment.js";
 import { startStudioServer } from "./server.js";
 import { StudioDevStore } from "./store/dev-store.js";
 import { StudioWorkerHost } from "./worker/host.js";
@@ -22,6 +23,7 @@ const WORKER = fileURLToPath(new URL("../dist/worker/worker-main.js", import.met
 const NAMES = [BRIDGE_POSTGRES_ADMIN_PATH_VARIABLE, BRIDGE_POSTGRES_KEY_PATH_VARIABLE, BRIDGE_POSTGRES_PYTHON_VARIABLE];
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
+  resetHostLaunchEnvironmentForTest();
   allowBridgeStarts(); allowBridgeStarts();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await stopAllBridgeProcesses();
@@ -77,6 +79,7 @@ async function serve(options: { hold?: boolean } = {}) {
   if (options.hold === true) writeFileSync(path.join(tools, "hold"), "1");
   // The host's erase configuration lives in this (the Studio host) process only: the worker's own environment names none of it.
   Object.assign(process.env, { [BRIDGE_POSTGRES_ADMIN_PATH_VARIABLE]: adminFile, [BRIDGE_POSTGRES_KEY_PATH_VARIABLE]: keyFile, [BRIDGE_POSTGRES_PYTHON_VARIABLE]: helper });
+  resetHostLaunchEnvironmentForTest();
   cleanups.push(() => {
     for (const name of NAMES) { if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; }
     vi.unstubAllEnvs();

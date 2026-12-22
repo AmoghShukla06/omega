@@ -277,6 +277,44 @@ describe("F4 — edit and write approvals carry the change", () => {
     const { approve, prompts } = gate();
     await approve(request("file_write", { path: "new.txt", content: "one\ntwo\nthree\n" }, { destructive: true, risk: "high" }));
     expect(prompts[0]!.detail!.split("\n")).toEqual(["@@ new file · 3 lines @@", "+one", "+two", "+three"]);
+    expect(prompts[0]!.maskedSpanCount).toBeUndefined();
+  });
+
+  it("file_write on a new file sets maskedSpanCount when secrets are redacted and omits it for ordinary code", async () => {
+    const syntheticKey = ["sk", "proj", "syntheticFixture0123456789"].join("-");
+    const { approve, prompts } = gate();
+    await approve(
+      request(
+        "file_write",
+        {
+          path: "secrets.py",
+          content: `api_key = "${syntheticKey}"\napi_key_set = "OPENROUTER_API_KEY" in os.environ\n`
+        },
+        { destructive: true, risk: "high" }
+      )
+    );
+    const secretPrompt = prompts[0]!;
+    expect(secretPrompt.maskedSpanCount).toBe(1);
+    expect(secretPrompt.detail).not.toContain(syntheticKey);
+    expect(secretPrompt.detail).toContain("[redacted");
+    expect(secretPrompt.detail).toContain("OPENROUTER_API_KEY");
+    expect(renderConfirmGate(secretPrompt)).toContain("Display masked: 1 span redacted in view; you approve the original.");
+
+    await approve(
+      request(
+        "file_write",
+        {
+          path: "clean.py",
+          content: "api_key_set = 'OPENROUTER_API_KEY' in os.environ\nretries = 3\n"
+        },
+        { destructive: true, risk: "high" }
+      )
+    );
+    const cleanPrompt = prompts[1]!;
+    expect(cleanPrompt.maskedSpanCount).toBeUndefined();
+    expect(cleanPrompt.detail).toContain("OPENROUTER_API_KEY");
+    expect(cleanPrompt.detail).toContain("retries = 3");
+    expect(renderConfirmGate(cleanPrompt)).not.toContain("Display masked");
   });
 
   // Review finding — the edit branches matched on NAME only. MCP tools are imported with the server's

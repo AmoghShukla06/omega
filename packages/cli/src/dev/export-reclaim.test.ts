@@ -98,7 +98,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function fixture(name = "export") {
-  const root = mkdtempSync(path.join(tmpdir(), "rl2203-st4-reclaim-"));
+  const root = mkdtempSync(path.join(tmpdir(), "ref2203-st4-reclaim-"));
   roots.push(root);
   const file = path.join(root, name);
   return { root, file, lock: `${file}.lock` };

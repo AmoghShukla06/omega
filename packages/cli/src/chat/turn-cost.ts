@@ -211,11 +211,13 @@ export const SESSION_COST_BUDGET_REASON = "session cost budget";
  * are `add`ed here as they finish: they reach the session cost at once, and the next `settleTurn` folds them into
  * that turn's sentinel reading. `blockReason` is the session budget a society checks before each member call.
  */
+export type ChatSessionSpendSource = "side" | "society";
+
 export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
   /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
-  add(usage: TurnUsageTokens | undefined): void;
+  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
@@ -229,6 +231,13 @@ export interface ChatSessionSpend {
   };
   /** Take the usage added since the last settle without adding a lead's (a surface that adds the lead's usage itself). */
   takePending(onPrice?: (price: { readonly usd?: number; readonly unpricedReason?: string }) => void): { readonly inputTokens: number; readonly outputTokens: number } | undefined;
+  /** Mark pending side usage as already added to the billed sentinel; the next take does not replay it. */
+  markPendingBilled(): void;
+  /**
+   * The side usage the billed sentinel has not seen yet (it replays at the next settle), without taking it —
+   * the same amount `blockReason` adds to the sentinel's totals. `undefined` when nothing is pending.
+   */
+  peekPendingBilled(): { readonly totalTokens: number; readonly totalCostUsd: number } | undefined;
   /** Take the budget each society stopped at since the last settle or take (`settleTurn` takes them too). */
   takeSocietyStops(): readonly string[];
   /**
@@ -253,7 +262,7 @@ export function createChatSessionSpend(input: {
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
   readonly priceUsage?: (usage: TurnUsageTokens) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: () => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource) => void;
   /**
    * The sentinel's running totals (S2-spend-b, lead ruling 312 (3b)): the billed tokens, the lead's reported
    * `totalTokens` with its thinking tokens included (`mergeTurnUsage`), and the USD the sentinel priced. With it the
@@ -266,6 +275,7 @@ export function createChatSessionSpend(input: {
   let pending: { inputTokens: number; outputTokens: number; usd: number; priced: boolean; any: boolean; unpricedReason?: string } =
     { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
   let societyStops: string[] = [];
+  let pendingBilled = false;
   const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage)
     : priceChatTurn({ providerId: input.getModel(), usage });
@@ -283,7 +293,10 @@ export function createChatSessionSpend(input: {
     const billed = input.billed?.();
     const spent = billed === undefined
       ? { totalTokens: cost.inputTokens + cost.outputTokens, totalCostUsd: cost.usd }
-      : { totalTokens: billed.totalTokens + pending.inputTokens + pending.outputTokens, totalCostUsd: billed.totalCostUsd + pending.usd };
+      : {
+          totalTokens: billed.totalTokens + (pendingBilled ? 0 : pending.inputTokens + pending.outputTokens),
+          totalCostUsd: billed.totalCostUsd + (pendingBilled ? 0 : pending.usd)
+        };
     const totals = { totalTokens: spent.totalTokens + extraTokens, totalCostUsd: spent.totalCostUsd + extraUsd };
     if (sentinelBudgetExceeded(totals, { tokenBudget: input.tokenBudget })) return SESSION_TOKEN_BUDGET_REASON;
     if (sentinelBudgetExceeded(totals, { costBudgetUsd: input.costBudgetUsd })) return SESSION_COST_BUDGET_REASON;
@@ -291,7 +304,7 @@ export function createChatSessionSpend(input: {
   };
   const spend: ChatSessionSpend = {
     cost,
-    add(usage) {
+    add(usage, source = "side") {
       if (usage === undefined) return;
       const billed = addToCost(usage);
       pending.inputTokens += tokens(usage.inputTokens);
@@ -302,7 +315,7 @@ export function createChatSessionSpend(input: {
         pending.priced = true;
       }
       if (billed?.unpricedReason !== undefined) pending.unpricedReason ??= billed.unpricedReason;
-      input.onAdd?.();
+      input.onAdd?.(usage, billed, source);
     },
     settleTurn(lead) {
       const leadCost = lead === undefined ? undefined : addToCost(lead);
@@ -324,15 +337,25 @@ export function createChatSessionSpend(input: {
     },
     takePending(onPrice) {
       const side = pending;
+      const wasAlreadyBilled = pendingBilled;
       pending = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
+      pendingBilled = false;
+      if (wasAlreadyBilled) return undefined;
       onPrice?.({ ...(side.priced ? { usd: side.usd } : {}), ...(side.unpricedReason !== undefined ? { unpricedReason: side.unpricedReason } : {}) });
       return side.any ? { inputTokens: side.inputTokens, outputTokens: side.outputTokens } : undefined;
+    },
+    markPendingBilled() {
+      pendingBilled = true;
+    },
+    peekPendingBilled() {
+      if (pendingBilled || !pending.any) return undefined;
+      return { totalTokens: pending.inputTokens + pending.outputTokens, totalCostUsd: pending.usd };
     },
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
       return options?.live === true
-        ? { add: (usage) => spend.add(usage), blockReason: () => blockReason(), stopped }
+        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
     },
   };

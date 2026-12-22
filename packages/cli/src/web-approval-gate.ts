@@ -43,7 +43,7 @@ import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal,
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
-import { commandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
+import { commandLineFromArgs, quotedCommandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
 
 const RISK_RANK: Readonly<Record<OmegaCommandRiskLevel, number>> = { low: 0, moderate: 1, high: 2, critical: 3 };
 function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): OmegaCommandRiskLevel {
@@ -159,7 +159,9 @@ export function createWebApprovalHandler(
     }
     const baseRisk = classifyOmegaCommandRisk(command);
     const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
-    const level = maxCommandRisk(baseRisk.level, hardenedRisk.level);
+    const argvLine = quotedCommandLineFromArgs(request.arguments);
+    const argvRisk = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
+    const level = maxCommandRisk(maxCommandRisk(baseRisk.level, hardenedRisk.level), argvRisk?.level ?? "low");
     const structuredTerminalExec = builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments);
     const escalation = terminalCommandEscalation(command, {
       ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),

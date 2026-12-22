@@ -21,7 +21,7 @@ const attachment = {
   notices: [],
 };
 function fixture() {
-  const dir = mkdtempSync(path.join(tmpdir(), "rl2203-login-r2-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "ref2203-login-r2-"));
   roots.push(dir);
   const env = { OMEGA_ACCOUNT_TOKEN: randomUUID(), OMEGA_SERVER_URL: "https://account.example" };
   const store = new OmegaAccountStore({ dir, env });

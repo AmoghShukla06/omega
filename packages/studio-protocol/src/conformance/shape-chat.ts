@@ -3,7 +3,7 @@
 // reply (an attempt), each through its success and its declared refusals. A server with no runnable agent
 // entry still has every refusal checked; the writes' successes are then reported as not applicable.
 
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 interface ListedEntry { readonly id: string; readonly kind?: string; readonly runnable: boolean }

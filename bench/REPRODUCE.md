@@ -16,7 +16,7 @@ This guide documents how to reproduce every evaluation family reported in [`READ
 | --- | --- | --- | --- | --- |
 | **Keyless Memory CI** (`holdout`, `formats`, `livesource`) | `0` model calls, `0` cross-tenant leaks (`88.89%` holdout, `100%` format connector) | `node packages/bench/dist/memory-eval-cli.js --benchmarks holdout,formats,livesource` | None (offline, ~1 s) | `labelled-substitute` |
 | **Omega Memory (`reconstructive: true`)** (`LongMemEval-S`, `BEAM 10M`, `MAB @262K`, `LoCoMo10`) | `98.60%` (`493/500`) LongMemEval-S · `75.74%` (`200/200`) BEAM 10M · `96% / 62%` MAB · `98.64%` LoCoMo10 | Opt-in `reconstructive: true` (`packages/core/src/contexts.ts`) + public datasets + judge/answerer model; default-store baseline via `memory-eval-cli.js` | Public datasets + model API key | Dual LLM judge (`get_anscheck_prompt` / Luna) · local retrieval port |
-| **Terminal-Bench (`2.0`, `2.1`, `4.1`)** | `65.15%` (`43/66`) TB 4.1 · `87.64%` (`78/89`) TB 2.1 · `73.03%` (`65/89`) TB 2.0 DS H2H | Official Harbor `0.24.0` + `examples/terminal-bench/omega_tb_agent.py` (or `omega bench official-run` / `terminal-bench-release-clean-env.sh`) | Docker Engine, `uvx`, Harbor `0.24.0`, model API key | `OFFICIAL` (Harbor task verifier) |
+| **Terminal-Bench (`2.0`, `2.1`, `4.1`)** | `65.15%` (`43/66`) TB 4.1 (dual-family) · `87.64%` (`78/89`) TB 2.1 · `73.03%` (`65/89`) TB 2.0 DS H2H | Official Harbor `0.24.0` + `examples/terminal-bench/omega_tb_agent.py` (or `omega bench official-run` / `terminal-bench-release-clean-env.sh`) | Docker Engine, `uvx`, Harbor `0.24.0`, model API key | `OFFICIAL` (Harbor task verifier) |
 | **Coding & Repo Q&A** (`SWE-bench Pro V2`, `SWE-Atlas-QnA-AA`, `LiveCodeBench v6`, `Codeforces GM-100`, `Aider Polyglot-225`) | `94.71%` (`197/208`) SWE-bench Pro V2 · `60.48%` (`75/124`) SWE-Atlas · `95.43%` (`167/175`) LCB v6 · `92.00%` (`92/100`) GM-100 · `99.56%` (`224/225`) Polyglot | `pnpm bench` (`livecodebench`, `swe-bench-verified`, `evalplus-*`, `bigcodebench`) + isolated Docker task runners (`--network=none`) | Docker Engine, pinned datasets (`HF_TOKEN` where gated), model API key | `OFFICIAL` (container test suites / 5-vote judge on SWE-Atlas) |
 | **Policy, Tool-Use, MCP & Agentic** (`tau2-bench`, `tau3 Banking`, `BFCL v4`, `MCP-Bench`, `Meta GAIA2`, `AutomationBench`, `Design2Code-HARD`) | `91.37%` (`2,224` eps) tau2 · `74.23%` (`776` eps) tau3 · `85.69%` (`5,106`) BFCL v4 · `0.7699` MCP-Bench · `71.25%` (`570/800`) GAIA2 · `63.00%` AutomationBench | `pnpm bench` (`bfcl`, `tau2-bench`, `toolathlon`, `gaia-validation`, `webvoyager`, `spider2`) + `omega bench tau-plan/import/gate` + upstream suites | Suite datasets/Docker + model API key (+ UserSim for tau2/tau3) | `OFFICIAL` (upstream suites & BFCL AST) / `OURS` (`tau2-telecom`, `webvoyager`) |
 | **6-Harness Same-Model Comparison** (`deepseek/deepseek-v4.1-flash-*`) | Dec-14 baseline: `73.03%` (`65/89`, `90.30%` KV, `$24.83` list / `$6.63` billed, `+12.36 pp` vs DeepAgents `p = 0.0127`) | Identical Harbor `0.24.0` containers, single locked OpenRouter model, `--max-retries 0`, paired McNemar + Wilson 95% CI + SHA-256 receipts | Docker Engine, `uvx`, Harbor `0.24.0`, `OPENROUTER_API_KEY`, competitor CLIs | `OFFICIAL` (Harbor container verifier) |
@@ -222,10 +222,11 @@ bash examples/terminal-bench/prepull-images.sh
 
 > **Container hygiene rule:** Never run `docker image prune -af` while Harbor is pulling or executing tasks. Only reclaim unused bridge networks (`docker network prune -f`) between trials. See `examples/terminal-bench/run-tb2.sh`.
 
-### Step 2: Run Official Harbor `0.24.0` (Pure Single-Model Lock, Zero Retries)
+### Step 2: Run Official Harbor `0.24.0` (Zero Retries; Pure Single-Model Lock for TB 2.0 / 2.1)
 
 Every official comparison run enforces:
-- **Pure single-model lock:** One model ID for every turn; zero fallback or helper models.
+- **Pure single-model lock (TB 2.0 H2H & TB 2.1):** One model ID for every turn; zero fallback or helper models.
+- **Dual-family multi-model disclosure (TB 4.1 `v60-k1`):** The sealed `65.15%` (`43/66`) Terminal-Bench 4.1 headline run used dual-family `gpt-6.2-astra` + `claude-opus-5-5` with fallbacks (`claude-fable-5-2`, `grok-4.7`). Any single-model TB 4.1 command below is an example configuration that may score differently.
 - **Zero retries:** `--max-retries 0` and `OMEGA_TB_VERIFICATION_RETRY_COUNT=0` (single-pass `k=1` strict ITT — every task counts in the denominator).
 - **Standard timeout:** `--agent-timeout-multiplier 1.0`.
 - **Forbidden-path isolation:** `OMEGA_TB_FORBIDDEN_PATHS=solution.sh` and `OMEGA_TB_READONLY_PATHS=run-tests.sh,tests` (enforced by `examples/omega-tb-bridge.mjs`).
@@ -251,7 +252,7 @@ uvx --from harbor==0.24.0 harbor run \
   --agent-timeout-multiplier 1.0
 ```
 
-For **Terminal-Bench 2.1** (`89` tasks) and **Terminal-Bench 4.1** (`66` official Harbor tasks: `63` CPU + `3` GPU), switch only `-d` and the locked single model:
+For **Terminal-Bench 2.1** (`89` tasks), switch `-d` and the locked single model:
 
 ```bash
 # Terminal-Bench 2.1 (89 tasks, e.g. pure single-model gpt-6.2-astra)
@@ -266,8 +267,14 @@ uvx --from harbor==0.24.0 harbor run \
   --agent-import-path omega_tb_agent:OmegaTerminalBenchAgent \
   -m "$OMEGA_TB_MODEL" \
   -k 1 -n 4 --max-retries 0 --agent-timeout-multiplier 1.0
+```
 
-# Terminal-Bench 4.1 (66 tasks: 63 CPU + 3 GPU, e.g. pure single-model claude-opus-5-5)
+For **Terminal-Bench 4.1** (`66` official Harbor tasks: `63` CPU + `3` GPU), the sealed `65.15%` (`43/66`) `v60-k1` headline run used **dual-family `gpt-6.2-astra` + `claude-opus-5-5` with fallbacks (`claude-fable-5-2`, `grok-4.7`)** (not a single-model run). The command below is an example single-model configuration that may score differently:
+
+```bash
+# Terminal-Bench 4.1 (66 tasks: 63 CPU + 3 GPU)
+# Sealed 65.15% (43/66) headline used dual-family gpt-6.2-astra + claude-opus-5-5 with fallbacks (claude-fable-5-2, grok-4.7).
+# Example single-model config below (may score differently):
 export ANTHROPIC_API_KEY="<your-key>"
 export OMEGA_TB_PROVIDER=anthropic
 export OMEGA_TB_API_KEY_ENV=ANTHROPIC_API_KEY

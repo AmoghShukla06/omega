@@ -3,8 +3,8 @@
  * with single-flight execution guard and persisted schedule config.
  */
 
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
+import { writeFileAtomically } from "../memory-file-lock.js";
 import path from "node:path";
 import { nowIso } from "../internal/id.js";
 import type { DreamingEngine } from "./engine.js";
@@ -318,9 +318,7 @@ export class DreamScheduler {
   async saveConfig(): Promise<void> {
     if (this.configPath === undefined) return;
     await mkdir(path.dirname(this.configPath), { recursive: true });
-    const tmpPath = `${this.configPath}.${process.pid}.${randomUUID()}.tmp`;
-    await writeFile(tmpPath, JSON.stringify(this.config, null, 2), { encoding: "utf8", mode: 0o600 });
-    await rename(tmpPath, this.configPath);
+    await writeFileAtomically(this.configPath, JSON.stringify(this.config, null, 2));
     try {
       const info = await stat(this.configPath);
       this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;

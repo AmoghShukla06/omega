@@ -1,7 +1,9 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import {
+  ESC_SPLIT_CHAR_DELAY_MS,
   PASTE_STALE_MS,
+  asConsentKey,
   createTerminalInputGuard,
   crashesInkKeyParser,
   installTerminalInputGuard,
@@ -10,7 +12,9 @@ import {
   metaPunctuationAsKitty,
   modifyOtherKeysAsKitty,
   normalizeKittyKeypadEnter,
+  splitCoalescedEscape,
 } from "./terminal-input-guard.js";
+import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -280,5 +284,184 @@ describe("X12 — the guard drops a late OSC 11 / DA1 answer before any handler 
     clock.t = 100;
     expect(guard.filter("\u0003")).toBeUndefined();
     expect(onExit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("rule 6 — Esc read together with the next key", () => {
+  const live = (chords: string) => (ch: string) => chords.includes(ch);
+  const guardWith = (metaChordIsLive: (ch: string) => boolean, clock = { t: 1_000 }) =>
+    createTerminalInputGuard({ exitWindowMs: 1_500, onExit: vi.fn(), metaChordIsLive, now: () => clock.t });
+
+  it("picks out only the legacy ESC + printable ASCII form, never a control-string or CSI/SS3 opener", () => {
+    expect(splitCoalescedEscape(`${ESC}f`)).toBe("f");
+    expect(splitCoalescedEscape(`${ESC}F`)).toBe("F");
+    expect(splitCoalescedEscape(`${ESC}7`)).toBe("7");
+    expect(splitCoalescedEscape(`${ESC} `)).toBe(" ");
+    expect(splitCoalescedEscape(`${ESC},`)).toBe(",");
+    for (const opener of ["[", "O", "]", "\\", "P", "X", "^", "_"]) {
+      expect(splitCoalescedEscape(`${ESC}${opener}`)).toBeUndefined();
+    }
+    for (const other of [`${ESC}\r`, `${ESC}\u007f`, `${ESC}\b`, `${ESC}${ESC}`, `${ESC}[27u`, `${ESC}[102;3u`, `${ESC}[A`, `${ESC}OA`, `${ESC}é`, "f", ESC, `${ESC}fo`]) {
+      expect(splitCoalescedEscape(other)).toBeUndefined();
+    }
+  });
+
+  it("splits an unlive chord into Esc then the key, and keeps a live chord as Alt+key", () => {
+    const guard = guardWith(live("bf,."));
+    expect(guard.filter(`${ESC}x`)).toEqual({ kind: "split-escape", char: "x" });
+    expect(guard.filter(`${ESC}f`)).toBe(`${ESC}f`);
+    expect(guard.filter(`${ESC}b`)).toBe(`${ESC}b`);
+  });
+
+  it("asks before the punctuation rewrite: a live ⌥. is still the kitty Alt+. report, an unlive ⌥, splits", () => {
+    const guard = guardWith(live("."));
+    expect(guard.filter(`${ESC}.`)).toBe(`${ESC}[46;3u`);
+    expect(guard.filter(`${ESC},`)).toEqual({ kind: "split-escape", char: "," });
+  });
+
+  it("without metaChordIsLive every event passes exactly as before", () => {
+    const { guard } = guardAt({ t: 1_000 });
+    expect(guard.filter(`${ESC}f`)).toBe(`${ESC}f`);
+    expect(guard.filter(`${ESC}x`)).toBe(`${ESC}x`);
+    expect(guard.filter(`${ESC}.`)).toBe(`${ESC}[46;3u`);
+  });
+
+  it("never splits inside a bracketed paste, ESC+CR (⌥⏎), ESC+DEL, ESC+ESC, kitty reports, or a CSI opener", () => {
+    const guard = guardWith(() => false);
+    expect(guard.filter(`${ESC}\r`)).toBe(`${ESC}\r`);
+    expect(guard.filter(`${ESC}\u007f`)).toBe(`${ESC}\u007f`);
+    expect(guard.filter(`${ESC}${ESC}`)).toBe(`${ESC}${ESC}`);
+    expect(guard.filter(`${ESC}[27u`)).toBe(`${ESC}[27u`);
+    expect(guard.filter("f")).toBe("f");
+    expect(guard.filter(`${ESC}[102;3u`)).toBe(`${ESC}[102;3u`);
+    expect(guard.filter(`${ESC}[`)).toBe(`${ESC}[`);
+    expect(guard.filter(`${ESC}[200~`)).toBe(`${ESC}[200~`);
+    expect(guard.filter(`${ESC}x`)).toBeUndefined(); // clipboard content: an escape is dropped, never split
+    expect(guard.filter("text")).toBe("text");
+    expect(guard.filter(`${ESC}[201~`)).toBe(`${ESC}[201~`);
+  });
+
+  it("the hold outlasts the App's Esc deferral", () => {
+    expect(ESC_SPLIT_CHAR_DELAY_MS).toBeGreaterThan(COMPOSER_ALT_ENTER_MS);
+  });
+
+  describe("installTerminalInputGuard with a split", () => {
+    const setup = (metaChordIsLive: (ch: string) => boolean) => {
+      const emitter = new EventEmitter();
+      const seen: string[] = [];
+      emitter.on("input", (value: string) => { seen.push(value); });
+      const uninstall = installTerminalInputGuard(emitter, guardWith(metaChordIsLive, { t: 1_000 }), () => undefined);
+      return { emitter, seen, uninstall };
+    };
+
+    it("delivers Esc at once, then the key and everything after it in order once the hold ends", () => {
+      vi.useFakeTimers();
+      try {
+        const { emitter, seen } = setup(() => false);
+        emitter.emit("input", "\r");
+        emitter.emit("input", `${ESC}f`);
+        emitter.emit("input", "ollow");
+        emitter.emit("input", "\u0003");
+        expect(seen).toEqual(["\r", ESC]);
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS - 1);
+        expect(seen).toEqual(["\r", ESC]);
+        vi.advanceTimersByTime(1);
+        expect(seen).toEqual(["\r", ESC, "f", "ollow", "\u0003"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a queued event that splits again holds the rest behind its own key", () => {
+      vi.useFakeTimers();
+      try {
+        const { emitter, seen } = setup(() => false);
+        emitter.emit("input", `${ESC}f`);
+        emitter.emit("input", `${ESC}x`);
+        emitter.emit("input", "y");
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        expect(seen).toEqual([ESC, "f", ESC]);
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        expect(seen).toEqual([ESC, "f", ESC, "x", "y"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps a bracketed paste intact behind a held key", () => {
+      vi.useFakeTimers();
+      try {
+        const { emitter, seen } = setup(() => false);
+        emitter.emit("input", `${ESC}q`);
+        for (const event of [`${ESC}[200~`, "pasted", `${ESC}[31m`, `${ESC}x`, `${ESC}[201~`]) emitter.emit("input", event);
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        expect(seen).toEqual([ESC, "q", `${ESC}[200~`, "pasted", `${ESC}[201~`]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a live chord is delivered as one Alt+key event with no hold", () => {
+      vi.useFakeTimers();
+      try {
+        const { emitter, seen } = setup(live("f"));
+        emitter.emit("input", `${ESC}f`);
+        emitter.emit("input", "x");
+        expect(seen).toEqual([`${ESC}f`, "x"]);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a consent surface reads ONLY the held key as Alt+key, so it can never decide a card", () => {
+      vi.useFakeTimers();
+      try {
+        const emitter = new EventEmitter();
+        const judged: Array<[string, boolean | undefined]> = [];
+        emitter.on("input", (value: string) => { judged.push([value, asConsentKey({ meta: false }).meta]); });
+        installTerminalInputGuard(emitter, guardWith(() => false, { t: 1_000 }), () => undefined);
+        emitter.emit("input", `${ESC}1`);
+        emitter.emit("input", "2");
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        emitter.emit("input", "3");
+        expect(judged).toEqual([[ESC, false], ["1", true], ["2", false], ["3", false]]);
+        expect(asConsentKey({ meta: false }).meta).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("the held-key flag is cleared even when a listener throws", () => {
+      vi.useFakeTimers();
+      try {
+        const emitter = new EventEmitter();
+        const errors: unknown[] = [];
+        emitter.on("input", (value: string) => { if (value === "1") throw new Error("boom"); });
+        installTerminalInputGuard(emitter, guardWith(() => false, { t: 1_000 }), (error) => errors.push(error));
+        emitter.emit("input", `${ESC}1`);
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        expect(errors).toHaveLength(1);
+        expect(asConsentKey({ meta: false }).meta).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("uninstall clears the hold: no timer, no late key, and the queue is dropped", () => {
+      vi.useFakeTimers();
+      try {
+        const { emitter, seen, uninstall } = setup(() => false);
+        emitter.emit("input", `${ESC}f`);
+        emitter.emit("input", "ollow");
+        expect(vi.getTimerCount()).toBe(1);
+        expect(() => uninstall()).not.toThrow();
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS * 2);
+        expect(seen).toEqual([ESC]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

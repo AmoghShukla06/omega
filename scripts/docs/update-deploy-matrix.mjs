@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Generate or verify the `Deployment-verified (live)` column in
+ * Generate or verify the `Deployment-verified (live)` column and the
+ * `## Runnable deploy starters` table in
  * `docs/public-docs/deploy/frameworks/index.md` from
  * `docs/public-docs/deploy/frameworks/matrix-results.json`.
  *
@@ -31,6 +32,21 @@ export const FRAMEWORKS_INDEX_PATH = path.join(
   "frameworks",
   "index.md",
 );
+
+export function renderStartersTable(matrix) {
+  const starters = Array.isArray(matrix.starters) ? matrix.starters : [];
+  const rows = [
+    "| Starter | Framework | Directory | Secret forwarded | Starter harness | Deployment-verified (live) |",
+    "| --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const s of starters) {
+    const secrets = (s.requiredSecrets ?? []).map((name) => `\`--secret ${name}\``).join(", ") || "None";
+    rows.push(
+      `| \`${s.id}\` | ${s.name} | \`${s.starterDir}\` | ${secrets} | ${s.starterStatus} | ${s.liveStatus} |`,
+    );
+  }
+  return rows;
+}
 
 export function renderFrameworksTableWithLiveColumn(markdown, matrix) {
   const byName = new Map((matrix.frameworks ?? []).map((entry) => [entry.name, entry]));
@@ -76,6 +92,19 @@ export function renderFrameworksTableWithLiveColumn(markdown, matrix) {
       throw new Error(`Unexpected table column count (${rawCells.length}) at line ${i + 1}`);
     }
   }
+
+  const starterHeaderIdx = out.findIndex((line) =>
+    line.startsWith("| Starter | Framework | Directory | Secret forwarded |"),
+  );
+  if (starterHeaderIdx !== -1 && Array.isArray(matrix.starters) && matrix.starters.length > 0) {
+    let endIdx = starterHeaderIdx;
+    while (endIdx < out.length && out[endIdx].startsWith("|")) {
+      endIdx += 1;
+    }
+    const rendered = renderStartersTable(matrix);
+    out.splice(starterHeaderIdx, endIdx - starterHeaderIdx, ...rendered);
+  }
+
   return out.join("\n");
 }
 
@@ -93,7 +122,7 @@ export function runUpdateDeployMatrix(
         ok: false,
         changed: true,
         message:
-          "docs/public-docs/deploy/frameworks/index.md Deployment-verified (live) column is out of sync with matrix-results.json. Run node scripts/docs/update-deploy-matrix.mjs.",
+          "docs/public-docs/deploy/frameworks/index.md deploy-matrix tables are out of sync with matrix-results.json. Run node scripts/docs/update-deploy-matrix.mjs.",
       };
     }
     return { ok: true, changed: false, message: "deploy-matrix docs check passed" };

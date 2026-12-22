@@ -42,7 +42,7 @@ describe("identifier generation", () => {
     const exemptions = JSON.parse(readFileSync(join(root, "scripts/weak-identifier-exemptions.json"), "utf8")) as {
       outOfScope: Array<{ path: string }>;
     };
-    expect(exemptions.outOfScope.map((scope) => scope.path).sort()).toEqual(["bench/harnesses/", "docs/programs/", "rsi/"]);
+    expect(exemptions.outOfScope.map((scope) => scope.path).sort()).toEqual(["bench/harnesses/", "rsi/"]);
     expect(report.outOfScope.every((finding) => !finding.file.startsWith("packages/"))).toBe(true);
   }, 180_000);
 });

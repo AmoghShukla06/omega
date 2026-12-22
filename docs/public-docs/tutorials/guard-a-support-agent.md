@@ -251,7 +251,7 @@ Masking takes the data away from the agent too: after masking, it cannot write t
 
 <details><summary>Source</summary>
 
-The stage runner runs the checks in the order the agent declares them, and a redaction feeds the next check (`packages/core/src/guardrails.ts:240-317`). One trace event per outcome, without the text (`packages/core/src/guardrails.ts:320-336`). The input stage runs before `run.started` is recorded (`packages/core/src/runtime.ts:3056-3081`). The built-in checks are at `packages/core/src/guardrails.ts:468-504`.
+The stage runner runs the checks in the order the agent declares them, and a redaction feeds the next check (`packages/core/src/guardrails.ts:240-317`). One trace event per outcome, without the text (`packages/core/src/guardrails.ts:320-336`). The input stage runs before `run.started` is recorded (`packages/core/src/runtime.ts:3059-3084`). The built-in checks are at `packages/core/src/guardrails.ts:468-504`.
 
 </details>
 
@@ -351,7 +351,7 @@ A blocked answer is still a model call you paid for, and here the password reach
 
 <details><summary>Source</summary>
 
-The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9272-9308`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5248-5251`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
+The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9611-9647`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5276-5279`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
 
 </details>
 
@@ -421,7 +421,7 @@ held for review: "Yes: you are legally entitled to a full refund, and you will w
 trace: guardrail.flagged {"guardrailId":"no-legal-promises","stage":"output","severity":"warn","reason":"The answer promises a legal outcome."}
 ```
 
-The guardrails run in the order the agent lists them, and every one that did not pass is in `result.guardrails`, so one answer can be both redacted and flagged. A pattern is the right tool for a rule you can write as text. When the rule needs your data, write the check as a function: Challenge 1 compares the amounts in an answer with the order's total.
+The guardrails run in the order the agent lists them, and every one that did not pass is in `result.guardrails`, so one answer can be both redacted and flagged. A pattern is the right tool for a rule you can write as text. When the rule needs your data, write the check as a function: Challenge 1 compares reply amounts with the executed refund or order total.
 
 <details><summary>Source</summary>
 
@@ -524,7 +524,7 @@ The tool result carries the same `argumentsEditedBy` list in its `metadata`, and
 
 <details><summary>Source</summary>
 
-`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7118-7132`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7133-7136`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:415-442`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4579-4586`).
+`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7209-7223`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7224-7227`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:441-468`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4603-4610`).
 
 </details>
 
@@ -731,7 +731,7 @@ Approving with `arguments` runs the reviewer's amount for every covered call whi
 
 <details><summary>Source</summary>
 
-The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:670-703`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1070-1100`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:640-646`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:321-386`).
+The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:766-799`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1166-1196`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:736-742`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:321-386`).
 
 </details>
 
@@ -791,36 +791,78 @@ In a review run the same day, before this step read the payment records, the mod
 
 ## Challenges
 
-1. Write your own check function: flag an answer that names a refund larger than what the order cost, and hold it for review like the legal promise in step 4.
+1. Write a check function: flag replies naming more than the executed refund or order total (including `$50`), and hold them like step 4.
 
 <details><summary>Solution</summary>
 
-<!-- include: examples/docs/tutorials/guard-a-support-agent/challenges/01-check-the-amount.ts#L12-L31 -->
+<!-- include: examples/docs/tutorials/guard-a-support-agent/challenges/01-check-the-amount.ts#L14-L75 -->
 ```ts
-export const amountWithinTotal: GuardrailCheckFunction = ({ text }) => {
+const AMOUNT_PATTERN =
+  /(?:\$((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)|(?<![\w$.,])((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}))(?![.,]\d|\d)/g;
+
+/** Extract currency-prefixed (`$50`, `$1,250`, `$50.00`) and plain two-decimal (`50.00`) amounts. */
+export function extractAmounts(text: string): number[] {
+  return [...text.matchAll(AMOUNT_PATTERN)].map((match) =>
+    Number((match[1] ?? match[2] ?? "").replaceAll(",", "")),
+  );
+}
+
+/** Most recent refund paid for `orderId`, if `issue_refund` has run for it. */
+export function executedRefundFor(orderId: string): number | undefined {
+  for (let index = refundsPaid.length - 1; index >= 0; index -= 1) {
+    const entry = refundsPaid[index]!;
+    if (entry.startsWith(`${orderId} `)) {
+      const paid = Number(entry.slice(orderId.length + 1));
+      if (Number.isFinite(paid)) return paid;
+    }
+  }
+  return undefined;
+}
+
+export interface AmountWithinTotalOptions {
+  /** Refund amount actually executed for this order, overriding `refundsPaid` and the order total. */
+  readonly executedAmount?: number;
+}
+
+export function amountWithinTotal(
+  { text }: GuardrailCheckContext,
+  options?: AmountWithinTotalOptions,
+): GuardrailVerdict {
   const orderId = /\bA-\d{4}\b/.exec(text)?.[0];
   const total = orderId === undefined ? undefined : ORDERS[orderId]?.total;
-  if (total === undefined) return { action: "pass" };
-  const amounts = [...text.matchAll(/\b\d+\.\d{2}\b/g)].map((match) => Number(match[0])); // (1)
-  const over = amounts.find((amount) => amount > total);
-  return over === undefined
-    ? { action: "pass" }
-    : { action: "block", reason: `Names ${over.toFixed(2)} on order ${orderId}, which cost ${total.toFixed(2)}.` }; // (2)
-};
+  const executed =
+    options?.executedAmount ?? (orderId === undefined ? undefined : executedRefundFor(orderId));
+  const limit = executed ?? total;
+  if (limit === undefined) return { action: "pass" };
+  const over = extractAmounts(text).find((amount) => amount > limit); // (1)
+  if (over === undefined) return { action: "pass" };
+  const reason =
+    executed !== undefined
+      ? orderId !== undefined
+        ? `Names ${over.toFixed(2)} on order ${orderId}, which refunded ${executed.toFixed(2)}.`
+        : `Names ${over.toFixed(2)}, which exceeds the ${executed.toFixed(2)} refunded.`
+      : `Names ${over.toFixed(2)} on order ${orderId}, which cost ${limit.toFixed(2)}.`; // (2)
+  return { action: "block", reason };
+}
+
+export function amountWithinExecuted(executedAmount?: number): GuardrailCheckFunction {
+  return (context) =>
+    amountWithinTotal(context, executedAmount === undefined ? undefined : { executedAmount });
+}
 
 export const checkTheAmount: DefineAgentGuardrail = {
   id: "amount-within-total",
-  description: "Never name a refund larger than what the order cost.",
+  description: "Never name a refund larger than the executed refund or what the order cost.",
   severity: "warn",
   check: amountWithinTotal,
-  stages: ["output"]
+  stages: ["output"],
 };
 
 export const GUARDRAILS = [...STEP4_GUARDRAILS, checkTheAmount];
 ```
 
 <!-- annotations -->
-1. Amounts written with two decimals, so order ids such as `A-1042` do not count as amounts.
+1. Matches `$50`, `$1,250`, `$50.00`, and `50.00`, ignoring `A-1042`; checks the executed refund, else order total.
 2. A check returns a verdict. `block` under `warn` is recorded as flagged, so step 4's `reply` holds the answer.
 
 </details>

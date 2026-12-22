@@ -226,8 +226,8 @@ describe("/logout on a backend that holds no account", () => {
 /**
  * Q-f: `omega login claude` opens the Anthropic Console for an API key, and `--anthropic --reuse`
  * checks for Claude Code and names its route. Neither is an OAuth login or a login reuse, so the
- * catalogue lists them under names that say what they do. Anthropic has no OAuth sign-in: Omega
- * never signs in to a Claude plan, so `--anthropic --oauth` is never offered.
+ * catalogue lists them under names that say what they do. Anthropic has no direct OAuth sign-in in
+ * this surface, so `--anthropic --oauth` is never offered.
  */
 describe("the /login --json catalogue names the Anthropic commands for what they do", () => {
   function loginReceipt(): { readonly auth: Record<string, any> } {
@@ -236,23 +236,32 @@ describe("the /login --json catalogue names the Anthropic commands for what they
     return parseJsonOutput(surface.out) as { readonly auth: Record<string, any> };
   }
 
-  it("oauth lists the 8 direct Connect OAuth vendors (never direct Anthropic OAuth), plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
+  it("oauth lists every direct Connect OAuth vendor, plus gateway, reuse, Console key sign-in, and Claude Code route check", () => {
     const { auth } = loginReceipt();
-    expect(auth.commands.oauth).not.toContain("omega auth login --anthropic --oauth");
+    expect(auth.commands.oauth).toContain("omega auth login --anthropic --oauth");
     expect(auth.commands.oauth).toEqual([
+      "omega auth login --anthropic --oauth",
       "omega auth login --openai --oauth",
+      "omega auth login --openai-chatgpt --oauth",
+      "omega auth login --google --oauth",
+      "omega auth login --vertex --adc",
       "omega auth login --github-copilot --oauth",
-      "omega auth login --xai --oauth",
-      "omega auth login --opencode --oauth",
-      "omega auth login --huggingface --oauth",
-      "omega auth login --moonshot --oauth",
       "omega auth login --openrouter --oauth",
-      "omega auth login --google --oauth"
+      "omega auth login --xai --oauth",
+      "omega auth login --gitlab --oauth",
+      "omega auth login --qwen --oauth",
+      "omega auth login --moonshot --oauth",
+      "omega auth login --huggingface --oauth",
+      "omega auth login --opencode --oauth",
+      "omega auth login --snowflake-cortex --oauth --account <account>",
+      "omega auth login --digitalocean --oauth",
+      "omega auth login --poe --oauth"
     ]);
     expect(auth.commands.gateway).toBe("omega login --api-key <key> --gateway-url <url>");
     expect(auth.commands.reuse).toEqual([
       "omega auth login --openai --reuse",
-      "omega auth login --opencode --reuse"
+      "omega auth login --opencode --reuse",
+      "omega auth login --anthropic --reuse"
     ]);
     expect(auth.commands.anthropicConsoleKey).toBe("omega login claude");
     expect(auth.commands.claudeCodeRouteCheck).toBe("omega auth login --anthropic --reuse");

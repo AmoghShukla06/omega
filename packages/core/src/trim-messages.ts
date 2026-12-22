@@ -383,7 +383,7 @@ function projectCall(call: ToolCall): ToolCall {
     providerMetadata: { chatCompletions: {
       reasoningContent: typeof reasoning === "string" ? reasoning : "",
       ...(typeof plain === "string" ? { reasoning: plain } : {}),
-      reasoningDetails: Array.isArray(details) ? safeJson(details as JsonValue) as JsonValue[] : []
+      reasoningDetails: Array.isArray(details) ? Array.from({ length: details.length }, (_, index) => safeJson(own(details, index) as JsonValue ?? null)) : []
     } }
   };
 }

@@ -31,7 +31,7 @@ describe("single-source counts and command alignment", () => {
     expect(indexDoc).toContain(
       `${CONNECT_VENDOR_COUNT} cloud and local vendors (${CONNECT_CLOUD_VENDOR_COUNT} cloud`,
     );
-    expect(setupDoc).toContain(`${CONNECT_CLOUD_VENDOR_COUNT} cloud vendors + local`);
+    expect(setupDoc).toContain(`${CONNECT_CLOUD_VENDOR_COUNT} cloud vendors and local`);
     expect(setupDoc).toContain(`${CONNECT_VENDOR_COUNT} Connect vendors total`);
     expect(slashDoc).toContain(`all ${API_KEY_VENDOR_COUNT}`);
   });

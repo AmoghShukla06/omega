@@ -272,7 +272,7 @@ describe("GenAI retrieval operations", () => {
     }
   });
 
-  it.each(["successful", "failed"] as const)("measures %s list-backed repair-policy recall instead of a zero-length span", async (outcome) => {
+  it.each(["successful", "failed"] as const)("measures %s bounded repair-policy recall instead of a zero-length span", async (outcome) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(at(0)));
     const memory = new InMemoryMemoryStore();
@@ -281,6 +281,8 @@ describe("GenAI retrieval operations", () => {
     const host = scriptedModel({ id: "scripted", turns: ["answer"] });
     const agent: AgentSpec = { id: "reader", name: "Reader", model: host.id, instructions: "Answer from memory.",
       memory: { enabled: true, scopes: ["agent"], topK: 2, writeUserMessages: false, writeAssistantMessages: false } };
+    const findLiveKey = Symbol.for("omega.memory.findLive");
+    const findLiveDescriptor = Object.getOwnPropertyDescriptor(memory, findLiveKey);
     try {
       const first = await memory.put({ scope: "agent", agentId: "reader", content: DOCUMENT, tags: [], importance: 0.5 });
       const second = await memory.put({ scope: "agent", agentId: "reader", content: "A second pinned record.", tags: [], importance: 0.5 });
@@ -301,35 +303,45 @@ describe("GenAI retrieval operations", () => {
       const promotion = planContextRepairPolicyPromotion({ application, status: "promoted", reviewerId: "ops", capture: after });
       expect(promotion.ready).toBe(true);
       await contextRepairPolicies.save(promotion.createInput!);
-      const list = memory.list.bind(memory);
-      let listStartedAt = "";
-      let listEndedAt = "";
-      const listed = vi.spyOn(memory, "list").mockImplementation(async (scope) => {
-        listStartedAt = new Date().toISOString();
+      const originalFindLive = findLiveDescriptor?.value as ((query: unknown) => Promise<unknown>) | undefined;
+      expect(typeof originalFindLive).toBe("function");
+      let recallReadStartedAt = "";
+      let recallReadEndedAt = "";
+      const boundedRead = vi.fn(async (query: unknown) => {
+        recallReadStartedAt = new Date().toISOString();
         vi.setSystemTime(Date.now() + 250);
-        listEndedAt = new Date().toISOString();
+        recallReadEndedAt = new Date().toISOString();
         if (outcome === "failed") throw new Error("PRIVATE-SEARCH-FAILURE");
-        return list(scope);
+        return originalFindLive!.call(memory, query);
       });
+      Object.defineProperty(memory, findLiveKey, { value: boundedRead, configurable: true });
+      const listed = vi.spyOn(memory, "list");
       const search = vi.spyOn(memory, "search");
       const trace = new InMemoryTraceSink();
       const app = createOmega({ providers: [host], agents: [agent], defaultAgent: agent.id, memory, trace,
-        contextVersions, contextRepairPolicies, contextCapture: "off", memoryMaintenance: false }); // the sweep lists the store too; this test counts the repair-policy recall list
+        contextVersions, contextRepairPolicies, contextCapture: "off", memoryMaintenance: false }); // the sweep lists the store too; this test counts the bounded repair-policy recall read
       await app.run(QUERY, { sessionId: "session-retrieval" });
-      expect(listed).toHaveBeenCalledTimes(1);
+      expect(boundedRead).toHaveBeenCalledTimes(1);
+      expect(boundedRead).toHaveBeenCalledWith(expect.objectContaining({
+        ids: expect.arrayContaining([first.id, second.id])
+      }));
+      expect(listed).not.toHaveBeenCalled();
       expect(search).not.toHaveBeenCalled();
       const recorded = trace.events.find((entry) => entry.kind === "memory.recalled")!;
-      expect(recorded.data).toMatchObject({ mode: "repair_policy", recallStartedAt: listStartedAt, recallEndedAt: listEndedAt });
+      expect(recorded.data).toMatchObject({ mode: "repair_policy", recallStartedAt: recallReadStartedAt, recallEndedAt: recallReadEndedAt });
       const exported = toOpenTelemetryGenAIExport(trace.events);
       const root = exported.spans.find((span) => span.name === "invoke_agent reader")!;
       const recall = exported.spans.find((span) => ownField(span.attributes, "gen_ai.operation.name") === "retrieval");
-      expect(recall).toMatchObject({ parentSpanId: root.spanId, startTime: listStartedAt, endTime: listEndedAt,
+      expect(recall).toMatchObject({ parentSpanId: root.spanId, startTime: recallReadStartedAt, endTime: recallReadEndedAt,
         status: { code: outcome === "failed" ? "ERROR" : "OK" },
         attributes: { mode: "repair_policy", "omega.retrieval.query_count": 0,
           "omega.retrieval.document_count": outcome === "failed" ? 0 : 2 } });
       expect(Date.parse(recall!.endTime) - Date.parse(recall!.startTime)).toBe(250);
       expectNoContent(exported);
     } finally {
+      if (findLiveDescriptor !== undefined) {
+        Object.defineProperty(memory, findLiveKey, findLiveDescriptor);
+      }
       vi.restoreAllMocks();
       vi.useRealTimers();
     }

@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readBundleInput } from "../bundle-secret-files.js";
 import path from "node:path";
-import { omegaCheckoutRoot } from "@omega/studio";
+import { omegaCheckoutRoot } from "@omega/studio"; import type { StudioDeployEvent } from "@omega/studio-protocol";
 import { LockfileFormatError, pruneNpmLock, readNpmLockRoot, type RootSpecs } from "./lock-npm.js";
 import { prunePnpmLock, pnpmLockVersion, readPnpmLockRoot } from "./lock-pnpm.js";
 import { pruneYarnLock, readYarnLockPatterns } from "./lock-yarn.js";
@@ -106,7 +106,10 @@ export function planInstall(root: string, manifest: PackageManifest | undefined,
   const runtimeProvidesPublishedCore = options.runtimeProvidesPublishedCore ?? DEFAULT_RUNTIME_PROVIDES_PUBLISHED_CORE;
   if (publishedCoreOnly && runtimeProvidesPublishedCore) return undefined;
   const problems = names.flatMap((name) => specProblem(name, packages[name]!) ?? []);
-  if (problems.length > 0) throw new DependencyPlanError(problems);
+  if (problems.length > 0) {
+    const refusal = names.map((name) => classifySpecRefusal(name, packages[name]!)).find((item) => item !== undefined);
+    throw withRefusal(new DependencyPlanError(problems), refusal);
+  }
   if (publishedCoreOnly && !LOCKFILES.some((item) => existsSync(path.join(root, item.file))) &&
       (manifest.packageManager === null || manifest.packageManager.name === "npm")) {
     const packageJson = `${JSON.stringify(withoutRuntimeProvided(manifest), null, 2)}\n`;
@@ -119,8 +122,8 @@ export function planInstall(root: string, manifest: PackageManifest | undefined,
   try {
     const mismatch = lockMismatch(chosen.manager, text, chosen.file, manifest);
     if (mismatch.length > 0) {
-      throw new DependencyPlanError([`${chosen.file} does not match package.json (${mismatch.slice(0, 5).join("; ")}${mismatch.length > 5 ? `; ${mismatch.length - 5} more` : ""}). ` +
-        `Run \`${INSTALL_FIX[chosen.manager]}\` to update the lockfile, then deploy again.`]);
+      throw withRefusal(new DependencyPlanError([`${chosen.file} does not match package.json (${mismatch.slice(0, 5).join("; ")}${mismatch.length > 5 ? `; ${mismatch.length - 5} more` : ""}). ` +
+        `Run \`${INSTALL_FIX[chosen.manager]}\` to update the lockfile, then deploy again.`]), { reason: "lockfile_mismatch", packageManager: chosen.manager });
     }
     const lock = chosen.manager === "npm" ? pruneNpmLock(text, isRuntimeProvided, chosen.file)
       : chosen.manager === "pnpm" ? prunePnpmLock(text, isRuntimeProvided, chosen.file, namesRuntimeProvided)
@@ -141,25 +144,26 @@ function chooseLockfile(root: string, manifest: PackageManifest, names: readonly
   const present = LOCKFILES.filter((item) => existsSync(path.join(root, item.file)));
   const declared = manifest.packageManager?.name;
   const wanted = declared === "npm" || declared === "pnpm" || declared === "yarn" ? declared : undefined;
-  if (declared === "bun") throw new DependencyPlanError(["package.json says packageManager bun; a deploy installs npm, pnpm and Yarn 1 lockfiles. Run `npm install` to write a package-lock.json and set packageManager to npm."]);
+  if (declared === "bun") throw withRefusal(new DependencyPlanError(["package.json says packageManager bun; a deploy installs npm, pnpm and Yarn 1 lockfiles. Run `npm install` to write a package-lock.json and set packageManager to npm."]), { reason: "unsupported_package_manager" });
   const listed = names.length > 3 ? `${names.slice(0, 3).map(shownPackageName).join(", ")} and ${names.length - 3} more` : names.map(shownPackageName).join(", ");
+  const firstSafe = names.length === 1 && shownPackageName(names[0]!) === names[0]! ? names[0]! : undefined;
   if (wanted !== undefined) {
     const own = present.find((item) => item.manager === wanted);
     if (own === undefined) {
-      throw new DependencyPlanError([`The project depends on ${listed} and package.json says packageManager ${wanted}, but it has no ${wanted} lockfile, ` +
-        `so a deploy cannot install exactly what you tested. Run \`${INSTALL_FIX[wanted]}\` to write it, then deploy again.`]);
+      throw withRefusal(new DependencyPlanError([`The project depends on ${listed} and package.json says packageManager ${wanted}, but it has no ${wanted} lockfile, ` +
+        `so a deploy cannot install exactly what you tested. Run \`${INSTALL_FIX[wanted]}\` to write it, then deploy again.`]), { reason: "missing_lockfile", packageManager: wanted, ...(firstSafe === undefined ? {} : { dependency: firstSafe }) });
     }
     return own;
   }
   if (present.length === 0) {
-    throw new DependencyPlanError([`The project depends on ${listed} but has no lockfile (package-lock.json, pnpm-lock.yaml or yarn.lock), ` +
-      "so a deploy cannot install exactly what you tested. Run `npm install` to write package-lock.json, then deploy again."]);
+    throw withRefusal(new DependencyPlanError([`The project depends on ${listed} but has no lockfile (package-lock.json, pnpm-lock.yaml or yarn.lock), ` +
+      "so a deploy cannot install exactly what you tested. Run `npm install` to write package-lock.json, then deploy again."]), { reason: "missing_lockfile", packageManager: "npm", ...(firstSafe === undefined ? {} : { dependency: firstSafe }) });
   }
   const managers = [...new Set(present.map((item) => item.manager))];
   if (managers.length > 1) {
-    throw new DependencyPlanError([`The project has ${present.map((item) => item.file).join(" and ")}, lockfiles of more than one package manager, ` +
+    throw withRefusal(new DependencyPlanError([`The project has ${present.map((item) => item.file).join(" and ")}, lockfiles of more than one package manager, ` +
       `so a deploy cannot tell which one you tested. Run \`npm pkg set packageManager=${managers[0]}@${PIN_EXAMPLE[managers[0]!]}\` ` +
-      "(naming the manager and version you use) and deploy again; the deploy then installs from that manager's lockfile."]);
+      "(naming the manager and version you use) and deploy again; the deploy then installs from that manager's lockfile."]), { reason: "multiple_lockfiles" });
   }
   return present[0]!;
 }
@@ -202,3 +206,25 @@ function shownDependency(name: string, spec: string): string {
 
 // Hoisted: names and specs from package.json and the lockfile are shown only in their documented shapes.
 import { shownPackageName, shownSpec } from "./package-manifest.js";
+
+type DeployRefusal = Extract<StudioDeployEvent, { readonly refusal: unknown }>["refusal"];
+function withRefusal(error: DependencyPlanError, refusal: DeployRefusal | undefined): DependencyPlanError {
+  if (refusal !== undefined) Object.defineProperty(error, "cause", { value: { deployRefusal: refusal }, configurable: true, writable: true });
+  return error;
+}
+
+function classifySpecRefusal(name: string, spec: string): DeployRefusal | undefined {
+  const shown = shownPackageName(name);
+  const dependency = shown === name ? shown : undefined;
+  const alias = /^npm:(@[^@/\s]+\/[^@\s]+)/.exec(spec.trim())?.[1];
+  if (alias !== undefined && isRuntimeProvided(alias)) {
+    return { reason: "runtime_alias_dependency", ...(dependency === undefined ? {} : { dependency }) };
+  }
+  if (spec.startsWith("workspace:")) {
+    return { reason: "workspace_dependency", ...(dependency === undefined ? {} : { dependency }) };
+  }
+  if (/^(file|link|portal):/.test(spec) || /^(\.{1,2}\/|\/|~\/)/.test(spec)) {
+    return { reason: "local_path_dependency", ...(dependency === undefined ? {} : { dependency }) };
+  }
+  return undefined;
+}

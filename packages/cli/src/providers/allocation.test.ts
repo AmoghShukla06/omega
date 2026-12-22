@@ -14,7 +14,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 async function fixture() {
-  const dir = await mkdtemp(path.join(tmpdir(), "rl2203-a-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "ref2203-a-"));
   roots.push(dir);
   return new OmegaProviderStore({ dir, env: {} });
 }

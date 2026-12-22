@@ -1844,6 +1844,7 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly secureConnectBundle?: string;
     readonly tls?: boolean | MemoryTlsOptions;
     readonly url?: string;
     readonly username?: string;
@@ -4380,13 +4381,13 @@ export const DEFAULT_MEMORY_REPLY_SPEAKER_CHANGE = false;
 export const DEFAULT_MEMORY_RETRIEVAL_STRATEGY: MemoryRetrievalLawRequest;
 
 // @public
-export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 2048;
+export const DEFAULT_MEMORY_SELECTION_MAX_OUTPUT_TOKENS = 4096;
 
 // @public
 export const DEFAULT_MEMORY_SELECTION_POOL = 100;
 
 // @public
-export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 5000;
+export const DEFAULT_MEMORY_SELECTION_TIMEOUT_MS = 20000;
 
 // @public
 export const DEFAULT_MEMORY_TERM_SPECIFICITY = false;
@@ -4957,6 +4958,26 @@ export interface DreamRollbackResult {
     readonly restoredAt: string;
     // (undocumented)
     readonly restoredRecordCount: number;
+    readonly skippedRecordIds?: readonly string[];
+}
+
+// @public (undocumented)
+interface DreamRollbackStorePatch {
+    // (undocumented)
+    readonly actor?: {
+        readonly agentId?: string;
+        readonly userId?: string;
+    };
+    // (undocumented)
+    readonly deleteIds: readonly string[];
+    // (undocumented)
+    readonly restorePurged: readonly MemoryRecord[];
+    // (undocumented)
+    readonly restoreUpdated: readonly {
+        readonly id: string;
+        readonly before: MemoryRecord;
+        readonly afterSha256?: string;
+    }[];
 }
 
 // @public
@@ -5112,6 +5133,7 @@ export interface DreamUndoSnapshot {
     readonly capturedAt: string;
     readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
     readonly erasedByDreamRecordIds?: readonly string[];
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
@@ -5121,6 +5143,7 @@ export interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 
@@ -6087,8 +6110,10 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     save(receipt: DreamReceipt): Promise<void>;
 }
 
-// @public
+// @public (undocumented)
 export interface FileDreamReceiptStoreOptions {
+    readonly key?: string | Uint8Array;
+    readonly keyFile?: string;
     readonly keyStore?: object;
 }
 
@@ -6127,6 +6152,10 @@ export interface FileMemoryEncryptionKeySource {
 
 // @public
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -7361,8 +7390,12 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
     save(result: MemoryConsolidationRollbackApplyResult): Promise<MemoryConsolidationRollbackApplyResult>;
 }
 
-// @public
+// @public (undocumented)
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
+    // (undocumented)
+    [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
+        readonly skippedRecordIds: readonly string[];
+    }>;
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
     applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
@@ -9184,6 +9217,9 @@ export function memIngFail(code: MemoryIngestErrorCode, message: string, details
 
 // @public
 export function memOntFail(code: MemoryOntologyErrorCode, message: string, details?: JsonObject): never;
+
+// @public
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL: unique symbol;
 
 // @public
 export const MEMORY_CHAIN_REANCHOR_OP = "chain_reanchor";

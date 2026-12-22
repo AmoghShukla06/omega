@@ -37,7 +37,7 @@ import {
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), "omega-ome2437-prune-"));
+  root = mkdtempSync(path.join(tmpdir(), "omega-ref2437-prune-"));
   resetSocietyDurableQueuePruneForTests();
 });
 

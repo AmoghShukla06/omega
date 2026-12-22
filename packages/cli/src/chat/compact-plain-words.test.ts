@@ -82,7 +82,7 @@ describe("/compact, /context and resume speak in plain words", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-words-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-words-"));
     workspace = path.join(parent, "onyx-ws");
     mkdirSync(workspace);
   });
@@ -167,7 +167,7 @@ describe("--json output keeps its bytes (pin)", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-json-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-json-"));
     workspace = path.join(parent, "onyx-ws");
     mkdirSync(workspace);
   });

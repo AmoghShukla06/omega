@@ -94,7 +94,7 @@ const rememberPlan = (fact: string): ToolPlan => (text) => (text.includes("remem
 const recallPlan: ToolPlan = (text) => (text.includes("recall") ? { name: "recall", arguments: { query: "dog" } } : undefined);
 const sessionSearchPlan: ToolPlan = (text) => (text.includes("search my sessions") ? { name: "session_search", arguments: { query: "Biscuit" } } : undefined);
 
-const scratch = mkdtempSync(path.join(tmpdir(), "omega-ome1160-chat-user-"));
+const scratch = mkdtempSync(path.join(tmpdir(), "omega-ref1160-chat-user-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 interface Place {

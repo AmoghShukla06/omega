@@ -197,7 +197,8 @@ const METADATA_ID_POSITIONS: ReadonlyArray<{ readonly path: readonly string[]; r
   { path: ["fact", "sourceRecordIds"], list: true },
   { path: ["fact", "sourceSpans", "[]", "recordId"] },
   { path: ["fact", "eventTime", "sourceRecordId"] },
-  { path: ["fact", "validity", "supersededBy"] }
+  { path: ["fact", "validity", "supersededBy"] },
+  { path: ["sessionId"] }
 ];
 /** `metadata` holding `value` at `path` (nested objects on the way), and a list entry for a list position. */
 function metadataAt(path: readonly string[], value: unknown): Record<string, unknown> {
@@ -217,6 +218,21 @@ function metadataProbes(take: (s: AnyStore, metadata: Record<string, unknown>, s
 const BAD_AGENT = (bad: (s: string) => unknown) => ({ agentId: bad("a1") });
 const BAD_USER = (bad: (s: string) => unknown) => ({ userId: bad("platform-admin") });
 
+/** The bounded read (`Symbol.for("omega.memory.findLive")`): its scope, identity, session id and record ids. */
+const findLiveOf = (s: AnyStore) => (s as unknown as Record<symbol, (query: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.findLive")]!;
+const FIND_LIVE_PROBES: readonly Probe[] = [
+  ["query.scope", (s, bad) => findLiveOf(s).call(s, { scope: bad("user"), identity: ADA })],
+  ["query.identity.ownerId", (s, bad) => findLiveOf(s).call(s, { identity: { ...ADA, ownerId: bad("ada") } })],
+  ["query.sessionId", (s, bad) => findLiveOf(s).call(s, { sessionId: bad("s1"), identity: ADA })],
+  ["query.ids[0]", (s, bad, seeded) => findLiveOf(s).call(s, { ids: [bad(seeded.recordId)], identity: ADA })]
+];
+/** The dreaming engine's selective rollback (`Symbol.for("omega.memory.applyDreamRollback")`): each record id it deletes or restores. */
+const dreamRollbackOf = (s: AnyStore) => (s as unknown as Record<symbol, (patch: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.applyDreamRollback")]!;
+const DREAM_ROLLBACK_PROBES: readonly Probe[] = [
+  ["patch.deleteIds[0]", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [bad(seeded.recordId)], restoreUpdated: [], restorePurged: [] })],
+  ["patch.restoreUpdated[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [{ id: bad(seeded.recordId), before: {} }], restorePurged: [] })],
+  ["patch.restorePurged[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [], restorePurged: [{ id: bad(seeded.recordId) }] })]
+];
 const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   put: [
     ["record.orgId", (s, bad) => s["put"]!(note({ orgId: bad("acme") }))],
@@ -238,6 +254,9 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
     ["scope", (s, bad) => s["list"]!(bad("user"), { identity: ADA })],
     ["identity.ownerId", (s, bad) => s["list"]!(undefined, { identity: { ...ADA, ownerId: bad("ada") } })]
   ],
+  "[MEMORY_FIND_LIVE_SYMBOL]": FIND_LIVE_PROBES,
+  '[Symbol.for("omega.memory.findLive")]': FIND_LIVE_PROBES,
+  "[MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL]": DREAM_ROLLBACK_PROBES,
   get: [
     ["id", (s, bad, seeded) => s["get"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["get"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],
@@ -527,7 +546,8 @@ describe("the actor census (round 3): every method that takes an operation actor
 const METADATA_ID_KEYS: ReadonlySet<string> = new Set(["supersedes", "supersededBy", "omegaTemporal", "provenance", "contradicts_peer_id", "migratedRecordId", "migratedFromScope", "evalItemId", "toolCallId", "institutional", "alsoRejectedRecordId",
   "source", "fact", // Provenance containers, including session/participant and record-reference positions above.
   "sourceRecordIds", "sourceSpans", // Primitive record list versus span objects containing recordId.
-  "validity" // Source-reported state container: fact.validity.supersededBy is a record id, not a timestamp/comparison key.
+  "validity", // Source-reported state container: fact.validity.supersededBy is a record id, not a timestamp/comparison key.
+  "sessionId" // An owner-bound automatic write's session id, keyed by the bounded session index.
 ]);
 /** Every other key memory code reads off a `metadata` object, with what it holds: no record, block, link, agent, session or scope id. */
 const METADATA_NOT_ID: Readonly<Record<string, string>> = {
@@ -609,7 +629,9 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   explicitSupersession: "a local detectedPairMeta map's boolean in dreaming/engine.ts: the newer record explicitly supersedes the older one; not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
-  trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity"
+  trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity",
+  sessionDigest: "a session digest container; memory code only tests that it is present (the bounded digest index). Core reads its sentences' source record ids and looks them up through findLive's ids, which take each id through the one boundary",
+  contact_info: "Astra DB /metadata HTTPS response field in memory-cassandra-client.ts (SNI proxy address and contact points); not memory record metadata"
 };
 
 /** Every key memory code (non-test sources of this package) reads off something named `metadata` or `meta`, by key. */

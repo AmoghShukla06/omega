@@ -616,7 +616,7 @@ pending requests: browser_open (Browser use needs a grant.)
 
 <details><summary>Source</summary>
 
-How the tools are wrapped (`packages/browser-tools-provider/src/index.ts:7395-7405`); the grant check (`packages/core/src/permissions.ts:769-815`). Only the tool builders read the two options (`packages/browser-tools-provider/src/index.ts:6466-6475`); the governed agent builds its tools without them (`packages/browser-tools-provider/src/governed-agent.ts:286-290`).
+How the tools are wrapped (`packages/browser-tools-provider/src/index.ts:7395-7405`); the grant check (`packages/core/src/permissions.ts:865-911`). Only the tool builders read the two options (`packages/browser-tools-provider/src/index.ts:6466-6475`); the governed agent builds its tools without them (`packages/browser-tools-provider/src/governed-agent.ts:286-290`).
 
 </details>
 

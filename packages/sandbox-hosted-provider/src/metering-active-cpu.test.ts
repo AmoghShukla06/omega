@@ -12,7 +12,7 @@ describe("hosted sandbox metering matches the published price (2 vCPU / 4 GiB ac
     expect(SEALED_SANDBOX_PRICING.pausedComputePerHourUsd).toBe(0);
     expect(hourlyComputeRateUsd({ vcpu: 2, memoryGib: 4 })).toBeCloseTo(0.156, 8);
 
-    const ledger = new SandboxMeteringLedger("sbx-ome1612", { vcpu: 2, memoryGib: 4 });
+    const ledger = new SandboxMeteringLedger("sbx-ref1612", { vcpu: 2, memoryGib: 4 });
     ledger.markBootSucceeded(1000);
     ledger.pause(4600); // 3600s active = 1 hour -> 2 x $0.048 + 4 x $0.015 = $0.156
     ledger.terminate(8200); // 3600s paused = 1 hour -> $0.00
