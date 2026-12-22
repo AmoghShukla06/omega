@@ -185,7 +185,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:243-255`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11091`, under the heading written at `packages/memory/src/stores/memory.ts:5786-5788` and `packages/memory/src/stores/memory.ts:6304-6305`. With memory enabled and `writeUserMessages` on, the runtime attempts a write for the user turn, to a `session` scope by default, at `packages/core/src/runtime.ts:10107-10124`. This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-elastic.ts:427-445`; the `tags` filter uses any-of matching at `packages/memory/src/types.ts:916-920`.
+Recall searches the store with the run's tenant ids at `packages/core/src/contexts.ts:243-255`, and the result goes into the system prompt at `packages/core/src/runtime.ts:11093`, under the heading written at `packages/memory/src/stores/memory.ts:5786-5788` and `packages/memory/src/stores/memory.ts:6304-6305`. With memory enabled and `writeUserMessages` on, the runtime attempts a write for the user turn, to a `session` scope by default, at `packages/core/src/runtime.ts:10109-10126`. This store's `search` loads, admits and ranks the records in your process at `packages/memory/src/backends/memory-elastic.ts:427-445`; the `tags` filter uses any-of matching at `packages/memory/src/types.ts:916-920`.
 
 </details>
 

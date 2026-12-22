@@ -23,7 +23,7 @@
  *
  * @module delegate-society-wiring
  */
-
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createDelegateSocietyTool,
   resolveSocietyFanOutConcurrency,
@@ -89,6 +89,8 @@ export interface DelegateSocietyMemberBinding {
 export interface ChatDelegateSocietyWiring {
   attachMemberBinding(binding: DelegateSocietyMemberBinding | (() => DelegateSocietyMemberBinding | undefined)): void;
   attachSocietyTreeSink(sink: (tree: SocietyTree) => void): void;
+  /** Receives the society's canonical events as they happen (Society Watch's board). */
+  attachSocietyStreamSink(sink: (event: SocietyTreeStreamEvent) => void): void;
   attachMemberToolResultSink(sink: (event: SocietyMemberToolEvent) => void): void;
   /**
    * Attach the live turn's interrupt signal as a LAZY GETTER (the turn's AbortController is recreated
@@ -105,6 +107,7 @@ export interface ChatDelegateSocietyWiring {
   attachTaskTreeHooks(hooks: () => SocietyLaneTreeHooks | undefined): void;
   memberBinding(): DelegateSocietyMemberBinding | undefined;
   societyTreeSink(): ((tree: SocietyTree) => void) | undefined;
+  societyStreamSink(): ((event: SocietyTreeStreamEvent) => void) | undefined;
   memberToolResultSink(): ((event: SocietyMemberToolEvent) => void) | undefined;
   signal(): AbortSignal | undefined;
   taskTreeHooks(): SocietyLaneTreeHooks | undefined;
@@ -113,17 +116,20 @@ export interface ChatDelegateSocietyWiring {
 export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let binding: DelegateSocietyMemberBinding | (() => DelegateSocietyMemberBinding | undefined) | undefined;
   let treeSink: ((tree: SocietyTree) => void) | undefined;
+  let streamSink: ((event: SocietyTreeStreamEvent) => void) | undefined;
   let toolResultSink: ((event: SocietyMemberToolEvent) => void) | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
   let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next) { treeSink = next; },
+    attachSocietyStreamSink(next) { streamSink = next; },
     attachMemberToolResultSink(next) { toolResultSink = next; },
     attachSignal(next) { signal = next; },
     attachTaskTreeHooks(next) { taskTreeHooks = next; },
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
+    societyStreamSink: () => streamSink,
     memberToolResultSink: () => toolResultSink,
     signal: () => signal?.(),
     taskTreeHooks: () => taskTreeHooks?.(),
@@ -305,7 +311,7 @@ export function createCooperativeDelegateSocietyTool(
       provenance: { kind: "local", source: DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE },
     }),
   };
-  return {
+  const tool: ToolDefinition = {
     ...identity,
     async execute(input, context) {
       if (insideBackgroundLane()) {
@@ -331,14 +337,15 @@ export function createCooperativeDelegateSocietyTool(
         ? rawTask.trim().slice(0, 80)
         : "delegated task";
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
+      const streamSink = wiring?.societyStreamSink();
       const toolResultSink = wiring?.memberToolResultSink();
-      const binding = wiring?.memberBinding();
+      const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
       const runner = binding === undefined
         ? undefined
         : createToolCapableSocietyMemberRunner({
             runtime: binding.runtime,
             baseAgent: binding.baseAgent,
-            tools: binding.tools,
+            tools: binding.tools, ...(binding.nestingDepth !== undefined ? { nesting: { tools: [tool], depth: binding.nestingDepth - level } } : {}),
             sessionId: binding.sessionId,
             workspaceId: binding.workspaceId,
             ...(binding.userId !== undefined ? { userId: binding.userId } : {}),
@@ -363,7 +370,9 @@ export function createCooperativeDelegateSocietyTool(
       const engineTool = buildEngineTool(options, {
         ...(runner !== undefined ? { workerExecutor: runner } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
-        ...(bridge !== undefined ? { onSocietyEvent: bridge.onTreeStreamEvent } : {}),
+        ...(bridge !== undefined || streamSink !== undefined
+          ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
+          : {}),
         ...(turnSignal !== undefined ? { signal: turnSignal } : {}),
         ...(laneHooks !== undefined
           ? {
@@ -374,11 +383,13 @@ export function createCooperativeDelegateSocietyTool(
             }
           : {}),
       });
-      const result = await engineTool.execute(input, context);
+      // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
+      const result = await delegationLevel.run(level + 1, () => nestedDelegationRun(binding, level, () => engineTool.execute(input, context)));
       bridge?.finish(result);
       return result;
     },
   };
+  return tool;
 }
 
 /** `requireChainReason`, merged into the `CooperativeDelegateSocietyToolOptions` declared above (declared here so the cited lines keep their numbers). */
@@ -390,3 +401,34 @@ export interface CooperativeDelegateSocietyToolOptions {
    */
   readonly requireChainReason?: DelegateSocietyOptions["requireChainReason"];
 }
+
+/** Nesting, merged into the `DelegateSocietyMemberBinding` declared above (declared here so the cited lines keep their numbers). */
+export interface DelegateSocietyMemberBinding {
+  /**
+   * How deep delegations may nest: a member of a delegated society gets `delegate_to_society` itself while the depth
+   * left below it is above 1, and the society it starts runs under the same member limit and budgets (core
+   * society-run-limiter.ts). Unset, members never delegate, as before.
+   */
+  readonly nestingDepth?: number;
+}
+
+/** How many delegations deep the code running now is: 0 at the chat's own turn. */
+const delegationLevel = new AsyncLocalStorage<number>();
+
+/**
+ * A delegation whose members may delegate in turn (`nestingDepth`) runs on one run-wide member limit, the chat's
+ * delegate width: started at the chat's own turn, it takes a turn of a new limiter, which its society inherits (giving
+ * the turn back while its members work), so every society nested under it shares that width. A delegation started by a
+ * member already runs inside that limit. Without nesting, each society keeps its own width, as before.
+ */
+function nestedDelegationRun<T>(
+  binding: DelegateSocietyMemberBinding | undefined,
+  level: number,
+  run: () => T | Promise<T>,
+): T | Promise<T> {
+  if (binding?.nestingDepth === undefined || level > 0) return run();
+  return createSocietyRunLimiter(resolveDelegateSocietyMaxConcurrentSubtasks()).run(async () => run());
+}
+
+// Imports for the run-wide member limit, here so the lines above do not move.
+import { createSocietyRunLimiter } from "@omega/core";

@@ -465,6 +465,66 @@ describe("tool-capable fixed society member runner", () => {
     expect(new Set(settled.map((result) => result.id)).size).toBe(8);
   });
 
+  it("folds a society steer into the member's next model call, after the tool turn, through the real runtime", async () => {
+    const requests: ModelRequest[] = [];
+    const provider: ModelProvider = {
+      id: "steer-member",
+      supports: ["text"],
+      async generate(request) {
+        requests.push(request);
+        return request.messages.some((message) => message.role === "tool")
+          ? { content: "member artifact" }
+          : { content: "", toolCalls: [{ id: "read-1", name: "read_file", arguments: {} }] };
+      },
+    };
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(defineTool({
+        name: "read_file",
+        description: "Read-only fixture.",
+        inputSchema: { type: "object" },
+        annotations: { readOnly: true },
+        execute: () => ({ ok: true }),
+      })),
+    });
+    const runner = createToolCapableSocietyMemberRunner({
+      runtime,
+      baseAgent: { ...baseAgent, model: provider.id, tools: ["read_file"] },
+      tools: [tool("read_file", true)],
+      sessionId: "steer",
+      workspaceId: "workspace",
+    });
+    const steps: number[] = [];
+    const note = "[untrusted society steer]\nfrom: user:ada\nlook at the tests first\n[/untrusted society steer]";
+    const artifact = await runner({
+      societyId: "soc-steer",
+      assignee: "member-1",
+      subtaskId: "task-1",
+      objective: "inspect the repo",
+      meshInbox: "",
+      context: {
+        subtask: { id: "task-1", role: "researcher", successCriterion: "inspection complete", dependsOn: [] },
+        dependencyContext: "",
+        recalledMemory: "",
+        adoptedCapabilities: "",
+        takeSteers: (step) => {
+          steps.push(step);
+          return steps.length === 1 ? [note] : [];
+        },
+      },
+    });
+
+    expect(artifact).toBe("member artifact");
+    expect(steps).toEqual([2]);
+    expect(requests).toHaveLength(2);
+    expect(JSON.stringify(requests[0]!.messages)).not.toContain("look at the tests first");
+    const messages = requests[1]!.messages;
+    const toolAt = messages.findIndex((message) => message.role === "tool");
+    const steerAt = messages.findIndex((message) => message.role === "user" && message.content === note);
+    expect(toolAt).toBeGreaterThanOrEqual(0);
+    expect(steerAt).toBeGreaterThan(toolAt);
+  });
+
   it("counts the root coordination call and nested member execution against the same ceiling", async () => {
     class RootProvider implements ModelProvider {
       readonly id = "root-coordination-budget";

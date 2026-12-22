@@ -8,7 +8,7 @@
  * `./index.js` for the exact threat model and what each defense covers.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
@@ -17,6 +17,7 @@ import { openSessionLoopbackTransport } from "./session-transport.js";
 import { containSessionTaskScopes, createSessionTaskScope, projectGuardianSelection, SESSION_TASK_NOT_DISPATCHED } from "./session-task-scope.js";
 import { SESSION_TASK_GUARDIAN } from "./session-task-script.js";
 import { SessionWorkspaceError, type ExistingSessionWorkspaceSpec, type SessionWorkspaceMachineIdentity, type SessionWorkspaceInspection, type WorkspaceDirectoryListing, type WorkspaceFileRead, type WorkspaceFileWrite, type WorkspaceTaskExecutionScope } from "./session-workspace.js";
+import { readFileInside } from "../../confined-file-io.js";
 import { createId } from "../../id.js";
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import type { ArtifactRef, GroundTruthCommandEvidence } from "../../harness-os-contracts.js";
@@ -655,7 +656,7 @@ export class LocalSandboxProvider
       let bytes: Uint8Array;
       try {
         bytes = workspace.projectAttachment
-          ? (await this.readWorkspaceFile(workspace, relative)).content : await readFile(filePath);
+          ? (await this.readWorkspaceFile(workspace, relative)).content : await readFileInside(realRoot, filePath);
       } catch (error) {
         if (error instanceof SandboxError || error instanceof SessionWorkspaceError) throw error;
         throw new SandboxError("invalid_workspace", `Failed to read artifact '${relative}': ${error instanceof Error ? error.message : String(error)}`, { cause: error });
