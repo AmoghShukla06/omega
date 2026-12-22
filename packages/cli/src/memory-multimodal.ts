@@ -349,7 +349,8 @@ export async function memoryMultimodalCommand(
         [
           `Cryptographically erased ${recordIds.length} record(s) (verified=${receipt.allVerified})`,
           `  Vault blobs erased:   ${receipt.vaultErasure.erasedArtifactRefs.length}`,
-          `  Vault blobs retained: ${receipt.vaultErasure.retainedArtifactRefs.length}`
+          `  Vault blobs retained: ${receipt.vaultErasure.retainedArtifactRefs.length}`,
+          ...(receipt.vaultErasure.unerasedArtifactRefs ?? []).map((ref) => `  Vault blob NOT erased (its metadata names another tenant or cannot be read): ${ref}`)
         ].join("\n") + "\n"
       );
     }
