@@ -11,11 +11,18 @@ import {
   selectPoolForRequirements,
   swarmWorkerCommand,
   type SwarmDemand,
-  type SwarmPoolDriver
+  type SwarmPoolDriver,
 } from "./harness-os-machine.js";
-import { registerRemoteSandboxProvider, resetRemoteSandboxProvidersForTests } from "./sandbox-remote.js";
+import {
+  registerRemoteSandboxProvider,
+  resetRemoteSandboxProvidersForTests,
+} from "./sandbox-remote.js";
 
-function fakeDriver(): { readonly driver: SwarmPoolDriver; readonly started: string[]; readonly terminated: string[] } {
+function fakeDriver(): {
+  readonly driver: SwarmPoolDriver;
+  readonly started: string[];
+  readonly terminated: string[];
+} {
   const started: string[] = [];
   const terminated: string[] = [];
   return {
@@ -29,8 +36,8 @@ function fakeDriver(): { readonly driver: SwarmPoolDriver; readonly started: str
       },
       async terminate(worker) {
         terminated.push(worker.workerId);
-      }
-    }
+      },
+    },
   };
 }
 
@@ -45,9 +52,15 @@ describe("swarm worker pools", () => {
       queue.enqueue({ idempotencyKey: `item-${index}`, kind: "member", payload: { index } });
     }
     const demand = (): readonly SwarmDemand[] => [
-      { requires: {}, queued: queue.list({ state: "queued" }).length, leased: queue.list({ state: "leased" }).length }
+      {
+        requires: {},
+        queued: queue.list({ state: "queued" }).length,
+        leased: queue.list({ state: "leased" }).length,
+      },
     ];
-    const [spec] = parseSwarmPools({ pools: [{ id: "fleet", driver: "docker", min: 2, max: 5, slots: 2 }] });
+    const [spec] = parseSwarmPools({
+      pools: [{ id: "fleet", driver: "docker", min: 2, max: 5, slots: 2 }],
+    });
     const fake = fakeDriver();
     const pool = createSwarmWorkerPool({ pool: spec!, driver: fake.driver });
     const reconciler = createSwarmPoolReconciler({ pools: [pool], demand });
@@ -60,7 +73,8 @@ describe("swarm worker pools", () => {
     while (queue.list({ state: "queued" }).length > 0) {
       // Every worker slot leases one item and finishes the one it leased last pass.
       for (const leased of queue.list({ state: "leased" })) queue.complete(leased.leaseId!);
-      for (let slot = 0; slot < pool.workers().length * spec!.slots; slot += 1) queue.lease("worker");
+      for (let slot = 0; slot < pool.workers().length * spec!.slots; slot += 1)
+        queue.lease("worker");
       await step();
     }
     for (const leased of queue.list({ state: "leased" })) queue.complete(leased.leaseId!);
@@ -88,14 +102,20 @@ describe("swarm worker pools", () => {
     const pools = parseSwarmPools({
       pools: [
         { id: "cpu", driver: "docker", min: 0, max: 10 },
-        { id: "gpu", driver: "command:/opt/provision-gpu", min: 0, max: 10, labels: { gpu: "a10" } }
-      ]
+        {
+          id: "gpu",
+          driver: "command:/opt/provision-gpu",
+          min: 0,
+          max: 10,
+          labels: { gpu: "a10" },
+        },
+      ],
     });
     const placed = placeSwarmDemand(pools, [
       { requires: {}, queued: 3, leased: 1 },
       { requires: { gpu: "a10" }, queued: 2, leased: 0 },
       { requires: { pool: "gpu" }, queued: 1, leased: 0 },
-      { requires: { gpu: "h100" }, queued: 7, leased: 0 }
+      { requires: { gpu: "h100" }, queued: 7, leased: 0 },
     ]);
     expect(placed.workloads.get("cpu")).toEqual({ queued: 3, leased: 1 });
     expect(placed.workloads.get("gpu")).toEqual({ queued: 3, leased: 0 });
@@ -104,16 +124,19 @@ describe("swarm worker pools", () => {
     const cpu = fakeDriver();
     const gpu = fakeDriver();
     const reconciler = createSwarmPoolReconciler({
-      pools: [createSwarmWorkerPool({ pool: pools[0]!, driver: cpu.driver }), createSwarmWorkerPool({ pool: pools[1]!, driver: gpu.driver })],
+      pools: [
+        createSwarmWorkerPool({ pool: pools[0]!, driver: cpu.driver }),
+        createSwarmWorkerPool({ pool: pools[1]!, driver: gpu.driver }),
+      ],
       demand: () => [
         { requires: {}, queued: 3, leased: 0 },
-        { requires: { gpu: "a10" }, queued: 2, leased: 0 }
-      ]
+        { requires: { gpu: "a10" }, queued: 2, leased: 0 },
+      ],
     });
     const report = await reconciler.reconcile();
     expect(report.pools.map((pool) => [pool.poolId, pool.current])).toEqual([
       ["cpu", 3],
-      ["gpu", 2]
+      ["gpu", 2],
     ]);
   });
 
@@ -122,13 +145,23 @@ describe("swarm worker pools", () => {
       [
         { poolId: "pool-z", labels: { gpu: "a10" } },
         { poolId: "pool-a", labels: { gpu: "a10", region: "us" } },
-        { poolId: "pool-b", labels: {} }
+        { poolId: "pool-b", labels: {} },
       ],
-      { gpu: "a10" }
+      { gpu: "a10" },
     );
     expect(decision.selected?.poolId).toBe("pool-z");
-    expect(selectPoolForRequirements([{ poolId: "pool-a", labels: { region: "us" } }, { poolId: "pool-z", labels: {} }], {}).selected?.poolId).toBe("pool-a");
-    expect(decision.candidates.find((candidate) => candidate.pool.poolId === "pool-b")?.reasons).toEqual(["requires gpu=a10"]);
+    expect(
+      selectPoolForRequirements(
+        [
+          { poolId: "pool-a", labels: { region: "us" } },
+          { poolId: "pool-z", labels: {} },
+        ],
+        {},
+      ).selected?.poolId,
+    ).toBe("pool-a");
+    expect(
+      decision.candidates.find((candidate) => candidate.pool.poolId === "pool-b")?.reasons,
+    ).toEqual(["requires gpu=a10"]);
   });
 
   it("serializes reconciles and drops an overlapping tick", async () => {
@@ -142,12 +175,12 @@ describe("swarm worker pools", () => {
       async provision(workerId, pool) {
         await gate;
         return fake.driver.provision(workerId, pool);
-      }
+      },
     };
     const [spec] = parseSwarmPools({ pools: [{ driver: "docker", min: 0, max: 2 }] });
     const reconciler = createSwarmPoolReconciler({
       pools: [createSwarmWorkerPool({ pool: spec!, driver: slow })],
-      demand: () => [{ requires: {}, queued: 1, leased: 0 }]
+      demand: () => [{ requires: {}, queued: 1, leased: 0 }],
     });
     const first = reconciler.reconcile();
     expect((await reconciler.reconcile()).skippedOverlap).toBe(true);
@@ -164,12 +197,14 @@ describe("swarm worker pools", () => {
       async provision(workerId, pool) {
         if (failures-- > 0) throw new Error("backend busy");
         return fake.driver.provision(workerId, pool);
-      }
+      },
     };
     const [spec] = parseSwarmPools({ pools: [{ id: "flaky", driver: "docker", min: 0, max: 3 }] });
     const pool = createSwarmWorkerPool({ pool: spec!, driver: flaky });
     const first = await pool.reconcile({ queued: 2, leased: 0 });
-    expect(first.actions).toEqual([{ workerId: "flaky-w1", action: "provision", outcome: "failed", detail: "backend busy" }]);
+    expect(first.actions).toEqual([
+      { workerId: "flaky-w1", action: "provision", outcome: "failed", detail: "backend busy" },
+    ]);
     expect((await pool.reconcile({ queued: 2, leased: 0 })).current).toBe(2);
     const shutdown = await pool.shutdown();
     expect(shutdown.current).toBe(0);
@@ -177,13 +212,17 @@ describe("swarm worker pools", () => {
   });
 
   it("starts nothing for a byo pool and prints a worker command with the token as an env reference", async () => {
-    const [spec] = parseSwarmPools({ pools: [{ id: "laptops", driver: "byo", min: 0, max: 10, slots: 8, labels: { team: "it's" } }] });
+    const [spec] = parseSwarmPools({
+      pools: [
+        { id: "laptops", driver: "byo", min: 0, max: 10, slots: 8, labels: { team: "it's" } },
+      ],
+    });
     expect(resolveSwarmPoolDriver(spec!, CONTEXT)).toBeUndefined();
     const report = await createSwarmWorkerPool({ pool: spec! }).reconcile({ queued: 9, leased: 0 });
     expect(report).toMatchObject({ desired: 2, current: 0, actions: [] });
     expect(swarmWorkerCommand({ ...CONTEXT, slots: spec!.slots, labels: spec!.labels })).toBe(
       `omega worker --swarm 'https://hub.example/' --swarm-id 'swarm-a' --join-token "$OMEGA_SWARM_TOKEN" --slots 8` +
-        ` --labels 'pool=laptops' --labels 'team=it'\\''s'`
+        ` --labels 'pool=laptops' --labels 'team=it'\\''s'`,
     );
   });
 
@@ -192,21 +231,26 @@ describe("swarm worker pools", () => {
     const previous = process.env.OMEGA_SWARM_TOKEN;
     process.env.OMEGA_SWARM_TOKEN = "secret-swarm-token";
     try {
-      const [spec] = parseSwarmPools({ pools: [{ id: "local", driver: "docker", min: 0, max: 1, template: "omega-worker:1" }] });
+      const [spec] = parseSwarmPools({
+        pools: [{ id: "local", driver: "docker", min: 0, max: 1, template: "omega-worker:1" }],
+      });
       const driver = resolveSwarmPoolDriver(spec!, {
         swarmUrl: "http://127.0.0.1:8787",
         swarmId: "swarm-a",
         docker: async (args, env) => {
           calls.push({ args, env });
           return args[0] === "run" ? "0123456789abcdef\n" : "";
-        }
+        },
       })!;
       const worker = await driver.provision("local-w1", spec!);
       await driver.terminate(worker);
       expect(worker.providerRef).toBe("0123456789abcdef");
       const run = calls[0]!.args;
       expect(run).toContain("--network");
-      expect(run.slice(run.indexOf("--env"), run.indexOf("--env") + 2)).toEqual(["--env", "OMEGA_SWARM_TOKEN"]);
+      expect(run.slice(run.indexOf("--env"), run.indexOf("--env") + 2)).toEqual([
+        "--env",
+        "OMEGA_SWARM_TOKEN",
+      ]);
       expect(run.at(-1)).toContain(`--join-token "$OMEGA_SWARM_TOKEN"`);
       expect(run.at(-1)).toContain(`--worker-id 'local-w1'`);
       expect(JSON.stringify(calls.map((call) => call.args))).not.toContain("secret-swarm-token");
@@ -224,8 +268,8 @@ describe("swarm worker pools", () => {
       pools: [
         { driver: "modal", min: 0, max: 5 },
         { driver: "omega", min: 0, max: 5 },
-        { driver: "e2b", min: 0, max: 5 }
-      ]
+        { driver: "e2b", min: 0, max: 5 },
+      ],
     });
     expect(() => resolveSwarmPoolDriver(pools[0]!, CONTEXT)).toThrow(/modal is not registered/u);
     registerRemoteSandboxProvider("modal", () => {
@@ -234,17 +278,33 @@ describe("swarm worker pools", () => {
     expect(() => resolveSwarmPoolDriver(pools[0]!, CONTEXT)).toThrow(/single-use tokens/u);
     expect(() => resolveSwarmPoolDriver(pools[1]!, CONTEXT)).toThrow(/omega is not registered/u);
     // A fake driver stands in for a hosted backend in tests and embedders.
-    expect(resolveSwarmPoolDriver(pools[2]!, { ...CONTEXT, drivers: { e2b: fakeDriver().driver } })?.kind).toBe("fake");
+    expect(
+      resolveSwarmPoolDriver(pools[2]!, { ...CONTEXT, drivers: { e2b: fakeDriver().driver } })
+        ?.kind,
+    ).toBe("fake");
   });
 
   it("refuses malformed pool specs", () => {
     expect(() => parseSwarmPools({})).toThrow(/pools array/u);
-    expect(() => parseSwarmPools({ pools: [{ driver: "k8s", min: 0, max: 1 }] })).toThrow(/Unknown swarm pool driver/u);
-    expect(() => parseSwarmPools({ pools: [{ driver: "command:  ", min: 0, max: 1 }] })).toThrow(/Unknown swarm pool driver/u);
-    expect(() => parseSwarmPools({ pools: [{ driver: "byo", min: 3, max: 1 }] })).toThrow(/max below min/u);
-    expect(() => parseSwarmPools({ pools: [{ driver: "byo", min: 0, max: 1, slots: 0 }] })).toThrow(/slots/u);
+    expect(() => parseSwarmPools({ pools: [{ driver: "k8s", min: 0, max: 1 }] })).toThrow(
+      /Unknown swarm pool driver/u,
+    );
+    expect(() => parseSwarmPools({ pools: [{ driver: "command:  ", min: 0, max: 1 }] })).toThrow(
+      /Unknown swarm pool driver/u,
+    );
+    expect(() => parseSwarmPools({ pools: [{ driver: "byo", min: 3, max: 1 }] })).toThrow(
+      /max below min/u,
+    );
+    expect(() => parseSwarmPools({ pools: [{ driver: "byo", min: 0, max: 1, slots: 0 }] })).toThrow(
+      /slots/u,
+    );
     expect(() =>
-      parseSwarmPools({ pools: [{ id: "a", driver: "byo", min: 0, max: 1 }, { id: "a", driver: "docker", min: 0, max: 1 }] })
+      parseSwarmPools({
+        pools: [
+          { id: "a", driver: "byo", min: 0, max: 1 },
+          { id: "a", driver: "docker", min: 0, max: 1 },
+        ],
+      }),
     ).toThrow(/Duplicate swarm pool id a/u);
   });
 });

@@ -94,7 +94,11 @@ chmodSync(provisioner, 0o755);
 const swarm = createSwarmMount({ ownerId: "pool-smoke", shardCount: 1 });
 const server: Server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
-  const reply = (status: number, value: unknown, headers: Readonly<Record<string, string>> = {}): void => {
+  const reply = (
+    status: number,
+    value: unknown,
+    headers: Readonly<Record<string, string>> = {},
+  ): void => {
     res.writeHead(status, { ...headers, "content-type": "application/json" });
     res.end(JSON.stringify(value));
   };
@@ -107,10 +111,18 @@ const server: Server = createServer((req, res) => {
     res,
     cors: {},
     tokenAccepted: false,
-    sendJson: (status: number, value: unknown, _pretty?: boolean, headers?: Readonly<Record<string, string>>) =>
-      reply(status, value, headers),
-    sendError: (status: number, code: string, message: string, headers?: Readonly<Record<string, string>>) =>
-      reply(status, { error: { code, message } }, headers),
+    sendJson: (
+      status: number,
+      value: unknown,
+      _pretty?: boolean,
+      headers?: Readonly<Record<string, string>>,
+    ) => reply(status, value, headers),
+    sendError: (
+      status: number,
+      code: string,
+      message: string,
+      headers?: Readonly<Record<string, string>>,
+    ) => reply(status, { error: { code, message } }, headers),
   } as unknown as ServeMountContext;
   void swarm.mount.handle(context);
 });
@@ -134,49 +146,83 @@ async function until(check: () => boolean | Promise<boolean>, what: string): Pro
   }
 }
 
-describe.skipIf(process.platform === "win32")("swarm worker pool through a command:<script> provisioner", () => {
-  it("starts ten workers that join the hub, finish every item, and are removed as the queue drains", async () => {
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    if (address === null || typeof address === "string") throw new Error("no listen address");
-    const hubUrl = `http://127.0.0.1:${address.port}`;
-    swarm.hub.createSwarm("smoke", TOKEN);
-    for (let index = 0; index < ITEMS; index += 1) {
-      swarm.hub.enqueue({ swarmId: "smoke", nodeId: `node-${index % 4}`, subtaskId: `task-${index}`, kind: "member", payload: { index } });
-    }
+describe.skipIf(process.platform === "win32")(
+  "swarm worker pool through a command:<script> provisioner",
+  () => {
+    it("starts ten workers that join the hub, finish every item, and are removed as the queue drains", async () => {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("no listen address");
+      const hubUrl = `http://127.0.0.1:${address.port}`;
+      swarm.hub.createSwarm("smoke", TOKEN);
+      for (let index = 0; index < ITEMS; index += 1) {
+        swarm.hub.enqueue({
+          swarmId: "smoke",
+          nodeId: `node-${index % 4}`,
+          subtaskId: `task-${index}`,
+          kind: "member",
+          payload: { index },
+        });
+      }
 
-    process.env.OMEGA_SWARM_TOKEN = TOKEN;
-    const [spec] = parseSwarmPools({ pools: [{ id: "vm", driver: `command:${provisioner}`, min: 0, max: WORKERS }] });
-    pool = createSwarmWorkerPool({ pool: spec!, driver: resolveSwarmPoolDriver(spec!, { swarmUrl: hubUrl, swarmId: "smoke" }) });
-    const demand = async (): Promise<readonly SwarmDemand[]> => {
-      const response = await fetch(`${hubUrl}/swarm/v1/swarms/smoke/demand`, { headers: { authorization: `Bearer ${TOKEN}` } });
-      expect(response.status).toBe(200);
-      return ((await response.json()) as { readonly demand: readonly SwarmDemand[] }).demand;
-    };
-    const reconciler = createSwarmPoolReconciler({ pools: [pool], demand });
+      process.env.OMEGA_SWARM_TOKEN = TOKEN;
+      const [spec] = parseSwarmPools({
+        pools: [{ id: "vm", driver: `command:${provisioner}`, min: 0, max: WORKERS }],
+      });
+      pool = createSwarmWorkerPool({
+        pool: spec!,
+        driver: resolveSwarmPoolDriver(spec!, { swarmUrl: hubUrl, swarmId: "smoke" }),
+      });
+      const demand = async (): Promise<readonly SwarmDemand[]> => {
+        const response = await fetch(`${hubUrl}/swarm/v1/swarms/smoke/demand`, {
+          headers: { authorization: `Bearer ${TOKEN}` },
+        });
+        expect(response.status).toBe(200);
+        return ((await response.json()) as { readonly demand: readonly SwarmDemand[] }).demand;
+      };
+      const reconciler = createSwarmPoolReconciler({ pools: [pool], demand });
 
-    const scaledUp = await reconciler.reconcile();
-    expect(scaledUp.pools[0]).toMatchObject({ queued: ITEMS, desired: WORKERS, current: WORKERS });
+      const scaledUp = await reconciler.reconcile();
+      expect(scaledUp.pools[0]).toMatchObject({
+        queued: ITEMS,
+        desired: WORKERS,
+        current: WORKERS,
+      });
 
-    // All ten hold a lease at once before any item finishes: ten distinct workers joined.
-    const leased = async (): Promise<number> => (await demand()).reduce((sum, entry) => sum + entry.leased, 0);
-    await until(async () => (await leased()) === WORKERS, "ten concurrent leases");
-    writeFileSync(goFile, "");
-    await until(() => swarm.hub.results("smoke").filter((result) => result.status === "done").length === ITEMS, "every item");
+      // All ten hold a lease at once before any item finishes: ten distinct workers joined.
+      const leased = async (): Promise<number> =>
+        (await demand()).reduce((sum, entry) => sum + entry.leased, 0);
+      await until(async () => (await leased()) === WORKERS, "ten concurrent leases");
+      writeFileSync(goFile, "");
+      await until(
+        () =>
+          swarm.hub.results("smoke").filter((result) => result.status === "done").length === ITEMS,
+        "every item",
+      );
 
-    const finishers = new Set(swarm.hub.results("smoke").map((result) => result.result?.workerId));
-    expect(finishers.size).toBe(WORKERS);
-    const drained = await reconciler.reconcile();
-    expect(drained.pools[0]).toMatchObject({ queued: 0, leased: 0, desired: 0, current: 0 });
-    expect(drained.pools[0]!.actions.filter((action) => action.action === "terminate" && action.outcome === "ok")).toHaveLength(WORKERS);
+      const finishers = new Set(
+        swarm.hub.results("smoke").map((result) => result.result?.workerId),
+      );
+      expect(finishers.size).toBe(WORKERS);
+      const drained = await reconciler.reconcile();
+      expect(drained.pools[0]).toMatchObject({ queued: 0, leased: 0, desired: 0, current: 0 });
+      expect(
+        drained.pools[0]!.actions.filter(
+          (action) => action.action === "terminate" && action.outcome === "ok",
+        ),
+      ).toHaveLength(WORKERS);
 
-    const provisioned = readFileSync(provisionLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
-    expect(provisioned).toHaveLength(WORKERS);
-    for (const entry of provisioned) {
-      expect(entry).toMatchObject({ hasToken: true, labels: { pool: "vm" } });
-      expect(entry.command).toContain(`--swarm-id 'smoke'`);
-      expect(entry.command).not.toContain(TOKEN);
-    }
-    expect(existsSync(goFile)).toBe(true);
-  }, 60_000);
-});
+      const provisioned = readFileSync(provisionLog, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(provisioned).toHaveLength(WORKERS);
+      for (const entry of provisioned) {
+        expect(entry).toMatchObject({ hasToken: true, labels: { pool: "vm" } });
+        expect(entry.command).toContain(`--swarm-id 'smoke'`);
+        expect(entry.command).not.toContain(TOKEN);
+      }
+      expect(existsSync(goFile)).toBe(true);
+    }, 60_000);
+  },
+);

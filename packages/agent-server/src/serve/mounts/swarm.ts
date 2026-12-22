@@ -729,12 +729,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
 
     demand(inputSwarmId): readonly SwarmDemandEntry[] {
       const id = swarmId(inputSwarmId);
-      const groups = new Map<string, { requires: Readonly<Record<string, string>>; queued: number; leased: number }>();
+      const groups = new Map<
+        string,
+        { requires: Readonly<Record<string, string>>; queued: number; leased: number }
+      >();
       for (let shard = 0; shard < shardCount; shard += 1) {
         for (const state of ["queued", "leased"] as const) {
           for (const item of queue.list({ tenantId: shardKey(id, shard), state })) {
             const requires = decodeItem(item).meta.labels;
-            const key = JSON.stringify(Object.entries(requires).sort(([a], [b]) => a.localeCompare(b)));
+            const key = JSON.stringify(
+              Object.entries(requires).sort(([a], [b]) => a.localeCompare(b)),
+            );
             const group = groups.get(key) ?? { requires, queued: 0, leased: 0 };
             group[state] += 1;
             groups.set(key, group);
