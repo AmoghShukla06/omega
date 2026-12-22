@@ -52,6 +52,7 @@ function createUndoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
         return;
       }
       const workflow = editHistoryWorkflow(input);
+      dropUnwrittenEdits(input.undoStack);
       const entry = input.undoStack.pop();
       if (entry === undefined) {
         writeOut(input.io, formatEditHistoryNothingReceipt("undo", parsed.json, workflow));
@@ -268,8 +269,10 @@ function formatEditHistoryArgumentError(line: string, token: "/undo" | "/redo", 
 /** What /undo says when it cannot give a file back. */
 export const EDIT_BEFORE_UNKNOWN = "its content before the edit could not be read, so nothing was changed";
 
-/** The file as it was when its write was approved, for the entries whose tool result has not come yet. */
-const waitingEdits = new WeakMap<ChatEditDelta, { readonly file: string; readonly stamp: string }>();
+/** The file as it was when its write was approved, for each entry no result has shown to be written. */
+const approvedFiles = new WeakMap<ChatEditDelta, { readonly file: string; readonly stamp: string }>();
+/** The entries of this turn whose tool result has not come yet. */
+const waitingEdits = new WeakSet<ChatEditDelta>();
 
 /**
  * The undo entry of a file_write the gate just approved; the tool has not run yet. `before: null` alone does not say
@@ -283,7 +286,8 @@ export function approvedEdit(workspaceRoot: string, filePath: string, before: st
     ...(callId !== undefined ? { callId } : {}),
     ...(before === null && stamp !== ABSENT ? { beforeUnknown: true } : {})
   };
-  waitingEdits.set(edit, { file, stamp });
+  approvedFiles.set(edit, { file, stamp });
+  waitingEdits.add(edit);
   return edit;
 }
 
@@ -305,9 +309,23 @@ export function dropRefusedEdit(
   let at = undoStack.length - 1;
   while (at >= 0 && !isIts(undoStack[at]!)) at -= 1;
   if (at < 0) return;
-  const { file, stamp } = waitingEdits.get(undoStack[at]!)!;
   waitingEdits.delete(undoStack[at]!);
-  if ((!result.ok || ownField(result.content, "ok") === false) && fileStamp(file) === stamp) undoStack.splice(at, 1);
+  if (result.ok && ownField(result.content, "ok") !== false) approvedFiles.delete(undoStack[at]!);
+  else if (isUnwritten(undoStack[at]!)) undoStack.splice(at, 1);
+}
+
+/**
+ * Call before /undo takes the newest entry. A result can miss its entry (a hook changed the arguments) or never come
+ * (the turn was stopped), so the newest entries whose file is still as it was at the approval are dropped here.
+ */
+export function dropUnwrittenEdits(undoStack: ChatEditDelta[]): void {
+  while (undoStack.length > 0 && isUnwritten(undoStack[undoStack.length - 1]!)) undoStack.pop();
+}
+
+/** True when the file is as it was at the approval, and no result said it was written. */
+function isUnwritten(edit: ChatEditDelta): boolean {
+  const approved = approvedFiles.get(edit);
+  return approved !== undefined && fileStamp(approved.file) === approved.stamp;
 }
 
 /** Call as a turn starts: a result in it can only be about an edit approved in it. */

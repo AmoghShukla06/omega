@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   LocalSandbox,
+  type Sandbox,
   builtInPersonalToolManifest,
   createToolMediaAdmissionBudget,
   createToolPermissionPrompt,
@@ -216,6 +217,50 @@ describe("built-in personal tools", () => {
       const { content, bytes } = await append(existing, 0o200);
       expect(content.ok).toBe(false);
       expect(bytes.equals(existing)).toBe(true);
+    });
+
+    // A sandbox on another machine: its reads can fail for a moment, or give only text.
+    const remoteAppend = async (reads: Partial<Pick<Sandbox, "readFile" | "readFileBytes">>) => {
+      const written: string[] = [];
+      const sandbox = {
+        mode: "custom",
+        readFile: async () => { throw new Error("not used"); },
+        writeFile: async (_path: string, content: string) => { written.push(content); },
+        ...reads
+      } as unknown as Sandbox;
+      const result = await registerCorePersonalTools().execute("file_write", { path: "a.txt", content: "next\n", mode: "append" }, toolContext(sandbox));
+      return { content: result.content as Record<string, unknown>, written };
+    };
+    const fails = (message: string, code?: string) => async () => { throw Object.assign(new Error(message), code === undefined ? {} : { code }); };
+
+    it.each([
+      ["a server error", fails("File download failed with HTTP 503")],
+      ["a rate limit", fails("File download failed with HTTP 429")],
+      ["a network failure", fails("fetch failed")],
+      ["a policy refusal", fails("Sandbox anti-leak policy forbids read of protected path: a.txt")]
+    ])("writes nothing when %s hides what is there", async (_name, readFileBytes) => {
+      const { content, written } = await remoteAppend({ readFileBytes });
+      expect(content.ok).toBe(false);
+      expect(content.error).toContain("it could not be read first");
+      expect(written).toEqual([]);
+    });
+
+    it.each([
+      ["ENOENT", fails("gone", "ENOENT")],
+      ["the hosted sandbox's words", fails("No such file in the workspace: a.txt")]
+    ])("creates the file when the read finds nothing there (%s)", async (_name, readFileBytes) => {
+      expect((await remoteAppend({ readFileBytes })).written).toEqual(["next\n"]);
+    });
+
+    it.each([
+      ["has no byte reads", undefined],
+      ["says it has none", fails("This remote sandbox does not support readFileBytes")]
+    ])("judges the text of a sandbox that %s", async (_name, readFileBytes) => {
+      const bytes = readFileBytes === undefined ? {} : { readFileBytes };
+      const damaged = await remoteAppend({ ...bytes, readFile: async () => "caf\ufffd\n" });
+      expect(damaged.content.error).toContain("it is not UTF-8 text");
+      expect(damaged.written).toEqual([]);
+      expect((await remoteAppend({ ...bytes, readFile: async () => "caf\u00e9\n" })).written).toEqual(["caf\u00e9\nnext\n"]);
     });
 
     it.each([
