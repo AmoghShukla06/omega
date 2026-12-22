@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFsGatewayDedupeStore } from "./fs-stores.js";
 import { createGatewayRunner } from "./runner.js";
-import type { GatewayBrain, MessageEvent } from "./types.js";
+import type { GatewayBrain, GatewayLogEvent, MessageEvent } from "./types.js";
 
 let home: string;
 let env: NodeJS.ProcessEnv;
@@ -15,6 +15,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -98,6 +99,60 @@ describe("durable local gateway dedupe", () => {
     expect(saved.rows).toHaveLength(2);
     expect(saved.rows.map((row) => row.key)).toEqual(["third", "first"]);
     expect(store.claim("second")).toBe(true);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("keeps each bot's claims apart in one home", () => {
+    const a = createFsGatewayDedupeStore(env, { scope: "telegram:111" });
+    const b = createFsGatewayDedupeStore(env, { scope: "telegram:222" });
+
+    expect(a.claim("telegram:42:10")).toBe(true);
+    expect(b.claim("telegram:42:10")).toBe(true);
+    expect(createFsGatewayDedupeStore(env, { scope: "telegram:111" }).claim("telegram:42:10")).toBe(false);
+  });
+
+  it("does not run again a message whose turn was cut off by a stop", async () => {
+    let calls = 0;
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    const stuck: GatewayBrain = { runTurn: () => { calls += 1; started(); return new Promise<string>(() => undefined); } };
+    void runner(stuck).handle(message("m1"));
+    await running;
+
+    expect((await runner(stuck).handle(message("m1"))).status).toBe("duplicate");
+    expect(calls).toBe(1);
+  });
+
+  it("falls back to the in-memory ring, and still answers, when the store cannot take its lock", async () => {
+    const lock = path.join(home, "gateway-dedupe.json.lock");
+    writeFileSync(lock, "abandoned", { mode: 0o600 });
+    // Skip the five-second wait for the abandoned lock.
+    vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(5001);
+    const events: GatewayLogEvent[] = [];
+    let calls = 0;
+    const gateway = createGatewayRunner({
+      brain: { async runTurn() { calls += 1; return "ok"; } },
+      authorize: () => true,
+      dedupeStore: createFsGatewayDedupeStore(env),
+      onEvent: (event) => events.push(event),
+    });
+
+    expect((await gateway.handle(message("m1"))).status).toBe("ok");
+    expect(calls).toBe(1);
+    expect(events.some((event) => event.kind === "error" && /dedupe store claim failed: Timed out/.test(event.error))).toBe(true);
+    expect((await gateway.handle(message("m1"))).status).toBe("duplicate");
+    expect(calls).toBe(1);
+    expect(readFileSync(lock, "utf8")).toBe("abandoned");
+  });
+
+  it("rethrows the authorization error when releasing the claim fails too", async () => {
+    const gateway = createGatewayRunner({
+      brain: { async runTurn() { return "ok"; } },
+      authorize: () => { throw new Error("temporarily unavailable"); },
+      dedupeStore: { claim: () => true, release: () => { throw new Error("disk gone"); } },
+    });
+
+    await expect(gateway.handle(message("m1"))).rejects.toThrow("temporarily unavailable");
   });
 
   it("releases a claim when authorization throws so a retry can be admitted", async () => {

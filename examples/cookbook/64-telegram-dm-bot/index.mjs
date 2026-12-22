@@ -68,7 +68,7 @@ export async function runTelegramBot({ args, updates = [], extraEnv = {}, timeou
   const closed = new Promise((resolveClose) => child.on("close", (code, signal) => resolveClose({ code, signal })));
 
   // Not anchored to a line start: a turn that ran a tool can end with a terminal notification on the same line.
-  const handled = () => (stdout.match(/ {2}(↳ replied to|· ignored a message from|✗ turn error)/g) ?? []).length;
+  const handled = () => (stdout.match(/ {2}(↳ replied to|· ignored a message from|· skipped a message from|✗ turn error)/g) ?? []).length;
   const answered = () => readJsonLines(log).filter((entry) => entry.method === "sendMessage").length;
   const replied = () => (stdout.match(/ {2}↳ replied to/g) ?? []).length;
   let stopped = false;

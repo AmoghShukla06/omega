@@ -12,7 +12,7 @@
  * server's `WorkspaceService` brain and the CLI's local brain — one code path, no duplicate agent engine.
  */
 import { buildSessionKey, seg } from "./session-key.js";
-import type { Authorize, Gate, GatewayBrain, GatewayLogEvent, MessageEvent, TurnResult } from "./types.js";
+import type { Authorize, Gate, GatewayBrain, GatewayLogEvent, MessageEvent, MessageSource, TurnResult } from "./types.js";
 
 /** The reply a user sees when a turn throws — the failure is emitted, never leaked to the transport. */
 export const ERROR_REPLY = "⚠️ Something went wrong handling that — please try again.";
@@ -22,7 +22,8 @@ const DEFAULT_DEDUPE_CAP = 4096;
 
 /**
  * Atomically claims provider message identities. The claim is intentionally synchronous so admission is
- * decided before any async gate or brain work can race another runner.
+ * decided before any async gate or brain work can race another runner. A store that throws never drops a
+ * message: the runner reports an `error` event and falls back to its in-memory ring for that message.
  */
 export interface GatewayDedupeStore {
   /** Returns true for a new key and false when the key was already retained. */
@@ -115,12 +116,21 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   const cap = Math.max(1, options.dedupeCap ?? DEFAULT_DEDUPE_CAP);
   const emit = (e: GatewayLogEvent): void => { try { options.onEvent?.(e); } catch { /* telemetry must not break the loop */ } };
 
-  // Insertion-ordered in-memory fallback: a provider messageId seen once in a chat is a duplicate (in that
-  // chat) until it ages out. Local `omega gateway` supplies a durable store instead.
+  // Insertion-ordered dedupe ring: a provider messageId seen once in a chat is a duplicate (in that chat)
+  // until it ages out. A durable store (local `omega gateway`) is consulted too; when it fails, the ring
+  // alone decides, as it does without a store, so a broken store never drops a message.
   const seen = new Set<string>();
-  const claimDedupe = (id: string): boolean => {
-    if (options.dedupeStore !== undefined) return options.dedupeStore.claim(id);
+  const storeFailed = (source: MessageSource, action: string, error: unknown): void =>
+    emit({ kind: "error", source, error: `dedupe store ${action} failed: ${error instanceof Error ? error.message : String(error)}` });
+  const claimDedupe = (id: string, source: MessageSource): boolean => {
     if (seen.has(id)) return false;
+    if (options.dedupeStore !== undefined) {
+      try {
+        if (!options.dedupeStore.claim(id)) return false;
+      } catch (error) {
+        storeFailed(source, "claim", error);
+      }
+    }
     seen.add(id);
     if (seen.size > cap) {
       const oldest = seen.values().next().value as string | undefined;
@@ -128,9 +138,9 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
     }
     return true;
   };
-  const releaseDedupe = (id: string): void => {
-    if (options.dedupeStore !== undefined) options.dedupeStore.release(id);
-    else seen.delete(id);
+  const releaseDedupe = (id: string, source: MessageSource): void => {
+    seen.delete(id);
+    try { options.dedupeStore?.release(id); } catch (error) { storeFailed(source, "release", error); }
   };
 
   // Per-session tail: chain each turn after the prior one for that session (no interleave).
@@ -171,7 +181,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
         const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : "";
         // Every segment is percent-encoded so ids holding ':' can never make two different messages collide.
         dedupeId = `${seg(event.source.platform)}:${seg(event.source.chatId)}${thread}:${seg(event.messageId)}`;
-        if (!claimDedupe(dedupeId)) {
+        if (!claimDedupe(dedupeId, event.source)) {
           emit({ kind: "duplicate", source: event.source });
           return { status: "duplicate", sessionKey };
         }
@@ -201,7 +211,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
         }
       } catch (error) {
         // A throwing gate, authorize or resolveAccount admitted nothing: let a retry of this message run.
-        if (dedupeId !== undefined) { releaseDedupe(dedupeId); }
+        if (dedupeId !== undefined) { releaseDedupe(dedupeId, event.source); }
         throw error;
       }
 

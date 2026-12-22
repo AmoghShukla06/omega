@@ -421,7 +421,7 @@ const CONCURRENT_IDLE_MS = 1000;
  * settled above that oldest one) are skipped by update id, so within one process no update is delivered twice.
  * After a crash or restart Telegram re-sends every unconfirmed update: the runner's durable dedupe store (when
  * injected by the local CLI) drops identities it already claimed, while a runner without one may run them again.
- * A claim made before a crash is therefore at-most-once: if the turn never settles, the redelivery is dropped. A
+ * A claim made before a stop or crash is therefore at-most-once: a turn that never settled is not run again. A
  * delivery that throws is reported through `onDispatchError` and not fetched again (at-most-once for a throw, as
  * in the one-at-a-time mode). While any delivery runs Telegram answers
  * at once with the unconfirmed updates, so a cycle that brought nothing new waits for a delivery to settle (or a

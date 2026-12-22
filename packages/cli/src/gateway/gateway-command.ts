@@ -147,8 +147,9 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const runner = createGatewayRunner({
     brain,
     // The local gateway is restartable and may overlap during a handoff; persist admission claims so a
-    // Telegram retry cannot run the same accepted message twice.
-    dedupeStore: createFsGatewayDedupeStore(env),
+    // Telegram retry cannot run the same accepted message twice. Message ids are per bot, so the claims are
+    // scoped by the bot id (the token's public digits before the colon), never by the token itself.
+    dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${/^\d+(?=:)/.exec(config.token!)?.[0] ?? "bot"}` }),
     authorize: gatewayIsAllowed(config),
     // A key per message, so the runner does not hold a session's next message until the turn before it ends:
     // the brain sees every waiting message (and bounds each sender's), and its one queue keeps each session in order.
@@ -156,6 +157,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
     onEvent: (e) => {
       if (e.kind === "denied") { writeOut(io, `  · ignored a message from non-allowlisted user ${e.source.userId}\n`); }
       else if (e.kind === "replied") { writeOut(io, `  ↳ replied to ${e.source.userId}\n`); }
+      else if (e.kind === "duplicate") { writeOut(io, `  · skipped a message from ${e.source.userId} that was already handled\n`); }
       else if (e.kind === "error") { writeOut(io, `  ✗ turn error: ${maskEchoedValue(String(e.error))}\n`); }
     }
   });

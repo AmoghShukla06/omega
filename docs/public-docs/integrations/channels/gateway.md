@@ -28,7 +28,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 | Pairing codes for unknown senders | yes | `createPairingGate`, approved with `omega gateway approve` |
 | Stream a reply by editing one message | yes | On platforms whose adapter can edit: Telegram and Slack |
 | Turn timeout | no | A brain that does not settle holds its session |
-| Dedupe that survives a restart | yes, for the local CLI | `omega gateway` persists chat/thread-scoped claims in `gateway-dedupe.json`; library runners remain in-memory unless given a `dedupeStore` |
+| Dedupe that survives a restart | yes, for the local CLI | `omega gateway` persists chat/thread-scoped claims for each bot in `gateway-dedupe.json`; library runners remain in-memory unless given a `dedupeStore` |
 
 - **Import:** `import { createGatewayRunner } from "@omega/gateway"`. The package ships in the Omega repository and is published as `@future-agi/omega-gateway`.
 - **Platforms:** [signed webhooks](signed-webhooks.md) (the generic `echo` platform), [Telegram](telegram.md), [Slack](slack.md) and [WhatsApp](whatsapp.md).
@@ -1155,7 +1155,8 @@ export async function main() {
 | The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
-| The local `omega gateway` process restarts | `gateway-dedupe.json` keeps retained claims, so a redelivery is `duplicate`; library runners need an injected durable `dedupeStore` |
+| The local `omega gateway` process stops or restarts | `gateway-dedupe.json` keeps retained claims, so a redelivery is `duplicate` and the console prints `skipped a message from <id> that was already handled`. A message whose turn the stop cut off is not run again: send it again. Library runners need an injected durable `dedupeStore` |
+| The dedupe store cannot be read, written or locked | The runner emits an `error` event and dedupes that message in memory only, so the message still runs |
 
 ## Limits
 

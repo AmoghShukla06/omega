@@ -8,6 +8,7 @@
  *   gateway-pairing.json   — pending pairing records (salted-hash codes; daemon writes, CLI claims)
  *   gateway-identity.json  — platform-user → account links (CLI writes, daemon reads-through)
  *   gateway-salt           — per-install pairing salt, created once and shared by daemon and CLI (`gatewayPairingSalt`)
+ *   gateway-dedupe.json    — bounded inbound message claims of the local `omega gateway` (`createFsGatewayDedupeStore`)
  */
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -120,6 +121,11 @@ export interface GatewayDedupeStoreOptions {
   readonly cap?: number;
   /** Clock used for claim timestamps. */
   readonly now?: () => number;
+  /**
+   * The bot whose claims these are, such as `telegram:<bot id>`. Message ids are only unique per bot, so two
+   * bots sharing one Omega home need different scopes or one would drop the other's messages as duplicates.
+   */
+  readonly scope?: string;
 }
 
 interface GatewayDedupeRecord {
@@ -148,6 +154,7 @@ export function createFsGatewayDedupeStore(
     ? Math.max(1, Math.floor(options.cap))
     : DEFAULT_GATEWAY_DEDUPE_CAP;
   const now = options.now ?? (() => Date.now());
+  const prefix = options.scope ? `${encodeURIComponent(options.scope)}/` : "";
   const load = (): GatewayDedupeRecord[] => {
     const parsed = readJson<{ rows?: readonly unknown[] }>(file, {});
     const rows = Array.isArray(parsed.rows) ? parsed.rows.filter(isGatewayDedupeRecord) : [];
@@ -156,7 +163,8 @@ export function createFsGatewayDedupeStore(
   const save = (rows: readonly GatewayDedupeRecord[]): void => writeJson(file, { version: 1, rows });
 
   return {
-    claim(key): boolean {
+    claim(id): boolean {
+      const key = prefix + id;
       return withFileLock(file, "gateway dedupe store", () => {
         const rows = load();
         if (rows.some((row) => row.key === key)) return false;
@@ -166,7 +174,8 @@ export function createFsGatewayDedupeStore(
         return true;
       });
     },
-    release(key): void {
+    release(id): void {
+      const key = prefix + id;
       withFileLock(file, "gateway dedupe store", () => {
         const rows = load();
         const next = rows.filter((row) => row.key !== key);
