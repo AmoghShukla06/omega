@@ -621,7 +621,7 @@
       "version": "1.0.0",
       "tag": "v1.0.0",
       "gitHead": "6d9e1bdb7371afe3781bf67e4a6e681177dd032a",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.0.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -1004,7 +1004,7 @@
       "version": "1.0.1",
       "tag": "v1.0.1",
       "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.0.1",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -1387,7 +1387,7 @@
       "version": "1.2.0",
       "tag": "v1.2.0",
       "gitHead": "ec49aae5fb468f52bdd3227bcff2b8708f41fbe6",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.2.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -1845,7 +1845,7 @@
       "version": "1.3.0",
       "tag": "v1.3.0",
       "gitHead": "bc8e9df8d99e2d9f37beb39851883b25632315e6",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.3.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -2303,7 +2303,7 @@
       "version": "1.4.0",
       "tag": "v1.4.0",
       "gitHead": "9911dac37332140d0fe8cdeb9f03a4a09bb65238",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.4.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -2761,7 +2761,7 @@
       "version": "1.4.1",
       "tag": "v1.4.1",
       "gitHead": "1e03d0ec409e112a27f7b6ef3172e38f98952709",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.4.1",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -3677,7 +3677,7 @@
       "version": "1.5.0",
       "tag": "v1.5.0",
       "gitHead": "9526fd88f8b9df7b26bcf543ae943cc16eb2ce7d",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.5.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -4135,7 +4135,7 @@
       "version": "1.7.0",
       "tag": "v1.7.0",
       "gitHead": "aac65bdb9cfc52e794b225917b1c0ba420bad148",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.7.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -4719,7 +4719,7 @@
       "version": "1.8.0",
       "tag": "v1.8.0",
       "gitHead": "3c131b51c1ab2ee1d44ec9359601ae610688ef46",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.8.0",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -5303,7 +5303,7 @@
       "version": "1.8.1",
       "tag": "v1.8.1",
       "gitHead": "7a97ad7f1c4cfeac487ac03a34731fa3bff6099c",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.8.1",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -5887,7 +5887,7 @@
       "version": "1.8.2",
       "tag": "v1.8.2",
       "gitHead": "1ac3a058272254a823df1d51e68d82d6601781a7",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.8.2",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -6471,7 +6471,7 @@
       "version": "1.8.3",
       "tag": "v1.8.3",
       "gitHead": "14b7b3a1e6a9bdf05fcaf9c87fe8592b288f6f21",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.8.3",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -7055,7 +7055,7 @@
       "version": "1.9.0",
       "tag": "v1.9.0",
       "gitHead": "5346fdfca393d155cceae03a0764acb052fe471f",
-      "githubRelease": null,
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.9.0",
       "distTag": "latest",
       "receipts": [
         {
