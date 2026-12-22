@@ -366,13 +366,14 @@ import {
   createOmegaCodeWorkerAdapterManifest,
   findClaudeCodeBinary,
   runClaudeCodeWorker,
-  type CreateOmegaCodeWorkerAdapterManifestInput,
-  type OmegaSwarmWorkerProgress
+  type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
 import {
   runSwarmWorker,
-  type SwarmWorkerResult,
-  type SwarmWorkerTaskResult
+  swarmProgressTrace,
+  type SwarmMemberOutput,
+  type SwarmMemberRunner,
+  type SwarmWorkerResult
 } from "./swarm-worker.js";
 import {
   createProviderFromModel,
@@ -662,6 +663,7 @@ import {
   readJsonObjectField,
   remoteDelegatedWorkArtifactRecordFromResponse,
   saveRemoteDelegatedWorkArtifactRecord,
+  createSwarmHubClient,
   type SwarmWorkLease,
   type OmegaCliServerAuth as ServerAuth
 } from "./omega-server-client.js";
@@ -6067,7 +6069,7 @@ async function worker(args: string[]): Promise<number> {
   const provider = createProvider(args);
   const swarmUrl = valueAfter(args, "--swarm");
   if (swarmUrl) {
-    return swarmWorker(args, provider, swarmUrl);
+    return swarmWorker(args, provider, capabilities, swarmUrl);
   }
   const serverUrl = valueAfter(args, "--server") ?? valueAfter(args, "--server-url");
   if (serverUrl) {
@@ -6192,92 +6194,108 @@ function workerIdleTimeout(args: string[], watch: boolean): { readonly ms: numbe
   return { ms: watch ? Number.POSITIVE_INFINITY : 0, explicit: false };
 }
 
-async function swarmWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
-  const capabilities = await projectRuntimeCapabilities(args);
-  const normalizedServerUrl = normalizeServerUrl(serverUrl);
-  const auth = swarmAuthFromArgs(args);
-  const workerId = valueAfter(args, "--worker-id") ?? `omega-swarm-worker-${process.pid}`;
-  const slots = optionalInt(args, "--slots") ?? 1;
-  const maxRuns = optionalInt(args, "--max-runs");
-  const watch = hasFlag(args, "--watch");
-  const labels = swarmLabelsFromArgs(args);
-  const result = await runSwarmWorker({
-    serverUrl: normalizedServerUrl,
-    auth,
-    workerId,
-    slots,
-    labels,
-    ...(valueAfter(args, "--swarm-id") !== undefined ? { swarmId: valueAfter(args, "--swarm-id")! } : {}),
-    ...(maxRuns !== undefined ? { maxRuns } : {}),
-    ...(watch ? { watch: true } : {}),
-    ...(optionalInt(args, "--idle-timeout-ms") !== undefined ? { idleTimeoutMs: optionalInt(args, "--idle-timeout-ms")! } : {}),
-    ...(optionalInt(args, "--lease-ttl-ms") !== undefined ? { leaseTtlMs: optionalInt(args, "--lease-ttl-ms")! } : {}),
-    ...(optionalInt(args, "--poll-ms") !== undefined ? { pollTimeoutMs: optionalInt(args, "--poll-ms")! } : {}),
-    runTask: (lease, signal, progress) => runSwarmTask(args, provider, capabilities, lease, signal, progress)
-  });
-  printSwarmWorkerResult(result, hasFlag(args, "--json"));
-  return result.runs.some((run) => run.status !== "completed") ? 1 : 0;
-}
-
-async function runSwarmTask(
+/**
+ * `omega worker --swarm <hub>`: join a swarm hub outbound-only and run up to `--slots` of its members at once. Each
+ * member runs through the harness runtime (the worker's `--spec`, else the hub's member spec) or, with
+ * `--code-worker`, through Claude Code in this worker's own directory. SIGINT/SIGTERM hands running members back.
+ */
+async function swarmWorker(
   args: string[],
   provider: ProviderSetup,
   capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+  hubUrl: string
+): Promise<number> {
+  const hub = createSwarmHubClient(swarmTargetFromArgs(args, hubUrl));
+  const specPath = valueAfter(args, "--spec");
+  const spec = specPath === undefined ? undefined : parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const runMember: SwarmMemberRunner = hasFlag(args, "--code-worker")
+    ? (lease, signal, report) => runSwarmCodeWorkerMember(args, lease, signal, report)
+    : (lease, signal, report) => runSwarmHarnessMember(args, provider, capabilities, spec, lease, signal, report);
+  const stop = new AbortController();
+  const onSignal = (): void => stop.abort();
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    const maxRuns = optionalInt(args, "--max-runs");
+    const idleTimeoutMs = optionalInt(args, "--idle-timeout-ms");
+    const result = await runSwarmWorker({
+      hub,
+      workerId: valueAfter(args, "--worker-id") ?? `omega-swarm-worker-${process.pid}`,
+      slots: optionalInt(args, "--slots") ?? 1,
+      labels: swarmLabelsFromArgs(args),
+      watch: hasFlag(args, "--watch"),
+      ...(maxRuns !== undefined ? { maxRuns } : {}),
+      ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
+      signal: stop.signal,
+      runMember
+    });
+    printSwarmWorkerResult(result, hasFlag(args, "--json"));
+    return swarmWorkerExitCode(result);
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+  }
+}
+
+const SWARM_MEMBER_INSTRUCTIONS = "You are one member of an agent swarm. Complete the subtask you are given and reply with its result.";
+
+function swarmObjective(lease: SwarmWorkLease): string {
+  const objective = lease.item.payload.objective;
+  if (typeof objective !== "string" || objective.trim() === "") throw new Error(`Swarm member ${lease.item.idempotencyKey} has no objective.`);
+  return objective;
+}
+
+async function runSwarmHarnessMember(
+  args: string[],
+  provider: ProviderSetup,
+  capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>,
+  spec: AgentSpec | undefined,
   lease: SwarmWorkLease,
   signal: AbortSignal,
-  progress: (value: OmegaSwarmWorkerProgress) => void
-): Promise<SwarmWorkerTaskResult> {
-  const payload = lease.item.payload;
-  const task = typeof payload.task === "string"
-    ? payload.task
-    : typeof payload.objective === "string"
-      ? payload.objective
-      : undefined;
-  const requestedBinary = valueAfter(args, "--claude-bin") ?? (typeof payload.command === "string" && payload.command === "claude" ? payload.command : undefined);
-  if (task !== undefined || requestedBinary !== undefined) {
-    if (task === undefined) throw new Error("A swarm code-worker item requires a task.");
-    const lookup = findClaudeCodeBinary(requestedBinary !== undefined ? { explicitPath: requestedBinary } : {});
-    if (!lookup.ok) throw new Error(lookup.reason);
-    const maxTurns = optionalInt(args, "--max-turns");
-    const permissionMode = valueAfter(args, "--permission-mode");
-    const run = await runClaudeCodeWorker({
-      binary: lookup.path,
-      task,
-      cwd: typeof payload.cwd === "string" ? payload.cwd : process.cwd(),
-      signal,
-      ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
-      ...(maxTurns !== undefined ? { maxTurns } : {}),
-      ...(permissionMode !== undefined ? { permissionMode: permissionMode as "default" | "plan" | "dontAsk" | "acceptEdits" | "bypassPermissions" } : {}),
-      allowAcceptEdits: hasFlag(args, "--allow-accept-edits"),
-      allowBypassPermissions: hasFlag(args, "--allow-bypass-permissions"),
-      onProgress: ({ line }) => progress({ status: "running", lastLine: line })
-    });
-    return {
-      result: { kind: "code-worker", run: JSON.parse(JSON.stringify(run)) as JsonObject },
-      transcript: JSON.stringify(run)
-    };
-  }
+  report: Parameters<SwarmMemberRunner>[2]
+): Promise<SwarmMemberOutput> {
+  const { payload } = lease.item;
+  const agent = spec ?? parseAgentSpec(isJsonObject(payload.agent)
+    ? payload.agent
+    : { id: "swarm-member", name: typeof payload.assignee === "string" ? payload.assignee : "swarm-member", instructions: SWARM_MEMBER_INSTRUCTIONS, model: provider.id });
+  const trace = swarmProgressTrace(report);
+  const runtime = new OmegaRuntime({
+    providers: providerRegistryForAgent(provider.provider, agent),
+    memory: new InMemoryMemoryStore(),
+    trace: teeWithDefaultTraceEgress(trace),
+    ...capabilities,
+    maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
+  });
+  const output = await runtime.run(agent, { input: swarmObjective(lease), signal, metadata: { swarmTaskId: lease.item.idempotencyKey, swarmAttempt: lease.item.attempts } });
+  const text = typeof output.content === "string" ? output.content : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+  report({ lastLine: text });
+  return { output: text, transcript: [...trace.events, { kind: "run.output", output }].map((line) => JSON.stringify(line)).join("\n") };
+}
 
-  if (isJsonObject(payload.agent)) {
-    const agent = parseAgentSpec(payload.agent);
-    const runtime = new OmegaRuntime({
-      providers: providerRegistryForAgent(provider.provider, agent),
-      memory: new InMemoryMemoryStore(),
-      trace: teeWithDefaultTraceEgress(new InMemoryTraceSink()),
-      ...capabilities,
-      maxTurns: maxTurnsArg(args, DEFAULT_CLI_RUN_MAX_TURNS)
-    });
-    const input = isJsonObject(payload.input)
-      ? payload.input
-      : { input: task ?? `Execute swarm work item ${lease.item.id}.` };
-    const output = await runtime.run(agent, input as unknown as Parameters<typeof runtime.run>[1]);
-    return {
-      result: { kind: "harness", output: JSON.parse(JSON.stringify(output)) as JsonObject },
-      transcript: JSON.stringify(output)
-    };
-  }
-
-  throw new Error("Swarm work item has no supported task or agent payload.");
+async function runSwarmCodeWorkerMember(
+  args: string[],
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+  report: Parameters<SwarmMemberRunner>[2]
+): Promise<SwarmMemberOutput> {
+  const claudeBin = valueAfter(args, "--claude-bin");
+  const lookup = findClaudeCodeBinary(claudeBin !== undefined ? { explicitPath: claudeBin } : {});
+  if (!lookup.ok) throw new Error(lookup.reason);
+  report({ toolName: "claude-code", lastLine: "Claude Code started" });
+  const maxTurns = optionalInt(args, "--max-turns");
+  // The hub chooses the task, never the directory or the permission mode: both stay this worker's own.
+  const run = await runClaudeCodeWorker({
+    binary: lookup.path,
+    task: swarmObjective(lease),
+    cwd: process.cwd(),
+    signal,
+    ...(valueAfter(args, "--model") !== undefined ? { model: valueAfter(args, "--model")! } : {}),
+    ...(maxTurns !== undefined ? { maxTurns } : {})
+  });
+  if (!run.ok) throw new Error(run.reason ?? `Claude Code ended ${run.status}.`);
+  const text = run.result?.result ?? "";
+  report({ lastLine: text });
+  return { output: text, transcript: JSON.stringify(run) };
 }
 
 async function remoteWorker(args: string[], provider: ProviderSetup, serverUrl: string): Promise<number> {
@@ -9117,28 +9135,24 @@ function printWorkerResult(input: {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
+function swarmWorkerExitCode(result: SwarmWorkerResult): number {
+  return result.stoppedReason === "unauthorized" || result.runs.some((run) => run.status !== "completed") ? 1 : 0;
+}
+
 function printSwarmWorkerResult(result: SwarmWorkerResult, json: boolean): void {
   if (json) {
-    writeJson({
-      server: result.serverUrl,
-      worker: result,
-      exit: {
-        code: result.runs.some((run) => run.status !== "completed") ? 1 : 0,
-        reason: result.stoppedReason,
-        failedWorkIds: result.runs.filter((run) => run.status !== "completed").map((run) => run.workId)
-      }
-    });
+    writeJson({ worker: result, exit: { code: swarmWorkerExitCode(result), reason: result.stoppedReason } });
     return;
   }
-  process.stdout.write([
+  const lines = [
     `Worker: ${result.workerId}`,
-    `Server: ${result.serverUrl}`,
+    `Hub: ${result.serverUrl} (swarm ${result.swarmId})`,
     `Slots: ${result.slots}`,
-    `Dispatched: ${result.dispatched}`,
-    `Stopped: ${result.stoppedReason}`,
-    "",
-    ...result.runs.map((run) => `- ${run.workId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`)
-  ].join("\\n") + "\\n");
+    `Members run: ${result.dispatched}`,
+    `Stopped: ${result.stoppedReason === "unauthorized" ? "the hub refused the swarm token (401)" : result.stoppedReason}`,
+    ...result.runs.map((run) => `- ${run.taskId}: ${run.status}${run.error !== undefined ? ` (${run.error})` : ""}`)
+  ];
+  process.stdout.write(`${lines.join("\n")}\n`);
 }
 
 function printRemoteWorkerResult(input: {
@@ -9394,23 +9408,30 @@ function serverAuthFromArgs(args: string[]): ServerAuth {
   };
 }
 
-function swarmAuthFromArgs(args: string[]): ServerAuth {
-  const token = valueAfter(args, "--token") ?? valueAfter(args, "--join-token");
-  if (token === undefined || token.trim() === "") {
-    throw new Error("omega worker --swarm requires the hub-issued interim bearer in --token.");
+/** The hub, swarm and token of `omega worker --swarm`; the URL may name the swarm (`…/swarm/v1/swarms/<id>`). */
+function swarmTargetFromArgs(args: string[], hubUrl: string): { readonly serverUrl: string; readonly swarmId: string; readonly token: string } {
+  const url = new URL(hubUrl);
+  const named = /^(.*?)\/swarm\/v1\/swarms\/([^/]+)\/?$/u.exec(url.pathname);
+  const swarmId = valueAfter(args, "--swarm-id") ?? (named === null ? undefined : decodeURIComponent(named[2]!));
+  if (swarmId === undefined || swarmId.trim() === "") {
+    throw new Error("omega worker --swarm needs the swarm: --swarm-id <id>, or a hub URL ending in /swarm/v1/swarms/<id>.");
   }
-  return { enabled: true, headers: { authorization: `Bearer ${token}` } };
+  const token = valueAfter(args, "--token");
+  if (token === undefined || token.trim() === "") {
+    throw new Error("omega worker --swarm needs --token <token>: the swarm token the hub issued for this swarm.");
+  }
+  return { serverUrl: normalizeServerUrl(`${url.origin}${named === null ? url.pathname : named[1]!}`), swarmId, token };
 }
 
+/** `--labels k=v` (repeatable, or comma-separated): the worker leases only members whose labels carry these values. */
 function swarmLabelsFromArgs(args: string[]): Readonly<Record<string, string>> {
   const labels: Record<string, string> = {};
-  for (const value of valuesAfter(args, "--labels")) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) throw new Error("--labels expects k=v.");
-    const key = value.slice(0, separator).trim();
-    const label = value.slice(separator + 1).trim();
-    if (!key || !label) throw new Error("--labels expects a non-empty k=v.");
-    labels[key] = label;
+  for (const pair of valuesAfter(args, "--labels").flatMap((value) => value.split(","))) {
+    const separator = pair.indexOf("=");
+    const key = pair.slice(0, separator).trim();
+    const value = pair.slice(separator + 1).trim();
+    if (separator <= 0 || key === "" || value === "") throw new Error(`--labels expects k=v, got "${pair}".`);
+    labels[key] = value;
   }
   return labels;
 }
@@ -10442,8 +10463,10 @@ ${renderFamilyReference(FEATURES_COMMANDS)}
   ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
 ${renderFamilyReference(MEMORY_COMMANDS)}
 ${renderFamilyReference(LEARNING_COMMANDS)}
-  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787 | --swarm https://hub] [--token <swarm-token>] [--slots 4] [--labels k=v] [--swarm-id <id>] [--claude-bin <path>] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
+  omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--capabilities omega.capabilities.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>] [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
+  omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
+    Joins a swarm hub outbound-only (plain http on loopback only) and runs up to --slots members at once: without --watch it drains the members already queued, with --watch it long-polls for more, with coalesced progress, each transcript uploaded on completion, and lease heartbeats. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]

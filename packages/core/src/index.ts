@@ -475,7 +475,6 @@ export { remoteA2aAgent, RemoteA2aConversationLimitError, type RemoteA2aAgentCli
 export * from "./builder.js";
 export * from "./connectors.js";
 export * from "./runs.js";
-export * from "./runs-supervision.js";
 export * from "./streaming.js";
 export * from "./sandbox.js";
 export * from "./sandbox-remote.js";

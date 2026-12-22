@@ -42,6 +42,20 @@ export type {
   RevisionControlState,
 } from "./serve/revision-control.js";
 export { startsRun } from "./serve/front-server.js";
+export {
+  createSwarmHub,
+  type SwarmDispatchInput,
+  type SwarmHeldLease,
+  type SwarmHub,
+  type SwarmHubOptions,
+  type SwarmLease,
+  type SwarmLeaseRequest,
+  type SwarmMountOptions,
+  type SwarmProgress,
+  type SwarmResult,
+  type SwarmWorkItem,
+} from "./serve/mounts/swarm.js";
+export { startLoopbackSwarmHub, type LoopbackSwarmHub } from "./serve/swarm-loopback.js";
 export { DEV_RUN_EVENTS, startDevRunEvents } from "./serve/run-events/dev.js";
 export {
   createSlackChannelHandler,
