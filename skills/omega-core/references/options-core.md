@@ -2888,7 +2888,7 @@ Fields: `maxAttempts`, `initialIntervalMs`, `backoffFactor`, `maxIntervalMs`, `j
 
 Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/testing/scripted-model.ts`; reached from `functionModel(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `respond`.
+Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `holdsConversation (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `respond`.
 
 ## FutureAgiTraceExporterOptions
 
@@ -4184,7 +4184,7 @@ Fields: `model`, `id`, `clock`, `maxSteps`, `defaultStepCostUsd`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `buildDeliverableGemini() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `id`, `supports`, `toolResultMedia`, `honorsMaxOutputTokens`, `capabilities`, `limits`, `route`, `requestModel`, `hardBudget`, `billing`, `cacheWriteTtl`, `billingSource`, `keepsTurnHints`, `smokeContract`, `generate`, `stream`, `countTokens`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING]`.
+Fields: `id`, `supports`, `toolResultMedia`, `honorsMaxOutputTokens`, `capabilities`, `limits`, `route`, `requestModel`, `hardBudget`, `billing`, `cacheWriteTtl`, `billingSource`, `keepsTurnHints`, `holdsConversation`, `smokeContract`, `generate`, `stream`, `countTokens`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING]`.
 
 ## ModelProviderConformanceProofReceiptOptions
 
@@ -5084,7 +5084,7 @@ Fields: `name`, `command`, `args`, `cwd`, `env`, `url`, `transport`, `authTokenE
 
 Import from `@future-agi/omega-model-provider-adapter`; declared in `packages/model-provider-adapter/src/index.ts`; reached from `createOmegaModelProviderAdapter(config) (@future-agi/omega-model-provider-adapter API imported by a docs example)`.
 
-Fields: `id`, `supports`, `toolResultMedia`, `providerKind`, `providerModel`, `credentialRef`, `packageId`, `adapterFamily`, `metadata`, `generate`, `stream`, `honorsMaxOutputTokens (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`.
+Fields: `id`, `supports`, `toolResultMedia`, `providerKind`, `providerModel`, `credentialRef`, `packageId`, `adapterFamily`, `metadata`, `generate`, `stream`, `honorsMaxOutputTokens (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `holdsConversation (from ModelProvider)`.
 
 ## OmegaModelProviderConformanceKitOptions
 
@@ -7364,7 +7364,7 @@ Fields: `verificationCommand`, `observedOutput`, `reason`.
 
 Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/testing/scripted-model.ts`; reached from `scriptedModel(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `turns`.
+Fields: `stream (from ScriptedProviderOptions)`, `supports (from ScriptedProviderOptions)`, `streamDelayMs (from ScriptedProviderOptions)`, `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] (from ModelProvider)`, `[OMEGA_MODEL_PROVIDER_SPEND_BINDING] (from ModelProvider)`, `honorsMaxOutputTokens (from ModelProvider)`, `toolResultMedia (from ModelProvider)`, `capabilities (from ModelProvider)`, `limits (from ModelProvider)`, `route (from ModelProvider)`, `requestModel (from ModelProvider)`, `hardBudget (from ModelProvider)`, `billing (from ModelProvider)`, `cacheWriteTtl (from ModelProvider)`, `billingSource (from ModelProvider)`, `keepsTurnHints (from ModelProvider)`, `holdsConversation (from ModelProvider)`, `smokeContract (from ModelProvider)`, `countTokens (from ModelProvider)`, `id`, `turns`.
 
 ## SearchResultPart
 
