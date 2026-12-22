@@ -40,6 +40,7 @@ import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
 import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
+import { mentionedWords, showsItsInput, type ShellMention } from "./shell-line-mentions.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -71,6 +72,11 @@ export interface ShellLineGuardPolicy {
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   /** Existing protected paths (lexical and real), for glob patterns: `{ path, matched }`. */
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  /**
+   * What `protectedPathOf` answers for a path protected by its place. A word that is only printed, listed or searched for counts
+   * for these, not for a name protected in every folder. Omitted: it counts for whatever `protectedPathOf` answers.
+   */
+  readonly protectedPaths?: readonly string[];
   /** The command's cancellation: a cancelled command stops the glob walk early (it is never spawned). */
   readonly signal?: AbortSignal;
   /** Where a directory a glob walks, or a path read through `..`, is on the host (a Docker run's workspace, seen as the container sees it). */
@@ -99,6 +105,8 @@ export interface ShellLineVerdict {
   readonly denied?: { readonly program: string; readonly via?: string };
   readonly protectedPath?: { readonly matched: string; readonly inWord?: boolean };
   readonly unresolved: readonly ShellLineUnresolved[];
+  /** The argv, with a blank for every word that is only printed, listed or searched for. */
+  readonly unmentioned: readonly string[];
   /** True when the argv is a shell running a command line (`bash -lc <line>`). */
   readonly shellLine: boolean;
 }
@@ -195,15 +203,16 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
       const text = argv[scan.command]!;
       if (shell !== "zsh" && !BASH_READ_SHELLS.has(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
       await walk.line(text, argv.slice(scan.command + 1));
+      const unmentioned = zshDivergence === undefined ? argv.map((word, index) => (index === scan.command ? walk.unmentionedText(text) : word)) : argv;
       if (shell === "zsh") {
         await walk.zshOnlyConstructs(text);
         if (zshDivergence !== undefined) walk.zshDeniedNames(text);
       }
-      return walk.verdict(true);
+      return walk.verdict(true, unmentioned);
     }
   }
-  await walk.argvCommand(argv.map(literalShellField), processStdin);
-  return walk.verdict(false);
+  const mentions = await walk.argvCommand(argv.map(literalShellField), processStdin);
+  return walk.verdict(false, argv.map((word, index) => (mentions.has(index) ? "" : word)));
 }
 
 class ShellLineWalk implements ShellProgramHost {
@@ -220,6 +229,14 @@ class ShellLineWalk implements ShellProgramHost {
    */
   private readonly values = new Map<string, readonly string[] | undefined>();
   private readonly binding = new Map<string, string>();
+  /** The words of the line itself, and which of them are only {@link ShellMention}s. */
+  private spans: ReadonlyMap<ShellWord, readonly [number, number]> | undefined;
+  private readonly mentioned: (readonly [number, number])[] = [];
+  /** Whether the line, or one around it, pipes text to a program that may open the files it names; and to one, or a file, that keeps it. */
+  private piped = false;
+  private kept = false;
+  /** Whether a command name may run something else: after `alias`, `hash` or `enable`. */
+  private renamed = false;
   private functions: ReadonlySet<string> = new Set();
   private functionsFor: string | undefined;
 
@@ -251,18 +268,24 @@ class ShellLineWalk implements ShellProgramHost {
    * (unchanged: it skips words holding `*` `?` `$`) judges its paths; the program is looked through
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
-  async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+  async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<ReadonlyMap<number, ShellMention>> {
     const git = readsGitObjects(fields.map((field) => field.literal)); // `git show REV:FILE` reads from the top of the repository
-    for (const field of fields) if (git && field.literal?.includes(":") === true) await this.checkPath(field, { git });
+    const mentions = mentionedWords(fields.map((field) => field.literal), { shown: true, listed: true });
+    for (const [index, field] of fields.entries()) {
+      const mention = mentions.get(index);
+      if (mention === "asks" || (git && field.literal?.includes(":") === true)) await this.checkPath(field, { git, mention });
+    }
     await checkShellPrograms(this, fields, 0, stdin);
+    return mentions;
   }
 
-  verdict(shellLine: boolean): ShellLineVerdict {
+  verdict(shellLine: boolean, unmentioned: readonly string[]): ShellLineVerdict {
     return {
       ...(this.denied !== undefined ? { denied: this.denied } : {}),
       ...(this.paths.hit !== undefined ? { protectedPath: this.paths.hit } : {}),
       // Code the guard cannot see outranks a path it cannot see: the first entry is the one a gate shows.
       unresolved: [...this.unresolved.values()].sort((a, b) => Number(a.factor !== "unresolvable_shell_construct") - Number(b.factor !== "unresolvable_shell_construct")),
+      unmentioned,
       shellLine
     };
   }
@@ -275,6 +298,8 @@ class ShellLineWalk implements ShellProgramHost {
     if (CODE_VARIABLE_MENTION.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable bash or the loader runs as code");
     if (LAUNCHER_VARIABLE_ASSIGNMENT.test(text)) this.unresolve("unresolvable_shell_construct", "sets a variable naming a program git, an editor or a pager starts");
     if (/\b(?:shopt|GLOBIGNORE)\b/.test(text)) this.paths.globRelaxed = true;
+    if (this.depth === 0 && lexed.anomalies.length === 0) this.spans ??= lexed.spans;
+    this.followPipes(lexed.tokens);
     collectShellVariableFacts(lexed.tokens, this.policy.env, this.functionNames().size > 0, this.facts);
     await this.tokens(lexed.tokens, { positional: /\b(?:shift|set)\b/.test(text) ? undefined : positional });
   }
@@ -351,7 +376,10 @@ class ShellLineWalk implements ShellProgramHost {
       }
       const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
       for (const body of nested) await this.body(body, frame);
-      if (event.kind === "data") for (const field of fields) await this.checkPath(field);
+      // `[[ -f FILE ]]` opens nothing.
+      const mention = event.kind === "data" && event.cond === true ? "asks" : undefined;
+      if (event.kind === "data") for (const field of fields) await this.checkPath(field, { mention });
+      if (mention !== undefined) this.markMentioned(event.words, event.words.map(() => []), new Set());
       return [];
     }
     const pathFields: ShellFieldInfo[] = [];
@@ -367,7 +395,8 @@ class ShellLineWalk implements ShellProgramHost {
       await checkLauncherAssignment(this, name, value[0]?.literal); // `GIT_PAGER='rm f' git log`
     }
     event.words.forEach((word) => this.inspectQuoted(word));
-    const fields = event.words.flatMap((word) => expandShellWord(word, scope).map(shellFieldInfo));
+    const expanded = event.words.map((word) => expandShellWord(word, scope).map(shellFieldInfo));
+    const fields = expanded.flat();
     const excluded = exclusionOperands(fields);
     const opened: ShellFieldInfo[] = [];
     let stdin: string | undefined;
@@ -392,7 +421,9 @@ class ShellLineWalk implements ShellProgramHost {
     for (const body of nested) await this.body(body, frame);
     for (const field of pathFields) await this.checkPath(field);
     const git = readsGitObjects(fields.map((field) => field.literal));
-    for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field), git });
+    const mentions = this.mentions(fields, event.certain, opened);
+    for (const [index, field] of fields.entries()) await this.checkPath(field, { excluded: excluded.has(field), git, mention: mentions.get(index) });
+    this.markMentioned(event.words, expanded, new Set([...mentions.keys()].map((index) => fields[index]!)));
     for (const field of opened) await this.checkPath(field, { opened: true });
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     await checkShellPrograms(this, fields, 0, effectiveStdin);
@@ -499,6 +530,42 @@ class ShellLineWalk implements ShellProgramHost {
     return DIGIT_VARIABLES.has(name) ? { kind: "digits" } : unknown;
   }
 
+  /** The {@link mentionedWords} of a command of the line: none when its name, or where its output goes, is not certain. */
+  private mentions(fields: readonly ShellFieldInfo[], certain: boolean, opened: readonly ShellFieldInfo[]): ReadonlyMap<number, ShellMention> {
+    const words = fields.map((field) => field.literal);
+    this.renamed ||= /^(?:alias|hash|enable)$/.test(words.find((word) => word !== "command" && word !== "builtin") ?? "");
+    if (this.renamed || this.functionNames().size > 0 || /[<>=]\(|\bcoproc\b/.test(this.rawAll)) return new Map();
+    const shown = this.subDepth === 0 && ((certain && this.depth === 0) || !this.piped);
+    return mentionedWords(words, { shown, listed: shown && !this.kept && opened.every((target) => target.literal === "/dev/null") });
+  }
+
+  private followPipes(tokens: readonly ShellToken[]): void {
+    const readers = tokens.flatMap((token, index) => {
+      if (token.kind !== "op" || !/^\|&?$/.test(token.op)) return [];
+      const rest = tokens.slice(index + 1);
+      const end = rest.findIndex((next) => next.kind === "op");
+      return [rest.slice(0, end < 0 ? undefined : end).map((next) => (next.kind === "word" ? plainText(next) : undefined))];
+    });
+    this.piped ||= readers.some((words) => !showsItsInput(words));
+    this.kept ||= readers.some(([name]) => name === "tee") || (readers.length > 0 && tokens.some((token) => token.kind === "redirect" && token.op.includes(">") && !/^(?:\/dev\/null|\d+|-)$/.test(token.target === undefined ? "" : plainText(token.target) ?? "")));
+  }
+
+  /** Remember the words whose every field is a mention, unless a substitution in one runs a command. */
+  private markMentioned(words: readonly ShellWord[], expanded: readonly (readonly ShellFieldInfo[])[], mentions: ReadonlySet<ShellFieldInfo>): void {
+    if (this.depth > 0 || this.subDepth > 0) return;
+    for (const [index, word] of words.entries()) {
+      const span = this.spans?.get(word);
+      const plain = word.parts.every((part) => part.kind === "text" || (part.kind === "param" && part.quoted));
+      if (span !== undefined && plain && expanded[index]!.every((field) => mentions.has(field) && (field.literal !== undefined || field.unknown))) this.mentioned.push(span);
+    }
+  }
+
+  /** The line with a blank for each word remembered so. */
+  unmentionedText(text: string): string {
+    for (const [start, end] of this.mentioned) text = text.slice(0, start) + " ".repeat(end - start) + text.slice(end);
+    return text;
+  }
+
   /** Names the line defines as functions (`f() …`, `function f …`), anywhere in it. */
   functionNames(): ReadonlySet<string> {
     if (this.functionsFor !== this.rawAll) {
@@ -556,7 +623,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail });
   }
 
-  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean }): Promise<void> {
+  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined }): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
 }

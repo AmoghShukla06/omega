@@ -27,6 +27,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
+import type { ShellMention } from "./shell-line-mentions.js";
 import { expandGlobOnDisk, fieldGlobSegments, literalSegments, normalizeGlobSegments, patternCouldReference, procLinkPaths, procLinkPatterns, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -53,6 +54,7 @@ export interface ShellPathPolicy {
   readonly root?: string;
   readonly protectedPathOf?: (absolutePath: string) => Promise<string | undefined>;
   readonly protectedTargets?: readonly { readonly path: string; readonly matched: string }[];
+  readonly protectedPaths?: readonly string[];
   readonly signal?: AbortSignal;
   /** See {@link GlobBudget.directoryOnHost}: a Docker run lists its workspace, and reads each `..`, through the links the container follows. */
   readonly directoryOnHost?: (directory: string) => Promise<string | undefined>;
@@ -86,9 +88,10 @@ export class ShellPathTracker {
   /**
    * Check one expanded field, the way the file it names would be opened. `opened`: a redirect target,
    * which bash opens exactly as written. `excluded`: an exclusion operand ({@link exclusionOperands}). `git`: a word of a command
-   * that {@link readsGitObjects}.
+   * that {@link readsGitObjects}. `mention`: a word that names no file the command reads ({@link mentionedWords}); it counts only
+   * when it is itself one of the policy's `protectedPaths`.
    */
-  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean } = {}): Promise<void> {
+  async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean; readonly mention?: ShellMention | undefined } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
     if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
@@ -104,6 +107,10 @@ export class ShellPathTracker {
         for (const absolute of await this.resolve(candidate, inGit.has(candidate))) {
           const matched = await protectedPathOf(absolute);
           if (matched === undefined) continue;
+          if (options.mention !== undefined && !(candidates.includes(candidate) && (this.policy.protectedPaths?.includes(matched) ?? true))) {
+            if (options.mention === "asks") this.report("unresolvable_path_shape", "a protected name in a command that lists names or searches for text");
+            continue;
+          }
           if (pattern && !quoted.has(candidate) && !(await lstat(absolute).then(() => true, () => false))) {
             if (options.excluded !== true) this.report("unresolvable_path_shape", "a quoted pattern under a protected path, which the program it is given may expand");
             continue;
