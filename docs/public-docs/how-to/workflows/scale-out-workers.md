@@ -239,7 +239,7 @@ The CLI worker builds its controller with no lease store: `packages/cli/src/cli-
 
 <details><summary>Source</summary>
 
-Each stale run is checked in turn, and one held by a live lease is skipped: `packages/core/src/runs.ts:1327-1340`, `packages/core/src/runs.ts:1379-1389`. The lease is renewed while the run works: `packages/core/src/runs-supervision.ts:134-150`. Runs are listed oldest first: `packages/core/src/sqlite.ts:1582-1587`. Recovery runs the agent again after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
+Each stale run is checked in turn, and one held by a live lease is skipped: `packages/core/src/runs.ts:1329-1342`, `packages/core/src/runs.ts:1381-1391`. The lease is renewed while the run works: `packages/core/src/runs-supervision.ts:134-150`. Runs are listed oldest first: `packages/core/src/sqlite.ts:1582-1587`. Recovery runs the agent again after its latest saved tool turn: `packages/core/src/runs.ts:932-1149`.
 
 </details>
 

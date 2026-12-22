@@ -16,7 +16,8 @@ import {
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
 import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
-import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
+import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine } from "./chat/scheduler.js";
+import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
 import {
@@ -113,6 +114,7 @@ import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatLaunchError, maybeRunChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js";
 import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, singleTurnInput } from "./chat-command/launch-args.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js";
+import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
@@ -172,6 +174,7 @@ import {
   resolveProjectId,
   type ChatOperatingEnvironment
 } from "./chat/agent-runtime.js";
+import { localeReplyInstruction, resolveOmegaLocale } from "./chat/locale.js";
 import {
   inspectTuiSelfAwarenessHooks,
   isTuiCapabilityInquiry,
@@ -215,6 +218,7 @@ import {
   checkpointInterruptedTurn
 } from "./chat/turn-checkpoint.js";
 import { formatChatConfigDiagnostics, loadChatConfig, loadChatConfigWithDiagnostics } from "./chat/config.js";
+import { withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import {
   createChatSlashComposition,
   type ChatSlashContext
@@ -257,6 +261,7 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput } from "./chat/turn-output.js";
+import { resolveChatInitiator } from "./chat/run-initiator.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { openSocietyBrain } from "./society/brain-store.js";
 import type { SocietyBrain } from "./society/brain.js";
@@ -302,6 +307,7 @@ import type {
   ChatToolCallRecord,
   ChatTurnRecord
 } from "./chat/types.js";
+export type { ChatInitiator } from "./chat/run-initiator.js";
 
 export type {
   ChatAuditOpView,
@@ -568,7 +574,7 @@ async function runChatCommand(
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
       return writeChatUnknownFlagRefusal(io, unknownFlags, args);
     }
-    const launchRefusal = chatLaunchError(args, io.env ?? process.env);
+    const launchRefusal = chatLaunchError(args, io.env ?? process.env, io.workspace);
     if (launchRefusal !== undefined) {
       // The exit-2 usage error goes to stderr and leaves stdout empty (a --json refusal envelope prints to stdout); the exit-1 refusals print to stdout.
       if (launchRefusal.exitCode === 2 && launchRefusal.stdout !== true) process.stderr.write(launchRefusal.message);
@@ -577,6 +583,12 @@ async function runChatCommand(
     }
   }
 
+  const timeoutSpec = parseChatTimeout(args);
+  if (timeoutSpec.error !== undefined) {
+    if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: timeoutSpec.error })}\n`);
+    else (io.stderr ?? process.stderr).write(`${timeoutSpec.error}\n`);
+    return 2;
+  }
   const hardBudgetFlag = parseMaxBudgetUsdFlag(args);
   if (hardBudgetFlag.error !== undefined) {
     if (hasFlag(args, "--json")) writeOut(io, `${JSON.stringify({ ok: false, error: hardBudgetFlag.error })}\n`);
@@ -617,6 +629,11 @@ async function runChatCommand(
   // attachment composer is interactive and does not consume launch-level paths, so never silently
   // discard an explicit --image/--attach just because --tui was also supplied.
   if (launchAttachments.length > 0) args = [...args, "--no-tui"];
+
+  // Resolve the user-level state setting before --continue and before either surface opens a store.
+  // The project config is only allowed to supply this value through the user-only safety floor in config.ts.
+  const stateWorkspace = chatWorkspaceRoot(args, io);
+  io = withConfiguredChatStateDirectory(io, stateWorkspace, loadChatConfig(stateWorkspace, io.env ?? process.env).stateDir);
 
   // W1-12 — `--continue [title]`: resolve the newest (or title-matched) saved session into an
   // explicit `--session <id>` BEFORE surface routing, so the TUI and line mode both open the same
@@ -994,7 +1011,10 @@ async function runChatCommand(
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
-        sandboxPolicyOptions: launchSandboxPolicyOptions
+        sandboxPolicyOptions: {
+          ...launchSandboxPolicyOptions,
+          ...(config.setup?.shellEnvironment !== undefined ? { shellEnvironment: config.setup.shellEnvironment } : {})
+        }
       });
     } finally {
       startupActivity.stop();
@@ -1038,7 +1058,8 @@ async function runChatCommand(
   // On shutdown, stop the MCP children before exiting. Without a listener Node terminates
   // immediately, and a stdio server that ignores stdin EOF can be orphaned.
   // During an interactive line-mode turn the per-turn trigger owns the first SIGINT.
-  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined; let pipedJsonTurnFailed = false; // a failed turn of a piped --json session; the session runs on, and the command exits 1
+  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined;
+  let pipedTurnFailed = false; // a failed turn of any piped session; later turns still run, but the command exits 1
   // Loaded before the signals are taken over, so a turn creates its stream with no await in the shutdown window.
   const eventStreamModule = eventsOutput === undefined ? undefined : await import("./event-stream.js");
   const recordToolArguments = !hasFlag(args, "--no-record-tool-arguments") && process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0";
@@ -1079,18 +1100,36 @@ async function runChatCommand(
     // alive through turn settlement, even if a stuck promise has no I/O handle.
     if (eventsOutput !== undefined) timer.unref();
   });
-  const exitOnSignal = (signal: NodeJS.Signals): void => {
-    const code = signal === "SIGINT" ? 130 : 143;
-    // Last wins: a second signal of either kind during the shutdown exits at once with its own code.
-    if (stopping) process.exit(code);
-    // During an interactive turn the per-turn trigger owns the first SIGINT.
-    if (signal === "SIGINT" && turnSignalOwned) {
-      return;
-    }
-    if (signal === "SIGINT" && liveSlashCommands.size > 0) {
+  let timedOut = false;
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutMessage = timeoutSpec.milliseconds === undefined
+    ? undefined
+    : `omega chat timed out after ${formatChatTimeout(timeoutSpec.milliseconds)}`;
+  const startTimeout = (): void => {
+    if (timeoutSpec.milliseconds === undefined) return;
+    timeoutTimer = setTimeout(() => {
+      timedOut = true;
       for (const command of liveSlashCommands) command.abort();
-      return;
-    }
+      if (timeoutMessage !== undefined) {
+        (json ? io.stderr ?? process.stderr : io.stdout ?? process.stdout).write(`${timeoutMessage}\n`);
+      }
+      if (ownsProcessSignals) {
+        // The same bounded shutdown as a signal: the turn's record, the MCP children and the script
+        // approvals settle (or the deadline passes) before the exit, so no server is left running.
+        shutdownWith(CHAT_TIMEOUT_EXIT_CODE, (writeFinal) => eventStream?.finish("failed", undefined, timeoutMessage, writeFinal));
+        return;
+      }
+      stopping = true;
+      inputCoordinator.close();
+      signalTurnController?.abort();
+    }, timeoutSpec.milliseconds);
+  };
+  /**
+   * Stop the chat and exit with `code` once the active turn's record is written, the MCP children are
+   * stopped and pending script approvals are withdrawn, or once the shutdown deadline passes.
+   * `finishEvents` writes the event stream's terminal record in --events mode.
+   */
+  const shutdownWith = (code: number, finishEvents: (writeFinal?: (line: string) => void) => void): void => {
     stopping = true;
     inputCoordinator.close();
     // A natural drain of the event loop ends with this code too.
@@ -1118,13 +1157,27 @@ async function runChatCommand(
     signalShutdown = Promise.race([Promise.allSettled([finalWrite, toolRuntime.dispose(), closeScriptApprovals()]), shutdownDeadline()])
       .then(() => process.exit(code));
     try {
-      eventStream?.finish("interrupted", undefined, undefined, writeFinal);
+      finishEvents(writeFinal);
     } catch {
-      // A failed final write keeps the signal's exit code; the shutdown above proceeds.
+      // A failed final write keeps the exit code; the shutdown above proceeds.
     } finally {
       if (!finalPending) finalWritten();
     }
     signalTurnController?.abort(); // Stop the active request/retries without making exit wait for the provider.
+  };
+  const exitOnSignal = (signal: NodeJS.Signals): void => {
+    const code = signal === "SIGINT" ? 130 : 143;
+    // Last wins: a second signal of either kind during the shutdown exits at once with its own code.
+    if (stopping) process.exit(code);
+    // During an interactive turn the per-turn trigger owns the first SIGINT.
+    if (signal === "SIGINT" && turnSignalOwned) {
+      return;
+    }
+    if (signal === "SIGINT" && liveSlashCommands.size > 0) {
+      for (const command of liveSlashCommands) command.abort();
+      return;
+    }
+    shutdownWith(code, (writeFinal) => eventStream?.finish("interrupted", undefined, undefined, writeFinal));
   };
   const onSigint = (): void => exitOnSignal("SIGINT");
   const onSigterm = (): void => exitOnSignal("SIGTERM");
@@ -1148,6 +1201,7 @@ async function runChatCommand(
     eventStream = newTurnEventStream();
     eventStreamProvisional = eventStream !== undefined;
   }
+  startTimeout();
 
   // Phase 2A: a PERSISTENT governed memory store so session + project memory survives across
   // sessions and processes. Injectable (tests share one store across invocations); otherwise a core
@@ -1173,6 +1227,8 @@ async function runChatCommand(
   const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
   // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
+  // Keep the trigger identity separate from the executing agent identity for audit consumers.
+  const initiator = resolveChatInitiator(args, io.env ?? process.env);
   let activeToolSessionId = "chat-session";
   const memoryTools = createChatMemoryTools({
     memory,
@@ -1572,12 +1628,14 @@ async function runChatCommand(
   let livingMemoryCoordinator: LivingMemoryCoordinator | undefined;
   let lineSlashCommandsFn: () => readonly string[] = () => [];
   const lineChatEnvironment = (detail?: "compact" | "detailed"): ChatOperatingEnvironment => {
+    const replyLanguageInstruction = localeReplyInstruction(resolveOmegaLocale(effectiveEnv, operatorState.locale));
     const base: ChatOperatingEnvironment = {
       cwd: workspaceRoot,
       model: activeProviderId,
       permissionMode: operatorState.permissionMode,
       browserAutonomy: operatorState.browserAutonomy,
       toolSurface,
+      ...(replyLanguageInstruction !== undefined ? { replyLanguageInstruction } : {}),
       ...(userId !== undefined ? { userId } : {})
     };
     if (oneShot || io.oneShot === true || toolSurface.mode === "lean") {
@@ -2172,6 +2230,7 @@ async function runChatCommand(
         store: workspaceScheduledTaskStore(workspaceRoot, io.env ?? process.env),
         now: nowMs,
         admit: (task) => {
+          if (task.workflow !== undefined) return true;
           const refusal = scheduledLineRefusal(task.prompt);
           if (refusal === undefined) return true;
           // Coalesce refusal notices for the same task and prompt in this session.
@@ -2181,7 +2240,16 @@ async function runChatCommand(
           }
           return false;
         },
-        fire: (task) => {
+        fire: async (task) => {
+          if (task.workflow !== undefined) {
+            const admitted = scheduledWorkflowLine(task.workflow, (line, command) => resolvesToSavedWorkflow(slashRegistry, line, command));
+            if (admitted === undefined) {
+              if (!json) writeOut(io, `\n  ⏰ scheduled task ${task.id} not run: its workflow is not a loaded saved workflow. Save it and schedule it again.\n`);
+              return;
+            }
+            await dispatchLineCommand(admitted.line);
+            return;
+          }
           // A scheduled prompt is plain prompt text: a line this loop would read as a command is not enqueued.
           const refusal = scheduledPromptRefusal(task.prompt);
           if (refusal !== undefined) {
@@ -2932,6 +3000,7 @@ async function runChatCommand(
         const record: ChatTurnRecord = {
           turn,
           input: line,
+          ...(initiator !== undefined ? { initiator } : {}),
           events,
           content: streamed,
           runId: output?.id ?? "",
@@ -3028,7 +3097,7 @@ async function runChatCommand(
         turnApprovalsGranted = 0;
         turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
-        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
+        else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, ...(initiator !== undefined ? { initiator } : {}), attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
       }
       notifyLine({
@@ -3089,7 +3158,9 @@ async function runChatCommand(
       });
       lastTurnFailed = true;
       await emitLineModeNotification("turn-failed", reducedStop?.message ?? message);
-      oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
+      oneShotFailed = oneShot || reducedStop !== undefined;
+      if (!(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedTurnFailed = true;
+      // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped input lets later lines run, then exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
         break;
@@ -3319,6 +3390,7 @@ async function runChatCommand(
       content,
       ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
       toolCalls,
+      ...(initiator !== undefined ? { initiator } : {}),
       ...(learned !== undefined ? { learned } : {}),
       ...(checkpoint.record !== undefined ? { chatMemoryWrites: [checkpoint.record] } : {}),
       ...([checkpoint.memoryWarning, learningMemoryWarning].filter((warning): warning is string => warning !== undefined).length > 0
@@ -3555,11 +3627,12 @@ async function runChatCommand(
     if (pending !== undefined) {
       const message = error instanceof Error ? error.message : String(error);
       try {
-        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
+        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(initiator !== undefined ? { initiator } : {}), ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
       } catch { /* keep the original error */ }
     }
     throw error;
   } finally {
+    if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
     inputCoordinator.close(); if (liveSessionTimer !== undefined) clearInterval(liveSessionTimer); liveSessionEntry?.close();
     finishLegacySignalTurn?.();
     // Society hang-on-exit (2026-08-05 live audit case 2f): background society lanes outlive the
@@ -3593,10 +3666,11 @@ async function runChatCommand(
     workspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
+  if (timedOut) return CHAT_TIMEOUT_EXIT_CODE;
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed ? 1 : 0;
+  return oneShotFailed || pipedTurnFailed || headlessTurnFailed ? 1 : 0;
 }
 
 /**

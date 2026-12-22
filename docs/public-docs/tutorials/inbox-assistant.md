@@ -620,7 +620,7 @@ The `omega durable-task due-run` and `omega worker` commands do the same for an 
 
 <details><summary>Source</summary>
 
-Due or not, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. The attempt limit and default: `packages/core/src/runs.ts:493-501`; the duplicate and failed-attempt check: `packages/core/src/runs.ts:1752-1762`; the key it checks: `packages/core/src/durable-task.ts:1346-1352`. What a queued run carries: `packages/core/src/runs.ts:2174-2201`.
+Due or not, one night per plan: `packages/core/src/durable-task.ts:1232-1248`. The attempt limit and default: `packages/core/src/runs.ts:495-503`; the duplicate and failed-attempt check: `packages/core/src/runs.ts:1764-1774`; the key it checks: `packages/core/src/durable-task.ts:1346-1352`. What a queued run carries: `packages/core/src/runs.ts:2186-2213`.
 
 </details>
 

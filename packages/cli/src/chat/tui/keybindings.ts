@@ -38,7 +38,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃U", action: "delete to start of line" },
       // W4-06 — Emacs kill ring + composer undo/redo (real handled composer keys).
       { keys: "⌃Y", action: "yank the last ⌃K/⌃U/⌃W cut (survives submit)" },
-      { keys: "⌃Z · ⌃_", action: "undo · redo the draft (up to 200 steps)" },
+      { keys: "⌃⇧Z · ⌃_", action: "undo · redo the draft (up to 200 steps)" },
       { keys: "⌃R", action: "reverse history search", rebind: "history-search" },
       { keys: "⌃V", action: "paste clipboard (text · image attaches as @file)", rebind: "clipboard-paste" },
       { keys: "⌃G", action: "edit draft in $EDITOR", rebind: "editor" }
@@ -47,6 +47,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   {
     title: "global",
     bindings: [
+      { keys: "⌃Z", action: "suspend to the shell; `fg` resumes the TUI" },
       { keys: "⌃C", action: "interrupt the turn · clear the draft · exit when idle (press twice)" },
       { keys: "⌃P", action: "command palette", rebind: "palette" },
       // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).

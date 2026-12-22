@@ -2573,6 +2573,7 @@ The options of one `runtime.run(agent, input, options)` call, as the runtime API
 | `pendingToolTurn` | `RuntimePendingToolTurn` | No | — | Resume one previously persisted tool-call turn without another model dispatch. |
 | `receiptCarry` | `SocietyReceiptCarry` | No | — | Criterion receipts from an earlier part of this run that a transcript rewrite dropped, read back from the same checkpoint as the restored history (see `onTurnCommitted`). When it is absent, the run starts with no carried receipts. |
 | `signal` | `AbortSignal` | No | — | Aborts the run, like `RunInput.signal`; the input's signal wins when both are set. |
+| `shellJobs` | `RunShellJobs` | No | — | Reuse a host-owned background shell table instead of making one that ends with this run. |
 | `initialToolChoice` | `"auto"` \| `"none"` \| `"required"` \| `{ type: "tool"; name: ToolName }` | No | — | The provider-enforced tool choice (`"auto"`, `"none"` or `"required"`) for the first model request of this invocation only. Later turns, and the first one when it is absent, use the ordinary automatic choice. |
 | `parallelToolCalls` | `boolean` | No | — | Provider-side parallel tool-call policy for every model request in this invocation. Omit for provider defaults. Does not change `toolConcurrency`, which controls tool execution. See `ModelRequest.parallelToolCalls` for transport support. |
 | `initialReasoningEffort` | `string` | No | — | Explicit native reasoning effort for the first model request in this invocation. An empty string deliberately suppresses wrapper-injected thinking for protocol-only tool boundaries; later tool-result turns return to the provider's ordinary effort policy. |
@@ -2724,6 +2725,8 @@ Declaration (`packages/core/src/runtime.ts:1369-1370`); dispatch (`packages/core
 Declaration (`packages/core/src/runtime.ts:1371-1372`); response and collection checks (`packages/core/src/runtime.ts:5637-5642`, `packages/core/src/runtime.ts:5327-5338`, `packages/core/src/runtime.ts:5960-5961`); error fields and marked failures (`packages/core/src/model-refusal.ts:1-31`).
 
 </details>
+
+`shellJobs` hands the run a host-owned table of background shell jobs instead of one that ends with the run. A chat session passes one so a later turn can read or stop a job an earlier turn started; the host reaps the table when its session ends, and any job still running is stopped when the process exits. Leave it unset for a single run, which gets its own table.
 
 ### Subagent model
 

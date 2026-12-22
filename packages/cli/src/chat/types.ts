@@ -18,6 +18,7 @@ import type {
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInitiator } from "./run-initiator.js";
 
 export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
@@ -249,6 +250,8 @@ export interface ChatSentinelRecord {
 
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
+  /** The human or automation identity that triggered this turn, when the launch supplied one. */
+  readonly initiator?: ChatInitiator;
   readonly turn: number;
   readonly input: string;
   readonly events: readonly JsonObject[];

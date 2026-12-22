@@ -128,7 +128,7 @@ A sink is a `TraceSink`: `record(event)` returns nothing or a promise, and the r
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2589-2600`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
+`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2609-2620`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
 
 </details>
 

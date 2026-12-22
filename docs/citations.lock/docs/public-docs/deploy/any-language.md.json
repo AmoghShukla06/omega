@@ -52,8 +52,8 @@
       "sdks/python/omega_bridge/bootstrap.py:397-439": [{ "text": "try:", "sha": "927845ebc197" }],
       "sdks/python/omega_bridge/bootstrap.py:488-546": [{ "text": "def parse_request(self):", "sha": "070b4f09991f" }],
       "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:217-261": [{ "text": "if value is not None:", "sha": "0ccb3ab9261e" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:238-282": [{ "text": "if value is not None:", "sha": "0ccb3ab9261e" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3381-3382": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }
   }
 }

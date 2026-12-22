@@ -10,6 +10,7 @@ import {
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
 import type { MutableChatEffortPosture } from "./operator-effort-posture.js";
+import type { ChatLocale } from "./locale.js";
 
 export type { ChatEffortMode } from "./operator-effort.js";
 export type ChatThemeMode = "auto" | "plain" | "color";
@@ -192,6 +193,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
   fastSteering?: boolean;
   /** Active reusable named permission profile, if any. */
   permissionProfile: string | undefined;
+  /** Chat language preference; `auto` follows LC_ALL, LC_MESSAGES, LANG, then LANGUAGE. */
+  locale?: ChatLocale;
 }
 
 export interface ChatOperatorSnapshot {
@@ -227,6 +230,7 @@ export interface ChatOperatorDefaults {
   readonly statusline?: boolean;
   readonly keymap?: ChatKeymapMode;
   readonly vimMode?: boolean;
+  readonly locale?: ChatLocale;
 }
 
 export function createDefaultChatOperatorState(): ChatOperatorState {
@@ -254,7 +258,8 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     archivedAt: undefined,
     permissionMode: "default",
     browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
-    permissionProfile: undefined
+    permissionProfile: undefined,
+    locale: "auto"
   };
 }
 
@@ -285,6 +290,9 @@ export function createChatOperatorState(defaults: ChatOperatorDefaults | undefin
   if (defaults.vimMode !== undefined) {
     state.vimMode = defaults.vimMode;
     state.keymap = defaults.vimMode ? "vim" : "default";
+  }
+  if (defaults.locale !== undefined) {
+    state.locale = defaults.locale;
   }
   return state;
 }

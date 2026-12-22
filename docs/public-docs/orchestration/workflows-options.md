@@ -1250,7 +1250,7 @@ Choose `"per-invocation"` for a loop that pauses for a person on each pass, whic
 
 <details><summary>Source</summary>
 
-The declarations are `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1479-1485`; workflow trace creation and recording are `packages/core/src/workflow.ts:1228-1229`, agent forwarding is `packages/core/src/workflow.ts:2644-2647` and `packages/core/src/workflow.ts:3808-3816`, and tool-header propagation is `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
+The declarations are `packages/core/src/workflow.ts:336-338` and `packages/core/src/types.ts:1497-1503`; workflow trace creation and recording are `packages/core/src/workflow.ts:1228-1229`, agent forwarding is `packages/core/src/workflow.ts:2644-2647` and `packages/core/src/workflow.ts:3808-3816`, and tool-header propagation is `packages/core/src/trace-context/active-trace-headers.ts:83-88`.
 
 </details>
 

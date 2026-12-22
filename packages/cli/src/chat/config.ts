@@ -11,6 +11,7 @@ import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 export { ensurePrivateOmegaDir };
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { normalizeChatLocale, type ChatLocale } from "./locale.js";
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -59,6 +60,16 @@ export interface ChatTrajectDbConfig {
   readonly storePath?: string;
 }
 
+/** A project-selected shell environment for commands run by chat. */
+export type ChatShellEnvironmentKind = "venv" | "conda" | "bash-env";
+
+export interface ChatShellEnvironmentConfig {
+  /** `venv`/`conda` prepend the environment's bin directory; `bash-env` sources this file for every bash command. */
+  readonly kind: ChatShellEnvironmentKind;
+  /** Environment directory for `venv`/`conda`, or a shell file for `bash-env`; relative paths use the workspace root. */
+  readonly path?: string;
+}
+
 export interface ChatSetupConfig {
   readonly completedAt?: string;
   readonly projectId?: string;
@@ -73,6 +84,7 @@ export interface ChatSetupConfig {
   readonly realtimePolicy?: string;
   readonly notificationPolicy?: string;
   readonly smokePreference?: string;
+  readonly shellEnvironment?: ChatShellEnvironmentConfig;
   readonly sandboxRoots?: readonly string[];
   readonly verification?: readonly string[];
 }
@@ -83,6 +95,8 @@ export interface ChatTerminalPreferencesConfig {
   readonly statusline?: boolean;
   readonly keymap?: "default" | "vim";
   readonly vimMode?: boolean;
+  /** `auto` follows the operating-system locale at startup. */
+  readonly locale?: ChatLocale;
 }
 
 /** Where `omega chat --worktree` creates named checkouts. */
@@ -131,6 +145,8 @@ export interface ChatConfig {
   readonly firstByteTimeoutMs?: number;
   /** Stream silence deadline in milliseconds; 0 disables it. */
   readonly streamIdleTimeoutMs?: number;
+  /** Continue a normal turn once when its answer explicitly leaves goal work open. */
+  readonly autoContinue?: boolean;
   readonly plain?: boolean;
   readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
@@ -150,6 +166,8 @@ export interface ChatConfig {
   readonly preactionDeny?: boolean;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
+  /** User-level root for per-project chat state; project config cannot redirect this path. */
+  readonly stateDir?: string;
   readonly terminalPreferences?: ChatTerminalPreferencesConfig;
   readonly worktree?: ChatWorktreeConfig;
   readonly setup?: ChatSetupConfig;
@@ -174,11 +192,12 @@ export type ChatConfigDiagnosticCode = "invalid-json" | "invalid-shape" | "safet
  * `/instructions`, `sandboxRoots` widens the sandbox's read roots, `commands` are the build, test and lint commands
  * setup checks name, and the rest change what the session does too: `completedAt` decides whether the setup wizard
  * opens, `smokePreference` and `verification` which setup checks run, `projectId` and the policy labels what setup and
- * status report. Outside a trusted directory the user's own values (`~/.omega/config.json`) apply.
+ * status report. `shellEnvironment` controls the environment used for shell commands. Outside a trusted directory the
+ * user's own values (`~/.omega/config.json`) apply.
  */
 export const TRUST_GATED_PROJECT_SETUP_FIELDS = [
   "completedAt", "projectId", "projectInstructions", "commands", "mcpPolicy", "subagentPolicy", "realtimePolicy",
-  "notificationPolicy", "smokePreference", "sandboxRoots", "verification"
+  "notificationPolicy", "smokePreference", "shellEnvironment", "sandboxRoots", "verification"
 ] as const;
 export type ChatConfigDiagnosticSource = "user" | "project";
 
@@ -364,6 +383,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
     const value = chat[key];
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) out[key] = Math.floor(value);
   }
+  if (typeof chat.autoContinue === "boolean") out.autoContinue = chat.autoContinue;
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
   if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
@@ -402,6 +422,9 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   }
   if (typeof chat.costBudgetUsd === "number" && Number.isFinite(chat.costBudgetUsd) && chat.costBudgetUsd > 0) {
     out.costBudgetUsd = chat.costBudgetUsd;
+  }
+  if (typeof chat.stateDir === "string" && chat.stateDir.trim().length > 0) {
+    out.stateDir = chat.stateDir.trim();
   }
   const terminalPreferences = pickChatTerminalPreferencesConfig(chat.terminalPreferences);
   if (terminalPreferences !== undefined) {
@@ -765,6 +788,19 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       });
     }
     config.worktree = { ...config.worktree, allowedRoots: user.worktree.allowedRoots };
+  }
+
+  // State location is deliberately user-only: a checked-in project config must not redirect a
+  // user's transcripts, memory, or approvals to an arbitrary path when they open the repository.
+  if (project.stateDir !== undefined) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "stateDir",
+      message: "Project chat config declared stateDir; ignored for safety. Configure chat.stateDir in ~/.omega/config.json or use OMEGA_STATE_DIR."
+    });
+    if (user.stateDir !== undefined) config.stateDir = user.stateDir;
+    else delete config.stateDir;
   }
 
   // The project file can narrow the user's browser policy and cannot widen it: its allow list is cut to the user's,
@@ -1255,6 +1291,7 @@ function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreference
     statusline?: boolean;
     keymap?: "default" | "vim";
     vimMode?: boolean;
+    locale?: ChatLocale;
   } = {};
   if (typeof input.title === "string" && input.title.trim().length > 0) {
     out.title = input.title.trim().slice(0, 120);
@@ -1271,7 +1308,24 @@ function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreference
   if (typeof input.vimMode === "boolean") {
     out.vimMode = input.vimMode;
   }
+  if (typeof input.locale === "string") {
+    const locale = normalizeChatLocale(input.locale);
+    if (locale !== undefined) out.locale = locale;
+  }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function pickChatShellEnvironmentConfig(raw: unknown): ChatShellEnvironmentConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const kind = input.kind;
+  if (kind !== "venv" && kind !== "conda" && kind !== "bash-env") return undefined;
+  const configuredPath = typeof input.path === "string" ? input.path.trim() : "";
+  if ((kind === "conda" || kind === "bash-env") && configuredPath.length === 0) return undefined;
+  return {
+    kind,
+    ...(configuredPath.length > 0 ? { path: configuredPath } : {})
+  };
 }
 
 function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
@@ -1289,6 +1343,7 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
     realtimePolicy?: string;
     notificationPolicy?: string;
     smokePreference?: string;
+    shellEnvironment?: ChatShellEnvironmentConfig;
     sandboxRoots?: readonly string[];
     verification?: readonly string[];
   } = {};
@@ -1310,6 +1365,8 @@ function pickChatSetupConfig(raw: unknown): ChatSetupConfig | undefined {
   if (typeof input.realtimePolicy === "string") out.realtimePolicy = input.realtimePolicy;
   if (typeof input.notificationPolicy === "string") out.notificationPolicy = input.notificationPolicy;
   if (typeof input.smokePreference === "string") out.smokePreference = input.smokePreference;
+  const shellEnvironment = pickChatShellEnvironmentConfig(input.shellEnvironment);
+  if (shellEnvironment !== undefined) out.shellEnvironment = shellEnvironment;
   if (Array.isArray(input.sandboxRoots)) {
     out.sandboxRoots = input.sandboxRoots.filter((value): value is string => typeof value === "string");
   }

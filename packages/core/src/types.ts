@@ -1394,6 +1394,17 @@ export interface SandboxPolicy {
    */
   readonly network?: "none" | "egress" | "full";
   /**
+   * Docker-only named network to join instead of the default `bridge` network. It is off by default,
+   * and cannot be combined with `network: "none"` or `network: "egress"`.
+   */
+  readonly dockerNetwork?: string;
+  /**
+   * Docker-only opt-in access to the host Docker engine. `"host"` mounts `/var/run/docker.sock` and
+   * sets `DOCKER_HOST` inside the container. Every command then requires the normal sandbox approval
+   * gate or a `commandApprover`; without one it is refused before a container starts.
+   */
+  readonly dockerSocket?: "host";
+  /**
    * Default per-command timeout in milliseconds, used when a command sets none. When unset: 30 000 in
    * `local` mode, 60 000 in `docker` mode.
    */
@@ -1416,6 +1427,13 @@ export interface SandboxPolicy {
    * `*` is a wildcard, and arguments are never matched.
    */
   readonly commandAllowlist?: string[];
+  /**
+   * Exact shell command lines trusted by the operator. A matching line may contain constructs the
+   * allowlist cannot inspect (such as `bash -c`, `eval` or `$(...)`), but its visible programs still
+   * need to be in `commandAllowlist`. Lines are compared in the canonical form used in approval
+   * messages, for example `bash -lc 'npm run build'`.
+   */
+  readonly trustedCommandLines?: string[];
   /** Commands that may never run, matched like `commandAllowlist`. The denylist is checked first. */
   readonly commandDenylist?: string[];
   /**
@@ -2276,6 +2294,8 @@ export interface SandboxCommandResult {
   readonly timedOut: boolean;
   /** The timeout that applied to the command, in milliseconds (`0` for none). */
   readonly timeoutMs?: number;
+  /** The OS signal that terminated the command, when it was killed (for example, `SIGKILL`). */
+  readonly signal?: string;
   /** `true` when the command's `signal` stopped it. */
   readonly cancelled?: boolean;
   /**

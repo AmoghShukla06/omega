@@ -98,7 +98,7 @@ Run `/workflows` in `omega chat`:
   Save, run or fix a saved workflow: /workflows help
 ```
 
-The latest start must match command, file and scope. For `no run in this session`, use the `run` row. `bg-4 cancelled` or `bg-4 stale — stored run waiting for approval: release-approval (step approve)` is not a live wait. For `bg-4 failed at build`, inspect `/task bg-4`, fix the cause and rerun. Restart chat after editing the file.
+The latest start must match command, file and scope. For `no run in this session`, use the `run` row. `bg-4 cancelled` or `bg-4 stale — stored run waiting for approval: release-approval (step approve)` is not a live wait. For `bg-4 failed at build`, inspect `/task bg-4`, fix the cause and rerun. An edited workflow file is validated and reloaded when you run `/<name>`; no chat restart is needed.
 
 With no saved workflow, the list prints `No saved workflows.` and where to save one, in the format `omega workflow run` accepts. For missing workflows, see [names and directory trust](#lane-tools-and-permissions).
 
@@ -447,9 +447,13 @@ In the full-screen terminal, `/schedule` runs a prompt later, on a repeat, or wh
 
 A plain prompt that fires runs as a turn and sends a `schedule-fired` notification in full-screen chat. The foreground model can schedule through the approval-gated `schedule_task` tool (high risk). Line mode queues fired prompts for turns, not control answers.
 
-Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. The text-mode firing banner means the prompt was queued; a buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
+Line mode stores `in`, `at`, `every` and `on-event` schedules in `.omega/scheduled-tasks.json`. It checks for due tasks at startup and at input boundaries. Plain prompts are queued for turns; a `workflow /<name>` target starts its lane directly. A buffered operator line can run between scheduled turns. Line mode has no monitors or `fire-event`.
 
 ### Scheduled tasks run prompt text only
+
+A schedule can target a saved workflow: put `workflow /<name> [input]` after the trigger, as in `/schedule every 1d workflow /nightly release notes`. Each fire checks that `/<name>` is still a loaded saved workflow, reloads its file and starts it as a background workflow lane; an invalid edit is refused for that run. Without an open chat, the workflow stays due.
+
+Otherwise the target is plain prompt text: a schedule never turns slash commands or shell lines into control input.
 
 | What to run | What you see and what to do |
 | --- | --- |

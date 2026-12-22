@@ -43,6 +43,10 @@
       "group": "Model endpoints",
       "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:192`)."
     },
+    "OMEGA_MODEL_BASE_URLS": {
+      "group": "Model endpoints",
+      "description": "Comma-separated OpenAI-compatible endpoint URLs for `omega worker --provider chat-completions`; concurrent calls are load-balanced across endpoints and failed endpoints are cooled down. Repeat `--base-url` is the equivalent CLI form."
+    },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
       "description": "Model id that `--provider chat-completions`, the `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories use when `--model` is not passed."
@@ -625,7 +629,7 @@
     },
     "OMEGA_SERVER_URL": {
       "group": "Integrations",
-      "description": "Omega server that `omega account` signs in to when `--server` and `--url` are not passed. The default is `http://127.0.0.1:8796`. With `OMEGA_ACCOUNT_TOKEN` it is also required, to bind the token to its server (`packages/cli/src/account-command.ts:61`, `:97`, `packages/cli/src/account/session-store.ts:232-233`)."
+      "description": "Omega server that `omega account` signs in to when `--server` and `--url` are not passed. The default is `http://127.0.0.1:8796`. With `OMEGA_ACCOUNT_TOKEN` it is also required, to bind the token to its server (`packages/cli/src/account-command.ts:62`, `:98`, `packages/cli/src/account/session-store.ts:232-233`)."
     },
     "OMEGA_PAIR_URL_BASE": {
       "group": "Integrations",

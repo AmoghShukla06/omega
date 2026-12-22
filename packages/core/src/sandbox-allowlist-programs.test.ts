@@ -98,6 +98,31 @@ describe.each([local, docker])("$name commandAllowlist matches every program a c
     }
   });
 
+  it("allows an explicitly trusted exact line while keeping its programs and denylist checked", async () => {
+    const cases = [
+      {
+        command: "bash",
+        args: ["-c", "echo $(printf trusted)"],
+        line: "bash -c 'echo $(printf trusted)'",
+        allowlist: ["bash", "echo", "printf"]
+      },
+      {
+        command: "bash",
+        args: ["-c", "eval echo trusted"],
+        line: "bash -c 'eval echo trusted'",
+        allowlist: ["bash", "eval", "echo"]
+      }
+    ];
+    for (const testCase of cases) {
+      const base = { commandAllowlist: testCase.allowlist };
+      expect(await arm.refusal(base, { command: testCase.command, args: testCase.args }), testCase.line)
+        .toMatch(/not in commandAllowlist.*trustedCommandLines/);
+      expect(await arm.refusal({ ...base, trustedCommandLines: [testCase.line] }, testCase), testCase.line).toBeUndefined();
+      expect(await arm.refusal({ ...base, trustedCommandLines: [testCase.line], commandDenylist: ["echo"] }, testCase), testCase.line)
+        .toMatch(/denied by policy: echo/);
+    }
+  });
+
   it("refuses a run-time program name hidden behind more unresolved paths than the verdict keeps", async () => {
     const tildes = "echo ~a ~b ~c ~d ~e ~f ~g ~h ~i";
     for (const line of [`${tildes}; X=$(printf uname); $X -s`, `${tildes}; read -r X <<EOF\nuname\nEOF\n$X -s`]) {
@@ -140,4 +165,18 @@ describe.each([local, docker])("$name commandAllowlist matches every program a c
     expect(await arm.refusal({ ...denylist, ...shAndLs }, { command: "sh", args: ["-c", "curl x"] }))
       .toMatch(/denied by policy: curl/);
   });
+});
+
+it("runs a trusted exact nested line without an approval prompt", async () => {
+  const root = await newRoot();
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root,
+    network: "full",
+    commandAllowlist: ["bash", "echo", "printf"],
+    trustedCommandLines: ["bash -c 'echo $(printf trusted)'"]
+  } as never);
+  const result = await sandbox.run({ command: "bash", args: ["-c", "echo $(printf trusted)"] });
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.trim()).toBe("trusted");
 });

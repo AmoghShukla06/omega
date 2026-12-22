@@ -42,6 +42,8 @@ import { createServeSpeechProvider } from "../serve-speech-provider.js";
 import { createVideoTranscriptTool } from "./video-transcript-tool.js";
 import { loadChatConfig, type ChatConfig } from "./config.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
+import { getMcpSecret } from "./mcp-secrets.js";
 import {
   loadChatMcpTools,
   type ChatMcpBridgeDiagnostic,
@@ -50,7 +52,7 @@ import {
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
-import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { chatSandboxPolicy, resolveChatSecretEnvNames } from "./sandbox-policy.js";
 import { browserVisibilityNote, interactiveBrowserVisible } from "./browser-visibility.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ChatExecutedVerifierSandboxFactory } from "./omega-runtime.js";
@@ -75,6 +77,8 @@ export interface ChatToolRuntime {
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
   readonly terminalToolTimeoutMs: 0 | 60_000;
   readonly mentionSandbox: LocalSandbox;
+  /** Add a named secret to this session's shell environment after `/secret` stores it. */
+  readonly addChatSecret?: (name: string, value: string) => void;
   /** Extend the live `tool_search` index when a caller appends late-bound tools after startup. */
   readonly addSearchableTools: (tools: readonly ToolDefinition[]) => void;
   /** Remove provider-gated names from the live `tool_search` index after a capability downgrade. */
@@ -1258,6 +1262,15 @@ async function closeMcpClients(clients: Set<McpClient>): Promise<void> {
 
 export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions): Promise<ChatToolRuntime> {
   const runtimeEnv = options.io.env ?? process.env;
+  const chatSecretEnvNames = options.sandboxPolicyOptions?.secretEnv ?? resolveChatSecretEnvNames(runtimeEnv);
+  const chatSecretEnv: Record<string, string> = {};
+  for (const name of chatSecretEnvNames) {
+    const value = runtimeEnv[name] ?? getMcpSecret(name, runtimeEnv);
+    if (value !== undefined && value !== "") {
+      chatSecretEnv[name] = value;
+      registerHeldSecretValues([value]);
+    }
+  }
   const browserOriginPolicy = options.browserOriginPolicy ?? browserOriginPolicyFromConfig(options.config);
   const browserCdpEndpoint = browserCdpEndpointFromConfig(options.config, runtimeEnv);
   const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv);
@@ -1602,7 +1615,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ? (options.getExtraWritableDirs?.() ?? [])
     : [];
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
-    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, ...(options.sandboxPolicyOptions ?? {}) }, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
+    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, secretEnv: chatSecretEnvNames, ...(options.sandboxPolicyOptions ?? {}) }, chatSecretEnv, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
     : new BenchmarkIsolationSandbox(
         benchmarkIsolation,
         options.workspaceRoot,
@@ -1676,6 +1689,13 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     hardIsolationProven: benchmarkIsolation !== undefined,
     terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
     mentionSandbox,
+    ...(benchmarkIsolation === undefined ? {
+      addChatSecret: (name: string, value: string) => {
+        const setter = (mentionSandbox as LocalSandbox & { setChatSecret?: (name: string, value: string) => void }).setChatSecret;
+        if (setter === undefined) throw new Error("chat secret injection is unavailable in this sandbox");
+        setter.call(mentionSandbox, name, value);
+      }
+    } : {}),
     addSearchableTools,
     removeSearchableTools,
     browserVisible,

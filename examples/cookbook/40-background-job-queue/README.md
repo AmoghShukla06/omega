@@ -281,7 +281,7 @@ See [DurableRunWorkerOptions](../../../docs/public-docs/orchestration/durable-ru
 
 <details><summary>Source</summary>
 
-The CLI's declared-tool stubs are described at `packages/core/src/project-capabilities.ts:7-23`. The worker loop and its stop rules are at `packages/core/src/runs.ts:1572-1601`, and the options at `packages/core/src/runs.ts:405-425`.
+The CLI's declared-tool stubs are described at `packages/core/src/project-capabilities.ts:7-23`. The worker loop and its stop rules are at `packages/core/src/runs.ts:1576-1613`, and the options at `packages/core/src/runs.ts:405-427`.
 
 </details>
 

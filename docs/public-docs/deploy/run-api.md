@@ -35,6 +35,28 @@ Any other key is refused with 400 `invalid_run` and the key in `details.field`.
 
 See the [keyless HTTP example](../components/subagent-model.md#http-subagent-servets) for the request body or use the [Studio Graph walkthrough](../components/subagent-model.md#start-studio-and-post-a-fixed-choice) for copyable `omega dev` and `omega serve` commands. For variants, see [Allowed list over HTTP](../components/subagent-model.md#allowed-list-over-http) and [Inherit over HTTP](../components/subagent-model.md#inherit-over-http). Register the chosen model on the child app as well, including the parent's effective model when you send `inherit`. Use the [shared allow-list helper](../components/subagent-model.md#team-allow-list-subagent-team-policyts) to apply the same policy across HTTP, SDK and managed task inputs.
 
+## Rate limits and quotas
+
+`omega serve` bounds concurrent run-starting requests per replica. The default cap is twice the available CPU count, bounded to 4–32. Set `OMEGA_SERVE_MAX_CONCURRENT_RUNS` to a positive integer to choose a cap, or `0`, `off` or `false` to disable overload shedding. Set `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` to the whole-second retry interval (1–3600; the default is 1).
+
+When the cap is full, run-starting requests are rejected before the request body is read with HTTP `429 Too Many Requests`:
+
+<!-- verified-by: packages/agent-server/src/serve/overload-gate.test.ts -->
+```http
+HTTP/1.1 429 Too Many Requests
+retry-after: 1
+ratelimit-limit: 8
+ratelimit-remaining: 0
+ratelimit-reset: 1
+content-type: application/json; charset=utf-8
+
+{"error":{"code":"server_overloaded","message":"This agent server is at maximum concurrent run capacity; retry after the Retry-After interval."}}
+```
+
+`Retry-After` and `RateLimit-Reset` are whole seconds. `RateLimit-Limit` is the configured concurrent-run cap, and `RateLimit-Remaining: 0` means that no additional run can be admitted at that instant. The server does not queue a rejected request. Retry after the advertised interval, preferably with exponential backoff and jitter. Read endpoints and `/health` are not subject to this run-start limit.
+
+The limit is an overload guard, not a billing or usage quota. It is per server replica; it does not report provider-token usage or remaining subscription credits.
+
 ## Wait for the result: 200
 
 Without a `Prefer` header the call waits for the run to stop, then answers 200 with the run record.
@@ -129,8 +151,8 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 
 - Invalid JSON: `packages/studio/src/http/body.ts:95`.
 - `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:511` and `packages/studio-protocol/src/thread.ts:516-521`; `packages/studio-protocol/src/run.ts:233`.
-- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:513-517`.
-- 403 origin: `packages/agent-server/src/serve/front-server.ts:494-496`.
+- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:519-523`.
+- 403 origin: `packages/agent-server/src/serve/front-server.ts:500-502`.
 - `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:226`.
 - `project_not_found`: `packages/studio/src/threads/run-start.ts:226`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:525-536`.
 
@@ -362,7 +384,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 <details><summary>Source</summary>
 
 - Route and document: `packages/studio/src/routes/docs.ts:9-12`.
-- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:493-498`.
+- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:499-504`.
 
 </details>
 

@@ -55,7 +55,10 @@ import {
   type ChatBackgroundTask
 } from "./background-tasks.js";
 import {
+  backgroundMergeEventNames,
+  backgroundMergePathsOverlap,
   backgroundTaskSettlementEventNames,
+  type ChatBackgroundMergedHandler,
   type ChatBackgroundTaskSettlementHandler,
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
@@ -83,6 +86,7 @@ import {
   type TaskTreeNodeArtifactResult
 } from "./task-tree-node-artifacts.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
+import { createLaneEnvironment } from "./lane-environment.js";
 import {
   persistBackgroundArtifacts,
   persistBackgroundTaskRecords,
@@ -110,6 +114,7 @@ import {
   type K1DisplayInput, type K1FieldInput, type K1Part
 } from "./decision-surface-envelope.js";
 import { contentToText, writeOut } from "./utils.js";
+import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import type { TurnToolCallBudget } from "./turn-tool-call-budget.js";
 import { backgroundToolCallBudget, backgroundToolCallAllowanceAvailable, type CapturedBackgroundToolCallBudget } from "./background-tool-call-budget.js";
 import { createBackgroundExecutionRecorder } from "./background-execution-receipt.js";
@@ -168,6 +173,7 @@ export interface ChatBackgroundRuntimeInput {
   /** Called after a lane has been assigned its worktree and entered the running state. */
   readonly onTaskStarted?: (task: ChatBackgroundTask) => void;
   readonly onTaskSettled?: ChatBackgroundTaskSettlementHandler;
+  readonly onBackgroundMerged?: ChatBackgroundMergedHandler;
   /**
    * SOC-S2 — told the usage of each model response a lane's run gets (every attempt, also one that later fails or
    * is cancelled), so the chat's `/cost`, `/tokens` and budget sentinel count background and task-tree lanes.
@@ -188,12 +194,22 @@ export interface ChatBackgroundMergeUnavailable {
   readonly task?: ChatBackgroundTask;
 }
 
+export type ChatBackgroundFollowResult =
+  | { readonly ok: true; readonly id: string; readonly status: ChatBackgroundTaskStatus }
+  | { readonly ok: false; readonly id: string; readonly reason: "not_found" | "not_running" | "stopped" };
+
 export interface ChatBackgroundRuntime {
   readonly tasks: readonly ChatBackgroundTask[];
   readonly getBackgroundTasks: () => readonly ChatBackgroundTask[];
   readonly waitForRunningBackgroundTasks: (maxMs: number) => Promise<void>;
   /** Bounded wait for one selected live lane; unrelated running lanes are never part of the wait. */
   readonly waitForBackgroundTask: (id: string, maxMs: number) => Promise<void>;
+  /** Follow one running lane's visible model/tool stream without cancelling the lane. */
+  readonly followBackgroundTask: (
+    id: string,
+    onOutput: (text: string) => void,
+    signal?: AbortSignal,
+  ) => Promise<ChatBackgroundFollowResult>;
   /**
    * Closes this runtime to new lane launches, aborts every live lane, releases registered
    * worktrees, and checkpoints the resulting terminal state. Safe to await more than once.
@@ -392,6 +408,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // `runtime.run` signal so /cancel-task aborts the in-flight model fetch instead of letting the
   // run spend until it settles and then discarding the result.
   const laneAborts = createBackgroundLaneAbortRegistry(); const laneGate = createBackgroundLaneGate(); // ruling 313: this session's lanes reach the provider one at a time (background-lane-gate.ts)
+  const laneOutputListeners = new Map<string, Set<(text: string) => void>>();
+  const emitLaneOutput = (id: string, text: string): void => {
+    const listeners = laneOutputListeners.get(id);
+    if (listeners === undefined) return;
+    for (const listener of [...listeners]) {
+      try { listener(text); } catch { /* following a lane must never affect its execution */ }
+    }
+  };
   // Shutdown closes admission synchronously, before any subsequent lane launch can reach
   // `prepareBackgroundWorktree`. The generation also makes the guard durable if launch setup ever
   // gains an await before that filesystem boundary.
@@ -600,6 +624,38 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const recoveryPatchSecured = async (task: ChatBackgroundTask): Promise<boolean> => {
     await saveRecoveryPatch(task);
     return task.recoveryPatch !== undefined || task.worktree === undefined || !existsSync(task.worktree.path);
+  };
+
+  const followBackgroundTask = async (
+    id: string,
+    onOutput: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<ChatBackgroundFollowResult> => {
+    const task = findBackgroundTask(backgroundTasks, id);
+    if (task === undefined) return { ok: false, id, reason: "not_found" };
+    if (task.status !== "running") return { ok: false, id: task.id, reason: "not_running" };
+    if (signal?.aborted === true) return { ok: false, id: task.id, reason: "stopped" };
+    const listeners = laneOutputListeners.get(task.id) ?? new Set<(text: string) => void>();
+    listeners.add(onOutput);
+    laneOutputListeners.set(task.id, listeners);
+    let stopped = false;
+    let abort: (() => void) | undefined;
+    try {
+      const settled = task.promise.then(() => undefined);
+      const stoppedPromise = signal === undefined
+        ? undefined
+        : new Promise<void>((resolve) => {
+            abort = () => { stopped = true; resolve(); };
+            signal.addEventListener("abort", abort, { once: true });
+          });
+      await (stoppedPromise === undefined ? settled : Promise.race([settled, stoppedPromise]));
+      if (stopped) return { ok: false, id: task.id, reason: "stopped" };
+      return { ok: true, id: task.id, status: task.status };
+    } finally {
+      if (abort !== undefined && signal !== undefined) signal.removeEventListener("abort", abort);
+      listeners.delete(onOutput);
+      if (listeners.size === 0) laneOutputListeners.delete(task.id);
+    }
   };
 
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
@@ -918,6 +974,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             workspaceRoot: input.workspaceRoot,
             env: input.io.env ?? process.env
           }),
+          laneEnvironment: createLaneEnvironment({ laneId: `${input.sessionId}/${record.id}` }).variables,
           executionId: record.id, workspaceRoot: input.workspaceRoot
         });
     const backgroundApp = createdLane?.app ?? input.app;
@@ -1000,6 +1057,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
             if (backgroundStreamEventLeavesTrace(event)) {
               attemptLeftNoTrace = false;
             }
+            const content = event.kind === "model.stream.delta" || event.kind === "model.stream.reasoning"
+              ? sanitizeExternalTerminalText(contentToText(event.content))
+              : event.kind === "model.stream.tool_call" && event.toolCall !== undefined
+                ? `\n▶ ${sanitizeExternalTerminalText(String(event.toolCall.name))}\n`
+                : event.kind === "model.stream.failed"
+                  ? "\n✗ background lane stream failed\n"
+                  : "";
+            if (content.length > 0) emitLaneOutput(record.id, content);
           },
           onToolResult: (result) => {
             attemptLeftNoTrace = false;
@@ -1261,6 +1326,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       carriedTurns: 0,
       promise: Promise.resolve(),
       ...(spec.origin !== undefined ? { origin: spec.origin } : {}),
+      ...(spec.worktreeScope !== undefined ? { worktreeScope: {
+        ...(spec.worktreeScope.writeScope !== undefined ? { writeScope: [...spec.worktreeScope.writeScope] } : {}),
+        ...(spec.worktreeScope.resourceClaims !== undefined ? { resourceClaims: [...spec.worktreeScope.resourceClaims] } : {}),
+      } } : {}),
       ...(scriptLane !== undefined ? { scriptLane: { ...scriptLane } } : {})
     };
     backgroundTasks.push(record);
@@ -1356,6 +1425,18 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete task.result;
     delete task.artifact;
     const abortedInFlight = laneAborts.abort(task.id);
+    // Wait for the aborted run to settle before claiming that the lane stopped. A provider that ignores
+    // abort remains visible as "still stopping" rather than being reported as finished prematurely.
+    const cancelWaitStarted = Date.now();
+    let settled = previousStatus !== "running";
+    if (abortedInFlight) {
+      const cancellationDeadline = new Promise<false>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 1_500);
+        if (typeof timer.unref === "function") timer.unref();
+      });
+      settled = await Promise.race([task.promise.then(() => true), cancellationDeadline]);
+    }
+    const waitedMs = Math.max(0, Date.now() - cancelWaitStarted);
     // A stale lane has no run in this process, so nothing will ever settle its execution receipt: it is
     // final now. Settling it keeps a cancelled stale task-tree lane retryable. A lane with a live run
     // keeps its receipt open until the aborted run's rejection handler settles it.
@@ -1384,6 +1465,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     emitTaskSettled(task, "cancelled");
     return formatBackgroundCancelled(task, previousStatus, commandJson, {
       abortedInFlight,
+      settled,
+      waitedMs,
       worktreeReleased,
       ...(worktreeKeptForRecovery ? { worktreeKeptForRecovery: true } : {})
     });
@@ -1482,12 +1565,56 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
     // Only an applied receipt releases the checkout under the existing merge cleanup policy.
-    if (task.worktree !== undefined && receiptArtifact.mergeReceipts?.at(-1)?.status === "applied" &&
-      await recoveryPatchSecured(task)) {
-      const released = await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: task.worktree });
+    const applied = receiptArtifact.mergeReceipts?.at(-1)?.status === "applied";
+    if (task.worktree !== undefined && applied) {
+      const mergedWorktree = task.worktree;
+      const paths = [...new Set(receiptInput.deltas.map((delta) => delta.path).filter((path) => path.length > 0))];
+      const commit = mergedWorktree.commit ?? mergedWorktree.baseRef;
+      const affectedTaskIds: string[] = [];
+      const notification = `A different background lane merged ${mergedWorktree.branch} @ ${commit.slice(0, 12)} (${paths.length > 0 ? paths.join(", ") : "the merged changes"}). Rebase this lane onto the current workspace before continuing, or stop if its work is no longer needed.`;
+      for (const other of backgroundTasks) {
+        if (other.id === task.id || other.status !== "running" || other.worktree === undefined) continue;
+        const refreshedWorktree = await summarizeBackgroundWorktree(other.worktree);
+        other.worktree = refreshedWorktree;
+        const otherPaths = refreshedWorktree.changedPaths ?? [];
+        const hasOverlap = paths.some((path) => otherPaths.some((otherPath) => backgroundMergePathsOverlap(path, otherPath)));
+        other.baseBehind = {
+          mergedLaneId: task.id,
+          branch: mergedWorktree.branch,
+          commit,
+          paths,
+          overlaps: hasOverlap,
+        };
+        if (!hasOverlap) continue;
+        const ownerId = laneSteerOwners.get(other.id);
+        if (ownerId !== undefined) {
+          laneSteers.register({
+            ownerId,
+            text: notification,
+            target: { kind: "lane", taskId: other.id, source: "chat-agent" },
+            nowMs: Date.now(),
+          });
+        }
+        affectedTaskIds.push(other.id);
+      }
+      try {
+        input.onBackgroundMerged?.({
+          task,
+          branch: mergedWorktree.branch,
+          commit,
+          paths,
+          affectedTaskIds,
+          eventNames: backgroundMergeEventNames(task),
+        });
+      } catch {
+        // Merge notifications are advisory and must never block cleanup or receipt durability.
+      }
+      const released = await recoveryPatchSecured(task) &&
+        await removeBackgroundWorktree({ workspaceRoot: input.workspaceRoot, worktree: mergedWorktree });
       if (released) {
         delete task.worktree;
       }
+      await checkpointBackgroundTasks();
     }
     await checkpointBackgroundArtifacts();
     return receiptArtifact;
@@ -1665,6 +1792,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     registerExternalLaneResumer,
     waitForRunningBackgroundTasks,
     waitForBackgroundTask,
+    followBackgroundTask,
     shutdown,
     detachForExit,
     startBackgroundTask,
@@ -1722,6 +1850,8 @@ function sleepForBackgroundRetry(
 
 interface CreateBackgroundAppInput {
   readonly sandboxRoot: string;
+  /** Stable namespace inherited by shell commands in this isolated lane. */
+  readonly laneEnvironment: Readonly<Record<string, string>>;
   readonly getSubagents: () => readonly ChatSubAgentDescriptor[];
   readonly sub: { readonly spec: AgentSpec; readonly tools: readonly ToolDefinition[] };
   readonly provider: ModelProvider;
@@ -1864,7 +1994,7 @@ function laneK1Confirmation(
 }
 
 function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackgroundApp {
-  const backgroundSandbox = new LocalSandbox(chatSandboxPolicy(input.sandboxRoot));
+  const backgroundSandbox = new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment }));
   // The run's approval scope supplies provenance. The isolated gate still requires an injected channel.
   const interactive = input.isTty && input.io.confirm !== undefined;
   const backgroundApproveTool = enforceDeclinedWrites({
@@ -1900,7 +2030,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
   const backgroundApp = createOmega({
     providers: [input.provider],
-    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot)),
+    sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot, { laneEnvironment: input.laneEnvironment })),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
     middleware: [untrustedTurnRead.middleware],

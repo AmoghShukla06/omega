@@ -37,6 +37,7 @@ import {
   valueAfter
 } from "./utils.js";
 import { createTaskTreePlannerTool } from "./task-tree-tool.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { searchWorkspaceInventory } from "./context-files.js";
 import {
   createCooperativeDelegateSocietyTool,
@@ -753,6 +754,8 @@ export interface ChatOperatingEnvironment {
   readonly platform?: string;
   readonly date?: string;
   readonly model?: string;
+  /** Host-selected default response language; explicit user language requests still win. */
+  readonly replyLanguageInstruction?: string;
   readonly permissionMode?: string;
   readonly browserAutonomy?: string;
   readonly connectors?: readonly string[];
@@ -781,6 +784,9 @@ export function renderOperatingEnvironment(environment: ChatOperatingEnvironment
   if (environment.platform !== undefined && environment.platform.length > 0) lines.push(`- Platform: ${environment.platform}`);
   if (environment.date !== undefined && environment.date.length > 0) lines.push(`- Today's date: ${environment.date}`);
   if (environment.model !== undefined && environment.model.length > 0) lines.push(`- Active model: ${environment.model}`);
+  if (environment.replyLanguageInstruction !== undefined && environment.replyLanguageInstruction.length > 0) {
+    lines.push(`- ${environment.replyLanguageInstruction}`);
+  }
   if (environment.permissionMode !== undefined && environment.permissionMode.length > 0) {
     lines.push(`- Approval posture: ${environment.permissionMode} (governs which actions run without asking you)`);
   }
@@ -832,6 +838,9 @@ export function chatAgent(
     cwd: environment?.cwd ?? safeCwd(),
     platform: environment?.platform ?? `${process.platform}-${process.arch}`,
     model: environment?.model ?? model,
+    ...(environment?.replyLanguageInstruction !== undefined
+      ? { replyLanguageInstruction: environment.replyLanguageInstruction }
+      : {}),
     ...(environment?.date !== undefined ? { date: environment.date } : {}),
     ...(environment?.permissionMode !== undefined ? { permissionMode: environment.permissionMode } : {}),
     ...(environment?.browserAutonomy !== undefined ? { browserAutonomy: environment.browserAutonomy } : {}),
@@ -1032,11 +1041,7 @@ export function resolveMemoryStorePath(
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
   }
-  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
-  if (chatStateDir !== undefined && chatStateDir.length > 0) {
-    return path.join(path.resolve(chatStateDir), "chat-memory.json");
-  }
-  return path.join(workspaceRoot, ".omega", "chat-memory.json");
+  return path.join(resolveChatStateDirectory(workspaceRoot, env), "chat-memory.json");
 }
 
 export function resolveProjectId(args: readonly string[], workspaceRoot: string): string {

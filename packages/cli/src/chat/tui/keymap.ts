@@ -60,7 +60,7 @@ const RESERVED_CHORDS: Readonly<Record<string, string>> = {
   "ctrl+k": "composer line editing",
   "ctrl+u": "composer line editing",
   "ctrl+y": "composer yank",
-  "ctrl+z": "composer undo",
+  "ctrl+z": "suspend to the shell",
   "meta+b": "composer word motion",
   "meta+f": "composer word motion"
 };

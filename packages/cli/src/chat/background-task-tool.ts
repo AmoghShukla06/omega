@@ -1,4 +1,4 @@
-import type { JsonValue, ToolDefinition } from "@omega/core";
+import type { JsonObject, JsonValue, ToolDefinition } from "@omega/core";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
 import type { ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import type { OrchestrationRosterBinding } from "./orchestration-script-journal.js";
@@ -17,6 +17,10 @@ export interface BackgroundTaskToolStartSpec {
   readonly agentId: string;
   readonly task: string;
   readonly origin?: ChatBackgroundTaskOrigin;
+  readonly worktreeScope?: {
+    readonly writeScope?: readonly string[];
+    readonly resourceClaims?: readonly string[];
+  };
   /** Host-only: a governed original-node retry, never accepted in the public start tool input. */
   readonly retryOfTaskId?: string;
   /** Host-only: the orchestration-script step this lane runs, so a relaunch of the run can adopt it. */
@@ -57,6 +61,8 @@ export interface BackgroundTaskToolStartResult {
   readonly artifactOnly?: boolean;
   /** Environmental reason a write-scoped lane had no worktree (e.g. `not_git_workspace`). */
   readonly worktreeUnavailableReason?: string;
+  /** The path/resource claim admitted (or rejected) before the lane was started. */
+  readonly claim?: JsonObject;
 }
 
 export function createBackgroundTaskTool(

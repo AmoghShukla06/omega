@@ -214,7 +214,7 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 <details><summary>Source</summary>
 
-The agent contract error: `packages/core/src/agent-contract.ts:1006-1013`, `packages/core/src/agent-contract.ts:477-483`, recorded on the run by `packages/core/src/runs.ts:1091-1143`. The worker's empty poll: `packages/core/src/runs.ts:1591-1600`.
+The agent contract error: `packages/core/src/agent-contract.ts:1007-1014`, `packages/core/src/agent-contract.ts:478-484`, recorded on the run by `packages/core/src/runs.ts:1093-1145`. The worker's empty poll: `packages/core/src/runs.ts:1603-1612`.
 
 </details>
 

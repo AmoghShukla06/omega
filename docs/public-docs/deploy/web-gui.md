@@ -1,7 +1,7 @@
 # Run the local web GUI
 <!-- page: type=how-to status=ready backed-by=examples/docs/deploy/web-gui/serve.test.ts applies-to=cli,web -->
 
-Chat with Omega's built-in agent from a browser on your own machine with `omega web`, on the offline echo model or on a model endpoint you choose.
+Chat with Omega's built-in agent from a browser on your own machine with `npx @future-agi/omega web`, on the offline echo model or on a model endpoint you choose. This is a local console, not a hosted service.
 
 ## When to use
 
@@ -18,13 +18,13 @@ Chat with Omega's built-in agent from a browser on your own machine with `omega 
 ## When not to use
 
 - **Anyone else can reach the port.** The console's only login is the one-time address it prints ([Security](#security)); serve your own endpoint ([Embed an agent in a Node server](embed-in-a-node-server.md)).
-- **You work in a terminal.** Use `omega chat` ([Quickstart](../get-started/quickstart.md)).
+- **You work in a terminal.** Use `npx @future-agi/omega chat` ([Quickstart](../get-started/quickstart.md)).
 
 ## Before you start
 
-- A built checkout, with `omega` set up as the shell function from [Installation](../get-started/installation.md#check-your-setup).
+- Node.js 22.18+ and npm.
 - A directory the agent may change: its file and shell tools act there.
-- For real answers, an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio or a LiteLLM proxy), or a vendor credential saved with `omega login`.
+- For real answers, an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio or a LiteLLM proxy), or a vendor credential saved with `npx @future-agi/omega login`.
 
 ## Steps
 
@@ -34,7 +34,7 @@ Chat with Omega's built-in agent from a browser on your own machine with `omega 
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
 mkdir -p scratch
-omega web --workspace scratch
+npx @future-agi/omega web --workspace scratch
 ```
 
 ```text title="Example output (your port will differ)"
@@ -48,10 +48,10 @@ Open the printed address, token and all: it works once, in one browser ([Securit
 <!-- verified-by: examples/docs/deploy/web-gui/serve.test.ts -->
 ```bash
 export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=my-model
-omega web --backend gateway --port 8919 --workspace scratch
+npx @future-agi/omega web --backend gateway --port 8919 --workspace scratch
 ```
 
-`--backend gateway` sends each turn to the Chat Completions endpoint at `OMEGA_MODEL_BASE_URL`, as the model `OMEGA_MODEL`, with `OMEGA_MODEL_API_KEY` as a bearer token when you set it. Without `OMEGA_MODEL_BASE_URL` the command exits 1 before it opens a port. For a vendor, save its key once with `omega login`, then pass `--backend openai` or another vendor name.
+`--backend gateway` sends each turn to the Chat Completions endpoint at `OMEGA_MODEL_BASE_URL`, as the model `OMEGA_MODEL`, with `OMEGA_MODEL_API_KEY` as a bearer token when you set it. Without `OMEGA_MODEL_BASE_URL` the command exits 1 before it opens a port. For a vendor, save its key once with `npx @future-agi/omega login`, then pass `--backend openai` or another vendor name.
 
 ### Send a turn from a script
 

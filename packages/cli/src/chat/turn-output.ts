@@ -21,6 +21,7 @@ import type {
   ChatToolCallRecord,
   ChatTurnRecord
 } from "./types.js";
+import type { ChatInitiator } from "./run-initiator.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { formatPostTurnActionFooter } from "./turn-actions-surface.js";
 import {
@@ -72,6 +73,7 @@ export interface RenderFailedTurnOutputInput {
   readonly turn: number;
   readonly line: string;
   readonly message: string;
+  readonly initiator?: ChatInitiator;
   readonly attempt?: number;
   readonly maxAttempts?: number;
   /**
@@ -132,6 +134,7 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly content: string;
   readonly completionFileCheck?: ChatCompletionFileCheck;
   readonly toolCalls: readonly ChatToolCallRecord[];
+  readonly initiator?: ChatInitiator;
   readonly learned?: ChatLearnedRecord;
   /**
    * The records the chat wrote to memory itself this turn, outside the run: the project note `checkpointCompletedTurn`
@@ -209,7 +212,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: input.message, recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -218,6 +221,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       error: input.message,
       recovery
     })}\n`);
@@ -309,6 +313,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
     const record: ChatTurnRecord = {
       turn: input.turn,
       input: input.line,
+      ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       events: input.events,
       content: input.content,
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),

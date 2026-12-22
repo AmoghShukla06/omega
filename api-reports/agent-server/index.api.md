@@ -4222,9 +4222,11 @@ export interface SlackChannelHandlerConfig extends SlackChannelPostConfig {
     readonly inboundFiles?: InboundFileLimits;
     readonly indicatorReaction?: string;
     readonly indicators?: boolean;
+    readonly requireMention?: boolean;
     readonly streaming?: boolean;
     // (undocumented)
     readonly teamId: string;
+    readonly threadMentionOnly?: boolean;
 }
 
 // @public

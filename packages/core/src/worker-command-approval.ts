@@ -838,7 +838,7 @@ function matchesCommandRule(rule: string, command: string, wholeWords = false): 
     // the leading words (e.g. "git push" matches "git push origin main"); an allow rule ends at a word ("git" is not "gitx")
     return command.trim().startsWith(trimmed) && (!wholeWords || /^(?:\s|$)/u.test(command.trim().slice(trimmed.length)));
   }
-  // `*` is any run of characters within one line, read in one pass (a `.*` regex retries from every split)
+  // `*` is any run of characters, line breaks included, read in one pass (a `.*` regex retries from every split)
   return globMatches(trimmed, command.trim());
 }
 
@@ -1074,13 +1074,11 @@ function withNestingTooDeep(candidates: readonly string[], risk: OmegaCommandRis
 }
 
 /**
- * Whether a rule with `*` matches the whole text, `*` standing for any run of characters other than a line break (as
- * the `.*` it was read as before). The fixed pieces are found left to right, each at its first place after the one
- * before: no piece holds a line break, so an earlier place never loses a match a later one would make. Linear in the
- * text, where a regex of several `.*` retries every split of it. A rule whose pieces hold a line break keeps the regex.
+ * Whether a rule with `*` matches the whole text, `*` standing for any run of characters, line breaks included. The
+ * fixed pieces are found left to right, each at its first place after the one before: an earlier place never loses a
+ * match a later one would make. Linear in the text, where a regex of several `.*` retries every split of it.
  */
 function globMatches(glob: string, text: string): boolean {
-  if (/[\n\r\u2028\u2029]/u.test(glob)) return new RegExp(`^${escapeRegExp(glob).replace(/\\\*/g, ".*")}$`).test(text);
   const pieces = glob.split("*");
   const first = pieces[0]!, last = pieces.at(-1)!;
   if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
@@ -1088,10 +1086,8 @@ function globMatches(glob: string, text: string): boolean {
   let at = first.length;
   for (const piece of pieces.slice(1, -1)) {
     const found = text.indexOf(piece, at);
-    if (found < 0 || found + piece.length > end || LINE_BREAK.test(text.slice(at, found))) return false;
+    if (found < 0 || found + piece.length > end) return false;
     at = found + piece.length;
   }
-  return !LINE_BREAK.test(text.slice(at, end));
+  return true;
 }
-
-const LINE_BREAK = /[\n\r\u2028\u2029]/u;

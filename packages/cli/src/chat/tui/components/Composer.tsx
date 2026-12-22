@@ -71,6 +71,7 @@ import {
 import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js";
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
+import { bidiCursorLogicalOffset, bidiCursorVisualOffset, bidiLayout, moveBidiCursor } from "../bidi.js";
 
 // The `/model` id source the App hands back as `argumentChoices` (re-exported so the App reaches it through
 // the composer it configures).
@@ -194,6 +195,18 @@ function indexAtDisplayCol(line: string, col: number): number {
   return line.length;
 }
 
+function bidiDisplayColAtIndex(line: string, index: number): number {
+  const layout = bidiLayout(line);
+  const visualIndex = bidiCursorVisualOffset(layout, index);
+  return displayWidth(layout.text.slice(0, visualIndex));
+}
+
+function indexAtBidiDisplayCol(line: string, col: number): number {
+  const layout = bidiLayout(line);
+  const visualIndex = indexAtDisplayCol(layout.text, col);
+  return bidiCursorLogicalOffset(layout, visualIndex);
+}
+
 function wrapByDisplayWidth(line: string, width: number): string[] {
   if (!Number.isFinite(width)) return [line];
   if (line.length === 0) return [""];
@@ -258,7 +271,12 @@ export function composerVisualLines(value: string, cursor: number, width: number
         }
       }
     }
-    chunks.forEach((text, ci) => out.push(ci === cursorChunk ? { text, cursorCol: cursorColInChunk } : { text }));
+    chunks.forEach((logicalText, ci) => {
+      const layout = bidiLayout(logicalText);
+      const visualText = layout.text;
+      const visualCursor = ci === cursorChunk ? bidiCursorVisualOffset(layout, cursorColInChunk) : undefined;
+      out.push(visualCursor === undefined ? { text: visualText } : { text: visualText, cursorCol: visualCursor });
+    });
     offset += line.length + 1; // +1 for the consumed "\n"
   }
   return out;
@@ -496,6 +514,8 @@ export interface ComposerProps extends WithTheme {
    * keypress, in an order Ink does not fix, so it asks after the fact and stands down.
    */
   readonly onEscapeConsumed?: () => void;
+  /** Return true when plain Ctrl-Z suspended the terminal (composer undo is Ctrl-Shift-Z). */
+  readonly onSuspend?: () => boolean;
   /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
@@ -577,7 +597,7 @@ function cursorOnPreviousLine(v: string, c: number): number {
   if (c === lineEnd(v, c)) return prevEnd;
   const thisLine = v.slice(start, lineEnd(v, c));
   const prevLine = v.slice(prevStart, prevEnd);
-  return prevStart + indexAtDisplayCol(prevLine, displayColAtIndex(thisLine, c - start));
+  return prevStart + indexAtBidiDisplayCol(prevLine, bidiDisplayColAtIndex(thisLine, c - start));
 }
 
 /** Same visual column on the next logical line, clamped to that line's display width. */
@@ -590,7 +610,7 @@ function cursorOnNextLine(v: string, c: number): number {
   if (c === end) return nextEnd;
   const thisLine = v.slice(start, end);
   const nextLine = v.slice(nextStart, nextEnd);
-  return nextStart + indexAtDisplayCol(nextLine, displayColAtIndex(thisLine, c - start));
+  return nextStart + indexAtBidiDisplayCol(nextLine, bidiDisplayColAtIndex(thisLine, c - start));
 }
 
 function hasNonAscii(input: string): boolean {
@@ -605,14 +625,6 @@ function graphemeBefore(v: string, c: number): number {
     prev = seg.index;
   }
   return prev;
-}
-/** End index of the grapheme containing (or starting at) `c` — the ← of the next cluster boundary. */
-function graphemeAfter(v: string, c: number): number {
-  for (const seg of GRAPHEMES.segment(v)) {
-    const end = seg.index + seg.segment.length;
-    if (end > c) return end;
-  }
-  return v.length;
 }
 
 /**
@@ -932,11 +944,11 @@ function applyComposerKeyStep(
   // W1-13: a paste token is one step too — the cursor never lands inside it).
   if (key.leftArrow) {
     const tokenSpan = placeholderSpanBefore(value, cursor);
-    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.start : cursor === 0 ? 0 : graphemeBefore(value, cursor) };
+    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.start : moveBidiCursor(value, cursor, -1) };
   }
   if (key.rightArrow) {
     const tokenSpan = placeholderSpanAfter(value, cursor);
-    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.end : cursor >= value.length ? value.length : graphemeAfter(value, cursor) };
+    return { value, historyIndex, cursor: tokenSpan !== undefined ? tokenSpan.end : moveBidiCursor(value, cursor, 1) };
   }
 
   // Multiline first, history second — including a RECALLED multiline history entry. ↑ used to
@@ -1040,6 +1052,7 @@ export const Composer = memo(function Composer({
   pasteLedger,
   onQuickHelp,
   onEscapeConsumed,
+  onSuspend,
   messageDraft,
   attachmentsEnabled = true,
   hardwareCursor = false,
@@ -1150,7 +1163,7 @@ export const Composer = memo(function Composer({
   // brand-new edit (which would clobber the redo branch and make undo/redo un-cyclable).
   const suppressRecord = useRef(false);
   const emitChange = (next: string): void => {
-    // W4-06 — snapshot the state BEFORE every value change so `⌃Z` can walk back through it. This is
+    // W4-06 — snapshot the state BEFORE every value change so `⌃⇧Z` can walk back through it. This is
     // the single choke point every edit path (reducer, clipboard, menus, vim, yank) flows through.
     // T1 — the snapshot reads the AUTHORITATIVE draft, not the render-lagged prop, so undo walks the
     // edits that actually happened rather than the ones React had painted by then.
@@ -1178,7 +1191,7 @@ export const Composer = memo(function Composer({
   // The text being REPLACED goes onto the undo history first. App writes the draft for Esc-clear,
   // the Esc steer-flush, the $EDITOR round-trip and the rewind, and none of those used to be
   // undoable: an idle Esc on a long draft, or a double-tapped Esc after the flush had put queued
-  // follow-ups back in the composer, destroyed the text with no way back. ⌃Z now restores it.
+  // follow-ups back in the composer, destroyed the text with no way back. ⌃⇧Z now restores it.
   const adoptExternalDraft = (next: string): void => {
     const replaced = draftRef.current;
     if (replaced.value.length > 0 && replaced.value !== next) {
@@ -1189,7 +1202,7 @@ export const Composer = memo(function Composer({
     setCursor(next.length);
   };
   // A LAYOUT effect: it runs inside the commit, so no keypress can land between App's write being
-  // painted and the composer adopting it. As a passive effect there was a window — ⌃Z pressed right
+  // painted and the composer adopting it. As a passive effect there was a window — ⌃⇧Z pressed right
   // after an Esc-clear painted could run against the pre-clear draft and undo the wrong step.
   useLayoutEffect(() => {
     const echoed = emittedRef.current.lastIndexOf(value);
@@ -1516,15 +1529,15 @@ export const Composer = memo(function Composer({
       const yanked = yankLatest(killRing.current);
       if (yanked !== undefined && yanked.length > 0) {
         const next = value.slice(0, curCursor) + yanked + value.slice(curCursor);
-        emitChange(next); // records the pre-yank state → ⌃Z removes the yank in one atomic step
+        emitChange(next); // records the pre-yank state → ⌃⇧Z removes the yank in one atomic step
         setCursor(curCursor + yanked.length);
       }
       return;
     }
-    // W4-06 — ⌃Z undo / ⌃_ redo (raw 0x1f in legacy mode, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
+    // W4-06 — ⌃⇧Z undo (plain ⌃Z suspends) / ⌃_ redo (raw 0x1f, or CSI-u ctrl+_ / ctrl+shift+- / ctrl+/ under Kitty).
     // Restores an earlier (or re-applied) draft from the 200-step history; a paste token is one
     // recorded step, so it undoes/redoes whole. `suppressRecord` keeps the restore from re-recording.
-    const isUndo = key.ctrl && !key.meta && input === "z";
+    const isUndo = key.ctrl && key.shift && !key.meta && (input === "z" || input === "Z");
     const isRedo = input === "\x1f" || (key.ctrl && !key.meta && (input === "_" || input === "/" || (key.shift && input === "-")));
     if (isUndo || isRedo) {
       const step = isUndo
@@ -2013,6 +2026,11 @@ export const Composer = memo(function Composer({
 
   useInput((input, key) => {
     if (key.eventType === "release") {
+      return;
+    }
+    // POSIX terminals deliver Ctrl-Z to raw-mode programs as input. Let the App hand it to the
+    // shell; standalone Composer mounts without this callback and retain their editing behavior.
+    if (key.ctrl && !key.meta && !key.shift && input === "z" && onSuspend?.() === true) {
       return;
     }
     if (flushTimer.current !== undefined) {
