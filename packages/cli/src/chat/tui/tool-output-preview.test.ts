@@ -749,6 +749,17 @@ describe("a tool that returns ok: false in its own content", () => {
       .toBe("the check failed\n2 files scanned");
   });
 
+  it("masks a secret in the reason and removes terminal sequences, on the row and in the card", () => {
+    const token = ["gh", "p_", "Pl4c3h0ld3r".repeat(3), "Tok3n0"].join("");
+    const content = { ok: false, error: `\u001b[31mpush refused for ${token}\u001b[0m` };
+    const summary = summarizeToolResult("sync", content);
+    const preview = previewToolResult({ id: "c1", name: "sync", ok: true, content }, summary);
+    for (const text of [summary, preview.output, preview.raw]) {
+      expect(text).toContain("push refused for");
+      expect(text).not.toContain(token.slice(0, 20));
+      expect(text).not.toContain("\u001b");
+    }
+  });
   it("still prints a JSON document verbatim when it only looks like a failure", () => {
     const text = "{\"ok\":false,\"error\":\"example\"}";
     expect(previewToolResult({ id: "c1", name: "shell", ok: true, content: text }).output).toBe(text);

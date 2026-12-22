@@ -109,7 +109,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     const reason = contentFailureReason(content)
       ?? ["message", "reason", "summary", "status"].map((key) => (Object.hasOwn(content, key) ? content[key] : undefined))
         .find((value): value is string => typeof value === "string" && value.trim().length > 0);
-    return reason === undefined ? "failed" : `failed · ${firstLine(reason, 60)}`;
+    return reason === undefined ? "failed" : `failed · ${firstLine(safeTuiText(reason), 60)}`;
   }
 
   if (n === "browser_dom_query" && isObj(content)) {
@@ -205,3 +205,4 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { contentFailureReason } from "./tool-card-body.js";
+import { safeTuiText } from "./error-safety.js";

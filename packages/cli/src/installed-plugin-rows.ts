@@ -41,7 +41,9 @@ export function installedPluginRows(
       integrityOf: options.integrityOf ?? pluginIntegrityCheck,
     }),
     servers: plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`),
-    commands: plugin.manifest.contributes.commands.map((command) => `/plugin:${plugin.id}:${command.name}`),
+    commands: plugin.manifest.contributes.commands.map(
+      (command) => `/plugin:${plugin.id}:${command.name}`,
+    ),
     unsupportedContributions: plugin.manifest.unsupportedContributions,
   }));
 }
