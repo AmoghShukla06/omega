@@ -31,7 +31,7 @@ import {
   readChatConfigFileForWrite,
   userChatConfigPath,
   writeChatConfigFileAtomically,
-  writeProjectChatConfig,
+  withProjectFileMaxRetries, writeProjectChatConfig,
   type ChatConfig
 } from "./chat/config.js";
 import { chooseLocalServerModel, isLocalServerVendor, probeLocalServer } from "./connect/local-server-probe.js";
@@ -907,7 +907,7 @@ async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo):
       : `omega setup: ${maskEchoedSpan(answersResult.reason)}\n`);
     return 1;
   }
-  const existingConfig = loadChatConfig(workspaceRoot, env);
+  const existingConfig = withProjectFileMaxRetries(workspaceRoot, loadChatConfig(workspaceRoot, env));
   const config = mergeChatConfig(existingConfig, answersResult.config);
   const backend = config.backend ?? "echo";
   // Chat cannot resolve a backend that is neither in the provider catalog nor a registered custom

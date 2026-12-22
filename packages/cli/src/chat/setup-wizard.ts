@@ -7,6 +7,7 @@ import {
   readJsonFileSafely,
   recordSetupInstructionProvenance,
   setupInstructionProvenance,
+  withProjectFileMaxRetries,
   writeProjectChatConfig,
   type ChatConfig,
   type ChatSetupConfig,
@@ -1381,7 +1382,7 @@ export function buildChatSetupAnswerFilePlan(input: ChatSetupAnswerFilePlanInput
     };
   }
 
-  const requestedConfig = mergeChatSetupApplyConfig(input.config, answersResult.config);
+  const requestedConfig = mergeChatSetupApplyConfig(withProjectFileMaxRetries(input.workspaceRoot, input.config), answersResult.config);
   const requestedBackend = requestedConfig.backend ?? input.backend;
   const requestedModel = requestedConfig.model ?? input.model;
   const hasMcpServers = input.hasMcpServers || (requestedConfig.mcpServers?.length ?? 0) > 0;
@@ -1412,7 +1413,7 @@ export function buildChatSetupAnswerFilePlan(input: ChatSetupAnswerFilePlanInput
 }
 
 export function buildChatSetupQuestions(input: ChatSetupPlanInput): ChatSetupQuestions {
-  const plan = buildChatSetupPlan(input);
+  const plan = buildChatSetupPlan({ ...input, config: withProjectFileMaxRetries(input.workspaceRoot, input.config) });
   const proposed = plan.proposedConfig;
   const setup = proposed.setup ?? {};
   const terminalPreferences = proposed.terminalPreferences ?? {};
@@ -1773,7 +1774,7 @@ export async function buildChatSetupApply(input: ChatSetupApplyInput): Promise<C
     };
   }
 
-  const requestedConfig = mergeChatSetupApplyConfig(input.config, answersResult.config);
+  const requestedConfig = mergeChatSetupApplyConfig(withProjectFileMaxRetries(input.workspaceRoot, input.config), answersResult.config);
   const requestedBackend = requestedConfig.backend ?? input.backend;
   const requestedModel = requestedConfig.model ?? input.model;
   const hasMcpServers = input.hasMcpServers || (requestedConfig.mcpServers?.length ?? 0) > 0;
@@ -3313,7 +3314,7 @@ export async function runChatSetupWizard(input: ChatSetupWizardInput): Promise<C
   const customBackends = loadCustomProviders(input.env ?? process.env).map((provider) => provider.id.toLowerCase());
   const backend = await askSetupBackendQuestion(answerSource, write, "Provider/backend", input.backend, customBackends);
   const model = await askSetupQuestion(answerSource, write, "Default model", input.config.model ?? input.model);
-  const retries = await askSetupIntegerQuestion(answerSource, write, "Max transient retries", input.config.maxRetries ?? input.maxRetries);
+  const retries = await askSetupIntegerQuestion(answerSource, write, "Max transient retries", withProjectFileMaxRetries(input.workspaceRoot, input.config).maxRetries ?? input.maxRetries);
   const plain = await askSetupBooleanQuestion(answerSource, write, "Plain/raw rendering", input.config.plain ?? input.plain);
   write("\n  stage 2/5: Terminal experience\n");
   const terminalTitle = await askSetupTerminalTextQuestion(answerSource, write, "Terminal title (blank for untitled)", input.config.terminalPreferences?.title ?? "");

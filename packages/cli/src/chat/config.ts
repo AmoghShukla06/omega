@@ -1376,3 +1376,13 @@ export function persistUserChatTrajectDbConfig(
 import { addedProviderModelArgs } from "./added-provider-model.js";
 import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
 import { configNameDiagnostics, isEchoBackend, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
+
+/**
+ * `config` with the `maxRetries` the project file itself saves, when it saves one. Setup proposes and writes that file,
+ * so it starts from the count saved there: the loaded config leaves out one that an untrusted directory withholds, and
+ * writing the user's value or a default over it would lose it. For setup only, never for the count a run uses.
+ */
+export function withProjectFileMaxRetries(workspaceRoot: string, config: ChatConfig): ChatConfig {
+  const { maxRetries } = pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot)));
+  return maxRetries === undefined ? config : { ...config, maxRetries };
+}
