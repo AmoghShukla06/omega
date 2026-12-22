@@ -833,7 +833,7 @@ export function telegramPlainText(html: string): string;
 // @public
 export interface TelegramPoller {
     start(): Promise<boolean>;
-    stop(): void;
+    stop(graceMs?: number): Promise<number>;
 }
 
 // @public

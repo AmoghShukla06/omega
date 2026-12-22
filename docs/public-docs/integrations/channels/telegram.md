@@ -40,7 +40,7 @@ Put an agent in Telegram. Run it behind a webhook with the gateway's Telegram ad
 
 <details><summary>Source</summary>
 
-The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-468`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
+The adapter, the decoder and the poller are `packages/gateway/src/adapters/telegram.ts:20-506`: the secret-token check (`packages/gateway/src/adapters/telegram.ts:68-71`), the text-only decode (`packages/gateway/src/adapters/telegram.ts:42-57`), `reply_parameters` (`packages/gateway/src/adapters/telegram.ts:74-90`) and the 4096 limit (`packages/gateway/src/adapters/telegram.ts:23`). The adapter formats through `formatMessage` and sets `parse_mode` on text that holds markup (`packages/gateway/src/adapters/telegram.ts:127-266`).
 
 </details>
 
@@ -308,7 +308,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 <!-- annotations -->
 1. The poller builds its own Telegram adapter from the token.
 2. `start()` calls `getMe` first, and resolves `false` when Telegram refuses the token. Otherwise the loop runs in the background.
-3. The loop ends after the poll in flight.
+3. The loop ends and its open poll is closed.
 
 The poller handles each update to the end, reply included, before it asks for the next. One slow turn delays every chat.
 
@@ -381,7 +381,7 @@ With a token Telegram refuses, it exits 1 after `getMe` with `couldn't connect`.
 - Turns run one at a time, at most 4 waiting or running per sender, stopped after 10 minutes (`--turn-timeout`). Tools run as your account in the start directory: stores separate recall, not file access.
 - A tool call that needs approval is denied: nobody can answer in a chat.
 - Conversations persist, and a restart resumes each.
-- It prints one line when it replies, ignores a sender, or a turn fails, and stops with exit 0 on Ctrl-C or SIGTERM.
+- It prints one line when it replies, ignores a sender, or a turn fails, and stops with exit 0 on Ctrl-C or SIGTERM, after up to 5 seconds for the running turn.
 
 > [!CAUTION]
 > Without `--backend`, the model resolves as in `omega chat`. With `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS` set, that is Vertex AI, billed to the project of the first non-blank value in that order. Pass `--backend` on a server.
