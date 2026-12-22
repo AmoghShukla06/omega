@@ -1489,7 +1489,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    if (!inputModesEnabled) { writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out); }
+    // Fast boot leaves these to the mount while its frame may still be queued on the stream: they go through
+    // that stream (no fd, so no direct TTY write), after the frame. The output mask releases a held tail on the next write.
+    if (!inputModesEnabled) { out.write(BRACKETED_PASTE_ENABLE); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); }
     return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
 

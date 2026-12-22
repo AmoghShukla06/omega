@@ -115,6 +115,23 @@ describe("terminal mode writes stay ordered with the frames", () => {
     }
   });
 
+  it("left to the mount (fast boot, a frame already queued), the input modes go on the stdout stream, never by a direct TTY write", async () => {
+    const { written, restore } = fakeTtyStdout();
+    try {
+      const view = renderApp();
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() =>
+        expect(written.join("")).toContain(`\x1b[?2004h${KEYBOARD_ENHANCE_ENABLE}`),
+      );
+      expect(ttyWrites()).not.toContain("\x1b[?2004h");
+      view.unmount();
+      expect(ttyWrites()).toContain("\x1b[?2004l");
+    } finally {
+      disableKeyboardEnhance(process.stdout);
+      restore();
+    }
+  });
+
   it("with the input modes already on before the first frame, the mount writes none of them, and the unmount still turns them off", async () => {
     const { written, restore } = fakeTtyStdout();
     try {
