@@ -878,13 +878,13 @@ async function runChatCommand(
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
     lineInnerProvider = nextProvider;
     const budgeted = hardBudget !== undefined ? hardBudget.wrapProvider(nextProvider) : nextProvider;
-    return createChatReasoningEffortProvider(budgeted, {
+    return withChatTextToolCalling(createChatReasoningEffortProvider(budgeted, {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       ...(launchEffort?.wire !== undefined ? { getExplicitWireEffort: () => launchEffort.wire } : {}),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
-    });
+    }), hasFlag(args, CHAT_TEXT_TOOL_CALLING_FLAG), (notice) => { process.stderr.write(`omega chat: ${notice}\n`); });
   };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
@@ -3570,3 +3570,4 @@ async function applyChatWorktreeLaunch(
   if (!json) writeOut(io, formatChatWorktreeNotice(prepared));
   return { args: [...withoutWorktreeAndWorkspaceArgs(args), "--workspace", prepared.path], io: { ...io, workspace: prepared.path } };
 }
+import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "./chat/text-tool-calling-provider.js";

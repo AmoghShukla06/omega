@@ -3,6 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  EchoModelProvider,
+  InMemoryDurableRunStore,
   InMemoryMemoryStore,
   type ModelProvider,
   type ModelRequest,
@@ -11,6 +13,8 @@ import {
   type ToolCall,
 } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { chatCommand } from "../chat-command.js";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 
@@ -204,5 +208,73 @@ describe("TUI text tool-calling", () => {
     expect(messages.some((message) => message.text.includes("Text tool-calling active"))).toBe(
       false,
     );
+  }, 60_000);
+
+  it("keeps the offline echo model answering, with or without the flag", async () => {
+    for (const args of [[], ["--text-tool-calling"]]) {
+      const { messages } = await startTui(new EchoModelProvider(), args);
+      await vi.waitFor(
+        () =>
+          expect(
+            messages.some(
+              (message) =>
+                message.role === "assistant" &&
+                message.text.includes("Echo: Find the needle in the workspace."),
+            ),
+          ).toBe(true),
+        { timeout: 15_000 },
+      );
+    }
+  }, 60_000);
+
+  it("runs text tool calls in line mode too, and says so on stderr", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-text-tools-line-"));
+    workspaces.push(root);
+    await writeFile(path.join(root, "needle.txt"), "needle\n", "utf8");
+    const provider = new TextToolFixtureProvider("unknown");
+    const out: string[] = [];
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      const code = await chatCommand(
+        ["--no-tui", "--model", provider.id, "--lean", "--text-tool-calling"],
+        {
+          stdout: { write: (value: string) => out.push(value) > 0 },
+          isTty: false,
+          provider,
+          workspace: root,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          env: { ...process.env, HOME: root, OMEGA_HOME: path.join(root, ".omega-home") },
+          stdin: (async function* () {
+            yield "Find the needle in the workspace.";
+          })(),
+        },
+      );
+      expect(code).toBe(0);
+      expect(stderr.mock.calls.map(([text]) => String(text)).join("")).toContain(
+        "omega chat: Text tool-calling active for text-tool-fixture; responses will not stream.",
+      );
+    } finally {
+      stderr.mockRestore();
+    }
+    expect(out.join("")).toContain("Found needle.");
+    expect(provider.streamCalls).toBe(0);
+  }, 60_000);
+
+  // Last: a refused held credential blocks model calls for the rest of the process.
+  it("stops re-asking a malformed reply once held-credential admission is refused", async () => {
+    const provider = new TextToolFixtureProvider("no");
+    let calls = 0;
+    provider.generate = async () => {
+      calls += 1;
+      expect(() => registerHeldSecretValues([1 as unknown as string])).toThrow();
+      return { content: "Action: not_a_tool\nAction Input: {}" };
+    };
+    const { messages } = await startTui(provider, []);
+    await vi.waitFor(
+      () => expect(messages.some((message) => message.text.includes("held credential"))).toBe(true),
+      { timeout: 15_000 },
+    );
+    expect(calls).toBe(1);
   }, 60_000);
 });

@@ -1,12 +1,6 @@
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js";
 import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "../auto-model-selector.js";
 import { catalogModelsForVendor } from "./model-catalog.js";
-import { chatProviderCatalogEntryForBackend } from "../provider-catalog.js";
-import {
-  CHAT_TEXT_TOOL_CALLING_FLAG,
-  prepareChatTextToolCallingProvider,
-  textToolCallingNotice,
-} from "../text-tool-calling-provider.js";
 import {
   recordEgressHostSource,
   snapshotEgressHostEntries,
@@ -5540,10 +5534,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // provider-bound organs) receives this one shared wrapper, so a transient model call is
   // retried in place before a whole turn can consider route failover.
   const retryingProviders = new WeakMap<ModelProvider, ModelProvider>();
-  const textToolCallingNotices = new WeakSet<ModelProvider>();
-  const textToolCallingAllowedForBackend = (backend: string): boolean =>
-    hasFlag(options.args, CHAT_TEXT_TOOL_CALLING_FLAG) &&
-    (isLocalServerVendor(backend) || chatProviderCatalogEntryForBackend(backend) === undefined);
   // Every consumer shares the wrapper, so only the foreground turn's OWN requests (the live agent's
   // id — lanes are `chat-sub-*`, the verifier `chat-model-skeptic-verifier`) may paint the HUD.
   const transportRetryHud = createTransportRetryHud({
@@ -5557,7 +5547,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
     providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
   );
-  const prepareLiveProvider = (provider: ModelProvider, backend = activeBackend): ModelProvider => {
+  const prepareLiveProvider = (provider: ModelProvider): ModelProvider => {
     if (
       providerDeadlinePolicy.providerOperationDeadline === "none" &&
       provider.id !== TUI_TERMINAL_BENCH_RELEASE_MODEL
@@ -5566,27 +5556,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         `Terminal-Bench release mode refuses provider rebinds away from ${TUI_TERMINAL_BENCH_RELEASE_MODEL}.`
       );
     }
-    const textToolCalling = prepareChatTextToolCallingProvider(provider, {
-      allowUnknown: textToolCallingAllowedForBackend(backend),
-    });
-    if (textToolCalling.active && !textToolCallingNotices.has(provider)) {
-      textToolCallingNotices.add(provider);
-      handlers?.onMessage({
-        id: `text-tool-calling-${createIdentifierSuffix()}`,
-        role: "system",
-        text: textToolCallingNotice(provider),
-      });
-    }
-    const effectiveProvider = textToolCalling.provider;
     // The provider the session's requests now take, cached wrapper or not: `/effort` and `/fast` read its route.
-    liveInnerProvider = effectiveProvider;
+    liveInnerProvider = provider;
     const cached = retryingProviders.get(provider);
-    if (cached !== undefined) {
-      return cached;
-    }
+    if (cached !== undefined) return cached;
     const observedProvider = releaseRuntimeObservation === undefined
-      ? effectiveProvider
-      : instrumentTuiReleaseProviderOperations(effectiveProvider, releaseRuntimeObservation);
+      ? provider
+      : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
     const reasoningProvider = decorateReasoningProvider(observedProvider);
@@ -5616,9 +5592,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetryResume: transportRetryHud.onRetryResume,
             },
           );
-    const prepared = providerDeadlinePolicy.providerOperationDeadlineMs === undefined
+    const bounded = providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
+    const prepared = withChatTextToolCalling(bounded, hasFlag(options.args, CHAT_TEXT_TOOL_CALLING_FLAG), (text) =>
+      handlers?.onMessage({ id: `text-tool-calling-${createIdentifierSuffix()}`, role: "system", text }));
     retryingProviders.set(provider, prepared);
     return prepared;
   };
@@ -5637,7 +5615,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }
     const effortRebind: TuiResolvedProviderRebind = {
       ...rebind,
-      provider: prepareLiveProvider(rebind.provider, rebind.vendor),
+      provider: prepareLiveProvider(rebind.provider),
     };
     if (registerLiveProvider !== undefined && registerLiveAgent !== undefined) {
       const applied = applyTuiProviderRebind({
@@ -14549,3 +14527,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { CHAT_TEXT_TOOL_CALLING_FLAG, withChatTextToolCalling } from "../text-tool-calling-provider.js";
