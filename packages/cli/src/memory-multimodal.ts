@@ -118,6 +118,14 @@ function parseTenantFromArgs(args: readonly string[]): MediaVaultTenant {
   };
 }
 
+/** `fetch`, once the managed policy permits the model. Asked per call: a text file is ingested without one. */
+function permittedFetch(env: NodeJS.ProcessEnv, model: string, provider: string): (input: string, init?: RequestInit) => Promise<Response> {
+  return async (input, init) => {
+    requirePermittedModel(env, model, provider);
+    return globalThis.fetch(input, init);
+  };
+}
+
 function resolveAdaptersFromEnv(
   args: readonly string[],
   deps: MemoryMultimodalCommandDeps
@@ -127,16 +135,16 @@ function resolveAdaptersFromEnv(
   const model = flagValue(args, "--model");
   const geminiKey = env.GEMINI_API_KEY ?? env.GOOGLE_API_KEY;
   if (typeof geminiKey === "string" && geminiKey.trim().length > 0) {
-    requirePermittedModel(env, model ?? DEFAULT_GEMINI_MULTIMODAL_MODEL, "google");
     return createGeminiMultimodalAdapters({
+      fetch: permittedFetch(env, model ?? DEFAULT_GEMINI_MULTIMODAL_MODEL, "google"),
       apiKey: geminiKey.trim(),
       ...(model !== undefined ? { model } : {})
     });
   }
   const openRouterKey = env.OPENROUTER_API_KEY;
   if (typeof openRouterKey === "string" && openRouterKey.trim().length > 0) {
-    requirePermittedModel(env, model ?? DEFAULT_OPENROUTER_MULTIMODAL_MODEL, "openrouter");
     return createOpenRouterMultimodalAdapters({
+      fetch: permittedFetch(env, model ?? DEFAULT_OPENROUTER_MULTIMODAL_MODEL, "openrouter"),
       apiKey: openRouterKey.trim(),
       ...(model !== undefined ? { model } : {})
     });
