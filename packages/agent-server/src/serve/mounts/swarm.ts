@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -565,6 +565,18 @@ function resultOf({ item, sequence, at }: SwarmSettledItem): SwarmResult {
   };
 }
 
+/** The hub's file holds members' prompts, results and mail, so only the server's own user may read it. */
+function keepPrivate(file: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    closeSync(openSync(file, "wx", 0o600));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    // By path: closing a descriptor on a file SQLite has open would drop this process's locks on it.
+    chmodSync(file, 0o600);
+  }
+}
+
 export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
@@ -574,6 +586,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     "ownerId",
   );
   const databasePath = options.databasePath;
+  if (databasePath !== undefined && databasePath !== ":memory:") keepPrivate(databasePath);
   const queueStore =
     options.queue === undefined && databasePath !== undefined
       ? createWorkQueueSqliteEventStore({ databasePath })
@@ -616,6 +629,7 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       databasePath !== undefined && databasePath !== ":memory:"
         ? `${databasePath}.artifacts`
         : (artifactDir = mkdtempSync(path.join(tmpdir(), "omega-swarm-artifacts-")));
+    mkdirSync(root, { recursive: true, mode: 0o700 });
     return (artifactStore = createArtifactFs({ root }));
   };
   // The lease a worker names must still be live, in its swarm, under the shard fence it was issued with.

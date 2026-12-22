@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -56,6 +56,25 @@ const boardStatus = (hub: SwarmHub, subtaskId: string) =>
   hub.queryMembers("alpha").members.find((member) => member.id === `squad/${subtaskId}`)?.status;
 
 describe("swarm hub results across a restart", () => {
+  it.skipIf(process.platform === "win32")(
+    "keeps its file to its own user, a file left open to others included",
+    () => {
+      const files = ["", "-wal", "-shm"].map((suffix) => `${databasePath()}${suffix}`);
+      const shared = (): string[] =>
+        files.filter(
+          (file) => ((statSync(file, { throwIfNoEntry: false })?.mode ?? 0) & 0o077) !== 0,
+        );
+      const first = open();
+      enqueue(first, "a");
+      expect(statSync(databasePath()).size).toBeGreaterThan(0);
+      expect(shared()).toEqual([]);
+      shut(first);
+      chmodSync(databasePath(), 0o644);
+      enqueue(open(), "b");
+      expect(shared()).toEqual([]);
+    },
+  );
+
   it("numbers results as they settle and resumes `after` with none lost and none repeated", async () => {
     const first = open();
     for (const id of ["a", "b", "c"]) enqueue(first, id);
