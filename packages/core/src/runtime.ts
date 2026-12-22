@@ -4178,7 +4178,7 @@ export class OmegaRuntime {
       // `actionFollowThroughProposal`); undefined otherwise. The send-back below also needs that action to be a mutating tool offered in the turn.
       const actionFollowThroughProposes = actionFollowThroughMax > 0 && pendingResponse === undefined
         ? actionFollowThroughProposal(messages) : undefined;
-      let actionFollowThroughContinuations = 0;
+      let actionFollowThroughContinuations = 0; placeRecalledMemoryInTurn(prepared, agent, pendingToolTurn === undefined); // recallPlacement "turn": after the reads of the input as the caller wrote it
       // Set once this run plans or runs a tool call. A flag, not a slice of `messages`: context management rewrites the transcript in place.
       let actionFollowThroughToolCalled = false;
       // Set once a tool turn calls a proposed mutating tool: the model acted on the reply, so no skip is traced.
@@ -11090,7 +11090,7 @@ export class OmegaRuntime {
     };
     const initial: { -readonly [Key in keyof InitialMessagePlan]: InitialMessagePlan[Key] } = {
       systemPrompt: "", messages: [], contextPack, capturePack, ...(refreshBlocks ? { refreshBlocks } : {}),
-      renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
+      renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? "" : renderContextPack(pack), procedures.text].filter(Boolean).join("\n\n")
     };
     const captureContext = async () => {
       const captured = await capturePack(contextPack);
@@ -13428,7 +13428,7 @@ function freshStartConversationTurns(messages: readonly Message[]): Message[] {
 }
 
 function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {
-  const kept = freshStartConversationTurns(messages);
+  const kept = withTurnRecallBlock(messages, freshStartConversationTurns(messages));
   if (kept.length === 0 || freshStartMessages.length === 0) return [...freshStartMessages];
   return [...freshStartMessages.slice(0, -1), ...kept, freshStartMessages.at(-1)!];
 }
@@ -14010,3 +14010,123 @@ function sanitizedRunInput(input: RunInput): RunInput {
 // After every line the docs cite: a command the sandbox refused before it started changed nothing (sandbox-command-refusal.ts).
 import { commandNeverStarted } from "./sandbox-command-refusal.js";
 import { contractFindingAfter, contractVerificationMetadata, workedSinceFailedCheck, type ContractVerificationFinding } from "./contract-verification-report.js";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * `MemoryPolicy.recallPlacement`: only an own data property equal to `"turn"` selects the turn placement. Inherited
+ * values, accessors (never invoked) and every other value keep `"system"`, the placement runs had before the option.
+ */
+function recallPlacementIsTurn(agent: AgentSpec): boolean {
+  const memory: unknown = ownField(agent, "memory");
+  if (memory === null || typeof memory !== "object") return false;
+  const placement = Object.getOwnPropertyDescriptor(memory, "recallPlacement");
+  return placement !== undefined && Object.hasOwn(placement, "value") && placement.value === "turn";
+}
+
+/**
+ * The run's context pack as the `<recalled-memory>` block of the turn placement, or `""` when the pack renders
+ * nothing. The heading the default renderer writes, `Memory context (<version id>, estimated <n> tokens):`
+ * (`legacyPackHeading` in memory.ts), becomes `Memory context:`, the heading of the evidence renderer, so the block
+ * carries no version id or token estimate. A closing tag inside the body is escaped the way
+ * `renderFencedContextPack` escapes its own fence, so recalled text cannot end the block early.
+ */
+function recalledMemoryTurnBlock(pack: ContextPack): string {
+  const rendered = renderContextPack(pack);
+  if (rendered === "") return "";
+  const versionedHeading = `Memory context (${pack.version.id}, estimated ${pack.totalEstimatedTokens} tokens):`;
+  const body = rendered.startsWith(versionedHeading) ? `Memory context:${rendered.slice(versionedHeading.length)}` : rendered;
+  const safeBody = body.replace(/<\/recalled-memory\b/giu, "\\u003c/recalled-memory");
+  return `<recalled-memory>\n${safeBody}\n</recalled-memory>`;
+}
+
+/**
+ * With `recallPlacement: "turn"`, puts the run's recalled-memory block at the start of the run's input user message
+ * (the last message of a starting transcript), in place: the conversation-turn bookkeeping is keyed on this array.
+ * The caller runs it after the input has been read as the caller wrote it (the semantic goal, which also feeds the
+ * automatic user-message memory write, and the action follow-through reply), so those reads never see recalled
+ * text. A resumed transcript already holds the block it was checkpointed with and is left as it is; so is a run
+ * whose pack renders nothing. A string input becomes `<block>\n\n<input>`; a parts input gains a leading text part.
+ * The user turns recorded for this transcript (the context manager's goal anchor and a fresh start's kept turns)
+ * drop the blocks the turns carry, resumed transcripts included, so they read the user's words, as under `"system"`.
+ * The run's own block is recorded for the transcript (`turnRecallBlockByTranscript`) so a fresh start, which drops
+ * the transcript and rebuilds it from the recall-free system prompt, puts the block back; a resumed transcript
+ * records the block its latest user turn carries.
+ */
+function placeRecalledMemoryInTurn(
+  prepared: { readonly initial: InitialMessagePlan; readonly messages: Message[] },
+  agent: AgentSpec,
+  startingTranscript: boolean
+): void {
+  if (!recallPlacementIsTurn(agent) || turnRecallBlockByTranscript.has(prepared.messages)) return; // placed once per transcript
+  const recordedTurns = conversationUserTurnsByTranscript.get(prepared.messages);
+  if (recordedTurns !== undefined) conversationUserTurnsByTranscript.set(prepared.messages, recordedTurns.map(withoutRecalledMemoryBlock));
+  if (!startingTranscript) {
+    const resumedInput = [...prepared.messages].reverse().find(isConversationTurn);
+    const resumedBlock = resumedInput === undefined ? undefined : leadingRecalledMemoryBlock(resumedInput);
+    if (resumedBlock !== undefined) turnRecallBlockByTranscript.set(prepared.messages, resumedBlock);
+    return;
+  }
+  const index = prepared.messages.length - 1;
+  const input = prepared.messages[index];
+  if (input === undefined || input.role !== "user") return;
+  const block = recalledMemoryTurnBlock(prepared.initial.contextPack);
+  if (block === "") return;
+  turnRecallBlockByTranscript.set(prepared.messages, block);
+  const blockPart: ContentPart = { type: "text", text: block };
+  prepared.messages[index] = {
+    ...input,
+    content: typeof input.content === "string" ? `${block}\n\n${input.content}` : [blockPart, ...input.content]
+  };
+}
+
+/** A user turn without the leading `<recalled-memory>` block the turn placement gave it; any other turn as it is. */
+function withoutRecalledMemoryBlock(message: Message): Message {
+  const { content } = message;
+  if (typeof content === "string") {
+    const rest = textAfterRecalledMemoryBlock(content);
+    return rest === undefined ? message : { ...message, content: rest };
+  }
+  const head = content[0];
+  return head !== undefined && head.type === "text" && textAfterRecalledMemoryBlock(head.text) === "" ? { ...message, content: content.slice(1) } : message;
+}
+
+/**
+ * The text after a leading `<recalled-memory>` block: `""` for the block alone (the leading part of a parts input),
+ * the rest for `<block>\n\n<text>`, and `undefined` for any other text. The first closing tag ends the block, since
+ * the block escapes any closing tag inside it.
+ */
+function textAfterRecalledMemoryBlock(text: string): string | undefined {
+  const opening = "<recalled-memory>\n", closing = "\n</recalled-memory>";
+  if (!text.startsWith(opening)) return undefined;
+  const end = text.indexOf(closing);
+  if (end < 0) return undefined;
+  const after = text.slice(end + closing.length);
+  return after === "" ? "" : after.startsWith("\n\n") ? after.slice(2) : undefined;
+}
+
+/** The `<recalled-memory>` block the turn placement gave a run, keyed by the run's transcript array. */
+const turnRecallBlockByTranscript = new WeakMap<readonly Message[], string>();
+
+/** The leading `<recalled-memory>` block of a user turn (a string input or the first text part), or undefined. */
+function leadingRecalledMemoryBlock(message: Message): string | undefined {
+  const { content } = message;
+  const head = typeof content === "string" ? undefined : content[0];
+  const text = typeof content === "string" ? content : head !== undefined && head.type === "text" ? head.text : undefined;
+  if (text === undefined || textAfterRecalledMemoryBlock(text) === undefined) return undefined;
+  const closing = "\n</recalled-memory>";
+  return text.slice(0, text.indexOf(closing) + closing.length);
+}
+
+/**
+ * A fresh start's kept turns with the run's recorded `<recalled-memory>` block put back: at the start of the last
+ * kept turn, as the run's input carried it, or as one user turn when no turn is kept (a single-shot run). Without a
+ * recorded block (every `"system"` run, and a `"turn"` run whose pack rendered nothing) the kept turns are returned
+ * as they are.
+ */
+function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Message[] {
+  const block = turnRecallBlockByTranscript.get(messages);
+  if (block === undefined) return kept;
+  const last = kept.at(-1);
+  if (last === undefined) return [{ role: "user", content: block }];
+  return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
+}
