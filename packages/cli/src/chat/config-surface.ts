@@ -219,7 +219,11 @@ function renderDebugConfigForensics(
   const projectConfigPath = projectChatConfigPath(workspaceRoot);
   const projectRaw = readJsonFileSafely(projectConfigPath);
   const user = pickChatConfig(readJsonFileSafely(userConfigPath));
-  const project = pickChatConfig(projectRaw);
+  const projectAsRead = pickChatConfig(projectRaw);
+  // As the loader reads it: what the directory's trust withholds is not a layer.
+  const project = directoryTrustAllowsRelaxations({ workspaceRoot, env })
+    ? projectAsRead
+    : withholdProjectRunSettings(projectAsRead, user, projectConfigPath).project;
   const merged = mergeChatConfigs(user, project);
   const floorKeys = new Set(
     merged.diagnostics
@@ -1092,3 +1096,5 @@ function shellArg(value: string): string {
 // The report's own `network`, never one `Object.prototype` holds. Imports are hoisted; this one sits here so the change
 // leaves every earlier line where it was.
 import { ownField } from "../own-fields.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { withholdProjectRunSettings } from "./project-run-settings.js";

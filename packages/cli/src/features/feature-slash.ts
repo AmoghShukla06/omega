@@ -256,6 +256,7 @@ export function runFeaturesCommand(
       value: setRes.feature.value,
       formatted: formatFeatureValue(setRes.feature.value),
       file: setRes.file,
+      ...(setRes.needsTrust ? { needsTrust: true } : {}),
     },
   };
   return {
@@ -266,6 +267,6 @@ export function runFeaturesCommand(
     jsonReceipt: receipt,
     output: parsed.json
       ? `${JSON.stringify(receipt)}\n`
-      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file})\n`,
+      : `✓ feature ${setRes.feature.key} → ${formatFeatureValue(setRes.feature.value)} (saved to ${setRes.file}${setRes.needsTrust ? "; not used until you trust this directory with /trust" : ""})\n`,
   };
 }

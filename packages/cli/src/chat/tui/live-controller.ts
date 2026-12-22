@@ -569,7 +569,7 @@ import {
   formatGoalLoopStop
 } from "../goal-loop-format.js";
 import { resolveLearningEnabled } from "../learning-workflow.js";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, isTransientChatErrorForRetryWindow, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
+import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, isTransientChatErrorForRetryWindow, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js"; import { launchConfigNote } from "../project-run-settings.js";
 import {
   canContinueFromSettledToolCheckpoint,
   canRecoverModelProviderOperationDeadline,
@@ -7234,7 +7234,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // TUI-B08 (X15) — one launch line while the directory's posture keeps its instruction files out of the
         // prompt (`AGENTS.md not loaded (directory not trusted) · /trust`); it used to drop them in silence.
         const launchWithheld = directoryTrustWithheldLine(directoryTrustWithheldFiles(projectInstructionStatus), "/trust");
-        if (launchWithheld !== undefined) h.onMessage({ id: `trust-withheld-${createIdentifierSuffix()}`, role: "system", text: launchWithheld });
+        if (launchWithheld !== undefined) h.onMessage({ id: `trust-withheld-${createIdentifierSuffix()}`, role: "system", text: launchWithheld }); const configNote = launchConfigNote(rt.configDiagnostics); if (configNote !== undefined) h.onMessage({ id: `config-note-${createIdentifierSuffix()}`, role: "system", text: configNote });
         // GATE-CMP-019 — every re-read applies the trust gate the first read applies, from a FRESH posture read (it may
         // have changed): `/instructions reload` and, TUI-B08, a decision on the trust card or `/trust`.
         const rebuildProjectInstructions = (): ReturnType<typeof collectProjectInstructions> => {

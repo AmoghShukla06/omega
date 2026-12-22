@@ -570,14 +570,14 @@ export function loadChatConfigWithDiagnostics(
   const projectRead = readJsonFileWithDiagnostics(projectFile, "project");
   const user = pickChatConfig(userRead.raw);
   const projectAsRead = pickChatConfig(projectRead.raw);
-  // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
+  // The repo's own config text reaches the prompt, and its run settings apply, only in a trusted directory: outside one they
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined && projectRunSettingsToWithhold(projectAsRead, user).length === 0) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
-    : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
+    : withholdTrustGatedProjectSetup(projectAsRead, projectFile, user);
   const project = trustWithheld.project;
   const merged = mergeChatConfigs(user, project); recordUserModelChoice(merged.config, user, project.backend !== undefined ? projectFile : user.backend !== undefined ? userFile : undefined);
   // A project note the load left out is recorded as the project's, so `/instructions` still lists it as withheld.
@@ -1025,10 +1025,10 @@ export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): r
   return setup === undefined ? [] : TRUST_GATED_PROJECT_SETUP_FIELDS.filter((field) => Object.hasOwn(setup, field));
 }
 
-/** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
-function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
-  const diagnostics: ChatConfigDiagnostic[] = [];
-  let sanitizedProject = project;
+/** The project config without what only a trusted directory applies, and diagnostics naming that (no values). */
+function withholdTrustGatedProjectSetup(project: ChatConfig, file: string, user: ChatConfig): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
+  const runSettings = withholdProjectRunSettings(project, user, file), diagnostics = runSettings.diagnostics;
+  let sanitizedProject = runSettings.project;
   if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
     const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
     sanitizedProject = restPerm;
@@ -1374,4 +1374,5 @@ export function persistUserChatTrajectDbConfig(
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { addedProviderModelArgs } from "./added-provider-model.js";
+import { projectRunSettingsToWithhold, withholdProjectRunSettings } from "./project-run-settings.js";
 import { configNameDiagnostics, isPlainConfigName, recordUserModelChoice, userModelForBackend, withoutModelOfAnotherBackend } from "./config-model-choice.js";
