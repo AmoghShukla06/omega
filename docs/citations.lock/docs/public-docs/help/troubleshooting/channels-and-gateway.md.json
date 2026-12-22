@@ -7,7 +7,7 @@
       "packages/cli/src/gateway/gateway-command.ts:127-131": [{ "text": "// With more than one user, each user's project, chat sessions, memory and society brain are kept apart.", "sha": "2ca15726da3d" }],
       "packages/cli/src/gateway/gateway-command.ts:139-140": [{ "text": "// With more than one user, no slash command runs: they read and change state beyond one conversation.", "sha": "da560ac3cb02" }, { "text": "// With more than one user, no slash command runs: they read and change state beyond one conversation.", "sha": "da560ac3cb02" }],
       "packages/cli/src/gateway/gateway-command.ts:162": [{ "text": "if (e.kind === \"denied\") { writeOut(io, `  · ignored a message from non-allowlisted user ${e.source.userId}\\n`); }", "sha": "9c03c3299df2" }],
-      "packages/cli/src/gateway/gateway-command.ts:172-177": [{ "text": "const connected = await poller.start();", "sha": "efcc25ba2211" }],
+      "packages/cli/src/gateway/gateway-command.ts:172-177": [{ "text": "const connected = await poller.start();", "sha": "faf484ed06ce" }],
       "packages/cli/src/gateway/gateway-command.ts:36-37": [{ "text": "\"  --session <id>          with one allowed user: resume this saved chat session for their DM (default gateway-<platform>-<userId>)\",", "sha": "472cf91bd65f" }],
       "packages/cli/src/gateway/gateway-command.ts:54-57": [{ "text": "function accessErrors(args: readonly string[], config: GatewayConfig, workspaceRoot: string, env: NodeJS.ProcessEnv): string[] {", "sha": "e21583575a7c" }],
       "packages/cli/src/gateway/gateway-command.ts:58-60": [{ "text": "if (config.allowed.size > 1 && valueAfter(args, \"--session\") !== undefined) {", "sha": "2c216e5c99af" }],

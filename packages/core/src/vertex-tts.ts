@@ -48,7 +48,7 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
   const encoding = options.audioEncoding ?? "MP3";
   const musicModel = options.musicModel ?? "lyria-002";
   const musicHost = `${options.location}-aiplatform.googleapis.com`;
-  const musicUrl = `https://${musicHost}/${apiVersion}/projects/${options.project}/locations/${options.location}/publishers/google/models/${musicModel}:predict`;
+  const musicUrl = `https://${musicHost}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${musicModel}:predict`;
 
   return {
     id: `vertex-tts:${defaultVoice}`,
@@ -99,3 +99,4 @@ export function createVertexTtsProvider(options: VertexTtsProviderOptions): Audi
   };
 }
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { vertexPath } from "./path-segment.js";

@@ -629,6 +629,7 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   explicitSupersession: "a local detectedPairMeta map's boolean in dreaming/engine.ts: the newer record explicitly supersedes the older one; not memory record metadata",
   format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
   mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
+  tenantKey: "the tenant a media artifact belongs to (MediaArtifactMeta in multimodal/vault.ts), compared with the caller's own tenant so that another tenant's artifact is refused; not memory record metadata",
   trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity",
   sessionDigest: "a session digest container; memory code only tests that it is present (the bounded digest index). Core reads its sentences' source record ids and looks them up through findLive's ids, which take each id through the one boundary",
   contact_info: "Astra DB /metadata HTTPS response field in memory-cassandra-client.ts (SNI proxy address and contact points); not memory record metadata"

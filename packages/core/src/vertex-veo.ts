@@ -68,7 +68,7 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
   const pollTimeoutMs = options.pollTimeoutMs ?? 5 * 60_000;
   const pollIntervalMs = options.pollIntervalMs ?? 10_000;
   const host = `${options.location}-aiplatform.googleapis.com`;
-  const base = `https://${host}/${apiVersion}/projects/${options.project}/locations/${options.location}/publishers/google/models/${options.model}`;
+  const base = `https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${options.model}`;
 
   return {
     id: `vertex-veo:${options.model}`,
@@ -129,3 +129,4 @@ export function createVertexVeoProvider(options: VertexVeoProviderOptions): Vide
   };
 }
 import { guardVertexTokenSource, maskSentBearerTokens } from "./vertex-token-guard.js";
+import { vertexPath } from "./path-segment.js";

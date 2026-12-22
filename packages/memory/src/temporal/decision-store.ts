@@ -10,8 +10,8 @@
  * What it cannot check: a store never sees the two facts, so it trusts the `conflictClass` and
  * `requiredAuthority` a new decision arrives with. Open decisions with `openTemporalContradictionDecision`.
  */
-import { mkdir, readFile } from "node:fs/promises";
-import path from "node:path";
+import { mkdir } from "node:fs/promises";
+import { PinnedStoreFile } from "../pinned-store-file.js";
 import { hashCanonical } from "../event-log/index.js";
 import { writeFileExclusively } from "../memory-file-lock.js";
 import { applyTemporalResolution } from "./decision.js";
@@ -107,20 +107,20 @@ export class InMemoryTemporalDecisionStore implements TemporalDecisionStore {
  * several processes can share it, and the write is fsynced like a `FileMemoryStore` write.
  */
 export class FileTemporalDecisionStore implements TemporalDecisionStore {
-  constructor(private readonly filePath: string) {}
+  private readonly file: PinnedStoreFile; constructor(filePath: string) { this.file = new PinnedStoreFile(filePath); } // read and written only in the directory it was opened in
   async put(decision: TemporalContradictionDecision): Promise<void> {
     assertDecision(decision);
-    await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-    await writeFileExclusively(this.filePath, async () => JSON.stringify({
+    await mkdir(this.file.directory.directory, { recursive: true, mode: 0o700 });
+    await writeFileExclusively(this.file.path, async () => JSON.stringify({
       protocol: OMEGA_TEMPORAL_DECISION_STORE_PROTOCOL,
       decisions: insert(await this.read(), decision)
-    }, null, 2) + "\n");
+    }, null, 2) + "\n", this.file.directory.writeOptions());
   }
   async get(id: string): Promise<TemporalContradictionDecision | undefined> { return (await this.list()).find((item) => item.id === id); }
   async list(filter: TemporalDecisionFilter = {}): Promise<TemporalContradictionDecision[]> { return filtered(await this.read(), filter); }
   private async read(): Promise<TemporalContradictionDecision[]> {
     let value: unknown;
-    try { value = JSON.parse(await readFile(this.filePath, "utf8")); }
+    try { value = JSON.parse(await this.file.readText()); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;

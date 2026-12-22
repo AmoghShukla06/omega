@@ -21,7 +21,7 @@
       "packages/cli/src/connect/backend.ts:1158": [{ "text": "`No ${vendor} credential found. Run \\`omega setup\\` for guided setup, \\`omega login ${vendor} --api-key\\`, ` +", "sha": "67e39b69c42a" }],
       "packages/cli/src/model-resolver.ts:170-187": [{ "text": "export function installDefaultMemoryEmbedder(options: ResolveDefaultEmbedderOptions = {}): void {", "sha": "92bbdd2ec5cb" }],
       "packages/cli/src/model-resolver.ts:199-209": [{ "text": "/**", "sha": "7669b32a0a2e" }],
-      "packages/cli/src/model-resolver.ts:260-282": [{ "text": "// OMEGA_OFFLINE=1 keeps recall lexical: no text leaves the machine, whatever credentials are set.", "sha": "cbe95c0b7d29" }],
+      "packages/cli/src/model-resolver.ts:260-282": [{ "text": "// OMEGA_OFFLINE=1 keeps recall lexical: no text leaves the machine, whatever credentials are set.", "sha": "b4ce501fbc44" }],
       "packages/cli/src/run-spec-file.ts:160-162": [{ "text": "", "sha": "c8b9952870d2" }],
       "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],

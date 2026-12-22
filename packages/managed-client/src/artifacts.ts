@@ -17,6 +17,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 /**
  * The deliverable verticals (mirrors `@omega/core`'s `DeliverableKind`; kept structural to stay core-free).
@@ -354,11 +355,6 @@ export class OmegaArtifactsResource {
   shared<T = OmegaJsonValue>(token: string, options?: OmegaRequestOptions): OmegaApiPromise<T> {
     return this.t.request<T>({ method: "GET", path: `/workspace/artifacts/shared/${seg(token)}`, ...overrides(options) });
   }
-}
-
-/** Encode one path segment safely. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 /** Fold `OmegaRequestOptions` into the per-request overrides an `OmegaRequestInit` accepts. */

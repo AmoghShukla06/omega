@@ -9,6 +9,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type OmegaOrganizationRole = "owner" | "admin" | "member";
 
@@ -1012,14 +1013,6 @@ function orgPath(orgId: string, suffix?: string): string {
 function workspacePath(workspaceId: string, suffix?: string): string {
   const base = `/auth/workspaces/${seg(workspaceId)}`;
   return suffix === undefined ? base : `${base}/${suffix}`;
-}
-
-function seg(value: string): string {
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed === "." || trimmed === "..") {
-    throw new Error(`Invalid path segment: ${JSON.stringify(value)}.`);
-  }
-  return encodeURIComponent(value);
 }
 
 function overrides(options?: OmegaRequestOptions): Record<string, unknown> {

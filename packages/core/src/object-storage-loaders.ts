@@ -4,6 +4,7 @@ import {
   type LoadedDocument, type WebPageResponse
 } from "./document-loaders.js";
 import { scanXml } from "./ooxml-xml.js";
+import { isPathSegment } from "./path-segment.js";
 
 /**
  * Document loaders over object storage: Amazon S3 (and S3-compatible stores such as MinIO and R2), Google Cloud
@@ -142,7 +143,7 @@ function isNameChar(code: number): boolean {
 /** A bucket, region, account or container name: 1-63 characters of a-z 0-9 - . */
 function nameOption(options: object, key: string, provider: ObjectStorageProvider): string {
   const value = field(options, key);
-  if (typeof value !== "string" || value.length < 1 || value.length > 63) invalid(provider);
+  if (typeof value !== "string" || !isPathSegment(value) || value.length > 63) invalid(provider);
   for (let i = 0; i < value.length; i++) if (!isNameChar(value.charCodeAt(i))) invalid(provider);
   return value;
 }
@@ -366,6 +367,7 @@ export function s3ObjectStorageClient(options: S3ClientOptions): ObjectStorageCl
       });
     },
     async get(key, { maxBytes, signal }) {
+      checkKey(key, provider);
       const url = `${base}/${encodePath(key, awsUriEncode)}`;
       return request(transport, "get", url, signed(url), signal, maxBytes, "too_large");
     },
@@ -422,6 +424,7 @@ export function gcsObjectStorageClient(options: GcsClientOptions): ObjectStorage
       });
     },
     async get(key, { maxBytes, signal }) {
+      if (!isPathSegment(key)) throw new ObjectStorageLoaderError("invalid_option", provider, "get");
       return call("get", `${base}/${encodeURIComponent(key)}?alt=media`, signal, maxBytes, "too_large");
     },
     sourceOf: (key) => `gs://${bucket}/${key}`
@@ -491,6 +494,7 @@ export function azureBlobObjectStorageClient(options: AzureBlobClientOptions): O
       });
     },
     async get(key, { maxBytes, signal }) {
+      checkKey(key, provider);
       return call("get", `${base}/${encodePath(key, encodeURIComponent)}${query === "" ? "" : `?${query}`}`, signal, maxBytes, "too_large");
     },
     sourceOf: (key) => `${endpoint ?? `https://${account}.blob.core.windows.net`}/${container}/${key}`
@@ -517,6 +521,10 @@ function extensionsOption(options: object, provider: ObjectStorageProvider): str
 function hasDotSegment(key: string): boolean {
   for (const segment of key.split("/")) if (segment === "." || segment === "..") return true;
   return false;
+}
+/** Refuse a key the URL parser would resolve to another object: an empty key, or one with a "." or ".." segment. */
+function checkKey(key: string, provider: ObjectStorageProvider): void {
+  if (key === "" || hasDotSegment(key)) throw new ObjectStorageLoaderError("invalid_option", provider, "get");
 }
 function kindOf(key: string): Kind {
   const name = key.slice(key.lastIndexOf("/") + 1);

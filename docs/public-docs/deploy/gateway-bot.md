@@ -121,7 +121,7 @@ Run one copy per token. When Telegram refuses a second poller, the bot silently 
 kill -TERM <pid of omega gateway>
 ```
 
-`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0, so the supervisor sees a clean stop. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
+`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0. Allow 10 seconds: the running turn gets 5, and Telegram resends unanswered messages. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
 <!-- /steps -->
 
 <details><summary>Source</summary>
