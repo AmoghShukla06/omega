@@ -265,7 +265,9 @@ describe("chatSandboxPolicy here-document text", () => {
       "cat > x.py <<'EOF'\nprint(open('.omega/state.json').read())\nEOF\npython3 x.py",
       "cat() { bash; }; cat <<'EOF'\nhead .omega/state.json\nEOF",
       "./cat <<'EOF'\nhead .omega/state.json\nEOF",
-      "cat > x.txt <<EOF\n$(cat .omega/state.json)\nEOF"
+      "cat > x.txt <<EOF\n$(cat .omega/state.json)\nEOF",
+      "cat <<'EOF' > \"x$(bash >&2)\"\nhead .omega/state.json\nEOF",
+      "cat <<EOF\nEO\\\nF\nhead .omega/state.json\nEOF"
     ]) {
       expect((await sandbox.inspectCommand(shell(line))).refusal, line).toMatch(/anti-leak policy forbids command referencing protected path: \.omega/);
     }

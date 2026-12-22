@@ -7023,9 +7023,10 @@ const HEREDOC_COPY_PROGRAMS = new Set(["cat", "tee"]);
 /**
  * `line` without its here-document bodies when the whole line is one bare `cat` or `tee` copying them, as in
  * `cat > a.test.ts <<'EOF'`: that body is file content, so a `.omega` string in it is not a path the command
- * opens. Any other line is scanned whole: a second command, a function, a program named by a path, a process
- * substitution, a body that runs a command substitution, or anything the lexer cannot read with certainty.
- * The shell-line guard still judges every path the command really names.
+ * opens. Any other line is scanned whole: a second command, a function, a program named by a path, any
+ * substitution in a word, target or body, a body with a backslash-newline (bash joins it before it looks for the
+ * delimiter), or anything the lexer cannot read with certainty. The shell-line guard still judges every path the
+ * command really names.
  */
 function withoutCopiedHeredocBodies(line: string): string {
   if (!line.includes("<<")) return line;
@@ -7043,16 +7044,16 @@ function withoutCopiedHeredocBodies(line: string): string {
     return line;
   }
   const spans = command.flatMap((token) => (token.kind === "redirect" && token.heredocSpan !== undefined ? [token.heredocSpan] : []));
+  if (spans.some(([start, stop]) => line.slice(start, stop).includes("\\\n"))) return line;
   let text = line;
   for (const [start, stop] of spans.sort((a, b) => b[0] - a[0])) text = `${text.slice(0, start)}${text.slice(stop)}`;
   return text;
 }
 
-/** A word or redirect that hands nothing to another program: no process substitution, and a body without `$(…)`. */
+/** A word, or a redirect's target and body, made of plain text and `$NAME` only: nothing in it runs a program. */
 function onlyCopiesText(token: ShellToken): boolean {
-  const word = token.kind === "word" ? token : token.kind === "redirect" ? token.target : undefined;
-  if (word?.parts.some((part) => part.kind === "process-sub") === true) return false;
-  return token.kind !== "redirect" || (token.heredoc ?? []).every((part) => part.kind === "text" || part.kind === "param");
+  const parts = token.kind === "word" ? token.parts : token.kind === "redirect" ? [...(token.target?.parts ?? []), ...(token.heredoc ?? [])] : [];
+  return parts.every((part) => part.kind === "text" || part.kind === "param");
 }
 
 function normalizeCommandPathToken(rawToken: string): string | undefined {
