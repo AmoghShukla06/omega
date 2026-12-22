@@ -244,7 +244,7 @@ With `--erase` (`--verify`) the exit status follows the receipt, as for `omega m
 | Exit status | When |
 | --- | --- |
 | 0 | The receipt reads `verified=true`. This includes an id that is already gone (`not found (already absent) — verified erased`), so re-running `omega memory delete <id> --erase` to re-check or rewrite a receipt exits 0. A plain `delete` (no `--erase` or `--verify`) and `--all-tenants` exit 0, for an unknown id too. |
-| 3 | The record was erased (`deleted: true`) and the receipt reads `verified=false`: a copy or a link is left, such as with `--no-cascade`. A result to act on, not a refusal. |
+| 3 | The record was erased (`deleted: true`) and the receipt reads `verified=false`: a copy or a link is left, such as with `--no-cascade`. Also when the original file an ingest saved is kept, for an id that is already gone too: the receipt gives the folder and the number of files under `mediaFiles`. A result to act on, not a refusal. |
 | 1 | Nothing was erased (`deleted: false`) and the receipt reads `verified=false`, such as a record a tenant view kept or refused, or a hard-linked store file. An error, such as a missing id, also exits 1. |
 
 ### Erase a user's records

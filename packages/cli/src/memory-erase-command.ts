@@ -47,7 +47,7 @@ import {
   summarizeMemoryDeletionReceipt,
   verifiablyDeleteMemories,
   verifiablyDeleteMemory,
-  type JsonObject,
+  type JsonObject, type MemoryDeletionReceipt,
   type MemoryRecord
 } from "@omega/core";
 import { eraseMediaFiles, type ErasedMediaFile } from "./memory-erase-media.js";
@@ -281,7 +281,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...mediaLines(media, verbose),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...results.flatMap((result) => unverifiedHints(result.receipts.map((entry) => entry.receipt), result.recheck)), // one line per cause, from each receipt's own cause; nothing about another owner's records
-    ...(kept.size > 0 ? [`${kept.size} receipt(s) read verified=false: an original file named above is kept; erase the memory that uses it, or delete the file yourself when nothing needs it`] : []),
+    ...(kept.size > 0 ? [`${kept.size} receipt(s) read ${KEPT_FILE_HINT}`] : []),
     notErasedHereLine(withBlocks, transcripts !== undefined, kept.size > 0)
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
@@ -799,6 +799,30 @@ function eraseSelectedMedia(targets: readonly EraseTarget[], explicit: string | 
     mayName: (record) => records.some((target) => couldOwn(record, target)),
     dryRun
   });
+}
+
+/** Why a receipt with a kept original file is not verified, and what to do. */
+const KEPT_FILE_HINT = "verified=false: an original file named above is kept; erase the memory that uses it, or delete the file yourself when nothing needs it";
+
+/**
+ * The original files of the one record `omega memory delete <id> --erase` handled, by the rules of {@link eraseSelectedMedia}: the
+ * receipt with `mediaFiles`, which reads `verified: false` while a file is kept, and the lines for the screen. `before` is the record
+ * as the store held it, or undefined when the id was already gone: a file that lists the id is then looked for all the same, so a
+ * second run does not call a kept file erased. A delete that removed nothing touches no file, and one a tenant view refused
+ * (`allowed` false) names none.
+ */
+export async function eraseOriginalFilesOfRecord(erased: MemoryDeletionReceipt, before: MemoryRecord | undefined, store: FileMemoryStore, storePath: string, allowed: boolean): Promise<{
+  readonly receipt: MemoryDeletionReceipt;
+  readonly receiptJson: JsonObject;
+  readonly lines: readonly string[];
+  readonly kept: boolean;
+}> {
+  const record = before ?? ({ id: erased.recordId } as MemoryRecord);
+  const media = allowed && (erased.deleted || before === undefined) ? await eraseSelectedMedia([{ storePath, store, records: [record], blocks: [] }], storePath, false) : [];
+  const kept = media.some((file) => !file.erased);
+  const receipt = kept ? { ...erased, verified: false } : erased;
+  const summary = kept && !erased.found ? `memory ${erased.recordId} not found (already absent) · VERIFY FAILED ✗` : summarizeMemoryDeletionReceipt(receipt);
+  return { receipt, receiptJson: { ...memoryDeletionReceiptToJson(receipt), ...mediaBody(media) }, lines: [summary, ...mediaLines(media, true), ...(kept ? [KEPT_FILE_HINT] : [])], kept };
 }
 
 /**

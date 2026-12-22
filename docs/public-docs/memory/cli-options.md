@@ -269,7 +269,7 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--verify`, `--erase` | flag | off | Erase with a receipt: remove the links to the record, redact its text from the log, and re-read to prove it is gone. The receipt does not cover the original file an ingest saved in `.omega/media-vault`; [`omega memory erase`](#erase) does. |
+| `--verify`, `--erase` | flag | off | Erase with a receipt: remove the links to the record, redact its text from the log, and re-read to prove it is gone. The original file an ingest saved goes by the rules of [`omega memory erase`](cli.md#erase-a-users-records); while it is kept, the receipt reads `verified: false`. |
 | `--no-cascade` | flag | off | With `--verify`: keep the links. The receipt then reports them as dangling and the erasure as not verified. |
 | `--reason "<text>"` | string | none | With `--verify`: recorded on the receipt. |
 | `--requested-by <who>` | string | none | With `--verify`: recorded on the receipt. With `--all-tenants`: required, and recorded as the actor on the operation-log entry. |

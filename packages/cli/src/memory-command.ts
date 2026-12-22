@@ -819,23 +819,23 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   if (args.includes("--verify") || args.includes("--erase")) {
     const reason = valueAfter(args, "--reason");
     const requestedBy = valueAfter(args, "--requested-by");
-    const receipt = await verifiablyDeleteMemory(store, id, {
+    // The original file an ingest saved is part of the erase: the receipt is not verified while it is kept.
+    const before = (await rawStore.list(undefined, { allTenants: true })).find((record) => record.id === id);
+    const erased = await verifiablyDeleteMemory(store, id, {
       cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }),
       ...(reason !== undefined ? { reason } : {}),
       ...(requestedBy !== undefined ? { requestedBy } : {})
     });
-    const receiptJson = memoryDeletionReceiptToJson(receipt);
+    const { receipt, receiptJson, lines, kept } = await eraseOriginalFilesOfRecord(erased, before, rawStore, storePathFromArgs(args), store === rawStore);
     // `--receipt-out` keeps the erasure proof as a file an auditor can archive, instead of only printing it.
     const receiptOut = valueAfter(args, "--receipt-out");
-    if (receiptOut !== undefined) {
-      await writeJsonFile(receiptOut, receiptJson);
-    }
+    if (receiptOut !== undefined) await writeJsonFile(receiptOut, receiptJson);
     output(io, args, {
       store: storePathFromArgs(args),
       receipt: receiptJson,
       ...(receiptOut !== undefined ? { receiptOut } : {})
-    }, [summarizeMemoryDeletionReceipt(receipt), ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
-    return memoryDeleteEraseExitCode(receipt);
+    }, [...lines, ...(receiptOut !== undefined ? [`receipt written to ${receiptOut}`] : [])]);
+    return kept ? 3 : memoryDeleteEraseExitCode(receipt);
   }
   const deleted = await store.delete(id);
   output(io, args, { store: storePathFromArgs(args), id, deleted }, [`memory ${id} ${deleted ? "deleted" : store !== rawStore && seen !== undefined ? memoryDeleteKeptReason(seen, tenancy) : "not found"}`]); return 0; // a plain delete exits 0, an unknown id included
@@ -3898,7 +3898,7 @@ function memorySearchEmptyLine(args: string[]): string[] {
  * the exit status of `omega memory delete <id> --erase` (alias `--verify`), read from its receipt as
  * `omega memory erase` reads its own: 0 when the receipt reads verified=true, an id that is already gone included
  * (re-running the command re-checks or rewrites a receipt); 3 when the record was erased and the receipt reads
- * verified=false (a copy or a link left: a result to act on, not a refusal); 1 when nothing was erased and the
+ * verified=false (a copy or a link left: a result to act on, not a refusal; `kept` above: an original file); 1 when nothing was erased and the
  * receipt is not verified (a tenant view kept or refused the record, or the store file is hard-linked).
  */
 function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verifiablyDeleteMemory>>, "deleted" | "verified">): number {
@@ -3907,7 +3907,7 @@ function memoryDeleteEraseExitCode(receipt: Pick<Awaited<ReturnType<typeof verif
 }
 
 import { ownField } from "./own-fields.js";
-import { memoryEraseRecordKind } from "./memory-erase-command.js";
+import { eraseOriginalFilesOfRecord, memoryEraseRecordKind } from "./memory-erase-command.js";
 
 /**
  * The suffix a human-readable `omega memory search` row ends with, so a stored chat turn does not read as a stored fact:

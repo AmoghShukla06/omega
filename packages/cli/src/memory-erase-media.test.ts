@@ -293,3 +293,104 @@ describe("omega memory erase and the original file of an ingest", () => {
     expect(existsSync(".omega/media-vault")).toBe(false);
   });
 });
+
+describe("omega memory delete --erase and the original file of an ingest", () => {
+  const remove = (id: string, ...args: string[]) =>
+    run("delete", id, "--erase", "--receipt-out", "receipt.json", ...args);
+  const receipt = async () =>
+    JSON.parse(await readFile("receipt.json", "utf8")) as Record<string, unknown>;
+
+  it("erases the file with the one memory that uses it", async () => {
+    await ingest();
+    const file = await original();
+    const [record] = await live(CHAT);
+    const deleted = await remove(record!.id, "--store", CHAT);
+    expect(deleted.code).toBe(0);
+    expect(deleted.stdout).toContain("verified ✓");
+    expect(deleted.stdout).toContain(`original file in ${path.dirname(file)}/ erased`);
+    expect(await readdir(path.dirname(file))).toEqual([]);
+    expect(await receipt()).toMatchObject({
+      verified: true,
+      mediaFiles: [{ folder: path.dirname(file), files: 1, erased: true }],
+    });
+    expect(JSON.stringify(await receipt())).not.toContain(path.basename(file, ".blob"));
+  });
+
+  it("reads verified=false while the file is kept, on a second run too, and erases it with its last memory", async () => {
+    await ingest("--store", MEMORY);
+    await ingest("--store", CHAT);
+    const file = await original();
+    const [first] = await live(MEMORY);
+    const [last] = await live(CHAT);
+    const reason = `memory ${last!.id} still uses it`;
+    const kept = {
+      verified: false,
+      mediaFiles: [{ folder: path.dirname(file), files: 1, erased: false, reason }],
+    };
+
+    const deleted = await remove(first!.id);
+    expect(deleted.code).toBe(3);
+    expect(deleted.stdout).toContain(`original file ${file} NOT erased: ${reason}`);
+    expect(deleted.stdout).toContain("VERIFY FAILED");
+    expect(await receipt()).toMatchObject({ deleted: true, ...kept });
+    expect(JSON.stringify(await receipt())).not.toContain(path.basename(file, ".blob"));
+
+    const again = await remove(first!.id);
+    expect(again.code).toBe(3);
+    expect(again.stdout).toContain("not found (already absent) · VERIFY FAILED");
+    expect(again.stdout).not.toContain("verified erased");
+    expect(await receipt()).toMatchObject({ deleted: false, ...kept });
+    expect(await readFile(file, "utf8")).toBe(PDF);
+
+    const both = await remove(last!.id, "--store", CHAT);
+    expect(both.code).toBe(0);
+    expect(existsSync(file)).toBe(false);
+    expect((await remove(first!.id)).code).toBe(0);
+  });
+
+  it("does not call an id erased from the wrong store verified while its memory uses the file", async () => {
+    await ingest();
+    const file = await original();
+    const [record] = await live(CHAT);
+    const deleted = await remove(record!.id, "--store", MEMORY);
+    expect(deleted.code).toBe(3);
+    expect(await receipt()).toMatchObject({ found: false, verified: false });
+    expect(await readFile(file, "utf8")).toBe(PDF);
+  });
+
+  it("does not delete through a link", async () => {
+    await ingest();
+    const file = await original();
+    const outside = path.join(dir, "outside");
+    await rename(file, outside);
+    await symlink(outside, file);
+    const [record] = await live(CHAT);
+    const deleted = await remove(record!.id, "--store", CHAT);
+    expect(deleted.code).toBe(3);
+    expect(deleted.stdout).toContain("NOT erased: it is reached through a link");
+    expect(await readFile(outside, "utf8")).toBe(PDF);
+  });
+
+  it("leaves and does not name the file when the tenant may not delete the memory", async () => {
+    await ingest();
+    const file = await original();
+    const [record] = await live(CHAT);
+    for (const id of [record!.id, "mem_unknown"]) {
+      const refused = await remove(id, "--store", CHAT, "--workspace-id", "w-2");
+      expect(refused.code).toBe(1);
+      expect(refused.stdout).not.toContain("original file");
+      expect(await receipt()).not.toHaveProperty("mediaFiles");
+    }
+    expect(await readFile(file, "utf8")).toBe(PDF);
+    expect((await remove(record!.id, "--store", CHAT, "--workspace-id", "w-1")).code).toBe(0);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("leaves the file with a plain delete", async () => {
+    await ingest();
+    const file = await original();
+    const [record] = await live(CHAT);
+    expect((await run("delete", record!.id, "--store", CHAT)).code).toBe(0);
+    expect(await readFile(file, "utf8")).toBe(PDF);
+  });
+});
