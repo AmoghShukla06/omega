@@ -4707,7 +4707,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1599",
-        "packages/cli/src/chat/approval-gate.ts:1713",
+        "packages/cli/src/chat/approval-gate.ts:1708",
         "packages/cli/src/chat/sandbox-policy.ts:57",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:197",
