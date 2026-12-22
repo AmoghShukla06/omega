@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5082,
+    "filesScanned": 5085,
     "variables": 650,
     "documented": 521,
     "undocumented": 129,
@@ -3306,7 +3306,7 @@
       "reads": [
         "packages/cli/src/chat/agent-runtime.ts:1032",
         "packages/cli/src/chat/chat-forge-wiring.ts:94",
-        "packages/cli/src/chat/session-controls.ts:853"
+        "packages/cli/src/chat/session-controls.ts:864"
       ],
       "named": [],
       "literals": []
@@ -5364,7 +5364,7 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/backend-provider.ts:87",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
-        "packages/cli/src/chat/gateway-billed-cost.ts:582",
+        "packages/cli/src/chat/gateway-billed-cost.ts:584",
         "packages/cli/src/cli-main.ts:11956",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
