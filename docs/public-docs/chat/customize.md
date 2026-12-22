@@ -336,6 +336,7 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `plain` | boolean | `false` | No rich rendering, as `--plain` |
 | `learning` | boolean | `true` | `false` turns off capturing lessons, as `--no-learning`; a project cannot turn it back on |
 | `memoryBlocks` | boolean | `true` | `false` sends no project memory block to the model, as `--no-memory-blocks` |
+| `memory.backends` | list | none | Other local files for some of the chat's memory. Each entry has `type: "file"` and a `path`, and can name `scopes`, `kinds` and an `embedder`. A project file's list is used only in a trusted directory and only when your own file has none; its paths must be under `.omega/`, and its `embedder` can only be `lexical` |
 | `preactionDeny` | boolean | `false` | Refuse every tool call not marked read-only, by a claim that counts, before it runs, as `--preaction-deny`; a project cannot turn it off |
 | `tokenBudget`, `costBudgetUsd` | number | none | Budgets that warn and, past them, start no further member of a society route or task-tree team, without stopping the lead's turn (`delegate_to_society`, `plan_task_tree` and `wide_research` are neither counted nor stopped); a project cannot raise yours |
 | `terminalPreferences.theme` | `auto`, `plain`, `color` | `auto` | Line-mode colour |

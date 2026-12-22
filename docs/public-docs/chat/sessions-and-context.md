@@ -113,7 +113,11 @@ Sessions belong to the workspace: two directories keep two separate histories, a
 
 A session record keeps your messages and replies, including personal data as typed. On save, the session store masks known credential patterns and selected credential values of at least eight characters from its environment and connect store. Unknown credentials can remain as typed.
 
-The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted. Saved sessions use automatic retention: by default, records older than 90 days, beyond 100 sessions, or beyond 50 MiB are pruned at chat launch. The current, titled (`/title`) and pinned records are protected. Use `/sessions prune --dry-run` to preview candidates and `/sessions prune` to remove them. Override the defaults with `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT`, `OMEGA_CHAT_SESSION_MAX_BYTES`, or `OMEGA_CHAT_SESSION_WARNING_BYTES`.
+The memory write gate does not screen session records, so a masked-memory notice does not mean a session record was redacted.
+
+Saved sessions stay until you remove them: by default, a launch removes none. `/sessions prune` removes sessions older than 90 days, then the oldest beyond 100 sessions and beyond 50 MiB in total. `/sessions prune --dry-run` shows what it would remove. The current, titled (`/title`) and pinned sessions are never removed, and sessions without a message do not count toward the 100 sessions or the 50 MiB.
+
+To change a limit, set `OMEGA_CHAT_SESSION_MAX_AGE_DAYS`, `OMEGA_CHAT_SESSION_MAX_COUNT` or `OMEGA_CHAT_SESSION_MAX_BYTES`. Each one you set also applies at every chat launch, on its own, and the chat then says how many sessions it removed. `0` turns a limit off, also for `/sessions prune`. `/sessions` warns above 40 MiB; `OMEGA_CHAT_SESSION_WARNING_BYTES` changes that.
 
 `/delete confirm` permanently removes the current session record and its prompts from input history. In the picker, press Ctrl+D on a saved session and then Enter to remove it, or run `omega sessions rm <session-id> --confirm`. A deleted or pruned session record is removed from the v2 store and its derived index; an older `.omega/chat-sessions.json` copy is removed too when present.
 

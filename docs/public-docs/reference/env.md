@@ -691,11 +691,11 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_BRIDGE_POSTGRES_PYTHON` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:18` | `@omega/studio-adapter-bridge` |
 | `OMEGA_BRIDGE_POSTGRES_URI_PATH` | named only: `packages/studio-adapter-bridge/src/postgres-host.ts:21` | `@omega/studio-adapter-bridge` |
 | `OMEGA_CHAT_ALLOWED_FETCH_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:11` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:53` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:55` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:54` | `@omega/cli` |
-| `OMEGA_CHAT_SESSION_WARNING_BYTES` | `packages/cli/src/chat/session-retention.ts:56` | `@omega/cli` |
-| `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/agent-runtime.ts:1041`, `packages/cli/src/chat/chat-forge-wiring.ts:94`, `packages/cli/src/chat/session-controls.ts:844` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_AGE_DAYS` | `packages/cli/src/chat/session-retention.ts:55` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_BYTES` | `packages/cli/src/chat/session-retention.ts:57` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_MAX_COUNT` | `packages/cli/src/chat/session-retention.ts:56` | `@omega/cli` |
+| `OMEGA_CHAT_SESSION_WARNING_BYTES` | `packages/cli/src/chat/session-retention.ts:59` | `@omega/cli` |
+| `OMEGA_CHAT_STATE_DIR` | `packages/cli/src/chat/agent-runtime.ts:1041`, `packages/cli/src/chat/chat-forge-wiring.ts:94`, `packages/cli/src/chat/session-controls.ts:836` | `@omega/cli` |
 | `OMEGA_CODE_ACT_JOURNAL` | `packages/core/src/code-act.ts:187` | `@omega/core` |
 | `OMEGA_CONSOLE_URL` | `packages/cli/src/fleet-command.ts:1356`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
 | `OMEGA_CONTEXT_WINDOW` | `packages/cli/src/chat/gateway-billed-cost.ts:533`, `packages/cli/src/chat/gateway-billed-cost.ts:534`; named at `packages/cli/src/chat-command.ts:693` | `@omega/cli` |

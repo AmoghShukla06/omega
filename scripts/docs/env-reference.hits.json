@@ -3290,10 +3290,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/session-retention.ts:53"
+        "packages/cli/src/chat/session-retention.ts:55"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/chat/session-retention.ts:188"
+      ]
     },
     "OMEGA_CHAT_SESSION_MAX_BYTES": {
       "group": "Undocumented",
@@ -3302,10 +3304,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/session-retention.ts:55"
+        "packages/cli/src/chat/session-retention.ts:57"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/chat/session-retention.ts:190"
+      ]
     },
     "OMEGA_CHAT_SESSION_MAX_COUNT": {
       "group": "Undocumented",
@@ -3314,10 +3318,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/session-retention.ts:54"
+        "packages/cli/src/chat/session-retention.ts:56"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/chat/session-retention.ts:189"
+      ]
     },
     "OMEGA_CHAT_SESSION_WARNING_BYTES": {
       "group": "Undocumented",
@@ -3326,7 +3332,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/session-retention.ts:56"
+        "packages/cli/src/chat/session-retention.ts:59"
       ],
       "named": [],
       "literals": []
@@ -3354,7 +3360,7 @@
       "reads": [
         "packages/cli/src/chat/agent-runtime.ts:1041",
         "packages/cli/src/chat/chat-forge-wiring.ts:94",
-        "packages/cli/src/chat/session-controls.ts:844"
+        "packages/cli/src/chat/session-controls.ts:836"
       ],
       "named": [],
       "literals": []
