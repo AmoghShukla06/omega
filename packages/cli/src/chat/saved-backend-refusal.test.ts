@@ -81,6 +81,16 @@ describe("a saved backend that no longer exists", () => {
     expect(`${session}${card}${JSON.stringify(record)}`).not.toMatch(/holefx|goneuser/);
   });
 
+  it("a user file outside the home directory is named by its variable, never by its absolute path", async () => {
+    const elsewhere = path.join(root, "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(path.join(elsewhere, "config.json"), JSON.stringify({ backend: "goneuser" }));
+    env = { OMEGA_HOME: elsewhere, HOME: path.join(root, "home") };
+    const { session, card, record } = await refused([]);
+    expect(card).toContain('saved in  $OMEGA_HOME/config.json   (change "backend" there)');
+    expect(`${session}${card}${String(record["backend"])}`).not.toContain(root);
+  });
+
   it("a name near a known backend is shown with the file", async () => {
     saveProject({ backend: "opneai" });
     const { session, card } = await refused([]);

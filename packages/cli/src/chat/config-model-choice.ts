@@ -94,13 +94,19 @@ export function savedBackendFile(
   )
     return undefined;
   const inProject = path.relative(where.workspaceRoot, file);
+  const under = (dir: string | undefined) =>
+    dir !== undefined && dir.length > 1 && file.startsWith(`${dir}${path.sep}`);
   const home = where.env["HOME"] ?? homedir();
+  const omegaHome = where.env["OMEGA_HOME"];
+  // Never the absolute path: a refusal can be pasted or logged, and the variable says where to look as well.
   const shown =
     !inProject.startsWith("..") && !path.isAbsolute(inProject)
       ? inProject
-      : home.length > 1 && file.startsWith(`${home}${path.sep}`)
+      : under(home)
         ? `~${file.slice(home.length)}`
-        : file;
+        : under(omegaHome)
+          ? `$OMEGA_HOME${file.slice(omegaHome!.length)}`
+          : path.basename(file);
   return sanitizeExternalTerminalText(shown).replace(/[\t\n]+/gu, " ");
 }
 
