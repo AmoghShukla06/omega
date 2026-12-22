@@ -7,11 +7,11 @@
 /** Why `url` cannot be a server's address, or undefined when it can. `<placeholder>` parts are left for `omega doctor`. */
 export function mcpUrlProblem(url: string, field = "--url"): string | undefined {
   const address = url.trim();
-  if (!/^https?:\/\//iu.test(address)) {
+  if (!/^(?:https?|wss?):\/\//iu.test(address)) {
     const scheme = /^([a-z][a-z0-9+.-]*):(?!\d)/iu.exec(address)?.[1];
     return scheme === undefined
       ? `${field} takes an http:// or https:// address; start it with https:// (or http:// for a local server)`
-      : `${field} takes an http:// or https:// address, not ${scheme}:`;
+      : `${field} takes an http:// or https:// address, or ws:// or wss:// for a WebSocket server, not ${scheme}:`;
   }
   return URL.canParse(address) || /[<>{}]/u.test(address)
     ? undefined

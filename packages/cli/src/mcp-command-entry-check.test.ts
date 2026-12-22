@@ -29,7 +29,7 @@ describe("omega mcp add, connect and add-json check an entry before they save it
   it.each([
     [
       ["add", "s", "--url", "ftp://mcp.test/x"],
-      /^Nothing was added: --url takes an http:\/\/ or https:\/\/ address, not ftp:/u,
+      /^Nothing was added: --url takes an http:\/\/ or https:\/\/ address, .*not ftp:/u,
     ],
     [["add", "s", "--url", "javascript:alert(1)"], /not javascript:/u],
     [["add", "s", "--url", "mcp.test/x"], /start it with https:\/\//u],
@@ -101,6 +101,18 @@ describe("omega mcp add, connect and add-json check an entry before they save it
       { name: "a", command: "node", env: { KEY: "", Q: "a=b" } },
       { name: "b", url: "HTTP://127.0.0.1:3000/mcp", headers: { "X-A": "1" } },
       { name: "c", command: "node", args: [], env: { PORT: "8080", ON: "true" }, trusted: false },
+    ]);
+  });
+
+  it("saves the address of a WebSocket server", async () => {
+    expect((await mcp("add", "a", "--url", "wss://mcp.test/x")).code).toBe(0);
+    const added = await mcp("add-json", "b", '{"url":"ws://127.0.0.1:3000/mcp"}');
+    expect(added.code).toBe(0);
+    expect(added.text).not.toContain("not found");
+    expect(parseMcpAddArgs(["s", "--url", "wss://mcp.test/x"])).toMatchObject({ ok: true });
+    expect(saved().map((server) => server.url)).toEqual([
+      "wss://mcp.test/x",
+      "ws://127.0.0.1:3000/mcp",
     ]);
   });
 
