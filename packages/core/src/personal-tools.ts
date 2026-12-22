@@ -1049,11 +1049,11 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const bytes = decoded.bytes;
           return withSandboxFileLock(context.sandbox, filePath, async () => {
+            const refusal = declaredField(input, "overwrite") === true ? undefined : shrinkRefusal(filePath, await readBeforeWrite(context.sandbox, filePath), bytes);
+            if (refusal !== undefined) return { path: filePath, ok: false, error: refusal, evidence: { path: filePath } };
             await writeBytes.call(context.sandbox, filePath, bytes);
             return {
-              path: filePath,
-              bytes: bytes.byteLength,
-              encoding: "base64",
+              path: filePath, bytes: bytes.byteLength, encoding: "base64",
               evidence: { path: filePath, bytes: bytes.byteLength, encoding: "base64" }
             };
           });

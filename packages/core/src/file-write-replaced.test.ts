@@ -193,6 +193,24 @@ describe("file_write over a file it would mostly delete", () => {
     expect(await readFile(path.join(root, "input.test.ts"), "utf8")).toBe(tests);
   });
 
+  it("refuses the same shrink when the content is sent as base64, and writes it with overwrite: true", async () => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox(root);
+    await writeFile(path.join(root, "logo.png"), Buffer.alloc(8_192, 7));
+    const write = async (bytes: number, overwrite?: boolean) =>
+      (await fileWrite.execute(
+        { path: "logo.png", content: Buffer.alloc(bytes, 1).toString("base64"), encoding: "base64", ...(overwrite === undefined ? {} : { overwrite }) },
+        { sandbox } as ToolExecutionContext
+      )) as JsonObject;
+    const refused = await write(16);
+    expect(refused).toMatchObject({ path: "logo.png", ok: false });
+    expect(String(refused.error)).toContain("has 8192 bytes and this content has 16");
+    expect(await readFile(path.join(root, "logo.png"))).toEqual(Buffer.alloc(8_192, 7));
+    expect(await write(4_096)).toMatchObject({ bytes: 4_096 });
+    expect(await write(16, true)).toMatchObject({ bytes: 16 });
+    expect(await readFile(path.join(root, "logo.png"))).toEqual(Buffer.alloc(16, 1));
+  });
+
   it("writes it with overwrite: true, and leaves small files, larger rewrites and new files alone", async () => {
     const root = await fixture();
     const sandbox = new LocalSandbox(root);
