@@ -333,7 +333,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 `omega run`, `omega web`, `omega mcp serve` and `omega chat` refuse such a name with exit code 2 before any request, naming the closest backends when one is close and listing the known ones.
 
-**Fix.** Use the name it suggests, or check the spelling against the list. For a vendor that only Omega's own routes reach, such as `cohere`, `bedrock` or `azure`, also pass `--model`; without it `omega run` says `unknown custom provider` and exits 1.
+**Fix.** Use the name it suggests, or check the spelling against the list. For a vendor that only Omega's own routes reach, such as `cohere` or `bedrock`, also pass `--model`; without it `omega run` exits 1 and says `unknown custom provider: cohere`, or `--backend bedrock needs a model`.
 
 **Related:** [Register from the CLI](../../components/models-and-providers.md#register-from-the-cli)
 

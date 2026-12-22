@@ -53,7 +53,7 @@ async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, 
       const message = unknownBackendMessage({ lead: options.unknownLead ?? "no backend", typed: backend, env, ...(hint !== undefined ? { hint } : {}) });
       return { ok: false, message, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
     }
-    const core = coreRouteProvider(backend, valueAfter(args, "--model"), env, resolveExplicitMaxRetries(args));
+    const core = coreRouteProvider(backend, valueAfter(args, "--model"), env, { maxRetries: resolveExplicitMaxRetries(args) });
     return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
   }
   return { ok: false, message: resolved.message };

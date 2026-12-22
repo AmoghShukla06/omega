@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 59,
+  "maxEntries": 53,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -634,79 +634,6 @@
       "package": "packages/studio",
       "file": "e2e/project-manifest.test.ts",
       "reason": "Fails on main (both the shape suite check and the captured omega dev env leak check fail in studio).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/approvals/approvals-stream-mask.test.ts",
-      "tests": [
-        "the approvals stream on a run store URL skips a masked run sends the open run's approval event and studio.replayed, nothing of the masked run, and no error",
-        "the approvals stream on a run store URL skips a masked run moves the cursor past a masked row and keeps reading: a later open row still arrives",
-        "the interrupts stream on a run store URL ends on a masked run sends one error event for the masked row, sends nothing of it, and ends"
-      ],
-      "reason": "Fails on main (3 of 4 tests fail). First failure: the approvals stream on a run store URL skips a masked run sends the open run's approval event and studio.replayed, nothing of the masked run, and no error: TypeError: state.controls.interrupts.view is not a function",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/calls/store-sidecars.test.ts",
-      "tests": [
-        "Studio store sidecar ownership existing default-layout traces and datasets stay visible without adopting legacy traces for deletion"
-      ],
-      "reason": "Fails on main (1 of 7 tests fail). First failure: Studio store sidecar ownership existing default-layout traces and datasets stay visible without adopting legacy traces for deletion: Error: ENOENT: no such file or directory, open '/tmp/studio-sidecars-3eaQJ1/.omega/studio/datasets/legac...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/dev/seed-runs.test.ts",
-      "tests": [
-        "studio dev seed seeds runs over several days that the analytics route reads back: failed, unpriced, models, entries, feedback"
-      ],
-      "reason": "Fails on main (1 of 4 tests fail). First failure: studio dev seed seeds runs over several days that the analytics route reads back: failed, unpriced, models, entries, feedback: AssertionError: expected { …(8) } to match object { read: 50, truncated: false, …(2) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/interrupts/child-alias-842r6.test.ts",
-      "tests": [
-        "resumes each child by its current bound ID without deciding its sibling"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: resumes each child by its current bound ID without deciding its sibling: AssertionError: {\"error\":{\"code\":\"invalid_decision\",\"message\":\"Approval key review/release matches more than one pending approval; use one of: approval:v1:10...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/summary/keyless-cost.test.ts",
-      "tests": [
-        "the keyless demo's cost a provider model without a price still reads $— with its reason",
-        "the keyless demo's cost a turn mixing a function model and a provider model, neither with a price, counts both as unpriced"
-      ],
-      "reason": "Fails on main (2 of 5 tests fail). First failure: the keyless demo's cost a provider model without a price still reads $— with its reason: AssertionError: expected [ 0.000045, null, null ] to deeply equal [ null, null, null ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio",
-      "file": "src/worker/caller-guard-env-fd.test.ts",
-      "tests": [
-        "C-FD: only fresh stdio pipes and the fd3 IPC channel reach the default worker C-FD the safe launcher gives fresh fd0-2 pipes and fd3 IPC, inherits no parent handle, and its pipes and IPC work"
-      ],
-      "environments": [
-        "github-actions"
-      ],
-      "flaky": true,
-      "reason": "Fails intermittently on GitHub Actions ubuntu-24.04 runners during the full studio shard (1 of 8 tests fails because the worker inherits extra parent file descriptors such as fd142 and fd145); passes in isolation and locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"

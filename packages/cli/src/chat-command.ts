@@ -3249,7 +3249,7 @@ async function runChatCommand(
     const turnCostUsd = settledTurn.costUsd;
     atifRecorder?.endTurn({
       ...(settledTurn.usage !== undefined ? { usage: settledTurn.usage } : {}),
-      ...(turnCostUsd !== undefined ? { costUsd: turnCostUsd } : {}),
+      ...(turnCostUsd !== undefined && settledTurn.unpricedReason === undefined ? { costUsd: turnCostUsd } : {}), // a partial sum is not a total
       assistantText: content
     });
     const turnTokens = usageTokenCount(settledTurn.usage);

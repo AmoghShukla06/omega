@@ -1022,7 +1022,7 @@ function redactSetupFailureDetail(detail: string): string {
 }
 
 function shellQuoteSetupCommandArg(value: string): string {
-  if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) {
+  if (value === CHAT_MODEL_PLACEHOLDER || /^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) {
     return value;
   }
   return `'${value.replace(/'/g, "'\\''")}'`;
@@ -1474,3 +1474,4 @@ async function setupStoredCredentials(input: ChatSetupSlashCommandInput): Promis
   }
   return await input.resolveStoredCredentials();
 }
+import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves

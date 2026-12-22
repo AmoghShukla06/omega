@@ -589,7 +589,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 >   Add `--api-key`.
 >
-> - Azure OpenAI and Amazon Bedrock are not backends.
+> - Amazon Bedrock has no `omega login`: use `omega chat --backend bedrock --model <id>` with AWS credentials ([AWS Bedrock](../integrations/models/aws-bedrock.md)).
 >
 > - `--provider claude-code` is a local code worker, not chat. `omega chat` reaches Claude with an Anthropic API key (`omega login claude`) or Claude Pro/Max OAuth (`omega login claude --oauth`).
 >

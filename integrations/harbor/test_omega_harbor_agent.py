@@ -1,4 +1,4 @@
-"""End-to-end offline verification suite for OmegaHarborAgent + native ATIF-v1.6 ($0 API spend).
+"""End-to-end offline verification suite for OmegaHarborAgent + native ATIF-v1.8 ($0 API spend).
 
 Proves 0 errors across all 4 official external validators:
   1. harbor.utils.trajectory_validator.TrajectoryValidator (harbor==0.30.0)

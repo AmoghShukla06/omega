@@ -143,7 +143,7 @@ writeGate: false stored: Token AKIAIOSFODNN7EXAMPLE.
 | `secret.assigned-value` | secret | A high-entropy value assigned to a secret-like name (`password: ...`, `GITLAB_TOKEN=...`); only the value is flagged |
 | `pii.email` | pii | Email addresses |
 | `pii.phone-e164` | pii | Phone numbers in E.164 form (`+` and 8 to 15 digits) |
-| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check |
+| `pii.credit-card` | pii | 13 to 19 digits, with optional spaces or dashes, that pass the Luhn check. A run that starts inside a UUID does not count |
 
 The list is exported as `SECRET_AND_PII_DETECTORS`, and the poison patterns as `POISON_DETECTOR`.
 

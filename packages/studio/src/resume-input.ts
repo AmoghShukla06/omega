@@ -58,12 +58,12 @@ export interface StudioSelectedApproval {
   readonly value: JsonValue;
 }
 
-/** Only approvals selected at the current claim are executable. The saved control bag is audit history. */
+/** Only approvals selected at the current claim are executable. The saved decisions are audit history. */
 export function resumeApprovalInput(
   input: AgentWorkflowRunInput, approvals: readonly StudioSelectedApproval[] = []
 ): AgentWorkflowRunInput {
-  if (approvals.length === 0 && (input.metadata === undefined || !Object.hasOwn(input.metadata, "workflowApprovals"))) return input;
-  const { workflowApprovals: _prior, ...metadata } = input.metadata ?? {};
+  if (approvals.length === 0 && !["workflowApprovals", STUDIO_BOUND_APPROVALS].some((key) => Object.hasOwn(input.metadata ?? {}, key))) return input;
+  const { workflowApprovals: _prior, [STUDIO_BOUND_APPROVALS]: _bound, ...metadata } = input.metadata ?? {};
   if (approvals.length > 0) {
     metadata.workflowApprovals = Object.fromEntries(approvals.map(({ gate, value }) => [gate.id, value]));
   }
@@ -95,7 +95,7 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
     record = { ...record, input: { ...record.input, metadata: { ...(record.input.metadata ?? {}), [STUDIO_RECURSION_LIMIT_METADATA_KEY]: ownLimit } } };
   }
   if (Object.hasOwn(extra, "workflowBudget")) invalid("Resume cannot override workflowBudget");
-  if (Object.hasOwn(extra, STUDIO_LANGGRAPH_ANSWERS)) invalid(`Resume cannot set ${STUDIO_LANGGRAPH_ANSWERS}`);
+  for (const owned of [STUDIO_LANGGRAPH_ANSWERS, STUDIO_BOUND_APPROVALS]) if (Object.hasOwn(extra, owned)) invalid(`Resume cannot set ${owned}`);
   assertStudioResumeKeepsPreset(record.input.metadata, extra);
   // A step limit a resume adds must be a valid one; one the run already has cannot be replaced (mergeMetadata).
   studioStepLimitOf(extra);
@@ -150,7 +150,8 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
         checkApprovalKey(record, approvals, requestedKey, approved, object(value) && Object.hasOwn(value, "arguments") && object(value.arguments) ? value.arguments : undefined);
       }
       if (gate === undefined) invalid("Approval id does not identify one current review; select the listed approval");
-      key = gate.approvalId;
+      // When copies of the step share its approval ID, a decision sent by bound ID is kept by that ID.
+      key = requestedKey === gate.id && approvalIdSharedByCopies(record, approvals, gate) ? gate.id : gate.approvalId;
       const listsCalls = approvalListsCalls(gate.input);
       if (object(value) && Object.hasOwn(value, "calls")) {
         const callIds = listedCallIds(gate.input);
@@ -196,7 +197,10 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
     if (selected.some(item => item.gate.id === gate.id)) invalid("Send one decision for this approval");
     if (gate.expiresAt !== undefined && Date.parse(gate.expiresAt) <= Date.now()) invalid("Approval decision has expired");
     checkApprovalKey(record, approvals, gate.id, approved, edits);
+    // A decision saved under an alias needs that alias to name this approval alone.
+    if (key !== gate.id) uniqueApprovalForKey(record, approvals, key);
     selected.push({ gate, value });
+    if (key === gate.id) return { ...record.input, metadata: withBoundApproval(metadata, gate, value) };
   }
   // Only the server's selected key is added; all unrelated original metadata is retained.
   metadata[bag] = Object.assign(Object.create(null), object(previous) ? previous : {}, { [key]: value });
@@ -321,5 +325,6 @@ function reviewedApprovalProblem(value: JsonValue): string | undefined {
 }
 
 import { approvalRules } from "./interrupts/approval-rules.js";
-import { checkApprovalKey } from "./interrupts/decision.js";
+import { approvalIdSharedByCopies, checkApprovalKey, uniqueApprovalForKey } from "./interrupts/decision.js";
+import { STUDIO_BOUND_APPROVALS, withBoundApproval } from "./interrupts/bound-approvals.js";
 import { ownCopy } from "./own-fields.js";

@@ -408,7 +408,7 @@ export function buildChatStartupActionableFailure(input: {
   } else if (entry !== undefined && entry.apiKeyEnv !== undefined) {
     fixes.push({ label: "set", text: `${entry.apiKeyEnv}=… in this shell` });
   }
-  fixes.push({ label: "then run", text: `omega chat --backend ${input.backend} --model ${input.model}` });
+  fixes.push({ label: input.model === CHAT_MODEL_PLACEHOLDER ? "next" : "then run", text: `omega chat --backend ${input.backend} --model ${input.model}` });
   // A resolver code (`no_credential: No openai credential ...`) is for scripts; the human line starts at the words.
   const problem = leadingSentence(detail.replace(/^[a-z][a-z_]*:\s+/u, ""));
   return {
@@ -454,10 +454,10 @@ export async function resolveChatStartupRuntime(
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
     const setupBackend = chatProviderBackendId(isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
-    const setupModel = valueAfter(cfgArgs, "--model")
-      ?? config.model
-      ?? customProviderDefaultModel(setupBackend, io.env)
-      ?? chatProviderDefaultModel(setupBackend);
+    // cfgArgs holds the saved model when it belongs to this backend. The resolver reads `auto` and "" as no model.
+    const defaultModel = customProviderDefaultModel(setupBackend, io.env) ?? chatProviderDefaultModel(setupBackend);
+    const typedModel = valueAfter(cfgArgs, "--model")?.trim() || defaultModel;
+    const setupModel = typedModel.toLowerCase() === "auto" && defaultModel === CHAT_MODEL_PLACEHOLDER ? defaultModel : typedModel;
     const projectId = resolveProjectId(cfgArgs, workspaceRoot);
     const startupFailureKind = UNKNOWN_BACKEND_DETAIL.test(backend.message)
       ? "startup-unknown-backend" as const
@@ -767,3 +767,4 @@ import { augmentChatArgsWithMemoryBlocksConfig } from "./memory-block-flag.js"; 
 
 /** What puts a project's models.json provider in use, for a start refused because it waits for the person's answer. */
 export const CONFIRM_PROVIDER_FIX = "omega permissions trust-directory trusted   (run it in this folder, at a terminal; it shows the address and asks)";
+import { CHAT_MODEL_PLACEHOLDER } from "./provider-catalog-data.js"; // appended so no line above moves
