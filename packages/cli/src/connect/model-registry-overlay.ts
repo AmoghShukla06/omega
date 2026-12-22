@@ -1406,11 +1406,13 @@ export function toOverlayYaml(value: unknown, indent = 0): string {
  */
 function editedOverlayText(
   overlay: EditableOverlay,
-  body: Record<string, unknown>,
+  wanted: ModelRegistryOverlayDocument,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly errors: readonly string[] } {
   const refuse = (why: string) =>
     ({ ok: false, errors: [`${overlay.path} cannot be changed in place without losing text in it: ${why}. Edit it by hand`] }) as const;
   const plain = (doc: ModelRegistryOverlayDocument) => JSON.parse(JSON.stringify(documentForDisk(doc))) as Record<string, unknown>;
+  // As it is read back: levels in order, labels trimmed.
+  const body = plain(wanted);
   const read = (text: string): Record<string, unknown> | undefined => {
     const parsed = parseOverlayText(text, "yaml");
     const checked = parsed.ok ? validateModelRegistryOverlay(parsed.value) : undefined;
@@ -1457,7 +1459,7 @@ export function writeOverlay(
   const next =
     overlay.format === "json"
       ? ({ ok: true, text: `${JSON.stringify(body, null, 2)}\n` } as const)
-      : editedOverlayText(overlay, JSON.parse(JSON.stringify(body)) as Record<string, unknown>);
+      : editedOverlayText(overlay, check.doc);
   if (!next.ok) return next;
   const dir = path.dirname(overlay.path);
   const tmp = `${overlay.path}.${randomUUID()}.tmp`;

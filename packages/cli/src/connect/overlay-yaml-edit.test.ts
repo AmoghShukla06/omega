@@ -313,3 +313,26 @@ describe("a models.yaml someone wrote by hand", () => {
     expect(readFileSync(file, "utf8")).toBe(theirs);
   });
 });
+
+describe("a value that is tidied up before it is saved", () => {
+  it.each([
+    ["models add n --provider openai --reasoning high,low", "reasoning: [low, high]"],
+    ["models edit tiny --provider lab --reasoning max,high,low", "reasoning: [low, high, max]"],
+  ])("%s is saved", async (command, saved) => {
+    const { code, output, after } = await run(HAND_WRITTEN, command);
+    expect({ code, output }).toMatchObject({ code: 0 });
+    expect(after).toContain(saved);
+    expect(after).toContain("# measured");
+  });
+
+  it("a label with a space at its end is saved without it", () => {
+    writeFileSync(file, HAND_WRITTEN);
+    const opened = openOverlayForEdit("project", { projectRoot: root, env: {} });
+    if (!opened.ok) throw new Error(opened.errors.join());
+    const { doc } = opened.overlay;
+    const lab = { ...doc.providers!.lab!, label: "The lab " };
+    opened.overlay.doc = { ...doc, providers: { lab } };
+    expect(writeOverlay(opened.overlay)).toMatchObject({ ok: true });
+    expect(readFileSync(file, "utf8")).toMatch(/label: "The lab"\n/);
+  });
+});
