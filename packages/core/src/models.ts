@@ -10595,8 +10595,8 @@ const openRouterAnthropicCacheDefaults = new WeakSet<ChatCompletionsCompatiblePr
  * Decides, once when the provider is built, whether its requests get the OpenRouter Anthropic default, and on such a
  * provider declares `cacheWriteTtl: "5m"` (the default's markers are `{ type: "ephemeral" }`), so a hard budget prices
  * cache writes at 1.25 times input even under a caller's price table with no write rate, as it does for Bedrock Claude.
- * The markers follow the same decision, so a request never gets default markers from a provider that declared no write
- * lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
+ * An all-`anthropic/*` request follows the same decision, so it never gets default markers from a provider that declared no
+ * write lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
  */
 function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompatibleProvider, options: ChatCompletionsCompatibleOptions, direct: boolean): void {
   if (!openRouterAnthropicCacheDefaultRoute(options, direct)) return;
