@@ -3,12 +3,12 @@
 // (resolveServeToken): the file is created owner-only (0600) when it is missing and reused when present, and only the
 // sha256 digest is printed. The bearer token stays in the file.
 
-import { statSync } from "node:fs";
 import path from "node:path";
 import { resolveServeToken, ServeTokenError } from "@omega/agent-server";
 import { environmentSecretValues } from "./connect/known-secret-values.js";
 import { readStoredSecretValues } from "./connect/stored-secret-values.js";
 import { outputSpellingsOf } from "./environment-variable-name.js";
+import { sharedTokenFileWarning } from "./serve-token-file-mode.js";
 
 /** Where `omega serve token` keeps the bearer token, relative to the current directory, unless --file names another. */
 export const DEFAULT_SERVE_TOKEN_FILE = path.join(".omega", "serve", "token");
@@ -128,13 +128,8 @@ export function serveTokenCommand(args: readonly string[], io: ServeTokenIo = DE
     // cannot use.
     const masked = maskedLineReason(line, process.env);
     if (masked !== undefined) throw new Error(masked);
-    // resolveServeToken leaves a reused file's mode as it is; say when group or others can read the bearer token.
-    if (resolved.source === "file" && resolved.file !== undefined && process.platform !== "win32") {
-      const mode = statSync(resolved.file).mode & 0o777;
-      if ((mode & 0o077) !== 0) {
-        io.printError(`omega serve token: warning: token file ${resolved.file} is mode ${mode.toString(8).padStart(4, "0")}; run chmod 600 ${resolved.file}`);
-      }
-    }
+    const warning = sharedTokenFileWarning(resolved);
+    if (warning !== undefined) io.printError(`omega serve token: ${warning}`);
     io.print(line);
     return 0;
   } catch (error) {
