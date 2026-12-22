@@ -4,17 +4,26 @@
  * the agent or the society member on the first 429. Each case runs the real resolver against a local stand-in that
  * answers 429 and then 200, and counts the requests it got.
  */
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { isRetryingModelProvider, type ModelProvider, type ModelRequest } from "@omega/core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createRetryingModelProvider,
+  isRetryingModelProvider,
+  type ModelProvider,
+  type ModelRequest,
+} from "@omega/core";
 import { resolveBackendProvider, wrapCliModelRetry } from "./backend-provider.js";
+import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { resolveSocietyModel } from "./society-run-command.js";
 
 /** An OpenAI key variable for the stand-in only, built so no secret-shaped literal is in the file. */
 const FAKE_OPENAI_KEY = ["sk", "rate", "limit", "test"].join("-");
+
+/** The one-key gateway variable, for the stand-in only. */
+const FAKE_ONE_KEY = ["sk", "agentcc", "rate", "limit", "fixture", "12345678"].join("-");
 
 let root: string;
 beforeAll(async () => {
@@ -84,6 +93,52 @@ async function rateLimitedStandIn(
   return { baseUrl: `http://127.0.0.1:${port}/v1`, hits: () => hits, at };
 }
 
+/** A stand-in that ends every model request the same way, and counts them. It lists the models the one-key route asks for. */
+async function failingStandIn(
+  answer: (res: ServerResponse) => void,
+): Promise<{ readonly baseUrl: string; readonly hits: () => number }> {
+  let hits = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      if (req.method === "GET") {
+        const ids = ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4-6"];
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({ object: "list", data: ids.map((id) => ({ id, object: "model" })) }),
+        );
+        return;
+      }
+      hits += 1;
+      answer(res);
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const port = typeof address === "object" && address !== null ? address.port : 0;
+  return { baseUrl: `http://127.0.0.1:${port}/v1`, hits: () => hits };
+}
+
+/** An HTTP error answer. `dispatched` is the gateway's word on whether the vendor got the request. */
+function refuse(status: number, dispatched?: string): (res: ServerResponse) => void {
+  return (res) => {
+    res.writeHead(status, {
+      "content-type": "application/json",
+      "retry-after": "0",
+      ...(dispatched !== undefined ? { "x-agentcc-dispatched": dispatched } : {}),
+    });
+    res.end(JSON.stringify({ error: { message: "Try again later", code: "rate_limit_exceeded" } }));
+  };
+}
+
+/** A stream answered with its headers, then cut before any output. */
+function cutStream(res: ServerResponse): void {
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  res.flushHeaders();
+  setTimeout(() => res.destroy(), 20);
+}
+
 /** A fresh home and workspace with no saved config, pointed at the stand-in. */
 async function standInEnv(
   baseUrl: string,
@@ -116,20 +171,34 @@ async function saveChatConfig(workspace: string, config: Record<string, unknown>
   );
 }
 
-function ask(provider: ModelProvider): Promise<{ readonly content?: unknown }> {
-  return provider.generate({
-    agent: {
-      id: "a",
-      name: "a",
-      instructions: "Answer briefly.",
-      model: "standin",
-      tools: [],
-      modalities: ["text"],
-    },
-    messages: [{ role: "user", content: "Say hi" }],
+const request = {
+  agent: {
+    id: "a",
+    name: "a",
+    instructions: "Answer briefly.",
+    model: "standin",
     tools: [],
     modalities: ["text"],
-  } as unknown as ModelRequest);
+  },
+  messages: [{ role: "user", content: "Say hi" }],
+  tools: [],
+  modalities: ["text"],
+} as unknown as ModelRequest;
+
+function ask(provider: ModelProvider): Promise<{ readonly content?: unknown }> {
+  return provider.generate(request);
+}
+
+/** The error a streamed call ends with, or undefined when it completes. */
+async function streamError(provider: ModelProvider): Promise<unknown> {
+  try {
+    for await (const _event of provider.stream!(request)) {
+      // Only the outcome counts.
+    }
+    return undefined;
+  } catch (error) {
+    return error;
+  }
 }
 
 describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_000 }, () => {
@@ -422,4 +491,165 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", { timeout: 60_
     };
     expect(wrapCliModelRetry(echo, env)).toBe(echo);
   });
+});
+
+describe("a vendor the one-key gateway serves (only AGENTCC_API_KEY set)", {
+  timeout: 60_000,
+}, () => {
+  /** No backoff wait: the counts are what matters here. */
+  beforeEach(() => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function oneKeyEnv(
+    baseUrl: string,
+  ): Promise<{ readonly env: NodeJS.ProcessEnv; readonly workspace: string }> {
+    const { env, workspace } = await standInEnv(baseUrl);
+    const { OPENAI_API_KEY: _key, OPENAI_BASE_URL: _url, ...rest } = env;
+    return {
+      env: { ...rest, AGENTCC_API_KEY: FAKE_ONE_KEY, AGENTCC_BASE_URL: baseUrl },
+      workspace,
+    };
+  }
+
+  it.each([
+    { retries: [], hits: 4 },
+    { retries: ["--max-retries", "0"], hits: 1 },
+    { retries: ["--max-retries", "1"], hits: 2 },
+    { retries: ["--max-retries", "2"], hits: 3 },
+    { retries: ["--max-retries", "5"], hits: 6 },
+  ])("omega run --backend openai $retries sends $hits requests", async ({ retries, hits }) => {
+    const standIn = await failingStandIn(refuse(429, "false"));
+    const { env } = await oneKeyEnv(standIn.baseUrl);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "gpt-4o-mini", ...retries],
+      env,
+    );
+    if (!resolved.ok) throw new Error(resolved.message);
+    await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
+    expect(standIn.hits()).toBe(hits);
+  });
+
+  it("every way to name the model follows the count, in omega chat too", async () => {
+    for (const route of [
+      ["--backend", "anthropic", "--model", "claude-sonnet-4-6"],
+      ["--model", "openai/gpt-4o-mini"],
+      ["--model", "futureagi:openai/gpt-4o-mini"],
+    ]) {
+      for (const [retries, hits] of [
+        [[], 4],
+        [["--max-retries", "0"], 1],
+        [["--max-retries", "1"], 2],
+      ] as const) {
+        const standIn = await failingStandIn(refuse(429, "false"));
+        const { env } = await oneKeyEnv(standIn.baseUrl);
+        const args = [...route, ...retries];
+        const resolved = await resolveChatBackend({ env }, args);
+        if (!resolved.ok) throw new Error(resolved.message);
+        await expect(ask(resolved.provider), args.join(" ")).rejects.toThrow(/429|rate/i);
+        expect(standIn.hits(), args.join(" ")).toBe(hits);
+      }
+    }
+  });
+
+  it("omega society run applies the saved maxRetries, with and without --model", async () => {
+    for (const spec of ["openai:gpt-4o-mini", undefined]) {
+      for (const maxRetries of [0, 1]) {
+        const standIn = await failingStandIn(refuse(429, "false"));
+        const { env, workspace } = await oneKeyEnv(standIn.baseUrl);
+        await saveChatConfig(workspace, { backend: "openai", model: "gpt-4o-mini", maxRetries });
+        const resolved = await resolveSocietyModel(spec, env, workspace);
+        if (!resolved.ok) throw new Error(resolved.message);
+        await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
+        expect(standIn.hits()).toBe(1 + maxRetries);
+      }
+    }
+  });
+
+  it("OMEGA_MODEL_RETRY=off wins over --max-retries", async () => {
+    const standIn = await failingStandIn(refuse(429, "false"));
+    const { env } = await oneKeyEnv(standIn.baseUrl);
+    const resolved = await resolveBackendProvider(
+      ["--backend", "openai", "--model", "gpt-4o-mini", "--max-retries", "2"],
+      { ...env, OMEGA_MODEL_RETRY: "off" },
+    );
+    if (!resolved.ok) throw new Error(resolved.message);
+    await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
+    expect(standIn.hits()).toBe(1);
+  });
+
+  it("a refusal the gateway does not mark as never dispatched stays final, whatever the count", async () => {
+    for (const dispatched of ["true", undefined]) {
+      const standIn = await failingStandIn(refuse(429, dispatched));
+      const { env } = await oneKeyEnv(standIn.baseUrl);
+      const resolved = await resolveBackendProvider(
+        ["--backend", "openai", "--model", "gpt-4o-mini", "--max-retries", "5"],
+        env,
+      );
+      if (!resolved.ok) throw new Error(resolved.message);
+      await expect(ask(resolved.provider)).rejects.toThrow(/429|rate/i);
+      expect(standIn.hits()).toBe(1);
+    }
+  });
+});
+
+describe("--backend gateway sends again only what was refused", { timeout: 60_000 }, () => {
+  beforeEach(() => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The provider as `omega run` uses it, and under the retry layer the chat adds. */
+  async function gatewayProviders(
+    baseUrl: string,
+    retries: readonly string[],
+  ): Promise<Record<"run" | "chat", ModelProvider>> {
+    const { env } = await standInEnv(baseUrl);
+    const gatewayEnv = {
+      ...env,
+      OMEGA_MODEL_BASE_URL: baseUrl,
+      OMEGA_MODEL_API_KEY: FAKE_OPENAI_KEY,
+    };
+    const args = ["--backend", "gateway", "--model", "standin", ...retries];
+    const run = await resolveBackendProvider(args, gatewayEnv);
+    const chat = await resolveChatBackend({ env: gatewayEnv }, args);
+    if (!run.ok) throw new Error(run.message);
+    if (!chat.ok) throw new Error(chat.message);
+    return {
+      run: run.provider,
+      chat: createRetryingModelProvider(chat.provider, {
+        resendStreamCutBeforeOutput: true,
+        resendGatewayErrorStatus: true,
+        connectionBackoff: {},
+      }),
+    };
+  }
+
+  // A 500 or a cut stream can follow billed work, so neither is sent again.
+  it.each([
+    { name: "429", answer: refuse(429), byDefault: 7, atTwo: 3 },
+    { name: "503", answer: refuse(503), byDefault: 7, atTwo: 3 },
+    { name: "500", answer: refuse(500), byDefault: 1, atTwo: 1 },
+    { name: "a stream cut before output", answer: cutStream, byDefault: 1, atTwo: 1 },
+  ])(
+    "$name: $byDefault by default, $atTwo at --max-retries 2",
+    async ({ answer, byDefault, atTwo }) => {
+      for (const [retries, hits] of [
+        [[], byDefault],
+        [["--max-retries", "2"], atTwo],
+      ] as const) {
+        for (const command of ["run", "chat"] as const) {
+          const standIn = await failingStandIn(answer);
+          const provider = (await gatewayProviders(standIn.baseUrl, retries))[command];
+          expect(await streamError(provider)).toBeDefined();
+          expect(standIn.hits(), [command, ...retries].join(" ")).toBe(hits);
+        }
+      }
+    },
+  );
 });

@@ -48,7 +48,7 @@ On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal o
 
 ## Model retries
 
-With `--backend`, a model request the vendor refuses before doing any work, such as a 429, is sent again, waiting at least what `Retry-After` asks. `--max-retries N` sets how many times (`0` turns that retry off); without it the backend's own default applies. A request on the Future AGI gateway route that `AGENTCC_API_KEY` opens is never sent again after a refusal, whatever the count. `omega run` exits 2 and sends nothing when the value is not a number from 0 up, or when `--max-retries` is given without `--backend`. `OMEGA_MODEL_RETRY=off` turns the retry off too: see [environment variables](../env.md). `--retries` is a different setting, the [run-level retry](#durable-runs) of a durable run.
+With `--backend`, a model request the vendor refuses before doing any work, such as a 429, is sent again, waiting at least what `Retry-After` asks. `--max-retries N` sets how many times (`0` turns that retry off); without it the backend's own default applies. When only `AGENTCC_API_KEY` is set and `--backend` names a vendor, the refusal is sent again only if the gateway says the request never reached the vendor. `omega run` exits 2 and sends nothing when the value is not a number from 0 up, or when `--max-retries` is given without `--backend`. `OMEGA_MODEL_RETRY=off` turns the retry off too: see [environment variables](../env.md). `--retries` is a different setting, the [run-level retry](#durable-runs) of a durable run.
 
 ## Durable runs
 

@@ -2,7 +2,8 @@ import {
   DEFAULT_MODEL_TRANSPORT_RETRY_POLICY,
   isModelTransportFinal,
   isTransientModelError,
-  modelRetryDelayMs
+  modelRetryDelayMs,
+  modelRetryEnabled
 } from "@omega/core";
 import { valueAfter } from "./utils.js";
 
@@ -20,6 +21,20 @@ export function resolveExplicitMaxRetries(args: readonly string[]): number | und
   if (raw === undefined) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
+}
+
+/** The `retry` option of a core model provider. */
+export interface ModelRetryOption {
+  readonly retry?: false | { readonly maxRetries: number };
+}
+
+/**
+ * `maxRetries` as the `retry` option of a core model provider. Undefined leaves the provider's own default;
+ * 0, or `OMEGA_MODEL_RETRY=off`, turns its retry off.
+ */
+export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv): ModelRetryOption {
+  if (maxRetries === undefined) return {};
+  return { retry: maxRetries > 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { maxRetries } : false };
 }
 
 export function retryDelayMs(attempt: number): number {

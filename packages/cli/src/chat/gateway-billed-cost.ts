@@ -546,7 +546,7 @@ export function createGatewayChatProvider(
       env: gatewayEnv,
       model: modelId,
       apiMode,
-      keepsTurnHints: true, retry: false, // the one retry layer is added below, so maxRetries sets it
+      keepsTurnHints: true, ...modelRetryOption(options?.maxRetries, env), // this layer's count holds: the one added below never resends a failure this one ruled final
       fetch: recordingFetch,
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
@@ -595,3 +595,6 @@ export function createGatewayChatProvider(
     })
   );
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { modelRetryOption } from "./retry-policy.js";
