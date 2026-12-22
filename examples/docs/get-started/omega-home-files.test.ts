@@ -60,6 +60,12 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     spelledIn: { file: cli("connect/models-dev.ts"), names: ["model-list.json"] }
   },
   [cli("connect/model-registry-overlay.ts")]: { writes: ["models.json"] },
+  // Logging out also removes the key from the connect.json copies in backups/. It names auth.json only in its output.
+  [cli("auth-command.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("user-data-migration.ts"), names: ["backups"] },
+    other: ["auth.json"]
+  },
   // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json,
   // ~/.gemini/oauth_creds.json, ~/.qwen/oauth_creds.json, ~/.config/github-copilot/apps.json).
   [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
