@@ -13,6 +13,7 @@
  * open network connections; output was not capped; tests did not count against any budget and every tool a turn
  * offered was tested; a record that carried a well-formed test was attached at start however it changed later.
  */
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:net";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,7 +95,7 @@ describe("approval: the session's own gate decides, exactly as for a call of the
     const verdict = await forgedToolTestApproval({ gate: gateFor(mode), confirm })(tool("sum_pair"), 2);
     expect(cards.length).toBe(asks ? 1 : 0);
     expect(verdict.approved).toBe(approvedWithYes);
-    if (asks) expect(cards[0]!.command).toBe('sum_pair run="its 2 tests in the forge sandbox, network denied, before it is saved"');
+    if (asks) expect(cards[0]!.command).toContain('sum_pair run="its 2 tests in the forge sandbox, network denied, before it is saved"');
     const callCards: ChatConfirmRequest[] = [];
     await gateFor(mode)(async (request) => { callCards.push(request); return true; })(callRequest);
     expect(callCards.length).toBe(cards.length);
@@ -113,6 +114,19 @@ describe("approval: the session's own gate decides, exactly as for a call of the
 
   it("the request is the tool's own name and annotations", () => {
     expect(forgedToolTestApprovalRequest(tool("sum_pair"), 1)).toMatchObject({ toolName: "sum_pair", risk: "high", annotations: attached.annotations });
+  });
+
+  it("the card carries the code the tests run and its sha256, and different code is a different request", async () => {
+    const digest = createHash("sha256").update(SUM, "utf8").digest("hex");
+    const request = forgedToolTestApprovalRequest(tool("sum_pair"), 1);
+    expect(request.arguments).toMatchObject({ codeSha256: digest, code: SUM });
+    const cards: ChatConfirmRequest[] = [];
+    await forgedToolTestApproval({ gate: gateFor("default"), confirm: async (card) => { cards.push(card); return true; } })(tool("sum_pair"), 1);
+    expect(`${cards[0]!.command}\n${cards[0]!.detail ?? ""}`).toContain(digest);
+    expect(cards[0]!.detail ?? cards[0]!.command).toContain("input.a + input.b");
+    const other = forgedToolTestApprovalRequest(tool("sum_pair", { code: "function run(input){ return input.a - input.b; }" }), 1);
+    expect(other.id).not.toBe(request.id);
+    expect(other.arguments["codeSha256"]).not.toBe(digest);
   });
 });
 

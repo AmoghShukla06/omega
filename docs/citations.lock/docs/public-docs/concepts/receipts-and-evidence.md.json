@@ -34,7 +34,7 @@
       "packages/memory/src/contracts.ts:490-494": [{ "text": "/**", "sha": "dd0c2b8219da" }],
       "packages/memory/src/contracts.ts:495-523": [{ "text": "export interface GroundTruthReceiptInput {", "sha": "94361d7c4cd1" }],
       "packages/memory/src/contracts.ts:594": [{ "text": "enforceGroundTruthContract(input.contract, verifier, checks);", "sha": "9f04a84a1ce4" }],
-      "packages/memory/src/event-log/event-log.ts:376-436": [{ "text": "verifyChain(): MemoryChainVerification {", "sha": "5d007c7a8aa4" }],
+      "packages/memory/src/event-log/event-log.ts:376-436": [{ "text": "verifyChain(): MemoryChainVerification {", "sha": "0ab2d3de78b8" }],
       "packages/memory/src/event-log/hash-chain.ts:1-7": [{ "text": "/**", "sha": "09c4f74382ac" }],
       "packages/memory/src/event-log/hash-chain.ts:38-60": [{ "text": "/** Recompute the hash chain over `events` (append order) and report the first break, if any. */", "sha": "d720dcd42bac" }],
       "packages/memory/src/event-log/types.ts:18-25": [{ "text": "export type MemoryEventKind =", "sha": "f94697186abf" }]

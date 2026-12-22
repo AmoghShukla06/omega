@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/retrieval-options.md": {
       "packages/core/src/sqlite-memory-legs.ts:44-45": [{ "text": "/** The candidate bound a store opened without `recallCandidateLimit` uses. */", "sha": "12995cf810c2" }],
-      "packages/core/src/sqlite.ts:2797": [{ "text": "CREATE VIRTUAL TABLE IF NOT EXISTS omega_memory_fts USING fts5(content, tags_json, content='omega_memory', content_rowid='rowid');", "sha": "c28b365188b7" }],
-      "packages/core/src/sqlite.ts:3376-3403": [{ "text": "/**", "sha": "709e9a4b4ec9" }],
+      "packages/core/src/sqlite.ts:2803": [{ "text": "CREATE VIRTUAL TABLE IF NOT EXISTS omega_memory_fts USING fts5(content, tags_json, content='omega_memory', content_rowid='rowid');", "sha": "c28b365188b7" }],
+      "packages/core/src/sqlite.ts:3387-3414": [{ "text": "/**", "sha": "709e9a4b4ec9" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/event-log/vector-store.ts:71-90": [{ "text": "/**", "sha": "4dbee7464487" }],
       "packages/memory/src/extract/conversation-facts.ts:203-236": [{ "text": "/** No guessed predicates, event times or store clocks, and participant aliases are not guessed: only an exact id, the conversation's own participant triple, or a unique canonical participant name in the same conversation resolves. Also used for lazy legacy comparison. */", "sha": "e2ad3be59ee2" }],
