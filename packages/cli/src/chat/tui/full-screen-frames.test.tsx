@@ -85,6 +85,11 @@ class ScreenStdout extends EventEmitter {
     this.terminal.resize(columns, rows);
     this.emit("resize");
   }
+  /** What Node does when the signal for a resize arrives. */
+  _refreshSize(): void {
+    const { cols, rows } = this.terminal;
+    if (cols !== this.columns || rows !== this.rows) this.resizeTo(cols, rows);
+  }
   /** What was written since the last call. */
   take(): string {
     const { written } = this;
@@ -562,6 +567,7 @@ describe("consent cards on a slow screen", () => {
         marker = text;
       },
       shownAt: (): number => shownAt,
+      type: (key: string): void => stdin.type(key),
       press: async (key: string): Promise<void> => {
         await new Promise((resolve) => setImmediate(resolve));
         stdin.type(key);
@@ -618,6 +624,33 @@ describe("consent cards on a slow screen", () => {
     screen.watch("touch /tmp/resized");
     screen.instance.rerender(approval("resized", resized, 70));
     await press(screen, resized);
+  });
+  it.each([
+    ["no resize", [], 1],
+    ["a narrower terminal", [[80, 34]], 0],
+    ["a shorter terminal", [[100, 22]], 0],
+    ["a narrower terminal and back", [[80, 34], [100, 34]], 0],
+  ])("a key right after %s, before the card is drawn at that size", async (_, sizes, grants) => {
+    const screen = slowScreen();
+    const decided = vi.fn();
+    screen.instance.rerender(approval("open", decided));
+    screen.clock.now += 5_000;
+    await new Promise((resolve) => setTimeout(resolve, 50)); // everything the open card had to draw is drawn
+    for (const [columns, rows] of sizes) screen.stdout.resizeTo(columns!, rows!);
+    screen.type("1"); // in the same turn: no render between the two
+    await screen.press("");
+    expect(decided).toHaveBeenCalledTimes(grants);
+  });
+  it("a key read before the signal for the resize that came first grants nothing", async () => {
+    const screen = slowScreen();
+    const decided = vi.fn();
+    screen.instance.rerender(approval("open", decided));
+    screen.clock.now += 5_000;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    screen.stdout.terminal.resize(80, 34);
+    screen.type("1");
+    await screen.press("");
+    expect(decided).not.toHaveBeenCalled();
   });
   it.each([
     ["ignores its remember key until it has been on the terminal for 600 ms", -1],
