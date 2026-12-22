@@ -339,27 +339,112 @@ function ownErrorField(error: unknown, key: string): unknown {
   }
 }
 
+function isAsciiDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= "0" && ch <= "9";
+}
+
+function isAsciiWordChar(ch: string | undefined): boolean {
+  if (ch === undefined) return false;
+  const code = ch.charCodeAt(0);
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+}
+
+function isSpaceChar(ch: string | undefined): boolean {
+  return ch !== undefined && ch.trim() === "";
+}
+
+function extractStatusFromMessage(message: string): number | undefined {
+  const lower = message.toLowerCase();
+  const keywords = ["failed", "status code", "status"] as const;
+  let i = 0;
+  while (i < lower.length) {
+    let matchedLen = 0;
+    for (const keyword of keywords) {
+      if (
+        lower.startsWith(keyword, i) &&
+        !isAsciiWordChar(lower[i - 1]) &&
+        !isAsciiWordChar(lower[i + keyword.length])
+      ) {
+        matchedLen = keyword.length;
+        break;
+      }
+    }
+    if (matchedLen === 0) {
+      i += 1;
+      continue;
+    }
+    let pos = i + matchedLen;
+    while (pos < lower.length && isSpaceChar(lower[pos])) pos += 1;
+    if (pos < lower.length && (lower[pos] === ":" || lower[pos] === "=")) {
+      pos += 1;
+      while (pos < lower.length && isSpaceChar(lower[pos])) pos += 1;
+    }
+    if (
+      pos + 3 <= lower.length &&
+      isAsciiDigit(lower[pos]) &&
+      isAsciiDigit(lower[pos + 1]) &&
+      isAsciiDigit(lower[pos + 2]) &&
+      !isAsciiWordChar(lower[pos + 3])
+    ) {
+      return Number(lower.slice(pos, pos + 3));
+    }
+    i = Math.max(i + matchedLen, pos);
+  }
+  return undefined;
+}
+
+function providerRouteFromMessage(message: string): string | undefined {
+  const prefix = "model provider";
+  const lower = message.toLowerCase();
+  if (!lower.startsWith(prefix)) return undefined;
+  let start = prefix.length;
+  while (start < message.length && isSpaceChar(message[start])) start += 1;
+  if (start === prefix.length) return undefined;
+  let lineEnd = message.length;
+  const lf = message.indexOf("\n", start);
+  const cr = message.indexOf("\r", start);
+  if (lf >= 0 && lf < lineEnd) lineEnd = lf;
+  if (cr >= 0 && cr < lineEnd) lineEnd = cr;
+  let searchFrom = start;
+  while (searchFrom < lineEnd) {
+    const failedIdx = lower.indexOf("failed:", searchFrom);
+    if (failedIdx < 0 || failedIdx >= lineEnd) return undefined;
+    let end = failedIdx;
+    while (end > start && isSpaceChar(message[end - 1])) end -= 1;
+    if (end < failedIdx && end > start) {
+      return message.slice(start, end);
+    }
+    searchFrom = failedIdx + 1;
+  }
+  return undefined;
+}
+
 function providerStatus(error: unknown, message: string): number | undefined {
   for (const key of ["status", "statusCode", "httpStatus"]) {
     const value = ownErrorField(error, key);
     if (typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599) return value;
   }
-  const match = /\b(?:failed|status(?: code)?)\s*[:=]?\s*(\d{3})\b/iu.exec(message);
-  return match === null ? undefined : Number(match[1]);
+  return extractStatusFromMessage(message);
 }
 
 function providerRoute(error: unknown, message: string): string {
   const explicit = ["route", "providerId", "provider", "id"]
     .map((key) => ownErrorField(error, key))
     .find((value): value is string => typeof value === "string" && value.trim().length > 0);
-  const fromMessage = /^Model provider\s+(.+?)\s+failed:/iu.exec(message)?.[1];
+  const fromMessage = providerRouteFromMessage(message);
   const raw = (explicit ?? fromMessage ?? "unknown").trim().replace(/\s+/g, " ");
-  const url = /(?:^|:)(https?):\/\/([^/?#\s]+)([^?#\s]*)/iu.exec(raw);
+  const url = /(?:^|:)(https?):\/\/([^/?#\s]+)/iu.exec(raw);
   if (url !== null) {
-    const host = url[2]?.replace(/^[^@]*@/u, "[redacted]@") ?? "unknown";
+    const rawHost = url[2] ?? "unknown";
+    const atIdx = rawHost.lastIndexOf("@");
+    const host = atIdx >= 0 ? `[redacted]@${rawHost.slice(atIdx + 1)}` : rawHost;
     return `${url[1]}://${host}`.slice(0, 100);
   }
-  const safeRoute = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/u.exec(raw.replace(/[?#].*$/u, ""));
+  const queryIdx = raw.indexOf("?");
+  const hashIdx = raw.indexOf("#");
+  const stripAt = queryIdx >= 0 && hashIdx >= 0 ? Math.min(queryIdx, hashIdx) : Math.max(queryIdx, hashIdx);
+  const withoutQueryOrHash = stripAt >= 0 ? raw.slice(0, stripAt) : raw;
+  const safeRoute = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/u.exec(withoutQueryOrHash);
   return safeRoute?.[0] ?? "custom";
 }
 

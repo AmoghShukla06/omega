@@ -11,6 +11,7 @@ import {
   isRevokedOAuthError,
   isTemporaryProviderRequestError,
   isUsageLimitError,
+  providerTurnDiagnostic,
   providerUsageStatusFromError
 } from "./auth-error-hint.js";
 
@@ -224,5 +225,35 @@ describe("decorateTurnError", () => {
 
   it("withholds an unclassified error after the outcome and one model-selection action", () => {
     expect(decorateTurnError("model returned an empty response")).toBe("Message failed.\nUse /model to choose another model.\nDetails withheld.");
+  });
+});
+
+describe("providerTurnDiagnostic", () => {
+  it("extracts status, route, URL redaction, and query/fragment stripping from messages", () => {
+    expect(providerTurnDiagnostic("Model provider custom/route?token=secret#frag failed: 404")).toBe(
+      "Diagnosis: route=custom/route · status=HTTP 404 · cause=model_or_endpoint_not_found · next=check the model name and base URL"
+    );
+    expect(providerTurnDiagnostic("Model provider https://user:secret@example.test/v1/chat failed: 401 unauthorized")).toBe(
+      "Diagnosis: route=https://[redacted]@example.test · status=HTTP 401 · cause=authentication · next=reauthenticate with /login or check the API key"
+    );
+    expect(providerTurnDiagnostic("Request failed with status code 503")).toBe(
+      "Diagnosis: route=unknown · status=HTTP 503 · cause=rate_limit · next=wait for the provider to recover, then resend"
+    );
+    expect(providerTurnDiagnostic("Upstream error status=429")).toBe(
+      "Diagnosis: route=unknown · status=HTTP 429 · cause=rate_limit · next=wait for the provider to recover, then resend"
+    );
+  });
+
+  it("handles pathological repeated whitespace and fragments in linear time", () => {
+    const start = Date.now();
+    expect(providerTurnDiagnostic(`status${"\t".repeat(50_000)}!`)).toBeUndefined();
+    expect(providerTurnDiagnostic(`Model provider\t${"\t".repeat(50_000)}a`)).toBeUndefined();
+    expect(providerTurnDiagnostic(`Model provider\ta${"\t".repeat(50_000)}`)).toBeUndefined();
+    expect(
+      providerTurnDiagnostic(Object.assign(new Error("failed: 500"), { route: `${"#".repeat(50_000)}\ntrailer` }))
+    ).toBe(
+      "Diagnosis: route=custom · status=HTTP 500 · cause=temporary_provider_error · next=retry after checking provider status"
+    );
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 });
