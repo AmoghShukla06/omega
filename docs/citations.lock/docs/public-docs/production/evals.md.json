@@ -6,7 +6,7 @@
       "examples/cookbook/56-workflow-ab-gate/index.test.mjs:44-68": [{ "text": "test(\"the gate ships a candidate with no critical regression and blocks one that loses the reviewer\", () => {", "sha": "168b92530035" }],
       "packages/cli/src/cli-main.ts:11559-11570": [{ "text": "export { printWorkflowRun };", "sha": "fc2c81ced078" }],
       "packages/cli/src/cli-main.ts:2217": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:2256-2284": [{ "text": "// Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are", "sha": "08c159171356" }],
+      "packages/cli/src/cli-main.ts:2256-2284": [{ "text": "// Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are", "sha": "ea5ef9600f11" }],
       "packages/cli/src/cli-main.ts:2352-2358": [{ "text": "}", "sha": "763d39ef2c32" }],
       "packages/cli/src/cli-main.ts:2364": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/cli-main.ts:6179-6241": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "92c352d0940a" }, { "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "92c352d0940a" }],

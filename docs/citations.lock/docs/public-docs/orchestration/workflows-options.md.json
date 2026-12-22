@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/workflows-options.md": {
       "packages/cli/src/cli-main.ts:2034-2048": [{ "text": "declaredSkills,", "sha": "f42e80e46d0b" }],
-      "packages/cli/src/cli-main.ts:2531-2558": [{ "text": "\"--ship-cockpit-route-dispatch-strictness\",", "sha": "eb4a633e9949" }],
+      "packages/cli/src/cli-main.ts:2531-2558": [{ "text": "\"--ship-cockpit-route-dispatch-strictness\",", "sha": "0dfe282ba8cb" }],
       "packages/cli/src/cli-main.ts:5137-5164": [{ "text": "legacyActiveRecord,", "sha": "1f18e662b05f" }],
       "packages/cli/src/cli-main.ts:9264": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/workflow-approver-identity.ts:53-197": [{ "text": "export function workflowApproverForCli(input: {", "sha": "5eb2e1bed85e" }],
