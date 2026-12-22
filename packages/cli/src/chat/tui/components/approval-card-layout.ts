@@ -319,3 +319,14 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
 }
 
 import { compactScriptDetail, scriptCardToggleRow } from "./approval-script-compact.js";
+
+/**
+ * The key line while lines of the request are still unread: the arrows cannot reach an approval yet, so it
+ * names the key that shows those lines instead of `↑/↓ select`. `v` is a key only while `viewKey` says so.
+ */
+export function approvalReviewFooterHint(label: string, viewKey: boolean): { readonly full: string; readonly tight: string } {
+  return {
+    full: `${viewKey ? "v or ctrl-o" : "ctrl-o"} review hidden lines to approve · ⏎ ${label} · esc deny · typing goes to your next message · ctrl-c deny + stop the turn`,
+    tight: `${viewKey ? "v" : "ctrl-o"} review to approve · ⏎ ${label} · esc deny · ctrl-c deny + stop`
+  };
+}

@@ -35,6 +35,7 @@ import {
   APPROVAL_UNREVIEWABLE_HINT,
   approvalCardRowBudget,
   approvalFooterHint,
+  approvalReviewFooterHint,
   approvalTightFooterHint,
   planApprovalCard,
   wrappedRows
@@ -544,6 +545,11 @@ export function ApprovalOverlay({
   // Only committed on-screen rows count as reviewed, never a keypress or an unpainted scroll target.
   const editReviewRef = useRef({ key: "", seen: new Set<number>(), allowed: false });
   const warningVisibleRef = useRef(false);
+  /**
+   * The last key tried to put the highlight on an approval that is still locked. The Enter that follows was
+   * aimed at that approval, so it is spent on the reason once instead of denying.
+   */
+  const refusedMoveRef = useRef(false);
   const paintFitsRef = useRef(false);
 
   useEffect(
@@ -567,6 +573,7 @@ export function ApprovalOverlay({
     setTypedHint(false);
     setRefusal(undefined);
     awaitingConfirmRef.current = undefined;
+    refusedMoveRef.current = false;
     setConfirmHint(undefined);
     mountedRequestRef.current = request.id;
     mountAtRef.current = Date.now();
@@ -641,6 +648,11 @@ export function ApprovalOverlay({
     demoteUntouchedDefault();
     setRefusal(undefined);
   };
+
+  /** An approval waits until the card fits and every line of the request was on screen (read at the keypress). */
+  const grantLocked = (): boolean => !warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed;
+  const grantLockedHint = (): string => fullViewAvailableRef.current && !browserLoginTakeover
+    ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT;
 
   /** Ctrl-C at the card: deny it and stop the turn (see {@link ApprovalOverlayProps.onInterrupt}). */
   const interruptCard = (): void => {
@@ -718,6 +730,8 @@ export function ApprovalOverlay({
       noteTyping();
       return;
     }
+    const afterRefusedMove = refusedMoveRef.current;
+    refusedMoveRef.current = false;
     // Rule 9's arming state is read HERE, at the keypress: refs, and the clock — never the `now` render
     // mirror, which lags a commit and is frozen entirely at /motion off. Measured from when this card
     // appeared (not `requestedAt`: a queued card's request is old and would arm the instant it showed).
@@ -783,8 +797,11 @@ export function ApprovalOverlay({
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
     }
-    if ((action.kind === "decide" || action.kind === "confirm") && action.decision !== SAFE_DECISION
-      && (!warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed)) {
+    if (afterRefusedMove && key.return === true && action.kind === "decide" && action.decision === SAFE_DECISION && grantLocked()) {
+      setRefusal(grantLockedHint());
+      return;
+    }
+    if ((action.kind === "decide" || action.kind === "confirm") && action.decision !== SAFE_DECISION && grantLocked()) {
       // Digits, arrows+Enter, Shift-Tab and persisted confirmations share the same visibility floor.
       // M10K-003 — never render pager-only `v, q or esc back to the choice` copy on the choice screen,
       // where `esc` actually denies. Tell the user how to review hidden lines instead.
@@ -792,7 +809,7 @@ export function ApprovalOverlay({
       setConfirmHint(undefined);
       selRef.current = approvalDefaultIndex(opts);
       setSel(selRef.current);
-      setRefusal(fullViewAvailableRef.current && !browserLoginTakeover ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
+      setRefusal(grantLockedHint());
       return;
     }
     if (action.kind === "decide" || action.kind === "confirm") {
@@ -827,6 +844,12 @@ export function ApprovalOverlay({
       setTypedHint(false);
       setRefusal(undefined);
       const next = Math.min(Math.max(0, selRef.current + action.delta), opts.length - 1);
+      if (opts[next] !== SAFE_DECISION && grantLocked()) {
+        // The highlight cannot rest on an approval yet (the layout effect below puts it back on deny): say why.
+        refusedMoveRef.current = true;
+        setRefusal(grantLockedHint());
+        return;
+      }
       selRef.current = next;
       setSel(next);
       chosenRef.current = true;
@@ -916,7 +939,8 @@ export function ApprovalOverlay({
     gloss: { text: notice ?? glossOf(selected), notice: notice !== undefined },
     footer: isScriptCard
       ? { full: approvalScriptFooterHint(labelOf(selected), shortcutsArmed, typedHint), tight: approvalScriptFooterHint(labelOf(selected), shortcutsArmed, typedHint) }
-      : { full: approvalFooterHint(labelOf(selected), typedHint), tight: approvalTightFooterHint(labelOf(selected), typedHint) },
+      : !reviewAllowed && !typedHint && fullViewAvailableRef.current ? approvalReviewFooterHint(labelOf(selected), viewKey)
+        : { full: approvalFooterHint(labelOf(selected), typedHint), tight: approvalTightFooterHint(labelOf(selected), typedHint) },
     ...(!isEdit && !browserLoginTakeover ? { commandHiddenLine } : {}),
     viewKey
   });
@@ -1009,6 +1033,11 @@ export function ApprovalOverlay({
       setSel(selRef.current);
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
+      // A highlight the person moved never goes back without a word: their next Enter would deny.
+      if (chosenRef.current) {
+        refusedMoveRef.current = true;
+        setRefusal(grantLockedHint());
+      }
     }
   });
 
