@@ -1,5 +1,169 @@
+diff --git a/build/ink.js b/build/ink.js
+index 30019a073d38ed05dca08f6221af187c429a536b..21823ad3c95ba3208dd40e1b7c554efc2d1b302b 100644
+--- a/build/ink.js
++++ b/build/ink.js
+@@ -15,12 +15,17 @@ import reconciler from './reconciler.js';
+ import render from './renderer.js';
+ import * as dom from './dom.js';
+ import logUpdate from './log-update.js';
++import paceFrames from './pace-frames.js';
+ import { bsu, esu, shouldSynchronize } from './write-synchronized.js';
+ import instances from './instances.js';
+ import App from './components/App.js';
+ import { accessibilityContext as AccessibilityContext } from './components/AccessibilityContext.js';
+ import { resolveFlags, } from './kitty-keyboard.js';
+ const noop = () => { };
++const fullRepaintMs = 10_000;
++const noAutoWrap = '\u001B[?7l';
++const eraseWholeScreen = ansiEscapes.eraseScreen + ansiEscapes.cursorTo(0, 0);
++const autoWrap = '\u001B[?7h';
+ const kittyQueryEscapeByte = 0x1b;
+ const kittyQueryOpenBracketByte = 0x5b;
+ const kittyQueryQuestionMarkByte = 0x3f;
+@@ -108,6 +113,9 @@ export default class Ink {
+     restoreConsole;
+     unsubscribeResize;
+     throttledOnRender;
++    // Omega patch: the rows a full-screen frame left on the terminal, {} when something else changed them, or
++    // undefined until a frame first fills the terminal.
++    screen;
+     hasPendingThrottledRender = false;
+     kittyProtocolEnabled = false;
+     cancelKittyDetection;
+@@ -127,17 +135,14 @@ export default class Ink {
+             this.throttledOnRender = undefined;
+         }
+         else {
+-            const throttled = throttle(this.onRender, renderThrottleMs, {
+-                leading: true,
+-                trailing: true,
+-            });
++            const throttled = paceFrames(this.onRender, renderThrottleMs);
+             this.rootNode.onRender = () => {
+                 this.hasPendingThrottledRender = true;
+                 throttled();
+             };
+             this.throttledOnRender = throttled;
+         }
+-        this.rootNode.onImmediateRender = this.onRender;
++        this.rootNode.onImmediateRender = this.throttledOnRender?.paintNow ?? this.onRender;
+         this.log = logUpdate.create(options.stdout, {
+             incremental: options.incrementalRendering,
+         });
+@@ -319,12 +324,26 @@ export default class Ink {
+         // Only apply when writing to a real TTY — piped output always gets trailing newlines.
+         const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
+         const outputToRender = isFullscreen ? output : output + '\n';
++        // The App draws a frame of exactly the terminal's height and no <Static> output in full-screen mode.
++        if (this.lastOutputHeight >= this.options.stdout.rows && outputHeight === this.options.stdout.rows && this.fullStaticOutput === '') {
++            this.lastOutput = output;
++            this.lastOutputToRender = outputToRender;
++            this.lastOutputHeight = outputHeight;
++            this.paintScreen();
++            return;
++        }
++        const wasFullScreen = this.screen !== undefined;
++        if (wasFullScreen) {
++            this.screen = {};
++        }
+         if (this.lastOutputHeight >= this.options.stdout.rows) {
+             const sync = shouldSynchronize(this.options.stdout);
+             if (sync) {
+                 this.options.stdout.write(bsu);
+             }
+-            this.options.stdout.write(ansiEscapes.clearTerminal + this.fullStaticOutput + output);
++            // The frame between a resize and the App's own new layout: full-screen mode keeps the scrollback here too.
++            const clear = wasFullScreen && this.fullStaticOutput === '' ? eraseWholeScreen : ansiEscapes.clearTerminal;
++            this.options.stdout.write(clear + this.fullStaticOutput + output);
+             this.lastOutput = output;
+             this.lastOutputToRender = outputToRender;
+             this.lastOutputHeight = outputHeight;
+@@ -355,6 +374,46 @@ export default class Ink {
+         this.lastOutputToRender = outputToRender;
+         this.lastOutputHeight = outputHeight;
+     };
++    // Paints a frame that fills the terminal. Rows the terminal already shows are left alone; a resize, output
++    // from outside Ink, or ten seconds since the last whole frame (something else may have written to the
++    // terminal) repaints all of it. Never clears the scrollback, which holds only the person's own output.
++    paintScreen(before = '') {
++        const { stdout } = this.options;
++        const output = this.lastOutput;
++        const { columns, rows } = stdout;
++        const lines = output.split('\n');
++        const now = performance.now();
++        const shown = this.screen?.columns === columns && this.screen.rows === rows && now - this.screen.paintedAt < fullRepaintMs
++            ? this.screen
++            : undefined;
++        if (shown !== undefined && !this.log.willRender(this.lastOutputToRender)) {
++            return;
++        }
++        let frame = before;
++        if (shown === undefined) {
++            frame += eraseWholeScreen + output;
++        }
++        else {
++            for (const [y, line] of lines.entries()) {
++                if (line !== shown.lines[y]) {
++                    frame += ansiEscapes.cursorTo(0, y) + ansiEscapes.eraseLine + line;
++                }
++            }
++            if (frame !== '') {
++                // A glyph the terminal draws wider than measured must not wrap onto a row that is left alone.
++                frame = noAutoWrap + frame + autoWrap;
++            }
++            // Where a whole frame ends: the cursor is placed relative to the last row.
++            frame += ansiEscapes.cursorTo(0, rows - 1);
++        }
++        this.screen = { lines, columns, rows, paintedAt: shown?.paintedAt ?? now };
++        const sync = shouldSynchronize(stdout);
++        stdout.write((sync ? bsu : '') + frame);
++        this.log.sync(this.lastOutputToRender);
++        if (sync) {
++            stdout.write(esu);
++        }
++    }
+     render(node) {
+         const tree = (React.createElement(AccessibilityContext.Provider, { value: { isScreenReaderEnabled: this.isScreenReaderEnabled } },
+             React.createElement(App, { stdin: this.options.stdin, stdout: this.options.stdout, stderr: this.options.stderr, exitOnCtrlC: this.options.exitOnCtrlC, writeToStdout: this.writeToStdout, writeToStderr: this.writeToStderr, setCursorPosition: this.setCursorPosition, onExit: this.handleAppExit }, node)));
+@@ -372,6 +431,12 @@ export default class Ink {
+         if (this.isUnmounted) {
+             return;
+         }
++        if (this.screen !== undefined) {
++            this.log.setCursorPosition(this.cursorPosition);
++            this.screen = {};
++            this.paintScreen(data);
++            return;
++        }
+         if (this.options.debug) {
+             this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
+             return;
+@@ -404,6 +469,13 @@ export default class Ink {
+             this.options.stderr.write(data);
+             return;
+         }
++        if (this.screen !== undefined) {
++            this.options.stderr.write(data);
++            this.screen = {};
++            this.log.setCursorPosition(this.cursorPosition);
++            this.paintScreen();
++            return;
++        }
+         const sync = shouldSynchronize(this.options.stdout);
+         if (sync) {
+             this.options.stdout.write(bsu);
+@@ -544,6 +616,9 @@ export default class Ink {
+     }
+     clear() {
+         if (!isInCi && !this.options.debug) {
++            if (this.screen !== undefined) {
++                this.screen = {};
++            }
+             this.log.clear();
+             // Sync lastOutput so that unmount's final onRender
+             // sees it as unchanged and log-update skips it
 diff --git a/build/measure-text.js b/build/measure-text.js
-index 6934dc529bf94feed37afdf95633e4f36c6aad32..eabc2cb72a9288eff66389c1727e0b08aacb2323 100644
+index 6934dc529bf94feed37afdf95633e4f36c6aad32..1ecc208de14b331703db9a705aaff17a3bca25e1 100644
 --- a/build/measure-text.js
 +++ b/build/measure-text.js
 @@ -1,4 +1,8 @@
@@ -21,3 +185,231 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..eabc2cb72a9288eff66389c1727e0b08
      return dimensions;
  };
  export default measureText;
+diff --git a/build/output.js b/build/output.js
+index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..d42bd5ef76aaeb9cc606325389b7e5b79def05f2 100644
+--- a/build/output.js
++++ b/build/output.js
+@@ -1,6 +1,27 @@
+ import sliceAnsi from 'slice-ansi';
+ import stringWidth from 'string-width';
+-import { styledCharsFromTokens, styledCharsToString, tokenize, } from '@alcalzone/ansi-tokenize';
++import { ansiCodesToString, diffAnsiCodes, styledCharsFromTokens, tokenize, } from '@alcalzone/ansi-tokenize';
++// Omega patch: a row is a pure function of the text written on it, so a row whose text did not change
++// since the last frame reuses its string, and only the other rows are laid out cell by cell.
++const blankCell = { type: 'char', value: ' ', fullWidth: false, styles: [] };
++const sameStyles = (a, b) => a === b || (a.length === b.length && a.every((code, index) => code.code === b[index].code));
++// The same string as styledCharsToString(), without a style diff between cells that look alike.
++const cellsToString = (cells) => {
++    let result = '';
++    let styles = blankCell.styles;
++    for (const cell of cells) {
++        // See https://github.com/vadimdemedes/ink/pull/564#issuecomment-1637022742
++        if (cell === undefined) {
++            continue;
++        }
++        if (!sameStyles(styles, cell.styles)) {
++            result += ansiCodesToString(diffAnsiCodes(styles, cell.styles));
++        }
++        styles = cell.styles;
++        result += cell.value;
++    }
++    return result + ansiCodesToString(diffAnsiCodes(styles, blankCell.styles));
++};
+ class OutputCaches {
+     widths = new Map();
+     blockWidths = new Map();
+@@ -37,12 +58,15 @@ class OutputCaches {
+ export default class Output {
+     width;
+     height;
++    rowCache;
++    slices = new Map();
+     operations = [];
+     caches = new OutputCaches();
+     constructor(options) {
+-        const { width, height } = options;
++        const { width, height, rowCache = {} } = options;
+         this.width = width;
+         this.height = height;
++        this.rowCache = rowCache;
+     }
+     write(x, y, text, options) {
+         const { transformers } = options;
+@@ -69,19 +93,10 @@ export default class Output {
+         });
+     }
+     get() {
+-        // Initialize output array with a specific set of rows, so that margin/padding at the bottom is preserved
++        // One entry per row, so that margin/padding at the bottom is preserved
+         const output = [];
+         for (let y = 0; y < this.height; y++) {
+-            const row = [];
+-            for (let x = 0; x < this.width; x++) {
+-                row.push({
+-                    type: 'char',
+-                    value: ' ',
+-                    fullWidth: false,
+-                    styles: [],
+-                });
+-            }
+-            output.push(row);
++            output.push({ key: '', writes: [] });
+         }
+         const clips = [];
+         for (const operation of this.operations) {
+@@ -118,7 +133,7 @@ export default class Output {
+                             const from = x < clip.x1 ? clip.x1 - x : 0;
+                             const width = this.caches.getStringWidth(line);
+                             const to = x + width > clip.x2 ? clip.x2 - x : width;
+-                            return sliceAnsi(line, from, to);
++                            return this.slice(line, from, to);
+                         });
+                         if (x < clip.x1) {
+                             x = clip.x1;
+@@ -144,40 +159,59 @@ export default class Output {
+                     for (const transformer of transformers) {
+                         line = transformer(line, index);
+                     }
+-                    const characters = this.caches.getStyledChars(line);
+-                    let offsetX = x;
+-                    for (const character of characters) {
+-                        currentLine[offsetX] = character;
+-                        // Determine printed width using string-width to align with measurement
+-                        const characterWidth = Math.max(1, this.caches.getStringWidth(character.value));
+-                        // For multi-column characters, clear following cells to avoid stray spaces/artifacts
+-                        if (characterWidth > 1) {
+-                            for (let index = 1; index < characterWidth; index++) {
+-                                currentLine[offsetX + index] = {
+-                                    type: 'char',
+-                                    value: '',
+-                                    fullWidth: false,
+-                                    styles: character.styles,
+-                                };
+-                            }
+-                        }
+-                        offsetX += characterWidth;
+-                    }
++                    currentLine.key += `${x}:${line.length}:${line}`;
++                    currentLine.writes.push({ x, line });
+                     offsetY++;
+                 }
+             }
+         }
++        const known = this.rowCache.width === this.width ? this.rowCache.rows : undefined;
++        // Rows and slices of this frame only, so the cache never outgrows one frame.
++        const rows = new Map();
+         const generatedOutput = output
+-            .map(line => {
+-            // See https://github.com/vadimdemedes/ink/pull/564#issuecomment-1637022742
+-            const lineWithoutEmptyItems = line.filter(item => item !== undefined);
+-            return styledCharsToString(lineWithoutEmptyItems).trimEnd();
++            .map(({ key, writes }) => {
++            const row = known?.get(key) ?? rows.get(key) ?? this.layOutRow(writes);
++            rows.set(key, row);
++            return row;
+         })
+             .join('\n');
++        this.rowCache.width = this.width;
++        this.rowCache.rows = rows;
++        this.rowCache.slices = this.slices;
+         return {
+             output: generatedOutput,
+             height: output.length,
+         };
+     }
++    slice(line, from, to) {
++        const key = `${from}:${to}:${line}`;
++        const sliced = this.rowCache.slices?.get(key) ?? sliceAnsi(line, from, to);
++        this.slices.set(key, sliced);
++        return sliced;
++    }
++    layOutRow(writes) {
++        const cells = Array.from({ length: this.width }, () => blankCell);
++        for (const { x, line } of writes) {
++            let offsetX = x;
++            for (const character of this.caches.getStyledChars(line)) {
++                cells[offsetX] = character;
++                // Determine printed width using string-width to align with measurement
++                const characterWidth = Math.max(1, this.caches.getStringWidth(character.value));
++                // For multi-column characters, clear following cells to avoid stray spaces/artifacts
++                if (characterWidth > 1) {
++                    for (let index = 1; index < characterWidth; index++) {
++                        cells[offsetX + index] = {
++                            type: 'char',
++                            value: '',
++                            fullWidth: false,
++                            styles: character.styles,
++                        };
++                    }
++                }
++                offsetX += characterWidth;
++            }
++        }
++        return cellsToString(cells).trimEnd();
++    }
+ }
+ //# sourceMappingURL=output.js.map
+\ No newline at end of file
+diff --git a/build/pace-frames.js b/build/pace-frames.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759dff763e4
+--- /dev/null
++++ b/build/pace-frames.js
+@@ -0,0 +1,45 @@
++// Omega patch: paints a frame at once when the last one is far enough back, else on a timer, and never
++// takes more than about a quarter of the event loop. A fixed frame rate has no such limit: once a frame
++// costs more than its slot, every commit paints, and each step of a running tool waits for a whole frame.
++const restPerCost = 3;
++const maxRestMs = 1000;
++const paceFrames = (paint, minGapMs) => {
++    let timer;
++    let readyAt = 0;
++    const paintNow = () => {
++        clearTimeout(timer);
++        timer = undefined;
++        const startedAt = performance.now();
++        try {
++            paint();
++        }
++        finally {
++            const endedAt = performance.now();
++            readyAt = Math.max(startedAt + minGapMs, endedAt + Math.min(maxRestMs, (endedAt - startedAt) * restPerCost));
++        }
++    };
++    const request = () => {
++        if (timer !== undefined) {
++            return;
++        }
++        const wait = readyAt - performance.now();
++        if (wait <= 0) {
++            paintNow();
++        }
++        else {
++            timer = setTimeout(paintNow, Math.ceil(wait));
++        }
++    };
++    request.paintNow = paintNow;
++    request.flush = () => {
++        if (timer !== undefined) {
++            paintNow();
++        }
++    };
++    request.cancel = () => {
++        clearTimeout(timer);
++        timer = undefined;
++    };
++    return request;
++};
++export default paceFrames;
+diff --git a/build/renderer.js b/build/renderer.js
+index bf232469cfbd949f7d0717b4084623e1dbc21f1d..de3fb07a0606edfeb6dc98f2a5e03f7662ec2ebc 100644
+--- a/build/renderer.js
++++ b/build/renderer.js
+@@ -22,6 +22,7 @@ const renderer = (node, isScreenReaderEnabled) => {
+         const output = new Output({
+             width: node.yogaNode.getComputedWidth(),
+             height: node.yogaNode.getComputedHeight(),
++            rowCache: (node.rowCache ??= {}),
+         });
+         renderNodeToOutput(node, output, {
+             skipStaticElements: true,
