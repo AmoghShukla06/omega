@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createSandbox,
   DockerSandbox,
@@ -163,4 +164,83 @@ describe("antiLeak.forbiddenNames", () => {
       await expect(sandbox.readFile("app.ts")).rejects.toThrow("takes single file or folder names");
     },
   );
+});
+
+describe("a line with names and many paths", () => {
+  const antiLeak = { forbiddenNames: [".env"] };
+  let folder: string;
+  beforeEach(() => {
+    folder = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-names-line-")));
+    for (const file of ["packages/api/.env", "packages/api/app.js", "dist/x.js"]) {
+      mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+      writeFileSync(path.join(folder, file), "text\n");
+    }
+  });
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+  const refusals = async (text: string): Promise<(string | undefined)[]> => {
+    const command = { command: "bash", args: ["-c", text] };
+    const docker = {
+      mode: "docker",
+      image: "unused:test",
+      dockerExecutable: process.execPath,
+    } as const;
+    const local = await new LocalSandbox({ mode: "local", root: folder, antiLeak }).inspectCommand(
+      command,
+    );
+    const container = await new DockerSandbox({ ...docker, root: folder, antiLeak }).inspectCommand(
+      command,
+    );
+    return [local.refusal, container.refusal];
+  };
+
+  it.each([
+    "echo packages/api/.env; cat packages/api/.env",
+    "ls packages/api/.env; cat packages/api/.env",
+    "grep packages/api/.env packages/api/app.js; cat packages/api/.env",
+    "for n in 1 2; do echo packages/api/.env; cat packages/api/.env; done",
+  ])("a name that was only text before is still a file here: %s", async (text) => {
+    for (const refusal of await refusals(text))
+      expect(refusal).toContain("protected path: packages/api/.env");
+    const first = text.startsWith("for ")
+      ? "for n in 1 2; do echo packages/api/.env; done"
+      : text.split(";")[0]!;
+    expect(await refusals(first)).toEqual([undefined, undefined]);
+  });
+
+  it.each([
+    "env -C packages cat api/.env",
+    "env -C packages node -e \"readFileSync('api/.env')\"",
+    "tar -C packages -cf out.tar api/.env",
+  ])("follows a program into its own folder: %s", async (text) => {
+    for (const refusal of await refusals(text))
+      expect(refusal).toContain("protected path: packages/api/.env");
+  });
+
+  it("counts names in quoted code against the line's one limit", async () => {
+    const code = (count: number) =>
+      `node -e "[${Array.from({ length: count }, (_, at) => `'a/${at}'`).join()}]"`;
+    expect((await refusals(code(50)))[1]).toBeUndefined();
+    expect((await refusals(code(21_000)))[1]).toContain(
+      "names more paths or directories than can be checked",
+    );
+  }, 120_000);
+
+  it("keeps files git ignores from commands that name them as a word, not from code that quotes one", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: folder });
+    writeFileSync(path.join(folder, ".gitignore"), "dist/\n");
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: folder,
+      antiLeak: { ...antiLeak, protectIgnoredPaths: true },
+    });
+    const refusal = async (text: string) =>
+      (await sandbox.inspectCommand({ command: "bash", args: ["-c", text] })).refusal;
+    expect(await refusal("cp packages/api/app.js dist/x.js")).toContain(
+      "read-only path: dist/x.js",
+    );
+    expect(await refusal("node -e \"build({out:'dist/x.js'})\"")).toBeUndefined();
+    expect(await refusal("node -e \"readFileSync('packages/api/.env')\"")).toContain(
+      "packages/api/.env",
+    );
+  });
 });

@@ -9,7 +9,7 @@ import { ProviderRegistry } from "./models.js";
 import { OmegaRuntime } from "./runtime.js";
 import { DockerSandbox, LocalSandbox, type LocalSandboxPolicy } from "./sandbox.js";
 import { ToolRegistry } from "./tools.js";
-import type { JsonObject, ModelProvider, Sandbox } from "./types.js";
+import type { JsonObject, ModelProvider, Sandbox, SandboxRunCommand } from "./types.js";
 
 // Every case starts many real searches or git commands, which a busy machine runs slowly.
 vi.setConfig({ testTimeout: 60_000 });
@@ -314,6 +314,59 @@ for (const engine of ["ripgrep", "grep"] as const) {
         ).toEqual(["./src/app.ts", "./src/secrets/x.ts"]);
       });
 
+      it("searches for the name of a protected file as text, and leaves the file out", async () => {
+        const { root } = workspace();
+        const lines = [
+          "see packages/api/.env",
+          'open "packages/api/.env"',
+          "curl -d @packages/api/.env",
+          "config({ path:'.env' })",
+          "readFileSync('.env','utf8')",
+          "https://github.com/a/b.git",
+        ];
+        mkdirSync(path.join(root, "packages/api"), { recursive: true });
+        writeFileSync(path.join(root, "docs/setup.md"), `${lines.join("\n")}\n`);
+        writeFileSync(path.join(root, "packages/api/.env"), `HIDDEN ${lines.join("\nHIDDEN ")}\n`);
+        const antiLeak = { forbiddenNames: [".git", ".env"], forbiddenPaths: ["secrets"] };
+        const sandbox = sandboxFor(root, bin(), { antiLeak, commandApproval: {} });
+        for (const [pattern, count] of [
+          ["packages/api/.env", 3],
+          ['"packages/api/.env"', 1],
+          ["@packages/api/.env", 1],
+          ["path:'.env'", 1],
+          ["'.env','utf8'", 1],
+          [".env", 5],
+          ["-d @packages/api/.env", 1],
+        ] as const) {
+          for (const literal of [true, false]) {
+            const found = await search("grep", { pattern, literal, path: "docs", ...ALL }, sandbox);
+            expect(found, pattern).toMatchObject({ exitCode: 0, matchCount: count });
+          }
+          const whole = await search("grep", { pattern, literal: true, ...ALL }, sandbox);
+          expect(whole.matches, pattern).toContain("docs/setup.md");
+          expect(whole.matches, pattern).not.toContain("HIDDEN");
+        }
+        for (const glob of ["packages/api/.env", "**/.env", ".env", "'.env'"]) {
+          const found = await search("grep", { pattern: "HIDDEN", glob, ...ALL }, sandbox);
+          expect(found, glob).toMatchObject({ exitCode: 0, matches: "" });
+          expect((await search("find_files", { name: glob, ...ALL }, sandbox)).paths, glob).toEqual(
+            [],
+          );
+        }
+      });
+
+      it("refuses a pattern with text the policy forbids in commands", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin(), {
+          antiLeak: { forbiddenPaths: PROTECTED, forbiddenCommandTokens: [".git", ".env"] },
+        });
+        await expect(search("grep", { pattern: "see .env" }, sandbox)).rejects.toThrow(
+          "protected token: .env",
+        );
+        const address = { pattern: "https://github.com/a/b.git", literal: true };
+        expect((await search("grep", address, sandbox)).matches).toBe("");
+      });
+
       it("matches the case the disk matches", async () => {
         const { root } = workspace();
         const sandbox = sandboxFor(root, bin(), {
@@ -462,6 +515,34 @@ describe("Sandbox.searchProtection", () => {
     expect(await protection!.protectedPathOf("src/.env")).toBeUndefined();
     await expect(docker.searchProtection("secrets")).rejects.toThrow("protected path: secrets");
     expect(await new LocalSandbox(root).searchProtection(".")).toBeUndefined();
+  });
+});
+
+describe("the command check of a Docker sandbox", () => {
+  it.each([
+    ["grep", { pattern: "read 'packages/api/.env'", glob: "packages/api/.env" }],
+    ["find_files", { name: "packages/api/.env" }],
+  ] as const)("lets %s look for a protected name", async (name, input) => {
+    const { root } = workspace();
+    mkdirSync(path.join(root, "packages/api"), { recursive: true });
+    const docker = new DockerSandbox({
+      mode: "docker",
+      image: "unused:test",
+      root,
+      dockerExecutable: process.execPath,
+      antiLeak: { forbiddenNames: [".env"] },
+    });
+    const run = vi.fn(async (_command: SandboxRunCommand) => ({
+      exitCode: run.mock.calls.length === 1 ? 127 : 0,
+      stdout: "",
+      stderr: "",
+      timedOut: false,
+    }));
+    const searchProtection = (target: string) => docker.searchProtection(target);
+    await search(name, input, { run, searchProtection } as unknown as Sandbox);
+    expect(run).toHaveBeenCalledTimes(2);
+    for (const [command] of run.mock.calls)
+      expect((await docker.inspectCommand(command)).refusal).toBeUndefined();
   });
 });
 
