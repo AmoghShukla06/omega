@@ -11,11 +11,8 @@ import {
 } from "./turn-failure-disposition.js";
 import {
   TURN_FAILED_CUT_OFF_MARKER,
-  TURN_FAILED_NO_REPLY_MARKER,
-  TURN_TOOL_LOOP_NO_REPLY_MARKER,
   TURN_TOOL_LOOP_SHOWN_MARKER,
   TURN_WITHHELD_DRAFT_MARKER,
-  TURN_WITHHELD_NO_REPLY_MARKER,
   isTurnHistoryMarker,
 } from "../turn-history-markers.js";
 import { approvalDeclineReason } from "../approval-decline-copy.js";
@@ -137,8 +134,8 @@ describe("turnFailureHistoryRows — model history says what the screen shows", 
     ]);
   });
 
-  it("a failure before any text leaves a no-reply marker", () => {
-    expect(rows(new Error("503"), "", "")).toEqual([{ role: "system", content: TURN_FAILED_NO_REPLY_MARKER }]);
+  it("a failure before any text adds nothing: the failure row is its only record", () => {
+    expect(rows(new Error("503"), "", "")).toEqual([]);
   });
 
   it("a refused draft keeps only the text settled on screen before a tool call, marked withheld", () => {
@@ -149,9 +146,9 @@ describe("turnFailureHistoryRows — model history says what the screen shows", 
     ]);
   });
 
-  it("a refused draft with nothing shown leaves a withheld no-reply marker", () => {
+  it("a refused draft with nothing shown adds nothing", () => {
     const refused = new HostRejectedAnswerError("no accepted final answer");
-    expect(rows(refused, "never shown", "")).toEqual([{ role: "system", content: TURN_WITHHELD_NO_REPLY_MARKER }]);
+    expect(rows(refused, "never shown", "")).toEqual([]);
   });
 
   it("a stopped tool loop says in history what its card says: stopped, with no draft withheld", () => {
@@ -159,16 +156,14 @@ describe("turnFailureHistoryRows — model history says what the screen shows", 
     const card = formatTuiTurnFailure(error);
     expect(card).toContain("kept calling tools and gave no answer");
     expect(card).not.toMatch(/withheld|draft/u);
-    const none = rows(error, "", "");
-    expect(none).toEqual([{ role: "system", content: TURN_TOOL_LOOP_NO_REPLY_MARKER }]);
-    expect(isTurnHistoryMarker(none[0]!)).toBe(true);
+    expect(rows(error, "", "")).toEqual([]);
     const shown = rows(error, "Let me look.\n\n", "Let me look.\n\n");
     expect(shown).toEqual([
       { role: "assistant", content: "Let me look.\n\n" },
       { role: "system", content: TURN_TOOL_LOOP_SHOWN_MARKER },
     ]);
     expect(isTurnHistoryMarker(shown[1]!)).toBe(true);
-    for (const row of [...none, ...shown]) expect(String(row.content)).not.toMatch(/withheld|draft/u);
+    for (const row of shown) expect(String(row.content)).not.toMatch(/withheld|draft/u);
   });
 
   it("an answer already committed adds nothing", () => {
