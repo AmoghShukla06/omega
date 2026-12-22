@@ -127,7 +127,7 @@ function terminal(answers: readonly Answer[], options: { readonly answerTimeoutM
             if (typeof answer === "object" && "eof" in answer) stdin.end();
             else if (typeof answer === "object" && "ctrlC" in answer) stdin.write("\u0003");
             else stdin.write(`${answer}\r`);
-          }, 5);
+          }, 200);
         }
         done();
       }
@@ -430,9 +430,11 @@ describe("the approver itself: the branches a code-worker run does not reach", (
     await vi.waitFor(() => expect(tty.screen()).toContain("first_fixture"));
     expect(tty.screen()).not.toContain("second_fixture");
     expect(tty.prompts()).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 200)); // A card takes an answer once the terminal has been quiet.
     tty.stdin.write("d\r");
     await expect(first).resolves.toMatchObject({ approved: false });
     await vi.waitFor(() => expect(tty.screen()).toContain("second_fixture"));
+    await new Promise((resolve) => setTimeout(resolve, 200)); // A card takes an answer once the terminal has been quiet.
     tty.stdin.write("o\r");
     await expect(second).resolves.toMatchObject({ approved: true });
     expect(tty.prompts()).toBe(2);

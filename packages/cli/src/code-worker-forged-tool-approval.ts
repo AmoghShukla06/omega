@@ -172,7 +172,7 @@ async function askAtTerminal(
       stdout: terminal.stdout,
       isTty: true,
       withControlPrompt: createWithControlPrompt(workerPromptSerializer(terminal.stdin), async (render, signal) => {
-        const read = await codeWorkerAnswerReader(terminal.stdin).read(terminal.stdout, render, timeoutMs, signal);
+        const read = await codeWorkerAnswerReader(terminal.stdin).read(terminal.stdout, render, timeoutMs, signal, "card");
         ending = read.ending;
         if (ending === "output-error") return "d";
         if (ending !== "answer" && !signal.aborted) terminal.stdout.write("\n");

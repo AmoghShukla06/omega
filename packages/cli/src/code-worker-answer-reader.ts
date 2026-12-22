@@ -139,7 +139,12 @@ class CodeWorkerAnswerReader {
     readers.delete(this.input);
   };
 
-  async read(stdout: WorkerStdout, render: () => void, timeoutMs?: number, signal?: AbortSignal): Promise<Answer> {
+  /**
+   * One line from the terminal. For a `"card"`, an approval question: input that arrives with the card is discarded until
+   * the terminal has been quiet, so nothing sent before the card could be read answers it; and an answer counts only
+   * when nothing follows it, so a block of several lines is an invalid answer, never an approval.
+   */
+  async read(stdout: WorkerStdout, render: () => void, timeoutMs?: number, signal?: AbortSignal, kind: "line" | "card" = "line"): Promise<Answer> {
     if (this.input.setRawMode !== undefined && !this.closed) {
       // A synchronous tool can hold up the TTY's data events. Leave input unowned through a poll
       // turn before admission, even if the first check phase follows the callback that held it up.
@@ -158,18 +163,34 @@ class CodeWorkerAnswerReader {
         return { line: "", ending: "eof" };
       }
       if (stdout.destroyed || stdout.writableEnded) return { line: "", ending: "output-error" };
-      return this.openTicket(stdout, timeoutMs, signal);
+      return this.openTicket(stdout, timeoutMs, signal, kind === "card");
     } finally {
       this.admitting = false;
     }
   }
 
-  private openTicket(stdout: WorkerStdout, timeoutMs?: number, signal?: AbortSignal): Promise<Answer> {
+  private openTicket(stdout: WorkerStdout, timeoutMs: number | undefined, signal: AbortSignal | undefined, card: boolean): Promise<Answer> {
     return new Promise((resolve) => {
       let keys: PassThrough | undefined;
       let rl: ReturnType<typeof createInterface> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let submitted = false;
+      let settling = false;
+      let held: string | undefined;
+      let heldAtCr = false;
+      let quiet: ReturnType<typeof setTimeout> | undefined;
+      let quietTurn = 0;
+      /** Runs `then` once nothing has arrived for CARD_QUIET_MS. Every call starts the wait again. */
+      const whenQuiet = (then: () => void): void => {
+        const turn = ++quietTurn;
+        clearTimeout(quiet);
+        quiet = setTimeout(() => {
+          // After a blocked event loop this timer runs before input that is already waiting: let a poll turn deliver it.
+          void nextCheckPhase().then(() => nextCheckPhase()).then(() => {
+            if (turn === quietTurn && this.active === ticket) then();
+          });
+        }, CARD_QUIET_MS);
+      };
       const abort = () => ticket.finish("interrupt");
       const outputGone = () => ticket.finish("output-error");
       const stopWatchingOutput = () => {
@@ -178,14 +199,30 @@ class CodeWorkerAnswerReader {
       };
       const ticket: LineTicket = {
         receive: (chunk) => {
-          keys?.write(chunk);
-          return submitted;
+          if (!card) {
+            keys?.write(chunk);
+            return submitted;
+          }
+          if ((keys === undefined || held !== undefined) && chunk.includes("\x03")) {
+            ticket.finish("interrupt");
+          } else if (keys === undefined) {
+            if (settling) whenQuiet(arm);
+          } else if (held !== undefined) {
+            // The LF of a CRLF belongs to the Enter; anything else makes the answer part of a block.
+            if (!heldAtCr || String(chunk) !== "\n") ticket.finish("answer");
+            heldAtCr = false;
+          } else {
+            heldAtCr = String(chunk).endsWith("\r");
+            keys.write(chunk);
+          }
+          return submitted || held !== undefined;
         },
         finish: (ending, line = "") => {
           if (this.active !== ticket) return;
           submitted = ending === "answer";
           this.active = undefined;
           clearTimeout(timer);
+          clearTimeout(quiet);
           signal?.removeEventListener("abort", abort);
           stopWatchingOutput();
           rl?.close();
@@ -200,9 +237,21 @@ class CodeWorkerAnswerReader {
         // editor exists, input arriving during asynchronous render writes is discarded.
         keys = new PassThrough();
         rl = createInterface({ input: keys, output: stdout, terminal: true, historySize: 0 });
-        rl.on("line", (line) => ticket.finish("answer", line));
+        rl.on("line", (line) => {
+          if (!card) ticket.finish("answer", line);
+          else if (held !== undefined) ticket.finish("answer");
+          else {
+            held = line;
+            whenQuiet(() => ticket.finish("answer", line));
+          }
+        });
         rl.once("SIGINT", () => ticket.finish("interrupt"));
         rl.once("close", () => ticket.finish("eof"));
+      };
+      const open = () => {
+        settling = card;
+        if (card) whenQuiet(arm);
+        else arm();
       };
       this.active = ticket;
       signal?.addEventListener("abort", abort, { once: true });
@@ -219,11 +268,14 @@ class CodeWorkerAnswerReader {
         stdout.write("", (error) => {
           // Let the stream's error event run before retiring the ticket and removing its listener.
           if (error) setImmediate(outputGone);
-          else arm();
+          else open();
         });
       } else {
-        arm();
+        open();
       }
     });
   }
 }
+
+/** How long the terminal must send nothing before a card takes an answer, and after the answer before it counts. */
+const CARD_QUIET_MS = 100;

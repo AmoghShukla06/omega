@@ -6,7 +6,7 @@
  * command still raises the approval card, which `confirm` (or the terminal) answers, and with neither it is refused.
  *
  * - The cards of every member and the end-of-run card share one queue on the terminal, so one is open at a time, and a
- *   member's card names the member. Keys typed while no card is open answer nothing.
+ *   member's card names the member. Input sent before a card could be read answers nothing, nor does a block of lines.
  * - A member's card is judged against that member's own copy: its diff is against the file as the copy has it.
  * - A write the user declined stays declined for that copy: the member's shell cannot write the same file instead
  *   (`declined-write-gate.ts`), as in chat.
@@ -78,7 +78,7 @@ function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.Process
     const approved = await requestChatConfirmation({
       stdout: terminal.stdout, isTty: true, workspace, ...(env !== undefined ? { env } : {}),
       withControlPrompt: createWithControlPrompt(queue, async (render, signal) => {
-        const read = await codeWorkerAnswerReader(terminal.stdin).read(terminal.stdout, render, CARD_OPEN_MS, signal);
+        const read = await codeWorkerAnswerReader(terminal.stdin).read(terminal.stdout, render, CARD_OPEN_MS, signal, "card");
         Object.assign(got, read);
         // The reader takes Ctrl-C as a key while a card is open; it still means "stop the run".
         if (read.ending === "interrupt" && !signal.aborted) process.kill(process.pid, "SIGINT");
@@ -90,6 +90,20 @@ function terminalCards(terminal: CodeWorkerApprovalTerminal, env: NodeJS.Process
     return approved;
   };
   return { ask, close };
+}
+
+/** The card's answer, or false as soon as `signal` ends it, also when a host's `confirm` does not watch the signal. */
+async function unlessEnded(ask: () => Promise<boolean>, signal: AbortSignal | undefined): Promise<boolean> {
+  if (signal === undefined) return ask();
+  if (signal.aborted) return false;
+  let end = (): void => undefined;
+  const ended = new Promise<boolean>((resolve) => { end = () => resolve(false); });
+  signal.addEventListener("abort", end, { once: true });
+  try {
+    return await Promise.race([ask(), ended]);
+  } finally {
+    signal.removeEventListener("abort", end);
+  }
 }
 
 /**
@@ -104,7 +118,7 @@ export function createSocietyRunMemberCopies(input: {
   readonly sessionId?: string;
   /** Where the cards are shown and answered: standard input and standard error unless given. */
   readonly terminal?: CodeWorkerApprovalTerminal;
-  /** The run's signal: an open end-of-run card closes with it, unanswered. */
+  /** Ends with the run (Ctrl-C or its time limit): an open end-of-run card closes with it, unanswered. */
   readonly signal?: AbortSignal;
 }): SocietyRunMemberCopies {
   const { provider, workspaceRoot, isTty } = input;
@@ -179,7 +193,7 @@ export function createSocietyRunMemberCopies(input: {
     () => askingAsLane((confirm) => (request) => confirm({ ...request, origin: `society member ${member.assignee}` }), () => runMember(member)));
   return {
     workerExecutor,
-    confirm: (request) => requestChatConfirmation(ioFor(workspaceRoot), isTty, withConfirmSignal(request, input.signal)),
+    confirm: (request) => unlessEnded(() => requestChatConfirmation(ioFor(workspaceRoot), isTty, withConfirmSignal(request, input.signal)), input.signal),
     refused: () => refused,
     failedWrites: () => failedWrites,
     close: () => cards?.close(),

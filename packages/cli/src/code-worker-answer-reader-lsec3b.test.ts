@@ -109,6 +109,7 @@ it("refuses an aborted queued card without displaying it or interrupting the liv
       approved: false, metadata: { ending: "interrupt" }
     });
     expect(screen()).not.toContain("queued_fixture");
+    await delay(200); // A card takes an answer once the terminal has been quiet.
     stdin.write("o\r");
     await expect(first).resolves.toMatchObject({ approved: true });
   } finally {
