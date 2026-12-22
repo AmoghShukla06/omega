@@ -10,7 +10,6 @@ export interface BackgroundMergeRequestToolInput extends JsonObject {
 }
 
 export interface BackgroundMergeRequestCoordinator {
-  readonly getEditStackSize: () => number;
   readonly setPendingBackgroundMerge: (merge: ChatPendingBackgroundMerge | undefined) => void;
 }
 
@@ -98,7 +97,7 @@ export function createBackgroundMergeRequestTool(
       coordinator.setPendingBackgroundMerge({
         taskId: routed.taskId,
         artifactId: routed.artifactId,
-        editStackStart: coordinator.getEditStackSize(),
+        edits: [],
         ...(routed.readRoot !== undefined ? { readRoot: routed.readRoot } : {}),
       });
       return {

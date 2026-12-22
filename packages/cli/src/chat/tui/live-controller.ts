@@ -2092,7 +2092,7 @@ function structuredEditChars(delta: ChatEditDelta): number {
 /**
  * Append a structured edit delta while keeping the stack within its entry and byte caps.
  * Returns the number of oldest entries trimmed from the front so callers can maintain a monotonic
- * offset for post-turn background-merge receipts and shell-write undo boundaries.
+ * offset for shell-write undo boundaries.
  */
 export function pushBoundedStructuredEdit(stack: ChatEditDelta[], delta: ChatEditDelta): number {
   let trimmed = 0;
@@ -5019,7 +5019,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let structuredEditUndoTrimmed = 0;
   const structuredEditUndoCursor = (): number => structuredEditUndoTrimmed + structuredEditUndoStack.length;
   let lastForgottenRecords: MemoryRecord[] = [];
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let runningMerges: readonly ChatPendingBackgroundMerge[] = []; // the merges the running turn is on: it may read their checkouts
   let pendingSubmittedTurnRouteText: string | undefined;
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
@@ -6163,9 +6163,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           provider: startupProvider, workspaceRoot: options.workspaceRoot,
           getProvider: () => committedLiveProvider ?? startupProvider,
           mergeCoordinator: {
-            getEditStackSize: structuredEditUndoCursor,
             setPendingBackgroundMerge: (next) => {
-              pendingBackgroundMerge = next; mergeReadRoot = next?.readRoot;
+              pendingBackgroundMerge = next;
+              if (next !== undefined) runningMerges = [...runningMerges, next];
             },
           },
           createElasticMemberRunner: (hooks) => createElasticMemberRunner?.(hooks),
@@ -6368,7 +6368,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // (set by /mode + Shift+Tab); NO longer derived from approvedCommandPrefixes (which misleadingly flipped to
         // "auto-edit" the moment any shell command was session-approved).
         modeFn = () => operatorState.permissionMode;
-        extraReadDirsFn = () => mergeReadRoot === undefined ? operatorState.extraReadDirs : [...operatorState.extraReadDirs, mergeReadRoot];
+        extraReadDirsFn = () => [...operatorState.extraReadDirs, ...runningMerges.flatMap((merge) => merge.readRoot ?? [])];
         sessionTitleFn = () => operatorState.title;
         permissionModeFn = () => operatorState.permissionMode;
         applyOperatorFrameFn = (input) => applyOperatorControlFrame(input, operatorState); // D3 — bind the control-plane injector for runTurn
@@ -6945,7 +6945,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...(autonomyTools.orchestrationRuns !== undefined && runtimeTools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
               ? [ORCHESTRATION_SCRIPT_TOOL_NAME] : []),
           ],
-          memory,
+          memory, runningMerges: () => runningMerges,
           approveTool: approveToolGoverned,
           // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
           ...chatApprovalPosture(permissionModeForRun, directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })),
@@ -7995,8 +7995,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sentinelTokenBudget, sentinelCostBudgetUsd,
           maxRetries: resolveMaxRetries(cfgArgs), learningEnabled: resolveLearningEnabled(cfgArgs),
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
-          preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack, editRedoStack: structuredEditRedoStack,
-          getEditStackSize: structuredEditUndoCursor,
+          preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack,
+          editRedoStack: structuredEditRedoStack,
           onClearEditUndoStack: () => { structuredEditUndoTrimmed = 0; },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
           invalidateContextLedger: () => { contextLedger.invalidateReportedPromptTokens(); },
@@ -9418,7 +9418,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const previousCandidateResolutionToolCalls = activeCandidateResolutionToolCalls;
       activeCandidateResolutionToolCalls = candidateResolutionToolCalls;
       const turnBackgroundMerge = pendingBackgroundMerge;
-      pendingBackgroundMerge = undefined; mergeReadRoot = turnBackgroundMerge?.readRoot;
+      pendingBackgroundMerge = undefined; runningMerges = turnBackgroundMerge === undefined ? [] : [turnBackgroundMerge];
       const showEvidence = (answer: string, results: ToolResult[]) => {
         const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results, options.workspaceRoot));
         if (text) h.onMessage({ id: `evidence-${epoch}`, role: "system", text });
@@ -12464,21 +12464,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             activeMemberToolResults = previousMemberToolResults;
             activeCandidateResolutionToolCalls = previousCandidateResolutionToolCalls;
             const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-            pendingBackgroundMerge = undefined; mergeReadRoot = undefined;
+            pendingBackgroundMerge = undefined; runningMerges = [];
             // Post-turn inputs are captured NOW (the next turn may start the moment the frame lands
-            // and would otherwise move `turn`, the edit stack, history, or the trace under them).
+            // and would otherwise move `turn`, history, or the trace under them).
             if (turnCompleted && completedBackgroundMerge !== undefined) {
               const mergeRuntime = backgroundRuntime;
               const mergeTurn = turn;
-              const mergeDeltas = sliceBoundedStructuredEdits(structuredEditUndoStack, structuredEditUndoTrimmed, completedBackgroundMerge.editStackStart);
+              // Its `edits` are complete: it left `runningMerges` above, so a later turn adds none, and the
+              // receipt compares them with the workspace.
               postTurnSteps.push({
                 name: "the background-merge receipt",
                 run: async () => {
                   const receiptArtifact = await recordChatBackgroundMergeReceipt({
                     runtime: mergeRuntime,
                     merge: completedBackgroundMerge,
-                    turn: mergeTurn,
-                    deltas: mergeDeltas
+                    turn: mergeTurn
                   });
                   const notice = formatChatBackgroundMergeReceiptNotice(receiptArtifact);
                   if (notice !== undefined && !stopped) {

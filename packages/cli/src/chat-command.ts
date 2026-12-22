@@ -910,7 +910,7 @@ async function runChatCommand(
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let mergeReadRoot: string | undefined; // the lane checkout the running merge turn may read
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined; let runningMerges: readonly ChatPendingBackgroundMerge[] = []; // the merges the running turn is on: it may read their checkouts
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
@@ -920,8 +920,8 @@ async function runChatCommand(
     provider: reasoningProvider, workspaceRoot,
     getProvider: () => activeProvider,
     mergeCoordinator: {
-      getEditStackSize: () => editUndoStack.length,
-      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next; mergeReadRoot = next?.readRoot; },
+      setPendingBackgroundMerge: (next) => { pendingBackgroundMerge = next;
+        if (next !== undefined) runningMerges = [...runningMerges, next]; },
     },
     createElasticMemberRunner: memberToolBridge.createElasticMemberRunner,
     onElasticMemberToolResult: memberToolBridge.onElasticMemberToolResult,
@@ -965,7 +965,7 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
-        getExtraReadDirs: () => mergeReadRoot === undefined ? operatorState.extraReadDirs : [...operatorState.extraReadDirs, mergeReadRoot],
+        getExtraReadDirs: () => [...operatorState.extraReadDirs, ...runningMerges.flatMap((merge) => merge.readRoot ?? [])],
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
         fullAccess: operatorState.permissionMode === "full-access",
@@ -1494,7 +1494,7 @@ async function runChatCommand(
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
-    isTty,
+    isTty, runningMerges: () => runningMerges,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
   });
@@ -2401,7 +2401,7 @@ async function runChatCommand(
     // next attempt at those paths prompts again; inside a turn a decline still binds every tool.
     if (operatorInput) liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths);
     const turnBackgroundMerge = pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined; mergeReadRoot = turnBackgroundMerge?.readRoot;
+    pendingBackgroundMerge = undefined; runningMerges = turnBackgroundMerge === undefined ? [] : [turnBackgroundMerge];
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
@@ -3314,13 +3314,13 @@ async function runChatCommand(
     }
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-    pendingBackgroundMerge = undefined; mergeReadRoot = undefined;
+    pendingBackgroundMerge = undefined; runningMerges = [];
     if (completedBackgroundMerge !== undefined) {
       const receiptArtifact = await backgroundRuntime.recordMergeReceipt({
         taskId: completedBackgroundMerge.taskId,
         artifactId: completedBackgroundMerge.artifactId,
         turn,
-        deltas: editUndoStack.slice(completedBackgroundMerge.editStackStart)
+        deltas: completedBackgroundMerge.edits
       });
       if (receiptArtifact !== undefined) {
         if (!json) writeOut(io, `  ${formatChatBackgroundMergeReceiptNotice(receiptArtifact) ?? "merge receipt: recorded"}\n`);

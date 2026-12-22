@@ -621,7 +621,6 @@ describe("chat autonomy tools", () => {
     const autonomy = createChatAutonomyTools({
       provider: fakeModel(TREE_RESPONSE),
       mergeCoordinator: {
-        getEditStackSize: () => 3,
         setPendingBackgroundMerge: (merge) => {
           pending.push(merge);
         },
@@ -658,7 +657,7 @@ describe("chat autonomy tools", () => {
       {
         taskId: "bg-merge",
         artifactId: "artifact-bg-merge",
-        editStackStart: 3,
+        edits: [],
       },
     ]);
   });
