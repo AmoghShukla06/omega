@@ -417,7 +417,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(`usage: omega mcp test <name> [--scope user|project] [--json]\n`);
       return 2;
     }
-    const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());
+    const entry = findMcpServerByName(readServers(file), name);
     if (!entry) {
       if (json) {
         out(`${JSON.stringify({ protocol: "omega-mcp-test/v1", scope, name: maskEchoedField(name), found: false })}\n`);
@@ -654,7 +654,7 @@ export function configuredServers(scope: Scope, io: McpCommandIo = {}): readonly
 /**
  * W1-08 — flip a configured server's `enabled` flag WITHOUT touching anything else in its entry
  * (command/args/env/auth all kept). Enable deletes the key (enabled is the default), disable stores
- * `enabled: false`. Case-insensitive name match, same as the in-chat duplicate check. Exported so the
+ * `enabled: false`. Letter case may differ when only one name matches (`findMcpServerByName`). Exported so the
  * chat TUI toggle writes through the SAME path/shape as `omega mcp enable|disable` — no parallel state.
  */
 export function setMcpServerEnabled(
@@ -665,7 +665,7 @@ export function setMcpServerEnabled(
 ): { readonly found: boolean; readonly changed: boolean; readonly name: string } {
   const file = scopeFile(scope, io);
   const servers = readServers(file);
-  const target = servers.find((s) => s.name.toLowerCase() === name.toLowerCase());
+  const target = findMcpServerByName(servers, name);
   if (target === undefined) {
     return { found: false, changed: false, name };
   }
@@ -932,4 +932,4 @@ function nameClashRefusal(file: string, name: string, outcome: "added" | "connec
     `Use another name, or remove '${other}' first.\n`;
 }
 
-import { clashingMcpServerName, mcpNameClashReason } from "./chat/mcp-server-names.js";
+import { clashingMcpServerName, findMcpServerByName, mcpNameClashReason } from "./chat/mcp-server-names.js";

@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -395,6 +395,38 @@ describe("full-screen MCP withdrawal", () => {
     expect.soft(card?.output).toBe("Tool stub_lookup: tool withdrawn. Check /mcp or /tools before retrying.");
     expect.soft(card?.output).not.toContain("TUI-TOOL-001");
     expect(callTool).not.toHaveBeenCalled();
+  }, 30000);
+
+  it("keeps a loaded server's tools when a server whose name differs only in case is toggled", async () => {
+    const config = path.join(env.OMEGA_HOME!, "config.json");
+    await writeFile(config, JSON.stringify({ mcpServers: [{ name: serverName, command: "one" }, { name: "Stub", command: "two" }] }));
+    const provider = functionModel({ id: "fixture", stream: true, respond: () => "Done." });
+    const { live } = await start({ provider });
+    const toggle = tuiMcpToggleOf(live)!;
+
+    expect(await toggle("Stub", false)).toMatchObject({ ok: true, note: expect.stringContaining("no tools were loaded this session") });
+    expect(readServers(config).map((server) => server.enabled)).toEqual([undefined, false]);
+    const enabled = await toggle("Stub", true);
+    expect(enabled.ok).toBe(false);
+    expect(enabled.note).toMatch(/enabled "Stub" in config.*"stub".*capital letters/u);
+    expect((await live.reconnectMcp!("Stub")).ok).toBe(false);
+    expect((await live.reconnectMcp!()).note).toContain("already connected");
+
+    live.submit("Inspect the tools for this turn.");
+    await vi.waitFor(() => expect(provider.requests.length).toBeGreaterThan(0), { timeout: 8000 });
+    expect(provider.requests[0]!.tools.map(({ name }) => name)).toContain(toolName);
+
+    expect((await toggle(serverName, false)).note).toContain("1 tool unloaded");
+    expect(readServers(config).map((server) => server.enabled)).toEqual([false, undefined]);
+  }, 30000);
+
+  it("refuses /mcp add for a name whose tools would be named like a configured server's", async () => {
+    const { live } = await start();
+    const other = await live.probeAddMcpServer!({ name: "a b", command: "x" });
+    expect(other.ok).toBe(true);
+    const refused = await live.probeAddMcpServer!({ name: "a_b", command: "x" });
+    expect(refused).toMatchObject({ ok: false, connected: false });
+    expect(refused.note).toMatch(/"a_b".*"a b".*a_b_<tool>/u);
   }, 30000);
 
   it("drops failure cautions for a server's restored tools", async () => {

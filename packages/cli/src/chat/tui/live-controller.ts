@@ -217,6 +217,7 @@ import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } fro
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
+import { clashingMcpServerName, findMcpServerByName, mcpNameClashNote } from "../mcp-server-names.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
@@ -7206,6 +7207,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
         };
+        /** The loaded server, if any, that `name` cannot be loaded next to: its tools and live state are not `name`'s to change. */
+        const loadedMcpClash = (name: string): string | undefined => clashingMcpServerName(
+          name, liveMcpDiagnostics().map((diag) => diag.name).filter((loaded) => loadedMcpServers.has(loaded.toLowerCase())));
         applyMcpReconnect = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const wantName = target?.trim().toLowerCase();
@@ -7222,13 +7226,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             }
           }
+          // The typed name means one server, also when another differs from it only in letter case.
+          const named = wantName ? findMcpServerByName(disk, target!) : undefined;
           // W1-08 — a disabled server never auto-loads: the bare sweep skips it, and a targeted
           // reconnect names the real re-enable command instead of silently bridging around the disable.
-          const disabledTarget = wantName !== undefined && wantName.length > 0
-            ? disk.find((sv) => sv.name.toLowerCase() === wantName && sv.enabled === false)
-            : undefined;
+          const disabledTarget = named?.enabled === false ? named : undefined;
           if (disabledTarget !== undefined) {
             return { ok: false, note: `"${disabledTarget.name}" is disabled (config kept) — /mcp enable ${disabledTarget.name} re-loads it` };
+          }
+          const namedClash = named === undefined ? undefined : loadedMcpClash(named.name);
+          if (named !== undefined && namedClash !== undefined) {
+            return { ok: false, note: `${mcpNameClashNote(named.name, namedClash)}. "${namedClash}" stays loaded — rename one of them` };
           }
           // REVIEW-19 (behavior, deferred at the wave-1 gate) — a targeted reconnect on a CONNECTED
           // server is a real teardown + re-bridge: unload its live tools first, then fall through to
@@ -7236,16 +7244,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // agent re-register). Config changes now apply live through the ONE verb the copy
           // advertises — no disable→enable dance. Bare `/mcp reconnect` keeps its sweep semantics
           // (bridge only what isn't loaded) — teardown is opt-in by naming the server.
-          if (wantName !== undefined && wantName.length > 0 && loadedMcpServers.has(wantName)) {
-            const sv = disk.find((s) => s.name.toLowerCase() === wantName);
-            if (sv !== undefined && sv.enabled !== false) {
-              unloadMcpServerTools(sv.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((s) => s.name));
-              loadedMcpServers.delete(wantName);
-            }
+          if (named !== undefined && wantName !== undefined && loadedMcpServers.has(wantName)) {
+            unloadMcpServerTools(named.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((s) => s.name));
+            loadedMcpServers.delete(wantName);
           }
           const wanted = wantName !== undefined && wantName.length > 0
-            ? disk.filter((sv) => sv.name.toLowerCase() === wantName && !loadedMcpServers.has(sv.name.toLowerCase()))
-            : disk.filter((sv) => sv.enabled !== false && !loadedMcpServers.has(sv.name.toLowerCase()));
+            ? (named === undefined ? [] : [named])
+            : disk.filter((sv) => sv.enabled !== false && !loadedMcpServers.has(sv.name.toLowerCase()) && loadedMcpClash(sv.name) === undefined);
           if (wantName !== undefined && wantName.length > 0 && wanted.length === 0) {
             return loadedMcpServers.has(wantName)
               ? { ok: false, note: `MCP server "${target}" is already connected this session` }
@@ -7315,7 +7320,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const wantedName = rawName.trim();
           const disk = configuredServers("user", cmdIo);
-          const server = disk.find((sv) => sv.name.toLowerCase() === wantedName.toLowerCase());
+          const server = findMcpServerByName(disk, wantedName);
           if (server === undefined) {
             const pluginServer = pluginMcpServersRef.find((sv) => sv.name.toLowerCase() === wantedName.toLowerCase() && sv.pluginId !== undefined);
             if (pluginServer !== undefined) {
@@ -7334,6 +7339,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               : { ok: false, note: `"${server.name}" is already disabled (config kept) — /mcp enable ${server.name} re-loads it` };
           }
           writeMcpServerEnabled(server.name, enabled, "user", cmdIo);
+          if (!enabled && loadedMcpClash(server.name) !== undefined) {
+            mcpDiagnosticsByName.delete(server.name);
+            return { ok: true, note: formatMcpDisabledNote(server.name, 0) };
+          }
           if (!enabled) {
             const removed = unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((sv) => sv.name));
             for (const name of removed) disabledMcpToolOffers.add(name);
@@ -14119,6 +14128,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (existing.some((n) => n.toLowerCase() === name.toLowerCase())) {
         return { ok: false, note: `an MCP server named "${name}" is already configured` };
       }
+      const nameClash = clashingMcpServerName(name, existing);
+      if (nameClash !== undefined) return { ok: false, note: mcpNameClashNote(name, nameClash) };
       const gated: McpServerEntry = { ...entry, name, trusted: false };
       addMcpServer(gated, "user", cmdIo);
       const target = gated.url ? `${gated.url} (http)` : `${gated.command ?? "?"}${gated.args && gated.args.length ? " " + gated.args.join(" ") : ""}`;
@@ -14144,6 +14155,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (existing.some((n) => n.toLowerCase() === name.toLowerCase())) {
         return { ok: false, connected: false, note: `an MCP server named "${name}" is already configured` };
       }
+      const nameClash = clashingMcpServerName(name, existing);
+      if (nameClash !== undefined) return { ok: false, connected: false, note: mcpNameClashNote(name, nameClash) };
       const gated: McpServerEntry = { ...entry, name, trusted: false };
       const probe = await probeMcpServer(gated, {
         env: options.io.env ?? process.env,

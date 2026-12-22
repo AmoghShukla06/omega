@@ -43,13 +43,36 @@ export function sameMcpServerNameIgnoringCase(left: string, right: string): bool
   return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
 
+/**
+ * The server a typed name means: the exact name when there is one, else the only one that matches
+ * without letter case. When several match that way it is none of them, so no command acts on the wrong one.
+ */
+export function findMcpServerByName<T extends { readonly name: string }>(
+  servers: readonly T[],
+  typed: string,
+): T | undefined {
+  const name = typed.trim();
+  const exact =
+    servers.find((server) => server.name === typed) ??
+    servers.find((server) => server.name === name);
+  if (exact !== undefined) return exact;
+  const matches = servers.filter((server) => sameMcpServerNameIgnoringCase(server.name, name));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /** Why `name` cannot be used next to `other`, as the end of a sentence that names `name`. */
 export function mcpNameClashReason(
   name: string,
   other: string,
   quote: (name: string) => string,
 ): string {
+  if (name === other) return "another server has the same name";
   return sameMcpServerNameIgnoringCase(name, other)
     ? `${quote(other)} has the same name apart from capital letters`
     : `its tools would be named like those of ${quote(other)} (${mcpServerToolPrefix(name)}<tool>)`;
+}
+
+/** The sentence for a server that is left out because `other` is loaded, or already configured. */
+export function mcpNameClashNote(name: string, other: string): string {
+  return `"${name}" cannot be used next to "${other}": ${mcpNameClashReason(name, other, (quoted) => `"${quoted}"`)}`;
 }
