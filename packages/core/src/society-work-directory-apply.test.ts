@@ -66,15 +66,21 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true });
 });
 /** Copies the work directory, lets `change` edit the copy, and merges it; `during` is set for the merge only. */
-async function merge(change: (copy: string) => void, during: Partial<typeof hooks> = {}) {
+async function merge(
+  change: (copy: string) => void,
+  during: Partial<typeof hooks> = {},
+  afterShown?: (copy: string) => void,
+) {
   const options = resolveSocietyMemberWorkDirectoryOptions({ parentDirectory: base });
   const snapshot = await snapshotSocietyWorkDirectory(work, options);
   const copy = await createSocietyWorkDirectoryCopy(snapshot, options);
   change(copy.path);
+  const expected = afterShown && (await snapshotSocietyWorkDirectory(copy.path, options));
+  afterShown?.(copy.path);
   Object.assign(hooks, during);
   const outcome = await mergeSocietyWorkDirectoryCopies({
     snapshot,
-    copies: [{ subtaskId: "part", memberId: "member", copy }],
+    copies: [{ subtaskId: "part", memberId: "member", copy, ...(expected && { expected }) }],
     waveIndex: 0,
     options,
   });
@@ -146,6 +152,42 @@ describe("a path is replaced only once its new version is whole", () => {
         reason: "it changed in the work directory while the new version was written",
       },
     ]);
+  });
+});
+
+describe("a copy whose changes were shown for approval", () => {
+  it.each([
+    [
+      "other bytes in a listed file",
+      (copy: string) => writeFileSync(join(copy, "a.txt"), "not shown\n"),
+    ],
+    [
+      "a file that was not listed",
+      (copy: string) => writeFileSync(join(copy, "late.txt"), "not shown\n"),
+    ],
+    ["one file less", (copy: string) => unlinkSync(join(copy, "b.txt"))],
+    [
+      "another link target",
+      (copy: string) => {
+        unlinkSync(join(copy, "link"));
+        symlinkSync("b.txt", join(copy, "link"));
+      },
+    ],
+  ])("is not merged once it holds %s", async (_what, later) => {
+    const change = (copy: string): void => {
+      writeFileSync(join(copy, "a.txt"), "shown\n");
+      writeFileSync(join(copy, "b.txt"), "shown too\n");
+      symlinkSync("a.txt", join(copy, "link"));
+    };
+    const outcome = await merge(change, {}, later);
+    expect(outcome.notMerged).toBe(
+      "its copy changed after its changes were shown, so nothing from it was merged",
+    );
+    expect(outcome.merged).toEqual([]);
+    expect(read("a.txt")).toBe("the original\n");
+    expect(readdirSync(work)).toEqual(["a.txt"]);
+    const unchanged = await merge(change, {}, () => undefined);
+    expect(unchanged.merged.map((merged) => merged.path)).toEqual(["a.txt", "b.txt", "link"]);
   });
 });
 

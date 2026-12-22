@@ -498,6 +498,13 @@ export async function readSocietyWorkDirectoryPath(
   return readEntry(under(root, relative));
 }
 
+/** Whether two readings of one directory found the same entries, and the same skipped ones. */
+function sameWalk(left: Pick<SocietyWorkDirectorySnapshot, "entries" | "skipped">, right: Pick<SocietyWorkDirectorySnapshot, "entries" | "skipped">): boolean {
+  return left.entries.size === right.entries.size && left.skipped.length === right.skipped.length
+    && left.skipped.every((relative, index) => relative === right.skipped[index])
+    && [...left.entries].every(([relative, entry]) => sameEntry(entry, right.entries.get(relative)));
+}
+
 /** Whether two snapshot entries hold the same thing (undefined: nothing is there). */
 export function sameSocietyWorkDirectoryEntry(
   left: SocietyWorkDirectorySnapshotEntry | undefined,
@@ -632,6 +639,8 @@ export interface SocietyWorkDirectoryCopyToMerge {
   readonly copy: SocietyWorkDirectoryCopy;
   /** Set to leave the copy unmerged, with why. */
   readonly notMerged?: string;
+  /** What the copy held when its changes were shown for approval: a copy that holds anything else is not merged. */
+  readonly expected?: SocietyWorkDirectorySnapshot;
 }
 
 /** The commits a member made in its worktree copy, newest first (at most 100); empty when none, or when git cannot say. */
@@ -891,6 +900,11 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
     let after: Map<string, SocietyWorkDirectorySnapshotEntry>;
     try {
       const walked = await walk(copy.copy.path, options);
+      if (copy.expected !== undefined && !sameWalk(walked, copy.expected)) {
+        notMerged.set(member, "its copy changed after its changes were shown, so nothing from it was merged");
+        spend(member, readStartedAt);
+        continue;
+      }
       after = walked.entries;
       // A skip-named entry the member made itself (not the link or the worktree .git it was given) is never merged.
       for (const relative of walked.skipped) {

@@ -458,7 +458,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       // Core's merge of the staged copy into the user's tree: a path the user changed during the run is held back.
       const applied = await mergeSocietyWorkDirectoryCopies({
         snapshot: startSnapshot,
-        copies: [{ subtaskId: "staged", memberId: "integrator", copy: staging }],
+        copies: [{ subtaskId: "staged", memberId: "integrator", copy: staging, expected: staged }],
         waveIndex: 0,
         options: runOptions,
       });

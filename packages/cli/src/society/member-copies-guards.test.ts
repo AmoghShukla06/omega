@@ -10,11 +10,23 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatConfirmRequest } from "../chat/types.js";
 import { societyFanOutPlan } from "./engagement-gate.js";
 import { startSocietyMemberCopies } from "./member-copies.js";
 
+const beforeApply = vi.hoisted(() => ({ run: undefined as (() => void) | undefined }));
+vi.mock("@omega/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@omega/core")>();
+  return {
+    ...actual,
+    // Core's own merge, after what a test wants to happen between the approval and the apply.
+    mergeSocietyWorkDirectoryCopies: (...args: Parameters<typeof actual.mergeSocietyWorkDirectoryCopies>) => {
+      beforeApply.run?.();
+      return actual.mergeSocietyWorkDirectoryCopies(...args);
+    },
+  };
+});
 const scratchDirectories: string[] = [];
 function scratch(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "member-copies-guards-")));
@@ -139,6 +151,22 @@ describe("member copies: what the card shows and what an apply does", () => {
   });
 });
 
+describe("member copies: a staged copy that changes after the approval", () => {
+  it("is not applied, whatever the card did not list", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "a.txt"), "start\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-late" });
+    writeFileSync(join(run.stagingRoot, "a.txt"), "listed\n");
+    beforeApply.run = () => writeFileSync(join(run.stagingRoot, "a.txt"), "not listed\n");
+    try {
+      const outcome = await run.settle({ reports: [], confirm: async () => true });
+      expect(readFileSync(join(workspace, "a.txt"), "utf8")).toBe("start\n");
+      expect(outcome).toMatchObject({ approved: false, applied: [], kept: run.runDirectory });
+    } finally {
+      beforeApply.run = undefined;
+    }
+  });
+});
 describe("member copies: an approved path that cannot be written", () => {
   it.skipIf(process.getuid?.() === 0)("keeps its content, and is named with its own reason, not as a change of the user's", async () => {
     const workspace = scratch();
