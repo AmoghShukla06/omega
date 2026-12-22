@@ -219,10 +219,17 @@ describe("model history after a turn with no accepted reply", () => {
     await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(3), {
       timeout: 20_000,
     });
+    const before = provider.requests.length;
     live.dispatchSlash?.("/retry");
-    await vi.waitFor(() => expect(settledCount(c.status)).toBeGreaterThanOrEqual(4), {
-      timeout: 20_000,
-    });
+    // /retry settles its own busy period before the retry turn starts, so wait for that turn's
+    // request and its settle too (5 settles: the command's plus the retry turn's).
+    await vi.waitFor(
+      () => {
+        expect(provider.requests.length).toBeGreaterThan(before);
+        expect(settledCount(c.status)).toBeGreaterThanOrEqual(5);
+      },
+      { timeout: 20_000 },
+    );
     const retried = conversationRows(provider.requests.at(-1)!);
     // The failed attempt keeps its one failure row; the retry follows it once.
     expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
