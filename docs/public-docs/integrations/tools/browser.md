@@ -700,7 +700,7 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <details><summary>Source</summary>
 
-Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1770-1781`, `packages/core/src/models.ts:3148-3162`). Memory write condition and sweep (`packages/core/src/runtime.ts:10107-10109`, `packages/core/src/runtime.ts:10203`, `packages/core/src/runtime.ts:12899-12922`, `packages/memory/src/memory-maintenance.ts:70-85`).
+Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1770-1781`, `packages/core/src/models.ts:3154-3168`). Memory write condition and sweep (`packages/core/src/runtime.ts:10107-10109`, `packages/core/src/runtime.ts:10203`, `packages/core/src/runtime.ts:12899-12922`, `packages/memory/src/memory-maintenance.ts:70-85`).
 
 </details>
 

@@ -241,7 +241,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3947-3974`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1852`.
+A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3947-3974`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1858`.
 
 </details>
 

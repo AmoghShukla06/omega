@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
-      "packages/core/src/contexts.ts:251": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
+      "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
       "packages/core/src/runtime.ts:10109-10111": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
       "packages/core/src/runtime.ts:10145": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
       "packages/core/src/runtime.ts:10230-10232": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
-      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
       "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
       "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],

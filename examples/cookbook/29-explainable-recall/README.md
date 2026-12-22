@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:241-253`. The system message: `packages/core/src/runtime.ts:11153-11158`, rendered by `packages/memory/src/stores/memory.ts:6308-6315`. `memoriesRecalled`: `packages/core/src/runtime.ts:10230-10232`.
+The recall query: `packages/core/src/contexts.ts:240-252`. The system message: `packages/core/src/runtime.ts:11153-11158`, rendered by `packages/memory/src/stores/memory.ts:6308-6315`. `memoriesRecalled`: `packages/core/src/runtime.ts:10230-10232`.
 
 </details>
 
@@ -302,7 +302,7 @@ The fused score replaces the additive one, which is kept as `additiveScore`: `pa
 
 <details><summary>Source</summary>
 
-The question is cut at 12,000 characters: `packages/core/src/semantic-goal.ts:3`, `packages/core/src/semantic-goal.ts:21-29`. The runtime also passes the policy's `kinds` and `retrieval`: `packages/core/src/contexts.ts:241-253`. Counts cover only the records this identity may read: `packages/memory/src/memory-explain.ts:214-230`. The `records` option: `packages/memory/src/memory-explain.ts:143-147`.
+The question is cut at 12,000 characters: `packages/core/src/semantic-goal.ts:3`, `packages/core/src/semantic-goal.ts:21-29`. The runtime also passes the policy's `kinds` and `retrieval`: `packages/core/src/contexts.ts:240-252`. Counts cover only the records this identity may read: `packages/memory/src/memory-explain.ts:214-230`. The `records` option: `packages/memory/src/memory-explain.ts:143-147`.
 
 </details>
 

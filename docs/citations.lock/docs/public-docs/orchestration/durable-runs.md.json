@@ -55,7 +55,7 @@
       "packages/core/src/runs.ts:746-1538": [{ "text": "export class DurableRunController {", "sha": "9c1689b66626" }],
       "packages/core/src/runs.ts:766-789": [{ "text": "constructor(options: DurableRunControllerOptions) {", "sha": "abc6e5b80ce8" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }, { "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
-      "packages/core/src/sqlite.ts:1561-1739": [{ "text": "export class SqliteDurableRunStore implements DurableRunStore {", "sha": "c8274177af7a" }],
+      "packages/core/src/sqlite.ts:1561-1745": [{ "text": "export class SqliteDurableRunStore implements DurableRunStore {", "sha": "a26958222bce" }],
       "packages/core/src/store-encryption.ts:100-109": [{ "text": "/** True unless `OMEGA_STORE_ENCRYPTION` is `off`. */", "sha": "8082958732c3" }],
       "packages/core/src/store-encryption.ts:122-203": [{ "text": "export function encodeStoreText(plaintext: string, context: StoreCodecContext): string {", "sha": "c7b36f5bb8b9" }],
       "packages/core/src/store-encryption.ts:257-354": [{ "text": "function resolveStoreKey(env: Env, create: boolean): Buffer | undefined {", "sha": "f7f4d4ab66ca" }]
