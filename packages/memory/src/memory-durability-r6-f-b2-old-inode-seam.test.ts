@@ -15,8 +15,9 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 const inject = vi.hoisted(() => ({ watch: "", linkName: "", op: "" as "" | "unlink" | "rename", done: false }));
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const before = (op: "unlink" | "rename", target: unknown): void => {
-    if (inject.done || inject.op !== op || inject.watch === "" || String(target) !== inject.watch) return;
+    if (inject.done || inject.op !== op || inject.watch === "" || storePathOf(target) !== inject.watch) return;
     inject.done = true;
     actual.linkSync(inject.watch, inject.linkName);
   };
@@ -29,11 +30,12 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
   const wrapped = {
     ...actual,
     rename: async (from: Parameters<typeof actual.rename>[0], to: Parameters<typeof actual.rename>[1]) => {
-      if (!inject.done && inject.op === "rename" && inject.watch !== "" && String(to) === inject.watch) { inject.done = true; fs.linkSync(inject.watch, inject.linkName); }
+      if (!inject.done && inject.op === "rename" && inject.watch !== "" && storePathOf(to) === inject.watch) { inject.done = true; fs.linkSync(inject.watch, inject.linkName); }
       return actual.rename(from, to);
     }
   };

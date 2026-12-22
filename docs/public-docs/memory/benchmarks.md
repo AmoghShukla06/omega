@@ -6,7 +6,7 @@ The measurements Omega's memory layer has recorded on public benchmarks and on i
 > [!IMPORTANT]
 > **No published score.** Omega publishes no memory benchmark score. The tables below are measurements recorded in this repository, most on 2026-07-28, while the memory layer was being built. They describe the commits named beside them, not necessarily the code you run. None was produced by a run with a committed report artefact and a recorded cost, and none compares Omega with another system on equal terms. Quote a number only with its benchmark, `k`, denominator, grader and commit.
 >
-> Tables in [Measurement history](#measurement-history) measure Omega's default memory store mode (`reconstructive: false` in `packages/core/src/contexts.ts:5353-5359`, `packages/core/src/contexts.ts:6613-6618`). Opt-in reconstructive **Omega Memory** (`reconstructive: true`) is covered in [Opt-in reconstructive mode](#opt-in-reconstructive-mode).
+> Tables in [Measurement history](#measurement-history) measure Omega's default memory store mode (`reconstructive: false` in `packages/core/src/contexts.ts:5398-5404`, `packages/core/src/contexts.ts:6659-6664`). Opt-in reconstructive **Omega Memory** (`reconstructive: true`) is covered in [Opt-in reconstructive mode](#opt-in-reconstructive-mode).
 
 The harness, its graders and its runner are described on [Memory evaluation](evaluation.md).
 
@@ -353,7 +353,7 @@ Selection beat both earlier arms on LongMemEval, took graph-join from 0/2 to 2/2
 
 ## Opt-in reconstructive mode
 
-Default memory mode leaves `reconstructive: false` (`packages/core/src/contexts.ts:5353-5359`, `packages/core/src/contexts.ts:6613-6618`) and `BarMemAssemblyOptions.enabled` defaults to `false` (`packages/memory/src/barmem/types.ts:251-253`) so default store runs remain byte-identical. Opting into `reconstructive: true` enables active reconstructive **Omega Memory**, whose posting index is built in process over records already admitted, without an external vector database (`packages/memory/src/barmem/posting-index.ts:1-7`).
+Default memory mode leaves `reconstructive: false` (`packages/core/src/contexts.ts:5398-5404`, `packages/core/src/contexts.ts:6659-6664`) and `BarMemAssemblyOptions.enabled` defaults to `false` (`packages/memory/src/barmem/types.ts:251-253`) so default store runs remain byte-identical. Opting into `reconstructive: true` enables active reconstructive **Omega Memory**, whose posting index is built in process over records already admitted, without an external vector database (`packages/memory/src/barmem/posting-index.ts:1-7`).
 
 Reconstructive retrieval keeps lossless L0 append-only dialogue turns alongside compact session digests with immutable backpointers, deterministic bitemporal chronology (`valid_time` vs `transaction_time`), compiled entity hubs, and two-stage backpointer zoom-in over raw-turn posting scans (`packages/memory/src/barmem/reconstructive-loop.ts:1-27`).
 
