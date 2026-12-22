@@ -44,7 +44,7 @@ any run starts, and says what it expected:
 <!-- include: docs/developer-guide/examples/03-tools.mjs#L86-L99 -->
 ```js
 // The field is `inputSchema`. A tool written with `parameters` is refused when the app is built,
-// before any run starts (packages/core/src/tools.ts:402-415).
+// before any run starts (packages/core/src/tools.ts:539-547).
 let refused;
 try {
   createOmega({

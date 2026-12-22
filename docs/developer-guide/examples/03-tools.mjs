@@ -84,7 +84,7 @@ assert.equal(out3.toolResults[0].metadata.runtimeToolDenied, true);
 console.log("unlisted tool ->", out3.toolResults[0].error);
 
 // The field is `inputSchema`. A tool written with `parameters` is refused when the app is built,
-// before any run starts (packages/core/src/tools.ts:401-414).
+// before any run starts (packages/core/src/tools.ts:539-547).
 let refused;
 try {
   createOmega({
