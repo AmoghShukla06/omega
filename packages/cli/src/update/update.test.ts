@@ -678,6 +678,52 @@ describe("the startup refresh and the installer's recorded server", () => {
   });
 });
 
+describe("offline mode (OMEGA_OFFLINE)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const METHODS = [
+    BUNDLE,
+    { kind: "npm-registry", packageName: "@futureagi/omega", version: "0.0.1", prefix: "/nowhere" },
+    { kind: "homebrew", formula: "future-agi/tap/omega", version: "0.0.1", prefix: "/nowhere" },
+    { kind: "git-checkout", root: tmpdir() }
+  ] as const;
+
+  it("the chat launch starts no refresh and prints no notice, for any kind of install", () => {
+    for (const method of METHODS) {
+      const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+      persistUpdateCheckState({ latestVersion: "0.2.0", updateAvailable: true }, env);
+      const launch = (extra: NodeJS.ProcessEnv): { readonly spawned: number; readonly text: string } => {
+        const spawnSpy = makeSpawnSpy();
+        const out = captureOut({ ...env, ...extra });
+        maybeShowUpdateNotice(out.io, tmpdir(), { ...env, ...extra }, { spawn: spawnSpy, detectMethod: () => method, interactive: true });
+        return { spawned: spawnSpy.mock.calls.length, text: out.text() };
+      };
+      expect(launch({ OMEGA_OFFLINE: "1" }), method.kind).toEqual({ spawned: 0, text: "" });
+      expect(launch({ CI: undefined, GITHUB_ACTIONS: undefined }).text, method.kind).toContain("omega 0.2.0 is available");
+    }
+  });
+
+  it("`omega update` makes no request and changes nothing: it says why and exits 1, and the background refresh exits 0 in silence", async () => {
+    const fetchSpy = manifestFetchSpy();
+    vi.stubGlobal("fetch", fetchSpy);
+    const runStep = vi.fn(() => ({ status: 0 }));
+    for (const method of METHODS) {
+      const env = { ...tempHomeEnv(), OMEGA_RELEASE_BASE_URL: "https://r.example", OMEGA_OFFLINE: "1" };
+      for (const args of [[], ["--check"], ["--yes"]]) {
+        const { io, text } = captureOut(env);
+        expect(await runUpdateCommand(args, io, method, { packageManager: { runStep, writable: () => true } }), `${method.kind} ${args.join(" ")}`).toBe(1);
+        expect(text()).toContain("offline mode is on (OMEGA_OFFLINE), so nothing was requested or changed");
+      }
+      const refresh = captureOut(env);
+      expect(await runUpdateCommand(["--check", "--background"], refresh.io, method)).toBe(0);
+      expect(refresh.text()).toBe("");
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(runStep).not.toHaveBeenCalled();
+  });
+});
+
 // F-107: a user-invoked `--check` that could not reach the release server exits non-zero (as the git
 // path does on a failed fetch); only the detached chat-launch refresh keeps exiting 0.
 describe("F-107 — unreachable release server", () => {

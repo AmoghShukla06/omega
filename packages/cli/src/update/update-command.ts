@@ -266,6 +266,14 @@ export async function runUpdateCommand(
     writeOut(io, `omega update — unknown option: ${unknownArg} (supported: --check, --yes, rollback)\n`);
     return 2;
   }
+  if (isOfflineMode(env)) {
+    // Every route below starts with a request (the release server, a registry, a tap, a git remote).
+    const automatic = hasFlag(args, BACKGROUND_REFRESH_FLAG) || hasFlag(args, AUTO_UPDATE_FLAG);
+    if (!hasFlag(args, BACKGROUND_REFRESH_FLAG)) {
+      writeOut(io, "omega update — offline mode is on (OMEGA_OFFLINE), so nothing was requested or changed. Unset OMEGA_OFFLINE, then re-run.\n");
+    }
+    return automatic ? 0 : 1;
+  }
   if (method.kind !== "git-checkout" && !hasFlag(args, BACKGROUND_REFRESH_FLAG) && !hasFlag(args, AUTO_UPDATE_FLAG)) {
     const unknown = unknownAutoUpdateSetting(env, readAutoUpdateConfig(env));
     if (unknown !== undefined) writeOut(io, `omega update — automatic updates are off: ${unknown}.\n`);
@@ -777,7 +785,7 @@ function runRollbackCommand(input: {
  * own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
  * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a
  * terminal outside CI, because for a global npm install the refresh may update it. Opt out with
- * OMEGA_NO_UPDATE_CHECK (any non-empty value).
+ * OMEGA_NO_UPDATE_CHECK (any non-empty value); OMEGA_OFFLINE turns it off for every kind of install too.
  */
 export function maybeShowUpdateNotice(
   io: ChatCommandIo,
@@ -793,6 +801,9 @@ export function maybeShowUpdateNotice(
 ): void {
   if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
     return;
+  }
+  if (isOfflineMode(env)) {
+    return; // no refresh, and no notice to run a command that offline mode refuses
   }
   const state = readUpdateCheckState(env);
   const notice = cachedUpdateNotice(state);
