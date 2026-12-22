@@ -230,9 +230,13 @@ function snapshotForView(state: BoardState, view: SwarmBoardView): SocietyBoardS
   );
   const memberIds = new Set(members.map((member) => member.id));
   const latest = (values: readonly string[]): string | null =>
-    values.length === 0 ? null : values.reduce((current, value) => (value > current ? value : current));
+    values.length === 0
+      ? null
+      : values.reduce((current, value) => (value > current ? value : current));
   const earliest = (values: readonly string[]): string | null =>
-    values.length === 0 ? null : values.reduce((current, value) => (value < current ? value : current));
+    values.length === 0
+      ? null
+      : values.reduce((current, value) => (value < current ? value : current));
   const progressAt = latest(
     members.flatMap((member) =>
       member.lines.filter((line) => line.kind === "progress").map((line) => line.at),
