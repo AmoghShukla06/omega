@@ -363,9 +363,7 @@ describe("swarm board stream", () => {
         payload: { id },
       });
     const status = (id: string) =>
-      hub
-        .queryMembers("alpha", { q: id })
-        .members.find((member) => member.id === `squad-a/${id}`);
+      hub.queryMembers("alpha", { q: id }).members.find((member) => member.id === `squad-a/${id}`);
     const a = (await hub.lease({ swarmId: "alpha", workerId: "worker-1", waitMs: 0 }))!;
     expect(status("task-a")).toMatchObject({ status: "running", placement: "remote" });
     expect(
