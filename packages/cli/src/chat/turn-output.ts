@@ -29,7 +29,7 @@ import {
 } from "./utils.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { formatSessionSearchClause, sessionSearchRecall } from "./session-search-recall-line.js";
 import { chatStyleFor } from "./theme.js";
-import { wrapReceiptLine } from "./tui/receipt-layout.js";
+import { wrapReceiptLine } from "./tui/receipt-layout.js"; import { ownField } from "../own-fields.js";
 import { reducedRunRefusalLine, type ReducedRunRefusal } from "./reduced-run-stop.js";
 import { commandsAfterLastEdit, formatCommandsAfterEdit } from "./commands-after-edit.js";
 
@@ -70,7 +70,7 @@ export interface RenderFailedTurnOutputInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly turn: number;
-  readonly line: string;
+  readonly line: string; readonly sessionId?: string;
   readonly message: string;
   readonly attempt?: number;
   readonly maxAttempts?: number;
@@ -210,7 +210,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.oneShot !== undefined) {
     const failure = buildOneShotTurnFailure({ ...input.oneShot, message: input.message });
     writeOut(input.io, input.json
-      ? `${JSON.stringify({ turn: input.turn, input: input.line, error: input.message, recovery: failure })}\n`
+      ? `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), error: input.message, stopReason: "failed", recovery: failure })}\n`
       : formatOneShotTurnFailure(failure));
     return;
   }
@@ -218,8 +218,8 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
-      input: input.line,
-      error: input.message,
+      input: input.line, sessionId: ownField(input, "sessionId"),
+      error: input.message, stopReason: "failed",
       recovery
     })}\n`);
     return;
@@ -306,7 +306,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
   const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
-  const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls);
+  const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -315,7 +315,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       content: input.content,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+      ...(sessionId !== undefined ? { sessionId } : {}),
       ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,

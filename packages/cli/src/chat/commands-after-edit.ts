@@ -1,4 +1,5 @@
 import type { ToolResult } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import type { ChatCommandsAfterEdit, ChatToolCallRecord } from "./types.js";
 import { commandLineFromArgs, oneLine, stringArg, truncateText } from "./utils.js";
 
@@ -19,7 +20,7 @@ function changedAFile(result: ToolResult): boolean {
 }
 
 function commandText(result: ToolResult, call: ChatToolCallRecord | undefined): string {
-  const args = call?.arguments;
+  const args = call === undefined ? undefined : ownField(call, "arguments");
   if (args === undefined)
     return call?.argumentDigest !== undefined
       ? `${result.name} #${call.argumentDigest}`
@@ -49,7 +50,8 @@ export function commandsAfterLastEdit(
   if (lastEdit < 0) return undefined;
   const callsById = new Map(calls.map((call) => [call.id, call]));
   const edit = results[lastEdit]!;
-  const editArgs = callsById.get(edit.id)?.arguments;
+  const editCall = callsById.get(edit.id);
+  const editArgs = editCall === undefined ? undefined : ownField(editCall, "arguments");
   const path =
     editArgs !== undefined ? (stringArg(editArgs, "to") ?? stringArg(editArgs, "path")) : undefined;
   const commands = results

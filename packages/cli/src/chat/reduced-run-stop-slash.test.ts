@@ -136,7 +136,7 @@ function expectStoppedBy(run: Awaited<ReturnType<typeof pipedChat>>, command: st
   expect(run.thrown, "the stop must not escape chatCommand").toBeUndefined();
   expect(run.exitCode).toBe(1);
   expect(run.stopped).toHaveLength(1);
-  expect(run.stopped[0]).toMatchObject({ input: command, stopped: { code: REDUCED_DIRECTORY_STOPPED_CODE, tool: "terminal_exec", kind: "command" } });
+  expect(run.stopped[0]).toMatchObject({ input: command, stopReason: "failed", sessionId: expect.stringMatching(/./u), stopped: { code: REDUCED_DIRECTORY_STOPPED_CODE, tool: "terminal_exec", kind: "command" } });
   expect(String(run.stopped[0]?.error)).toContain(TRUST_COMMAND);
   expect(run.provider.inputs.join("\n"), "the next scripted line must not run").not.toContain("say hello");
 }

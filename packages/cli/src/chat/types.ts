@@ -263,7 +263,7 @@ export interface ChatSentinelRecord {
   readonly costBudgetNotice?: string;
 }
 
-export type ChatTurnStopReason = "completed" | "interrupted" | NonNullable<RunOutput["stopReason"]>;
+export type ChatTurnStopReason = "completed" | "interrupted" | "failed" | NonNullable<RunOutput["stopReason"]>;
 
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
@@ -280,7 +280,7 @@ export interface ChatTurnRecord {
   readonly interrupted?: boolean;
   /**
    * Why the turn ended, as the runtime saw it (never the model's own account): `completed` when the model
-   * answered, `interrupted` on Ctrl+C, SIGTERM or SIGINT, else the run's `RunOutput.stopReason`
+   * answered, `interrupted` on Ctrl+C, SIGTERM or SIGINT, `failed` beside an `error`, else the run's `RunOutput.stopReason`
    * (`turn_limit` when `--max-turns` ran out).
    */
   readonly stopReason?: ChatTurnStopReason;

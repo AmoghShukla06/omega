@@ -49,7 +49,7 @@ describe("chatCommand --json (no --events) when an error escapes a turn", () => 
     await expect(run).rejects.toThrow("checkpoint refused by the test");
     const records = out.join("").split("\n").filter(line => line.startsWith("{")).map(line => JSON.parse(line) as Record<string, unknown>);
     expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ turn: 1, input: "hello", error: "checkpoint refused by the test" });
+    expect(records[0]).toMatchObject({ turn: 1, input: "hello", error: "checkpoint refused by the test", stopReason: "failed", sessionId: expect.stringMatching(/^chat-/u) });
     expect(records[0]).toHaveProperty("recovery");
   }, 60_000);
 });
