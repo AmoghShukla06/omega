@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1565-1579`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7862-7928`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1588-1602`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7885-7951`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 

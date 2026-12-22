@@ -3,10 +3,10 @@
   "cli": "packages/cli/dist/index.js",
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
-    "families": 97,
-    "publicFamilies": 97,
+    "families": 100,
+    "publicFamilies": 100,
     "internalFamilies": 0,
-    "familiesWithAliases": 31,
+    "familiesWithAliases": 32,
     "eeLabelledFamilies": 9,
     "eeWholeFamilies": 4,
     "interactiveListedNotRun": 2,
@@ -373,6 +373,18 @@
       "collapsedUsage": []
     },
     {
+      "family": "receipt",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "portable",
       "executed": false,
       "status": 0,
@@ -547,6 +559,18 @@
       "collapsedUsage": []
     },
     {
+      "family": "hooks",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "experiment",
       "executed": false,
       "status": 0,
@@ -666,6 +690,18 @@
     },
     {
       "family": "features",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "config",
       "executed": false,
       "status": 0,
       "signal": null,

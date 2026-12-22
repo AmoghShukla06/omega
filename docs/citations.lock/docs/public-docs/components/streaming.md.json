@@ -24,7 +24,7 @@
       "packages/core/src/models.ts:4820-4823": [{ "text": "", "sha": "1ae0b100169a" }],
       "packages/core/src/models.ts:6421-6430": [{ "text": "*/", "sha": "97669a6b4e4e" }],
       "packages/core/src/named-team-tools.ts:216-226": [{ "text": "/** When the calling run listens to nested model streams, hands a team run an `onModelStreamEvent` that forwards each member's events to it. */", "sha": "3105712bcbd8" }],
-      "packages/core/src/named-team.ts:366-374": [{ "text": "/** What a team run's `onModelStreamEvent` hears: a member's event with its model turn, model and namespace (`[\"member:<memberId>\", ...inner]`). */", "sha": "0abea011799b" }],
+      "packages/core/src/named-team.ts:369-377": [{ "text": "/** What a team run's `onModelStreamEvent` hears: a member's event with its model turn, model and namespace (`[\"member:<memberId>\", ...inner]`). */", "sha": "0abea011799b" }],
       "packages/core/src/ollama-chat.ts:302": [{ "text": "if (!done) throw new ModelStreamInterruptedError(this.id, \"ollama.api.chat\", \"a line with done: true\");", "sha": "64afcc3a9e5a" }],
       "packages/core/src/one-key-gateway-evidence.ts:7-35": [{ "text": "/** Initial final-response transport evidence, never a billing decision or body-derived identity. */", "sha": "8acb6bafe759" }],
       "packages/core/src/runtime-stream-decline.test.ts:29-105": [{ "text": "for (const native of [true, false]) describe(`held provider declines (native=${native})`, () => {", "sha": "a8c64630a23c" }],
