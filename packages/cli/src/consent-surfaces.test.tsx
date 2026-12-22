@@ -21,6 +21,7 @@ import {
   formatMcpAddProbeNote,
   formatMcpBridgeOfferToolList,
   formatMcpTestReport,
+  probeMcpServer,
 } from "./chat/mcp-probe.js";
 import type { SkillPacksSnapshot } from "./chat/skills-registry.js";
 import { renderSkillsList } from "./chat/skills-surface.js";
@@ -1263,6 +1264,25 @@ describe("a window of any width shows the same text", () => {
       );
     }
     expect(wrapOutside(TEXT, 4000)).toContain("[redacted]");
+  });
+
+  it("the first 120 characters of a server's error", async () => {
+    vi.stubEnv("EXAMPLE_API_KEY", VALUE);
+    undo.push(() => void vi.unstubAllEnvs());
+    for (let before = 70; before <= 115; before += 15) {
+      const result = await probeMcpServer(
+        { name: "notes", command: "node", args: [] },
+        {
+          env: {},
+          mcpClientFactory: () => {
+            throw new Error(`${"w".repeat(before)}${VALUE} and more words after it`);
+          },
+        },
+      );
+      const error = result.connected ? "" : result.error;
+      expect(error).toContain("w".repeat(before));
+      expect(PIECES.filter((piece) => error.includes(piece))).toEqual([]);
+    }
   });
 
   it("a table cell of any width", () => {
