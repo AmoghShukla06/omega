@@ -2744,6 +2744,16 @@ For `ContainerSandboxProvider` and the machine provider, the command in the cont
 
 The CLI's minimal variables enter only its own environment, not the container. The container CLI (`buildCliEnv`) uses `PATH`, `HOME`, `TMPDIR` and the Docker CLI's `DOCKER_HOST`, `DOCKER_CONFIG`, `DOCKER_CONTEXT`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH` and `DOCKER_API_VERSION` (`MINIMAL_CLI_ENV_KEYS`). The machine CLI uses the list above (`MINIMAL_ENV_KEYS`).
 
+`execWithSensitiveEnv` refuses a name that would change the program that starts the command (`isReservedSensitiveEnvironmentName`), in any letter case:
+
+- the shell's and the system's own: `PATH`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CDPATH`, `IFS`, `LANG`, `PWD`, `OLDPWD`, `TMPDIR`, `TMP`, `TEMP`, `SYSTEMROOT` and `WINDIR`;
+- those that make a language runtime load code: `NODE_OPTIONS`, `NODE_PATH`, `PERL5OPT`, `PYTHONHOME`, `PYTHONPATH` and `RUBYOPT`;
+- every name that starts with `DYLD_`, `LD_` or `OMEGA_`;
+- the Docker CLI's `DOCKER_HOST`, `DOCKER_CONFIG`, `DOCKER_CONTEXT`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH` and `DOCKER_API_VERSION`;
+- the names Podman reads: `CONTAINER_HOST`, `CONTAINER_CONNECTION`, `CONTAINER_SSHKEY`, `CONTAINER_PASSPHRASE` and `CONTAINER_PROXY`; `STORAGE_DRIVER` and `STORAGE_OPTS`; `REGISTRY_AUTH_FILE` and `REGISTRIES_CONFIG_PATH`; `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME`; and its settings variables that start with `CONTAINERS_`, `_CONTAINERS_` or `PODMAN_`, such as `CONTAINERS_CONF` (`PODMAN_STEERING_ENVIRONMENT`).
+
+Any other name is accepted, such as `CONTAINER_REGISTRY_TOKEN`. If your command needs a refused name for something else, such as its own `STORAGE_DRIVER`, pass the value under another name and set it in the command.
+
 For `createHostedSandboxProvider` the command gets the caller's own `env` entries and the `envPassthrough` names the host sets; they travel to the service in the request body.
 
 The environment is built in an object with no prototype, because Node's `spawn` copies an environment with `for...in`, which would also copy every enumerable key on `Object.prototype`.
