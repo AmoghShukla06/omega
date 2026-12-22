@@ -603,6 +603,53 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(
         decide("read_file", undefined, { paths: ["deep/a/b/../build/secrets/token.txt"] }),
       ).toBe("deny");
+      // A `file:` URI keeps its `..` (and `%2E%2E`) for a consumer that opens the decoded raw path.
+      await mkdir(path.join(root, "packages", "x", "node_modules"), { recursive: true });
+      await mkdir(path.join(root, "packages", "y"));
+      await symlink(
+        path.join(root, "packages", "y"),
+        path.join(root, "packages", "x", "node_modules", "y"),
+      );
+      const fileTools = { allow: ["read_file", "fetch"], deny: ["path:build/secrets/*"] };
+      const viaArgs = (
+        rules: { allow?: string[]; deny?: string[] },
+        toolName: string,
+        args: Record<string, unknown>,
+      ) =>
+        evaluateManagedToolPolicy(rules, toolName, undefined, {
+          ...context,
+          paths: managedPathArguments(args),
+          mentions: managedArgumentMentions(args),
+        }).decision;
+      const linked = `${root}/deep/a/b`;
+      for (const uri of [
+        `file://${linked}/../build/secrets/token.txt`,
+        `file://${linked}/%2E%2E/build/secrets/token.txt`,
+        `file://${linked}/%2e%2e/build/secrets/token.txt`,
+        `file://${linked}/.%2E/build/secrets/token.txt`,
+        `file:${linked}/../build/secrets/token.txt`,
+        `FILE://${linked}/../build/secrets/token.txt`,
+        `file://${linked}/../build/secrets/token.txt?x=1`,
+        `file://${root}/packages/x/node_modules/y/../../build/secrets/token.txt`,
+        `file://${root}/build/secrets/token.txt`,
+      ]) {
+        for (const [toolName, args] of [
+          ["read_file", { uri }],
+          ["read_file", { path: uri }],
+          ["fetch", { url: uri }],
+          ["fetch", { input: uri }],
+        ] as const) {
+          expect(viaArgs(fileTools, toolName, args), `${toolName} ${uri}`).toBe("deny");
+        }
+      }
+      expect(decide("terminal_exec", `curl file://${linked}/%2E%2E/build/secrets/token.txt`)).toBe(
+        "deny",
+      );
+      // A file URI inside an allowed path is still allowed.
+      expect(viaArgs(fileTools, "read_file", { uri: `file://${root}/src/a.ts` })).toBe("allow");
+      expect(viaArgs({ allow: ["path:src/*"] }, "read_file", { uri: `file://${root}/src/a.ts` })).toBe(
+        "allow",
+      );
       // By spelling too, as Omega's own file tools write it.
       await mkdir(path.join(root, "deep", "a", "build"));
       await symlink(path.join(root, "build", "secrets"), path.join(root, "deep", "a", "build", "s"));
@@ -692,7 +739,7 @@ describe("Managed settings layer and named permission profiles", () => {
       await symlink(path.join(dir, "src"), path.join(dir, "deep", "a", "b"));
       const env = await writeManaged(dir, {
         tools: {
-          allow: ["read_file", "write_files", "shell", "terminal_exec"],
+          allow: ["read_file", "fetch", "write_files", "shell", "terminal_exec"],
           deny: ["path:build/secrets/*"],
         },
       });
@@ -725,6 +772,10 @@ describe("Managed settings layer and named permission profiles", () => {
         call("terminal_exec", { command: `cat ${secret}` }),
         call("read_file", { path: secret }),
         call("write_files", { files: { "build/secrets/new.txt": "x" } }),
+        call("read_file", { uri: `file://${dir}/${secret}` }),
+        call("read_file", { uri: `file://${dir}/deep/a/b/%2E%2E/build/secrets/token.txt` }),
+        call("fetch", { url: `file://${dir}/${secret}` }),
+        call("fetch", { input: `file:${dir}/${secret}` }),
       ]) {
         const decision = await approve(request);
         expect(decision.approved, JSON.stringify(request.arguments)).toBe(false);

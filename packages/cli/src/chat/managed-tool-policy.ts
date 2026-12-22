@@ -110,23 +110,47 @@ function eachArgumentText(value: unknown, visit: (text: string, isPath: boolean)
 }
 
 function pathOfArgument(value: string): string[] {
-  if (regExpTest(FILE_URL, value)) return [fileUrlPath(value)];
+  if (regExpTest(FILE_URL, value)) return fileUrlPaths(value);
   return value.length === 0 || regExpTest(OTHER_URL, value) ? [] : [value];
 }
 
-/** `file:///x` names `/x`; `file://build/x` names `build/x`, read against the workspace. */
-function fileUrlPath(value: string): string {
+/**
+ * `file:///x` names `/x`; `file://build/x` names `build/x`, read against the workspace. The URL parser
+ * drops `..` and `%2E%2E` by spelling, but a consumer that decodes the raw path keeps them for the
+ * kernel to walk (`link/../x`), so the path is also read as spelled: a deny covers either reading, an
+ * allow must cover both.
+ */
+function fileUrlPaths(value: string): string[] {
   try {
     const url = new URL(value);
-    return url.host === "" ? fileURLToPath(url) : `${url.host}${decodeURIComponent(url.pathname)}`;
+    const parsed =
+      url.host === "" ? fileURLToPath(url) : `${url.host}${decodeURIComponent(url.pathname)}`;
+    const spelled = spelledFileUrlPath(value, url.host !== "");
+    return spelled === parsed ? [parsed] : [parsed, spelled];
   } catch {
     // An encoded `/` (`build%2Fsecrets`) or a malformed escape: decode what can be.
-    const rest = value.replace(/^file:(?:\/\/)?/iu, "");
-    try {
-      return decodeURIComponent(rest);
-    } catch {
-      return rest;
-    }
+    return [decodeOrKeep(value.replace(/^file:(?:\/\/)?/iu, ""))];
+  }
+}
+
+/** A `file:` URI's path with no dot-segment removal: its authority kept only when it names a host. */
+function spelledFileUrlPath(value: string, withHost: boolean): string {
+  const rest = value.replace(/^file:/iu, "").replace(/[?#].*$/su, "");
+  const authority = /^\/\/([^/]*)/u.exec(rest);
+  const spelledPath = decodeOrKeep(authority === null ? rest : rest.slice(authority[0].length));
+  const drive = process.platform === "win32" && /^\/[A-Za-z]:(?:[\\/]|$)/u.test(spelledPath);
+  return withHost && authority !== null
+    ? `${decodeOrKeep(authority[1] ?? "")}${spelledPath}`
+    : drive
+      ? spelledPath.slice(1)
+      : spelledPath;
+}
+
+function decodeOrKeep(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
   }
 }
 
@@ -409,7 +433,7 @@ function commandPaths(line: string, starts: readonly string[] | undefined): Path
       for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
         values.push(word.slice(at));
     // A `file:` URL names its decoded path (`curl file:///x/%73ecrets`).
-    values.push(...values.filter((value) => regExpTest(FILE_URL, value)).map(fileUrlPath));
+    values.push(...values.filter((value) => regExpTest(FILE_URL, value)).flatMap(fileUrlPaths));
     return values
       .filter((value) => value.length > 0)
       .map((value, valueIndex) => {
