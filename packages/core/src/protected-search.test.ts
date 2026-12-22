@@ -183,6 +183,55 @@ for (const engine of ["ripgrep", "grep"] as const) {
         ]);
       });
 
+      it("leaves out forbidden names at any depth, exactly as a file read refuses them", async () => {
+        const { root, files } = workspace();
+        const more = ["src/.env.example", "src/lib/.env/x.txt", "src/lib/secrets", "src/ok.ts"];
+        for (const file of more) {
+          mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+          writeFileSync(path.join(root, file), `first\nNEEDLE ${file}\nlast {}\n`);
+        }
+        // Enough protected lines to use up the line cap, were they searched.
+        mkdirSync(path.join(root, "aaa/.ssh"), { recursive: true });
+        writeFileSync(path.join(root, "aaa/.ssh/many"), "NEEDLE many\n".repeat(600));
+        const forbiddenNames = [".git", ".env", ".ssh", "secrets", ".omega"];
+        for (const forbiddenPaths of [PROTECTED, []]) {
+          const sandbox = sandboxFor(root, bin(), { antiLeak: { forbiddenPaths, forbiddenNames } });
+          const readable: string[] = [];
+          for (const file of [...files, ...more])
+            await sandbox.readFileBytes(file).then(
+              () => readable.push(file),
+              () => undefined,
+            );
+          readable.sort();
+          expect(readable).toEqual(
+            [
+              ...["-dash/x.txt", ".env.example", ".github/ci.yml", "a.txt", "docs/secrets.md"],
+              ...["odd [name]*/f.txt", "src/.env.example", "src/app.ts", "src/ok.ts"],
+              ...(forbiddenPaths.length > 0 ? [] : ["vault/real.txt"]),
+            ].sort(),
+          );
+          const content = await search("grep", { pattern: "NEEDLE", ...ALL }, sandbox);
+          expect(content).toMatchObject({ engine, exitCode: 0, truncated: false });
+          expect(filesShown(content.matches!)).toEqual(readable);
+          const names = await search("find_files", { name: "*", ...ALL }, sandbox);
+          expect([...names.paths!].sort()).toEqual(readable.map((file) => `./${file}`).sort());
+          const below = await search("grep", { pattern: "NEEDLE", path: "src", ...ALL }, sandbox);
+          expect(filesShown(below.matches!)).toEqual(readable.filter((file) => /^src/u.test(file)));
+          for (const glob of ["*.env", "s*s", "*"])
+            expect(
+              filesShown(
+                (await search("grep", { pattern: "NEEDLE", glob, ...ALL }, sandbox)).matches!,
+              ),
+              glob,
+            ).toEqual(glob === "*" ? readable : []);
+          for (const refused of ["src/.env", "src/secrets", "src/secrets/x.ts"])
+            await expect(
+              search("grep", { pattern: "NEEDLE", path: refused, ...ALL }, sandbox),
+              refused,
+            ).rejects.toThrow("protected path: src/");
+        }
+      });
+
       it("keeps the rule when a glob names the file, and under every spelling of the search path", async () => {
         const { root } = workspace();
         const sandbox = sandboxFor(root, bin());

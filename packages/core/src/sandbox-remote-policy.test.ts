@@ -102,6 +102,7 @@ describe("(a) line-level checks refuse before any machine exists", () => {
 describe("(b) fields a remote machine cannot enforce are refused at construction", () => {
   const refused: [string, Record<string, unknown>][] = [
     ["antiLeak.readOnlyPaths", { antiLeak: { readOnlyPaths: ["tests"] } }],
+    ["antiLeak.forbiddenNames", { antiLeak: { forbiddenNames: [".env"] } }],
     ["antiLeak.commandMutationExemptPaths", { antiLeak: { commandMutationExemptPaths: ["state"] } }],
     ["antiLeak.commandMutationMetadataOnlyPaths", { antiLeak: { commandMutationMetadataOnlyPaths: [".git/objects"] } }],
     ["commandApproval.forgedToolCalls", { commandApproval: { forgedToolCalls: "deny" } }],
@@ -137,7 +138,7 @@ describe("table: every key of the antiLeak and commandApproval types and the loc
   // Mechanism: sandbox-remote.ts declares each table `satisfies Record<keyof TheType, ...>`, so a key added to the type without a
   // mapping is a TYPE error (pnpm typecheck fails). The same const drives the refusal, and this test asserts it at runtime
   // and against a second `Record<keyof ...>` built here from the same types.
-  const antiLeakKeys = { forbiddenPaths: 1, readOnlyPaths: 1, forbiddenCommandTokens: 1, commandMutationExemptPaths: 1, commandMutationMetadataOnlyPaths: 1, onViolation: 1 } satisfies Record<keyof SandboxAntiLeakPolicy, 1>;
+  const antiLeakKeys = { forbiddenPaths: 1, forbiddenNames: 1, readOnlyPaths: 1, forbiddenCommandTokens: 1, commandMutationExemptPaths: 1, commandMutationMetadataOnlyPaths: 1, onViolation: 1 } satisfies Record<keyof SandboxAntiLeakPolicy, 1>;
   const approvalKeys = { allow: 1, deny: 1, requireApprovalFor: 1, autoApproveMaxRisk: 1, defaultDecision: 1, forgedToolCalls: 1, ask: 1 } satisfies Record<keyof OmegaWorkerCommandApprovalPolicy, 1>;
   const localOnlyKeys = { antiLeak: 1, egressAllowedPorts: 1, commandApproval: 1, commandApprover: 1, confineShell: 1, extraWritablePaths: 1, extraReadOnlyPaths: 1, kernelReadableProtectedPaths: 1, confinedDeletePrograms: 1, tempDirectory: 1, dockerExecutable: 1, memory: 1, cpus: 1, userNamespace: 1 } satisfies Record<Exclude<keyof LocalSandboxPolicy, keyof SandboxPolicy> | Exclude<keyof DockerSandboxPolicy, keyof LocalSandboxPolicy | keyof SandboxPolicy>, 1>;
 

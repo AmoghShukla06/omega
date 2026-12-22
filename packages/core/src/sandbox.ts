@@ -282,20 +282,20 @@ export function getObservedDockerExecutedVerificationAttempt(
  * prompt-text only.
  *
  * The reliable guards are the lexical + realpath checks on `readFile`/`writeFile`
- * (and the cwd of `run`). The command-string/path-token scan on `run` is
- * best-effort defense-in-depth only: a shell command string (e.g.
- * `bash -lc "cat sol*.sh"`) cannot be statically resolved to every path, so
- * callers MUST also grade from a pristine copy of the test harness rather than
- * relying on the scan alone.
+ * (and the cwd of `run`). The command-string/path-token scan on `run` is best-effort
+ * defense-in-depth only: a shell command string (e.g. `bash -lc "cat sol*.sh"`) cannot be
+ * statically resolved to every path, so callers MUST also grade from a pristine copy of the
+ * test harness rather than relying on the scan alone.
  */
 export interface SandboxAntiLeakPolicy {
   /**
-   * Paths (relative to the sandbox root, or absolute inside it) that may not be
-   * read, written, executed against, or used as a working directory. Use this
-   * for solution files, hidden canary/task-private data, and test fixtures the
-   * worker must never see.
+   * Paths (relative to the sandbox root, or absolute inside it) that may not be read, written,
+   * executed against, or used as a working directory. Use this for solution files, hidden
+   * canary/task-private data, and test fixtures the worker must never see.
    */
   readonly forbiddenPaths?: readonly string[];
+  /** Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). One name each, no path. A command is refused when it names such a path in a folder that exists. */
+  readonly forbiddenNames?: readonly string[];
   /**
    * Paths that may be read and executed but never written. Use this for the
    * grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker
@@ -1112,7 +1112,7 @@ export class LocalSandbox implements Sandbox {
     const denylist = ownField(this.policy, "commandDenylist") ?? [];
     const allowlist = ownField(this.policy, "commandAllowlist") ?? [];
     const forbidden = ownFieldOf(this.antiLeak, "forbiddenPaths") ?? [];
-    if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && this.commandApproval === undefined) {
+    if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && this.commandApproval === undefined && forbiddenNamesOf(this.antiLeak).length === 0) {
       return undefined;
     }
     const programs: AllowlistProgram[] = [];
@@ -1255,9 +1255,9 @@ export class LocalSandbox implements Sandbox {
       onUnresolvableConstruct,
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
-      ...(forbidden.length > 0
+      ...(forbidden.length > 0 || forbiddenNamesOf(this.antiLeak).length > 0
         ? {
-            protectedPathOf: antiLeakPathMatcher(this.root, forbidden),
+            protectedPathOf: commandPathMatcher(this.root, forbidden, forbiddenNamesOf(this.antiLeak)),
             protectedTargets, ...(protectsGitRepository(this.root, forbidden) ? { protectedGitDirectory: path.join(this.root, ".git") } : {})
           }
         : {})
@@ -1614,7 +1614,7 @@ export class LocalSandbox implements Sandbox {
     }
     await unlinkInside(this.root, resolved, this.admitAntiLeak("write", true));
   }
-  /** What a search under `searchPath` must leave out ({@link Sandbox.searchProtection}), from the rules `readFile` is checked against. Throws as `readFile` does when `searchPath` itself is protected. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { const resolved = this.resolveInsideRoot(searchPath); await this.assertPathAntiLeakAllowed("read", searchPath, resolved); await this.assertCanonicalPathInsideRoot(searchPath, resolved, true); return searchProtectionOf(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths")); }
+  /** What a search under `searchPath` must leave out ({@link Sandbox.searchProtection}), from the rules `readFile` is checked against. Throws as `readFile` does when `searchPath` itself is protected. */ async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> { const resolved = this.resolveInsideRoot(searchPath); await this.assertPathAntiLeakAllowed("read", searchPath, resolved); await this.assertCanonicalPathInsideRoot(searchPath, resolved, true); return searchProtectionOf(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), forbiddenNamesOf(this.antiLeak)); }
   private resolveInsideRoot(inputPath: string): string {
     const resolved = path.resolve(this.root, inputPath);
     if (!isPathInsideRoot(this.root, resolved)) {
@@ -1675,7 +1675,7 @@ export class LocalSandbox implements Sandbox {
     if (!this.antiLeak) {
       return;
     }
-    const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants);
+    const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"), includeDescendants, forbiddenNamesOf(this.antiLeak));
     if (forbidden !== undefined) {
       this.raiseAntiLeakViolation({
         operation,
@@ -1765,7 +1765,7 @@ export class LocalSandbox implements Sandbox {
       if (resolved === undefined) {
         continue;
       }
-      const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths"));
+      const forbidden = await matchAntiLeakPath(this.root, resolved, ownFieldOf(this.antiLeak, "forbiddenPaths")) ?? await forbiddenNameInFolder(this.root, resolved, forbiddenNamesOf(this.antiLeak));
       if (forbidden !== undefined) {
         this.raiseAntiLeakViolation({
           operation: "exec",
@@ -6556,7 +6556,7 @@ async function assertDockerCommandLineNotDenied(
   const allowlist = ownField(policy, "commandAllowlist") ?? [];
   const forbidden = (ownFieldOf(ownField(policy, "antiLeak"), "forbiddenPaths") ?? []).filter((entry) => entry);
   const approvalPolicy = ownField(policy, "commandApproval");
-  if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && approvalPolicy === undefined) {
+  if (denylist.length === 0 && allowlist.length === 0 && forbidden.length === 0 && approvalPolicy === undefined && forbiddenNamesOf(ownField(policy, "antiLeak")).length === 0) {
     return { unresolved: [] };
   }
   const root = path.resolve(ownField(policy, "root") ?? ".");
@@ -6572,7 +6572,7 @@ async function assertDockerCommandLineNotDenied(
     deniedProgram: (program) => denylist.some((rule) => commandRuleMatches(rule, program)),
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
-    ...(forbidden.length > 0 ? { protectedPathOf: containerPathsOnHost(antiLeakPathMatcher(root, forbidden), root, containerRoot), protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), ...(containerRoot !== undefined ? { directoryOnHost: (directory: string) => containerPathOnHost(directory, root, containerRoot) } : {}) } : {}),
+    ...(forbidden.length > 0 || forbiddenNamesOf(ownField(policy, "antiLeak")).length > 0 ? { protectedPathOf: containerPathsOnHost(commandPathMatcher(root, forbidden, forbiddenNamesOf(ownField(policy, "antiLeak"))), root, containerRoot), protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), ...(containerRoot !== undefined ? { directoryOnHost: (directory: string) => containerPathOnHost(directory, root, containerRoot) } : {}) } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
   }));
@@ -7291,13 +7291,13 @@ async function matchAntiLeakPath(
   root: string,
   resolved: string,
   protectedPaths: readonly string[] | undefined,
-  includeDescendants = false
+  includeDescendants = false, names: readonly string[] = []
 ): Promise<string | undefined> {
-  if (!protectedPaths || protectedPaths.length === 0) {
+  if ((!protectedPaths || protectedPaths.length === 0) && names.length === 0) {
     return undefined;
   }
   const resolvedCandidates = await antiLeakResolvedPathCandidates(root, resolved);
-  for (const entry of protectedPaths) {
+  for (const entry of protectedPaths ?? []) {
     if (!entry) {
       continue;
     }
@@ -7312,16 +7312,16 @@ async function matchAntiLeakPath(
       }
     }
   }
-  return undefined;
+  return names.length === 0 ? undefined : protectedNameOf(await antiLeakResolvedPathCandidates(root, root), resolvedCandidates, names);
 }
 
 /**
  * {@link matchAntiLeakPath} for many paths in one guard walk: the protected paths' own candidates are
  * resolved once (not per path), and each path's verdict is remembered. Same answers, same order.
  */
-function antiLeakPathMatcher(root: string, protectedPaths: readonly string[]): (resolved: string) => Promise<string | undefined> {
+function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[] = []): (resolved: string) => Promise<string | undefined> {
   let protectedCandidates: Promise<Array<{ readonly matched: string; readonly candidates: readonly string[] }>> | undefined;
-  const verdicts = new Map<string, Promise<string | undefined>>();
+  const verdicts = new Map<string, Promise<string | undefined>>(); let roots: Promise<string[]> | undefined;
   const match = async (resolved: string): Promise<string | undefined> => {
     protectedCandidates ??= Promise.all(protectedPaths.filter((entry) => entry).map(async (entry) => {
       const protectedAbsolute = path.resolve(root, entry);
@@ -7337,7 +7337,7 @@ function antiLeakPathMatcher(root: string, protectedPaths: readonly string[]): (
         }
       }
     }
-    return undefined;
+    return names.length === 0 ? undefined : protectedNameOf(await (roots ??= antiLeakResolvedPathCandidates(root, root)), resolvedCandidates, names);
   };
   return (resolved) => {
     let verdict = verdicts.get(resolved);
@@ -7853,10 +7853,10 @@ import type { SandboxProtectedSearchPath, SandboxSearchProtection } from "./type
  * {@link LocalSandbox.searchProtection}: the forbidden paths below `searchRoot`, and the read rule for any path a search
  * prints. Both come from {@link antiLeakPathMatcher} and {@link antiLeakResolvedPathCandidates}, which decide `readFile`.
  */
-async function searchProtectionOf(root: string, searchRoot: string, forbiddenPaths: readonly string[] | undefined): Promise<SandboxSearchProtection | undefined> {
+async function searchProtectionOf(root: string, searchRoot: string, forbiddenPaths: readonly string[] | undefined, names: readonly string[]): Promise<SandboxSearchProtection | undefined> {
   const entries = (forbiddenPaths ?? []).filter((entry) => entry);
-  if (entries.length === 0) return undefined;
-  const matches = antiLeakPathMatcher(root, entries);
+  if (entries.length === 0 && names.length === 0) return undefined;
+  const matches = antiLeakPathMatcher(root, entries, names);
   const searchRoots = await antiLeakResolvedPathCandidates(root, searchRoot);
   const excluded = new Map<string, SandboxProtectedSearchPath>();
   await Promise.all(entries.map(async (entry) => {
@@ -7873,5 +7873,41 @@ async function searchProtectionOf(root: string, searchRoot: string, forbiddenPat
       }
     }
   }));
-  return { excluded: [...excluded.values()], protectedPathOf: (found) => matches(path.resolve(root, found)) };
+  return { excluded: [...excluded.values()], ...(names.length > 0 ? { excludedNames: names } : {}), protectedPathOf: (found) => matches(path.resolve(root, found)) };
+}
+
+/** `antiLeak.forbiddenNames`. An entry that is not one name could never match, so it is an error rather than a rule that does nothing. */
+function forbiddenNamesOf(antiLeak: SandboxAntiLeakPolicy | undefined): readonly string[] {
+  const names = ownFieldOf(antiLeak, "forbiddenNames") ?? [];
+  const wrong = names.find((name) => name === "" || name === "." || name === ".." || /[\\/]/u.test(name));
+  if (wrong !== undefined) throw new Error(`Sandbox antiLeak.forbiddenNames takes single file or folder names, not ${JSON.stringify(wrong)}; use forbiddenPaths for a path.`);
+  return names;
+}
+
+/** The outermost part of a path below the root that has a forbidden name, relative to the root. `roots` and `candidates` are both as written and with links resolved. */
+function protectedNameOf(roots: readonly string[], candidates: readonly string[], names: readonly string[]): string | undefined {
+  // A disk that ignores case opens the same file under another spelling.
+  const comparable = (name: string): string => process.platform === "darwin" || process.platform === "win32" ? name.toLowerCase() : name;
+  const wanted = new Set(names.map(comparable));
+  for (const candidate of candidates) {
+    for (const root of roots) {
+      if (!isPathInsideRoot(root, candidate)) continue;
+      const parts = path.relative(root, candidate).split(path.sep);
+      const at = parts.findIndex((part) => wanted.has(comparable(part)));
+      if (at !== -1) return parts.slice(0, at + 1).join(path.sep);
+    }
+  }
+  return undefined;
+}
+
+/** A forbidden name in a word of a command, when the folder it would be in exists: the end of a URL or the middle of a sed script is not a path. */
+async function forbiddenNameInFolder(root: string, resolved: string, names: readonly string[]): Promise<string | undefined> {
+  const matched = names.length === 0 ? undefined : await matchAntiLeakPath(root, resolved, undefined, false, names);
+  return matched !== undefined && await lstat(path.dirname(path.join(root, matched))).then(() => true, () => false) ? matched : undefined;
+}
+
+/** {@link antiLeakPathMatcher} for the words of a command, with {@link forbiddenNameInFolder}. */
+function commandPathMatcher(root: string, protectedPaths: readonly string[], names: readonly string[]): (resolved: string) => Promise<string | undefined> {
+  const matches = antiLeakPathMatcher(root, protectedPaths);
+  return names.length === 0 ? matches : async (resolved) => await matches(resolved) ?? forbiddenNameInFolder(root, resolved, names);
 }

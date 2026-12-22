@@ -13,19 +13,36 @@ function literalGlob(text: string): string {
   return text.replace(/[\x21-\x2e\x30-\x7e]/gu, "\\$&");
 }
 
-/** ripgrep globs for the protected paths. ripgrep anchors a leading `/` at its working directory, so none are given when that is not the sandbox root; the result check still applies. */
+/** ripgrep globs for the protected paths. A bare name matches at any depth. ripgrep anchors a leading `/` at its working directory, so no path is given when that is not the sandbox root; the result check still applies. */
 export function protectedRipgrepGlobs(protection: SandboxSearchProtection, cwd: string): string[] {
-  if (cwd !== ".") return [];
-  return protection.excluded.map((entry) => `!/${literalGlob(entry.fromRoot)}`);
+  const names = (protection.excludedNames ?? []).map((name) => `!${literalGlob(name)}`);
+  if (cwd !== ".") return names;
+  return [...names, ...protection.excluded.map((entry) => `!/${literalGlob(entry.fromRoot)}`)];
+}
+
+/** `grep -r` options that leave out the protected names in the folders `find` hands over whole. */
+export function protectedGrepOptions(protection: SandboxSearchProtection): string[] {
+  return (protection.excludedNames ?? []).flatMap((name) => [
+    `--exclude=${literalGlob(name)}`,
+    `--exclude-dir=${literalGlob(name)}`,
+  ]);
 }
 
 /** `find` tests that match the protected paths below `target`, each after an `-o`. */
 export function protectedFindTests(protection: SandboxSearchProtection, target: string): string[] {
-  return protection.excluded.flatMap((entry) => [
-    "-o",
-    "-path",
-    `${literalGlob(target)}/${literalGlob(entry.fromSearch)}`,
-  ]);
+  const root = literalGlob(target);
+  return [
+    ...protection.excluded.flatMap((entry) => [
+      "-o",
+      "-path",
+      `${root}/${literalGlob(entry.fromSearch)}`,
+    ]),
+    // The path searched may itself have such a name, when the user allowed reads of it.
+    ...(protection.excludedNames ?? []).flatMap((name) => [
+      ...["-o", "-name", literalGlob(name)],
+      ...["!", "-path", root],
+    ]),
+  ];
 }
 
 /**

@@ -16,7 +16,7 @@ import {
 } from "@omega/core";
 
 export const CHAT_DENIED_COMMANDS: readonly string[] = ["rm", "sudo", "shutdown", "reboot", "mkfs", "dd"];
-export const CHAT_FORBIDDEN_PATHS: readonly string[] = [".git", ".env", ".ssh", "secrets", ".omega"];
+export const CHAT_FORBIDDEN_PATHS: readonly string[] = [".git", ".env", ".ssh", "secrets", ".omega"]; /** The ones protected at any depth. A `secrets` folder below the root is often ordinary source code, so that name counts at the root only. */ export const CHAT_FORBIDDEN_NAMES: readonly string[] = CHAT_FORBIDDEN_PATHS.filter((entry) => entry !== "secrets");
 
 /** Credential stores (directories and single files) under the user's home that chat never reads or writes (shell and file tools): the list core's kernel denies. */
 export const CHAT_HOME_SECRET_DIRS: readonly string[] = SANDBOX_DEFAULT_HOME_SECRET_PATHS;
@@ -153,7 +153,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     forbiddenPaths: containerFullAccess
       ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
       : chatForbiddenPaths(root),
-    forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
+    forbiddenNames: containerFullAccess ? [".omega"] : CHAT_FORBIDDEN_NAMES, forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
     // transiently buffer multi-gigabyte files. Keep both trees forbidden and mutation-checked, but

@@ -142,6 +142,7 @@ function antiLeakCases(): Record<string, FieldCase> {
     commandMutationExemptPaths: { poison: () => [INHERITED_CWD], setup: guarded },
     commandMutationMetadataOnlyPaths: { poison: () => [INHERITED_CWD], setup: guarded },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"], setup: empty },
+    forbiddenNames: { poison: () => [PROBE_NAME], setup: empty },
     forbiddenPaths: { poison: () => [PROBE_NAME], setup: empty },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { forbiddenCommandTokens: ["ppoll-probe"] } } },
     readOnlyPaths: { poison: () => [INHERITED_CWD], setup: empty }
@@ -817,6 +818,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     commandMutationExemptPaths: { poison: () => [DOCKER_WRITE_TARGET], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     commandMutationMetadataOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
+    forbiddenNames: { poison: () => [PROBE_NAME] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [DOCKER_WRITE_TARGET] } } },
     readOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET] }
@@ -825,6 +827,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     commandMutationExemptPaths: { poison: () => [PROBE_NAME], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     commandMutationMetadataOnlyPaths: { poison: () => [PROBE_NAME], setup: { antiLeak: { readOnlyPaths: [INHERITED_CWD] } } },
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
+    forbiddenNames: { poison: () => [PROBE_NAME] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [PROBE_NAME] } } },
     readOnlyPaths: { poison: () => [PROBE_NAME] }

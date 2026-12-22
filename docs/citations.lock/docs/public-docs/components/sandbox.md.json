@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/sandbox.md": {
-      "packages/cli/src/chat/sandbox-policy.ts:151-189": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "b20096a7f492" }],
+      "packages/cli/src/chat/sandbox-policy.ts:151-189": [{ "text": "export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {", "sha": "ed2c346c1038" }],
       "packages/core/src/baseline-bash-tools.ts:202": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
       "packages/core/src/framework.ts:7668": [{ "text": "hash = BigInt.asUintN(64, hash * 0x100000001b3n);", "sha": "9bb9b6dcf1e2" }],
       "packages/core/src/harness-os/sandbox-docker/provider.ts:291-349": [{ "text": "/**", "sha": "cf67e794f382" }],
@@ -38,6 +38,7 @@
       "packages/core/src/sandbox.ts:1327-1616": [{ "text": "}", "sha": "c641e1017a6d" }],
       "packages/core/src/sandbox.ts:1338-1642": [{ "text": "}", "sha": "b822cf1b709c" }],
       "packages/core/src/sandbox.ts:1646-1687": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "58c4297e3c90" }],
+      "packages/core/src/sandbox.ts:1675-1699": [{ "text": "if (!this.antiLeak) {", "sha": "0ee86e166e96" }],
       "packages/core/src/sandbox.ts:1703-1727": [{ "text": "if (!this.antiLeak) {", "sha": "c447b573491f" }],
       "packages/core/src/sandbox.ts:1744": [{ "text": "return undefined;", "sha": "4fb378f2ec55" }],
       "packages/core/src/sandbox.ts:1754-1768": [{ "text": "const refuse = (outcome: string): Error =>", "sha": "51c12cd0d2e9" }],

@@ -34,7 +34,7 @@
       "packages/cli/src/web-command.ts:488-503": [{ "text": "const origin = req.headers.origin;", "sha": "13b99fadde00" }],
       "packages/cli/src/web-command.ts:544-548": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
       "packages/cli/src/web-command.ts:626": [{ "text": "server.listen(options.port ?? 0, host, () => resolve());", "sha": "e5a8ad948d2b" }],
-      "packages/cli/src/web-command.ts:63-102": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "27b7936823e1" }],
+      "packages/cli/src/web-command.ts:63-102": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "1ef36456fa22" }],
       "packages/cli/src/web-command.ts:656-722": [{ "text": "async function handleChat(", "sha": "fedd6a0dc22d" }],
       "packages/cli/src/web-command.ts:730-819": [{ "text": "async function handleChatStream(", "sha": "fbeac8cf5795" }],
       "packages/cli/src/web-command.ts:826-854": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "078a6278be9a" }]

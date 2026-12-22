@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1724,
-    "fields": 13840
+    "fields": 13841
   },
   "types": [
     {
@@ -36462,6 +36462,7 @@
       "reachedFrom": "DockerSandboxPolicy.antiLeak",
       "fields": [
         "forbiddenPaths",
+        "forbiddenNames",
         "readOnlyPaths",
         "forbiddenCommandTokens",
         "commandMutationExemptPaths",

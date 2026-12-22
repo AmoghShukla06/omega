@@ -20,7 +20,7 @@
       "packages/cli/src/web-command.ts:398": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd();", "sha": "30b94b2ccaa7" }],
       "packages/cli/src/web-command.ts:486-503": [{ "text": "const requestHandler = (req: import(\"node:http\").IncomingMessage, res: import(\"node:http\").ServerResponse): void => {", "sha": "c25104c069a8" }],
       "packages/cli/src/web-command.ts:505-618": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/\") {", "sha": "85ca18ac8433" }],
-      "packages/cli/src/web-command.ts:63-87": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "d03979a7c72c" }],
+      "packages/cli/src/web-command.ts:63-87": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "46f87ba8ea7a" }],
       "packages/cli/src/web-command.ts:673": [{ "text": "const sessionId = typeof parsed.sessionId === \"string\" && parsed.sessionId.length > 0 ? parsed.sessionId : \"web\";", "sha": "7bd17e6de018" }],
       "packages/core/src/framework.ts:4366-4433": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "f3ad36a3f6e9" }]
     }

@@ -22,6 +22,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:487-499": [{ "text": "if (platform !== \"darwin\") {", "sha": "ce937f0254ac" }],
       "packages/core/src/sandbox.ts:1018": [{ "text": "command, args, ...(landlockWrite && mountPlan === undefined ? { denyUnixSockets: true } : {})", "sha": "3e733ea64511" }],
       "packages/core/src/sandbox.ts:1646-1652": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "f719974739f6" }],
+      "packages/core/src/sandbox.ts:1668-1700": [{ "text": "private async assertPathAntiLeakAllowed(", "sha": "71256079ee77" }],
       "packages/core/src/sandbox.ts:1669-1687": [{ "text": "private async assertCanonicalPathInsideRoot(requested: string, resolved: string, mustExist: boolean): Promise<void> {", "sha": "c2e420fdf217" }],
       "packages/core/src/sandbox.ts:1696-1728": [{ "text": "private async assertPathAntiLeakAllowed(", "sha": "4d5af996f0ef" }],
       "packages/core/src/sandbox.ts:1744-1762": [{ "text": "return undefined;", "sha": "c1cf485832d2" }],

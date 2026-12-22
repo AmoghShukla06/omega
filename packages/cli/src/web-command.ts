@@ -82,7 +82,7 @@ function webSandbox(root: string, confineShell: SandboxShellConfinementMode): Lo
     root, confineShell, // `--confine-shell`, default `auto` as in `omega chat` (audit L05-F18)
     inheritEnv: false, env: { ...omegaToolCallEnv("omega web") },
     commandDenylist: [...WEB_DENIED_COMMANDS],
-    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
+    antiLeak: { forbiddenPaths: webForbiddenPaths(), forbiddenNames: CHAT_FORBIDDEN_NAMES, forbiddenCommandTokens: [...WEB_FORBIDDEN_PATHS] }
   });
 }
 
@@ -1933,7 +1933,7 @@ import type { SandboxShellConfinementMode } from "@omega/core";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
+import { CHAT_FORBIDDEN_NAMES, CHAT_HOME_SECRET_DIRS, resolveChatShellConfinement } from "./chat/sandbox-policy.js";
 import { resolveSurfaceShellConfinement, shellConfinementFlagProblem } from "./shell-confinement-flag.js";
 
 export interface CreateWebChatServerOptions {

@@ -28,7 +28,7 @@
       "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
-      "packages/core/src/sandbox.ts:1616-1657": [{ "text": "}", "sha": "b6cc3c0321a4" }],
+      "packages/core/src/sandbox.ts:1616-1657": [{ "text": "}", "sha": "4789633b8fd9" }],
       "packages/core/src/sandbox.ts:1646-1687": [{ "text": "}", "sha": "b2b68f251986" }],
       "packages/core/src/sandbox.ts:1742-1770": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
       "packages/core/src/sandbox.ts:6751-6777": [{ "text": "}", "sha": "dfef8ad30d6a" }],

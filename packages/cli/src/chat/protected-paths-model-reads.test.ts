@@ -106,11 +106,60 @@ describe("chat's search tools and protected paths", () => {
     }
   });
 
+  it("leave protected names out at any depth, and search a nested one the operator added", async () => {
+    const root = workspace({
+      ...FILES,
+      "pkg/.env": "MARK nested\n",
+      "pkg/.env.example": "MARK example\n",
+      "pkg/.ssh/b.txt": "MARK b\n",
+      "pkg/.ssh/.ssh/c.txt": "MARK c\n",
+      "other/.ssh/d.txt": "MARK d\n",
+      "src/secrets/code.ts": "MARK code\n",
+    });
+    // Only the root's `secrets` is protected: further down it is often ordinary code.
+    const CODE = "./src/secrets/code.ts:1:MARK code";
+    const added: string[] = [];
+    const sandbox = createReadRootSandbox({ primaryRoot: root, getExtraReadDirs: () => added });
+    const shown = async (path?: string): Promise<string[]> => {
+      const input = { pattern: "MARK", ...ALL, ...(path === undefined ? {} : { path }) };
+      return String((await run("grep", input, sandbox))["matches"])
+        .trim()
+        .split("\n")
+        .sort();
+    };
+    expect(await shown()).toEqual([
+      "./app.ts:1:MARK app",
+      "./pkg/.env.example:1:MARK example",
+      CODE,
+    ]);
+    await expect(sandbox.readFileBytes("pkg/.env")).rejects.toThrow("protected path: pkg/.env");
+    await expect(shown("pkg/.ssh")).rejects.toThrow("protected path: pkg/.ssh");
+    const mention = await resolveFileMentions("read @pkg/.env and @pkg/.ssh/b.txt", sandbox);
+    expect(mention.input).not.toContain("MARK");
+    added.push("pkg/.ssh");
+    // The other names are still skipped, not only filtered from the results.
+    expect((await sandbox.searchProtection("."))!.excludedNames).toEqual([".git", ".env", ".omega"]);
+    expect(Buffer.from(await sandbox.readFileBytes("pkg/.ssh/b.txt")).toString()).toBe("MARK b\n");
+    expect(await shown("pkg/.ssh")).toEqual(["pkg/.ssh/b.txt:1:MARK b"]);
+    expect(await shown()).toEqual([
+      "./app.ts:1:MARK app",
+      "./pkg/.env.example:1:MARK example",
+      "./pkg/.ssh/b.txt:1:MARK b",
+      CODE,
+    ]);
+  });
+
   it("follow the wider reads of an isolated container session", async () => {
-    const root = workspace({ ...FILES, ".omega/state.json": "MARK state\n" });
+    const root = workspace({
+      ...FILES,
+      ".omega/state.json": "MARK state\n",
+      "pkg/.omega/state.json": "MARK state\n",
+      "pkg/.env": "MARK nested\n",
+    });
     const sandbox = createReadRootSandbox({ primaryRoot: root, containerFullAccess: true });
     const found = await run("grep", { pattern: "MARK", ...ALL }, sandbox);
     expect(String(found["matches"])).toContain("./.env:1:MARK env");
+    expect(String(found["matches"])).toContain("./pkg/.env:1:MARK nested");
     expect(String(found["matches"])).not.toContain("MARK state");
     expect(found["protectedPathsSkipped"]).toEqual([".omega"]);
   });

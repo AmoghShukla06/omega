@@ -191,7 +191,7 @@ Each field a remote sandbox does not take from a local or docker policy has one 
 | Outcome | Fields |
 | --- | --- |
 | Enforced on the command text before the machine | `antiLeak.forbiddenCommandTokens`, `antiLeak.forbiddenPaths` (paths matched as written, relative paths against a fixed virtual workspace; no file of the host is read), `antiLeak.onViolation`; `commandApproval.allow`, `deny`, `requireApprovalFor`, `autoApproveMaxRisk`, `defaultDecision`, `ask`, and `commandApprover` (a deny, a `requires_approval` line with no approver, or an approver that returns `false` refuses; with `ask: "approveTool"` and no approver, the run's approval gate decides the line, as for `docker`). |
-| Refused when the sandbox is built | `antiLeak.readOnlyPaths`, `antiLeak.commandMutationExemptPaths`, `antiLeak.commandMutationMetadataOnlyPaths`, `commandApproval.forgedToolCalls`, `confineShell`, `extraWritablePaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`. Each is a protection the caller expects, so ignoring it would leave the sandbox weaker than the policy says. |
+| Refused when the sandbox is built | `antiLeak.forbiddenNames`, `antiLeak.readOnlyPaths`, `antiLeak.commandMutationExemptPaths`, `antiLeak.commandMutationMetadataOnlyPaths`, `commandApproval.forgedToolCalls`, `confineShell`, `extraWritablePaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`. Each is a protection the caller expects, so ignoring it would leave the sandbox weaker than the policy says. |
 | Ignored, with one log line | `memory`, `cpus`, `tempDirectory`, `dockerExecutable`, `userNamespace`. They are local resource, placement and Docker user-mapping settings with no meaning on a remote machine. The sandbox builds and runs; one warning per field per sandbox (code `OMEGA_REMOTE_SANDBOX_FIELD_IGNORED`) names the field and not its value. |
 
 A refusal names the field and does not show its value: `Remote sandbox policy sets antiLeak.readOnlyPaths, which a remote machine cannot enforce: ... Remove antiLeak.readOnlyPaths from the remote policy.` An empty list counts as not set. The text check is a guard on what the command line names, as for `docker`; it does not see what a script on the machine reads.
@@ -884,6 +884,7 @@ The field (`packages/core/src/sandbox.ts:464-485`); where a command gets the var
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `forbiddenPaths` | `string[]` | No | — | Paths (relative to the sandbox root, or absolute inside it) that may not be read, written, executed against, or used as a working directory. Use this for solution files, hidden canary/task-private data, and test fixtures the worker must never see. |
+| `forbiddenNames` | `string[]` | No | — | Names refused at any depth below the root, such as `.env`: a file or folder with exactly that name and everything in it, as `forbiddenPaths` refuses an entry (`.env.example` is another name). One name each, no path. A command is refused when it names such a path in a folder that exists. |
 | `readOnlyPaths` | `string[]` | No | — | Paths that may be read and executed but never written. Use this for the grading harness (e.g. `run-tests.sh`, the `tests/` directory) so a worker cannot rewrite the validator before grading. |
 | `forbiddenCommandTokens` | `string[]` | No | — | Best-effort substring tokens scanned in `run` command strings/args (defense in depth on top of the path guards). A match denies execution. Optional. |
 | `commandMutationExemptPaths` | `string[]` | No | — | Protected-path entries (and their subtrees) to omit from the before/after command mutation fingerprint. Direct sandbox operations, command-token checks, and resolved command-path checks still deny these paths. |
@@ -894,7 +895,8 @@ The field (`packages/core/src/sandbox.ts:464-485`); where a command gets the var
 
 ### forbiddenPaths and readOnlyPaths
 
-- `grep` and `find_files` leave forbidden paths out of the search, check every result again by its resolved path, and name what they left out in `protectedPathsSkipped`. A search path that is itself forbidden is refused.
+- `forbiddenPaths` entries are paths from the root: `.env` is the root's own file. `forbiddenNames: [".env"]` refuses that name in every folder of the project, so `packages/api/.env` too.
+- `grep` and `find_files` leave forbidden paths and names out of the search, check every result again by its resolved path, and name in `protectedPathsSkipped` the forbidden paths and any path a result was dropped for. A search path that is itself forbidden is refused.
 - Forbidden paths block direct file operations and references the command guard resolves. They are not unconditional command-read isolation. Use supported required kernel confinement for untracked secret-class paths, noting toolchain-config, git-tracked and operator-downgraded read exceptions.
 - `readOnlyPaths` may be read and run, but at no point written or deleted through the file tools, and a command may not start inside one. Under shell confinement the kernel refuses a command's write, rename or removal, whatever program asks. A `DockerSandbox` mounts each one that exists read-only. Anywhere else the sandbox copies them before the command and puts them back after it, described next.
 
@@ -959,7 +961,7 @@ run ls in tests/           Sandbox anti-leak policy forbids exec of read-only pa
 
 <details><summary>Source</summary>
 
-The field documentation (`packages/core/src/sandbox.ts:292-309`); both lists feed the kernel rules (`packages/core/src/sandbox.ts:619-620`, `packages/core/src/sandbox-kernel-rules.ts:227-236`).
+The field documentation (`packages/core/src/sandbox.ts:291-309`); both lists feed the kernel rules (`packages/core/src/sandbox.ts:619-620`, `packages/core/src/sandbox-kernel-rules.ts:227-236`).
 
 </details>
 

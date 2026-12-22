@@ -136,6 +136,7 @@ export class ReadRootSandbox extends LocalSandbox {
       // Refused by the primary rules only: the added dir answers for everything below the search path.
       const own = await within.sandbox.searchProtection(resolvedSearch).catch(() => { throw error; });
       return {
+        ...(own?.excludedNames !== undefined ? { excludedNames: own.excludedNames } : {}),
         excluded: (own?.excluded ?? []).map((entry) => ({ ...entry, fromRoot: `${path.relative(this.primaryRoot, resolvedSearch)}/${entry.fromSearch}` })),
         protectedPathOf: async (filePath) => own?.protectedPathOf(path.resolve(this.primaryRoot, filePath)),
         readAllowed: true
@@ -143,8 +144,10 @@ export class ReadRootSandbox extends LocalSandbox {
     }
     if (primary === undefined) return undefined;
     const rule = primary.protectedPathOf;
+    const onTheWay = new Set(allowed.flatMap(({ root }) => path.relative(this.primaryRoot, root).toLowerCase().split(path.sep)));
     return {
       // An entry that holds an allowed dir is walked; the check of each result decides what is shown from it.
+      ...(primary.excludedNames !== undefined ? { excludedNames: primary.excludedNames.filter((name) => !onTheWay.has(name.toLowerCase())) } : {}),
       excluded: primary.excluded.filter((entry) => !allowed.some(({ root }) => isPathInsideRoot(path.join(this.primaryRoot, entry.fromRoot), root))),
       protectedPathOf: async (filePath) => {
         const refused = await rule(filePath);

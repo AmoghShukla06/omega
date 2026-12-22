@@ -230,7 +230,7 @@ export type RemotePolicyFieldDisposition = "enforced" | "refuse" | "ignore";
  * (a write refused or put back, a fingerprint of files), which a hosted machine's files are not.
  */
 export const REMOTE_ANTI_LEAK_FIELDS = {
-  forbiddenPaths: "enforced",
+  forbiddenPaths: "enforced", forbiddenNames: "refuse",
   readOnlyPaths: "refuse",
   forbiddenCommandTokens: "enforced",
   commandMutationExemptPaths: "refuse",

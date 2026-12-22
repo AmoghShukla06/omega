@@ -95,7 +95,7 @@ A sandbox is configured by one policy object. `SandboxPolicy` is the part an age
 | --- | --- | --- |
 | [`SandboxPolicy`](sandbox-options.md#sandboxpolicy) | Mode, root, environment, command lists, timeout, output cap, container image and network | 14 |
 | [`LocalSandboxPolicy`](sandbox-options.md#localsandboxpolicy) | `SandboxPolicy` plus protected paths, command approval, kernel confinement and temp directory | 22 |
-| [`SandboxAntiLeakPolicy`](sandbox-options.md#sandboxantileakpolicy) | The `antiLeak` field: paths the sandbox cannot touch (`forbiddenPaths`), paths the sandbox cannot write to (`readOnlyPaths`), forbidden command tokens (`forbiddenCommandTokens`) | 6 |
+| [`SandboxAntiLeakPolicy`](sandbox-options.md#sandboxantileakpolicy) | The `antiLeak` field: paths and names the sandbox cannot touch (`forbiddenPaths`, `forbiddenNames`), paths the sandbox cannot write to (`readOnlyPaths`), forbidden command tokens (`forbiddenCommandTokens`) | 7 |
 | [`OmegaWorkerCommandApprovalPolicy`](sandbox-options.md#omegaworkercommandapprovalpolicy) | The `commandApproval` field: deny, approval and allow rules on top of the risk grade `classifyOmegaCommandRisk` gives; `createOmegaWorkerCommandApproval` returns the same decision without running anything | 5 |
 | [`DockerSandboxPolicy`](sandbox-options.md#dockersandboxpolicy) | `LocalSandboxPolicy` plus the Docker CLI to trust, and memory and CPU limits | 25 |
 | [Harness provider options](sandbox-options.md#harness-sandbox-options) | `HarnessOsSandboxOptions`, `SandboxExecInput` and `ContainerSandboxOptions` for the governed runtime's providers | 27 |
