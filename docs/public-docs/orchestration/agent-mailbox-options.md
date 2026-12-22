@@ -94,7 +94,7 @@ Nothing moves a delivery to `expired`: a delivery past its `expiresAt` keeps its
 
 <details><summary>Source</summary>
 
-The store interface and both stores (`packages/core/src/agent-mailbox.ts:273-707`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:63-73`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:941-949`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:926-939`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:93-122`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1254-1259`).
+The store interface and both stores (`packages/core/src/agent-mailbox.ts:291-763`), the store the CLI opens (`packages/cli/src/agent-mailbox-command.ts:63-73`), the file lock (`packages/core/src/file-store-lock.ts:32-79`), which statuses can be claimed (`packages/core/src/agent-mailbox.ts:1009-1017`, `:1103-1111`), the original a recovery copy replaced (`packages/core/src/agent-mailbox.ts:982-1007`), who may acknowledge (`packages/core/src/agent-mailbox-guards.ts:103-151`) and what each acknowledgement status becomes (`packages/core/src/agent-mailbox.ts:1328-1333`).
 
 </details>
 
@@ -265,7 +265,7 @@ The lock is a directory next to the file, named after it with `.lock` added. A p
 
 <details><summary>Source</summary>
 
-Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:589-647`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:951-968`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:101-122`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
+Claiming and acknowledging in the file store (`packages/core/src/agent-mailbox.ts:629-703`), who a claim names and how many attempts it counts (`packages/core/src/agent-mailbox.ts:1019-1036`), the acknowledgement guard (`packages/core/src/agent-mailbox-guards.ts:111-151`), `finalText` (`packages/core/src/verified-tree-society-adapter.ts:71-78`), and the lock (`packages/core/src/file-store-lock.ts:21-167`).
 
 </details>
 
@@ -421,7 +421,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxSession` (`packages/core/src/agent-mailbox.ts:709-744`), saving and the identity check (`packages/core/src/agent-mailbox.ts:300-309`, `:1130-1134`), the session's `updatedAt` (`packages/core/src/agent-mailbox.ts:404-407`), the guard (`packages/core/src/agent-mailbox-guards.ts:52-75`) and trimming (`packages/core/src/agent-mailbox.ts:1348-1366`).
+`createAgentMailboxSession` (`packages/core/src/agent-mailbox.ts:765-800`), saving and the identity check (`packages/core/src/agent-mailbox.ts:321-330`, `:1130-1134`), the session's `updatedAt` (`packages/core/src/agent-mailbox.ts:440-443`), the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`) and trimming (`packages/core/src/agent-mailbox.ts:1422-1440`).
 
 </details>
 
@@ -486,7 +486,7 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:100-106`, `:972-988`, and the endpoint reduced to a reference (`packages/core/src/agent-communication.ts:560-567`).
+`packages/core/src/agent-mailbox.ts:111-117`, `:972-988`, and the endpoint reduced to a reference (`packages/core/src/agent-communication.ts:560-567`).
 
 </details>
 
@@ -593,7 +593,7 @@ To load the file again, remove that session and its deliveries from it. Editing 
 
 <details><summary>Source</summary>
 
-The policy is normalized and stored (`packages/core/src/agent-mailbox.ts:74-81`, `:978-987`) and checked when it is created (`packages/core/src/agent-mailbox-policy.ts:50-61`) and when a stored session is loaded (`packages/core/src/agent-mailbox-policy.ts:176-181`, called at `packages/core/src/agent-mailbox.ts:1077`). Each built-in store refuses a delivery (`packages/core/src/agent-mailbox-policy.ts:69-95`, called at `packages/core/src/agent-mailbox.ts:336` and `:435`), defaults a claim's lease and dead-letters (`packages/core/src/agent-mailbox-policy.ts:98-131`, `packages/core/src/agent-mailbox.ts:1176-1200`), and refuses a close (`packages/core/src/agent-mailbox-policy.ts:140-158`, `packages/core/src/agent-mailbox.ts:1202-1214`). The claim's own lease (`packages/core/src/agent-mailbox.ts:951-968`), the CLI flags (`packages/cli/src/agent-mailbox-command.ts:487-513`) and the dispatch commands' use of them (`packages/cli/src/delegated-work-dispatch-command.ts:739-746`).
+The policy is normalized and stored (`packages/core/src/agent-mailbox.ts:1187-1199`, `packages/core/src/agent-mailbox.ts:796`) and checked when it is created (`packages/core/src/agent-mailbox-policy.ts:54-79`) and when a stored session is loaded (`packages/core/src/agent-mailbox-policy.ts:323-328`, called at `packages/core/src/agent-mailbox.ts:1145`). Each built-in store refuses a delivery (`packages/core/src/agent-mailbox-policy.ts:213-242`, called at `packages/core/src/agent-mailbox.ts:362` and `:587`), defaults a claim's lease and dead-letters (`packages/core/src/agent-mailbox-policy.ts:245-278`, `packages/core/src/agent-mailbox.ts:1247-1274`), and refuses a close (`packages/core/src/agent-mailbox-policy.ts:287-305`, `packages/core/src/agent-mailbox.ts:1276-1288`). The claim's own lease (`packages/core/src/agent-mailbox.ts:1019-1036`), the CLI flags (`packages/cli/src/agent-mailbox-command.ts:501-530`) and the dispatch commands' use of them (`packages/cli/src/delegated-work-dispatch-command.ts:739-746`).
 
 </details>
 
@@ -690,7 +690,7 @@ With no filter, `listSessions()` returns every session, oldest first, then by id
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:886-900`, `:1142-1147`, `:1158-1164`.
+`packages/core/src/agent-mailbox.ts:942-956`, `:1142-1147`, `:1158-1164`.
 
 </details>
 
@@ -780,7 +780,7 @@ Closing touches no delivery: queued work stays claimable, and a claim can still 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:225-230`, `:290-296`, `:1012-1021`, `:1166-1174`, and the guard (`packages/core/src/agent-mailbox-guards.ts:52-75`).
+`packages/core/src/agent-mailbox.ts:243-248`, `:290-296`, `:1012-1021`, `:1166-1174`, and the guard (`packages/core/src/agent-mailbox-guards.ts:56-79`).
 
 </details>
 
@@ -1022,7 +1022,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:746-787`), appending (`packages/core/src/agent-mailbox.ts:327-340`), the derived sequence (`packages/core/src/agent-mailbox.ts:1227-1242`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1273-1298`), availability and claimability (`packages/core/src/agent-mailbox.ts:920`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:379-382`, `:826-843`).
+`createAgentMailboxDelivery` (`packages/core/src/agent-mailbox.ts:802-843`), appending (`packages/core/src/agent-mailbox.ts:348-366`), the derived sequence (`packages/core/src/agent-mailbox.ts:1301-1316`, `:370-372`, `:763`), the identity check (`packages/core/src/agent-mailbox.ts:1347-1372`), availability and claimability (`packages/core/src/agent-mailbox.ts:976`, `:783-791`, `:1086-1094`) and the snapshot (`packages/core/src/agent-mailbox.ts:415-418`, `:826-843`).
 
 </details>
 
@@ -1212,7 +1212,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:201-217`, `:759-781`, `:1149-1164`, and the claim's filter (`packages/core/src/agent-mailbox.ts:350-361`).
+`packages/core/src/agent-mailbox.ts:212-228`, `:759-781`, `:1149-1164`, and the claim's filter (`packages/core/src/agent-mailbox.ts:1254-1258`).
 
 </details>
 
@@ -1303,7 +1303,7 @@ A claim sets the delivery to `claimed`, adds one to `attempts`, and records `cla
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:219-223`, `:452-469`, `:793-810`.
+`packages/core/src/agent-mailbox.ts:235-241`, `:452-469`, `:793-810`.
 
 </details>
 
@@ -1398,7 +1398,7 @@ An unknown delivery id throws `Agent mailbox delivery not found: <id>`. The stor
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:133-141`, `:333-347`, `:812-824`, `:946-959`, `:1096-1101`, and the holder check (`packages/core/src/agent-mailbox-guards.ts:101-122`).
+`packages/core/src/agent-mailbox.ts:144-152`, `:333-347`, `:812-824`, `:946-959`, `:1096-1101`, and the holder check (`packages/core/src/agent-mailbox-guards.ts:111-151`).
 
 </details>
 
@@ -1479,7 +1479,7 @@ Use a takeover when the holder is gone and another agent finished its work, for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox-guards.ts:77-154`.
+`packages/core/src/agent-mailbox-guards.ts:81-183`.
 
 </details>
 
@@ -1641,7 +1641,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:284-287`, `:344-363`, `:555-567`, `:605-626`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:869-884`, `:935-944`).
+`packages/core/src/agent-communication.ts:5-16`, `:48-65`, `:284-287`, `:344-363`, `:555-567`, `:605-626`, and the message inside a delivery (`packages/core/src/agent-mailbox.ts:925-940`, `:935-944`).
 
 </details>
 
@@ -1734,7 +1734,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11548-11592`, `:11368-11393`).
+`packages/core/src/agent-communication.ts:19`, `:122-140`, `:301-304`, `:407-420`, and the review (`packages/memory/src/stores/memory.ts:11555-11599`, `:11368-11393`).
 
 </details>
 

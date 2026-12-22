@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/get-started/cli.md": {
-      "packages/cli/src/auth-claude-routes.ts:70-96": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "639ea50e842f" }],
-      "packages/cli/src/auth-claude-routes.ts:82-98": [{ "text": "\"Sign in there with your Anthropic account (Omega never sees that sign-in), create a key, and paste it here.\\n\" +", "sha": "bad9be97665c" }],
-      "packages/cli/src/auth-command.ts:1006-1010": [{ "text": "}", "sha": "2d7ceb459c47" }],
-      "packages/cli/src/auth-command.ts:781-785": [{ "text": "return 0;", "sha": "551638ea659f" }],
+      "packages/cli/src/auth-claude-routes.ts:69-95": [{ "text": "export async function readAnthropicConsoleKey(context: ClaudeRouteContext): Promise<string | undefined> {", "sha": "639ea50e842f" }],
+      "packages/cli/src/auth-claude-routes.ts:81-97": [{ "text": "\"Sign in there with your Anthropic account (Omega never sees that sign-in), create a key, and paste it here.\\n\" +", "sha": "bad9be97665c" }],
+      "packages/cli/src/auth-command.ts:1077-1081": [{ "text": "}", "sha": "2d7ceb459c47" }],
+      "packages/cli/src/auth-command.ts:1105-1134": [{ "text": "async function ensureTosAcknowledged(", "sha": "7c15b0e22589" }],
       "packages/cli/src/cli-main.ts:1472-1491": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1526": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
-      "packages/cli/src/connect/store.ts:123-126": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
+      "packages/cli/src/connect/store.ts:130-133": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
       "packages/cli/src/run-spec-file.ts:102-119": [{ "text": "/**", "sha": "d163ced183f2" }],
       "packages/cli/src/run-spec-file.ts:9-19": [{ "text": "/**", "sha": "1f0a4b45a9da" }],
       "packages/cli/src/strict-flag-tables.ts:10-38": [{ "text": "/**", "sha": "e5f422ffdba2" }]

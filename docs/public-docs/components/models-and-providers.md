@@ -155,7 +155,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:7000-7001`, `packages/core/src/models.ts:704-791`; direct-route forwarding: `packages/core/src/models.ts:7220-7237`; gateway refusal: `packages/core/src/models.ts:10206-10211`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1171-4659`.
+The declaration: `packages/core/src/models.ts:7000-7001`, `packages/core/src/models.ts:704-791`; direct-route forwarding: `packages/core/src/models.ts:7220-7237`; gateway refusal: `packages/core/src/models.ts:10206-10211`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1182-1184`.
 
 </details>
 
@@ -533,7 +533,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6003-6021`, `packages/core/src/runtime.ts:11370-11414`.
+The options: `packages/core/src/framework.ts:1534-1658`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4707-4862`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4471-4648`, `packages/core/src/framework.ts:4945-4970`. The routing record on `model.responded`: `packages/core/src/runtime.ts:6190-6200`, `packages/core/src/runtime.ts:11868-11912`.
 
 </details>
 
@@ -842,7 +842,7 @@ A provider may drop a parameter its endpoint rejects. Anthropic sends no tempera
 
 <details><summary>Source</summary>
 
-The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5251-5310`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1583-1686`, `packages/core/src/models.ts:3108-3285`, `packages/core/src/models.ts:5181-5436`.
+The runtime takes a request's `temperature` from the run's model settings, else from the spec, and sends the lower of a spend budget's per-call cap and the run's own `maxOutputTokens`; with no budget cap, the run's value goes as a default allowance: `packages/core/src/runtime.ts:5399-5447`. `agent()` copies a `temperature` option onto the spec (`packages/core/src/framework.ts`). How each provider sends them: `packages/core/src/models.ts:1589-1695`, `packages/core/src/models.ts:3181-3365`, `packages/core/src/models.ts:5284-5544`.
 
 </details>
 
@@ -1046,7 +1046,7 @@ usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120,"costUsd":0.0009}
 
 <details><summary>Source</summary>
 
-`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1007`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1980-1990`, `packages/core/src/framework.ts:4500-4506`, `packages/core/src/framework.ts:4945-4952`.
+`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1007`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1982-1992`, `packages/core/src/framework.ts:4500-4506`, `packages/core/src/framework.ts:4945-4952`.
 
 </details>
 
@@ -1142,7 +1142,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9989-9992`. The run's signal reaches each request: `packages/core/src/runtime.ts:2760-2761`, `packages/core/src/runtime.ts:5282`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4039-4050`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:10492-10495`. The run's signal reaches each request: `packages/core/src/runtime.ts:2762-2763`, `packages/core/src/runtime.ts:5284`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4041-4052`.
 
 </details>
 
@@ -1250,7 +1250,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:10061-10069`, `packages/core/src/runtime.ts:9989-9992`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4963`, `packages/core/src/models.ts:295-303`, `packages/core/src/model-call-deadline.ts:78-329`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:10061-10069`, `packages/core/src/runtime.ts:10492-10495`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4963`, `packages/core/src/models.ts:295-303`, `packages/core/src/model-call-deadline.ts:78-329`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
 
 </details>
 
@@ -1260,7 +1260,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 > **Limits.**
 > - Azure OpenAI has its own route, `azure:<deployment>` ([Azure OpenAI](../integrations/models/azure-openai.md)), and AWS Bedrock has the `bedrock:` route ([AWS Bedrock](../integrations/models/aws-bedrock.md)).
 > - Use `createModelRateLimiter` with `withModelRateLimit` for an in-process request-rate limit shared across providers. Retry checks transient failures and replay eligibility; one-key gateway dispatch evidence can prevent another attempt even when a caller classifier accepts the error.
-> - The only sampling setting is the spec's `temperature`. No request field carries `top_p`, stop sequences or a seed, and `chatCompletionsModel` has no output-length option: a request's `maxOutputTokens` is sent as `max_tokens`, whether supplied by a spend budget or a direct caller.
+> - The runtime sets only `temperature` (spec or `modelSettings`) and `modelSettings.topP`, no seed or stop; Chat Completions sends a request's `topP`, `seed` and `stop` as `top_p`, `seed` and `stop`. `chatCompletionsModel`'s only output-length option is `defaultMaxOutputTokens`: a request's `maxOutputTokens` (a spend budget's, `modelSettings.maxOutputTokens` or a direct caller), else that default, goes as `max_tokens`.
 > - `runAgent`, `app.run` and sessions take no tool choice, so they cannot force or forbid a tool call. Only `app.runtime.run` can, with `initialToolChoice`, on the run's first request. See [Runtime options](runtime-and-context-options.md#initialtoolchoice-initialreasoningeffort-and-stricttoolallowlist).
 > - No built-in provider asks for log probabilities or turns on a vendor's server-side tools such as web search. A vendor's own JSON-schema output mode is used for an agent with an output schema by every Responses, Chat Completions or Anthropic route `createProviderFromModel` builds (not the one-key gateway's), by a provider built with `nativeStructuredOutput: true`, and by `AzureOpenAIProvider` built with `responseFormat` ([Native structured output](structured-output.md#native-structured-output)). Every other route relies on the contract in the instructions; Omega checks the reply either way.
 > - The built-in providers return text and tool calls only, not generated images or audio. Reasoning text is not returned either: only `createVertexGeminiStreamingProvider` and `AnthropicMessagesProvider` pass thinking on, as [stream events](streaming.md#events).
@@ -1272,7 +1272,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6940-6955`, `packages/core/src/models.ts:7155-7238`. The request bodies the providers build: `packages/core/src/models.ts:1583-1686`, `packages/core/src/models.ts:3108-3285`, `packages/core/src/models.ts:5181-5436`. The text the providers read from a reply: `packages/core/src/models.ts:1300-1304`, `packages/core/src/models.ts:8531-8557`, `packages/core/src/models.ts:6250-6262`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8738-8806`. What retry covers: `packages/core/src/model-retry.ts:390-422`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The Chat Completions options: `packages/core/src/models.ts:696-949`. The run options carry no tool choice: `packages/core/src/types.ts:1480-1533`, `packages/core/src/framework.ts:611-627`, `packages/core/src/framework.ts:651-686`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1439-1444`, `packages/core/src/runtime.ts:5260-5263`. The router collects each route's stream: `packages/core/src/framework.ts:4541-4647`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
+The providers and their routes: `packages/core/src/models.ts:6940-6955`, `packages/core/src/models.ts:7155-7238`. The request bodies the providers build: `packages/core/src/models.ts:1589-1695`, `packages/core/src/models.ts:3181-3365`, `packages/core/src/models.ts:5284-5544`. The text the providers read from a reply: `packages/core/src/models.ts:1300-1304`, `packages/core/src/models.ts:8531-8557`, `packages/core/src/models.ts:6250-6262`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8738-8806`. What retry covers: `packages/core/src/model-retry.ts:390-422`. The request fields a provider receives: `packages/core/src/types.ts:363-468`. The run's sampling settings: `packages/core/src/runtime.ts:5426-5429`; a request's `topP`, `seed` and `stop`: `packages/core/src/types.ts:411-415`, sent by Chat Completions at `packages/core/src/chat-completions-sampling.ts:18-50`. The Chat Completions options: `packages/core/src/models.ts:696-949`. The run options carry no tool choice: `packages/core/src/types.ts:1480-1533`, `packages/core/src/framework.ts:611-627`, `packages/core/src/framework.ts:651-686`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1453-1458`, `packages/core/src/runtime.ts:5390-5392`. The router collects each route's stream: `packages/core/src/framework.ts:4541-4647`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:92-104`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:174-180`.
 
 </details>
 

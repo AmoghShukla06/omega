@@ -33,7 +33,7 @@ For bubblewrap, the launcher also checks that the Node binary and shared librari
 
 Backend selection: `packages/cli/src/chat/orchestration-script-launcher.ts:722-732` and `packages/cli/src/chat/orchestration-script-launcher.ts:742-766`.
 
-Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:451-465`, `packages/cli/src/chat/orchestration-script-launcher.ts:569-619` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:233-252`.
+Launcher files: `packages/cli/src/chat/orchestration-script-launcher.ts:451-465`, `packages/cli/src/chat/orchestration-script-launcher.ts:569-619` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:236-261`.
 
 </details>
 
@@ -115,7 +115,7 @@ It checks deadlines on the same monotonic clock, identified by Linux boot and ti
 
 <details><summary>Source</summary>
 
-Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-25`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:349-367`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:74-90` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:478-500`.
+Bubblewrap filter: `packages/cli/src/chat/orchestration-script-launcher.ts:17-25`. Docker setup error: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:358-376`. Docker cleanup: `packages/cli/src/chat/orchestration-script-launcher-docker.ts:21-25`, `packages/cli/src/chat/orchestration-script-launcher-docker.ts:74-90` and `packages/cli/src/chat/orchestration-script-launcher-docker.ts:487-509`.
 
 </details>
 

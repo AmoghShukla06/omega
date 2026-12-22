@@ -7,7 +7,7 @@
       "packages/cli/src/chat/backend-resolution.ts:345-449": [{ "text": "}", "sha": "3d5a46493ffe" }],
       "packages/cli/src/gateway/chat-turn.ts:70": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/gateway-command.ts:112-137": [{ "text": "// The LOCAL brain: one chat session per conversation (a DM by chat id, a group message by chat and sender),", "sha": "44e6e6b5ff31" }],
-      "packages/cli/src/gateway/gateway-command.ts:145-161": [{ "text": "// The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.", "sha": "5b0a86efe90f" }],
+      "packages/cli/src/gateway/gateway-command.ts:145-172": [{ "text": "// The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.", "sha": "4b740fd0662c" }],
       "packages/cli/src/gateway/gateway-command.ts:182-186": [{ "text": "await new Promise<void>((resolve) => {", "sha": "f166f3c41b5c" }],
       "packages/cli/src/gateway/gateway-command.ts:49-59": [{ "text": "/**", "sha": "3a2eaac51e9c" }],
       "packages/cli/src/gateway/gateway-config.test.ts:105-136": [{ "text": "it(\"refuses --session with more than one allowed user, before the chat runtime is built\", async () => {", "sha": "40dc26955c4c" }],

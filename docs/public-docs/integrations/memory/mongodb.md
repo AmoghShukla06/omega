@@ -36,7 +36,7 @@ Keep agent memory in MongoDB with `MongoDbMemoryStore`: each record is one docum
 
 <details><summary>Source</summary>
 
-The suite and its server are `packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17`; the dated result (2026-08-08) is kept outside this repository. The client checks the server's wire version at `packages/memory/src/backends/memory-mongodb-client.ts:283-291`.
+The suite and its server are `packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17`; the dated result (2026-08-08) is kept outside this repository. The client checks the server's wire version at `packages/memory/src/backends/memory-mongodb-client.ts:438-445`.
 
 </details>
 
@@ -157,7 +157,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10611-10614`, `packages/memory/src/stores/memory.ts:5799-5825`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9636-9712`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:313-331`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:243-255`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11091`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:10061-10124`, `packages/core/src/runtime.ts:12288-12300`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:313-331`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -209,7 +209,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:264-266`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:271-281`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10504-10512`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:264-266`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:271-281`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10511-10519`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
 
 </details>
 
@@ -251,7 +251,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-mongodb.ts:264-266`, `packages/memory/src/backends/memory-mongodb.ts:313-331`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-mongodb.ts:264-266`, `packages/memory/src/backends/memory-mongodb.ts:313-331`.
 
 </details>
 

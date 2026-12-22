@@ -439,7 +439,7 @@ In the run above, the slugify engineer first asks to run `npm install slugify`. 
 
 <details><summary>Source</summary>
 
-With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1017-1022`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:154-162`, `packages/core/src/personal-tools.ts:1331-1344`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:237-250`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:476-480`, `packages/core/src/personal-tools.ts:587-591`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1792-1799`, `packages/core/src/runtime.ts:11240-11251`).
+With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1017-1022`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:154-162`, `packages/core/src/personal-tools.ts:1331-1344`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:237-250`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:476-480`, `packages/core/src/personal-tools.ts:587-591`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1844-1851`, `packages/core/src/runtime.ts:11746-11749`).
 
 </details>
 
