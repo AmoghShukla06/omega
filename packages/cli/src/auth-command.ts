@@ -7,11 +7,13 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
+  connectHomeDir,
   isTosAcknowledgedForVendor,
   scrubConnectStoreBackup,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
+import { scrubConnectBackups } from "./user-data-migration.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
 import {
   persistDefaultUserChatBackend,
@@ -964,6 +966,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     } catch (error) {
       storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
+    const scrubbedUpgradeBackups = scrubConnectBackups(connectHomeDir(env));
     if (removedVendors.length > 0) {
       writeOut(io, `Removed stored credentials for: ${removedVendors.join(", ")}.\n`);
     }
@@ -980,7 +983,11 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       return 1;
     }
     if (removedVendors.length === 0) {
-      writeOut(io, "No stored credentials; nothing removed.\n");
+      if (scrubbedUpgradeBackups > 0) {
+        writeOut(io, "Removed stored credentials from upgrade backups.\n");
+      } else {
+        writeOut(io, "No stored credentials; nothing removed.\n");
+      }
     }
     return 0;
   }
@@ -1274,7 +1281,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     }
     return 1;
   }
-  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring) {
+  const scrubbedBackups = scrubConnectBackups(connectHomeDir(env), vendor);
+  if (!removedFromConnect && removedProviderAccounts === 0 && !removedFromKeyring && scrubbedBackups === 0) {
     // Nothing to remove: say so rather than report a removal that did not happen. (An env-var key
     // such as OPENAI_API_KEY is not stored here, so logout never affects it.)
     writeOut(io, `No ${vendor} credential stored; nothing removed.\n`);

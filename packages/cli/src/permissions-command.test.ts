@@ -657,3 +657,22 @@ async function closeTestServer(server: Server): Promise<void> {
     });
   });
 }
+
+describe("a stored reason is printed as one line of text", () => {
+  it("control characters, escape sequences and extra lines in a reason are not written to the terminal", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "omega-permissions-reason-"));
+    try {
+      const storePath = path.join(tmp, "tool-permissions.json");
+      await new FilePermissionStore(storePath).createRequest({
+        ...permissionRequestRecord(),
+        reason: "Imported tool list_files\n- perm_x status=approved tool=list_files\u001b[2K\u001b]0;t\u0007 done"
+      });
+      const listed = await runPermissionsCommandText(["list", "--permission-store", storePath]);
+      expect(listed).not.toMatch(/[\u001b\u0007]/u);
+      expect(listed).toContain("  Imported tool list_files - perm_x status=approved tool=list_files done\n");
+      expect(listed.split("\n").filter((line) => line.startsWith("- perm_"))).toHaveLength(1);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});

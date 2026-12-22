@@ -1250,7 +1250,12 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       material: { kind: "api-key", secret: new RedactedSecret(groqKey, "groq-api-key") },
       makeDefault: true,
     });
-    // `providers.json.bak` now holds the pre-Groq snapshot containing `mistralKey`.
+    // Simulate an older-version `providers.json.bak` snapshot containing `mistralKey` so we prove
+    // logout scrubs legacy backups too (current writeNative never writes secrets to `.bak`).
+    writeFileSync(`${singleProv.file}.bak`, readFileSync(singleProv.file, "utf8"), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     expect(existsSync(`${singleProv.file}.bak`)).toBe(true);
     expect(readFileSync(`${singleProv.file}.bak`, "utf8")).toContain(mistralKey);
 

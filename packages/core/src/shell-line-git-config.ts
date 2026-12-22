@@ -46,12 +46,15 @@ const CODE_KEYS: readonly RegExp[] = [
   /^trailer\..+\.(?:command|cmd)$/,
   /^sendemail\./,
   /^(?:guitool|browser|man)\..+\.(?:cmd|path)$/,
-  /^web\.browser$/
+  /^(?:web|help|instaweb)\.browser$/,
+  /^instaweb\.httpd$/,
+  /^tar\..+\.command$/, // `git archive` pipes through it
+  /^gc\.recentobjectshook$/
 ];
 
 /** Code keys whose value is itself a command line (not a file, a directory or a name). */
 const COMMAND_VALUE_KEYS =
-  /^(?:core\.(?:pager|editor|fsmonitor|sshcommand|askpass|gitproxy|alternaterefscommand)|sequence\.editor|pager\..+|diff\.(?:external|.+\.(?:command|textconv))|(?:diff|merge)tool\..+\.cmd|merge\..+\.driver|filter\..+\.(?:clean|smudge|process)|gpg\.(?:.+\.)?program|gpg\.ssh\.defaultkeycommand|remote\..+\.(?:uploadpack|receivepack)|uploadpack\.packobjectshook|interactive\.difffilter|trailer\..+\.(?:command|cmd)|sendemail\.(?:smtpserver|tocmd|cccmd|headercmd)|(?:guitool|browser|man)\..+\.cmd)$/;
+  /^(?:core\.(?:pager|editor|fsmonitor|sshcommand|askpass|gitproxy|alternaterefscommand)|sequence\.editor|pager\..+|diff\.(?:external|.+\.(?:command|textconv))|(?:diff|merge)tool\..+\.cmd|merge\..+\.driver|filter\..+\.(?:clean|smudge|process)|gpg\.(?:.+\.)?program|gpg\.ssh\.defaultkeycommand|remote\..+\.(?:uploadpack|receivepack)|uploadpack\.packobjectshook|interactive\.difffilter|trailer\..+\.(?:command|cmd)|sendemail\.(?:smtpserver|tocmd|cccmd|headercmd)|(?:guitool|browser|man)\..+\.cmd|tar\..+\.command|gc\.recentobjectshook)$/;
 /** Code keys whose value is a shell command line only when it starts with `!`. */
 const BANG_VALUE_KEYS = /^(?:alias\..+|credential\.(?:.+\.)?helper|submodule\..+\.update)$/;
 
@@ -86,12 +89,44 @@ export async function gitConfigSetting(host: ShellProgramHost, raw: string | und
 }
 
 /** `git config` options that take an argument, as the next word or attached with `=`. */
-const CONFIG_OPTIONS_WITH_ARG = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+const CONFIG_OPTIONS_WITH_ARG = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value", "--url"]);
 /** `git config` options that only read or remove: what follows is a name (and a pattern), never a new value. */
 const CONFIG_READ_OPTIONS = new Set([
   "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool",
   "-l", "--list", "--unset", "--unset-all", "--remove-section"
 ]);
+/** Every long `git config` option (old and 2.46+ spellings); git also takes any unique abbreviation of one. */
+const CONFIG_LONG_OPTIONS = [
+  ...[...CONFIG_OPTIONS_WITH_ARG, ...CONFIG_READ_OPTIONS].filter((option) => option.startsWith("--")),
+  "--global", "--system", "--local", "--worktree", "--replace-all", "--add", "--rename-section", "--fixed-value", "--edit",
+  "--bool", "--int", "--bool-or-int", "--bool-or-str", "--path", "--expiry-date", "--null", "--name-only", "--includes",
+  "--show-origin", "--show-scope", "--show-names", "--all", "--regexp"
+];
+/** Short options: `-f`/`-t` take an argument; `-l`, `-e`, `-z` do not. */
+const CONFIG_SHORT_OPTIONS: Readonly<Record<string, string>> = { f: "-f", t: "--type", l: "-l", e: "--edit", z: "--null" };
+
+/**
+ * The option a `git config` word names, the way git's option parser reads it: `--name[=value]` exactly or by a unique
+ * prefix (`--fil` is `--file`, `--ed` is `--edit`), `--no-name` as a negation (which never writes), short options
+ * bundled (`-lz`, `-fFILE`). Undefined for a word git would refuse or that this cannot read: the caller asks then.
+ */
+function configOption(word: string): { readonly name: string; readonly attached: boolean } | undefined {
+  if (word.startsWith("--")) {
+    const eq = word.indexOf("=");
+    const spelled = word.slice(0, eq < 0 ? undefined : eq);
+    const negated = spelled.startsWith("--no-") && !CONFIG_LONG_OPTIONS.includes(spelled);
+    const typed = negated ? `--${spelled.slice(5)}` : spelled;
+    const matches = CONFIG_LONG_OPTIONS.includes(typed) ? [typed] : CONFIG_LONG_OPTIONS.filter((option) => option.startsWith(typed));
+    if (matches.length !== 1) return undefined;
+    return { name: negated ? "--no-" : matches[0]!, attached: eq >= 0 };
+  }
+  const first = CONFIG_SHORT_OPTIONS[word[1] ?? ""];
+  if (first === undefined) return undefined;
+  if (first === "-f" || first === "--type") return { name: first, attached: word.length > 2 };
+  // A bundle of flags only (`-lz`); a value-taking letter later in the bundle is not read here.
+  return [...word.slice(2)].every((letter) => ["l", "z"].includes(letter)) || word.length === 2 ? { name: first, attached: false } : undefined;
+}
+
 /** git 2.46+ `git config <verb>`: which verbs read or remove, which write. */
 const CONFIG_READ_VERBS = new Set(["get", "list", "unset", "remove-section"]);
 
@@ -114,7 +149,12 @@ export async function checkGitConfigCommand(host: ShellProgramHost, words: reado
     const word = args[i]!;
     if (word === "--") { positional.push(...args.slice(i + 1)); break; }
     if (word.startsWith("-") && word.length > 1) {
-      const name = word.includes("=") ? word.slice(0, word.indexOf("=")) : word;
+      const option = configOption(word);
+      if (option === undefined) {
+        host.unresolve("unresolvable_shell_construct", "git config is given an option this cannot read, so whether it writes a setting git runs is unknown");
+        continue;
+      }
+      const name = option.name;
       if (name === "-e" || name === "--edit") {
         host.unresolve("unresolvable_shell_construct", "git config --edit opens the configuration in an editor, where any key can be set");
       } else if (name === "--rename-section") {
@@ -123,7 +163,7 @@ export async function checkGitConfigCommand(host: ShellProgramHost, words: reado
         adds = true;
       } else if (CONFIG_READ_OPTIONS.has(name)) {
         reads = true;
-      } else if (CONFIG_OPTIONS_WITH_ARG.has(name) && !word.includes("=")) {
+      } else if (CONFIG_OPTIONS_WITH_ARG.has(name) && !option.attached) {
         i += 1;
       }
       continue;

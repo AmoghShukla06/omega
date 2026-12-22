@@ -75,7 +75,7 @@ describe("the first local deploy of a default omega init project", () => {
       `    omega runs list --server ${URL} --token-file ${tokenFile}`,
       `    omega deploy logs --local-docker --project ${dir} --name ${NAME}`,
       `    omega deploy teardown --local-docker --project ${dir} --name ${NAME}`,
-      "  Details: docs/public-docs/reference/cli/deploy.md#the-local-docker-summary"
+      "  Details: https://docs.futureagi.com/docs/omega/reference/cli/deploy#the-local-docker-summary"
     ]);
     expect(out.some((line) => line.startsWith("  Sandbox"))).toBe(false);
     expect(out.join("\n")).not.toMatch(/tool commands are refused/u);

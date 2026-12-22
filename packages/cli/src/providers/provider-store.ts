@@ -35,8 +35,8 @@ const STORE_FILE = "providers.json";
 const LOCK_FILE = "providers.lock";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
+const STALE_LOCK_MS = 15_000;
 
 export const PROVIDER_STORE_VERSION = 2;
 
@@ -267,7 +267,11 @@ export class OmegaProviderStore {
     try {
       parsed = JSON.parse(raw) as Record<string, unknown>;
     } catch (error) {
-      if (error instanceof SyntaxError) throw new Error("not valid JSON");
+      if (error instanceof SyntaxError) {
+        throw new Error(
+          `Could not read ${this.file}: not valid JSON. Fix or remove ${this.file} to recover.`
+        );
+      }
       throw error;
     }
     const extraFields: Record<string, unknown> = {};
@@ -294,23 +298,38 @@ export class OmegaProviderStore {
   ): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    // Keep a mode-0600 backup before overwriting an existing file so custom endpoints are never lost.
+    // Never write stored secrets to providers.json.bak: removed or replaced keys must not linger on
+    // disk. Only non-secret extra fields (such as custom endpoint metadata) are kept in the backup;
+    // when none exist, remove any stale .bak file.
     if (options.skipBackup !== true) {
       try {
         const existing = await readFile(this.file, "utf8");
+        let backupExtra: Record<string, unknown> | undefined;
         if (existing.trim().length > 0) {
+          const prior = JSON.parse(existing) as unknown;
+          if (prior !== null && typeof prior === "object" && !Array.isArray(prior)) {
+            const extras: Record<string, unknown> = {};
+            for (const [key, value] of Object.entries(prior as Record<string, unknown>)) {
+              if (!KNOWN_NATIVE_KEYS.has(key)) extras[key] = value;
+            }
+            if (Object.keys(extras).length > 0) backupExtra = extras;
+          }
+        }
+        if (backupExtra !== undefined) {
           const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
           const bakHandle = await open(bakTmp, "wx", FILE_MODE);
           try {
-            await bakHandle.writeFile(existing, "utf8");
+            await bakHandle.writeFile(`${JSON.stringify(backupExtra, null, 2)}\n`, "utf8");
           } finally {
             await bakHandle.close();
           }
           await rename(bakTmp, `${this.file}.bak`);
           await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
+        } else {
+          await unlink(`${this.file}.bak`).catch(() => undefined);
         }
       } catch {
-        // No prior file or best-effort backup skipped.
+        await unlink(`${this.file}.bak`).catch(() => undefined);
       }
     }
     const serialized: Record<string, unknown> = {
@@ -436,23 +455,10 @@ export class OmegaProviderStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) throw new Error(`Timed out acquiring provider store lock: ${this.lockFile}`);
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return (await import("../connect/core-file-lock.js")).withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse a secret file that is group/other-accessible. */
