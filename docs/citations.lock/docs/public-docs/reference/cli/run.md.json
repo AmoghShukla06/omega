@@ -11,6 +11,7 @@
       "packages/cli/src/chat-command.ts:1188-1194": [{ "text": "// From here to the loop's own try, a throw in setup removes the listeners and stops the MCP children,", "sha": "184945797dc6" }],
       "packages/cli/src/chat-command.ts:2364": [{ "text": "if (stopping) break;", "sha": "fb43e7396bee" }],
       "packages/cli/src/chat-command.ts:2619": [{ "text": "const maxAttempts = maxRetries + 1;", "sha": "93c1afc2c1ae" }],
+      "packages/cli/src/chat-command.ts:2754-2756": [{ "text": "turnSignalOwned = ownsProcessSignals && !oneShot && isInteractiveChatIo(io);", "sha": "6641e67e100c" }],
       "packages/cli/src/chat-command.ts:3638-3646": [{ "text": "// A legacy JSON turn whose error escaped the loop has no record: it gets the failure record a failed run writes.", "sha": "e30233c72b07" }],
       "packages/cli/src/chat-command.ts:524": [{ "text": "writeOut(io, chatHelpText());", "sha": "d264d808c071" }],
       "packages/cli/src/chat-command.ts:987-989": [{ "text": "getSocietyMemberCopies: () => resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: true, workspaceRoot, confirmMemberCopies: (request) => requestChatConfirmation(promptIo, isTty, request) } : undefined,", "sha": "baab62e4329a" }],
