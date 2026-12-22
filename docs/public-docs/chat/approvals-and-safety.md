@@ -13,13 +13,13 @@ Four layers decide what `omega chat` may do without asking you: a permission mod
 
 ## Checking work before it finishes
 
-In local interactive `omega chat`, the default `flagship` profile arms the built-in skeptic on a TTY without `--json`. Answer text appears only after that check runs or abstains, instead of streaming provider tokens as they arrive. Watch the live activity line for progress; tool or approval views can replace it in full-screen mode.
+In local interactive `omega chat`, the default `flagship` profile arms the built-in skeptic on a TTY without `--json`. Answer text appears only after that check runs or abstains, instead of streaming provider tokens as they arrive.
 
-The skeptic reviews completion claims without guaranteeing correctness, and each check costs a model call. By default, an objection or failed check triggers one regular repair, while a refutation allows two more attempts if turns and calls remain (up to four checks). `OMEGA_CHAT_VERIFY_RETRIES` sets regular repairs (0–3); `0` checks once. A still-refuted answer carries a caveat.
+The skeptic reviews completion claims without guaranteeing correctness; each check costs a model call. By default, an objection or failed check triggers one regular repair, while a refutation allows two more attempts if turns and calls remain (up to four checks). `OMEGA_CHAT_VERIFY_RETRIES` sets regular repairs (0–3); `0` checks once. A still-refuted answer carries a caveat.
 
-Not every answer costs that call. The skeptic abstains for offline `echo`, refusals and runs using only read-only tools or none; web-fetch cache writes are not effects. Conversational turns are skipped unless an effectful run recorded failing-then-passing test evidence, in which case the skeptic makes one pass without repair unless executed evidence deterministically contradicts a completion claim.
+The skeptic abstains for offline `echo`, refusals and runs using only read-only tools or none; web-fetch cache writes are not effects. Conversational turns are skipped unless an effectful run recorded failing-then-passing test evidence, in which case the skeptic makes one pass without repair unless executed evidence deterministically contradicts a completion claim.
 
-`--lean` or `--organs lean` builds no organs, skipping skeptic checks and repairs so a streaming provider with no other output check can display tokens as they arrive. Full-screen mode can still make extra model calls for separate completion checks; line mode (`--no-tui`) and `--json` skip them without an explicit `--tui` override. `--organs` takes precedence over `--lean`.
+`--lean` or `--organs lean` builds no organs, skipping skeptic checks and repairs so a streaming provider with no other output check can display tokens as they arrive. Full-screen mode can still make separate completion checks; line mode and `--json` skip them unless `--tui` is passed. `--organs` takes precedence over `--lean`.
 
 ## When to use
 
@@ -48,7 +48,7 @@ A scripted model asks for the risky actions under each of the four modes. The se
 node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/approvals-model.ts
 ```
 
-In another shell, run that export line and create a fresh scratch project. The piped chat below trusts this directory so it can demonstrate the permission modes; individual tool calls still go through the approval gate and sandbox.
+In another shell, run that export line and create a fresh scratch project. The piped chat below trusts this directory; tool calls still go through the approval gate and sandbox.
 
 <!-- verified-by: examples/docs/chat/ch1/approvals-model.test.ts -->
 ```bash
@@ -172,13 +172,13 @@ An MCP tool, a forged, team-written or composite tool, or a tool with no known s
 
 In the default and auto-edit modes, a `command` argument of any tool that is not Omega's own is refused before anyone is asked when the sandbox refuses that line from Omega's own command tools.
 
-In the full-screen interface, a command card offers once (`1`), this session (`2`), `always` in this project (`3`), or deny. A delete, a move that replaces a file and a confined `rm` offer once or deny only. So does a command or tool card in a reduced directory, and a command card whose call a remembered approval would not cover: one that pipes code to an interpreter on stdin, reads a path outside the workspace, or that the sandbox could not check in advance. A destructive tool's card, such as an MCP tool with no trusted hints, offers no session choice, and `always` needs a trusted directory. Pressing Enter on a card takes its default: an edit card approves once, but a command card and an MCP-tool card deny.
+In the full-screen interface, a command card offers once (`1`), this session (`2`), `always` in this project (`3`), or deny. A delete, a move that replaces a file and a confined `rm` offer once or deny only, as do cards in a reduced directory and a command card a remembered approval would not cover (code piped to an interpreter, a path outside the workspace, or a call the sandbox could not check in advance). A destructive tool's card, such as an MCP tool with no trusted hints, offers no session choice; `always` needs a trusted directory. Pressing Enter on a card takes its default: an edit card approves once, but a command card and an MCP-tool card deny.
 
 A card for an edit or a write offers once, allow edits this session, or deny; an edit at a line-mode prompt offers once or deny only. Allow edits this session makes the change and turns on `auto-edit` for the rest of the session, the same switch as ⇧⇥ and `/mode auto-edit`; `/mode default` turns it off again. On an edit card, `2` or ⇧⇥ chooses it.
 
-A card sizes itself to the terminal without clearing your scrollback; on a terminal too short for its minimum layout it overflows. An edit card shows changed lines first and drops context before changes. When changed lines do not all fit, it shows `+N changed lines hidden — v to view` and opens on deny.
+A card sizes itself to the terminal without clearing your scrollback; on a terminal too short for its minimum layout it overflows and opens on deny. An edit card shows changed lines first and drops context before changes. When changed lines do not all fit, it shows `+N changed lines hidden — v to view` and opens on deny.
 
-The diff on a card is the gate's preview of the change, at most 80 lines. A longer change ends with `… +N more diff lines`; those N lines are not shown before you answer, and the card opens on deny. A terminal too short for the smallest card opens it on deny as well.
+The diff on a card is the gate's preview of the change, at most 80 lines. A longer change ends with `… +N more diff lines`; those N lines are not shown before you answer, and the card opens on deny.
 
 `v` shows the command and the previewed diff inside the card: ↑ and ↓ scroll it, and `v`, `q` or Esc go back to the choice. Like the digits, `v` is a key only once the card has been on screen for a moment and nothing was typed at it.
 
@@ -214,14 +214,14 @@ The task-tree question, skipped for the turn's request or after a `session` answ
 
 ## Remember an approval
 
-Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card. Allow edits this session on an edit or write card is neither: it switches the session to `auto-edit`, which `/mode default` undoes.
+Two kinds of approval outlive one card. `/approve <prefix>`, or "for this session" on a card, expires when you close the chat. `always` on a card saves a rule to `.omega/approval-rules.json`, and later sessions in the project skip its card.
 
 
 
 - They never cover a `shell` line, which bash can chain and redirect. Prefixes apply to `terminal_exec`; other tools match their exact call, except a web-fetch `session` answer (whole host).
 - A saved rule matches the exact command: `npm install` does not cover `npm install other-pkg`.
 - Neither covers a line the sandbox could not check in advance, and neither lifts `plan`, the sandbox or the destructive-shape checks.
-- A rules file is HMAC-chained with a key under your Omega home, not in the workspace. A rules file committed to a repository does not validate, so it cannot unlock anything on your machine. The key is per Omega home and profile, so the next save moves aside rules saved under another one.
+- A rules file is HMAC-chained with a key under your Omega home, not in the workspace. A rules file committed to a repository does not validate, so it cannot unlock anything on your machine. The key is per Omega home and profile; a save moves aside rules saved under another.
 
 <details><summary>Source</summary>
 
@@ -305,7 +305,7 @@ What the model was sent:
   for the researcher: 28 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true
 ```
 
-`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it, then `/approve git clean` released it. The convention taught in step 2 reached the model in the release turn, the researcher was offered only tools that do not write, and memory kept the convention and the saved fact.
+`auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. The gate held the destructive `git clean` until `/approve git clean` released it. The convention taught in step 2 reached the release turn, the researcher got no writing tool, and memory kept the convention and the fact.
 
 On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first, so both `git` commands are declined there ([The sandbox](sandbox-and-safety.md#the-sandbox)).
 
@@ -320,7 +320,7 @@ OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json \
   node --import tsx examples/docs/chat/ch1/release-session.ts
 ```
 
-On Gemini 3.5 Flash the model chose its own calls across three turns: reads, edits, `git` commands and a web search. The sandbox refused the `.env` reads in each turn, a `grep` and a `shell` command were held for approval, and the closing `file_delete` was refused.
+On Gemini 3.5 Flash the model chose its own reads, edits, `git` commands and a web search across three turns. The sandbox refused the `.env` reads in each turn, a `grep` and a `shell` command were held for approval, and the closing `file_delete` was refused.
 
 <details><summary>Source</summary>
 

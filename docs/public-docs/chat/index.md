@@ -70,15 +70,15 @@ session chat-<id> ended (1 turn).
 session saved — resume: omega chat --session chat-<id>
 ```
 
-The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: the command on the last line reopens it (it repeats the launch's workspace, store, project and user flags), and `omega chat --continue` reopens the session saved last. Typed into a terminal instead of piped, the same command opens the full-screen interface.
+The banner names the directory the agent works in and the model. Your message and the reply follow, then a status line with the turn count, model, session id, context size, spend and background tasks. At the end of input the session is saved: the command on the last line reopens it with the launch's workspace, store, project and user flags, and `omega chat --continue` reopens the last saved session. Typed into a terminal instead of piped, the same command opens the full-screen interface.
 
 ## Answer display and check calls
 
-In local interactive `omega chat` (TTY, no `--json`, default `flagship` organs), answer text appears after the built-in check decision, not token by token. Watch the live activity line for progress while you wait; tool or approval views may take its place in the full-screen interface.
+In local interactive `omega chat` (TTY, no `--json`, default `flagship` organs), answer text appears after the built-in check decision, not token by token. Watch the live activity line while you wait; in the full-screen interface, tool or approval views may replace it.
 
-The skeptic asks a model to review completion claims about executed work; it does not guarantee correctness. The skeptic adds one model call for each answer it actually checks. Repairs and continuations can add checks; skipped answers add no skeptic call. See [Checking work before it finishes](approvals-and-safety.md#checking-work-before-it-finishes) for eligibility and exceptions.
+The skeptic asks a model to review completion claims about executed work; it does not guarantee correctness. Each answer it checks adds one model call, and repairs and continuations can add checks; a skipped answer adds none. See [Checking work before it finishes](approvals-and-safety.md#checking-work-before-it-finishes) for eligibility and exceptions.
 
-For live reply text without waiting for the skeptic, use `--lean` (or `--organs lean`). It builds no organs, so there are no skeptic calls or skeptic-triggered repairs. Streaming still needs a streaming provider and no other output check. Separate full-screen completion checks can still run and can add model calls. If both flags are supplied, `--organs` takes precedence over `--lean`.
+For live reply text, use `--lean` (or `--organs lean`). It builds no organs: no skeptic calls or repairs. Streaming still needs a streaming provider and no other output check. Separate full-screen completion checks can still add model calls. `--organs` takes precedence over `--lean`.
 
 ## Options
 
