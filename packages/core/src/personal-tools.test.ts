@@ -1,4 +1,4 @@
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -179,6 +179,55 @@ describe("built-in personal tools", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+
+  describe("file_write append over what is already at the path", () => {
+    const append = async (existing: Buffer | undefined, fileMode?: number) => {
+      const root = await mkdtemp(path.join(tmpdir(), "omega-filewrite-append-"));
+      const file = path.join(root, "a.txt");
+      try {
+        if (existing !== undefined) await writeFile(file, existing);
+        if (fileMode !== undefined) await chmod(file, fileMode);
+        const result = await registerCorePersonalTools().execute(
+          "file_write",
+          { path: "a.txt", content: "next\n", mode: "append" },
+          toolContext(new LocalSandbox(root))
+        );
+        if (fileMode !== undefined) await chmod(file, 0o600);
+        return { content: result.content as Record<string, unknown>, bytes: await readFile(file) };
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    };
+
+    it.each([
+      ["Latin-1", Buffer.from("caf\u00e9\n", "latin1")],
+      ["UTF-16 with a byte order mark", Buffer.from("\ufeffone\n", "utf16le")],
+      ["a character cut in half at the end", Buffer.from("caf\u00e9", "utf8").subarray(0, -1)]
+    ])("refuses %s and leaves every byte", async (_name, existing) => {
+      const { content, bytes } = await append(existing);
+      expect(content.ok).toBe(false);
+      expect(content.error).toContain("cannot append to a.txt because it is not UTF-8 text");
+      expect(bytes.equals(existing)).toBe(true);
+    });
+
+    it.skipIf(process.getuid?.() === 0)("refuses a file it cannot read and leaves every byte", async () => {
+      const existing = Buffer.from("one\n");
+      const { content, bytes } = await append(existing, 0o200);
+      expect(content.ok).toBe(false);
+      expect(bytes.equals(existing)).toBe(true);
+    });
+
+    it.each([
+      ["UTF-8 with a byte order mark", Buffer.from("\ufeffcaf\u00e9\n", "utf8")],
+      ["text with CRLF, a NUL and no line end", Buffer.from("one\r\n\u0000two", "utf8")],
+      ["an empty file", Buffer.alloc(0)],
+      ["no file", undefined]
+    ])("adds to %s and keeps what was there", async (_name, existing) => {
+      const { content, bytes } = await append(existing);
+      expect(content).toMatchObject({ mode: "append", totalBytes: bytes.byteLength });
+      expect(bytes.equals(Buffer.concat([existing ?? Buffer.alloc(0), Buffer.from("next\n")]))).toBe(true);
+    });
   });
 
   it("withholds view_image unless the active transport explicitly opts in", () => {

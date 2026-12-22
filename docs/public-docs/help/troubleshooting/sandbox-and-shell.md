@@ -326,7 +326,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/personal-tools.ts:1338-1341` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
+`packages/core/src/personal-tools.ts:1348-1351` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
 
 </details>
 
