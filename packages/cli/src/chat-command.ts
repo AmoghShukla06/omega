@@ -811,10 +811,10 @@ async function runChatCommand(
   let turnApprovalsDenied = 0;
   let sessionTelemetryInputTokens = 0;
   let sessionTelemetryOutputTokens = 0;
-  let sessionTelemetryCostUsd = 0;
+  let sessionTelemetryCostUsd = 0; let onLineApprovalPrompt: ((request: ChatConfirmRequest) => void) | undefined;
   const promptIo = {
     ...inputCoordinator.promptIo,
-    stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true),
+    stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true), onApprovalPrompt: (request: ChatConfirmRequest) => { onLineApprovalPrompt?.(request); },
     getPermissionProfile: (): PermissionProfile | undefined => {
       if (operatorState.permissionProfile === undefined) return activeProfileCache;
       if (activeProfileCache?.name.toLowerCase() === operatorState.permissionProfile.toLowerCase()) return activeProfileCache;
@@ -1802,12 +1802,12 @@ async function runChatCommand(
     loadSettings: () => lineNotifySettingsStore.load(),
     env: io.env ?? process.env,
     ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
-    writeTerminal: (decision) => notifyTerminal(decision, lineNotifyWrite)
+    writeTerminal: (decision) => notifyTerminal({ ...decision, env: io.env ?? process.env }, lineNotifyWrite)
   });
   let lineNotifyTitlePending = false;
   const notifyLine = (event: TuiNotifyEvent): void => {
     lineNotifyTitlePending = lineNotifyRouter(event)?.title !== undefined;
-  };
+  }; onLineApprovalPrompt = (request) => { notifyLine({ kind: "approval", command: request.origin === undefined ? request.command : `${request.origin} — ${request.command}`, ...(request.hasHiddenControlCharacters === true ? { hasHiddenControlCharacters: true } : {}) }); };
   const sentinelTokenBudget = numericValueAfter(cfgArgs, "--token-budget");
   const sentinelCostBudgetUsd = numericValueAfter(cfgArgs, "--cost-budget-usd");
   const sentinel = new ChatSentinel({
@@ -1861,7 +1861,7 @@ async function runChatCommand(
     maxRetries,
     sleep,
     getSubagents,
-    onLaneUsage: (usage) => sessionSpend.add(usage),
+    onLaneUsage: (usage) => sessionSpend.add(usage), onTaskSettled: (event) => { notifyLine({ kind: "lane-settled", laneId: event.task.id, status: event.status, task: event.task.task }); if (event.status === "done" && event.task.worktree !== undefined) notifyLine({ kind: "merge-pending", taskId: event.task.id }); },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;
@@ -2158,7 +2158,7 @@ async function runChatCommand(
           if (!json) {
             writeOut(io, `\n  ⏰ scheduled task firing: ${sanitizeExternalTerminalText(task.prompt)}\n`);
           }
-          scheduledPrompts.push(task.prompt);
+          scheduledPrompts.push(task.prompt); notifyLine({ kind: "schedule-fired", taskId: task.id, prompt: task.prompt });
         }
       });
     } catch {

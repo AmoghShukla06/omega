@@ -74,6 +74,8 @@ export interface ChatCommandIo {
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
   /** Optional observer invoked on each tool approval decision for per-turn metrics. */
   readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
+  /** Optional observer invoked when an interactive approval prompt is shown (e.g. for line-mode notifications). */
+  readonly onApprovalPrompt?: (request: ChatConfirmRequest) => void;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {

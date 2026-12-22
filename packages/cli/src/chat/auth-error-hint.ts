@@ -14,6 +14,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   temporary: "Message failed: the AI provider hit a temporary request error.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
+  interrupted: "Message failed: the connection dropped before the answer finished.",
   network: "Message failed: couldn't reach the AI provider."
 } as const);
 
@@ -136,6 +137,55 @@ export function isStreamStallError(message: string): boolean {
   );
 }
 
+const STREAM_INTERRUPTED_CODES = new Set([
+  "MODEL_STREAM_INTERRUPTED",
+  "UND_ERR_SOCKET",
+  "ECONNABORTED",
+  "ERR_STREAM_PREMATURE_CLOSE"
+]);
+
+function hasStreamInterruptedMessage(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("model_stream_interrupted") ||
+    m.includes("stream ended before") ||
+    m.includes("the answer is incomplete") ||
+    m.includes("stream interrupted") ||
+    m.includes("connection dropped") ||
+    m.includes("premature close") ||
+    m.includes("other side closed") ||
+    m.includes("und_err_socket") ||
+    m.includes("econnaborted")
+  );
+}
+
+/** True when a streaming model response cut off mid-answer (dropped connection or truncated stream). */
+export function isStreamInterruptedError(error: unknown): boolean {
+  const pending: unknown[] = [error];
+  const seen = new Set<object>();
+  while (pending.length > 0 && seen.size < 32) {
+    const current = pending.shift();
+    if (typeof current === "string") {
+      if (hasStreamInterruptedMessage(current)) return true;
+      continue;
+    }
+    if (current === null || (typeof current !== "object" && typeof current !== "function")) continue;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    const name = readTlsErrorProperty(current, "name");
+    if (name === "ModelStreamInterruptedError") return true;
+    const transportCut = readTlsErrorProperty(current, "transportCut");
+    if (transportCut === true) return true;
+    const code = readTlsErrorProperty(current, "code");
+    if (typeof code === "string" && STREAM_INTERRUPTED_CODES.has(code.toUpperCase())) return true;
+    const message = readTlsErrorProperty(current, "message");
+    if (typeof message === "string" && (STREAM_INTERRUPTED_CODES.has(message.toUpperCase()) || hasStreamInterruptedMessage(message))) return true;
+    const cause = readTlsErrorProperty(current, "cause");
+    if (cause !== undefined) pending.push(cause);
+  }
+  return false;
+}
+
 /** Certificate verification codes that waiting cannot repair with the current trust store. */
 const DETERMINISTIC_TLS_VERIFICATION_CODES = new Set([
   "CERT_HAS_EXPIRED",
@@ -199,6 +249,7 @@ export function isNetworkError(message: string): boolean {
   const m = message.toLowerCase();
   return (
     isStreamStallError(message) ||
+    isStreamInterruptedError(message) ||
     m.includes("econnrefused") ||
     m.includes("econnreset") ||
     m.includes("etimedout") ||
@@ -272,6 +323,12 @@ export function decorateTurnError(message: string): string {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
       "Fix: resend the request, or check your connection and provider status."
+    ]);
+  }
+  if (isStreamInterruptedError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.interrupted,
+      "Fix: resend the request, or check your connection if it keeps dropping."
     ]);
   }
   if (isNetworkError(message)) {

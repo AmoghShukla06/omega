@@ -2338,7 +2338,7 @@ export async function requestChatConfirmationOutcome(io: ChatCommandIo, isTty: b
       return { approved: false };
     }
     if (io.confirm !== undefined) {
-      return await confirmOutcome(io, request);
+      io.onApprovalPrompt?.(request); return await confirmOutcome(io, request);
     }
     if (hasInteractiveApprovalInput(io, isTty)) {
       // Interactive default: show the safety card with the once/session/deny quick-pick, then read one
@@ -2346,7 +2346,7 @@ export async function requestChatConfirmationOutcome(io: ChatCommandIo, isTty: b
       // registers the command for auto-approval for the rest of the session via request.onApprovalScope.
       // A request that grants no "session" scope (`grants: []`, e.g. an edit) offers once/deny only.
       const approved = await confirmOnLine(io, request, (lineRequest, origin) => {
-        writeOut(io, renderConfirmGate({ ...lineRequest, origin }, confirmGateOptions(io)));
+        io.onApprovalPrompt?.(lineRequest); writeOut(io, renderConfirmGate({ ...lineRequest, origin }, confirmGateOptions(io)));
         // S5 Glass Mind — GATE-AGREEMENT (item 4): on the interactive TTY path, show the held-action
         // explanation that cross-references the cognition header. Derive it from the actual command.
         const gateSignal = deriveCognitionSignal(lineRequest.command);

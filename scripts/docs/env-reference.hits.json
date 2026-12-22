@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5090,
+    "filesScanned": 5093,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 680,
+    "readSites": 686,
     "namedSites": 847
   },
   "describedButNotFound": [
@@ -5258,6 +5258,7 @@
         "packages/agent-server/src/acp-server.ts:846",
         "packages/cli/src/chat/gateway-billed-cost.ts:474",
         "packages/cli/src/chat/model-surface.ts:364",
+        "packages/cli/src/chat/startup-preflight.ts:168",
         "packages/cli/src/cli-main.ts:7931",
         "packages/cli/src/cli-main.ts:7964",
         "packages/cli/src/model-command.ts:979",
@@ -5682,6 +5683,7 @@
       ],
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
+        "packages/cli/src/chat/startup-preflight.ts:130",
         "packages/cli/src/chat/trajectdb-bridge.ts:711",
         "packages/cli/src/connect/model-list-refresh.ts:173",
         "packages/cli/src/connect/models-dev.ts:182",
@@ -8924,6 +8926,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:860",
         "packages/cli/src/chat/model-effort-profile.ts:66",
+        "packages/cli/src/chat/startup-preflight.ts:172",
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/connect/backend.ts:1047",
@@ -9747,6 +9750,8 @@
         "@omega/cli"
       ],
       "reads": [
+        "packages/cli/src/doctor/access-control.ts:187",
+        "packages/cli/src/doctor/access-control.ts:188",
         "packages/cli/src/gateway/gateway-config.ts:38",
         "packages/cli/src/gateway/gateway-config.ts:48"
       ],
@@ -9762,6 +9767,7 @@
       "reads": [
         "packages/cli/src/chat/notifications-surface.ts:325",
         "packages/cli/src/chat/notify-sinks.ts:316",
+        "packages/cli/src/doctor/access-control.ts:186",
         "packages/cli/src/gateway/gateway-config.ts:36"
       ],
       "named": [],

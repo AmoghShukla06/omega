@@ -277,7 +277,7 @@ export interface NotifyRouterDeps {
   readonly env?: NodeJS.ProcessEnv;
   /** Optional observer invoked whenever a notification is routed (e.g. declarative Notification hooks). */
   readonly onNotify?: (payload: NotifyEventPayload) => void;
-  readonly now?: () => Date;
+  /** When provided and returning true, terminal alerts are suppressed while the terminal is focused. */ readonly isFocused?: () => boolean; readonly now?: () => Date;
 }
 
 /**
@@ -286,9 +286,9 @@ export interface NotifyRouterDeps {
  * live controller's stale-title reset keys on `decision.title`).
  */
 export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEvent) => TuiNotifyDecision | undefined {
-  const writeTerminal = deps.writeTerminal ?? ((decision: TuiNotifyDecision) => { notifyTerminal(decision); });
-  const runHook = deps.runHook ?? spawnNotifyCommandHook;
   const env = deps.env ?? process.env;
+  const writeTerminal = deps.writeTerminal ?? ((decision: TuiNotifyDecision) => { notifyTerminal({ ...decision, env }); });
+  const runHook = deps.runHook ?? spawnNotifyCommandHook;
   const now = deps.now ?? (() => new Date());
   return (event) => {
     let settings: NotifySettings;
@@ -301,7 +301,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     if (decision === undefined) {
       return undefined;
     }
-    try { writeTerminal(decision); } catch { /* a broken sink never breaks the session */ }
+    if (deps.isFocused?.() !== true) { try { writeTerminal(decision); } catch { /* a broken sink never breaks the session */ } }
     const notifyCommand = settings.notifyCommand;
     const telegramChatId = settings.telegramChatId;
     if (notifyCommand !== undefined || telegramChatId !== undefined || deps.onNotify !== undefined) {

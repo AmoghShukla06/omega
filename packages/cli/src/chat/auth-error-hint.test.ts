@@ -3,6 +3,7 @@ import {
   decorateTurnError,
   isAuthError,
   isNetworkError,
+  isStreamInterruptedError,
   isTlsCertificateVerificationError,
   isQuotaError,
   isRateLimitError,
@@ -157,5 +158,25 @@ describe("decorateTurnError", () => {
 
   it("withholds an unclassified error after the outcome and one model-selection action", () => {
     expect(decorateTurnError("model returned an empty response")).toBe("Message failed.\nUse /model to choose another model.\nDetails withheld.");
+  });
+
+  it("classifies mid-stream connection cuts instead of telling the user to switch models", () => {
+    const midStream = "Model provider anthropic stream ended before message_stop (anthropic-messages): the answer is incomplete.";
+    expect(isStreamInterruptedError(midStream)).toBe(true);
+    expect(isNetworkError(midStream)).toBe(true);
+    expect(isStreamInterruptedError("premature close")).toBe(true);
+    expect(isStreamInterruptedError("other side closed")).toBe(true);
+    expect(isStreamInterruptedError("400 Bad Request")).toBe(false);
+
+    const nested = new TypeError("terminated", {
+      cause: Object.assign(new Error("socket closed"), { code: "UND_ERR_SOCKET" })
+    });
+    expect(isStreamInterruptedError(nested)).toBe(true);
+
+    const out = decorateTurnError(midStream);
+    expect(out).toContain("Message failed: the connection dropped before the answer finished.");
+    expect(out).toContain("Fix: resend the request, or check your connection if it keeps dropping.");
+    expect(out).not.toContain("Use /model to choose another model.");
+    expect(out.split("\n").at(-1)).toBe("Details withheld.");
   });
 });

@@ -25,7 +25,7 @@ import {
 } from "@omega/studio";
 import { studioChatTurnOf } from "@omega/studio-protocol";
 import { SERVE_ACTION_TABLE, SERVE_ALLOW_ALL, SERVE_RUN_ANALYTICS_KEY, type ServeAuthenticate, type ServeAuthHandlers } from "./auth/actions.js";
-import { loadProjectAuth } from "./auth/project-auth.js";
+import { loadProjectAuth } from "./auth/project-auth.js"; import { serveUnmatchedAuthWarning, validateServeAuthHandlerKeys, withDenyUnmatchedServeAuth } from "./auth/policy-checks.js";
 import { a2aTaskInScopeOf, bindThreadResourceAuth, interruptThreadOf, runThreadOf } from "./auth/thread-resources.js";
 import type { ServeStorePolicy } from "./auth/store-policy.js";
 export type { ServeStorePolicy } from "./auth/store-policy.js";
@@ -125,7 +125,7 @@ export interface AgentServerOptions {
    * served document whether an authorization function can refuse a request (serveHasAuthFunctions), so the table must not
    * change afterwards.
    */
-  readonly auth?: ServeAuthHandlers;
+  readonly auth?: ServeAuthHandlers; /** How unmatched routes behave when custom `auth` handlers omit `"*"` (`"allow"` default; `"deny"` fails closed with 403). */ readonly unmatchedAuthPolicy?: "allow" | "deny";
   /** One Slack app per entry; entryIds must be unique within this channel kind. */
   readonly slack?: SlackChannelConfig | readonly SlackChannelConfig[];
   /** One Gmail mailbox per entry; entryIds must be unique within this channel kind. */
@@ -263,7 +263,7 @@ async function startWithProjectAuth(
     throw new Error("Invalid project auth configuration");
   }
   const authenticate = projectAuth?.authenticate ?? options.authenticate;
-  const auth = projectAuth?.auth ?? options.auth;
+  const rawAuth = projectAuth?.auth ?? options.auth; if (projectAuth === undefined) validateServeAuthHandlerKeys(rawAuth); const unmatchedPolicy = Object.hasOwn(options, "unmatchedAuthPolicy") ? options.unmatchedAuthPolicy : undefined; if (unmatchedPolicy !== undefined && unmatchedPolicy !== "allow" && unmatchedPolicy !== "deny") throw new Error('unmatchedAuthPolicy must be "allow" or "deny"'); const auth = unmatchedPolicy === "deny" && rawAuth !== undefined ? withDenyUnmatchedServeAuth(rawAuth) : rawAuth; const unmatchedAuthNotice = serveUnmatchedAuthWarning(auth); if (unmatchedAuthNotice !== undefined) process.stderr.write(`${unmatchedAuthNotice}\n`);
   const storePolicy = projectAuth?.storePolicy ?? options.storePolicy;
   // Org-scoped auth (the condition the identity's `authHandlers` reports) over the host memory store the memories mount serves
   // needs a store that declares `tenancy: "multi-tenant"` as its own field; a prototype's value does not count. Serve builds no

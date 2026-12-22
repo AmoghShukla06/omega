@@ -116,6 +116,25 @@ describe("formatTuiTurnError", () => {
     expect(text).not.toContain("Message failed");
     expect(text).toContain("[TUI-TURN-001]");
   });
+
+  it("reports a dropped connection for mid-stream cuts instead of suggesting /model", () => {
+    const streamError = Object.assign(
+      new Error("Model provider openai stream ended before [DONE] (openai-chat): the answer is incomplete."),
+      { name: "ModelStreamInterruptedError", code: "MODEL_STREAM_INTERRUPTED", transportCut: true }
+    );
+    const text = formatTuiTurnError(streamError);
+    expect(text).toContain("Message failed: the connection dropped before the answer finished.");
+    expect(text).toContain("Fix: resend the request");
+    expect(text).not.toContain("Use /model to choose another model.");
+    expect(text).toContain("[TUI-TURN-001]");
+
+    const nestedCut = new TypeError("terminated", {
+      cause: Object.assign(new Error("premature close"), { code: "ERR_STREAM_PREMATURE_CLOSE" })
+    });
+    const nestedText = formatTuiTurnError(nestedCut);
+    expect(nestedText).toContain("Message failed: the connection dropped before the answer finished.");
+    expect(nestedText).toContain("[TUI-TURN-001]");
+  });
 });
 
 // X-6 (c) — "startup failures say what happened and what to do". Everything thrown while the session

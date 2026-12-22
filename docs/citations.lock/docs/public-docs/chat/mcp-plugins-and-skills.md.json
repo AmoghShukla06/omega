@@ -6,7 +6,7 @@
       "packages/cli/src/auth-command.ts:919-924": [{ "text": "if (hasFlag(rest, \"--reuse\")) {", "sha": "5e2a7e20bfca" }],
       "packages/cli/src/chat-command.ts:1339": [{ "text": "...toolingStatusTools,", "sha": "07125aea679d" }],
       "packages/cli/src/chat/approval-gate.ts:1264-1363": [{ "text": "async function approveNonShellTool(", "sha": "a35c3e657d92" }],
-      "packages/cli/src/chat/approval-gate.ts:2325-2368": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
+      "packages/cli/src/chat/approval-gate.ts:2325-2368": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "5051596ee2b6" }],
       "packages/cli/src/chat/auth-actions.ts:139-142": [{ "text": "const names = AUTH_MENU_REUSABLE_LOGINS.map(reusableLoginLabel);", "sha": "9a59d7baff9d" }],
       "packages/cli/src/chat/auth-actions.ts:97-114": [{ "text": "export function foundLoginHint(agentId: string, env: Readonly<Record<string, string | undefined>> = {}): string {", "sha": "21d9b276a3a3" }],
       "packages/cli/src/chat/capability-surface.ts:1393-1467": [{ "text": "function parseMcpReviewArgs(", "sha": "e3ffde5b632f" }],
