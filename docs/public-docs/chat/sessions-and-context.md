@@ -95,7 +95,7 @@ Type or paste to filter by title, first message or id.
 
 Ctrl+E shows a session's last lines; Esc closes that view first, then the picker.
 
-The context options decide what else rides along. Files you pin with `/add` go with every turn. Use `/drop` to stop sending them. `@path` attaches a file to one message. Project instruction files are read at launch, by `/instructions reload`, and again before the next message after a successful `file_read` or `file_write` on a file the session had not touched, which can change the instruction block without a notice. `/compact` trades old turns for a summary when the transcript grows.
+The context options decide what else rides along. Files you pin with `/add` go with every turn. Use `/drop` to stop sending them. `@path` attaches a file to one message, up to its first 400 lines or 64 KB. A big paste, shown as `[pasted N lines — sent in full]`, attaches nothing: only the words you type around it are read for `@path`. Project instruction files are read at launch, by `/instructions reload`, and again before the next message after a successful `file_read` or `file_write` on a file the session had not touched, which can change the instruction block without a notice. `/compact` trades old turns for a summary when the transcript grows.
 
 In the local full-screen TUI, `/learn` and `/correct` submit text as a model message, not a direct convention write. In line mode (`--no-tui`), `/learn` and `/correct` can save project conventions when learning is on; `--no-learning` disables that storage, not all memory. Later recall is not guaranteed. In both surfaces, `/audit <id>` inspects a record; `/rollback <id> --dry-run` previews convention removal without deleting it. Omit `--dry-run` to request removal.
 
@@ -139,7 +139,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:172-177` and `packages/cli/src/connect/store.ts:198-202`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:770-796`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:797-801` (called at `packages/cli/src/chat/tui/App.tsx:2661-2669`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2078-2089`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:172-177` and `packages/cli/src/connect/store.ts:198-202`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:778-802`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:803-807` (called at `packages/cli/src/chat/tui/App.tsx:2669-2677`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2086-2097`.
 
 </details>
 
@@ -173,7 +173,7 @@ For a dropped summary that line is `[Earlier conversation summary — reference 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3025-3026`, `packages/cli/src/chat/tui/context-ledger.ts:153-154`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3039-3040`, `packages/cli/src/chat/tui/context-ledger.ts:153-154`, `packages/core/src/context-budget.ts:38-51`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1002-1048`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
