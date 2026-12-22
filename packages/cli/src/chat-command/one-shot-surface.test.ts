@@ -11,6 +11,7 @@ import {
 } from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { KEYLESS_FALLBACK_NOTICE, KEYLESS_FALLBACK_SCRIPT_NOTICE } from "../chat/backend-resolution.js";
 
 /**
  * `omega chat "hello"` at a terminal is one turn: chat reads no more input and exits after it (ChatCommandIo.oneShot).
@@ -115,6 +116,17 @@ describe("a one-shot `omega chat <prompt>` names no slash command (injected TTY 
       expect(result.stderr).toContain("omega chat --backend <vendor>");
       expect(commandsIn(result), result.text).toEqual([]);
     }, 60_000);
+
+    for (const selection of [["--backend", "echo"], ["--model", "echo"]] as const) {
+      it(`${where}: ${selection.join(" ")} is an explicit quiet offline choice`, async () => {
+        const result = await oneShot([...selection, "hello"], { isTty });
+        expect(result.code, result.text).toBe(0);
+        expect(result.text).toContain("Echo: hello");
+        expect(`${result.text}${result.stderr}`).not.toContain(KEYLESS_FALLBACK_NOTICE);
+        expect(`${result.text}${result.stderr}`).not.toContain(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+        expect(`${result.text}${result.stderr}`).not.toContain("Offline echo only");
+      }, 60_000);
+    }
 
     it(`${where}: recalled memory shows no [/memory] or [/why] bracket`, async () => {
       const memory = new InMemoryMemoryStore();

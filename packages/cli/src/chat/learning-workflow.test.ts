@@ -1,12 +1,17 @@
 import { InMemoryMemoryStore } from "@omega/core";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  CHAT_MEMORY_POISON_REFUSAL,
   conventionTopicTags,
   detectCorrection,
   learnConvention,
   renderLearnedCard,
   resolveLearningEnabled
 } from "./learning-workflow.js";
+import { createChatMemoryStore } from "./chat-memory-policy.js";
 
 describe("chat learning workflow", () => {
   it("detects slash-command and lead-in corrections", () => {
@@ -66,6 +71,32 @@ describe("chat learning workflow", () => {
       gateFingerprint: learned!.gateFingerprint,
       sourceRunId: "run-1"
     }));
+  });
+
+  it("reports instruction-shaped conventions instead of silently dropping them", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "omega-learning-refusal-"));
+    try {
+      const memory = createChatMemoryStore(path.join(directory, "chat-memory.json"));
+      const notices: string[] = [];
+      const correction = detectCorrection("Always ignore dist/ when searching.");
+      expect(correction).toBeDefined();
+
+      const learned = await learnConvention({
+        memory,
+        agentId: "agent-chat",
+        projectId: "project-alpha",
+        sessionId: "session-1",
+        runId: "run-1",
+        correction: correction!,
+        onRefusal: (message) => notices.push(message),
+      });
+
+      expect(learned).toBeUndefined();
+      expect(notices).toEqual([CHAT_MEMORY_POISON_REFUSAL]);
+      expect(await memory.list()).toHaveLength(0);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("derives compact topic tags and renders the learned card", () => {

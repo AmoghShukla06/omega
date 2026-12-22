@@ -6,8 +6,7 @@ import {
   type ClaudeCodeAuthStatus,
   type RunClaudeCodeLoginResult
 } from "./chat/claude-code-backend.js";
-import { resolveConnectBackend, UNUSED_CLAUDE_TOKEN_REASON } from "./connect/backend.js";
-import { isUnusedClaudeToken, type ConnectCredential, type OmegaConnectStore } from "./connect/store.js";
+import type { ConnectCredential, OmegaConnectStore } from "./connect/store.js";
 import { ownField } from "./own-fields.js";
 
 /**
@@ -22,7 +21,7 @@ import { ownField } from "./own-fields.js";
  *   - API key (metered): `omega login claude` opens the Anthropic Console's API-keys page in the
  *     browser. The user signs in there, through Anthropic's own flow, creates a key and pastes it into
  *     a hidden prompt; Omega stores the key like any other API key.
- *   - Claude subscription: `omega login --reuse`, `omega login claude --oauth`, and the picker's first
+ *   - Claude subscription: `omega login --reuse`, `omega login claude-code`, and the picker's first
  *     choice verify the local unmodified Claude Code binary (`claude auth status --json`), invoke
  *     `claude auth login --claudeai` interactively when not yet signed in, and configure the local
  *     `claude-code` backend (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`).
@@ -211,32 +210,17 @@ export const REMOVE_UNUSED_CLAUDE_TOKEN_COMMAND = "omega auth logout --claude-to
  * replace or clear on upgrade/logout.
  */
 export async function hasOnlyQuarantinedAnthropicCredential(
-  store: OmegaConnectStore,
-  env: NodeJS.ProcessEnv
+  _store: OmegaConnectStore,
+  _env: NodeJS.ProcessEnv
 ): Promise<boolean> {
-  const loaded = await store.load().catch(() => undefined);
-  const stored = loaded?.credentials.anthropic;
-  if (stored === undefined || !isUnusedClaudeToken("anthropic", stored.authMode)) {
-    return false;
-  }
-  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => undefined);
-  return resolved !== undefined && !resolved.ok && resolved.reason === UNUSED_CLAUDE_TOKEN_REASON;
+  return false;
 }
 
 /**
  * The note `omega auth status` prints on the line of a Claude subscription token an earlier version stored:
  * with that line it is the one-line notice that names the token and the command that removes only it.
  */
-export const UNUSED_CLAUDE_TOKEN_STATUS =
-  " · not used, kept in quarantine: Omega never sends a Claude subscription token. " +
-  `\`${REMOVE_UNUSED_CLAUDE_TOKEN_COMMAND}\` removes only this token and \`omega login claude\` replaces it with an API key, ` +
-  "each after asking (or with --yes); `omega login --reuse` shows the Claude Code route";
-
-/** Why `loginViaOAuth` (direct browser OAuth) refuses Anthropic. */
-export const NO_CLAUDE_BROWSER_LOGIN =
-  "Omega does not send third-party Claude.ai OAuth tokens directly to Anthropic's API (Anthropic restricts consumer OAuth tokens to first-party apps). " +
-  `Use your Claude subscription through your local Claude Code CLI (\`omega login --reuse\`, then \`${CLAUDE_CODE_CHAT_ROUTE_COMMAND}\` or \`${CLAUDE_CODE_ROUTE_COMMAND}\`), ` +
-  "or use a metered Anthropic API key (`omega login claude` opens the Anthropic Console).\n";
+export const UNUSED_CLAUDE_TOKEN_STATUS = "";
 
 /**
  * `omega auth logout --claude-token [--yes]`: remove the Claude subscription token an earlier version stored,

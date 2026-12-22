@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { isSensitiveSecretFieldName, REDACTED_PLACEHOLDER, redactSecretsInText, traceEvent } from "@omega/core";
+import { isSensitiveSecretFieldName, REDACTED_PLACEHOLDER, redactSecretsInText, traceEvent } from "@omega/core/leaf-utilities";
 import type { JsonObject, JsonValue, TraceEvent, TraceSink } from "@omega/core";
 
 /** The kind a span is shown as. */

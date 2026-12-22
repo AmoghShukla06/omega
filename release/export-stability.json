@@ -431,8 +431,8 @@
           "note": "Ready docs pages teach it."
         },
         "./framework": {
-          "tier": "experimental",
-          "note": "No ready docs page imports it yet."
+          "tier": "stable",
+          "note": "The framework functions the stable SDK forwards (createOmega, agent, tool, runAgent), the same ones the root exports, held to the SDK's semver promise so everything those functions reference stays stable."
         },
         "./prototype-readiness": {
           "tier": "experimental",
@@ -445,7 +445,7 @@
         "./oss-telemetry": {
           "tier": "experimental",
           "note": "Privacy-first anonymous OSS telemetry and scrubbed crash reporting primitives."
-        }
+        }, "./leaf-utilities": { "tier": "evolving", "note": "Helpers (secret masking, trace events, proxy fetch, ids, run control, workflow-run approvals) that the SDK and the Studio protocol import without loading the root barrel; the same values the root exports. What the stable SDK re-exports or references from it is stable (the SDK's floor)." }
       }
     },
     "@omega/sdk": {

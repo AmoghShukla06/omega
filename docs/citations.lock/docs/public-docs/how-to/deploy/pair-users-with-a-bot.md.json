@@ -3,9 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/pair-users-with-a-bot.md": {
-      "packages/cli/src/gateway/gateway-manage.ts:136-156": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
-      "packages/cli/src/gateway/gateway-manage.ts:29": [{ "text": "export const GATEWAY_SUBCOMMANDS = [\"connect\", \"disconnect\", \"approve\", \"status\", \"list\"] as const;", "sha": "f748858e6793" }],
-      "packages/cli/src/gateway/gateway-manage.ts:33": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
+      "packages/cli/src/gateway/gateway-manage.ts:143-154": [{ "text": "if (subcommand === \"unpair\") {", "sha": "5c42dfebbb92" }],
+      "packages/cli/src/gateway/gateway-manage.ts:157-177": [{ "text": "if (subcommand === \"approve\") {", "sha": "af1561704768" }],
+      "packages/cli/src/gateway/gateway-manage.ts:30": [{ "text": "export const GATEWAY_SUBCOMMANDS = [\"connect\", \"disconnect\", \"approve\", \"status\", \"list\", \"unpair\"] as const;", "sha": "6f0db0f885b9" }],
+      "packages/cli/src/gateway/gateway-manage.ts:34": [{ "text": "export const GATEWAY_DEFAULT_ACCOUNT = \"owner\";", "sha": "339465880be2" }],
       "packages/gateway/src/fs-stores.ts:114-145": [{ "text": "export function gatewayPairingSalt(env: NodeJS.ProcessEnv = process.env): string {", "sha": "87de160aed20" }],
       "packages/gateway/src/fs-stores.ts:23-26": [{ "text": "export function gatewayHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "69644db2041b" }],
       "packages/gateway/src/fs-stores.ts:54-63": [{ "text": "function jsonArrayPersistence<T>(file: string): { load(): readonly T[]; save(rows: readonly T[]): void } {", "sha": "7f3d06a97b66" }],

@@ -1,5 +1,6 @@
-// Run turn-order.ts on recorded replies and print, for each request, the organ hints the model read
-// in the order it read them, then the organ trace events of the run.
+// Run turn-order.ts on recorded replies and print, for each request, the organ hints it added in the
+// order the model read them, then the organ trace events of the run. On this route a hint is a
+// developer message placed where it was shown, and it stays in every later request.
 import { MODELS } from "../../_shared/models.ts";
 import { type ReplayExchange, replyExchange, withReplay } from "@omega/core/testing";
 import { main as example } from "./turn-order.ts";
@@ -28,10 +29,21 @@ export function tags(view: { system: string; messages: readonly { text: string }
     .map((m) => m[0]);
 }
 
+type View = { system: string; messages: readonly { role: string; text: string }[] };
+
+/** The organ tags a request added: the hints it carries past those of the request before it. */
+export function addedTags(view: View, previous?: View): string[] {
+  const hints = (v: View) => v.messages.filter((m) => m.role === "developer");
+  const added = hints(view).slice(previous === undefined ? 0 : hints(previous).length);
+  return tags({ system: previous === undefined ? view.system : "", messages: added });
+}
+
 export async function main() {
   delete process.env.OMEGA_LIVE_MODEL;
   const replay = await withReplay({ exchanges: RECORDED }, () => example());
-  const lines = replay.requests.map((r, i) => `request ${i + 1}: ${tags(r.view).join(" ") || "-"}`);
+  const lines = replay.requests.map(
+    (r, i) => `request ${i + 1}: ${addedTags(r.view, replay.requests[i - 1]?.view).join(" ") || "-"}`
+  );
   const kinds = new Set(replay.result.trace.events.map((e) => e.kind));
   const organEvents = [...kinds].filter((k) =>
     /^(curiosity|pressure|tool_skill|tool_forge|foraging|embodiment|context)\./.test(k)

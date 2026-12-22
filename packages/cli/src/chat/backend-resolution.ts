@@ -208,16 +208,27 @@ function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
 }
 
+type ChatModelStallTimeoutOptions = Readonly<Pick<ChatConfig, "firstByteTimeoutMs" | "streamIdleTimeoutMs">>;
+
+function modelStallTimeoutOptions(config: ChatConfig | undefined): ChatModelStallTimeoutOptions {
+  return {
+    ...(config?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: config.firstByteTimeoutMs } : {}),
+    ...(config?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: config.streamIdleTimeoutMs } : {})
+  };
+}
+
 function tryCreateOneKeyGatewayProvider(
   modelSpec: string,
   env: NodeJS.ProcessEnv,
-  fetchImpl: typeof fetch | undefined
+  fetchImpl: typeof fetch | undefined,
+  stallOptions: ChatModelStallTimeoutOptions = {}
 ): ModelProvider | undefined {
   const oneKeyEnv = withOneKeyGatewayUrl(env);
   if (!resolveOneKeyGateway(oneKeyEnv).configured) return undefined;
   try {
     return createProviderFromModel(modelSpec, {
       env: oneKeyEnv,
+      ...stallOptions,
       ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
     });
   } catch {
@@ -234,6 +245,7 @@ export async function resolveChatBackend(
     return { ok: true, provider: io.provider };
   }
 
+  const stallOptions = modelStallTimeoutOptions(options?.config);
   const backend = valueAfter(args, "--backend");
   const rawRequestedModel = valueAfter(args, "--model");
   const autoModelRequested = rawRequestedModel?.trim().toLowerCase() === "auto";
@@ -249,6 +261,7 @@ export async function resolveChatBackend(
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
         env: oneKeyEnv,
+        ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
       return { ok: true, provider, model: modelId };
@@ -271,7 +284,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
     }
   }
 
@@ -281,7 +294,7 @@ export async function resolveChatBackend(
   // against `--backend` exactly as it always has, which is the overwhelmingly common case.
   const canonical =
     requestedModel !== undefined
-      ? await resolveCanonicalModelSelection(requestedModel, io, backend)
+      ? await resolveCanonicalModelSelection(requestedModel, io, backend, stallOptions)
       : undefined;
   if (canonical !== undefined) {
     return canonical;
@@ -296,7 +309,7 @@ export async function resolveChatBackend(
       vendor,
       store: profileConnectStore(io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     });
     if (resolution.ok && requestedModel !== undefined) {
       // A bare `--model <id>` typo silently ran on the provider's default model — refuse legibly
@@ -339,7 +352,7 @@ export async function resolveChatBackend(
         vendor,
         requestedModel ?? (env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor))
       );
-      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch);
+      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, stallOptions);
       if (oneKeyProvider !== undefined) {
         return { ok: true, provider: oneKeyProvider, model: effectiveModel };
       }
@@ -367,7 +380,7 @@ export async function resolveChatBackend(
   const houseFallback = backend === undefined && vertexCredentialPresent(io.env ?? process.env);
   if (houseFallback) {
     const resolution = await resolveVertexChatBackend({
-      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
@@ -419,6 +432,7 @@ export async function resolveChatBackend(
       ok: true,
       provider: createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
+        ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
@@ -427,7 +441,7 @@ export async function resolveChatBackend(
   }
   if (backendId === "vertex") {
     const resolution = await resolveVertexChatBackend({
-      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
     });
@@ -448,8 +462,9 @@ export async function resolveChatBackend(
   }
   if (backendId === "echo") {
     // `backend` is only undefined when neither the CLI flag nor project config named a backend —
-    // the silent keyless fallback. Explicit echo (flag or config) keeps the byte-identical provider.
-    if (backend === undefined) {
+    // the silent keyless fallback. A bare echo model alias is also an explicit offline choice.
+    const explicitEchoModel = requestedModel !== undefined && chatProviderBackendId(requestedModel, "") === "echo";
+    if (backend === undefined && !explicitEchoModel) {
       if (autoModelRequested) {
         const stored = await firstStoredVendor(io.env ?? process.env);
         const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
@@ -460,6 +475,7 @@ export async function resolveChatBackend(
             store: profileConnectStore(io.env ?? process.env),
             ...(io.env !== undefined ? { env: io.env } : {}),
             totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+            ...stallOptions,
           });
           if (autoResolution.ok) {
             return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
@@ -498,7 +514,7 @@ export async function resolveChatBackend(
   const custom = await resolveCustomProviderBackend({
     vendor: backendId,
     ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-    ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+    ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   return custom.ok
@@ -519,6 +535,7 @@ async function resolveCanonicalModelSelection(
   requestedModel: string,
   io: ChatCommandIo,
   backend: string | undefined,
+  stallOptions: ChatModelStallTimeoutOptions,
 ): Promise<ChatBackendResolution | undefined> {
   const env = io.env ?? process.env;
   // Catalog-backed when a models.dev cache exists, builtin-only otherwise. Never blocks on network.
@@ -559,13 +576,15 @@ async function resolveCanonicalModelSelection(
     registry,
     store: new OmegaProviderStore({ env }),
     env,
+    ...stallOptions,
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   if (!resolution.ok) {
     const oneKeyProvider = tryCreateOneKeyGatewayProvider(
       `${parsed.ref.providerId}:${parsed.ref.modelId}`,
       env,
-      io.fetch
+      io.fetch,
+      stallOptions
     );
     if (oneKeyProvider !== undefined) {
       return {

@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1058-1077`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1088-1107`.
 
 </details>
 
@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1298-1307`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1306-1315`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:917-949`, `packages/cli/src/memory-command.ts:959-971`.
+`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:925-957`, `packages/cli/src/memory-command.ts:967-979`.
 
 </details>
 
@@ -1055,7 +1055,7 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11729`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11765`.
 
 File store admission and pool: `packages/memory/src/stores/memory.ts:4183-4184`; scoring loop: `packages/memory/src/stores/memory.ts:11875-11878`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4056-4058`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4092-4094`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,8 +1143,8 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3299-3301`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4056-4058`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3317-3319`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4092-4094`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3747-3763`; file store, `packages/memory/src/stores/memory.ts:4616-4633`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4848-4858`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3265-3284`. `memorySearchSql`: `packages/core/src/sqlite.ts:3291-3365`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:242`. `open`: `packages/core/src/sqlite.ts:249-252`. `search`: `packages/core/src/sqlite.ts:289-302`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3384-3403`. `memorySearchSql`: `packages/core/src/sqlite.ts:3410-3484`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1759,7 +1759,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:959-971`.
+`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:967-979`.
 
 </details>
 
@@ -1812,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1058-1077`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:1088-1107`.
 
 </details>
 

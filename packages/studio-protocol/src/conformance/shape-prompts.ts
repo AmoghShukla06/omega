@@ -1,7 +1,7 @@
 // The shape suite's prompts pass: it pushes a version of a prompt of its own, reads it back by id, latest and tag, answers a
 // stale push and an unchanged push, moves and removes a tag, and checks each declared refusal. History is append-only, so the
 // prompt it made stays, like the runs every other pass makes.
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import { parseStudioPromptList, parseStudioPromptTagDeleted, parseStudioPromptTagList, parseStudioPromptTagSet, parseStudioPromptVersionAnswer, parseStudioPromptVersionList } from "../prompts.js";
 import type { StudioShapeCall } from "./shape-runs.js";
 

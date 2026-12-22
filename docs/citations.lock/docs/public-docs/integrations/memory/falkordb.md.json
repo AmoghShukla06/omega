@@ -29,8 +29,8 @@
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
       "packages/memory/src/backends/memory-redis-client.ts:321-346": [{ "text": "let handshake: Promise<void> | undefined;", "sha": "9ad632b919a4" }],
       "packages/memory/src/backends/memory-redis-client.ts:44-79": [{ "text": "export interface RedisClientOptions {", "sha": "9fb1db24aec5" }],
-      "packages/memory/src/stores/memory.ts:284-293": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:285-294": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
       "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
     }

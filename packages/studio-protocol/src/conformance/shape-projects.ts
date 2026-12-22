@@ -1,5 +1,5 @@
 import { parseStudioTracingProject, parseStudioTracingProjectCreated, parseStudioTracingProjectDeleted, parseStudioTracingProjectList } from "../project.js";
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 import type { StudioShapeCall } from "./shape-runs.js";
 
 const own = (value: unknown, key: string): unknown => value !== null && typeof value === "object" && Object.hasOwn(value, key)

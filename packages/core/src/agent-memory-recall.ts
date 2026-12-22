@@ -10,10 +10,10 @@ import { memorySelectionReasoning, memorySelectionRequestThinks, withMemorySelec
 import { carryProviderRequestMask, deriveProviderMessage, maskModelRequestForProvider, refreshProviderRequestMask } from "./provider-secret-mask.js";
 
 /**
- * One selector deadline (all attempts) for agent recall. Capped at 5000 ms by default so a slower model
+ * One selector deadline (all attempts) for agent recall. Capped at 20000 ms by default so a slower model
  * falls back to L0 default recall order instead of holding the turn; overridable via option or env.
  */
-const AGENT_MEMORY_SELECTOR_TIMEOUT_MS = 5000;
+const AGENT_MEMORY_SELECTOR_TIMEOUT_MS = 20000;
 
 function resolveSelectorTimeoutMs(override?: number): number {
   if (typeof override === "number" && Number.isFinite(override) && override > 0) return Math.floor(override);

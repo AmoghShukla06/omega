@@ -26,8 +26,8 @@ test("--fix points a chat pinned to echo at the connected vendor, keeping a back
   const { transcript, runs } = await main("doctor-fix");
   assert.deepEqual(runs.slice(1).map((run) => run.status), [0, 0]);
   assert.match(transcript, /▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected/u);
-  assert.match(transcript, /✓ fixed: .* → wrote anthropic\/claude-sonnet-4-6 \(backed up to \.\/\.omega\/chat\.config\.json\.bak\)/u);
-  assert.match(transcript, /"backend": "anthropic",\n {2}"model": "claude-sonnet-4-6"\n\}$/u);
+  assert.match(transcript, /✓ fixed: .* → wrote anthropic\/claude-opus-5-5 \(backed up to \.\/\.omega\/chat\.config\.json\.bak\)/u);
+  assert.match(transcript, /"backend": "anthropic",\n {2}"model": "claude-opus-5-5"\n\}$/u);
 });
 
 test("--json: an omega-doctor-report/v1 with the same eleven check ids", async () => {

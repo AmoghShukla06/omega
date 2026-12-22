@@ -2,7 +2,7 @@
 // one input), then drives every thread, run, state, history and stream operation through its success and
 // its declared refusals, so each response is checked against the OpenAPI document.
 
-import { createId } from "@omega/core";
+import { createId } from "@omega/core/leaf-utilities";
 
 export type StudioShapeCall = (
   method: string, path: string, init?: { readonly headers?: Record<string, string>; readonly body?: unknown; readonly token?: boolean; readonly contentType?: string }

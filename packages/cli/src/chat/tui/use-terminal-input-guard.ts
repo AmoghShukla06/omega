@@ -13,6 +13,8 @@ export interface TerminalInputGuardHookOptions {
   readonly onListenerError?: (error: unknown) => void;
   /** An SGR mouse report; return true to consume it (see TerminalInputGuardOptions.onMouse). */
   readonly onMouse?: (event: string) => boolean;
+  /** Would Alt+`ch` act right now? False splits a merged ESC + `ch` into Esc then `ch` (rule 6). */
+  readonly metaChordIsLive?: (ch: string) => boolean;
 }
 
 /** What the App can ask of the installed guard. */
@@ -41,6 +43,7 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       onExit: () => latest.current.onExit(),
       onArmed: () => latest.current.onArmed?.(),
       onMouse: (event) => latest.current.onMouse?.(event) === true,
+      metaChordIsLive: (ch) => latest.current.metaChordIsLive?.(ch) ?? true,
     });
     installed.current = guard;
     const uninstall = installTerminalInputGuard(emitter as unknown as GuardableEmitter, guard, (error) => {
