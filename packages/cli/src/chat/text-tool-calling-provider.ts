@@ -32,7 +32,9 @@ export function withChatTextToolCalling(
 function adaptTextToolCalls(provider: ModelProvider): ModelProvider {
   return Object.assign(withTextToolCalling(provider), {
     generate: (request: ModelRequest) =>
-      request.tools.length === 0 ? provider.generate(request) : generateWithTools(provider, request),
+      request.tools.length === 0
+        ? provider.generate(request)
+        : generateWithTools(provider, request),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map: ModelProviderPhysicalMapper) =>
       adaptTextToolCalls(map(provider)),
   });
@@ -83,7 +85,8 @@ const LEADING_THOUGHT = /^\s*thought:[^\n]*\n(?=[\s\S]*\S)/i;
  * without its `Final Answer:` label or leading thought.
  */
 function answerOf({ content, decline }: ModelResponse): string | undefined {
-  if (decline !== undefined || typeof content !== "string" || asksForTool(content)) return undefined;
+  if (decline !== undefined || typeof content !== "string" || asksForTool(content))
+    return undefined;
   return content.replace(FINAL_ANSWER.test(content) ? FINAL_ANSWER : LEADING_THOUGHT, "").trim();
 }
 
