@@ -115,9 +115,9 @@ describe("langgraphFilteredRunPage", () => {
     ).toEqual(["run-0", "run-1", "run-3", "run-4"]);
   });
 
-  it("reads more than one round when the first does not fill the page, and asks for what the page still needs", async () => {
+  it("reads a second round when the first does not fill the page: what the page needs first, then every row left", async () => {
     // Every 2nd row matches: the first round reads what the page needs (40 rows) and gives 20 matches, so a page of 40 needs
-    // a second round, whose floor is 4 times the first (100 rows), and the 140 rows read fill it.
+    // the second round, which reads the other 160 rows at once.
     const statusOf = (index: number) => (index % 2 === 0 ? "interrupted" : "error");
     const { rows, read, reads } = rowsOf(200, statusOf);
     const page = await langgraphFilteredRunPage(
@@ -127,11 +127,12 @@ describe("langgraphFilteredRunPage", () => {
     );
     expect(page.length).toBe(40);
     expect(page.at(-1)?.run_id).toBe("run-78");
-    expect(reads()).toBe(40 + RUN_PAGE_READ_CHUNK * 4);
+    expect(reads()).toBe(200);
   });
 
-  it("reads a status no row has in 3 growing rounds (25, 100, the rest), not 8 rounds of 25", async () => {
-    const rows = Array.from({ length: 200 }, (_, index) => index);
+  /** The size of each round of reads (reads in flight together) a page of 10 `error` rows makes over `n` rows that never match. */
+  async function roundsOf(n: number): Promise<number[]> {
+    const rows = Array.from({ length: n }, (_, index) => index);
     const rounds: number[] = [];
     let inFlight = 0;
     const read = async (row: number): Promise<Json> => {
@@ -145,7 +146,32 @@ describe("langgraphFilteredRunPage", () => {
     expect(
       await langgraphFilteredRunPage(rows, { status: "error", offset: 0, limit: 10 }, read),
     ).toEqual([]);
-    expect(rounds).toEqual([25, 100, 75]);
+    return rounds;
+  }
+
+  it("reads a status no row has in at most 2 rounds (25, then the rest), not 8 rounds of 25", async () => {
+    expect(await roundsOf(200)).toEqual([RUN_PAGE_READ_CHUNK, 200 - RUN_PAGE_READ_CHUNK]);
+  });
+
+  it("reads a list no more than twice the first round in 1 round, as when every row is read at once", async () => {
+    expect(await roundsOf(20)).toEqual([20]);
+    expect(await roundsOf(40)).toEqual([40]);
+    expect(await roundsOf(2 * RUN_PAGE_READ_CHUNK)).toEqual([2 * RUN_PAGE_READ_CHUNK]);
+    expect(await roundsOf(2 * RUN_PAGE_READ_CHUNK + 1)).toEqual([
+      RUN_PAGE_READ_CHUNK,
+      RUN_PAGE_READ_CHUNK + 1,
+    ]);
+  });
+
+  it("a short list is read in its one round even when fewer rows would fill the page", async () => {
+    const { rows, read, reads } = rowsOf(40, () => "interrupted");
+    const page = await langgraphFilteredRunPage(
+      rows,
+      { status: "interrupted", offset: 0, limit: 10 },
+      read,
+    );
+    expect(page.map((item) => item.run_id)).toEqual(rows.slice(0, 10).map((row) => row.id));
+    expect(reads()).toBe(40);
   });
 
   it("a filter with no status keeps every row read, as paged() does", async () => {
@@ -254,7 +280,7 @@ async function serve(dir: string) {
 }
 
 describe("GET /threads/{id}/runs through the mount reads listed runs only until the page is full", () => {
-  it("30 cancelled runs: a 2-run page reads one round, limit=0 reads none, a status no page fills reads all", {
+  it("60 cancelled runs: a 2-run page reads one round, limit=0 reads none, a status no page fills reads all", {
     timeout: 120_000,
   }, async () => {
     await mkdir(SCRATCH, { recursive: true });
@@ -265,7 +291,8 @@ describe("GET /threads/{id}/runs through the mount reads listed runs only until 
     cleanups.push(() => first.server.close());
     expect((await first.call("POST", "/threads", { thread_id: "many" })).status).toBe(200);
     const created: string[] = [];
-    for (let index = 0; index < 30; index++) {
+    // More than twice the first read round (25), so a page that fills early skips the rest of the list.
+    for (let index = 0; index < 60; index++) {
       const run = await first.call("POST", "/threads/many/runs/wait", {
         assistant_id: "greet",
         input: { name: `n${index}` },
@@ -323,23 +350,24 @@ describe("GET /threads/{id}/runs through the mount reads listed runs only until 
     // The unfiltered list (Studio's page, every row read) is newest first and agrees with each run's own status.
     const all = await list("limit=200");
     expect(all.ids).toEqual([...created].reverse());
-    expect(all.reads).toBe(30);
+    expect(all.reads).toBe(60);
     const interruptedIds = all.ids.filter((id) => !restarted.has(id));
     const errorIds = all.ids.filter((id) => restarted.has(id));
     expect(all.statuses).toEqual(
       all.ids.map((id) => (restarted.has(id) ? "error" : "interrupted")),
     );
 
-    // Positive control: no page of 10 fills from 4 restart-cancelled runs, so every listed run is read (the counter fires).
+    // Positive control: no page of 10 fills from 9 restart-cancelled runs, so every listed run is read (the counter fires).
+    expect(errorIds.length).toBe(9);
     const error = await list("status=error&limit=10");
     expect(error.ids).toEqual(errorIds);
-    expect(error.reads).toBe(30);
+    expect(error.reads).toBe(60);
 
-    // Rows 1-2 of the matching runs, newest first, from one read round (25 of the 30 listed runs).
+    // Rows 1-2 of the matching runs, newest first, from one read round (25 of the 60 listed runs).
     const page = await list("status=interrupted&limit=2&offset=1");
     expect(page.ids).toEqual(interruptedIds.slice(1, 3));
     expect(page.reads).toBe(RUN_PAGE_READ_CHUNK);
-    expect(page.reads).toBeLessThan(30);
+    expect(page.reads).toBeLessThan(60);
 
     // limit=0 is an empty page and reads no run, with or without a status.
     expect(await list("limit=0&status=interrupted")).toEqual({ ids: [], statuses: [], reads: 0 });

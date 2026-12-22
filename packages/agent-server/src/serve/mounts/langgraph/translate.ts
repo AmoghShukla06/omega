@@ -1890,8 +1890,6 @@ function stateUpdateNamespace(value: unknown): string | undefined {
 // Declared last so the lines above keep their numbers (docs cite them).
 /** The fewest listed runs a filtered run list reads in its first round (see langgraphFilteredRunPage). */
 export const RUN_PAGE_READ_CHUNK = 25;
-/** How much larger each later round's floor is than the one before (25, 100, 400): a status no row has reads 200 rows in 3 rounds, not 8. */
-const RUN_PAGE_READ_GROWTH = 4;
 /**
  * The page of a run list whose status the mount filters itself (langgraphRunListPostFilter), reading the listed rows in order
  * and only until the page is full. A row's LangGraph status is the status its own read answers (`read`), as when every row is
@@ -1899,10 +1897,12 @@ const RUN_PAGE_READ_GROWTH = 4;
  * `offset + limit`. A filter with no status (a run list has one only with `limit` 0) keeps every row read.
  *
  * - A page with `limit` 0 reads no row.
- * - Rows are read in rounds, each round at once: what the page still needs, and at least RUN_PAGE_READ_CHUNK rows in the
- *   first round, then RUN_PAGE_READ_GROWTH times the previous floor (25, 100, 400).
- * - Rows after the round that fills the page are never read, so a thread with no more than RUN_PAGE_READ_CHUNK (or
- *   `offset + limit`) listed rows reads them all, and a status no row has reads every row.
+ * - Rows are read in at most 2 rounds, each round at once. The first reads what the page needs (`offset + limit` rows), and at
+ *   least RUN_PAGE_READ_CHUNK. A list no more than twice that long is read in that one round, as when every row is read at
+ *   once, so a short thread never pays a second round. If the first round does not fill the page, the second reads every row
+ *   left.
+ * - Rows after the round that fills the page are never read, so only a list longer than twice the first round reads fewer
+ *   rows, and a status no row has reads every row (in 1 round, or 2 for a longer list).
  * - A run list is never sorted by the mount: a filter with `sort` (a thread search's) is refused.
  */
 export async function langgraphFilteredRunPage<R>(rows: readonly R[], filter: LangGraphPostFilter, read: (row: R) => Promise<Json>): Promise<readonly Json[]> {
@@ -1910,10 +1910,10 @@ export async function langgraphFilteredRunPage<R>(rows: readonly R[], filter: La
   if (filter.limit <= 0) return [];
   const status = Object.hasOwn(filter, "status") ? filter.status : undefined;
   const need = filter.offset + filter.limit;
+  const first = Math.max(need, RUN_PAGE_READ_CHUNK);
   const matched: Json[] = [];
-  for (let next = 0, floor = RUN_PAGE_READ_CHUNK; next < rows.length && matched.length < need; floor *= RUN_PAGE_READ_GROWTH) {
-    const round = rows.slice(next, next + Math.max(need - matched.length, floor));
-    next += round.length;
+  for (const round of rows.length <= 2 * first ? [rows] : [rows.slice(0, first), rows.slice(first)]) {
+    if (matched.length >= need) break;
     for (const item of await Promise.all(round.map(read))) {
       if (status === undefined || Object.hasOwn(item, "status") && item.status === status) matched.push(item);
     }
