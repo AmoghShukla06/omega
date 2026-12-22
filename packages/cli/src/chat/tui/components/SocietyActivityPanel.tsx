@@ -67,31 +67,47 @@ export function societyCounts(tree: SocietyTree): SocietyCounts {
  * What to actually show for one team: failed agents (always — a failure must never be hidden), the running
  * frontier, and up to DONE_CAP finished, then "+K more".
  *
- * `runningBudget` bounds the ONLY unbounded dimension: a big swarm's parallel running members. Absent ⇒
- * every running agent shows (the calm default). Present (viewport too small for the whole crew) ⇒ running
- * agents are shown until the shared budget is spent, then collapsed to "+K working" — so the panel can never
- * grow past the terminal and push the composer off-screen. It is a MUTABLE cursor threaded across the tree in
- * render order, so the top-of-tree frontier stays visible and later nodes collapse first.
+ * The optional budgets are mutable cursors threaded across the tree in render order, so a viewport-sized panel
+ * keeps actionable failures and the top-of-tree frontier visible while later rows collapse first.
  */
 export function partitionAgents(
   agents: readonly SocietyTreeAgent[],
   runningBudget?: { remaining: number },
-): { readonly visible: readonly SocietyTreeAgent[]; readonly hiddenDone: number; readonly hiddenRunning: number } {
+  rowBudget?: { remaining: number },
+): { readonly visible: readonly SocietyTreeAgent[]; readonly hiddenDone: number; readonly hiddenRunning: number; readonly hiddenFailed: number } {
   const running = agents.filter((a) => a.status === "running");
   const failed = agents.filter((a) => a.status === "failed");
   const done = agents.filter((a) => a.status === "ok");
   let shownRunning = running;
   let hiddenRunning = 0;
-  if (runningBudget !== undefined) {
+  let shownFailed = failed;
+  let hiddenFailed = 0;
+  let shownDone = done.slice(0, DONE_CAP);
+
+  if (rowBudget !== undefined) {
+    // Failures are the actionable frontier, so reserve the viewport for them before working or settled rows.
+    shownFailed = failed.slice(0, Math.max(0, rowBudget.remaining));
+    hiddenFailed = failed.length - shownFailed.length;
+    rowBudget.remaining -= shownFailed.length;
+    shownRunning = running.slice(0, Math.max(0, rowBudget.remaining));
+    hiddenRunning = running.length - shownRunning.length;
+    rowBudget.remaining -= shownRunning.length;
+    shownDone = done.slice(0, Math.min(DONE_CAP, Math.max(0, rowBudget.remaining)));
+    rowBudget.remaining -= shownDone.length;
+  } else if (runningBudget !== undefined) {
     const canShow = Math.max(0, runningBudget.remaining);
     shownRunning = running.slice(0, canShow);
     hiddenRunning = running.length - shownRunning.length;
     runningBudget.remaining -= shownRunning.length;
   }
-  const shownDone = done.slice(0, DONE_CAP);
-  // Keep source order stable (running/done interleaved as they appear) but never drop a FAILED agent.
-  const keep = new Set<SocietyTreeAgent>([...shownRunning, ...failed, ...shownDone]);
-  return { visible: agents.filter((a) => keep.has(a)), hiddenDone: done.length - shownDone.length, hiddenRunning };
+  // Keep source order stable (running/failed/done interleaved as they appear).
+  const keep = new Set<SocietyTreeAgent>([...shownRunning, ...shownFailed, ...shownDone]);
+  return {
+    visible: agents.filter((a) => keep.has(a)),
+    hiddenDone: done.length - shownDone.length,
+    hiddenRunning,
+    hiddenFailed,
+  };
 }
 
 function statusGlyph(status: SocietyStatus, spinner: string): string {
@@ -172,16 +188,17 @@ function AgentRow({ theme, agent, prefix, labelWidth, spinner, now }: WithTheme 
 }
 
 /** Render one node (team / subtask): its header line with a tree connector, its agents, then its child nodes. */
-function NodeBranch({ theme, tree, nodeId, prefix, isLast, cels, frameBase, order, now, runningBudget }: WithTheme & {
+function NodeBranch({ theme, tree, nodeId, prefix, isLast, cels, frameBase, order, now, runningBudget, rowBudget }: WithTheme & {
   readonly tree: SocietyTree; readonly nodeId: string; readonly prefix: string; readonly isLast: boolean;
   readonly cels: readonly string[]; readonly frameBase: number; readonly order: ReadonlyMap<string, number>; readonly now: number;
   readonly runningBudget?: { remaining: number } | undefined;
+  readonly rowBudget?: { remaining: number } | undefined;
 }) {
   const node: SocietyTreeNode | undefined = tree.nodes.get(nodeId);
   if (node === undefined) return null;
   const connector = isLast ? "╰ " : "├ ";
   const childPrefix = prefix + (isLast ? "  " : "│ ");
-  const { visible, hiddenDone, hiddenRunning } = partitionAgents(node.agents, runningBudget);
+  const { visible, hiddenDone, hiddenRunning, hiddenFailed } = partitionAgents(node.agents, runningBudget, rowBudget);
   const labelWidth = Math.min(MAX_LABEL, visible.reduce((w, a) => Math.max(w, a.label.length), 0));
   const running = node.agents.some((a) => a.status === "running");
   // The team header pulses on the BASE frame (calm anchor); the agents below it carry the phase-offset wave.
@@ -197,6 +214,9 @@ function NodeBranch({ theme, tree, nodeId, prefix, isLast, cels, frameBase, orde
       {visible.map((agent) => (
         <AgentRow key={agent.id} theme={theme} agent={agent} prefix={`${childPrefix}  `} labelWidth={labelWidth} spinner={agentSpinner(cels, frameBase, order, agent.id)} now={now} />
       ))}
+      {hiddenFailed > 0 ? (
+        <Box><Text color={theme.danger}>{`${childPrefix}  + ${hiddenFailed} failed`}</Text></Box>
+      ) : null}
       {hiddenRunning > 0 ? (
         <Box><Text color={theme.accent}>{`${childPrefix}  + ${hiddenRunning} working`}</Text></Box>
       ) : null}
@@ -204,7 +224,7 @@ function NodeBranch({ theme, tree, nodeId, prefix, isLast, cels, frameBase, orde
         <Box><Text color={theme.dim}>{`${childPrefix}  + ${hiddenDone} more done`}</Text></Box>
       ) : null}
       {node.childIds.map((childId, i) => (
-        <NodeBranch key={childId} theme={theme} tree={tree} nodeId={childId} prefix={childPrefix} isLast={i === node.childIds.length - 1} cels={cels} frameBase={frameBase} order={order} now={now} runningBudget={runningBudget} />
+        <NodeBranch key={childId} theme={theme} tree={tree} nodeId={childId} prefix={childPrefix} isLast={i === node.childIds.length - 1} cels={cels} frameBase={frameBase} order={order} now={now} runningBudget={runningBudget} rowBudget={rowBudget} />
       ))}
     </Box>
   );
@@ -212,9 +232,6 @@ function NodeBranch({ theme, tree, nodeId, prefix, isLast, cels, frameBase, orde
 
 /** Reserved lines the panel needs beyond the agent rows: header + goal + mesh section + footer + margins. */
 const PANEL_CHROME_ROWS = 10;
-/** Never collapse the running frontier below this, even on a tiny terminal — some crew must always be visible. */
-const MIN_RUNNING_SHOWN = 3;
-
 export interface SocietyActivityPanelProps extends WithTheme {
   readonly tree: SocietyTree;
   readonly frames?: readonly string[];
@@ -260,12 +277,11 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
   // Document-order ordinal per agent → its phase offset in the swarm wave (adjacent agents 1 frame apart).
   const order = agentRenderOrder(tree);
 
-  // Viewport bound: a large parallel crew must not render taller than the terminal (which would shove the
-  // composer off-screen). When maxRows is supplied and the crew won't fit, cap the running frontier via a
-  // shared cursor threaded through the tree in render order; the overflow shows as "+K working". Absent, or
-  // when the crew already fits, ⇒ undefined ⇒ every running member shows (unchanged default).
-  const runningBudget = maxRows !== undefined && counts.running > Math.max(MIN_RUNNING_SHOWN, maxRows - PANEL_CHROME_ROWS)
-    ? { remaining: Math.max(MIN_RUNNING_SHOWN, maxRows - PANEL_CHROME_ROWS) }
+  // Viewport bound: a large crew must not render taller than the terminal (which would shove the composer
+  // off-screen). Failed rows use the same shared cursor as working rows, so a swarm with hundreds of failures
+  // gets a "+K failed" line instead of flooding the terminal. Absent ⇒ every member shows (the default in tests).
+  const rowBudget = maxRows !== undefined
+    ? { remaining: Math.max(0, maxRows - PANEL_CHROME_ROWS) }
     : undefined;
 
   // Society-total elapsed (from the root `plan` → now while working, else the last agent to finish). Covers
@@ -292,9 +308,8 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
     : counts.running > 0 ? theme.accent
     : synthesizing ? theme.highlight : theme.success;
   // The goal (root) and the agents that hang directly off it (a flat / depth-0 society with no sub-teams).
-  // Root agents draw first, so they consume the running budget before the team branches (top-of-tree frontier
-  // stays visible; deeper teams collapse first when the viewport is tight).
-  const { visible: rootAgents, hiddenDone: rootHidden, hiddenRunning: rootHiddenRunning } = partitionAgents(root.agents, runningBudget);
+  // Root agents draw first, so the shared row budget fills from the top of the tree before child branches.
+  const { visible: rootAgents, hiddenDone: rootHidden, hiddenRunning: rootHiddenRunning, hiddenFailed: rootHiddenFailed } = partitionAgents(root.agents, undefined, rowBudget);
   const rootLabelWidth = Math.min(MAX_LABEL, rootAgents.reduce((w, a) => Math.max(w, a.label.length), 0));
 
   return (
@@ -316,10 +331,11 @@ export function SocietyActivityPanel({ theme, tree, frames = TUI_SPINNER_FRAMES,
       {rootAgents.map((agent) => (
         <AgentRow key={agent.id} theme={theme} agent={agent} prefix={"  "} labelWidth={rootLabelWidth} spinner={agentSpinner(cels, frameBase, order, agent.id)} now={now} />
       ))}
+      {rootHiddenFailed > 0 ? <Box><Text color={theme.danger}>{`  + ${rootHiddenFailed} failed`}</Text></Box> : null}
       {rootHiddenRunning > 0 ? <Box><Text color={theme.accent}>{`  + ${rootHiddenRunning} working`}</Text></Box> : null}
       {rootHidden > 0 ? <Box><Text color={theme.dim}>{`  + ${rootHidden} more done`}</Text></Box> : null}
       {root.childIds.map((childId, i) => (
-        <NodeBranch key={childId} theme={theme} tree={tree} nodeId={childId} prefix={""} isLast={i === root.childIds.length - 1} cels={cels} frameBase={frameBase} order={order} now={now} runningBudget={runningBudget} />
+        <NodeBranch key={childId} theme={theme} tree={tree} nodeId={childId} prefix={""} isLast={i === root.childIds.length - 1} cels={cels} frameBase={frameBase} order={order} now={now} rowBudget={rowBudget} />
       ))}
       {/* LIVE MESH — members DM each other over the open bus; showing the newest few makes the cooperation
           visible AS IT HAPPENS (the black-box frontier hides this entirely). `↔` marks a cross-team message. */}

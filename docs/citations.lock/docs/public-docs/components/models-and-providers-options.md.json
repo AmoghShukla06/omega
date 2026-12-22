@@ -156,7 +156,7 @@
       "packages/core/src/tool-wire-aliases.ts:189-200": [{ "text": "function assignAlias(map: AliasMap, name: string, rules: AliasRules): void {", "sha": "1bcf105722fd" }],
       "packages/core/src/tools.ts:528-545": [{ "text": "register(tool: ToolDefinition): this {", "sha": "5e54c359209e" }],
       "packages/core/src/tools.ts:603-621": [{ "text": "/**", "sha": "db4b2b0c9c2f" }],
-      "packages/core/src/types.ts:2780-2793": [{ "text": "/**", "sha": "2865f98e899d" }],
+      "packages/core/src/types.ts:2781-2794": [{ "text": "/**", "sha": "2865f98e899d" }],
       "packages/core/src/types.ts:337-468": [{ "text": "export interface ModelToolSchema {", "sha": "fcf62e431b7f" }],
       "packages/core/src/types.ts:400-405": [{ "text": "/**", "sha": "c82b499fcc7c" }],
       "packages/core/src/types.ts:408-409": [{ "text": "/** Number of alternative tokens (integer 0..20); requires logprobs: true. Chat Completions only. */", "sha": "406fe7301a95" }],

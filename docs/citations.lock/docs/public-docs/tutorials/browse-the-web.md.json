@@ -40,7 +40,7 @@
       "packages/core/src/runtime.ts:7695-7750": [{ "text": "taskId: journalTaskId,", "sha": "6490eefb31a2" }],
       "packages/core/src/runtime.ts:7764-7812": [{ "text": "// Never restart a completed physical step. Only a safe media replay gets a companion", "sha": "773bcf43e69e" }],
       "packages/core/src/runtime.ts:7799-7856": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "52117b087f0f" }],
-      "packages/core/src/types.ts:2803-2811": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
+      "packages/core/src/types.ts:2804-2812": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
     }
   }
 }

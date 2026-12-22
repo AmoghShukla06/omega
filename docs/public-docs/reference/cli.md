@@ -132,8 +132,7 @@ Getting started:
 
 Build & run agents:
   omega init [dir]                       scaffold an agent project (spec, workflow, eval)
-  omega project export <archive> [--json]  export local chat state as a portable snapshot
-  omega project import <archive> [--json]  import a snapshot into the current workspace
+  omega project export|import <archive> [--json]  move local chat state as a portable snapshot
   omega export --definition <omega-agent.json> --out <dir> [--json]  export an archive as a runnable project
   omega run --spec <file> --input "..."  run an agent spec
   omega validate --spec <file>           validate an agent spec
@@ -919,7 +918,7 @@ Source: `omega help --all`.
 ### `omega society`
 
 ```text
-omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]
+omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 ```
@@ -1865,6 +1864,10 @@ omega account models
 omega account run "..."
 omega account watch <conversationId>
 omega account usage
+omega account org members [list]
+omega account org members invite EMAIL [--role owner|admin|member]
+omega account org members role ACCOUNT_ID ROLE --yes
+omega account org members remove ACCOUNT_ID --yes
 omega account logout
 ```
 

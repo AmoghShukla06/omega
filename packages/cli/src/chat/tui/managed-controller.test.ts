@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SocietyTreeStreamEvent } from "@omega/core";
+import type { SocietyTree } from "../../society/contract.js";
 
 import {
   createManagedTuiController,
@@ -24,6 +26,31 @@ function ephemeral(type: string, extra: Record<string, unknown> = {}): ManagedSt
   return {
     event: { seq: 0, type, conversationId: CONVERSATION.id, ...extra }
   } as ManagedStreamFrame;
+}
+
+function societyFrame(
+  workspaceSequence: number,
+  sequence: number,
+  kind: SocietyTreeStreamEvent["kind"],
+  metadata: Record<string, unknown> = {},
+): ManagedStreamFrame {
+  return frame(workspaceSequence, "activity", {
+    step: {
+      id: `society-step-${workspaceSequence}`,
+      kind: "society",
+      title: "Recorded society",
+      status: "start",
+      detail: {
+        protocol: "omega-society-tree-event/v0",
+        runId: "society-run-1",
+        sequence,
+        timestamp: `2026-07-15T00:00:0${sequence}.000Z`,
+        kind,
+        nodeId: "root-node",
+        metadata,
+      }
+    }
+  });
 }
 
 function frames(values: readonly ManagedStreamFrame[], failure?: Error): AsyncIterable<ManagedStreamFrame> {
@@ -340,6 +367,53 @@ describe("managed TUI controller", () => {
       sources: [{ url: "https://example.test/streamed", title: "Streamed source" }]
     });
     expect(managed?.artifacts[0]).toMatchObject({ href: "http://127.0.0.1:8787/files/artifact-1", sha256: "a".repeat(64) });
+    controller.stop();
+  });
+
+  it("replays the canonical society stream into the same tree view as a local run", async () => {
+    const canonical: SocietyTreeStreamEvent[] = [];
+    const board: unknown[] = [];
+    const trees: SocietyTree[] = [];
+    const sdk = client({
+      streamEvents: () => frames([
+        societyFrame(1, 0, "agent.society.expanded", { goal: "Recorded society" }),
+        societyFrame(2, 1, "agent.task.delegated", { memberId: "agent-1-researcher", objective: "research the question" }),
+        societyFrame(3, 2, "agent.task.progress", { memberId: "agent-1-researcher", text: "checking sources" }),
+        societyFrame(4, 3, "agent.control", { action: "paused", actor: "user", scope: "member", taskId: "agent-1-researcher", memberId: "agent-1-researcher", reason: "inspect this lane" }),
+        societyFrame(5, 4, "agent.task.completed", { memberId: "agent-1-researcher", ok: true, summary: "research complete" }),
+        frame(6, "done")
+      ])
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: memoryStore() });
+
+    await controller.start({
+      ...sink.value,
+      onSocietyTree: (tree) => { if (tree !== undefined) trees.push(tree); },
+      onSocietyEvent: (event) => canonical.push(event),
+      onSocietyBoardEvent: (event) => board.push(event),
+    });
+    controller.submit("Recorded society");
+    await flush();
+
+    expect(canonical.map((event) => event.kind)).toEqual([
+      "agent.society.expanded",
+      "agent.task.delegated",
+      "agent.task.progress",
+      "agent.control",
+      "agent.task.completed",
+    ]);
+    expect(canonical[3]).toMatchObject({ kind: "agent.control", metadata: { action: "paused" } });
+    expect(board).toEqual(canonical);
+    const final = trees.at(-1);
+    expect(final).toMatchObject({ rootId: "root-node", totalAgents: 1 });
+    expect(final?.nodes.get("root-node")?.agents[0]).toMatchObject({
+      id: "agent-1-researcher",
+      label: "researcher",
+      status: "ok",
+      activity: "research complete",
+    });
+    expect(trees.length).toBeGreaterThan(1);
     controller.stop();
   });
 

@@ -59,7 +59,7 @@
       "packages/cli/src/run-spec-file.ts:14-19": [{ "text": "export function strictRunArgs(args: readonly string[]): string[] | undefined {", "sha": "fb51811475ef" }, { "text": "export function strictRunArgs(args: readonly string[]): string[] | undefined {", "sha": "fb51811475ef" }],
       "packages/cli/src/serve-command.ts:208-210": [{ "text": "if (args.includes(\"--help\") || args.includes(\"-h\")) {", "sha": "cc7b91d4b03f" }],
       "packages/cli/src/setup-command.ts:192-196": [{ "text": "const named = setupProviderFlag(args);", "sha": "489dc45f3dcb" }],
-      "packages/cli/src/society-run-command.ts:87": [{ "text": "export const SOCIETY_RUN_BUDGET_EXIT = 3;", "sha": "784212856ce2" }],
+      "packages/cli/src/society-run-command.ts:88": [{ "text": "export const SOCIETY_RUN_BUDGET_EXIT = 3;", "sha": "784212856ce2" }],
       "packages/cli/src/unrecognised-option.ts:22-29": [{ "text": "export function unrecognisedOptionRefusal(token: string, position: number, declared: DeclaredFlags): string {", "sha": "b35a3a251a64" }],
       "packages/cli/src/web-command.ts:1710-1711": [{ "text": "/** The first argument `omega web` does not take: a flag it ignored, named only by its position, or a stray word, as typed; undefined when there is none. */", "sha": "1349cc5fb18a" }],
       "packages/cli/src/worker-exit-code.ts:14": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "2f93ed27b434" }],
