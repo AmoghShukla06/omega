@@ -3590,25 +3590,27 @@ async function continueSessionSummaries(args: readonly string[], io: ChatCommand
 
 /**
  * The word after a bare `--continue`. With a prompt beside it (`--continue "<title>" "<prompt>"`) it is a title, as it
- * always was: one match gets the prompt, and no match exits 1. On its own it is a prompt, except where it matches a
- * saved session's title: that form has always reopened the session, so it still does. Both say which session was chosen.
- * Anything unclear is refused before a turn is paid for.
+ * always was: one match gets the prompt, and no match exits 1. On its own it still reopens the session whose title it
+ * matches. Both say which session was chosen. Where nothing matches, a word typed at a terminal is a prompt; without a
+ * terminal it is refused, as before, so a script whose session was renamed never pays for a turn in another one.
  */
 async function resolveContinueWord(
   args: readonly string[],
   io: ChatCommandIo
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
+  const at = chatContinueWordIndex(args);
   const word = chatContinueWord(args);
   if (word === undefined || parseChatContinueFlag(args).title !== undefined) return { args };
-  const at = args.indexOf("--continue");
-  const titled = [...args.slice(0, at), `--continue=${word}`, ...args.slice(at + 2)];
+  const titled = [...args.slice(0, at - 1), `--continue=${word}`, ...args.slice(at + 1)];
   if (valueAfter(args, "--session") !== undefined) return { args: titled }; // the id wins and the title is ignored, as before
-  const words = chatPromptArgument(titled) === undefined ? undefined : chatPromptArgument(args)?.text;
+  const prompt = chatPromptArgument(titled)?.text;
+  const words = prompt === undefined ? undefined : word.startsWith("-") ? `${word} ${prompt}` : chatPromptArgument(args)?.text;
   let summaries: ReturnType<typeof chatSessionSummaries> | undefined; let unreadable = 0;
   try {
     summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const choice = resolveContinueWordAsTitle(summaries, word, words, unreadable);
+  const atTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? io.isTty === true : process.stdin.isTTY === true);
+  const choice = resolveContinueWordAsTitle(summaries, word, { words, unreadable, atTerminal });
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {
@@ -3622,7 +3624,7 @@ async function resolveContinueWord(
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { chatContinueWord, formatContinueWordRefusal, resolveContinueWordAsTitle } from "./chat/session-switch.js";
+import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle } from "./chat/session-switch.js";
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
 import { closeEarlierEdits, dropRefusedEdit } from "./chat/edit-history-surface.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.

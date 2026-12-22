@@ -11625,7 +11625,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
   }, 60_000);
 
   // `exit`, `session` and `sent` are what the published 1.9.0 does with each form, except where the row says "new".
-  it.each<{ readonly args: readonly string[]; readonly exit: number; readonly session?: string; readonly sent?: string; readonly says?: string }>([
+  it.each<{ readonly args: readonly string[]; readonly exit: number; readonly session?: string; readonly sent?: string; readonly says?: string; readonly stdin?: AsyncIterable<string>; readonly tty?: boolean; readonly name?: string }>([
     { args: ["--continue", "parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "parser fix" matches its title "Parser fix".' },
     { args: ["--continue", "PARSER", "do it"], exit: 0, session: "s-parser", sent: "do it", says: 'Reopening session s-parser: "PARSER" matches its title "Parser fix".' },
     { args: ["do it", "--continue", "parser fix"], exit: 0, session: "s-parser", sent: "do it" },
@@ -11642,22 +11642,44 @@ describe("chatCommand (X7 /init + command palette)", () => {
     { args: ["--continue", ""], exit: 0, session: "s-last" },
     { args: ["--continue", "", "do it"], exit: 0, session: "s-last", sent: "do it" },
     { args: ["--continue", "--", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" }, // the command the refusal prints; new
-    { args: ["--continue", "repair the bug"], exit: 0, session: "s-last", sent: "repair the bug" } // new: 1.9.0 exits 1
-  ])("--continue with a title and a prompt: $args", async ({ args, exit, session, sent, says }) => {
+    { args: ["--continue", "parser fix"], name: "piped text", exit: 0, session: "s-parser", sent: "msg", stdin: scriptedLines(["msg"]) },
+    { args: ["--continue", "repair the bug"], name: "piped text", exit: 1, says: 'Send it as a prompt: omega chat --continue -- "repair the bug"', stdin: scriptedLines(["msg"]) },
+    { args: ["--continue", "repair the bug"], name: "empty pipe", exit: 1, says: "without a terminal a prompt needs `--` before it. No turn ran.", stdin: scriptedLines([]) },
+    { args: ["--continue", "repair the bug"], name: "blank lines", exit: 1, stdin: scriptedLines(["", "  "]) },
+    { args: ["--continue", "repair the bug"], name: "open silent pipe", exit: 1, stdin: { [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<string>>(() => undefined) }) } },
+    { args: ["--continue", "s-docs1"], name: "a session id", exit: 1, says: "Reopen the session: omega chat --session s-docs1" },
+    { args: ["--continue", "s-docs1", "do it"], name: "a session id", exit: 1, says: "it is the id of a saved session, not a title. No turn ran." },
+    { args: ["--continue", "chat-0b7f3c52-6f0e-4c1c-9d0a-2f6f0f3b9a11"], name: "the id of a session that is gone", exit: 1, says: "no saved session in this project has that id or title" },
+    { args: ["--continue", "-5 fix"], exit: 1, says: 'Send it as a prompt: omega chat --continue -- "-5 fix"' },
+    { args: ["--continue", "-5 fix", "do it"], exit: 1, says: 'omega chat --continue -- "-5 fix do it"' },
+    { args: ["--continue", "--", "-5 fix"], exit: 0, session: "s-last", sent: "-5 fix" },
+    // At a terminal.
+    { args: ["--continue", "parser fix", "do it"], tty: true, exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue", "zzz", "do it"], tty: true, exit: 1 },
+    { args: ["--continue", "s-docs1"], tty: true, exit: 1, says: "Reopen the session: omega chat --session s-docs1" },
+    { args: ["--continue", "-5 fix"], tty: true, exit: 1 },
+    // new: 1.9.0 exits 1 here,
+    { args: ["--continue", "repair the bug"], tty: true, exit: 0, session: "s-last", sent: "repair the bug" },
+    // opens the last session here,
+    { args: ["--continue", "--continue", "parser fix"], exit: 0, session: "s-parser" },
+    // and answers in a new session here.
+    { args: ["--continue=parser fix", "do it"], exit: 0, session: "s-parser", sent: "do it" },
+    { args: ["--continue=zzz", "do it"], exit: 1, says: 'no saved session titled "zzz" in this project.' }
+  ])("--continue with a title and a prompt: $args $name", async ({ args, exit, session, sent, says, stdin, tty = false }) => {
     const store = new InMemoryDurableRunStore();
     const provider = new InputCapturingProvider();
-    const launch = async (launchArgs: readonly string[], lines: string[]) => {
+    const launch = async (launchArgs: readonly string[], input: AsyncIterable<string>, stdinIsTty = false) => {
       const out = capture();
       const code = await chatCommand(["--model", "fixture-capture", ...launchArgs], {
-        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), sessionStore: store, stdin: scriptedLines(lines)
+        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), sessionStore: store, stdin: input, stdinIsTty
       });
       return { code, text: out.text() };
     };
     for (const [id, title] of [["s-parser", "Parser fix"], ["s-docs1", "docs one"], ["s-docs2", "docs two"], ["s-last", undefined]] as const) {
-      await launch(["--session", id], [`hello from ${id}`, ...(title !== undefined ? [`/title ${title}`] : []), "/exit"]);
+      await launch(["--session", id], scriptedLines([`hello from ${id}`, ...(title !== undefined ? [`/title ${title}`] : []), "/exit"]));
     }
     provider.userInputs.length = 0;
-    const result = await launch(args, ["/exit"]);
+    const result = await launch(args, stdin ?? scriptedLines(["/exit"]), tty);
     expect(result.code, result.text).toBe(exit);
     expect(provider.userInputs).toHaveLength(sent === undefined ? 0 : 1);
     if (sent !== undefined) expect(provider.lastUserInput).toBe(sent);
@@ -11755,7 +11777,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
       provider,
       workspace,
       memory: new InMemoryMemoryStore(),
-      sessionStore: store
+      sessionStore: store,
+      stdinIsTty: true // typed at a terminal
     });
     expect(prompted.text()).not.toContain("no saved session titled");
     expect(promptedCode).toBe(0);

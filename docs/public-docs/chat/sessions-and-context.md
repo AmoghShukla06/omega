@@ -61,7 +61,7 @@ The first process saved two turns and a title. The second restored both, listed 
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--continue[=title]` | launch flag | off | Reopen the most recently active session in this project that has a saved turn, or the one whose title matches. `omega chat --continue "<prompt>"` runs the prompt as one turn in that session, unless it matches a session's title, whole or in part: then that session is reopened. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title |
+| `--continue[=title]` | launch flag | off | Reopen the most recently active session in this project that has a saved turn, or the one whose title matches. A word after a bare `--continue` reopens the session whose title it matches, whole or in part. Typed at a terminal, a word that matches no title is a prompt for the most recently active session; without a terminal it exits 1. With a prompt after it (`--continue "<title>" "<prompt>"`) the word is always a title |
 | `--session <id>` | launch flag | a new session | Reopen one session by id |
 | `/resume <n\|id>`, `/sessions` | command | none | Switch to another saved session; list this project's sessions, newest first. In the full-screen interface `/sessions` and ⌃X open the resume picker, and `/resume <n>` picks its row `n` |
 | `/history [query]`, `/history --all <query>` | command | the last 12 messages | Show or search this transcript, or every saved session |
@@ -183,6 +183,7 @@ For project instructions, adding files to context and what the model sees after 
 
 - **A title that matches nothing, or several sessions,** makes `--continue=<title>` list the candidates and exit without starting a session. Use `--session <id>` from the list.
 - **A word after a bare `--continue` that matches one session's title,** whole or in part, reopens that session, runs no turn and says so. If it matches several sessions, chat lists them and exits 1 without starting a turn. It does the same when no title matches but a saved session cannot be read.
+- **A word after a bare `--continue` that matches no title** is a prompt when you type the command at a terminal: it runs as one turn in the most recently active session. When standard input is not a terminal, as in a script, a pipe or a CI job, chat exits 1 and runs no turn. From there use `omega chat --continue -- "<prompt>"`. A session id is refused in both places: use `--session <id>`.
 - **`omega chat --continue "<title>" "<prompt>"`** sends the prompt to the session with that title. When no title or several titles match, it exits 1 and sends nothing, so a prompt never reaches another session. `omega chat --continue -- "<prompt>"` always sends a prompt to the most recently active session.
 - **Nothing to continue** (no session in this project has a saved turn): `--continue` prints `no saved sessions in this project yet — starting a new session.` and starts one. When no session has a saved turn but one was given a `/title`, the line reads `no session in this project has a saved turn yet — starting a new session (--continue="<title>" reopens a titled one).`
 - **A corrupt session file** is moved aside to `*.corrupt-<time>` and kept, and a corrupt index is rebuilt from the record files.

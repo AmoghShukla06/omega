@@ -47,7 +47,7 @@ export function chatHelpText(): string {
     ...helpOption("--image <path>", "Attach a local PNG, JPEG, GIF or WebP image; repeat for multiple images."),
     ...helpOption("--attach <path>", "Attach a local text or document file; repeat to preserve command-line order. Text files are included directly."),
     ...helpOption("--session <id>", "Session id; reuse one to resume its transcript and memory (default: new)."),
-    ...helpOption("--continue[=title]", "Last-active session here, or one a title matches; else a \"<prompt>\" runs."),
+    ...helpOption("--continue[=title]", "Last-active session, or a title match; at a terminal, else a \"<prompt>\"."),
     ...helpOption("--workspace <dir>", "Sandbox root for the file, shell and search tools (default: cwd)."),
     ...helpOption("--worktree <name>", "Start in the git worktree <repo>/.omega/worktrees/<name> (made on first use)."),
     ...helpOption("--project <id>", "Project id for memory (default: the folder's name). Alias: --workspace-id."),

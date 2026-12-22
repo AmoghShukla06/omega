@@ -290,29 +290,39 @@ export function formatContinueResolutionFailure(
   ].join("\n");
 }
 
-/** The word right after a bare `--continue`, or undefined. Words after `--` are always the prompt. */
-export function chatContinueWord(args: readonly string[]): string | undefined {
-  const at = args.indexOf("--continue");
+/** Where the word after a bare `--continue` is, or -1. Words after `--` are always the prompt, and `-p` is chat's own flag. */
+export function chatContinueWordIndex(args: readonly string[]): number {
   const end = args.indexOf("--");
-  const word = at < 0 || (end >= 0 && end < at) ? undefined : args[at + 1]?.trim();
-  return word === undefined || word.length === 0 || word.startsWith("-") ? undefined : word;
+  return args.findIndex((word, index) =>
+    index > 0 && args[index - 1] === "--continue" && (end < 0 || index < end) &&
+    word.trim().length > 0 && word !== "-p" && !word.startsWith("--"));
 }
+
+/** The word right after a bare `--continue`, or undefined. */
+export function chatContinueWord(args: readonly string[]): string | undefined {
+  return args[chatContinueWordIndex(args)]?.trim();
+}
+
+/** The id chat gives a new session. */
+const CHAT_SESSION_ID = /^chat-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 
 export type ChatContinueWordChoice =
   | { readonly kind: "prompt" }
   | { readonly kind: "title"; readonly sessionId: string; readonly notice: string }
-  | { readonly kind: "refused"; readonly word: string; readonly reason: "ambiguous_title" | "title_not_found" | "sessions_unreadable"; readonly detail: string; readonly prompt: string; readonly candidates?: readonly { readonly id: string; readonly title: string; readonly createdAt: string }[] };
+  | { readonly kind: "refused"; readonly word: string; readonly reason: "ambiguous_title" | "title_not_found" | "sessions_unreadable"; readonly detail: string; readonly prompt: string; /** The session whose id the word is. */ readonly sessionId?: string; readonly candidates?: readonly { readonly id: string; readonly title: string; readonly createdAt: string }[] };
 
 /**
  * Whether the word after a bare `--continue` names a session. It is matched as `--continue=<title>` is, by
  * {@link resolveContinueTarget}: one match reopens that session. It is refused when several sessions match, and when no
  * title matches but some sessions could not be read (`unreadable`, or `rows` undefined). `words` is the word and the prompt
  * beside it, or undefined when the word is alone. A word with a prompt beside it is always a title: when nothing matches it
- * is refused, so the prompt never reaches another session.
+ * is refused, so the prompt never reaches another session. The same goes for a word alone that is a session id, that starts
+ * with `-` (chat never reads one as a prompt), or that no terminal (`atTerminal`) sent, as from a script or a pipe.
  */
-export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, words?: string, unreadable = 0): ChatContinueWordChoice {
+export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, launch: { readonly words?: string | undefined; readonly unreadable?: number; readonly atTerminal: boolean }): ChatContinueWordChoice {
+  const { words, unreadable = 0, atTerminal } = launch;
   const prompt = words ?? word;
-  const refused = (reason: Extract<ChatContinueWordChoice, { kind: "refused" }>["reason"], detail: string): ChatContinueWordChoice =>
+  const refused = (reason: Extract<ChatContinueWordChoice, { kind: "refused" }>["reason"], detail: string): Extract<ChatContinueWordChoice, { kind: "refused" }> =>
     ({ kind: "refused", word, reason, detail, prompt });
   if (rows === undefined) return refused("sessions_unreadable", "the saved sessions could not be read, so it may be a session title or a prompt");
   const match = resolveContinueTarget(rows, word);
@@ -320,8 +330,13 @@ export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] |
     const candidates = listed(match.candidates);
     return { kind: "refused", word, prompt, reason: "ambiguous_title", detail: `it matches the titles of ${candidates.length} saved sessions`, candidates };
   }
+  const sessionId = rows.find((row) => row.id === word)?.id;
+  if (match.kind === "no-match" && sessionId !== undefined) return { ...refused("title_not_found", "it is the id of a saved session, not a title"), sessionId, candidates: listed(match.candidates) };
   if (match.kind !== "resolved" && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
-  if (match.kind === "no-match" && words !== undefined) return { kind: "refused", word, prompt, reason: "title_not_found", detail: "no saved session in this project has that title", candidates: listed(match.candidates) };
+  if (match.kind === "no-match" && (words !== undefined || !atTerminal || word.startsWith("-") || CHAT_SESSION_ID.test(word))) {
+    const detail = `no saved session in this project has that ${CHAT_SESSION_ID.test(word) ? "id or title" : "title"}`;
+    return { ...refused("title_not_found", words === undefined && !atTerminal ? `${detail}, and without a terminal a prompt needs \`--\` before it` : detail), candidates: listed(match.candidates) };
+  }
   if (match.kind !== "resolved") return { kind: "prompt" };
   const title = quotedForShell(match.title ?? word);
   return {
@@ -339,15 +354,15 @@ function listed(rows: readonly ContinueSessionRow[]): { readonly id: string; rea
 /** Human/JSON copy for a refused `--continue "<word>"` (the process exits without starting a turn). */
 export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice, { kind: "refused" }>, json: boolean): string {
   const next = {
-    title: choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
+    title: choice.sessionId !== undefined ? `omega chat --session ${/^[\w.:-]+$/u.test(choice.sessionId) ? choice.sessionId : quotedForShell(choice.sessionId)}` : choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
     prompt: `omega chat --continue -- ${quotedForShell(choice.prompt)}`
   };
   if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next: { resume: "omega chat --session <id>", newest: "omega chat --continue", ...next } } })}\n`;
   return [
     "",
     `  --continue ${quotedForShell(choice.word)} ${choice.reason === "title_not_found" ? "found nothing" : "is not clear"}: ${choice.detail}. No turn ran.`,
-    ...(choice.candidates ?? []).map((row) => `   · ${row.id}  "${row.title}"`),
-    ...(choice.reason === "title_not_found" && !choice.candidates?.length ? [] : [`  Reopen ${choice.reason === "title_not_found" ? "one of these sessions" : "the session"}: ${next.title}`]),
+    ...(choice.sessionId === undefined ? choice.candidates ?? [] : []).map((row) => `   · ${row.id}  "${row.title}"`),
+    ...(choice.reason === "title_not_found" && choice.sessionId === undefined && !choice.candidates?.length ? [] : [`  Reopen ${choice.reason === "title_not_found" && choice.sessionId === undefined ? "one of these sessions" : "the session"}: ${next.title}`]),
     `  Send ${choice.prompt === choice.word ? "it as a prompt" : "all the words as a prompt to the last-active session"}: ${next.prompt}`,
     ""
   ].join("\n");
