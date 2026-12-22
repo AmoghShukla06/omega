@@ -334,7 +334,7 @@ Shipping is built the same way, with `track_parcel` and `save_case_note`. The re
 
 <details><summary>Source</summary>
 
-The recall search and its query (`packages/core/src/contexts.ts:243-255`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:2007-2025`, `packages/core/src/framework.ts:5135-5163`).
+The recall search and its query (`packages/core/src/contexts.ts:242-254`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:2007-2025`, `packages/core/src/framework.ts:5135-5163`).
 
 </details>
 

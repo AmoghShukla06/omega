@@ -302,7 +302,7 @@ The fused score replaces the additive one, which is kept as `additiveScore`: `pa
 
 <details><summary>Source</summary>
 
-The question is cut at 12,000 characters: `packages/core/src/semantic-goal.ts:3`, `packages/core/src/semantic-goal.ts:21-29`. The runtime also passes the policy's `kinds` and `retrieval`: `packages/core/src/contexts.ts:241-253`. Counts cover only the records this identity may read: `packages/memory/src/memory-explain.ts:214-230`. The `records` option: `packages/memory/src/memory-explain.ts:143-147`.
+The question is cut at 12,000 characters: `packages/core/src/semantic-goal.ts:3`, `packages/core/src/semantic-goal.ts:21-29`. The runtime also passes the policy's `kinds` and `retrieval`: `packages/core/src/contexts.ts:240-252`. Counts cover only the records this identity may read: `packages/memory/src/memory-explain.ts:214-230`. The `records` option: `packages/memory/src/memory-explain.ts:143-147`.
 
 </details>
 

@@ -172,7 +172,7 @@ That default is for a direct call. Agent recall with the source-evidence pack tu
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/stores/memory.ts:5778`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6299-6304`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17544-17552`, `packages/core/src/contexts.ts:4998-5009`.
+Declaration: `packages/memory/src/stores/memory.ts:5778`. Dates and order: `packages/memory/src/memory-record-times.ts:21-22`, `packages/memory/src/memory-record-times.ts:38-60`, `packages/memory/src/memory-record-times.ts:67-71`, `packages/memory/src/memory-record-times.ts:96-130`. Renderer: `packages/memory/src/stores/memory.ts:6299-6304`. Full line only for a fact family with two or more values: `packages/memory/src/memory-record-times.ts:132-167`. Added last, when the pack fits: `packages/memory/src/stores/memory.ts:17544-17552`, `packages/core/src/contexts.ts:4997-5008`.
 
 </details>
 
@@ -807,7 +807,7 @@ dropped mev_ticket: budget
 
 <details><summary>Source</summary>
 
-The error codes are `MemoryReadErrorCode` (`packages/memory/src/read/types.ts:33-40`). `assembleContextPack` catches an error from `memory.search`, goes on with no recalled records and passes the error to its recall observer (`packages/core/src/contexts.ts:242-272`, `packages/core/src/contexts.ts:353-356`).
+The error codes are `MemoryReadErrorCode` (`packages/memory/src/read/types.ts:33-40`). `assembleContextPack` catches an error from `memory.search`, goes on with no recalled records and passes the error to its recall observer (`packages/core/src/contexts.ts:241-271`, `packages/core/src/contexts.ts:345-348`).
 
 </details>
 

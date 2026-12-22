@@ -145,6 +145,8 @@ export interface ChatCompactReceipt {
     readonly provider: string;
     /** The model that wrote the summary, when a fold made a model call. */
     readonly summaryModel?: string;
+    /** Why the configured `compaction.fastModel` did not write the summary, so the active model was used. */
+    readonly fastModelSkipped?: { readonly model: string; readonly reason: string };
   };
   readonly plan: {
     readonly totalMessages: number;
@@ -515,6 +517,7 @@ export function buildCompactReceipt(input: {
   readonly boundary?: ChatCompactReceipt["boundary"];
   readonly summaryUsage?: ModelUsage;
   readonly summaryModel?: string;
+  readonly fastModelSkipped?: ChatCompactReceipt["runtime"]["fastModelSkipped"];
   readonly reason?: string;
 }): ChatCompactReceipt {
   const writesTranscript = input.status === "compacted";
@@ -539,7 +542,8 @@ export function buildCompactReceipt(input: {
     runtime: {
       model: input.model,
       provider: input.providerId,
-      ...(input.summaryModel !== undefined && input.summaryModel !== input.model ? { summaryModel: input.summaryModel } : {})
+      ...(input.summaryModel !== undefined && input.summaryModel !== input.model ? { summaryModel: input.summaryModel } : {}),
+      ...(input.fastModelSkipped !== undefined ? { fastModelSkipped: input.fastModelSkipped } : {})
     },
     plan: {
       totalMessages: input.totalMessages,
@@ -715,6 +719,8 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
       ""
     ].join("\n");
   }
+  const skipped = receipt.runtime.fastModelSkipped;
+  const fastModel = skipped === undefined ? [] : [`  Fast model ${skipped.model} was not used: ${skipped.reason} /compact used the active model ${receipt.runtime.model}.`];
   const kept = receipt[COMPACT_KEPT_TURNS];
   if (receipt.status === "refused" && kept !== undefined) {
     if (kept.kind === "too-short") {
@@ -722,7 +728,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
       return `\n  /compact: kept the turns: ${turnsWord(kept.turns)} (~${kept.foldedTokens} tokens) ${kept.turns === 1 ? "is" : "are"} too short to summarize\n`;
     }
     // S5: one line when the summary would not shrink the transcript; the turns stay as they were.
-    return `\n  /compact: kept the turns: a summary of ${turnsWord(kept.turns)} would not be shorter (~${kept.estTokensAfter} vs ~${kept.estTokensBefore} tokens)\n`;
+    return ["", `  /compact: kept the turns: a summary of ${turnsWord(kept.turns)} would not be shorter (~${kept.estTokensAfter} vs ~${kept.estTokensBefore} tokens)`, ...fastModel, ""].join("\n");
   }
   const lastTurn = receipt.workflow !== undefined ? [`    last turn   : ${formatWorkflowCockpitSummaryForUser(receipt.workflow)}`] : [];
   const focus = receipt.request.instructions !== undefined ? [`  Focus: ${receipt.request.instructions}`] : [];
@@ -732,6 +738,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
       "",
       "  compact: nothing folded — the conversation stays as it was",
       ...(receipt.reason !== undefined ? [`  Why: ${receipt.reason}`] : []),
+      ...fastModel,
       ...lastTurn,
       "  Next: /compact tries again · /context shows the conversation size",
       ""
@@ -757,6 +764,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
     ...(receipt.runtime.summaryModel !== undefined
       ? [`  Summary model: ${receipt.runtime.summaryModel} · $${typeof receipt.summaryUsage?.costUsd === "number" && Number.isFinite(receipt.summaryUsage.costUsd) ? receipt.summaryUsage.costUsd.toFixed(4) : "?"}`]
       : []),
+    ...fastModel,
     ...focus,
     ...lastTurn,
     `  /history shows the summary (${ANTI_STALE_SUMMARY_FRAMING}) and the turns after it.`,

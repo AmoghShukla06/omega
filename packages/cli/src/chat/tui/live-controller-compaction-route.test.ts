@@ -10,6 +10,8 @@ import path from "node:path";
 import { InMemoryMemoryStore } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import { resetModelRegistryCache } from "../../connect/model-registry-overlay.js";
+import { ChatHardBudgetExceededError } from "../hard-budget.js";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 import { createLiveTuiController } from "./live-controller.js";
 
@@ -36,6 +38,9 @@ function collector(): {
 }
 
 const started: { controller: ChatTuiController; root: string }[] = [];
+
+/** Usage a turn reports to push the context past the automatic fold's 90%. */
+const HIGH_PRESSURE = 100_000_000;
 
 async function createController(overlayModels: readonly object[] = []) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-tui-compaction-route-"));
@@ -68,13 +73,33 @@ async function createController(overlayModels: readonly object[] = []) {
   vi.stubEnv("OMEGA_HOME", home);
   resetModelRegistryCache();
   const models: string[] = [];
+  /** The models asked to write a summary, and what the next calls do. */
+  const summaries: string[] = [];
+  const route = {
+    promptTokens: 12,
+    fast: async (_signal?: AbortSignal): Promise<Response | string> =>
+      "Summary of the earlier harbour notes.",
+  };
   const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
-    const model = String((JSON.parse(String(init?.body ?? "{}")) as { model?: unknown }).model);
+    const body = String(init?.body ?? "{}");
+    const model = String((JSON.parse(body) as { model?: unknown }).model);
     models.push(model);
-    const content = model === "route-local-fast" ? "Summary of the earlier harbour notes." : "ok";
-    return Response.json({
-      choices: [{ message: { content } }],
-      usage: { prompt_tokens: 12, completion_tokens: 4 },
+    const summary = body.includes("Summarize the conversation so far");
+    if (summary) summaries.push(model);
+    const content =
+      model === "route-local-fast"
+        ? await route.fast(init?.signal ?? undefined)
+        : summary
+          ? "Main summary of the harbour notes."
+          : "ok";
+    if (typeof content !== "string") return content;
+    const usage = { prompt_tokens: summary ? 12 : route.promptTokens, completion_tokens: 4 };
+    if ((JSON.parse(body) as { stream?: unknown }).stream !== true) {
+      return Response.json({ choices: [{ message: { content }, finish_reason: "stop" }], usage });
+    }
+    const chunk = { choices: [{ index: 0, delta: { content }, finish_reason: "stop" }], usage };
+    return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+      headers: { "content-type": "text/event-stream" },
     });
   }) as typeof fetch;
   const c = collector();
@@ -114,7 +139,7 @@ async function createController(overlayModels: readonly object[] = []) {
       ).toBe(true),
     { timeout: 20_000 },
   );
-  return { controller, c, models };
+  return { controller, c, models, summaries, route, root };
 }
 
 async function compact(
@@ -134,7 +159,29 @@ async function compact(
     .join("\n");
 }
 
+/** Let the automatic fold run: two more turns, the last one reporting a nearly full context. */
+async function foldAutomatically({
+  controller,
+  c,
+  route,
+}: Awaited<ReturnType<typeof createController>>): Promise<string> {
+  const settled = () => c.status.filter((s) => s.settledTurn === true).length;
+  const floor = c.messages.length;
+  for (const promptTokens of [12, 12, HIGH_PRESSURE]) {
+    const before = settled();
+    route.promptTokens = promptTokens;
+    controller.submit("and one more harbour note");
+    await vi.waitFor(() => expect(settled()).toBeGreaterThan(before), { timeout: 20_000 });
+  }
+  await vi.waitFor(() => expect(c.status.at(-1)?.busy).not.toBe(true), { timeout: 20_000 });
+  return c.messages
+    .slice(floor)
+    .map((m) => m.text)
+    .join("\n");
+}
+
 afterEach(async () => {
+  setManagedSettingsSystemPathForTests(undefined);
   vi.unstubAllEnvs();
   resetModelRegistryCache();
   while (started.length > 0) {
@@ -161,6 +208,106 @@ describe("/compact on a configured fast tier", () => {
     const out = await compact(controller, c);
     expect(out).not.toMatch(/exceed the estimated model window/u);
     expect(models.slice(turnCalls), out).toEqual(["route-local-model"]);
+  }, 120_000);
+
+  describe.each(["/compact", "the automatic fold"])("%s", (how) => {
+    const fold = async (session: Awaited<ReturnType<typeof createController>>) =>
+      how === "/compact"
+        ? await compact(session.controller, session.c)
+        : await foldAutomatically(session);
+
+    it("asks the fast model when the managed policy allows it", async () => {
+      const session = await createController();
+      const policy = path.join(session.root, "managed-settings.json");
+      await writeFile(policy, JSON.stringify({ models: { allowlist: ["route-local/*"] } }));
+      setManagedSettingsSystemPathForTests(policy);
+      const out = await fold(session);
+      expect(session.summaries, out).toEqual(["route-local-fast"]);
+      expect(out).not.toContain("was not used");
+    }, 120_000);
+
+    it.each([
+      ["a denied model", JSON.stringify({ models: { denylist: ["route-local-fast"] } })],
+      ["a denied vendor/model", JSON.stringify({ models: { denylist: ["route-local/*-fast"] } })],
+      [
+        "a model off the allowlist",
+        JSON.stringify({ models: { allowlist: ["route-local-model"] } }),
+      ],
+      ["any model when the settings are unreadable", "{ not json"],
+    ])(
+      "never sends the conversation to %s, and says so",
+      async (_name, settings) => {
+        const session = await createController();
+        const policy = path.join(session.root, "managed-settings.json");
+        await writeFile(policy, settings);
+        setManagedSettingsSystemPathForTests(policy);
+        const out = await fold(session);
+        expect(session.models, out).not.toContain("route-local-fast");
+        expect(session.summaries, out).toEqual(["route-local-model"]);
+        expect(out).toMatch(
+          /Fast model route-local-fast was not used: .*(?:managed policy|managed settings failed closed)/u,
+        );
+        expect(out).toContain("folded");
+      },
+      120_000,
+    );
+
+    it.each([
+      [
+        "fails",
+        async () => Response.json({ error: { message: "no such model" } }, { status: 404 }),
+      ],
+      ["returns nothing", async () => ""],
+    ])(
+      "asks the active model once when the fast model %s",
+      async (_name, fast) => {
+        const session = await createController();
+        session.route.fast = fast;
+        const out = await fold(session);
+        expect(session.summaries, out).toEqual(["route-local-fast", "route-local-model"]);
+        expect(out).toContain("Fast model route-local-fast was not used");
+        expect(out).toContain("folded");
+      },
+      120_000,
+    );
+
+    it("asks no second model when the spend cap refuses the fast model's call", async () => {
+      const session = await createController();
+      session.route.fast = async () => {
+        throw new ChatHardBudgetExceededError(1, 1);
+      };
+      await fold(session);
+      expect(session.summaries).toEqual(["route-local-fast"]);
+    }, 120_000);
+
+    it("asks no second model after the user stops the fold", async () => {
+      const session = await createController();
+      session.route.fast = (signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+        });
+      const running = fold(session);
+      await vi.waitFor(() => expect(session.summaries).toEqual(["route-local-fast"]), {
+        timeout: 60_000,
+      });
+      session.controller.interrupt();
+      await running.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(session.summaries).toEqual(["route-local-fast"]);
+    }, 120_000);
+  });
+
+  it("first-run setup binds no model the managed policy denies", async () => {
+    const { controller, root } = await createController();
+    const policy = path.join(root, "managed-settings.json");
+    await writeFile(policy, JSON.stringify({ models: { denylist: ["route-local-model"] } }));
+    setManagedSettingsSystemPathForTests(policy);
+    expect(await controller.completeOnboarding!("route-local")).toEqual({
+      ok: false,
+      reason: 'Model "route-local-model" is blocked by managed policy (models.denylist).',
+    });
+    setManagedSettingsSystemPathForTests(undefined);
+    expect(await controller.completeOnboarding!("route-local")).toMatchObject({ ok: true });
   }, 120_000);
 
   // Last: the held-secret refusal is a process-lifetime latch.

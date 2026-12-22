@@ -181,7 +181,7 @@ To keep a worker polling for new runs, add `idleTimeoutMs: Number.POSITIVE_INFIN
 
 <details><summary>Source</summary>
 
-The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:770-778`. A claim writes the lease: `packages/core/src/runs.ts:1201-1216`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1239-1259`, `packages/core/src/runs.ts:1323-1389`. Leases released when a run ends: `packages/core/src/runs.ts:1261-1321`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1626-1637`.
+The lease store interface and the in-memory one: `packages/core/src/runs-lease-fencing.ts:10-88`. `leaseStore` and `leaseTtlMs`: `packages/core/src/runs.ts:321-334`, `packages/core/src/runs.ts:770-778`. A claim writes the lease: `packages/core/src/runs.ts:1201-1216`. `claimNext` and stale recovery with the lease check: `packages/core/src/runs.ts:1239-1259`, `packages/core/src/runs.ts:1323-1389`. Leases released when a run ends: `packages/core/src/runs.ts:1261-1321`, through the fenced writes (`packages/core/src/runs-lease-fencing.ts:109-199`). The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`.
 
 </details>
 

@@ -1032,7 +1032,7 @@ With the old code, the saved policy has no binding and the next run is not shape
 
 <details><summary>Source</summary>
 
-The binding a promotion records from `capture` (`packages/core/src/contexts.ts:2816-2871`, `packages/core/src/contexts.ts:4389-4396`); the quarantine and the org and user a policy admits (`packages/core/src/contexts.ts:4398-4433`); the promote command's binding (`packages/cli/src/context-command.ts:381-388`).
+The binding a promotion records from `capture` (`packages/core/src/contexts.ts:2808-2863`, `packages/core/src/contexts.ts:4381-4388`); the quarantine and the org and user a policy admits (`packages/core/src/contexts.ts:4390-4425`); the promote command's binding (`packages/cli/src/context-command.ts:381-388`).
 
 </details>
 

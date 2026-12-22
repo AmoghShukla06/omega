@@ -111,7 +111,7 @@ import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
-import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
+import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
 import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
 import {
@@ -214,8 +214,11 @@ export interface ChatSlashCompositionInput {
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
-  /** Resolve an optional compaction fast-tier model without changing the active answer route. */
-  readonly resolveCompactionProvider?: (model: string) => Promise<{ readonly model: string; readonly provider: ModelProvider } | undefined>;
+  /**
+   * Resolve the compaction fast-tier model without changing the active answer route. `refused` says why it may not or
+   * cannot be used; undefined means this session keeps compaction on the active route.
+   */
+  readonly resolveCompactionProvider?: (model: string) => Promise<{ readonly model: string; readonly provider: ModelProvider } | { readonly refused: string } | undefined>;
   /**
    * the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
    * the model id). A live `/model` switch changes it; `/status`, `/config`, `/doctor`, `/model` and `/login`
@@ -1732,6 +1735,7 @@ export function createChatSlashComposition(
         // --json), never a thrown error: nothing was folded, and the caller is told why.
         let summaryUsage: ModelUsage | undefined;
         let summaryModel: string | undefined;
+        let fastModelSkipped: ChatCompactReceipt["runtime"]["fastModelSkipped"];
         const foldedNothing = (status: "cancelled" | "refused", reason: string) => buildCompactReceipt({
           args: compactArgs,
           plan,
@@ -1744,7 +1748,8 @@ export function createChatSlashComposition(
           providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
           ...(summaryUsage !== undefined ? { summaryUsage } : {}),
-          ...(summaryModel !== undefined ? { summaryModel } : {})
+          ...(summaryModel !== undefined ? { summaryModel } : {}),
+          ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {})
         });
         const refuseBeforeCall = (reason: string) => {
           const receipt = foldedNothing("refused", reason);
@@ -1763,16 +1768,6 @@ export function createChatSlashComposition(
         // The workflow/tool projection wrapper on the registry does not advertise route limits.
         const provider = input.getProvider?.() ?? input.provider;
         if (provider.id !== input.getActiveProviderId()) return refuseBeforeCall("the active model changed; could not size the complete summary request");
-        let summaryProvider = provider;
-        if (compactionSettings.fastModel !== undefined && compactionSettings.fastModel !== input.getModel()) {
-          const resolved = await input.resolveCompactionProvider?.(compactionSettings.fastModel);
-          // A surface without a non-mutating resolver, or a temporarily unavailable fast model, keeps
-          // compaction usable on the active route rather than turning a preference into a hard failure.
-          if (resolved !== undefined) {
-            summaryProvider = resolved.provider;
-            summaryModel = resolved.model;
-          }
-        }
         const instructions = automatic ? COMPACT_HELPER_INSTRUCTIONS : (agent.instructions ?? "");
         const messages: Message[] = [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }];
         const outputReserve = (model: string, route: ModelProvider) => {
@@ -1780,50 +1775,70 @@ export function createChatSlashComposition(
           const reserve = Math.min(4096, Math.floor(window / 4), route.limits?.outputTokens?.value ?? 4096);
           return Number.isSafeInteger(reserve) && reserve >= 1 && estimateContextTokens(messages) + reserve <= window ? reserve : undefined;
         };
-        let maxOutputTokens = outputReserve(summaryModel ?? input.getModel(), summaryProvider);
-        if (maxOutputTokens === undefined && summaryModel !== undefined) {
-          // A fast tier too small for this fold is the same preference: fold on the active route instead.
-          summaryProvider = provider;
-          summaryModel = undefined;
-          maxOutputTokens = outputReserve(input.getModel(), provider);
-        }
-        if (maxOutputTokens === undefined) {
-          return refuseBeforeCall("the complete selected transcript and summary output reserve exceed the estimated model window");
-        }
-        let summaryRun: Pick<RunOutput, "id" | "traceId" | "content">;
-        const fastSummary = summaryProvider !== provider || (summaryModel !== undefined && summaryModel !== input.getModel());
-        if (automatic || fastSummary) {
-          // A normal agent turn admits a working view of history, not necessarily the messages
-          // it was given. Dispatch the complete helper request without that view or a tool loop.
-          const dispatchProvider = fastSummary
-            ? summaryProvider
-            : input.app.runtime.providers.get(provider.id);
-          summaryModel ??= summaryProvider.route?.modelId ?? summaryProvider.requestModel ?? input.getModel();
-          const response = await generateViaStream(dispatchProvider, {
-            agent: { id: "chat-compaction", name: "Chat compaction", model: summaryModel, instructions },
+        // A normal agent turn admits a working view of history, not necessarily the messages
+        // it was given. Dispatch the complete helper request without that view or a tool loop.
+        const helperSummary = async (route: ModelProvider, model: string, maxOutputTokens: number): Promise<Pick<RunOutput, "id" | "traceId" | "content"> | undefined> => {
+          summaryModel = model;
+          const response = await generateViaStream(route, {
+            agent: { id: "chat-compaction", name: "Chat compaction", model, instructions },
             messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
             ...(signal !== undefined ? { signal } : {})
-          }, { stream: spendBudgetLedgerForProvider(summaryProvider) === undefined });
+          }, { stream: spendBudgetLedgerForProvider(route) === undefined });
           summaryUsage = reportedUsageForSpendResponse(response);
           // The helper call is session spend: /cost and the session token and cost budgets count it.
           input.getSessionSpend?.()?.add(summaryUsage);
-          if (response.truncation || response.decline || response.toolCalls?.length || response.handoff) {
-            return foldedNothing("refused", "the helper did not return a complete text summary");
-          }
+          if (response.truncation || response.decline || response.toolCalls?.length || response.handoff) return undefined;
           const id = randomUUID();
-          summaryRun = { id, traceId: id, content: response.content };
-        } else {
-          summaryModel ??= input.getModel();
-          // Keep manual compaction's memory selection and metering, but pin the complete rendered
-          // transcript outside its context manager's evictable working set.
-          const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
-          const run = await input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
-            input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],
-            ...(input.userId !== undefined ? { userId: input.userId } : {}),
-            ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
-          summaryRun = run;
-          summaryUsage = run.usage;
+          return { id, traceId: id, content: response.content };
+        };
+        let summaryRun: Pick<RunOutput, "id" | "traceId" | "content"> | undefined;
+        // The fast tier is a preference: whatever keeps it from writing the summary is reported, and the active model
+        // is asked once. A stop is not such a failure (see isCompactionStop): it ends the fold.
+        const { fastModel } = compactionSettings;
+        if (fastModel !== undefined && fastModel !== input.getModel()) {
+          const skipFast = (reason: string) => { fastModelSkipped = { model: fastModel, reason }; };
+          const fast = await input.resolveCompactionProvider?.(fastModel);
+          if (fast !== undefined && "refused" in fast) skipFast(fast.refused);
+          else if (fast !== undefined) {
+            const reserve = outputReserve(fast.model, fast.provider);
+            if (reserve === undefined) skipFast("its context window cannot hold the summary request.");
+            else {
+              try {
+                summaryRun = await helperSummary(fast.provider, fast.model, reserve);
+                if (summaryRun === undefined || contentToText(summaryRun.content).trim().length === 0) {
+                  summaryRun = undefined;
+                  skipFast("it did not return a complete text summary.");
+                }
+              } catch (error) {
+                if (isCompactionStop(error, signal)) throw error;
+                skipFast(`its call failed (${redactSensitiveText(error instanceof Error ? error.message : String(error)).split("\n", 1)[0]!.slice(0, 200)}).`);
+              }
+            }
+          }
+          if (signal?.aborted === true) return foldedNothing("cancelled", "stopped before anything was folded");
+        }
+        if (summaryRun === undefined) {
+          const maxOutputTokens = outputReserve(input.getModel(), provider);
+          if (maxOutputTokens === undefined) {
+            const reason = "the complete selected transcript and summary output reserve exceed the estimated model window";
+            return summaryModel === undefined ? refuseBeforeCall(reason) : foldedNothing("refused", reason); // the fast model was already asked
+          }
+          if (automatic) {
+            summaryRun = await helperSummary(input.app.runtime.providers.get(provider.id), provider.route?.modelId ?? provider.requestModel ?? input.getModel(), maxOutputTokens);
+            if (summaryRun === undefined) return foldedNothing("refused", "the helper did not return a complete text summary");
+          } else {
+            summaryModel = input.getModel();
+            // Keep manual compaction's memory selection and metering, but pin the complete rendered
+            // transcript outside its context manager's evictable working set.
+            const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
+            const run = await input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
+              input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [transcript],
+              ...(input.userId !== undefined ? { userId: input.userId } : {}),
+              ...(signal !== undefined ? { signal } : {})
+            }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: { maxOutputTokens }, failOnOutputTruncation: true });
+            summaryRun = run;
+            summaryUsage = run.usage;
+          }
         }
         // A stop that raced the summary's arrival still means stop: nothing is folded.
         if (signal?.aborted === true) {
@@ -1871,6 +1886,7 @@ export function createChatSlashComposition(
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
           ...(summaryUsage !== undefined ? { summaryUsage } : {}),
           ...(summaryModel !== undefined ? { summaryModel } : {}),
+          ...(fastModelSkipped !== undefined ? { fastModelSkipped } : {}),
           summary
         });
       }
@@ -2572,3 +2588,13 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
 import { modelRegistryConfigView } from "./model-registry-config.js";
+import { OmegaSpendBudgetExceededError } from "@omega/core";
+import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
+import { findChatHardBudgetExceededError } from "./hard-budget.js";
+import { redactSensitiveText } from "./local-diagnostics.js";
+
+/** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
+function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || isHeldSecretAdmissionRefused()
+    || error instanceof OmegaSpendBudgetExceededError || findChatHardBudgetExceededError(error) !== undefined;
+}

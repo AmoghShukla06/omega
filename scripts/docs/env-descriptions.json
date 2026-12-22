@@ -609,7 +609,7 @@
     },
     "OMEGA_ANTHROPIC_ADAPTIVE_MAX_TOKENS": {
       "group": "Model endpoints",
-      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5437`)."
+      "description": "Floor for `max_tokens` when core's Anthropic provider uses adaptive thinking, so thinking cannot use up the whole answer budget. The default is 32000, also used for a non-numeric or `0` value (`packages/core/src/models.ts:5443`)."
     },
     "OMEGA_VERTEX_PROJECT": {
       "group": "Vertex credentials",

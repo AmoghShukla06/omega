@@ -979,6 +979,46 @@ describe("context chat surface", () => {
     }
   });
 
+  it("imports whole rules from auto-memory and reports every block it drops", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-whole-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-whole-home-"));
+    try {
+      const claudeMemory = path.join(home, ".claude", "projects", root.replaceAll(path.sep, "-"), "memory");
+      mkdirSync(claudeMemory, { recursive: true });
+      writeFileSync(path.join(claudeMemory, "MEMORY.md"), [
+        "---",
+        "name: staging",
+        "---",
+        "Use pnpm in this repository.",
+        "",
+        "- Delete the staging bucket only",
+        "after the export job is green.",
+        "",
+        "1. Drop a table only",
+        "   after a backup.",
+        "",
+        "## Nothing here",
+        ""
+      ].join("\n"));
+      const memory = new InMemoryMemoryStore();
+      const imported = contextSurface(root, { home, memory });
+      await expect(imported.registry.dispatch("/import claude memory --json", imported.ctx)).resolves.toBe(true);
+      const result = parseJsonLine(imported.out.text()) as {
+        importMemory: { imported: number; scannedEntries: number; skipped: Array<{ reason: string; entry: number }> }
+      };
+      expect((await memory.list()).map((record) => record.content).sort()).toEqual([
+        "Delete the staging bucket only after the export job is green.",
+        "Drop a table only after a backup.",
+        "Use pnpm in this repository."
+      ]);
+      expect(result.importMemory).toMatchObject({ imported: 3, scannedEntries: 5 });
+      expect(result.importMemory.skipped.map(({ reason, entry }) => [reason, entry])).toEqual([["frontmatter", 1], ["heading_only", 5]]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("screens imported auto-memory with the write gate even when the store does not", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-context-auto-memory-gate-"));
     const home = mkdtempSync(path.join(tmpdir(), "omega-auto-memory-gate-home-"));

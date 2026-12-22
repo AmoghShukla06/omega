@@ -20,8 +20,8 @@
       "packages/core/src/runs.ts:321-334": [{ "text": "/**", "sha": "86cd3b5aaac1" }],
       "packages/core/src/runs.ts:770-778": [{ "text": "this.leaseStore = options.leaseStore;", "sha": "18787d1adf87" }],
       "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
-      "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "afb3aea82b18" }],
-      "packages/core/src/sqlite.ts:1626-1637": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
+      "packages/core/src/sqlite.ts:1582-1587": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "33cd668acd2c" }],
+      "packages/core/src/sqlite.ts:1632-1643": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
     }
   }
 }

@@ -443,7 +443,7 @@ What some of them take in the full-screen terminal:
 - A bare `/clear`, and `/clear screen`, clear only the view; the conversation and the stored transcript stay. `/clear context` (or `chat`, `conversation`, `history`) starts a fresh conversation, as `/new` and line-mode `/clear` do.
 - `/keymap vim` and `/keymap default` turn vim keys on and off and save the choice, as `/vim on|off` and `/config keymap=vim|default` do.
 - `/config raw=on|off` runs `/raw on|off`. In a remote session, `/config` or `/settings` assignments for `vim` and `keymap` also stay in this terminal; other backend settings still reach the server.
-- `/import <path>` (an argument with a `/` or a `.`) and `/import status` run the line-mode `/import`: the file becomes your next prompt, or the import setup is listed.
+- `/import <path>` (an argument with a `/` or a `.`) and `/import status` run the line-mode `/import`: the file becomes your next prompt, or the import setup is listed. `/import claude memory` and `/import codex memory` import that tool's local auto-memory as learned conventions; the receipt lists what was skipped, and `/rollback <id>` removes one.
 - The `/login` menu offers an API key, then the Anthropic Console. It offers neither a ChatGPT browser login nor saved Codex reuse. A failed choice shows its reason; `--demo` refuses every choice before it starts.
 
 ## Add your own commands

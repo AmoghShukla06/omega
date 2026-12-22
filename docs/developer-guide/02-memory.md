@@ -601,7 +601,7 @@ but the shape of your latency curve will.
 <details><summary>Source</summary>
 
 - `packages/core/src/sqlite.ts:290-303`
-- `packages/core/src/sqlite.ts:3410-3484`
+- `packages/core/src/sqlite.ts:3421-3495`
 - `packages/memory/src/backends/memory-sqlite-vector.ts:70`
 
 </details>
