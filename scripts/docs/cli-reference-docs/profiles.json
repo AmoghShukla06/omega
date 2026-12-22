@@ -18,7 +18,8 @@
   },
   "subcommandArguments": {
     "create": {
-      "name": "The new profile's name, lower-cased, of up to 64 lower-case letters, digits, `-` and `_`, starting with a letter or digit."
+      "name": "The new profile's name, lower-cased, of up to 64 lower-case letters, digits, `-` and `_`, starting with a letter or digit.",
+      "alias:": "Not an argument: the usage line's note that `new` is another name for `create`."
     },
     "use": {
       "name": "The profile to make active: `default` or a profile created with `omega profiles create`."

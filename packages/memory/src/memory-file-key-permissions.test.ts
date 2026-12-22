@@ -58,3 +58,16 @@ describe.skipIf(!posix)("keyfile permission and ownership guard", () => {
     expect((await new FileMemoryStore(file).get(saved.id))?.content).toBe("x");
   });
 });
+
+it("does not reject Windows key metadata with POSIX permission bits", async () => {
+  const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const file = path.join(await tmp(), "memory.json");
+  try {
+    const saved = await new FileMemoryStore(file).put({ ...base, content: "x" });
+    await chmod(`${file}.key`, 0o644);
+    Object.defineProperty(process, "platform", { ...platformDescriptor, value: "win32" });
+    expect((await new FileMemoryStore(file).get(saved.id))?.content).toBe("x");
+  } finally {
+    Object.defineProperty(process, "platform", platformDescriptor);
+  }
+});

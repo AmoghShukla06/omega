@@ -80,7 +80,7 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 
 - **Crash scrubbing and crash-safe persistence:** before any `tui_crash` (from `TuiCrashBoundary`) or `cli_crash` (from `uncaughtExceptionMonitor`, covering uncaught exceptions and unhandled rejections across CLI, `worker`, and `agent-server` without suppressing Node non-zero crash exits) is queued, the scrubber replaces home directories, workspace roots, local file paths, URLs, emails, bearer tokens, and API key patterns with neutral placeholders (`<home>`, `<workspace>`, `<path>`, `<url>`, `<email>`, `[REDACTED_SECRET]`), computes a deterministic 16-hex FNV-1a `crash_fingerprint`, and persists the scrubbed crash event synchronously to `~/.omega/telemetry-queue.json` so it is delivered on the next run.
 - **Non-blocking delivery:** events batch in memory on an `.unref()` timer. At exit they go to the offline queue, and a short-lived background process sends the queue and exits, so the command you ran never waits on the network. At most one such process runs at a time, and none starts while telemetry is off. As a container's main process, Omega sends the events itself before it exits, waiting at most 500 ms.
-- **Bounded offline queue:** unsent batches persist to `~/.omega/telemetry-queue.json` (mode `0600`), capped at 500 events, 256 KiB, and 7 days TTL; `omega telemetry off` deletes the queue immediately.
+- **Bounded offline queue:** unsent batches persist to `~/.omega/telemetry-queue.json` (mode `0600`), capped at 500 events, 256 KiB, and 7 days TTL; `omega telemetry off` deletes the queue immediately. Each event carries its own random id, kept when a batch is sent again, so PostHog can drop the repeat.
 
 ## Self-hosting
 

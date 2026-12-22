@@ -1222,9 +1222,9 @@ omega models list --provider my-vllm
 | `omega models import <url\|file>` | Reads an OpenAI-compatible `/v1/models` list (vLLM's `max_model_len` becomes the window), OpenRouter's `/api/v1/models` (per-token prices become per-1M), models.dev's `api.json` or LiteLLM's `model_prices_and_context_window.json` (pick one of their providers with `--source-provider`). `--format`, `--provider`, `--only <glob>` and `--dry-run` are optional. A URL must be `https://`; nothing is sent with it, at most 32 MB is read, and only JSON is parsed. A redirect is followed at most 3 times, never from a remote host to this machine or a private network address. |
 | `omega models show <id>`, `validate`, `compaction` | Print an entry, check both files, show or set the compaction settings. |
 | `omega providers add --openai-compatible <base-url>` | Adds a provider. `--auth-env NAME` records the variable that holds the key; `--key-stdin` stores a piped key in the secret store and records only its account id; `--keyless` sends none (the default for a `localhost` URL). `--header Name=Value` or `Name=env:VAR` adds a header. `--discover` lists its `/models` with its own key; a remote provider's redirect to this machine or a private network address is not followed. `--id` may not be a built-in vendor or `gateway`, `vertex`, `echo`, `injected` or `claude-code`. |
-| `omega providers discover <id>`, `list`, `remove <id>` | Discover again later; list custom providers after your accounts; remove one with its models and the key `--key-stdin` stored. |
+| `omega providers discover <id>`, `list`, `remove <id>` | Discover again later; list custom providers after your accounts; remove one with its models and the key `--key-stdin` stored (with `--project`, no stored key is deleted). |
 | `/model add`, `/model edit`, `/models import`, `/provider add` (TUI) | Run the same commands. Without their arguments they ask for each value in turn; a slash command or `cancel` stops. `/provider add` asks for the name of the variable that holds the key, never the key. `/model edit`, `show` and `remove` without `--provider` act on the model of the provider the chat runs on; on the gateway, Vertex or `echo` they ask you to name one (`--provider <id>` or `<provider>/<model>`). |
-| `--project`, `--json` | Write the project's `.omega/models.json`, which wins over the global file once the folder is trusted (`/trust`); print a receipt. |
+| `--project`, `--json` | Write the project's `.omega/models.json`, which applies once the folder is trusted (`/trust`) and wins over the global file, except that [it cannot change your own providers or use your keys](../reference/configuration.md#what-a-project-may-set); print a receipt. `--project` does not take `--key-stdin`. |
 
 <details><summary>Source</summary>
 
@@ -1236,6 +1236,7 @@ omega models list --provider my-vllm
 
 | What happened | What you get |
 | --- | --- |
+| A stream stalls | It stops at `firstByteTimeoutMs` and `streamIdleTimeoutMs` (local: 300 s). |
 | No registered provider has the agent's `model` as its id | `Agent contract blocked: $.model: No provider is registered for model '<model>'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`, before any call |
 | An unknown `vendor:` prefix | `Unknown model vendor '<prefix>' in '<model>'. Known: …`, when the run starts |
 | A models.dev provider Omega has no route for, such as `vercel:` | `Model vendor '<prefix>' (<name>) in '<model>' has no route in Omega: <reason>. Pass an explicit provider.`, when the run starts |

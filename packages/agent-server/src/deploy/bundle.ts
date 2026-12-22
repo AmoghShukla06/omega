@@ -66,7 +66,7 @@ export class BundleError extends Error {
   }
 }
 
-const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
+export const EXCLUDED_DIRECTORIES: Readonly<Record<string, BundleExclusionReason>> = {
   ".omega": "local-state",
   ".omega-artifacts": "local-state",
   node_modules: "dependencies",
@@ -128,7 +128,7 @@ function bundledFileSecretProblem(rel: string, content: Buffer): string | undefi
 
 /** Why a directory is never bundled, or undefined when it is. */
 export function directoryExclusion(name: string): BundleExclusionReason | undefined {
-  return EXCLUDED_DIRECTORIES[name];
+  return Object.hasOwn(EXCLUDED_DIRECTORIES, name) ? EXCLUDED_DIRECTORIES[name] : undefined;
 }
 
 /** True when a project-relative path would be left out of the bundle. */

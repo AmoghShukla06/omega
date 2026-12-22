@@ -323,7 +323,7 @@ The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:346-372`
 ```text
 $ omega run --spec agent.json --input "What is the capital of Portugal?" \
     --backend opneai
-Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai. Known: echo, gateway, vertex, claude-code, anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode. A vendor Omega routes natively (cohere, bedrock, azure, ...) also needs --model <id>.
+Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai. Known: echo, gateway, vertex, claude-code, anthropic, openai, openai-chatgpt, google, groq, openrouter, poe, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, snowflake-cortex, opencode, azure, gitlab, digitalocean. A vendor Omega routes natively (cohere, bedrock, azure, ...) also needs --model <id>.
 (exit status 2)
 ```
 
@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1501-1502`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-75`; exit code 2: `packages/cli/src/cli-main.ts:1501-1502`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
 
 </details>
 

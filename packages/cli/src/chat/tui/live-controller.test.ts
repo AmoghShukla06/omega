@@ -44,6 +44,7 @@ import {
   type LiveControllerLifecycleEvent,
   shouldUseTuiRetryWindow
 } from "./live-controller.js";
+import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTaskTreeReceiptRecord } from "../task-tree-receipts-tool.js";
 import { taskTreeBackgroundContinuationPrompt } from "../task-tree-continuation-hint.js";
 import { CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX } from "../workflow-status-inspection-control.js";
@@ -13070,7 +13071,19 @@ describe("live TUI controller — commands submitted during startup are held, no
       args: ["--model", "fixture"],
       workspaceRoot: process.cwd()
     });
-    const started = controller.start(c.handlers);
+    // The ready step runs the first held line; each later one runs when the line before it settles. The
+    // App does that, so this test does it in the App's place.
+    const queue = tuiTurnQueueOf(controller)!;
+    const started = controller.start({
+      ...c.handlers,
+      onStatus: (status) => {
+        c.handlers.onStatus(status);
+        if (status.settledTurn !== true) return;
+        const next = queue.shiftNext();
+        if (next?.run === "shell") controller.runShell!(next.payload.slice(1));
+        else if (next !== undefined) controller.dispatchSlash!(next.payload);
+      }
+    });
     // Land both BEFORE startup resolves: pre-fix these printed "still starting up — try again in a
     // moment." and dropped the input into the void; now they are held and drained at ready, exactly
     // like a held message (T8).

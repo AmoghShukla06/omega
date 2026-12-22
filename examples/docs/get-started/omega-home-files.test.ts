@@ -61,8 +61,19 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     spelledIn: { file: cli("connect/models-dev.ts"), names: ["model-list.json"] }
   },
   [cli("connect/model-registry-overlay.ts")]: { writes: ["models.json"] },
-  // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json).
-  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
+  // Logging out also removes the key from the connect.json copies in backups/. It names auth.json only in its output.
+  [cli("auth-command.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("user-data-migration.ts"), names: ["backups"] },
+    other: ["auth.json"]
+  },
+  // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json,
+  // ~/.gemini/oauth_creds.json, ~/.qwen/oauth_creds.json, ~/.config/github-copilot/apps.json).
+  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json", "oauth_creds.json", "apps.json"] },
+  // Checks only whether another tool's login file exists; it never opens one and writes nothing.
+  [cli("chat/reusable-login.ts")]: { writes: [], other: ["auth.json", "apps.json"] },
+  // Reads providers.json to list the added providers; providers/provider-store.ts writes it.
+  [cli("connect/providers.ts")]: { writes: [], other: ["providers.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
@@ -105,6 +116,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
   },
   [cli("chat/directory-trust-command.ts")]: { writes: [] },
+  [cli("connect/project-provider-boundary.ts")]: { writes: ["project-providers.json"], derived: ["project-providers.json.lock"], via: cli("chat/directory-trust.ts") },
   [cli("chat/approval-rules.ts")]: { writes: ["approval-rules.key"], other: ["approval-rules.json"] },
   [cli("chat/local-diagnostics.ts")]: { writes: ["local-diagnostics.key"], other: ["local-diagnostics.json"] },
   [cli("chat/session-handoff.ts")]: { writes: ["session-handoff.key"], other: ["handoff-runs.json"] },

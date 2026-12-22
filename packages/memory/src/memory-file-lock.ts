@@ -246,7 +246,7 @@ export async function writeFileExclusively(
   }
   const key = await resolveStoreTarget(filePath, options.pinnedRoot === true); // a link at the document name is refused, and a pinned path must still lie in its root
   const timeoutMs = options.timeoutMs ?? MEMORY_FILE_LOCK_TIMEOUT_MS;
-  await withInProcessTurn(key, () => inHeldDirectory(key, options.pinnedRoot === true, async (held) => { // the lock, the temp, the publish and the cleanup stay in one directory
+  await withInProcessTurn(key, () => inHeldDirectory(key, options.pinnedRoot === true ? writePinOf(options) ?? storeRootPin(path.dirname(key)) : undefined, async (held) => { // the lock, the temp, the publish and the cleanup stay in one directory
     const name = path.basename(key), target = held.entry(name), lockPath = lockPathFor(target);
     const deadline = Date.now() + timeoutMs;
     let delayMs = 1;
@@ -349,7 +349,7 @@ export async function writeFileExclusively(
  */
 export async function writeFileAtomically(filePath: string, contents: string): Promise<void> {
   const target = await resolveStoreTarget(filePath);
-  await inHeldDirectory(target, false, async (held) => {
+  await inHeldDirectory(target, undefined, async (held) => {
     const name = path.basename(target), tmpPath = uniqueTempPath(held.entry(name));
     try {
       await writeSyncedInHeldDirectory(held, tmpPath, contents);
@@ -384,12 +384,12 @@ function heldTemp(temp: string): string {
 }
 
 // ---- r6 D1R-1: a publish runs inside one held directory, and a pinned root must be the directory pinned at construction ----
-import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, type StoreEntryIdentity } from "./store-file-write.js";
+import { HeldStoreDirectory, StoreFileRefusedError, storeRootPin, writePinOf, type StoreDirectoryPin, type StoreEntryIdentity } from "./store-file-write.js";
 
-/** Run `write` with the directory of `key` held (`HeldStoreDirectory`). A pinned root must be the (dev, ino) `pinStoreFilePath` pinned at construction, else it is refused. */
-async function inHeldDirectory(key: string, pinnedRoot: boolean, write: (held: HeldStoreDirectory) => Promise<void>): Promise<void> {
+/** Run `write` with the directory of `key` held (`HeldStoreDirectory`). With a `pin`, taken when the store was constructed, the directory must be the one it names, else it is refused. */
+async function inHeldDirectory(key: string, pin: StoreDirectoryPin | undefined, write: (held: HeldStoreDirectory) => Promise<void>): Promise<void> {
   const directory = path.dirname(key);
-  const held = HeldStoreDirectory.openSync(directory, (pinnedRoot ? storeRootPin(directory) : undefined) ?? null);
+  const held = HeldStoreDirectory.openSync(directory, pin ?? null);
   try { await write(held); } catch (error) { throw held.namedByPath(error); } finally { held.closeSync(); }
 }
 

@@ -13,6 +13,7 @@ import type {
   OmegaRequestOptions,
   OmegaTransport
 } from "./client.js";
+import { seg } from "./path-segment.js";
 
 export type DeploymentRolloutState =
   | "staged"
@@ -172,7 +173,7 @@ function assertDeploymentName(name: string): string {
   if (typeof name !== "string" || !SAFE_DEPLOYMENT_NAME.test(name) || name.includes("..")) {
     throw new RangeError(`Invalid deployment name: ${JSON.stringify(name)}`);
   }
-  return encodeURIComponent(name);
+  return seg(name);
 }
 
 function assertSha256(value: string, field: string): void {

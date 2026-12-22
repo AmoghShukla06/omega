@@ -3816,7 +3816,7 @@ export interface AgentMailboxDeliveryFilter {
 // @public (undocumented)
 export function agentMailboxDeliveryInteractionEventToJson(delivery: AgentMailboxDelivery): JsonObject;
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxDeliveryOptions {
     readonly caller?: AgentReference | AgentEndpoint;
 }
@@ -3887,7 +3887,7 @@ export interface AgentMailboxParticipant {
 // @public (undocumented)
 export type AgentMailboxParticipantRole = "main" | "worker" | "reviewer" | "integrator" | "observer" | "tool" | "human" | "custom";
 
-// @public (undocumented)
+// @public
 export interface AgentMailboxPeerEdge {
     readonly fromId: string;
     readonly toId: string;
@@ -63643,7 +63643,8 @@ export interface OmegaPluginIntegrity {
 // @public
 export function omegaPluginIntegrity(manifest: OmegaPluginManifest, files: readonly OmegaPluginFileDigest[], options?: {
     readonly legacyDigest?: boolean;
-    readonly dependencies?: OmegaPluginDependencyDigest;
+    readonly dependencies?: OmegaPluginDependencyDigest; /** Hash an empty `commands` list too, as some builds did: only to check a record, never for a new one. */
+    readonly emptyCommands?: boolean;
 }): OmegaPluginIntegrity;
 
 // @public
@@ -81618,7 +81619,7 @@ export interface ResolvedSearchProvider {
     readonly requested?: true;
 }
 
-// @public (undocumented)
+// @public
 export interface ResolvedShell {
     readonly executable: string;
     // (undocumented)
@@ -87035,7 +87036,7 @@ export interface SealSelfImproveReceiptInput {
 }
 
 // @public
-export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "perplexity", "serper", "serpapi"];
+export const SEARCH_PROVIDER_AUTO_ORDER: readonly ["parallel", "brave", "tavily", "exa", "firecrawl", "you", "context", "perplexity", "serper", "serpapi"];
 
 // @public
 export const SEARCH_PROVIDERS: readonly SearchProviderEntry[];
@@ -88822,7 +88823,7 @@ export function shellCommandWritesFiles(command: string, options?: ShellWriteTar
 // @public
 export function shellCommandWriteTargets(command: string, options?: ShellWriteTargetOptions): readonly string[];
 
-// @public (undocumented)
+// @public
 export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string;
 
 // @public
@@ -88953,10 +88954,10 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
     readonly status: "network-unavailable";
 }
 
-// @public (undocumented)
+// @public
 export function shellResolutionDescription(shell: ResolvedShell): string;
 
-// @public (undocumented)
+// @public
 export class ShellResolutionError extends Error {
     constructor(code: "unsupported" | "missing", source: Exclude<ShellResolutionSource, "default"> | "default", candidate: string, message: string);
     // (undocumented)
@@ -88967,20 +88968,20 @@ export class ShellResolutionError extends Error {
     readonly source: Exclude<ShellResolutionSource, "default"> | "default";
 }
 
-// @public (undocumented)
+// @public
 export function shellResolutionErrorDescription(error: unknown): string;
 
-// @public (undocumented)
+// @public
 export interface ShellResolutionOptions {
     // (undocumented)
     readonly env?: NodeJS.ProcessEnv;
     readonly hasExecutable?: (executable: string) => boolean;
 }
 
-// @public (undocumented)
+// @public
 export type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
 
-// @public (undocumented)
+// @public
 export function shellResolutionTarget(sandbox: {
     readonly mode: string;
     readonly shellExecutionTarget?: unknown;
@@ -96776,7 +96777,7 @@ export function supersedePolicyRecord<T extends VersionedPolicyRecordLike>(recor
     readonly status?: string;
 }): T;
 
-// @public (undocumented)
+// @public
 export const SUPPORTED_SHELL_NAMES: readonly ["bash", "zsh"];
 
 // @public
@@ -96788,7 +96789,7 @@ export type SupportedImageMime = "image/png" | "image/jpeg" | "image/gif" | "ima
 // @public
 export function supportedImageMime(bytes: Uint8Array): SupportedImageMime | undefined;
 
-// @public (undocumented)
+// @public
 export type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
 
 // @public (undocumented)

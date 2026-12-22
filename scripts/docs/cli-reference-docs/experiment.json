@@ -1,7 +1,10 @@
 {
-  "include": ["_server"],
+  "include": [
+    "_server"
+  ],
   "subcommands": {
-    "run": "Score each variant, pick the winner and print a proposal to keep it."
+    "run": "Score each variant, pick the winner and print a proposal to keep it.",
+    "import": "Upload the result of a local `omega experiment run --json` to a Studio server."
   },
   "flags": {
     "--timeout": {
@@ -27,6 +30,18 @@
       "--wait": "Wait for the experiment to finish, checking every 2 seconds, then print what `omega experiment get` prints; exit 1 if it ends interrupted or is still running when the wait ends.",
       "--idempotency-key": "Send this Idempotency-Key instead of a random UUID, so repeating the request does not start a second experiment: 1 to 255 visible ASCII characters, not a `batch-<sha256>-<n>` or `p.v1.` key.",
       "--timeout": "Without --wait, the request timeout in seconds, defaulting to 30; with --wait, how many seconds to wait for the experiment to finish, greater than 0 and at most 86400, defaulting to 600, with 30 seconds for each request."
+    },
+    "import": {
+      "--dataset": "The dataset to file the experiment under: 1 to 64 letters, digits, `_` or `-`, starting with a letter or digit.",
+      "--workflow": "The id of the workflow entry to file the experiment under: 1 to 64 letters, digits, `.`, `_` or `-`, starting with a letter or digit.",
+      "--id": "The experiment's id, 1 to 128 letters, digits, `_` or `-`. Without it, the id in the result is used.",
+      "--name": "A display name for the experiment, at most 200 characters."
+    },
+    "run": {
+      "--dataset": "With `--upload`: the dataset to file the experiment under: 1 to 64 letters, digits, `_` or `-`, starting with a letter or digit.",
+      "--workflow": "With `--upload`: the id of the workflow entry to file the experiment under: 1 to 64 letters, digits, `.`, `_` or `-`, starting with a letter or digit.",
+      "--id": "With `--upload`: the experiment's id, 1 to 128 letters, digits, `_` or `-`. Without it, the id in the result is used.",
+      "--name": "With `--upload`: a display name for the experiment, at most 200 characters."
     }
   },
   "subcommandArguments": {
@@ -38,6 +53,9 @@
     },
     "inspect": {
       "id": "The ID of the experiment to inspect."
+    },
+    "import": {
+      "result.json": "The JSON file that `omega experiment run --json` printed."
     }
   }
 }

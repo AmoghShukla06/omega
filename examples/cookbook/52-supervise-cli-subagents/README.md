@@ -248,7 +248,7 @@ How a session's status is derived (`packages/core/src/delegated-work.ts:5443-545
 > - `apply-recovery` does not retire the original delivery: it stays claimed, and `claim` skips it once its copy exists. Acknowledge the original yourself once the copy is handled, as this recipe does, so the mailbox records it as handled.
 > - The re-delivered copy's `createdAt` is the plan's `--at` time, not the time you applied it.
 > - `recovery-plan --sessions` needs saved sessions. With none in the store, it fails with `No interactive worker sessions found in … ; nothing to recover.` Save the session before the worker can die, for example after each turn.
-> - `omega help --internal` prints shorter `recovery-plan` usage lines than `omega workers --help`, and the `agent-mailbox` usage lines for `send`, `deliveries`, `claim`, `ack` and `close` omit `--store`, which all of them accept.
+> - `omega help --internal` prints shorter `recovery-plan` usage lines than `omega workers --help`, and shortens the `agent-mailbox` lines for `open`, `send`, `claim` and `ack` to `[options]`. `omega agent-mailbox --help` prints every flag, `--store` and `--caller` included.
 > - `createSubagentTools({ profiles })` gives an agent a `subagent_spawn` tool gated by approval (`on-risk`). With `profiles` set, a call without `profileId` is refused unless `allowInlineCommands` allows its `command`; with `allowInlineCommands: true`, or no profiles, it may name any `command`, so your approver must check it.
 
 <details><summary>Source</summary>

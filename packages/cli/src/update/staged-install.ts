@@ -31,6 +31,7 @@ import {
 } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { pathSegment } from "../path-segment.js";
 import { regExpExec } from "../own-fields.js";
 import { isPidAlive } from "./auto-update.js";
 
@@ -234,7 +235,7 @@ async function defaultPublishedSize(
   version: string,
 ): Promise<PublishedSize | undefined> {
   try {
-    const url = `https://registry.npmjs.org/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}`;
+    const url = `https://registry.npmjs.org/${pathSegment(packageName)}/${pathSegment(version)}`;
     const res = await fetch(url, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(5_000),

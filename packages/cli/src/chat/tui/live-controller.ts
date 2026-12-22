@@ -495,7 +495,7 @@ import {
 } from "./post-turn-settle.js";
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
-import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
@@ -578,7 +578,7 @@ import { sanitizeSkillToken } from "../skills-registry.js";
 import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
-import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal, type TuiTurnQueue } from "./turn-queue.js";
+import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue } from "./turn-queue.js"; import { dropWaitingCommands, holdSlashCommand, nameHeldWork } from "./startup-hold.js"; import { createStartupPermissions } from "./startup-permissions.js";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
@@ -728,7 +728,7 @@ import {
   societyMemberToolEventId,
 } from "../elastic-member-tool-events.js";
 import type { ChatPinnedContext } from "../context-files.js";
-import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "../types.js";
+import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest, ChatEditDelta } from "../types.js"; import { EDIT_BEFORE_UNKNOWN, approvedEdit, closeEarlierEdits, dropRefusedEdit, dropUnwrittenEdits } from "../edit-history-surface.js";
 import type { ChatBackgroundRuntime } from "../background-runtime.js";
 import type {
   ChatTuiController,
@@ -3400,7 +3400,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const current = permissionModeFn();
     if (current === "plan") return { ok: false, reason: "plan mode stays read-only — leave it with /mode default first, then /mode full-access --task." };
     if (taskPermissionModeScope !== undefined || current === "full-access") return { ok: false, reason: `permission mode is already ${describePermissionMode(current)}.` };
-    if (managedModeSettings === undefined) return { ok: false, reason: "the session is still starting — try again in a moment." };
+    if (managedModeSettings === undefined || !ready) return { ok: false, reason: "the session is still starting — try again in a moment." };
     const policy = checkManagedModePolicy(managedModeSettings, "full-access");
     if (!policy.allowed) return { ok: false, reason: policy.reason };
     if (!directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })) {
@@ -4231,12 +4231,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // The bottom-bar approval/patch mode (B1). Re-derived from the live operator state once start() runs.
   let modeFn: () => string = () => "on-request";
-  // Phase Y — named permission mode get/set, bound to the live operator state in start().
-  let permissionModeFn: () => ChatPermissionMode = () => "default";
+  // Phase Y — named permission mode get/set, bound to the live operator state in start(); until then, what the user chose.
+  const startupPermissions = createStartupPermissions(options.args, { workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, getLastWorkflowReceipt: () => lastWorkflowReceipt }, () => turnQueue, (text) => { handlers?.onMessage({ id: `mode-${createIdentifierSuffix()}`, role: "system", text }); }, () => handlers?.onTextReturned); let permissionModeFn: () => ChatPermissionMode = startupPermissions.mode;
   let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {};
   // Browser autonomy uses the same live operator state as approval posture. It remains auto unless
   // explicitly changed through `/browser` or `--browser-approve`.
-  let browserAutonomyFn: () => "auto" | "approve" = () => "auto";
+  let browserAutonomyFn: () => "auto" | "approve" = startupPermissions.browser;
   let setBrowserAutonomyImpl: (mode: "auto" | "approve") => void = () => {};
   let runtimeCapabilityManifest: ChatRuntimeCapabilityManifest | undefined;
   // The tool surface the runtime sends (bound at startup), so every rebuilt agent prompt agrees with it.
@@ -4632,13 +4632,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const timer = setTimeout(resolve, ms);
     if (typeof timer.unref === "function") { timer.unref(); }
   });
-  // T8 — messages submitted before the session finished starting. Held, never dropped: the App has
-  // already echoed the user's bubble, so discarding here would leave a visible message that never ran.
-  const preReadyInputs: string[] = [];
-  // T8 parity — slash commands and `!shell` runs submitted during startup are held the same way
-  // (they were echoed too; "still starting up — try again in a moment" dropped them into the void).
-  const preReadySlashes: string[] = [];
-  const preReadyShells: string[] = [];
+  // T8 — messages, slash commands and `!shell` runs submitted before the session finished starting wait
+  // in the ONE turn queue, in the order they were sent. Held, never dropped: the App has already echoed
+  // them, so discarding here would leave a visible line that never ran.
+  // What must not wait its turn is in startup-hold.ts: a command that restricts, stops or cancels runs
+  // before every waiting message, `/queue clear` and `/queue remove` act at once on what waits, and a
+  // permission mode chosen now is in force before the first turn. If it cannot be, nothing is sent and
+  // the messages go back into the message box.
   // X-7 — STARTUP FAILED AND THE PROMPT KEPT PROMISING. When `resolveChatStartupRuntime` refuses (or
   // start() throws), `ready` stays false forever — but `submit()`'s only false-`ready` branch is T8's
   // "still starting up — holding your message; it runs as soon as the session is ready", and
@@ -4691,20 +4691,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Held work is messages AND commands alike — all were echoed, none can run now. That includes
     // what the App queued itself while the HUD said "starting" (busy): those items would otherwise
     // sit in the ⏳ panel of a session that can never run them, with no word about it.
-    const appQueued = turnQueue.snapshot().items.map((item) => item.input);
-    if (appQueued.length > 0) { turnQueue.clear(); }
-    const heldAll = [...appQueued, ...preReadyInputs, ...preReadySlashes, ...preReadyShells.map((cmd) => `!${cmd}`)];
-    preReadyInputs.length = 0;
-    preReadySlashes.length = 0;
-    preReadyShells.length = 0;
-    if (heldAll.length > 0) {
-      h.onMessage({
-        id: `sys-start-drop-${createIdentifierSuffix()}`,
-        role: "system",
-        text: `${heldAll.length === 1 ? "The message or command" : `The ${heldAll.length} messages/commands`} you sent while this was starting did NOT run and will not: ${heldAll
-          .map((text) => `“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”`)
-          .join(", ")}. Fix the backend above, restart, and send again — nothing was lost from your side.`
-      });
+    // Messages go back into the message box. Commands are named: joined to a message, they would be text.
+    // Prompts held from an earlier session were not sent now, so they stay in the queue and in its record.
+    const work = turnQueue.takeWaiting();
+    const returned = h.onTextReturned === undefined ? [] : work.filter((item) => item.run === undefined);
+    const named = work.filter((item) => !returned.includes(item));
+    const say = (text: string): void => { h.onMessage({ id: `sys-start-drop-${createIdentifierSuffix()}`, role: "system", text }); };
+    if (named.length > 0) {
+      say(`${named.length === 1 ? "The message or command" : `The ${named.length} messages/commands`} you sent while this was starting did NOT run and will not: ${nameHeldWork(named)}. Fix the backend above, restart, and send again — nothing was lost from your side.`);
+    }
+    if (returned.length > 0) {
+      say(returned.length === 1
+        ? "The message you sent while this was starting did NOT run. It is back in the message box: fix the backend above, then send it again."
+        : `The ${returned.length} messages you sent while this was starting did NOT run. They are back in the message box, in order: fix the backend above, then send them again.`);
+      for (const item of returned) { h.onTextReturned?.(item.input); }
     }
   };
   // ── Per-command output + cancel scope (command-scope.ts) ─────────────────────────────────
@@ -5677,7 +5677,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       : [];
     return [
       ...gatewayOpt,
-      ...base,
+      ...base, ...waitingProviderOptions(base, effectiveEnv),
       ...claudeCodeOpt,
       { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }
     ];
@@ -5952,8 +5952,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: false, reason: "the automatic failover was superseded before it could bind." };
     }
     const opt = modelOptions().find((m) => m.vendor === vendor);
-    if (opt === undefined) {
-      return { ok: false, reason: `unknown model provider: ${vendor}` };
+    if (opt === undefined || opt.waiting === true) {
+      return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown model provider: ${vendor}` };
     }
     // TUI-B06 (FR-02): a keyless local server binds with no key once it answers; it used to be refused here
     // as "not configured" although the picker said "no key needed".
@@ -6040,26 +6040,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // W1-03 — the ONE TUI turn queue: the App adds/renders/drains it (attached to the returned
   // controller below); the slash composition's /queue command lists + mutates the same instance.
   const turnQueue = createTuiTurnQueue();
-  let queuePersistenceRecordId: string | undefined;
-  let queuePersistenceStore: DurableRunStore | undefined;
-  let queuePersistenceWrite: Promise<void> = Promise.resolve();
-  let queuePersisted = false;
-  const persistTurnQueue = (): void => {
-    if (queuePersistenceStore === undefined || queuePersistenceRecordId === undefined) return;
-    const state = turnQueue.persistedState();
-    if (!queuePersisted && state.items.length === 0) return;
-    queuePersisted = true;
-    queuePersistenceWrite = persistTuiTurnQueue(queuePersistenceStore, queuePersistenceRecordId, state);
-  };
-  const restorePersistedTurnQueue = (value: unknown): number => {
-    const live = queuePersistenceStore === undefined ? undefined : liveChatSessionRef(queuePersistenceStore);
-    if (live !== undefined) queuePersistenceRecordId = live.recordId;
-    const restored = turnQueue.restore(value);
-    if (value !== undefined) queuePersisted = true;
-    persistTurnQueue();
-    return restored;
-  };
-  turnQueue.onChanged(() => persistTurnQueue());
+  // Saved with the live session on every change. Opening or switching a session puts its saved prompts
+  // (held) before what was sent in the meantime; it never replaces that text. What still waits follows
+  // the user to the next session; `/resume` leaves the held prompts of the old session in its record.
+  //
+  // The store can still name an earlier session while this one starts, so the live record counts only
+  // once the slash surface, which binds it, exists.
+  const queuePersistence = createTuiTurnQueuePersistence<DurableRunStore>(turnQueue, {
+    liveRecordId: (store) =>
+      dispatchSlashImpl === undefined ? undefined : liveChatSessionRef(store)?.recordId,
+    save: persistTuiTurnQueue
+  });
+  // One queued item runs at a time, and only when nothing else owns the session: a submit beside a
+  // running turn stops that turn. The App runs the next item when a busy period settles; the ready step
+  // of start() runs one itself, for what arrived after the App looked. A host without the App gets the
+  // first item from there, and the rest stays queued.
+  const queueCanRun = (): boolean =>
+    !stopped &&
+    !modelTurnActive &&
+    busyPeriodHolderLabel() === undefined &&
+    !postTurnFold.inFlight();
 
   const queueUndeliveredSteers = (ownerId: number, reason: "settled" | "superseded"): void => {
     for (const steer of steerRegistry.flushOwner(ownerId)) {
@@ -6204,7 +6204,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             startup.actionable.summary.includes(' is not available on ');
           const fixes = hasPlainRestart || isUnknownModel
             ? rawFixes
-            : [...rawFixes, "Restart: run `omega chat` (or run `/login <vendor>` to connect a provider in this session)"];
+            : [...rawFixes, rawFixes.some((f) => f.endsWith(CONFIRM_PROVIDER_FIX)) ? "Or here: type /trust and choose to trust this folder; this chat then starts" : "Restart: run `omega chat` (or run `/login <vendor>` to connect a provider in this session)"];
           recordStartupFailure(h, {
             summary: startup.actionable.summary,
             fixes,
@@ -6558,11 +6558,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (displayPreferences !== undefined) { applyTuiDisplayPreferences(operatorState, displayPreferences); }
         };
         applyDisplayPreferencesFn();
-        // Honor a startup flag (e.g. `--mode plan`); ignore an unknown value (stays "default").
-        const modeFlagIdx = options.args.indexOf("--mode");
-        const modeFlagVal = modeFlagIdx >= 0 ? options.args[modeFlagIdx + 1] : undefined;
-        if (modeFlagVal !== undefined && (CHAT_PERMISSION_MODES as readonly string[]).includes(modeFlagVal)) {
-          operatorState.permissionMode = modeFlagVal as ChatPermissionMode;
+        // Honor a startup flag (`--mode plan` or `--mode=plan`): it beats the saved mode. A value that
+        // is no mode is said below (startupPermissions.attach), and nothing is sent until the user
+        // has seen it: the saved mode can be a looser one than the user meant.
+        if (startupPermissions.launchMode !== undefined) {
+          operatorState.permissionMode = startupPermissions.launchMode;
         }
         if (options.args.includes("--browser-approve")) {
           operatorState.browserAutonomy = "approve";
@@ -6582,7 +6582,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         } else if (!checkManagedModePolicy(tuiLaunchPolicy.managed.settings, operatorState.permissionMode).allowed) {
           operatorState.permissionMode = checkManagedModePolicy(tuiLaunchPolicy.managed.settings, "default").allowed ? "default" : "plan";
-        }
+        } startupPermissions.attach({ state: operatorState, settings: tuiLaunchPolicy.managed.settings, setMode: setPermissionModeImpl, setBrowser: setBrowserAutonomyImpl }); // what the user chose meanwhile beats every flag
         // A team's execution check runs bash and python answers outside a container only on OMEGA_SOCIETY_VERIFY_UNCONFINED=1: say so, with the access they get (or that another value is refused).
         const societyVerifyNotice = societyVerifyUnconfinedNotice(options.io.env ?? process.env);
         if (societyVerifyNotice !== undefined) {
@@ -7069,8 +7069,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const approveTool = makeChatApproveTool(
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
-          (editPath, before, after) => {
-            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, { path: editPath, before, after });
+          (editPath, before, after, callId) => {
+            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, approvedEdit(options.workspaceRoot, editPath, before, after, callId));
             structuredEditRedoStack.length = 0;
           },
           (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
@@ -7669,9 +7669,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           : resumedTranscriptMessages(restoreTranscript(session.sessionRecord));
         resumedTurnCount = session.restoredTurnCount;
         sessionStore = session.sessionStore;
-        queuePersistenceStore = session.sessionStore;
-        queuePersistenceRecordId = session.sessionRecord.id;
-        const restoredQueueItems = restorePersistedTurnQueue(session.restoredTuiTurnQueue);
+        const restoredQueueItems = queuePersistence.begin(
+          session.sessionStore, session.sessionRecord.id, session.restoredTuiTurnQueue
+        );
         if (restoredQueueItems > 0) {
           // Restored work is held (turn-queue skips it on drain); it runs only once /queue edit or move releases it.
           inputHandlers.onMessage({ id: `sys-queue-restored-${createIdentifierSuffix()}`, role: "system", text: `${restoredQueueItems} queued prompt${restoredQueueItems === 1 ? "" : "s"} restored and held — review with /queue; /queue move <id> 1 or /queue edit <id> <text> sends one, /queue clear drops them.` });
@@ -8276,7 +8276,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           editActiveTurnQueueItem: (id, text) => turnQueue.edit(id, text),
           moveActiveTurnQueueItem: (id, position) => turnQueue.move(id, position),
           clearActiveTurnQueue: () => turnQueue.clear(),
-          restoreActiveTurnQueue: restorePersistedTurnQueue,
+          restoreActiveTurnQueue: queuePersistence.switchTo,
           getModel: () => model, setModel: (next) => { model = next; }, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
           autoModel: {
             get: () => autoModelMode,
@@ -8946,7 +8946,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               inFlightShellCommands.delete(id);
               return recorded;
             },
-            onToolResult: async (result: ToolResult, runtimeContext) => {
+            onToolResult: async (result: ToolResult, runtimeContext) => { dropRefusedEdit(structuredEditUndoStack, result, runtimeContext?.call?.arguments);
               if (runtimeRunIndex !== undefined) {
                 releaseRuntimeObservation!.recordCompletedTool(runtimeRunIndex, result);
               }
@@ -9304,7 +9304,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // flipped busy:false left those messages parked in the ⏳ panel until some unrelated turn
         // or slash happened to settle. It is not a turn settle (`settledTurn` stays off, so every
         // settle-counting consumer stays exact); the App's drain treats both the same way.
-        {
+        { startupPermissions.settle(); // in the same step as `ready`: nothing can be sent in between
           const tuiTelEnv = options.io.env ?? process.env;
           const tuiTel = getTelemetryClient({ env: tuiTelEnv, workspaceRoot: options.workspaceRoot, isTty: true });
           tuiTel.capture("tui_session_started", {
@@ -9377,30 +9377,30 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             h.onMessage({ id: "sys-network-none", role: "system", text: networkNoneNotice });
           }
         }
-        // T8 — run anything the user submitted while the session was still starting. Their bubble is
-        // already in the transcript; this is what makes it a real turn rather than a discarded echo.
-        // Held slash commands and `!shell` runs drain the same way (they were echoed too).
-        if (preReadyInputs.length > 0) {
-          const held = [...preReadyInputs];
-          preReadyInputs.length = 0;
-          for (const heldText of held) {
-            controller.submit(heldText);
-          }
+        // T8 — run what the user submitted while the session was still starting: what the queue holds
+        // NOW, not a copy from an earlier moment. The App may have started the first item on the ready
+        // frame above; then this does nothing, because a second submit would stop that turn. A text the
+        // App already echoed is in the transcript, so only the others are printed here.
+        if (queueCanRun()) {
+          runNextTuiQueueItem(turnQueue, {
+            isBusy: () => !queueCanRun(),
+            echo: (display) => {
+              h.onMessage({
+                id: `queued-${createIdentifierSuffix()}`,
+                role: "user",
+                text: display
+              });
+            },
+            submit: (text) => {
+              controller.submit(text);
+            },
+            slash: (line) => {
+              controller.dispatchSlash?.(line);
+            },
+            shell: (command) => { controller.runShell?.(command); }
+          });
         }
-        if (preReadySlashes.length > 0) {
-          const held = [...preReadySlashes];
-          preReadySlashes.length = 0;
-          for (const heldLine of held) {
-            controller.dispatchSlash?.(heldLine);
-          }
-        }
-        if (preReadyShells.length > 0) {
-          const held = [...preReadyShells];
-          preReadyShells.length = 0;
-          for (const heldCmd of held) {
-            controller.runShell?.(heldCmd);
-          }
-        }
+        // Later items run one by one, each when the one before it settles (the App's queue drain).
         for (const note of toolRuntime.mcpNotes) {
           h.onMessage({ id: `mcp-${note.slice(0, 8)}`, role: "system", text: note });
         }
@@ -9496,19 +9496,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             id: `sys-${history.length}`,
             role: "system",
             text: `Not sent — this session has no working backend, so there is nothing to send it to.\n${formatStartupFailureCard(failure)}`
-          });
+          }); h.onTextReturned?.(text);
           return;
         }
         // T8 — the App has ALREADY echoed the user's bubble by the time we get here, so simply
         // returning left the message visible in the transcript but gone from the composer and never
-        // run: an echoed-then-discarded turn, the one outcome that must never happen. Hold it
-        // instead and run it the moment startup finishes.
-        preReadyInputs.push(text);
+        // run. Hold it in the queue, after what was sent before it; it runs once startup finishes.
+        const held = turnQueue.add(text, text, { echoOnDrain: false });
         h.onMessage({
-          id: `sys-${history.length}`,
+          id: `sys-hold-${createIdentifierSuffix()}`,
           role: "system",
-          text: "still starting up — holding your message; it runs as soon as the session is ready."
+          text: held.accepted ? "still starting up — holding your message; it runs as soon as the session is ready." : formatTuiTurnQueueAddRefusal(held)
         });
+        if (!held.accepted) { h.onTextReturned?.(text); }
         return;
       }
       // Do not turn the user's first task into an "Echo: <task>" transcript entry when setup was
@@ -9721,7 +9721,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       progressLabelledLen = 0;
       turnDiffs = [];
       turnBaselines = new Map();
-      turnStructuredEditStart = structuredEditUndoCursor();
+      turnStructuredEditStart = structuredEditUndoCursor(); closeEarlierEdits(structuredEditUndoStack);
       turnToolTraceMessages.length = 0;
       turnCommittedToolTraceMessages.length = 0;
       turnToolTraceResults.length = 0;
@@ -13422,10 +13422,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         // T8 parity with submit(): the command was already echoed, so "try again in a moment" +
         // dropping it leaves a visible command that never ran. Hold it; the ready drain runs it.
-        preReadySlashes.push(line);
-        h.onMessage({ id: `sys-${history.length}`, role: "system", text: "still starting up — holding your command; it runs as soon as the session is ready." });
+        if (startupPermissions.hold(line)) { return; } const answer = holdSlashCommand(turnQueue, line, startupPermissions.isChoice);
+        h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: answer });
         return;
-      }
+      } const fromQueue = turnQueue.claimDrained(line); if (fromQueue && startupPermissions.run(line)) { return; } if (!fromQueue) { startupPermissions.typed(line); } const permissionsUnchanged = fromQueue ? startupPermissions.watch() : undefined; // a permission command that waited is done here, at once
       // W4-04 — intercept ONLY the standing-loop verbs (`/goal run|start|loop …`, `/goal stop`) before
       // the registry: they drive real turns + are Esc-abortable, so they belong to this controller, not
       // a pure backend surface. Bare `/goal` and `/goal <text>` parse to undefined and fall through to
@@ -13457,8 +13457,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let pendingTurnInput: string | undefined;
       const settlement = commandScopes.run(scope, async () => {
         // A trust answer that changed since the instructions were built (another chat, `omega permissions trust-directory`,
-        // a log that stopped verifying) rebuilds them before the command runs: a command can run the live agent (/compact).
-        if (!modelTurnActive && (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged())) reloadLiveProjectInstructions?.();
+        // a log that stopped verifying) rebuilds them before the command runs: a command can run the live agent (/compact). A permission command cannot, and it must be in force before the next key is read.
+        if (!startupPermissions.isChoice(line) && !modelTurnActive && (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged())) reloadLiveProjectInstructions?.();
         if (!ticket.signal.aborted) return dispatchSlashImpl!(line);
         return undefined;
       });
@@ -13506,7 +13506,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           detachedSlashTickets.delete(ticket.id);
           // A stopped command stopped owning the busy period when interrupt() released the HUD: its
           // late settle must not end a period, flip the HUD, run its turn or drain the queue.
-          if (!owned || stopped) { return; }
+          if (!owned || stopped) { return; } permissionsUnchanged?.();
           // Re-checked at settle time: only the LAST owner of the busy period may end it ("ready" +
           // the settle frame that drains one queued item) — see emitOwnerFinished. Mid-turn, the
           // turn keeps the HUD and only the operator-state refresh (`/effort`, `/model`, approvals)
@@ -13554,8 +13554,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         // T8 parity: the `!cmd` was echoed the moment it was submitted — hold it instead of dropping it.
-        preReadyShells.push(cmd);
-        h.onMessage({ id: `sys-${history.length}`, role: "system", text: "still starting up — holding your shell command; it runs as soon as the session is ready." });
+        const held = turnQueue.add(`!${cmd}`, `!${cmd}`, { echoOnDrain: false, run: "shell" });
+        h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: held.accepted ? "still starting up — holding your shell command; it runs as soon as the session is ready." : formatTuiTurnQueueAddRefusal(held) });
         return;
       }
       // Same command-busy separation as dispatchSlash (finding 1): a `!cmd` fired mid-turn must not
@@ -13610,7 +13610,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // W1-04 — Esc/Ctrl-C is user input: clear a notification title, including a pending approval's
       // "● action required" (its prompt dies with this turn).
       if (pendingApprovals.size > 0) { notifiedTitlePending = true; }
-      resetNotifiedTitle();
+      resetNotifiedTitle(); const unrun = dropWaitingCommands(turnQueue, { keepFirst: !ready }); if (unrun !== undefined) { handlers?.onMessage({ id: `queue-stop-${createIdentifierSuffix()}`, role: "system", text: unrun }); }
       // An approval belongs to the owning turn; it is not a durable capability. Resolve every
       // parked prompt as denied before aborting/disowning the turn so a stale late click cannot
       // revive an interrupted action into physical execution.
@@ -13965,8 +13965,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.routeChanged);
       const opt = modelOptions().find((m) => m.vendor === vendor);
-      if (opt === undefined) {
-        return { ok: false, reason: `unknown onboarding provider: ${vendor}` };
+      if (opt === undefined || opt.waiting === true) {
+        return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown onboarding provider: ${vendor}` };
       }
       // TUI-B06 (FR-02): a keyless local server completes setup once it answers, on an installed model.
       const local = await localServerPick(opt, undefined);
@@ -14288,7 +14288,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       });
     },
     undoEdits() {
-      const id = `undo-${createIdentifierSuffix()}`;
+      const id = `undo-${createIdentifierSuffix()}`; dropUnwrittenEdits(structuredEditUndoStack);
       // the latest turn that wrote files through the shell is newer than every edit /undo can revert:
       // say so and revert nothing, never an older turn under "the last turn". A second /undo moves past it.
       const shellTurn = shellWriteTurns[shellWriteTurns.length - 1];
@@ -14313,6 +14313,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
       }
       const structured = structuredEditUndoStack.pop();
+      if (structured?.beforeUnknown === true) { handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}: ${EDIT_BEFORE_UNKNOWN}${shellNote}` }); return; }
       if (structured !== undefined) {
         try {
           const targetAbs = path.resolve(options.workspaceRoot, structured.path);
@@ -14582,7 +14583,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
-      dropTaskPermissionScope();
+      dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${mode}`); return; } startupPermissions.supersede(["mode"]);
       setPermissionModeImpl(mode);
     },
 
@@ -14591,23 +14592,23 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return beginOperatorTaskPermissionMode();
     },
 
-    cyclePermissionMode(): ChatPermissionMode {
-      const current = permissionModeFn();
+    permissionModePending: () => !ready && startupFailure === undefined, cyclePermissionMode(): ChatPermissionMode | undefined {
+      const current = ready ? permissionModeFn() : startupPermissions.mode();
       if (startupFailure !== undefined) return current;
       const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
-      dropTaskPermissionScope();
+      dropTaskPermissionScope(); if (!ready) { startupPermissions.hold(`/mode ${next}`); return undefined; } startupPermissions.supersede(["mode"]);
       setPermissionModeImpl(next);
       return next;
     },
 
     browserAutonomy(): "auto" | "approve" {
-      return browserAutonomyFn();
+      return ready ? browserAutonomyFn() : startupPermissions.browser();
     },
 
     setBrowserAutonomy(mode: "auto" | "approve") {
-      if (startupFailure !== undefined) return;
+      if (startupFailure !== undefined) return; if (!ready) { startupPermissions.hold(`/browser ${mode}`); return; } startupPermissions.supersede(["browser"]);
       setBrowserAutonomyImpl(mode);
     },
 
@@ -15029,7 +15030,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     shutdown() {
-      persistTurnQueue();
+      queuePersistence.saveNow();
       controller.stop();
       if (shutdownPromise !== undefined) {
         return shutdownPromise;
@@ -15042,7 +15043,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // before writing, so they finish. stop() already cancelled a fold's summary call, so only a
       // fold that had landed is still saving. Awaited LAST (below): a slow write must not starve
       // the governed-process cleanup inside entry.tsx's bounded exit.
-      const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistenceWrite]).then(() => undefined, () => undefined);
+      const postTurnDurability = Promise.all([postTurnWork.idle(), activeFoldSettlement, queuePersistence.written()]).then(() => undefined, () => undefined);
       const shutdown = (async (): Promise<TuiShutdownResult> => {
         let cleanupCompleted = false;
         try {
@@ -15326,7 +15327,7 @@ async function gitCheckIgnoredPaths(
 }
 
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
-import { pendingChatRelaunch } from "../chat-relaunch.js";
+import { pendingChatRelaunch } from "../chat-relaunch.js"; import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js"; import { waitingProviderOptions } from "../custom-providers/options.js"; import { CONFIRM_PROVIDER_FIX } from "../startup-runtime.js";
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import type { OAuthLoginFailure } from "../../auth-command.js";
 import { OAUTH_BROWSER_LOGIN_TIMEOUT_MS, oauthLoginCanWait, oauthLoginWaitInfo } from "./oauth-login-wait.js";

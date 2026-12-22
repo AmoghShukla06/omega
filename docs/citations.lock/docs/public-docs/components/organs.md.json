@@ -52,7 +52,7 @@
       "packages/core/src/runtime.ts:3456-3537": [{ "text": "verdict.repair !== \"none\" &&", "sha": "815df3d76837" }],
       "packages/core/src/runtime.ts:3514-3521": [{ "text": "attempt: adversarialVerifyRetries + 1,", "sha": "72cf5e6ecec8" }],
       "packages/core/src/runtime.ts:3582-3595": [{ "text": "status: \"refuted\",", "sha": "ad24bfde772a" }],
-      "packages/core/src/runtime.ts:5032-5269": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "96854ff970b3" }],
+      "packages/core/src/runtime.ts:5032-5269": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "c49b3b9efc7c" }],
       "packages/core/src/runtime.ts:9211-9393": [{ "text": "guidanceTurnOutcomes.push({", "sha": "26e78c7a139c" }],
       "packages/core/src/runtime.ts:9315-9325": [{ "text": "// can checkpoint it (turn-atomic resume) and commit this turn's evidence/narration. Absent ⇒", "sha": "bc04fa267e12" }],
       "packages/core/src/runtime.ts:9346-9509": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "906b12734246" }],
@@ -66,7 +66,7 @@
       "packages/core/src/surface-organ-posture.ts:20-45": [{ "text": "// PRECEDENCE, highest first, so an operator's explicit request is never silently overridden:", "sha": "61b27543f7df" }],
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
-      "packages/core/src/web-search-providers.ts:727-780": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:739-792": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

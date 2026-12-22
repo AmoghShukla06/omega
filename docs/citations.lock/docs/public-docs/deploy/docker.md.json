@@ -14,7 +14,7 @@
       "packages/cli/src/chat/backend-resolution.ts:376-382": [{ "text": "//", "sha": "86ea3c8c5730" }],
       "packages/cli/src/chat/config.ts:519": [{ "text": "return path.join(connectHomeDir(env), \"config.json\");", "sha": "0cf327496e75" }],
       "packages/cli/src/chat/custom-providers/path.ts:9": [{ "text": "return path.join(connectHomeDir(env), \"providers.json\");", "sha": "f3f08f6f9ae7" }],
-      "packages/cli/src/chat/tui/App.tsx:1503-1507": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],
+      "packages/cli/src/chat/tui/App.tsx:1504-1508": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "00ab6e939cc0" }],
       "packages/cli/src/cli-main.ts:1495-1514": [{ "text": "}", "sha": "add7ac750dff" }],
       "packages/cli/src/cli-main.ts:1498-1517": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1551": [{ "text": "}", "sha": "d10b36aa74a5" }],
@@ -28,10 +28,10 @@
       "packages/cli/src/update/update-command.ts:408-415": [{ "text": "async function runBundleUpdate(input: {", "sha": "991a4d9a0ab6" }],
       "packages/cli/src/update/update-command.ts:621-623": [{ "text": "", "sha": "bf897b89b0aa" }],
       "packages/cli/src/web-command.ts:156-171": [{ "text": "/**", "sha": "754dabe76440" }],
-      "packages/cli/src/web-command.ts:1853-1868": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
-      "packages/cli/src/web-command.ts:1909-1923": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
-      "packages/cli/src/web-command.ts:393": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
-      "packages/cli/src/web-command.ts:649-651": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
+      "packages/cli/src/web-command.ts:1857-1872": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
+      "packages/cli/src/web-command.ts:1913-1927": [{ "text": "} catch (error) {", "sha": "90d0126e4f75" }],
+      "packages/cli/src/web-command.ts:395": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
+      "packages/cli/src/web-command.ts:652-654": [{ "text": "close: () =>", "sha": "746cc67c8db9" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]
     }
   }

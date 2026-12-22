@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
@@ -23,9 +23,9 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
  * A directory with no verified decision is reduced (`directoryTrustAllowsRelaxations`, the one trust predicate), and
  * the launch card is shown before any of its content loads: App does not start the controller, which reads the
  * instruction files, `.omega/agents` specs, stored skills and the project config, before the card is answered. The
- * card offers three rows: "trust this directory", "run reduced", and "preview what would load", a one-time preview
- * that lists those files and settings by name ({@link directoryTrustPreview}) and decides nothing. A card that is
- * dismissed (Esc, Ctrl-C, a closed window) leaves the directory undecided, which is reduced.
+ * card offers two decision rows: "trust this directory" and "run reduced". `p` opens a one-time preview that lists
+ * the files and settings by name ({@link directoryTrustPreview}) and decides nothing. A card that is dismissed (Esc,
+ * Ctrl-C, a closed window) leaves the directory undecided, which is reduced.
  *
  * ── TUI-B08 (X15, X16) · ONE ENTER, AND ESC DECIDES NOTHING ─────────────────────────────────────
  *
@@ -51,18 +51,18 @@ import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.j
  *
  * This card owns the keyboard while mounted, so the user's next sentence reaches it. It used to bind bare `t`/`r`,
  * and "stop, run the tests first" fired SEVEN decisions and settled on trusted. It takes the shared gesture of every
- * Omega security prompt ({@link consentGesture}): letters are inert and kept for the composer, Enter is refused
- * (visibly) once the user has typed, and the first navigation key after typing disarms and moves nothing. Two rules
- * keep the T4b guarantee ("a typed sentence plus one reflex key plus Enter takes the safe outcome") on a card that
- * may open on "trust":
+ * Omega security prompt ({@link consentGesture}): letters are inert and paused with a visible explanation, Enter is
+ * refused (visibly) once the user has typed, and the first navigation key after typing disarms and moves nothing.
+ * Two rules keep the T4b guarantee ("a typed sentence plus one reflex key plus Enter takes the safe outcome") on a
+ * card that may open on "trust":
  *
  *   - Typing at the card moves the highlight to "run reduced" and turns remember off, so after prose the option
- *     under the cursor is the safe one and only a deliberate ↑ reaches "trust".
+ *     under the cursor is the safe one and only a deliberate ↑ reaches "trust". The text goes to the composer and waits
+ *     there for the next message; Backspace and Delete edit that same text, and nothing on this card ever sends it.
  *   - Once anything was typed or pasted here, Space is text for the card's lifetime, so prose can never save a choice.
  *
- * Keys: Enter confirm (on the preview row: show or hide the preview) · ↑/↓ or Tab select · Space remember · Esc decide
- * later. While mounted this overlay owns the
- * keyboard (App stands its global handler down), exactly like every other overlay.
+ * Keys: Enter confirm · ↑/↓ or Tab select · Space remember · p preview · Esc decide later. While mounted this overlay owns
+ * the keyboard (App stands its global handler down), exactly like every other overlay.
  */
 export interface TrustPromptProps extends WithTheme {
   readonly ceremony: TrustCeremonyModel;
@@ -70,11 +70,13 @@ export interface TrustPromptProps extends WithTheme {
   readonly columns?: number;
   readonly rows?: number;
   readonly onDecide: (choice: TrustPromptChoice) => void;
-  /**
-   * T4 — text the user typed while this card was up. The overlay REPLACES the composer, so without this the
-   * sentence they were writing is destroyed by the prompt that interrupted them. Absent ⇒ stray typing is inert.
-   */
+  /** T4: text typed or pasted while this card is up. The card REPLACES the composer, so without this the sentence the
+   *  user was writing is lost. `onStrayErase` is Backspace or Delete: it drops the last character of that same text.
+   *  Absent ⇒ stray typing is inert. */
   readonly onStrayInput?: (text: string) => void;
+  readonly onStrayErase?: () => void;
+  /** What the card's keys do now, so the footer row under the card ({@link trustCardFooterKeysForWidth}) says the same. */
+  readonly onKeyState?: (state: TrustCardKeyState) => void;
   /**
    * `/trust` mid-session: one line saying what applies now. Present ⇒ the card was opened on purpose, its title says
    * so, and Esc keeps what applies. Absent ⇒ the launch card, where Esc is "decide later".
@@ -97,39 +99,34 @@ export interface TrustPromptProps extends WithTheme {
 /** What the card hands back: a decision (saved only when `remember`), or nothing decided (Esc, Ctrl-C). */
 export type TrustPromptChoice =
   | { readonly kind: "later" }
-  | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision; readonly remember: boolean };
+  | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision; readonly remember: boolean; /** The models.json providers a `trusted` answer covers. */ readonly providers?: readonly ProjectProviderEntry[] };
 
 /**
- * Options in menu order: "trust this directory", then "run reduced". From `trusted` every key moves toward `reduced`;
- * from `reduced` only ↑ or ← reaches `trusted`, one aimed key. Where the card OPENS is {@link trustCardOpensOn} (lead
- * rulings 270 and 307): on `reduced` wherever this session runs reduced (an undecided directory included), so one
- * Enter on `trusted` cannot widen it, and on the `/trust` card over a saved `reduced`; on `trusted` only on a `/trust`
- * card in a trusted session. After typing, the highlight is put on `reduced` (see the class comment).
+ * The two decision rows in menu order. Preview is deliberately not a row: `p` opens it without competing with the
+ * safe choice, so the card can stay a standard two-choice confirmation while keeping the preview reachable.
  */
-export const TRUST_OPTIONS: readonly TrustCardOption[] = ["trusted", "reduced", "preview"] as const;
+export const TRUST_OPTIONS: readonly DirectoryTrustDecision[] = ["trusted", "reduced"] as const;
 
-/** A row of the card: one of the two decisions, or the one-time preview, which decides nothing. */
-export type TrustCardOption = DirectoryTrustDecision | "preview";
+/** A decision row on the card. The read-only preview is opened with `p` and is not a decision. */
+export type TrustCardOption = DirectoryTrustDecision;
 
 /** The outcome typing falls back to: the recoverable one. */
 const SAFE_TRUST_DECISION: DirectoryTrustDecision = "reduced";
 
 export const TRUST_LABELS: Record<TrustCardOption, string> = {
   trusted: "trust this directory",
-  reduced: "run reduced",
-  preview: "preview what would load"
+  reduced: "run reduced"
 };
 
 /** Plain-language gloss for the highlighted option. */
 export const TRUST_OPTION_GLOSS: Record<TrustCardOption, string> = {
   trusted: "its AGENTS.md and saved approvals apply",
-  reduced: "its AGENTS.md stays out and saved approvals ask again",
-  preview: "lists the files and settings trust would load, by name; decides nothing"
+  reduced: "its AGENTS.md stays out and saved approvals ask again"
 };
 
 export type TrustPromptAction =
   | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision }
-  /** Enter on "preview what would load": show (or hide) the one-time preview. Decides nothing. */
+  /** `p`: show (or hide) the one-time preview. Decides nothing. */
   | { readonly kind: "preview" }
   /** Esc / Ctrl-C: nothing decided ("decide later" at launch, "no change" on `/trust`). */
   | { readonly kind: "later" }
@@ -204,12 +201,17 @@ export function trustPromptAction(
   if (ch === " " && key.escape !== true && key.return !== true && key.meta !== true && !typed && rememberArmed) {
     return { kind: "toggleRemember" };
   }
+  // Preview is information only, so it can have a shortcut without weakening the consent gesture. Once the user has
+  // started typing, keep `p` as their text just like every other letter.
+  if (!typed && key.meta !== true && ch.toLowerCase() === "p") {
+    return { kind: "preview" };
+  }
   const gesture = consentGesture(ch, key, sel, TRUST_OPTIONS, typed);
   switch (gesture.kind) {
     case "cancel":
       return { kind: "later" };
     case "commit":
-      return gesture.option === "preview" ? { kind: "preview" } : { kind: "decide", decision: gesture.option };
+      return { kind: "decide", decision: gesture.option };
     case "move":
       return { kind: "move", delta: gesture.delta };
     case "disarm":
@@ -241,7 +243,16 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+/** Shown when typing arrives before the trust choice: Enter is not a silent no-op, and the text is not lost. */
+export const TRUST_TYPING_PAUSED = "Enter is paused; your typing is kept for your next message";
+/** The same line at 60 columns or fewer; it fits the 40-column short card on one row. */
+export const TRUST_TYPING_PAUSED_COMPACT = "Enter paused; text kept for next message";
+/** Letters that follow a `p` this soon make it the start of a sentence ("please ..."), not the preview key. */
+export const PREVIEW_KEY_PROSE_MS = 1_000;
+/** A Space right after a `p` may be text, so it never saves "trust this directory": the person presses it again. */
+export const TRUST_REMEMBER_UNSURE = "remember is off; press space to save";
+
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, onKeyState, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -262,8 +273,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   /** "remember" — a REF for the decision, mirrored in state for the render. */
   const rememberRef = useRef(false);
   const [remember, setRemember] = useState(false);
+  /** "remember" was turned on by a Space right after a `p`: enough to save `reduced`, never enough to save trust. */
+  const rememberUnsureRef = useRef(false);
   /** Anything typed or pasted has reached the card: Space is text for its lifetime (prose never saves). */
   const strayRef = useRef(false);
+  /** Between a paste's start and end markers, where no key is a shortcut. */
+  const pastingRef = useRef(false);
   const [locked, setLocked] = useState(false);
   const shownAtRef = useRef<number | undefined>(undefined);
   if (shownAtRef.current === undefined) {
@@ -271,16 +286,20 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   }
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
-
+  /** The `p` keys that just drove the preview: kept text if a sentence follows them ({@link PREVIEW_KEY_PROSE_MS}). */
+  const previewKeysRef = useRef<{ readonly text: string; readonly at: number } | undefined>(undefined);
+  useEffect(() => () => onKeyState?.("ready"), [onKeyState]); // off screen (answered, or a tool approval took its place): the next card starts fresh, so the footer must too
   const decide = (choice: TrustPromptChoice): void => {
     decisionPending.current = true;
-    onDecide(choice);
+    const providers = choice.kind === "decide" && choice.decision === "trusted" && inventory !== undefined ? trustCardShownProviders(inventory, width, compact, maxInventoryRows) : []; onDecide(providers.length > 0 ? { ...choice, providers } as TrustPromptChoice : choice);
   };
   const markStray = (): void => {
     strayRef.current = true;
     setLocked(true);
     rememberRef.current = false;
     setRemember(false);
+    // A paste's end marker arrives after its text, while Enter is still refused: the footer must keep saying "paused".
+    onKeyState?.(typedRef.current ? "paused" : "unlocked");
   };
 
   useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
@@ -299,27 +318,45 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       }
       return;
     }
+    const previewKeys = previewKeysRef.current;
+    previewKeysRef.current = undefined;
+    const heldText = previewKeys !== undefined && now() - previewKeys.at < PREVIEW_KEY_PROSE_MS ? previewKeys.text : "";
+    // Backspace and Delete edit the kept text. They decide nothing and never lift the pause, even once it is empty.
+    if ((inkKey.backspace || inkKey.delete) && key.meta !== true) {
+      onStrayErase?.();
+      return;
+    }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
     if (carriesPasteMarker(input)) {
+      pastingRef.current = input.lastIndexOf("[200~") > input.lastIndexOf("[201~");
       markStray();
     }
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
     const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
-    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current, armed);
+    const action = trustPromptAction(input, key as ConsentKey, selRef.current, typedRef.current || pastingRef.current, armed);
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
       setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
+      previewKeysRef.current = { text: heldText + input, at: now() };
       setRefusal(undefined);
     } else if (action.kind === "later") {
       decide({ kind: "later" });
     } else if (action.kind === "toggleRemember") {
+      const unsure = heldText !== "" && !heldText.endsWith(" ");
+      // "p value is wrong": this Space may be the one after a first word "p", so letters that follow bring both back.
+      if (heldText !== "") previewKeysRef.current = { text: heldText + input, at: now() };
+      if (unsure && !rememberRef.current && TRUST_OPTIONS[selRef.current] === "trusted") {
+        setRefusal(TRUST_REMEMBER_UNSURE);
+        return;
+      }
       rememberRef.current = !rememberRef.current;
+      rememberUnsureRef.current = unsure && rememberRef.current;
       setRemember(rememberRef.current);
       setRefusal(undefined);
     } else if (action.kind === "disarm") {
       // T4b · rule 6 — spend this key on handing the keyboard back; the highlight does NOT move.
-      typedRef.current = false;
+      typedRef.current = false; pastingRef.current = false; onKeyState?.("unlocked");
       setTypedHint(false);
       setRefusal(CONSENT_DISARM_NOTICE);
     } else if (action.kind === "move") {
@@ -329,23 +366,32 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       const next = Math.min(Math.max(0, selRef.current + action.delta), TRUST_OPTIONS.length - 1);
       selRef.current = next;
       setSel(next);
+      if (rememberUnsureRef.current && TRUST_OPTIONS[next] === "trusted") {
+        rememberUnsureRef.current = false;
+        rememberRef.current = false;
+        setRemember(false);
+        setRefusal(TRUST_REMEMBER_UNSURE);
+      }
     } else if (action.kind === "text") {
-      // W5-01 — hand back what the user SAID, not what the terminal wrapped it in. A chunk of nothing but paste
-      // markers or escape bytes is not typing, so it must not arm the Enter barrier either.
+      // Hand back what the user SAID, not what the terminal wrapped it in: a chunk of nothing but paste markers or
+      // escape bytes is not typing, so it is never kept and never pauses Enter.
       const spoken = sanitizeStrayPromptText(action.text);
       if (spoken === undefined) {
+        // A paste's start marker comes before its text: "p " typed just before the paste still belongs to it.
+        if (heldText !== "") previewKeysRef.current = { text: heldText, at: now() };
         return;
       }
       typedRef.current = true;
       setTypedHint(true);
-      setRefusal(undefined);
       markStray();
+      setRefusal(TRUST_TYPING_PAUSED);
       // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
       selRef.current = trustSafeIndex();
       setSel(trustSafeIndex());
-      onStrayInput?.(spoken);
+      if (heldText !== "") setPreview(undefined); // that `p` began this sentence, so it never asked for the preview
+      onStrayInput?.(heldText + spoken);
     } else if (action.kind === "refuse") {
-      setRefusal(action.reason);
+      setRefusal(typedRef.current ? TRUST_TYPING_PAUSED : action.reason);
     }
   });
 
@@ -355,45 +401,22 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const { escalation } = ceremony;
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
+  const notice = compact && refusal === TRUST_TYPING_PAUSED ? TRUST_TYPING_PAUSED_COMPACT : refusal;
 
-  // UXC-7 / T4 — identical cell shape for active + inactive so the option widths don't jump as you move through,
-  // and no bracketed letter: a bare letter does not decide, and advertising one that does nothing is worse than none.
-  const options = (
-    <Box flexWrap="wrap">
-      {TRUST_OPTIONS.map((option, i) => {
-        const cell = ` ${TRUST_LABELS[option]} `;
-        return (
-          <Text key={option}>{sel === i ? (
-            <Text color={theme.warn} inverse bold>{cell}</Text>
-          ) : (
-            <Text color={theme.muted}>{cell}</Text>
-          )}</Text>
-        );
-      })}
-    </Box>
-  );
-
+  const actionHint = compact
+    ? `Enter · ↑↓ · p preview${locked ? "" : " · space"}`
+    : `Enter confirm · ↑↓ move · p preview${locked ? "" : " · space remember"}`;
+  const choiceHint = `${trustKeysLine(selected, compact)} · p preview${locked ? "" : " · space remember"}`;
   const hint = typedHint
     ? (compact
-      ? `↑↓/tab hands keys back · ${escWord} · typing kept`
-      : `↑/↓ or tab hands the keys back (choice does not move) · ${escWord} · your typing is kept for your next message`)
-    : trustHintLine(trustKeysLine(selected, compact), escWord, columns !== undefined ? Math.min(columns, 88) - 4 : undefined);
+      ? `↑↓ unlocks Enter · ${escWord}`
+      : `The first ↑, ↓ or tab only unlocks it, then choose · ${escWord}`)
+    : trustHintLine(choiceHint.length + escWord.length + 3 <= (width ?? Number.POSITIVE_INFINITY) - 4 ? choiceHint : actionHint, escWord, width !== undefined ? width - 4 : undefined);
 
   const risk = compact
-    ? "Risk: prompt injection — files can steer the model."
-    : "Risk: prompt injection — files here can steer the model; trusting a repo may widen scope.";
-  const always = compact
-    ? "Always: risky shell still asks; cannot self-approve."
-    : "Always: risky shell and deletes still ask; repo rules cannot self-approve.";
-  // The log is OUT of the repo (a clone cannot pre-approve itself); `/trust` changes a saved choice, `/trust reset`
-  // forgets it. $OMEGA_HOME relocates the whole Omega home. A compact card names `/trust reset` where its interior (the
-  // width less the border and padding) holds the line on one row; a narrower one, such as the 40-column card, keeps the
-  // log path and `/trust` so it stays within its 16-line budget with the preview row, and the /help summary of `/trust`
-  // names `/trust reset`.
-  const compactStored = "~/.omega/directory-trust · /trust · /trust reset";
-  const stored = compact
-    ? (Math.min(columns ?? 0, 88) - 4 >= compactStored.length ? compactStored : "~/.omega/directory-trust · /trust")
-    : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
+    ? "Files here can steer the model."
+    : "Omega can read, edit and run files here. Only trust folders you know.";
+  const inventoryLines = inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows) : [];
 
   if (short) {
     const pathBudget = (width ?? 40) * 2;
@@ -403,14 +426,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text bold color={theme.warn}>Directory trust check</Text>
         <Box height={2} overflow="hidden"><Text color={theme.text}>{directory}</Text></Box>
         <Text color={theme.warn} wrap="truncate-end">{escalation.reason ?? escalation.scopeNote}</Text>
-        <Text color={theme.warn}>Risk: prompt injection</Text>
-        <Text color={theme.success}>Risky shell still requires approval</Text>
-        <Text color={theme.muted}>Trust · Run reduced · Preview</Text>
+        <Text color={theme.warn}>{risk}</Text>
+        <Text color={theme.muted}>Trust · Run reduced</Text>
         <Text color={theme.text} bold>{`Selected: ${TRUST_LABELS[selected]}`}</Text>
         <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
-        {refusal ? <Text color={theme.warn} wrap="truncate-end">{refusal}</Text> : null}
+        {notice ? <Text color={theme.warn} wrap="truncate-end">{notice}</Text> : null}
         {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
-        <Text color={theme.muted}>{`↑↓ select · Enter · ${escWord}`}</Text>
+        <Text color={theme.muted}>{typedHint ? `↑↓ unlocks Enter · ${escWord}` : `↑↓ select · Enter · ${escWord}`}</Text>
       </Box>
     );
   }
@@ -425,36 +447,34 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     >
       <Box>
         <Text color={theme.warn} bold>{"⚠ "}</Text>
-        <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
+        <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "Trust check: do you trust this folder?"}</Text>
       </Box>
-      <Text color={theme.muted}>{`directory  ${ceremony.directory}`}</Text>
-      {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
-      <Text color={theme.muted}>{escalation.scopeNote}</Text>
+      <Text color={theme.text}>{ceremony.directory}</Text>
+      {current !== undefined ? <Text color={theme.muted}>{`now ${current}`}</Text> : null}
+      <Text color={theme.muted}>{risk}</Text>
       {escalation.escalated && escalation.reason !== undefined ? (
         <Text color={theme.warn}>{`▲ ${escalation.reason}`}</Text>
       ) : null}
-      {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
-        <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
-      )) : null}
-      <Text color={theme.warn}>{risk}</Text>
-      <Text color={theme.success}>{always}</Text>
-      {options}
-      {refusal !== undefined ? (
-        <Text color={theme.warn}>{refusal}</Text>
-      ) : compact ? null : (
-        <Text color={theme.muted}>{`${TRUST_LABELS[selected]}: ${TRUST_OPTION_GLOSS[selected]}`}</Text>
-      )}
+      {inventoryLines.map((line, index) => (
+        <Text key={`inventory-${index}`} color={theme.muted}>{line}</Text>
+      ))}
+      <Box flexDirection="column" marginTop={1}>
+        {TRUST_OPTIONS.map((option, i) => (
+          <Text key={option} {...(sel === i ? { color: theme.warn, bold: true } : { color: theme.muted })}>
+            {`${sel === i ? "❯" : " "} ${TRUST_LABELS[option]}`}
+            {sel === i && !compact ? <Text color={theme.muted} bold={false}>{`: ${TRUST_OPTION_GLOSS[option]}`}</Text> : null}
+          </Text>
+        ))}
+      </Box>
       {preview !== undefined ? (
         <Box flexDirection="column">
           <Text color={theme.text}>{"would load if trusted (names only; nothing runs):"}</Text>
           {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
         </Box>
       ) : null}
-      <Text color={remember ? theme.warn : theme.muted}>{trustRememberLine({ remember, locked, saved }, compact)}</Text>
-      <Text color={theme.muted}>
-        {compact ? hint : `${hint}  ·  ${ceremony.contractVersion}`}
-      </Text>
-      <Text color={theme.dim}>{stored}</Text>
+      {notice !== undefined ? <Text color={theme.warn}>{notice}</Text> : null}
+      <Text color={theme.muted}>{hint}</Text>
+      {remember || locked || saved !== undefined ? <Text color={theme.warn}>{trustRememberLine({ remember, locked, saved }, compact)}</Text> : null}
     </Box>
   );
 }
@@ -471,9 +491,14 @@ export function trustCardInventoryMoreLine(hidden: number): string {
  */
 export function trustCardInventoryLines(inventory: DirectoryTrustInventory, width: number | undefined, compact: boolean, maxRows?: number): string[] {
   const inner = width !== undefined ? width - 4 : undefined;
+  // The card answers "what is in this folder?", not "which six loaders exist?". Keep the total for the heading but
+  // omit empty groups at every width; an entirely empty folder falls through to the inventory's one-line notice.
+  const visibleInventory = inventory.groups.every((group) => group.items.length > 0)
+    ? inventory
+    : { ...inventory, groups: inventory.groups.filter((group) => group.items.length > 0) };
   const lines = compact
-    ? directoryTrustInventoryLines(inventory, { compact }).map((line) => (inner !== undefined && line.length > inner ? `${line.slice(0, Math.max(1, inner - 1))}…` : line))
-    : directoryTrustInventoryLines(inventory, { ...(inner !== undefined ? { width: inner } : {}), compact });
+    ? directoryTrustInventoryLines(visibleInventory, { compact }).map((line) => (inner !== undefined && line.length > inner ? `${line.slice(0, Math.max(1, inner - 1))}…` : line))
+    : directoryTrustInventoryLines(visibleInventory, { ...(inner !== undefined ? { width: inner } : {}), compact });
   const budget = maxRows !== undefined ? Math.max(2, Math.floor(maxRows)) : undefined;
   if (budget === undefined || lines.length <= budget) return lines;
   const kept = lines.slice(0, budget - 1);
@@ -482,7 +507,18 @@ export function trustCardInventoryLines(inventory: DirectoryTrustInventory, widt
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { directoryTrustInventoryLines, type DirectoryTrustInventory } from "../../directory-trust-inventory.js";
+import { directoryTrustInventoryLines, printableText, type DirectoryTrustInventory } from "../../directory-trust-inventory.js";
+import { projectProviderLine, type ProjectProviderEntry } from "../../../connect/project-provider-boundary.js";
+
+/**
+ * The folder's models.json providers whose whole line (address and variables) is on the card. A `trusted` answer
+ * confirms only these: one cut at a narrow width or left out for want of rows was not asked about.
+ */
+export function trustCardShownProviders(inventory: DirectoryTrustInventory, width: number | undefined, compact: boolean, maxRows?: number): readonly ProjectProviderEntry[] {
+  const packed = (text: string): string => text.replace(/\s/gu, "");
+  const shown = packed(trustCardInventoryLines(inventory, width, compact, maxRows).join(""));
+  return (inventory.providers ?? []).filter((entry) => shown.includes(packed(printableText(projectProviderLine(entry)))));
+}
 
 /**
  * What each key does on the card, for the highlighted row: Enter does what the row says, and one arrow key then Enter
@@ -492,13 +528,30 @@ import { directoryTrustInventoryLines, type DirectoryTrustInventory } from "../.
 export function trustKeysLine(selected: TrustCardOption, compact = false): string {
   if (selected === "reduced") return compact ? "Enter: run reduced · ↑ Enter: trust" : "Enter: run reduced · ↑ then Enter: trust this directory";
   if (selected === "trusted") return compact ? "Enter: trust · ↓ Enter: run reduced" : "Enter: trust this directory · ↓ then Enter: run reduced";
-  return compact ? "Enter: preview · ↑ Enter: choose" : "Enter: show or hide the preview · ↑ then Enter: choose a row";
+  return compact ? "Enter confirm" : "Enter confirm the highlighted choice";
 }
 
-/** The footer row under the card (the status bar's place): the card's real keys, in place of the model name. */
-export function trustCardFooterKeys(options: { readonly current?: string | undefined; readonly compact?: boolean }): string {
+/**
+ * What the card's keys do: `ready` (Enter confirms, Space remembers), `paused` (something was typed: Enter is refused
+ * and the first arrow or Tab only unlocks), `unlocked` (Enter confirms again, but remember stays off for this card).
+ */
+export type TrustCardKeyState = "ready" | "paused" | "unlocked";
+
+export interface TrustCardFooterOptions {
+  readonly current?: string | undefined;
+  readonly compact?: boolean;
+  /** Absent ⇒ `ready`. */
+  readonly state?: TrustCardKeyState;
+}
+
+/** The footer row under the card (the status bar's place): the card's real keys, in place of the model name. While paused it also says the text is kept. */
+export function trustCardFooterKeys(options: TrustCardFooterOptions): string {
   const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  return options.compact === true ? `Enter confirm · ↑↓ · ${esc}` : `trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember · ${esc}`;
+  if (options.state === "paused") {
+    return options.compact === true ? `Enter paused · text kept · ↑↓ unlocks · ${esc}` : `trust card · Enter is paused, text kept for your next message · ↑/↓ or tab unlocks · ${esc}`;
+  }
+  const remember = options.state === "unlocked" ? "" : "space remember · ";
+  return options.compact === true ? `Enter confirm · ↑↓ · ${esc}` : `trust card · Enter confirm the highlighted row · ↑/↓ or tab move · ${remember}${esc}`;
 }
 
 /** The card's key row: the keys, then the Esc word where the row has room for it (the footer row always names Esc). */
@@ -510,15 +563,23 @@ export function trustHintLine(keys: string, escWord: string, innerWidth: number 
 /** Width-fitted footer keys under the trust card: above 60 columns it drops only non-key words so every key stays on one row; at 60 columns or fewer App passes `compact`, which returns the compact footer. */
 export function trustCardFooterKeysForWidth(
   columns: number | undefined,
-  options: { readonly current?: string | undefined; readonly compact?: boolean } = {}
+  options: TrustCardFooterOptions = {}
 ): string {
   const base = trustCardFooterKeys(options);
+  if (options.compact === true && options.state === "paused" && columns !== undefined && base.length > columns) {
+    return "Enter paused · text kept · ↑↓ unlocks"; // no room for Esc: the card's own key row names it
+  }
   if (options.compact === true || columns === undefined || base.length <= columns) return base;
   const esc = options.current !== undefined ? "esc no change" : "esc decide later";
-  const fitted = `trust card · Enter confirm · ↑/↓/tab move · space remember · ${esc}`;
+  if (options.state === "paused") {
+    const kept = `Enter is paused · text kept for your next message · ↑/↓/tab unlocks · ${esc}`;
+    return kept.length <= columns ? kept : `Enter paused · text kept · ↑/↓/tab unlocks · ${esc}`;
+  }
+  const remember = options.state === "unlocked" ? "" : "space remember · ";
+  const fitted = `trust card · Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
   if (fitted.length <= columns) return fitted;
-  const short = `Enter confirm · ↑/↓/tab move · space remember · ${esc}`;
+  const short = `Enter confirm · ↑/↓/tab move · ${remember}${esc}`;
   if (short.length <= columns) return short;
-  return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
+  return `Enter confirm · ↑/↓/tab · ${remember}${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";

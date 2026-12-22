@@ -3495,7 +3495,7 @@ async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverU
   const promotionComparisonMetadata = await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
   const response = await postServerJson(
     serverUrl,
-    `/delegated-work-artifacts/${encodeURIComponent(recordId)}/memory`,
+    `/delegated-work-artifacts/${pathSegment(recordId)}/memory`,
     cleanCliJson({
       scope: valueAfter(args, "--scope") ?? valueAfter(args, "--memory-scope"),
       ownerId: valueAfter(args, "--owner-id") ?? valueAfter(args, "--user-id"),
@@ -3575,7 +3575,7 @@ async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string
   }
   const response = await postServerJson(
     serverUrl,
-    `/delegated-work-artifacts/${encodeURIComponent(recordId)}/memory`,
+    `/delegated-work-artifacts/${pathSegment(recordId)}/memory`,
     cleanCliJson({
       scope: valueAfter(args, "--scope") ?? valueAfter(args, "--memory-scope"),
       ownerId: valueAfter(args, "--owner-id") ?? valueAfter(args, "--user-id"),
@@ -10358,7 +10358,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
-  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
+  omega optimize --generate --plan omega.optimize.json [--selected-out selected.agent.json] [--repeats N] [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
   omega bench official-plan --runner harbor --runner-launcher uvx --agent-import-path omega_agent:OmegaAgent --model openai/gpt-4o-mini --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]  (checkout-only; see integrations/harbor/README.md)
@@ -12221,3 +12221,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import { pathSegment } from "./path-segment.js";
