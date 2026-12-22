@@ -1257,6 +1257,66 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
     }
   });
 
+  it("joins an explicit Docker network and mounts the approved host socket", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-docker-connectivity-"));
+    try {
+      let capturedDockerArgs: string[] | undefined;
+      let fakeContainer: FakeDockerContainer | undefined;
+      let containerExists = true;
+      let approvals = 0;
+      const originalLocalSandboxRun = LocalSandbox.prototype.run;
+      LocalSandbox.prototype.run = async function (this: LocalSandbox, command) {
+        if (isDefaultDockerExecutable(command.command)) {
+          const args = [...(command.args ?? [])];
+          if (isDockerCreate(args)) {
+            capturedDockerArgs = args;
+            fakeContainer = fakeContainerFromRunArgs(args, "connectivity-spec");
+            return fakeCreateResult(fakeContainer);
+          }
+          if (isContainerIdentityInspect(args)) {
+            return containerExists
+              ? fakeIdentityInspection(fakeContainer!, { Running: false, Paused: false })
+              : fakeAbsentInspection();
+          }
+          if (args[0] === "rm") containerExists = false;
+          return { exitCode: 0, stdout: "", stderr: "", timedOut: false, timeoutMs: 60_000 };
+        }
+        return originalLocalSandboxRun.call(this, command);
+      };
+      try {
+        await new DockerSandbox({
+          mode: "docker",
+          image: "alpine:3.19",
+          root,
+          dockerNetwork: "omega-dev",
+          dockerSocket: "host",
+          commandApprover: () => { approvals += 1; return true; }
+        }).run({ command: "sh", args: ["-c", "echo hi"] });
+      } finally {
+        LocalSandbox.prototype.run = originalLocalSandboxRun;
+      }
+      expect(capturedDockerArgs).toBeDefined();
+      const args = capturedDockerArgs!;
+      expect(args[args.indexOf("--network") + 1]).toBe("omega-dev");
+      expect(args).toContain("/var/run/docker.sock:/var/run/docker.sock");
+      expect(args).toContain("DOCKER_HOST=unix:///var/run/docker.sock");
+      expect(approvals).toBeGreaterThan(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects unsafe Docker network combinations before invocation", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-docker-network-validation-"));
+    try {
+      expect(() => new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, dockerNetwork: "host" })).toThrow("dockerNetwork");
+      expect(() => new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, dockerNetwork: "omega/dev" })).toThrow("dockerNetwork");
+      expect(() => new DockerSandbox({ mode: "docker", image: "alpine:3.19", root, network: "none", dockerNetwork: "omega-dev" })).toThrow("cannot be combined");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("emits --memory and --cpus only when the Docker policy sets them, and rejects bad values", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-docker-limits-"));
     const createArgs = async (limits: { memory?: string; cpus?: number }): Promise<string[]> => {

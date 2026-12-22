@@ -81,6 +81,7 @@ export interface AgentContractSandbox {
   readonly envKeys?: readonly string[] | undefined;
   readonly secretEnv?: readonly string[] | undefined;
   readonly commandAllowlist?: readonly string[] | undefined;
+  readonly trustedCommandLines?: readonly string[] | undefined;
   readonly commandDenylist?: readonly string[] | undefined;
 }
 
@@ -1185,6 +1186,7 @@ function normalizeSandbox(policy: SandboxPolicy | undefined, issues: AgentContra
     ...(policy.env !== undefined ? { envKeys: uniqueStrings(Object.keys(policy.env)) } : {}),
     ...(policy.secretEnv !== undefined ? { secretEnv: uniqueStrings(policy.secretEnv) } : {}),
     ...(policy.commandAllowlist !== undefined ? { commandAllowlist: uniqueStrings(policy.commandAllowlist) } : {}),
+    ...(policy.trustedCommandLines !== undefined ? { trustedCommandLines: uniqueStrings(policy.trustedCommandLines) } : {}),
     ...(policy.commandDenylist !== undefined ? { commandDenylist: uniqueStrings(policy.commandDenylist) } : {})
   };
 }

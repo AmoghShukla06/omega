@@ -76,10 +76,10 @@ export function resolveModelTiers(options: ResolveModelTiersOptions = {}): Model
   const tiers: ModelTier[] = [];
 
   // 1) Gemini 3.5 Flash — PRIMARY. Vertex (SA) preferred; else an API-key Gemini tier if a key is present.
-  const project = env.GOOGLE_CLOUD_PROJECT;
+  const project = env.GOOGLE_CLOUD_PROJECT?.trim();
   const sa = loadServiceAccount(options.vertexSaPath ?? resolveVertexCredentialsPath(env));
   if (sa !== undefined && project !== undefined && project.length > 0) {
-    const location = options.vertexLocation ?? env.GOOGLE_CLOUD_LOCATION ?? "global";
+    const location = options.vertexLocation ?? (env.GOOGLE_CLOUD_LOCATION?.trim() || "global");
     const make = options.vertexProviderFactory ?? ((o) => createVertexGeminiProvider(o));
     const provider = make({ serviceAccount: sa, project, location, model: geminiModel });
     tiers.push({ name: "gemini-flash", spec: provider.id, provider });
@@ -261,7 +261,7 @@ function resolveDefaultEmbedderImpl(
   if (env.OMEGA_OFFLINE === "1") return undefined;
   const sa = loadServiceAccount(options.vertexSaPath ?? resolveVertexCredentialsPath(env));
   if (sa === undefined) return undefined;
-  const project = env.GOOGLE_CLOUD_PROJECT ?? (sa as { project_id?: string }).project_id;
+  const project = env.GOOGLE_CLOUD_PROJECT?.trim() ?? (sa as { project_id?: string }).project_id;
   if (project === undefined || project.length === 0) return undefined;
   const tokenSource = createServiceAccountTokenSource(sa);
   let getToken: () => Promise<string> = tokenSource;

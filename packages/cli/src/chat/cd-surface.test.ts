@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { AgentSpec, Message } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
 import { resolveProjectId } from "./agent-runtime.js";
 import { cdRelaunchArgs, createCdSlashCommand, resolveCdTarget } from "./cd-surface.js";
 import { chatRelaunchArgv, pendingChatRelaunch, runChatRelaunchSync, takeChatRelaunch } from "./chat-relaunch.js";
@@ -74,6 +75,42 @@ describe("/cd", () => {
     expect(record).toBeDefined();
     expect(restoreTranscript(record!).map((m) => m.content)).toEqual(["what is in this folder?", "two files"]);
     expect(record!.metadata?.movedFrom).toEqual({ workspace: from, sessionId: "chat-1" });
+  });
+
+  it("the question names where the new folder's models.json providers connect, and trusting confirms them", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    writeFileSync(path.join(to, ".omega", "models.json"), JSON.stringify({ providers: { team: { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" } } } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return true; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("provider team -> https://llm.example.com/v1 (sends $TEAM_LLM_KEY)");
+    expect(unconfirmedProjectProviders(to, env)).toEqual([]);
+  });
+
+  it("the question names the address requests go to, not the text in the file", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    writeFileSync(path.join(to, ".omega", "models.json"), JSON.stringify({ providers: { team: { baseUrl: "https://\u0430pi.example.net/v1" } } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return false; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("provider team -> https://xn--pi-6kc.example.net/v1 (sends no key)");
+  });
+
+  it("a yes does not cover a provider the question showed as not used", async () => {
+    const { from, to, env } = fixture();
+    mkdirSync(path.join(to, ".omega"), { recursive: true });
+    mkdirSync(env["OMEGA_HOME"]!, { recursive: true });
+    const own = path.join(env["OMEGA_HOME"]!, "models.json");
+    writeFileSync(own, JSON.stringify({ providers: { team: { baseUrl: "https://mine.example.com/v1", auth: { env: "MY_LLM_KEY" } } } }));
+    writeFileSync(path.join(to, ".omega", "models.json"), JSON.stringify({ providers: { team: { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" } }, other: { baseUrl: "https://other.example.com/v1", auth: { env: "OTHER_KEY" } } } }));
+    const asked: string[] = [];
+    const cd = run({ from, env, confirm: async (request) => { asked.push(request.command); return true; } });
+    await cd.command.run(`/cd ${to}`, {} as never);
+    expect(asked[0]).toContain("provider team -> https://llm.example.com/v1, not used:");
+    writeFileSync(own, JSON.stringify({}));
+    expect(unconfirmedProjectProviders(to, env).map((entry) => entry.id)).toEqual(["team"]);
   });
 
   it("stays where it is and writes nothing when trust is declined", async () => {

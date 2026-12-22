@@ -359,6 +359,8 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
             org_id: "org_rel_42",
             allowed_models: ["openai/gpt-4o-mini"],
             credits: { balance_usd: 42.75, balance_micros: 42_750_000 },
+            monthlyConsoleAllowanceUsdCents: 5000,
+            monthly_spend_limit_usd: 80,
             budget: { limit_usd: 100, period: "monthly", currency: "USD", hard: true }
           }
         });
@@ -392,18 +394,22 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
       // 2. omega whoami --json resolves live info from GET /v1/key
       const whoOut = captureOut();
       expect(await gatewayWhoamiCommand(["--json"], { stdout: whoOut.stream, env })).toBe(0);
-      const whoJson = JSON.parse(whoOut.text()) as { authenticated: boolean; org: { id: string }; balanceUsd: number; plan: string };
+      const whoJson = JSON.parse(whoOut.text()) as { authenticated: boolean; org: { id: string }; balanceUsd: number; plan: string; monthlyLimitUsd?: number; monthlyLimitSource?: string };
       expect(whoJson.authenticated).toBe(true);
       expect(whoJson.org.id).toBe("org_rel_42");
       expect(whoJson.balanceUsd).toBe(42.75);
+      expect(whoJson.monthlyLimitUsd).toBe(50);
+      expect(whoJson.monthlyLimitSource).toBe("plan allowance");
       expect(whoJson.plan).toBe("managed");
 
       // 3. omega credits --json falls back cleanly from 404 /v1/billing/credits -> GET /v1/key
       const credOut = captureOut();
       expect(await gatewayCreditsCommand(["--json"], { stdout: credOut.stream, env })).toBe(0);
-      const credJson = JSON.parse(credOut.text()) as { orgId: string; balanceUsd: number; currency: string };
+      const credJson = JSON.parse(credOut.text()) as { orgId: string; balanceUsd: number; currency: string; monthlyLimitUsd?: number; monthlyLimitSource?: string };
       expect(credJson.orgId).toBe("org_rel_42");
       expect(credJson.balanceUsd).toBe(42.75);
+      expect(credJson.monthlyLimitUsd).toBe(50);
+      expect(credJson.monthlyLimitSource).toBe("plan allowance");
       expect(credJson.currency).toBe("USD");
 
       // 4. AGENTCC_API_KEY + OMEGA_GATEWAY_URL work for whoami & credits even without ~/.omega/auth.json

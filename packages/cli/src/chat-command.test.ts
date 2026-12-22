@@ -9638,7 +9638,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         reset: { mode: "reused", sessionId: "x-new-json", preservedTranscript: false }
       }
     });
-    expect(out.text()).toContain("Command not run: /new only accepts --json.");
+    expect(out.text()).toContain("Command not run: /new arguments are invalid.");
     expect(out.text()).toContain("Extra arguments: now");
     const errorLine = out.text().split("\n").find((item) => item.startsWith("{\"commandError\":"));
     expect(errorLine, "a /reset invalid-args JSON line was emitted").toBeDefined();
@@ -9649,8 +9649,13 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/reset",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["--json"],
-        examples: ["/new --json", "/reset --json"]
+        valid: ["--json", "--carry", "--carry --brief <edited brief>", "--adopt-plan <session-id>"],
+        examples: [
+          "/new --json",
+          "/new --carry --json",
+          "/new --carry --brief Goal: continue the rollback work --json",
+          "/new --adopt-plan chat-123 --json"
+        ]
       })
     });
     expect(provider.lastUserInput).toBe("");
@@ -9733,20 +9738,19 @@ describe("chatCommand (X7 /init + command palette)", () => {
       release: "/release checklist --json",
       handoff: "/handoff --json"
     });
-    expect(text).toContain("Command not run: /diff only accepts --json.");
-    expect(text).toContain("Extra arguments: now");
+    // An argument other than --json names the file to focus; one with no recorded edit is reported.
+    expect(text).toContain("No agent edit recorded for now.");
+    expect(text).toContain("Changed files: note.txt");
     const errorLine = text.split("\n").find((line) => line.startsWith("{\"commandError\":"));
-    expect(errorLine, "a /diff invalid-args JSON line was emitted").toBeDefined();
+    expect(errorLine, "a /diff missing-path JSON line was emitted").toBeDefined();
     expect(JSON.parse(errorLine!) as unknown).toEqual({
-      commandError: expect.objectContaining({
+      commandError: {
         protocol: "omega-chat-command-error/v0",
-        input: "/diff now --json",
         token: "/diff",
-        reason: "unexpected-arguments",
-        args: "now --json",
-        valid: ["--json"],
-        examples: ["/diff --json"]
-      })
+        reason: "path-not-found",
+        path: "now",
+        available: ["note.txt"]
+      }
     });
   });
 
@@ -10017,7 +10021,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         })
       }
     });
-    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json.");
+    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --yes, --json, and --include-unscoped with --files or --both.");
     expect(out.text()).toContain("Extra arguments: nope");
     expect(provider.seenUserCounts).toEqual([1, 2, 2]);
   });
@@ -13315,7 +13319,7 @@ describe("chatCommand /plan surface", () => {
           token: "/plan",
           reason: "missing-arguments",
           detail: "missing plan goal",
-          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show"]
+          valid: ["/plan <goal>", "/plan <goal> --json", "/plan <goal> --draft", "/plan edit", "/plan run", "/plan show", "/plan resume", "/plan retry [step]", "/plan adopt <session-id>"]
         })
       },
       {
@@ -13648,6 +13652,80 @@ describe("chatCommand (X16 /undo — revert the agent's last file edit)", () => 
     expect(out.text()).not.toContain("restored");
     expect(existsSync(path.join(workspace, "a.txt"))).toBe(false);
     expect(readFileSync(path.join(workspace, "note.txt"), "utf8")).toBe(original);
+  });
+
+  // Each write is approved, then the tool refuses it. root reads and writes every file, so the mode cases need a user.
+  it.each([
+    ["an append to a file that is not UTF-8", "latin1.txt", { mode: "append" }, 0o600, 0o700],
+    ["an append to one it cannot read", "locked.txt", { mode: "append" }, 0o000, 0o700],
+    ["an append to one in a read-only directory", "sub/log.txt", { mode: "append" }, 0o600, 0o500],
+    ["a write to a protected file", ".env", {}, 0o600, 0o700],
+    ["an append to a protected file", ".env", { mode: "append" }, 0o600, 0o700],
+    ["a write outside the workspace", "../outside.txt", {}, 0o600, 0o700],
+    ["an append outside the workspace", "../outside.txt", { mode: "append" }, 0o600, 0o700]
+  ])("leaves the file of %s alone, and undoes the append before it", async (_what, name, extra, fileMode, dirMode) => {
+    if (process.getuid?.() === 0 && (fileMode === 0o000 || dirMode === 0o500)) return;
+    const root = path.join(workspace, "project");
+    const refused = path.resolve(root, name);
+    const original = name === "latin1.txt" ? Buffer.from("caf\u00e9\n", "latin1") : Buffer.from("KEPT=1\n");
+    mkdirSync(path.join(root, "sub"), { recursive: true });
+    writeFileSync(refused, original);
+    chmodSync(refused, fileMode);
+    chmodSync(path.join(root, "sub"), dirMode);
+    writeFileSync(path.join(root, "log.txt"), "one\n", "utf8");
+    const provider = new ScriptedToolProvider(
+      [
+        toolCall("file_write", { path: "log.txt", content: "two\n", mode: "append" }, "w1"),
+        toolCall("file_write", { path: name, content: "two\n", ...extra }, "w2")
+      ],
+      "done"
+    );
+    const out = capture();
+    let appended = "";
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-refused-write"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace: root,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: (async function* () {
+        yield* ["/mode auto-edit", "write to both"];
+        appended = readFileSync(path.join(root, "log.txt"), "utf8");
+        yield* ["/undo", "/undo", "/redo", "/redo", "/exit"];
+      })(),
+      confirm: async () => true
+    });
+    chmodSync(path.join(root, "sub"), 0o700);
+    expect(existsSync(refused)).toBe(true);
+    chmodSync(refused, 0o600);
+    expect(readFileSync(refused).equals(original)).toBe(true);
+    expect(appended).toBe("one\ntwo\n");
+    expect(out.text()).toContain("restored log.txt");
+    expect(readFileSync(path.join(root, "log.txt"), "utf8")).toBe("one\ntwo\n"); // undone, then redone
+    expect(out.text()).not.toContain(`restored ${name}`);
+    expect(out.text()).not.toContain(`removed ${name}`);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("never deletes a file it replaced but could not read first", async () => {
+    const file = path.join(workspace, "locked.txt");
+    writeFileSync(file, "old\n");
+    chmodSync(file, 0o200);
+    const provider = new ScriptedToolProvider([toolCall("file_write", { path: "locked.txt", content: "new\n" }, "w1")], "done");
+    const out = capture();
+    await chatCommand(["--model", "fixture-tools", "--session", "undo-unknown"], {
+      stdout: out.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: new InMemoryDurableRunStore(),
+      stdin: scriptedLines(["replace it", "/undo", "/undo", "/exit"]),
+      confirm: async () => true
+    });
+    chmodSync(file, 0o600);
+    expect(readFileSync(file, "utf8")).toBe("new\n");
+    expect(out.text()).toContain("could not undo locked.txt: its content before the edit could not be read, so nothing was changed");
   });
 
   it("reports nothing to undo when no edits were applied", async () => {
@@ -16630,7 +16708,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       provider,
       stdin: scriptedLines(["ping", "still here?", "/exit"])
     });
-    expect(code).toBe(0); // session did not crash; it reached /exit
+    expect(code).toBe(1); // the session reached /exit; piped input with a failed turn exits 1
     expect(provider.attempts).toBe(8); // two failed turns × (1 + 3 retries) = 8 — the second turn proves the session survived
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("State: retry budget exhausted after 4/4 attempts");
@@ -16647,7 +16725,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       stdin: scriptedLines(["please fail once", "/retry --json", "/retry", "/exit"])
     });
 
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.attempts).toBe(2);
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("\"excerpt\":\"please fail once\"");
@@ -16670,7 +16748,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       stdin: scriptedLines(["first prompt", "second prompt", "/retry --json", "/retry", "/exit"])
     });
 
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.userInputs).toEqual(["first prompt", "second prompt", "second prompt"]);
     expect(out.text()).toContain("first ok");
     expect(out.text()).toContain("Turn failed.");
@@ -16690,7 +16768,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       provider,
       stdin: scriptedLines(["ping", "/exit"])
     });
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.attempts).toBe(1); // non-transient → no retry
     expect(out.text()).toContain("Turn failed.");
     expect(out.text()).toContain("State: failed fast on attempt 1/4");
@@ -16706,7 +16784,7 @@ describe("chatCommand (Phase 3B recovery — transient retry)", () => {
       provider,
       stdin: scriptedLines(["ping", "/exit"])
     });
-    expect(code).toBe(0);
+    expect(code).toBe(1); // piped input with a failed turn exits 1 once the session ends
     expect(provider.attempts).toBe(1); // budget 0 → no retry
     expect(out.text()).toContain("Turn failed.");
   });

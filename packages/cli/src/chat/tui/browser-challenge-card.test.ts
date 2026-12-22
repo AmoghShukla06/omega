@@ -4,6 +4,7 @@ import {
   BROWSER_CHALLENGE_DETAIL_MARKER,
   browserChallengeDetail,
   browserChallengeVendor,
+  browserTimingDetail,
 } from "./browser-challenge-card.js";
 
 const challenge = (vendor: string) => ({
@@ -67,6 +68,13 @@ describe("browser challenge card", () => {
     expect(browserChallengeVendor({ url: "https://example.com" })).toBeUndefined();
     expect(browserChallengeVendor(undefined)).toBeUndefined();
     expect(browserChallengeVendor("a string result")).toBeUndefined();
+  });
+
+  it("surfaces the slowest measured browser phase", () => {
+    expect(browserTimingDetail({
+      timing: { durationMs: 1_250, slowestPhase: "navigation", slowestPhaseMs: 1_100, phases: { navigation: 1_100 } },
+    })).toBe("slowest navigation (1.1s)");
+    expect(browserTimingDetail({ timing: { slowestPhase: "snapshot" } })).toBeUndefined();
   });
 
   // The classification excuses an attempt from the capability denominator, so it must be impossible

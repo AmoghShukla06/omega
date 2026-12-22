@@ -62,3 +62,4 @@ export { parseLangGraphHttp, STUDIO_LANGGRAPH_HTTP_GROUPS, type StudioLangGraphH
 export { readLangGraphDotenv } from "./project/langgraph-dotenv.js";
 // Why a project file could not be parsed, from the parser's kind of error and its line and column only.
 export { formatParseReason, isShownName, jsonParseReason, looksLikeCredential, shownName, type ParseErrorSpot, type ParseFormat } from "./project/parse-error.js";
+export type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "./society/watch.js";

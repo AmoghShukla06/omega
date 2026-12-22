@@ -61,7 +61,7 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls and three
 
 <details><summary>Source</summary>
 
-The live run sets `maxTurns: 1` at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:142`, and the model is capped at three calls at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:91`. The answer-turn retry is at `packages/core/src/runtime.ts:6145-6209`.
+The live run sets `maxTurns: 1` at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:142`, and the model is capped at three calls at `examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:91`. The answer-turn retry is at `packages/core/src/runtime.ts:6178-6242`.
 
 </details>
 

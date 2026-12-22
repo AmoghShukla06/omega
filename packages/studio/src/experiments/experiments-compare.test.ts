@@ -17,6 +17,7 @@ import { StudioDevStore } from "../store/dev-store.js";
 
 const SOURCE_INSTRUCTIONS = "Answer the customer about their order.";
 const PRECISE = "Answer the customer about their order. Always name the order id.";
+const PRECISE_BUT_SLOW = `${PRECISE} Take your time.`;
 const CHECK: StudioExperimentEvaluator[] = [{ kind: "output.contains", params: { text: "A-1001" } }];
 
 const textOf = (content: ModelRequest["messages"][number]["content"]) =>
@@ -28,8 +29,8 @@ const model = functionModel({
     const system = textOf(request.messages.find((message) => message.role === "system")?.content ?? "");
     const asked = textOf(request.messages.filter((message) => message.role === "user").at(-1)?.content ?? "");
     const order = asked.match(/[A-Z]-\d+/)?.[0] ?? "unknown";
-    // A question that says "slowly" is answered after a pause, so an experiment on it is seen running.
-    if (asked.includes("slowly")) await new Promise((resolve) => setTimeout(resolve, 1_500));
+    // A question that says "slowly", or instructions that say "Take your time", are answered after a pause: an experiment on it is seen running, or is slower.
+    if (asked.includes("slowly") || system.includes("Take your time")) await new Promise((resolve) => setTimeout(resolve, 1_500));
     if (system.includes("only-a")) return order === "A-1001" ? `Order ${order} is on its way.` : "Your order is on its way.";
     if (system.includes("only-b")) return order === "B-2002" ? `Order ${order} is on its way.` : "Your order is on its way.";
     return system.includes("name the order id") ? `Order ${order} is on its way.` : "Your order is on its way.";
@@ -94,7 +95,13 @@ describe("Compare two experiments (scripted, deterministic function model)", () 
     expect(comparison.changes.find((change) => change.id === "coverage.passedCases")).toMatchObject({ from: 0, to: 2, direction: "improved" });
     expect(comparison.changes.find((change) => change.id === "status.passed")).toMatchObject({ from: false, to: true, direction: "improved" });
     expect(comparison.improvements).toBeGreaterThan(0);
-    expect(comparison.summary).toContain("improved");
+    // Core also compares the average duration (more than 25 ms slower is a regression), and its status and summary follow. This machine decides whether
+    // the second experiment was that much slower, so nothing else may have regressed, and the summary must say what the changes say.
+    const regressed = comparison.changes.filter((change) => change.direction === "regressed").map((change) => change.id);
+    expect(regressed.filter((id) => id !== "duration.averageMs")).toEqual([]);
+    expect(comparison.regressions).toBe(regressed.length);
+    expect(comparison.status).toBe(regressed.length === 0 ? "improved" : "regressed");
+    expect(comparison.summary).toContain(comparison.status);
     expect(comparison.rows.map((row) => [row.baseline?.passed, row.candidate?.passed, row.direction]))
       .toEqual([[false, true, "improved"], [false, true, "improved"]]);
     // Backwards it is Worse; against itself it is Same.
@@ -102,6 +109,17 @@ describe("Compare two experiments (scripted, deterministic function model)", () 
     expect((await api.compareExperiments(changed.id, changed.id)).verdict).toBe("same");
   }, 60_000);
 
+  it("a slower setting that passes the checks is still Better: core's status and summary report the duration, the verdict does not", async () => {
+    const { api } = await serve();
+    await api.addDatasetRow("orders", { input: "Where is order A-1001?" });
+    const asWritten = await settle(api, (await api.startExperiment({ dataset: "orders", entry: "triage", preset: null, evaluators: CHECK })).id);
+    const slow = await api.createPreset("triage", { name: "Slow", config: { instructions: PRECISE_BUT_SLOW } });
+    const changed = await settle(api, (await api.startExperiment({ dataset: "orders", entry: "triage", preset: { id: slow.id }, evaluators: CHECK })).id);
+    const comparison = await api.compareExperiments(changed.id, asWritten.id);
+    expect(comparison.changes.filter((change) => change.direction === "regressed").map((change) => change.id)).toEqual(["duration.averageMs"]);
+    expect(comparison).toMatchObject({ verdict: "better", status: "regressed", regressions: 1, criticalRegressions: 0 });
+    expect(comparison.summary).toContain("regressed");
+  }, 60_000);
   it("refuses what it cannot compare fairly: an unknown id (404), no baseline (400), different checks (422), one still running (409)", async () => {
     const { api, url, token } = await serve();
     await api.addDatasetRow("orders", { input: "Where is order A-1001?" });

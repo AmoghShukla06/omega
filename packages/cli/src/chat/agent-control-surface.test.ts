@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDefaultChatOperatorState } from "./operator-state.js";
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
@@ -33,24 +36,29 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
   };
 }
 
-function createHarness(globalJson = false, workflowReceipt?: ChatWorkflowTurnReceipt) {
+function createHarness(
+  globalJson = false,
+  workflowReceipt?: ChatWorkflowTurnReceipt,
+  options: { readonly workspaceRoot?: string; readonly confirm?: NonNullable<import("./types.js").ChatCommandIo["confirm"]> } = {}
+) {
   const out = capture();
   const state = createDefaultChatOperatorState();
   const command = createAgentControlSlashCommand<unknown>({
-    io: { stdout: out.stdout },
+    io: { stdout: out.stdout, ...(options.confirm !== undefined ? { confirm: options.confirm } : {}) },
     json: globalJson,
     mainAgentId: "omega-chat",
     currentAgentId: "interactive-agent",
     model: "fixture-model",
     state,
-    subagents: SUBAGENTS,
+    subagents: [...SUBAGENTS],
+    ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
     ...(workflowReceipt !== undefined ? { getLastWorkflowReceipt: () => workflowReceipt } : {})
   });
   return {
     out,
     state,
-    run(line: string): void {
-      void command.run(line, {});
+    run(line: string): Promise<void> {
+      return Promise.resolve(command.run(line, {}));
     }
   };
 }
@@ -160,12 +168,50 @@ describe("agent control slash command", () => {
     expect(h.out.text()).toContain("Command not run: /agent expected one lane or id.");
     expect(h.out.text()).toContain("Arguments: nobody");
     expect(h.out.text()).toContain("Arguments: researcher coder");
-    expect(h.out.text()).toContain("Valid: main | omega-chat | interactive-agent | researcher | coder | --json");
-    expect(h.out.text()).toContain("Try: /agent | /agent --json | /agent main | /agent researcher --json");
+    expect(h.out.text()).toContain("Valid: main | omega-chat | interactive-agent | researcher | coder | new <description> | --json");
+    expect(h.out.text()).toContain("Try: /agent | /agent --json | /agent main | /agent new tutor for algebra | /agent researcher --json");
     expect(h.out.text()).toContain("Search: /help agent");
   });
 
-  it("preserves valid lane switches and main/current agent id resets", () => {
+  it("creates a role from a one-line description only after confirmation", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-agent-role-"));
+    try {
+      const requests: unknown[] = [];
+      const h = createHarness(false, undefined, {
+        workspaceRoot,
+        confirm: async (request) => {
+          requests.push(request);
+          return true;
+        }
+      });
+
+      await h.run("/agent new algebra tutor");
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ detail: expect.stringContaining('"instructions": "algebra tutor"') });
+      expect(h.state.activeAgent).toBe("algebra-tutor");
+      expect(h.out.text()).toContain("agent: created algebra-tutor");
+      expect(h.out.text()).toContain(".omega/agents/algebra-tutor.json");
+    } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("does not create a role without confirmation", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-agent-role-"));
+    try {
+      const h = createHarness(true, undefined, { workspaceRoot });
+
+      await h.run("/agent new UI reviewer");
+
+      expect(h.state.activeAgent).toBeUndefined();
+      expect(JSON.parse(h.out.text())).toMatchObject({ agent: { created: false, reason: "confirmation-required" } });
+    } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves valid lane switches and main/current agent id resets", async () => {
     const h = createHarness();
 
     h.run("/agent researcher --json");

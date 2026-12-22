@@ -116,7 +116,7 @@ export async function main(toolConcurrency = 4) {
 
 <details><summary>Source</summary>
 
-A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:8703-8724`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2414`).
+A call runs alone unless its tool is `readOnly`, needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:8742-8763`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2416`).
 
 </details>
 
@@ -153,14 +153,14 @@ All three fetches start before the first one ends. The save starts only after th
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8726-8732`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:8765-8771`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`).
 
 </details>
 
 > [!WARNING]
 > **Limits.**
 > - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says.
-> - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval.
+> - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone.
 > - `maxToolCalls` passed to `app.run` or `runAgent({ run })` caps each agent run, so every hop of a routed handoff gets the full cap; pass one `toolCallBudget` to cap the whole chain.
 
 ## If something goes wrong
@@ -170,7 +170,7 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 
 <details><summary>Source</summary>
 
-The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:8736-8773`).
+The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:8775-8812`).
 
 </details>
 

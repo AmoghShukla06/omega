@@ -112,8 +112,8 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9802-9842`
-- `packages/cli/src/agent-platform-tools.ts:167-167`
+- `packages/browser-tools-provider/src/index.ts:9948-9988`
+- `packages/cli/src/agent-platform-tools.ts:222-222`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
 </details>
@@ -127,8 +127,8 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 Source:
 
 - `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7586-7610`
-- `packages/browser-tools-provider/src/index.ts:7913-7929`
+- `packages/browser-tools-provider/src/index.ts:7732-7756`
+- `packages/browser-tools-provider/src/index.ts:8059-8075`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1355`
+- `packages/cli/src/cli-main.ts:1357`
 
 </details>
 
@@ -296,10 +296,10 @@ In the full-screen terminal chat, a local PNG, JPEG, GIF or WebP image you attac
 
 Source:
 
-- `packages/cli/src/agent-platform-tools.ts:201-228`
-- `packages/cli/src/chat/browser-upload-attachments.ts:155-182`
-- `packages/cli/src/chat/browser-upload-attachments.ts:74-90`
-- `packages/cli/src/chat/browser-upload-attachments.ts:122-148`
+- `packages/cli/src/agent-platform-tools.ts:273-312`
+- `packages/cli/src/chat/browser-upload-attachments.ts:206-233`
+- `packages/cli/src/chat/browser-upload-attachments.ts:84-100`
+- `packages/cli/src/chat/browser-upload-attachments.ts:173-199`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:469-486`
-- `packages/core/src/sandbox.ts:631-641`
+- `packages/core/src/sandbox.ts:531-548`
+- `packages/core/src/sandbox.ts:702-712`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6744-6815`
+- `packages/core/src/sandbox.ts:6862-6936`
 
 </details>
 

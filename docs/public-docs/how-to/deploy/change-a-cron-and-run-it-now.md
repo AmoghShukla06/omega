@@ -32,7 +32,7 @@ The [Python client](../../deploy/connect-from-python.md) has the same calls: `co
 
 <details><summary>Source</summary>
 
-Python connection: `sdks/python/omega_client/src/omega_client/__init__.py:3358-3359`. Cron creation: `sdks/python/omega_client/src/omega_client/__init__.py:2926-2955`. Cron get, update, run, pause, resume and delete: `sdks/python/omega_client/src/omega_client/__init__.py:3083-3162`. Run joining: `sdks/python/omega_client/src/omega_client/__init__.py:2586-2600`. Python example test: `examples/docs/how-to/deploy/cron-change-run/cron-change-run.test.ts:159-191`.
+Python connection: `sdks/python/omega_client/src/omega_client/__init__.py:3381-3382`. Cron creation: `sdks/python/omega_client/src/omega_client/__init__.py:2949-2978`. Cron get, update, run, pause, resume and delete: `sdks/python/omega_client/src/omega_client/__init__.py:3106-3185`. Run joining: `sdks/python/omega_client/src/omega_client/__init__.py:2609-2623`. Python example test: `examples/docs/how-to/deploy/cron-change-run/cron-change-run.test.ts:159-191`.
 
 </details>
 

@@ -5,6 +5,7 @@ import type { ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createHealthSlashCommands } from "./health-surface.js";
+import { recordDiagnosticEvent, setLocalDiagnosticsConsent } from "./local-diagnostics.js";
 import type { ChatRealtimeStatus } from "./realtime-status.js";
 import { buildChatHealthSnapshot, type ChatHealthSnapshot } from "./status-formatters.js";
 
@@ -97,13 +98,13 @@ function realtimeStatus(): ChatRealtimeStatus {
   };
 }
 
-function healthRegistry(json = false) {
+function healthRegistry(json = false, env: NodeJS.ProcessEnv = {}) {
   const out = capture();
   const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-health-surface-"));
   tempRoots.push(workspaceRoot);
   const snapshot = healthSnapshot();
   const commands = createHealthSlashCommands<void>({
-    io: { stdout: out.stdout, env: {} },
+    io: { stdout: out.stdout, env },
     json,
     cfgArgs: ["--backend", "echo"],
     workspaceRoot,
@@ -168,7 +169,7 @@ function healthRegistry(json = false) {
     .register(commands.framework)
     .register(commands.doctor)
     .register(commands.debug);
-  return { out, registry, snapshot };
+  return { out, registry, snapshot, workspaceRoot };
 }
 
 function parseJson(out: { readonly text: () => string }): unknown {
@@ -249,5 +250,56 @@ describe("health chat surface", () => {
     expect(out.text()).toContain("doctor:");
     expect(out.text()).toContain("setup checks");
     expect(out.text()).toContain("omega doctor");
+  });
+
+  it("exposes the opt-in local performance receipt through /doctor perf --json", async () => {
+    const { out, registry } = healthRegistry();
+    expect(await registry.dispatch("/doctor perf --json", undefined)).toBe(true);
+    expect(parseJson(out)).toEqual({
+      perf: expect.objectContaining({
+        protocol: "omega-chat-perf/v1",
+        enabled: false,
+        recentSamples: []
+      })
+    });
+  });
+
+  it("/doctor perf reads this session's timing samples against the earlier sessions", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-health-perf-home-"));
+    tempRoots.push(home);
+    const env = { OMEGA_HOME: home };
+    const { out, registry, workspaceRoot } = healthRegistry(false, env);
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env });
+    const record = (sessionId: string, durationMs: number): void => {
+      recordDiagnosticEvent({
+        workspaceRoot,
+        kind: "latency",
+        summary: "TUI turn settled",
+        sessionId,
+        perf: { version: "1.6.0", durationMs, toolCount: 1, toolTimeMs: 20, context: { used: 30, max: 100, pct: 30, estimated: false }, ttftMs: 40 },
+        env
+      });
+    };
+    record("earlier", 100);
+    record("chat-1", 300);
+
+    expect(await registry.dispatch("/doctor --json perf", undefined)).toBe(true);
+    expect(parseJson(out)).toMatchObject({
+      perf: { enabled: true, chainOk: true, currentSession: { count: 1, p95Ms: 300 }, baseline: { count: 1, p95Ms: 100 }, p95DeltaMs: 200 }
+    });
+
+    expect(await registry.dispatch("/doctor perf", undefined)).toBe(true);
+    expect(out.text()).toContain("session      1 sample(s) · median 300ms · p95 300ms");
+    expect(out.text()).toContain("comparison   p95 +200ms versus baseline");
+    expect(out.text()).toContain("ttft=40ms");
+  });
+
+  it("rejects an unknown /doctor argument with or without perf", async () => {
+    for (const line of ["/doctor perf now", "/doctor now"]) {
+      const { out, registry } = healthRegistry(true);
+      expect(await registry.dispatch(line, undefined)).toBe(true);
+      expect(out.text()).not.toContain("omega-chat-perf/v1");
+      expect(out.text()).toContain("now");
+    }
   });
 });

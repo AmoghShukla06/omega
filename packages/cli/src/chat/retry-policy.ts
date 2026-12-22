@@ -4,7 +4,8 @@ import {
   isModelTransportRetriesExhausted,
   modelRequestDispatchState,
   isTransientModelError,
-  modelRetryDelayMs
+  modelRetryDelayMs,
+  modelRetryEnabled
 } from "@omega/core";
 import { isModelUnavailableError } from "./auth-error-hint.js";
 import { valueAfter } from "./utils.js";
@@ -41,6 +42,20 @@ export function resolveExplicitRetryWindowMs(args: readonly string[]): number | 
     throw new Error("--retry-window must be a non-negative finite number of seconds.");
   }
   return Math.min(MAX_CHAT_RETRY_WINDOW_MS, Math.floor(seconds * 1000));
+}
+
+/** The `retry` option of a core model provider. */
+export interface ModelRetryOption {
+  readonly retry?: false | { readonly maxRetries: number };
+}
+
+/**
+ * `maxRetries` as the `retry` option of a core model provider. Undefined leaves the provider's own default;
+ * 0, or `OMEGA_MODEL_RETRY=off`, turns its retry off.
+ */
+export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv): ModelRetryOption {
+  if (maxRetries === undefined) return {};
+  return { retry: maxRetries > 0 && modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) ? { maxRetries } : false };
 }
 
 export function retryDelayMs(attempt: number): number {

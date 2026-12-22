@@ -1472,7 +1472,7 @@ Fields: `generatedAt`, `reviewedActionIds`, `completedActionIds`, `rehearsalEvid
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/personal-tools.ts`; reached from `createCoreAgentToolkit(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxStdoutChars`, `maxStderrChars`, `fileReadToolName`, `maxContentChars`, `maxListEntries`, `defaultTimeoutMs`, `shell`, `terminalApproval`, `fileWriteApproval`, `fileDeleteApproval`, `permissionController`, `permissionEnforcement`, `enableViewImage`, `terminalExecShellLines`, `maxBinaryWriteBytes`.
+Fields: `maxStdoutChars`, `maxStderrChars`, `fileReadToolName`, `maxContentChars`, `maxListEntries`, `defaultTimeoutMs`, `shell`, `terminalApproval`, `fileWriteApproval`, `fileDeleteApproval`, `permissionController`, `permissionEnforcement`, `enableViewImage`, `pdfVisionModel`, `terminalExecShellLines`, `maxBinaryWriteBytes`.
 
 ## CountTokensApproximatelyOptions
 
@@ -2222,7 +2222,7 @@ Fields: `image`, `binaryPath`, `memory`, `cpus`, `pidsLimit`, `namePrefix`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandbox(policy)`.
 
-Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `memory`, `cpus`, `userNamespace`.
+Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `memory`, `cpus`, `userNamespace`.
 
 ## DocumentLoaderOptions
 
@@ -2330,7 +2330,7 @@ Fields: `retry`, `paused`, `reason`, `metadata`, `maxDurationMs`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runs.ts`; reached from `DurableRunWorker(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `retry`, `controller`, `workerId`, `pollIntervalMs`, `idleTimeoutMs`, `maxRuns`, `recoverStaleAfterMs`, `metadata`.
+Fields: `retry`, `controller`, `workerId`, `pollIntervalMs`, `idleTimeoutMs`, `maxRuns`, `concurrency`, `recoverStaleAfterMs`, `metadata`.
 
 ## ElasticSocietyOptions
 
@@ -2870,7 +2870,7 @@ Fields: `token`, `getToken`, `fetch`, `timeoutMs`, `maxResults`, `maxPages`, `re
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-toolkit.ts`; reached from `createFullAccessAgentToolkit(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `forgedToolStore`, `extraTools`, `fullAccess`, `forgedToolApproval`, `enableForge`, `enableCompose`, `enableToolSearch`, `forgeSandbox`, `attachTo`, `maxStdoutChars (from CorePersonalToolOptions)`, `maxStderrChars (from CorePersonalToolOptions)`, `fileReadToolName (from CorePersonalToolOptions)`, `maxContentChars (from CorePersonalToolOptions)`, `maxListEntries (from CorePersonalToolOptions)`, `defaultTimeoutMs (from CorePersonalToolOptions)`, `shell (from CorePersonalToolOptions)`, `terminalApproval (from CorePersonalToolOptions)`, `fileWriteApproval (from CorePersonalToolOptions)`, `fileDeleteApproval (from CorePersonalToolOptions)`, `permissionController (from CorePersonalToolOptions)`, `permissionEnforcement (from CorePersonalToolOptions)`, `enableViewImage (from CorePersonalToolOptions)`, `terminalExecShellLines (from CorePersonalToolOptions)`, `maxBinaryWriteBytes (from CorePersonalToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `salienceCompression (from BaselineBashToolOptions)`, `findFilesTimeoutMs (from BaselineBashToolOptions)`, `backgroundJobs (from BaselineBashToolOptions)`, `maxBackgroundJobs (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `editApproval (from BaselineBashToolOptions)`, `multiFilePatch (from BaselineBashToolOptions)`, `networkApproval (from BaselineBashToolOptions)`, `allowNetwork (from BaselineBashToolOptions)`, `fetchUrlAllow (from BaselineBashToolOptions)`, `fetchUrlResolve (from BaselineBashToolOptions)`, `editDiagnostics (from BaselineBashToolOptions)`, `editFormatter (from BaselineBashToolOptions)`.
+Fields: `forgedToolStore`, `extraTools`, `fullAccess`, `forgedToolApproval`, `enableForge`, `enableCompose`, `enableToolSearch`, `forgeSandbox`, `attachTo`, `maxStdoutChars (from CorePersonalToolOptions)`, `maxStderrChars (from CorePersonalToolOptions)`, `fileReadToolName (from CorePersonalToolOptions)`, `maxContentChars (from CorePersonalToolOptions)`, `maxListEntries (from CorePersonalToolOptions)`, `defaultTimeoutMs (from CorePersonalToolOptions)`, `shell (from CorePersonalToolOptions)`, `terminalApproval (from CorePersonalToolOptions)`, `fileWriteApproval (from CorePersonalToolOptions)`, `fileDeleteApproval (from CorePersonalToolOptions)`, `permissionController (from CorePersonalToolOptions)`, `permissionEnforcement (from CorePersonalToolOptions)`, `enableViewImage (from CorePersonalToolOptions)`, `pdfVisionModel (from CorePersonalToolOptions)`, `terminalExecShellLines (from CorePersonalToolOptions)`, `maxBinaryWriteBytes (from CorePersonalToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `salienceCompression (from BaselineBashToolOptions)`, `findFilesTimeoutMs (from BaselineBashToolOptions)`, `backgroundJobs (from BaselineBashToolOptions)`, `maxBackgroundJobs (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `editApproval (from BaselineBashToolOptions)`, `multiFilePatch (from BaselineBashToolOptions)`, `networkApproval (from BaselineBashToolOptions)`, `allowNetwork (from BaselineBashToolOptions)`, `fetchUrlAllow (from BaselineBashToolOptions)`, `fetchUrlResolve (from BaselineBashToolOptions)`, `editDiagnostics (from BaselineBashToolOptions)`, `editFormatter (from BaselineBashToolOptions)`.
 
 ## FunctionalTaskOptions
 
@@ -2924,7 +2924,7 @@ Fields: `botToken`, `webhookSecret`, `verifyToken`, `phoneNumberId`.
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/runner.ts`; reached from `createGatewayRunner(options) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `brain`, `authorize`, `gate`, `sessionKey`, `resolveAccount`, `onEvent`, `dedupeCap`.
+Fields: `brain`, `authorize`, `gate`, `sessionKey`, `resolveAccount`, `onEvent`, `dedupeCap`, `dedupeStore`.
 
 ## GatewayWebhookRegistryOptions
 
@@ -3680,7 +3680,7 @@ Fields: `maxTripletsPerChunk`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/artifact-service.ts`; reached from `new ArtifactService().load() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `version`, `bytes`, `mimeType`, `ref`.
+Fields: `version`, `bytes`, `mimeType`, `declaredMimeType`, `detectedMimeType`, `ref`.
 
 ## LocalMergeBackEnvironmentOptions
 
@@ -3692,7 +3692,7 @@ Fields: `canonicalRoot`, `runTimeoutMs`, `tmpRoot`, `seedFromCanonical`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `LocalSandbox(rootOrPolicy)`.
 
-Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
+Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `antiLeak`, `egressAllowedPorts`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `confinedDeletePrograms`, `tempDirectory`.
 
 ## LoginWallInput
 
@@ -4700,7 +4700,7 @@ Fields: `failedOnly`, `resourceTypes`, `sinceSequence`, `maxRequests`.
 
 Import from `@future-agi/omega-browser-tools-provider`; declared in `packages/browser-tools-provider/src/index.ts`; reached from `createOmegaPlaywrightBrowserToolsProvider().open(input) (@future-agi/omega-browser-tools-provider API imported by a docs example)`.
 
-Fields: `url`, `waitUntil`, `timeoutMs`, `includeScreenshot`.
+Fields: `url`, `waitUntil`, `timeoutMs`, `includeScreenshot`, `dismissConsent`.
 
 ## OmegaBrowserPressKeyInput
 
@@ -5528,7 +5528,7 @@ Fields: `providers`, `tools`, `artifactService`, `artifactAppName`, `skills`, `m
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime.ts`; reached from `new OmegaRuntime().run(options)`.
 
-Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
+Fields: `priorToolOffers`, `toolErrors`, `toolRetry`, `onModelRefusal`, `model`, `subagentModelPolicy`, `subagentModelId`, `onModelStreamEvent`, `onModelResponse`, `onModelFailure`, `onToolPlan`, `onToolExecutionStarted`, `onToolExecutionSettled`, `onToolResult`, `onTurnCommitted`, `onToolApprovalPending`, `pendingToolTurn`, `receiptCarry`, `signal`, `shellJobs`, `initialToolChoice`, `parallelToolCalls`, `initialReasoningEffort`, `modelSettings`, `maxToolCalls`, `toolCallBudget`, `strictToolAllowlist`, `suppressEmbodimentEpisodeWrites`, `suppressAdaptiveToolObservations`, `skipAdversarialVerify`, `completionContract`, `continueOnOutputTruncation`, `cacheSafeOverflowTrim`, `contextOverflowRefillFraction`, `onContextWindowExceeded`, `failOnOutputTruncation`, `verifyBeforeFinish`, `budgetWarning`, `requestBodyLimitBytes`, `verifyGate`, `epistemicLedger`, `pidBudgetController`, `promptCacheKey`, `workspaceTransactions`, `contractVerifier`, `preFinishCheck`, `completionAudit`, `actionFollowThrough`, `journal`, `agents`, `streamReadOnlyVerificationTurns (from OmegaRuntimeRunOptions)`, `onSelectedToolPlan (from OmegaRuntimeRunOptions)`, `deadline (from OmegaRuntimeRunOptions)`, `deadlineFinishNudge (from OmegaRuntimeRunOptions)`, `deadlineCounters (from OmegaRuntimeRunOptions)`, `onBeforeCompact (from OmegaRuntimeRunOptions)`, `outputTruncation (from OmegaRuntimeRunOptions)`, `runContext (from OmegaRuntimeRunOptions)`, `dedupeIdenticalMutations (from OmegaRuntimeRunOptions)`, `modelRetry (from OmegaRuntimeRunOptions)`, `inputAuthoredByOwner (from OmegaRuntimeRunOptions)`, `beforeFirstModelDispatch (from OmegaRuntimeRunOptions)`, `rawStringToolResults (from OmegaRuntimeRunOptions)`.
 
 ## OmegaSchemaMigrationPlanOptions
 
@@ -7160,7 +7160,7 @@ Fields: `store`, `runId`, `epochId`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime-middleware.ts`; reached from `moderationMiddleware() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `externalToolExecution`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`.
+Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `externalToolExecution`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`, `editsArguments`.
 
 ## RuntimeModelRetryOptions
 
@@ -7232,7 +7232,7 @@ Fields: `instanceUrl`, `token`, `getToken`, `apiVersion`, `fetch`, `timeoutMs`, 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandboxPolicy.antiLeak`.
 
-Fields: `forbiddenPaths`, `readOnlyPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
+Fields: `forbiddenPaths`, `readOnlyPaths`, `protectIgnoredPaths`, `forbiddenCommandTokens`, `commandMutationExemptPaths`, `commandMutationMetadataOnlyPaths`, `onViolation`.
 
 ## SandboxBoundedListEntriesOptions
 
@@ -7292,7 +7292,7 @@ Fields: `probeDocker`, `dockerSwitch`, `fullOptIn`, `platform (from SandboxNetwo
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `seed type`.
 
-Fields: `mode`, `provider`, `egressAllowlist`, `image`, `containerWorkspaceRoot`, `root`, `network`, `timeoutMs`, `env`, `inheritEnv`, `secretEnv`, `commandAllowlist`, `commandDenylist`, `maxOutputBytes`.
+Fields: `mode`, `provider`, `egressAllowlist`, `image`, `containerWorkspaceRoot`, `root`, `network`, `dockerNetwork`, `dockerSocket`, `timeoutMs`, `env`, `inheritEnv`, `secretEnv`, `commandAllowlist`, `trustedCommandLines`, `commandDenylist`, `maxOutputBytes`.
 
 ## SandboxPooledClaimOptions
 

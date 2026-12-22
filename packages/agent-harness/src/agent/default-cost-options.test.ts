@@ -120,8 +120,10 @@ describe("default cost options: the first request", () => {
     // Re-pinned with the background shell job tools added: shell_output and shell_kill, and shell's background and wallClockMs.
     // Re-pinned with file_write's overwrite input, shell's timeoutMs description and file_read's outline note.
     // Re-pinned when shell and terminal_exec began to describe their line as a POSIX shell line (bash or zsh).
+    // Re-pinned again for file_write's append mode, the only change: its longer description, the `mode` property
+    // (overwrite | append) and `idempotent: false`.
     const body = await firstRequest(longHorizonV2Profile({ webSearch: false, ...OFF, organs: { ...longHorizonV2Profile().organs, sideCallCaching: false } }), "https://relay.example.test/slot-1");
-    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("ec042e02bb462ca5a218ac3a750302e364edb94112901343a284ace88f888918");
+    expect(createHash("sha256").update(JSON.stringify(body)).digest("hex")).toBe("a8c43ee68c4326dddc94cc450074079be75570b2cb1171d5d3e0424087e31e61");
   });
 });
 

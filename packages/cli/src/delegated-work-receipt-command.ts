@@ -479,7 +479,7 @@ async function delegatedWorkReviewRemote(
     (recordId) => deps.getRemoteDelegatedWorkArtifactRecord(serverUrl, auth, recordId),
     "review"
   );
-  const pathname = `/delegated-work-artifacts/${encodeURIComponent(sessionRecordId)}/review`;
+  const pathname = `/delegated-work-artifacts/${pathSegment(sessionRecordId)}/review`;
   const response = await deps.postServerJson(
     serverUrl,
     pathname,
@@ -510,7 +510,7 @@ async function delegatedWorkMergeRemote(
     (recordId) => deps.getRemoteDelegatedWorkArtifactRecord(serverUrl, auth, recordId),
     "merge"
   );
-  const pathname = `/delegated-work-artifacts/${encodeURIComponent(sessionRecordId)}/merge`;
+  const pathname = `/delegated-work-artifacts/${pathSegment(sessionRecordId)}/merge`;
   const response = await deps.postServerJson(
     serverUrl,
     pathname,
@@ -845,7 +845,7 @@ async function delegatedWorkRestRemote(
   if (mergeRecordId === undefined) {
     throw new Error("Usage: omega delegated-work rest <mergeRecordId> --server http://127.0.0.1:8787 [--session-record-id id] [--review-record-id id] [--json]");
   }
-  const pathname = `/delegated-work-artifacts/${encodeURIComponent(mergeRecordId)}/rest`;
+  const pathname = `/delegated-work-artifacts/${pathSegment(mergeRecordId)}/rest`;
   const response = await deps.postServerJson(
     serverUrl,
     pathname,
@@ -1301,3 +1301,4 @@ function writeJson(value: unknown): void {
 
 // Imported last (hoisted) so the line numbers above are unchanged.
 import { recordedCommandsFromArgs } from "./delegated-work-recorded-commands.js";
+import { pathSegment } from "./path-segment.js";

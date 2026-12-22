@@ -19,21 +19,21 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:399-404": [{ "text": "} finally {", "sha": "36460fbab067" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:129-134": [{ "text": "let stopped = false;", "sha": "2424f5894f56" }],
       "packages/core/src/harness-os/sdk/define-memory-view.ts:33-34": [{ "text": "* The view writes nothing and holds no state of its own: each `read()` or `entries()` call projects", "sha": "872dad30c991" }],
-      "packages/core/src/runtime.ts:10863": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:10980-10996": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11487-11508": [{ "text": "", "sha": "86acbd9cfa9e" }],
-      "packages/core/src/runtime.ts:11741-11774": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:2457": [{ "text": "this.unannotatedTools = runtimeGateOption(options, \"unannotatedTools\") ?? \"allow\";", "sha": "ae46ada1c90b" }],
+      "packages/core/src/runtime.ts:10902": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11019-11035": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11526-11547": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:11780-11813": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:2459": [{ "text": "this.unannotatedTools = runtimeGateOption(options, \"unannotatedTools\") ?? \"allow\";", "sha": "ae46ada1c90b" }],
       "packages/core/src/sandbox-shell-confinement.ts:27-37": [{ "text": "* - **The policy's own protected paths and system-control programs: yes, by name.** The secret", "sha": "89a7505f1836" }],
       "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
-      "packages/core/src/sandbox.ts:1618-1659": [{ "text": "}", "sha": "b6cc3c0321a4" }],
-      "packages/core/src/sandbox.ts:1714-1742": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
-      "packages/core/src/sandbox.ts:6724-6750": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:6752-6760": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
-      "packages/core/src/sandbox.ts:935-938": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
-      "packages/core/src/worker-command-approval.ts:291-331": [{ "text": "*/", "sha": "aead3d8c4cec" }]
+      "packages/core/src/sandbox.ts:1006-1009": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
+      "packages/core/src/sandbox.ts:1691-1732": [{ "text": "}", "sha": "b6cc3c0321a4" }],
+      "packages/core/src/sandbox.ts:1791-1819": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
+      "packages/core/src/sandbox.ts:6842-6868": [{ "text": "}", "sha": "dfef8ad30d6a" }],
+      "packages/core/src/sandbox.ts:6870-6878": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/worker-command-approval.ts:605-645": [{ "text": "*/", "sha": "aead3d8c4cec" }]
     }
   }
 }

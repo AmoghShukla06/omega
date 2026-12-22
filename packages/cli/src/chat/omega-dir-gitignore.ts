@@ -33,6 +33,7 @@ export const OMEGA_DIR_SHAREABLE_ENTRIES: readonly string[] = [
   "slash-commands/**",
   "first-run.json",
   "first-run-evidence.json",
+  "worktree.json",
   "framework/",
   "framework/**"
 ];

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/concepts/multi-agent-patterns.md": {
       "packages/agent-server/src/serve/mounts/a2a.ts:306-309": [{ "text": "export const a2aMount: ServeMount = {", "sha": "190503225453" }],
-      "packages/cli/src/chat/task-tree-tool.ts:417": [{ "text": "const maxNodes = Math.max(2, Math.min(input.maxNodes ?? DEFAULT_MAX_NODES, DEFAULT_MAX_NODES));", "sha": "9fd7c6de5914" }],
-      "packages/cli/src/chat/task-tree-tool.ts:87": [{ "text": "const DEFAULT_MAX_NODES = 8;", "sha": "23e11bf7b391" }],
+      "packages/cli/src/chat/task-tree-tool.ts:428": [{ "text": "const maxNodes = Math.max(2, Math.min(input.maxNodes ?? DEFAULT_MAX_NODES, DEFAULT_MAX_NODES));", "sha": "9fd7c6de5914" }],
+      "packages/cli/src/chat/task-tree-tool.ts:91": [{ "text": "const DEFAULT_MAX_NODES = 8;", "sha": "23e11bf7b391" }],
       "packages/core/src/a2a-client.ts:982": [{ "text": "export class A2AHttpClient {", "sha": "65200223fb6e" }],
       "packages/core/src/delegate-society-tool.ts:113": [{ "text": "export const DELEGATE_SOCIETY_TOOL_NAME = \"delegate_to_society\" as const;", "sha": "0ae10c7f4c61" }],
       "packages/core/src/delegate-society-tool.ts:311-319": [{ "text": "/**", "sha": "be0d9f3e3a9e" }],
@@ -18,8 +18,8 @@
       "packages/core/src/framework.ts:1985-2005": [{ "text": "};", "sha": "5804c147d532" }],
       "packages/core/src/framework.ts:2982-3007": [{ "text": "* });", "sha": "3d03e88d6eb4" }],
       "packages/core/src/framework.ts:3832-3844": [{ "text": "kind: \"agent\" as const,", "sha": "659cc14c4258" }],
-      "packages/core/src/runtime.ts:2402-2403": [{ "text": "readonly toolSkill: RuntimeToolSkill | undefined;", "sha": "957c902f723b" }],
-      "packages/core/src/runtime.ts:4842-4851": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:2404-2405": [{ "text": "readonly toolSkill: RuntimeToolSkill | undefined;", "sha": "957c902f723b" }],
+      "packages/core/src/runtime.ts:4875-4884": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
       "packages/core/src/society-member-ask.ts:273-290": [{ "text": "* The member's tools for one subtask run: `ask_member`, and `delegate_to_member` when `delegate` is set.", "sha": "de6d6923f67f" }],
       "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],

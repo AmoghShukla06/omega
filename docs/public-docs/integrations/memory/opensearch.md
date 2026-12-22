@@ -175,7 +175,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11108`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:10078-10141`, `packages/core/src/runtime.ts:12305-12317`). This store delegates to the Elasticsearch backend, which loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-opensearch.ts:173-192`, `packages/memory/src/backends/memory-elastic.ts:427-445`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:242-254`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:11147`, `packages/memory/src/stores/memory.ts:6308-6315`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:10117-10180`, `packages/core/src/runtime.ts:12344-12356`). This store delegates to the Elasticsearch backend, which loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-opensearch.ts:173-192`, `packages/memory/src/backends/memory-elastic.ts:429-447`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -268,7 +268,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-opensearch.ts:132-149`, `packages/memory/src/backends/memory-elastic.ts:380-382`, `packages/memory/src/backends/memory-elastic.ts:427-445`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-opensearch.ts:132-149`, `packages/memory/src/backends/memory-elastic.ts:380-382`, `packages/memory/src/backends/memory-elastic.ts:429-447`.
 
 </details>
 

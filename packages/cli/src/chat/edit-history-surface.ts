@@ -1,9 +1,11 @@
+import { lstatSync, statSync } from "node:fs";
+import path from "node:path";
 import type { ToolResult } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
 import { CHAT_EMPTY_STATE_RECEIPTS } from "./empty-state-next-steps.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
-import { writeOut } from "./utils.js";
+import { fileWriteResult, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -50,9 +52,14 @@ function createUndoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
         return;
       }
       const workflow = editHistoryWorkflow(input);
+      dropUnwrittenEdits(input.undoStack);
       const entry = input.undoStack.pop();
       if (entry === undefined) {
         writeOut(input.io, formatEditHistoryNothingReceipt("undo", parsed.json, workflow));
+        return;
+      }
+      if (entry.beforeUnknown === true) {
+        writeOut(input.io, formatEditHistoryFailedReceipt("undo", entry.path, EDIT_BEFORE_UNKNOWN, parsed.json, workflow));
         return;
       }
       try {
@@ -259,10 +266,35 @@ function formatEditHistoryArgumentError(line: string, token: "/undo" | "/redo", 
   ].join("\n");
 }
 
+/** What /undo says when it cannot give a file back. */
+export const EDIT_BEFORE_UNKNOWN = "its content before the edit could not be read, so nothing was changed";
+
+/** The file as it was when its write was approved, for each entry no result has shown to be written. */
+const approvedFiles = new WeakMap<ChatEditDelta, { readonly file: string; readonly stamp: string }>();
+/** The entries of this turn whose tool result has not come yet. */
+const waitingEdits = new WeakSet<ChatEditDelta>();
+
 /**
- * The gate records a file_write for /undo when it approves the call, before the tool runs. A write the tool then
- * refused (it would delete most of the file, or the path is protected) changed nothing: its entry goes, so /undo
- * never says it restored the file and /redo never writes the refused content.
+ * The undo entry of a file_write the gate just approved; the tool has not run yet. `before: null` alone does not say
+ * the file is new: a file that is there but could not be read gives null too, and /undo must never delete that one.
+ */
+export function approvedEdit(workspaceRoot: string, filePath: string, before: string | null, after: string, callId?: string): ChatEditDelta {
+  const file = path.resolve(workspaceRoot, filePath);
+  const stamp = fileStamp(file);
+  const edit: ChatEditDelta = {
+    path: filePath, before, after,
+    ...(callId !== undefined ? { callId } : {}),
+    ...(before === null && stamp !== ABSENT ? { beforeUnknown: true } : {})
+  };
+  approvedFiles.set(edit, { file, stamp });
+  waitingEdits.add(edit);
+  return edit;
+}
+
+/**
+ * Call with each tool result. A file_write that was refused or failed loses its undo entry when the file is proven
+ * unchanged: /undo would otherwise "restore" or delete a file no edit touched. A write that failed halfway changed the
+ * file, so its entry stays.
  */
 export function dropRefusedEdit(
   undoStack: ChatEditDelta[],
@@ -271,20 +303,47 @@ export function dropRefusedEdit(
 ): void {
   if (result.name !== "file_write") return;
   // A provider can repeat a call id in every turn, or send none, so the id alone does not name the edit: the last
-  // entry that is still waiting for its result, with this call's path and content, does.
-  const waiting = (edit: ChatEditDelta): boolean => edit.callId === result.id && !answeredEdits.has(edit)
-    && edit.path === ownField(callArguments, "path") && edit.after === (ownField(callArguments, "content") ?? "");
+  // entry that is still waiting for its result, with this call's path and result, does.
+  const isIts = (edit: ChatEditDelta): boolean => edit.callId === result.id && waitingEdits.has(edit)
+    && edit.path === ownField(callArguments, "path") && edit.after === fileWriteResult(callArguments, edit.before);
   let at = undoStack.length - 1;
-  while (at >= 0 && !waiting(undoStack[at]!)) at -= 1;
+  while (at >= 0 && !isIts(undoStack[at]!)) at -= 1;
   if (at < 0) return;
-  if (result.ok && ownField(result.content, "ok") !== false) answeredEdits.add(undoStack[at]!);
-  else undoStack.splice(at, 1);
+  waitingEdits.delete(undoStack[at]!);
+  if (result.ok && ownField(result.content, "ok") !== false) approvedFiles.delete(undoStack[at]!);
+  else if (isUnwritten(undoStack[at]!)) undoStack.splice(at, 1);
 }
 
-/** Entries whose file_write has its result, and every entry of an earlier turn: a later result is never theirs. */
-const answeredEdits = new WeakSet<ChatEditDelta>();
+/**
+ * Call before /undo takes the newest entry. A result can miss its entry (a hook changed the arguments) or never come
+ * (the turn was stopped), so the newest entries whose file is still as it was at the approval are dropped here.
+ */
+export function dropUnwrittenEdits(undoStack: ChatEditDelta[]): void {
+  while (undoStack.length > 0 && isUnwritten(undoStack[undoStack.length - 1]!)) undoStack.pop();
+}
+
+/** True when the file is as it was at the approval, and no result said it was written. */
+function isUnwritten(edit: ChatEditDelta): boolean {
+  const approved = approvedFiles.get(edit);
+  return approved !== undefined && fileStamp(approved.file) === approved.stamp;
+}
 
 /** Call as a turn starts: a result in it can only be about an edit approved in it. */
 export function closeEarlierEdits(undoStack: readonly ChatEditDelta[]): void {
-  for (const edit of undoStack) answeredEdits.add(edit);
+  for (const edit of undoStack) waitingEdits.delete(edit);
+}
+
+const ABSENT = "ENOENT ENOENT";
+
+/** Which file is at a path, and its last change: a write changes the inode, the size or the change time. Reads no content. */
+function fileStamp(file: string): string {
+  const of = (stat: typeof statSync): string => {
+    try {
+      const { dev, ino, size, mtimeNs, ctimeNs } = stat(file, { bigint: true });
+      return [dev, ino, size, mtimeNs, ctimeNs].join(":");
+    } catch (error) {
+      return String((error as NodeJS.ErrnoException).code);
+    }
+  };
+  return `${of(lstatSync as typeof statSync)} ${of(statSync)}`; // a link, and the file it names
 }

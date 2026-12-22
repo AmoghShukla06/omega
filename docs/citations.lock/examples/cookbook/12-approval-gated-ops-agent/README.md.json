@@ -4,19 +4,19 @@
   "docs": {
     "examples/cookbook/12-approval-gated-ops-agent/README.md": {
       "packages/core/src/agent-toolkit.ts:216": [{ "text": "options = ownOptions(options, \"createFullAccessAgentToolkit options\"); const fullAccess = options.fullAccess !== false; // default ON; P-POLL: own options only, failing closed", "sha": "3d079110f493" }],
-      "packages/core/src/runtime.ts:10863": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:10980-10985": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
-      "packages/core/src/runtime.ts:10995": [{ "text": "reason: \"Tool approval is required, but no approval handler is configured.\"", "sha": "a87b9faa4a85" }],
-      "packages/core/src/runtime.ts:11026-11038": [{ "text": "await this.trace.record(", "sha": "3c25775765a6" }],
-      "packages/core/src/runtime.ts:11460-11481": [{ "text": "if (typeof value === \"string\") { account(value); return value; }", "sha": "2e0ad2b83288" }],
-      "packages/core/src/runtime.ts:11741-11781": [{ "text": "function toolApprovalReason(", "sha": "c50a91d7aacb" }],
-      "packages/core/src/runtime.ts:11796-11806": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
-      "packages/core/src/runtime.ts:2455": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:6145-6209": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
-      "packages/core/src/runtime.ts:7239-7282": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
-      "packages/core/src/types.ts:2148": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
-      "packages/core/src/types.ts:2168": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
-      "packages/core/src/types.ts:2805-2812": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
+      "packages/core/src/runtime.ts:10902": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11019-11024": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
+      "packages/core/src/runtime.ts:11034": [{ "text": "reason: \"Tool approval is required, but no approval handler is configured.\"", "sha": "a87b9faa4a85" }],
+      "packages/core/src/runtime.ts:11065-11077": [{ "text": "await this.trace.record(", "sha": "3c25775765a6" }],
+      "packages/core/src/runtime.ts:11499-11520": [{ "text": "if (typeof value === \"string\") { account(value); return value; }", "sha": "2e0ad2b83288" }],
+      "packages/core/src/runtime.ts:11780-11820": [{ "text": "function toolApprovalReason(", "sha": "c50a91d7aacb" }],
+      "packages/core/src/runtime.ts:11835-11845": [{ "text": "function approvalRequestToJson(request: ToolApprovalRequest) {", "sha": "11cfc4ec5959" }],
+      "packages/core/src/runtime.ts:2457": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
+      "packages/core/src/runtime.ts:6178-6242": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:7272-7315": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/types.ts:2166": [{ "text": "export interface ToolApprovalRequest {", "sha": "4625640658c2" }],
+      "packages/core/src/types.ts:2186": [{ "text": "export interface ToolApprovalDecision extends ToolApprovalEdit {", "sha": "a8e8936149cb" }],
+      "packages/core/src/types.ts:2825-2832": [{ "text": "* honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other", "sha": "e8fc09bcda2d" }]
     }
   }
 }

@@ -1,11 +1,11 @@
-import { realpathSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { realpathSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InMemoryMemoryStore } from "@omega/memory/stores";
 import { createOmega } from "./framework.js";
 import type { ToolApprovalHandler } from "./runtime.js";
-import { DockerSandbox, LocalSandbox, type LocalSandboxPolicy } from "./sandbox.js";
+import { createSandbox, DockerSandbox, LocalSandbox, type DockerSandboxPolicy, type LocalSandboxPolicy } from "./sandbox.js";
 import { SANDBOX_COMMAND_APPROVAL_TOOL_NAME, sandboxCommandApprovalGate, withSandboxCommandApprovalGate } from "./sandbox-command-approval-gate.js";
 import { ToolRegistry } from "./tools.js";
 import { reservedBuiltInToolNameReason } from "./built-in-tool-identity.js";
@@ -247,6 +247,171 @@ describe("DockerSandbox commandApproval without a commandApprover asks the runti
     const { result, asked } = await runThroughRuntime(push, sandbox, approve);
     expect(result.error).toMatch(NOT_APPROVED);
     expect(asked).toHaveLength(0);
+  });
+});
+
+describe("a DockerSandbox with the host Docker socket asks about every command", () => {
+  const SEPARATORS = [["space", " "], ["LF", "\n"], ["CR", "\r"], ["U+2028", "\u2028"], ["U+2029", "\u2029"]] as const;
+  /** Policies that would let the command through unasked if any of their fields decided it. */
+  const POLICIES: readonly DockerSandboxPolicy["commandApproval"][] = [
+    undefined,
+    { autoApproveMaxRisk: "critical" },
+    { allow: ["*", "docker"], defaultDecision: "allowed", autoApproveMaxRisk: "critical" }
+  ];
+  let calls: string;
+  beforeEach(() => { calls = path.join(root, "docker-calls.txt"); });
+
+  /** The "docker" executable only records that it was called, so no container starts. */
+  function hostSocketDocker(extra: Partial<DockerSandboxPolicy>): DockerSandbox {
+    const dockerExecutable = path.join(root, "docker-stub");
+    writeFileSync(dockerExecutable, `#!/bin/sh\necho "$1" >> '${calls}'\nexit 1\n`, { mode: 0o755 });
+    return new DockerSandbox({ mode: "docker", image: "unused:test", root, dockerSocket: "host", dockerExecutable, ...extra });
+  }
+  const version = (separator: string): SandboxRunCommand => ({ command: "docker", args: ["version", `a${separator}b`] });
+  const tool = (separator: string): ToolDefinition => shellTool("", (sandbox) => sandbox.run(version(separator)));
+
+  for (const [name, separator] of SEPARATORS) {
+    for (const commandApproval of POLICIES) {
+      const policy = commandApproval === undefined ? {} : { commandApproval };
+      it(`${name} in an argument, policy ${JSON.stringify(policy)}: a refusing approveTool is asked once and docker is not called`, async () => {
+        const { result, asked } = await runThroughRuntime(tool(separator), hostSocketDocker(policy), deny);
+        expect(asked.map((request) => request.toolName)).toEqual([SANDBOX_COMMAND_APPROVAL_TOOL_NAME]);
+        expect(result.error).toMatch(NOT_APPROVED);
+        expect(existsSync(calls)).toBe(false);
+      });
+
+      it(`${name} in an argument, policy ${JSON.stringify(policy)}: a refusing commandApprover is asked and docker is not called`, async () => {
+        const seen: string[] = [];
+        const sandbox = hostSocketDocker({ ...policy, commandApprover: (_approval, context) => { seen.push(context.command); return false; } });
+        await expect(sandbox.run(version(separator))).rejects.toThrow(NOT_APPROVED);
+        expect(seen).toEqual([`docker version 'a${separator}b'`]);
+        expect(existsSync(calls)).toBe(false);
+      });
+    }
+
+    it(`${name} in an argument: refused when nothing can approve, and an inspection says it would be asked`, async () => {
+      const { result } = await runThroughRuntime(tool(separator), hostSocketDocker({}));
+      expect(result.error).toMatch(NO_GATE);
+      const inspected = await withSandboxCommandApprovalGate(async () => ({ approved: false, reason: "not asked" }), () => hostSocketDocker({}).inspectCommand(version(separator)));
+      expect(inspected.requiresApproval).toMatch(/asks about this command first/);
+      expect(existsSync(calls)).toBe(false);
+    });
+  }
+
+  it("a deny rule still refuses without asking, and an approved command reaches docker", async () => {
+    const denied = await runThroughRuntime(tool("\r"), hostSocketDocker({ commandApproval: { deny: ["docker *"] } }), approve);
+    expect(denied.result.error).toMatch(/^Sandbox command-approval denied /);
+    expect(denied.asked).toHaveLength(0);
+    expect(existsSync(calls)).toBe(false);
+    const approved = await runThroughRuntime(tool("\r"), hostSocketDocker({}), approve);
+    expect(approved.asked).toHaveLength(1);
+    expect(existsSync(calls)).toBe(true);
+  });
+});
+
+describe("a DockerSandbox reads the policy fields a class or a base object holds", () => {
+  type Held = Partial<DockerSandboxPolicy>;
+  const HOLDERS: readonly (readonly [string, (held: object) => object])[] = [
+    ["a base object", (held) => Object.create(held) as object],
+    ["a class getter", (held) => {
+      class Holder {}
+      for (const [key, value] of Object.entries(held)) Object.defineProperty(Holder.prototype, key, { get: () => value });
+      return new Holder();
+    }]
+  ];
+  const BUILDERS: readonly (readonly [string, (policy: DockerSandboxPolicy) => Sandbox])[] = [
+    ["new DockerSandbox", (policy) => new DockerSandbox(policy)],
+    ["createSandbox", (policy) => createSandbox(policy)]
+  ];
+  const CASES = HOLDERS.flatMap(([holder, hold]) => BUILDERS.map(([builder, build]) => ({ holder, hold, builder, build })));
+  const remove: SandboxRunCommand = { command: "rm", args: ["x"] };
+  const tool = shellTool("", (sandbox) => sandbox.run(remove));
+  let calls: string;
+  beforeEach(() => { calls = path.join(root, "docker-calls.txt"); });
+
+  /** A stand-in docker CLI: it records each `create` and starts nothing. */
+  function stubDocker(): string {
+    const docker = path.join(root, "docker-stub");
+    writeFileSync(docker, `#!/bin/sh
+case "$1:$2" in
+  info:*|image:inspect) printf '[]\\n' ;;
+  create:*) printf '%s\\n' "$@" >> '${calls}'; exit 17 ;;
+  container:inspect) printf 'No such container\\n' >&2; exit 1 ;;
+  container:ls) exit 0 ;;
+  *) exit 99 ;;
+esac
+`, { mode: 0o755 });
+    return docker;
+  }
+  /** The socket, the image and the root are the policy's own; `held` is only on its class or base object. */
+  const policyHolding = (hold: (held: object) => object, held: Held): DockerSandboxPolicy =>
+    Object.assign(hold(held), { mode: "docker", image: "unused:test", root, dockerSocket: "host", dockerExecutable: stubDocker() } as const);
+
+  const REFUSING: readonly (readonly [string, Held, RegExp])[] = [
+    ["commandApproval", { commandApproval: { deny: ["rm"] } }, /^Sandbox command-approval denied /],
+    ["commandDenylist", { commandDenylist: ["rm"] }, /denied by policy: rm/],
+    ["commandAllowlist", { commandAllowlist: ["true"] }, /not in commandAllowlist: rm/],
+    ["antiLeak", { antiLeak: { forbiddenCommandTokens: ["rm"] } }, /anti-leak policy forbids/]
+  ];
+  for (const { holder, hold, builder, build } of CASES) {
+    for (const [field, held, refusal] of REFUSING) {
+      it(`${builder}: ${field} held by ${holder} refuses the command and nobody is asked`, async () => {
+        const { result, asked } = await runThroughRuntime(tool, build(policyHolding(hold, held)), approve);
+        expect(result.error).toMatch(refusal);
+        expect(asked).toHaveLength(0);
+        expect(existsSync(calls)).toBe(false);
+      });
+    }
+
+    it(`${builder}: a deny rule held by ${holder} of commandApproval refuses the command and nobody is asked`, async () => {
+      const commandApproval = hold({ deny: ["rm"] }) as NonNullable<DockerSandboxPolicy["commandApproval"]>;
+      const { result, asked } = await runThroughRuntime(tool, build({ ...policyHolding(hold, {}), commandApproval }), approve);
+      expect(result.error).toMatch(/^Sandbox command-approval denied /);
+      expect(asked).toHaveLength(0);
+      expect(existsSync(calls)).toBe(false);
+    });
+
+    it(`${builder}: a refusing commandApprover held by ${holder} is asked, with the policy as this, and approveTool is not`, async () => {
+      const seen: unknown[] = [];
+      const policy = policyHolding(hold, { commandApprover(this: unknown) { seen.push(this); return false; } });
+      const { result, asked } = await runThroughRuntime(tool, build(policy), approve);
+      expect(result.error).toMatch(NOT_APPROVED);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBe(policy);
+      expect(asked).toHaveLength(0);
+      expect(existsSync(calls)).toBe(false);
+    });
+  }
+
+  for (const [holder, hold] of HOLDERS) {
+    it(`an executed-verifier attempt keeps the commandDenylist held by ${holder}`, async () => {
+      const attempt = await new DockerSandbox(policyHolding(hold, { commandDenylist: ["rm"] })).beginExecutedVerificationAttempt();
+      try {
+        const { result, asked } = await runThroughRuntime(tool, attempt.sandbox, approve);
+        expect(result.error).toMatch(/denied by policy: rm/);
+        expect(asked).toHaveLength(0);
+        expect(existsSync(calls)).toBe(false);
+      } finally {
+        await attempt.dispose();
+      }
+    });
+
+    it(`file operations keep the antiLeak held by ${holder}`, async () => {
+      writeFileSync(path.join(root, "secret.txt"), "hidden");
+      const sandbox = new DockerSandbox(policyHolding(hold, { antiLeak: { forbiddenPaths: ["secret.txt"] } }));
+      await expect(sandbox.readFile("secret.txt")).rejects.toThrow(/anti-leak/);
+    });
+  }
+
+  it("an executed-verifier attempt of a sandbox on a named network runs without a network", async () => {
+    const sandbox = new DockerSandbox({ mode: "docker", image: "unused:test", root, dockerNetwork: "omega-dev", dockerExecutable: stubDocker() });
+    const attempt = await sandbox.beginExecutedVerificationAttempt();
+    try {
+      await attempt.sandbox.run(remove);
+      expect(readFileSync(calls, "utf8")).toContain("\n--network\nnone\n");
+    } finally {
+      await attempt.dispose();
+    }
   });
 });
 

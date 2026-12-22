@@ -18,6 +18,7 @@ import type {
 } from "@omega/core";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatInitiator } from "./run-initiator.js";
 
 export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
   readonly isTTY?: boolean;
@@ -267,12 +268,21 @@ export type ChatTurnStopReason = "completed" | "interrupted" | "failed" | NonNul
 
 export interface ChatTurnRecord {
   readonly outputTruncation?: OutputTruncation;
+  /** The human or automation identity that triggered this turn, when the launch supplied one. */
+  readonly initiator?: ChatInitiator;
   readonly turn: number;
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
   /** The session this turn belongs to: `omega chat --session <id>` continues it. */
   readonly sessionId?: string;
+  readonly completionFileCheck?: {
+    readonly protocol: "omega-chat-completion-file-check/v1";
+    readonly written: readonly string[];
+    readonly missing: readonly string[];
+    readonly unchecked: readonly string[];
+    readonly notice?: string;
+  };
   readonly runId: string;
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
@@ -312,4 +322,6 @@ export interface ChatEditDelta {
   readonly path: string;
   readonly before: string | null;
   readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
+  /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
+  readonly beforeUnknown?: true;
 }

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/orchestration-scripts.md": {
-      "packages/cli/src/chat/approval-gate.ts:548-550": [{ "text": "/** The reason every plan-mode refusal carries (a tool card matches it by this prefix). */", "sha": "91e46c65b313" }],
-      "packages/cli/src/chat/approval-gate.ts:688-695": [{ "text": "if (mode === \"plan\" && planModeRefuses(request)) {", "sha": "70a11d6ff802" }],
+      "packages/cli/src/chat/approval-gate.ts:550-552": [{ "text": "/** The reason every plan-mode refusal carries (a tool card matches it by this prefix). */", "sha": "91e46c65b313" }],
+      "packages/cli/src/chat/approval-gate.ts:690-697": [{ "text": "if (mode === \"plan\" && planModeRefuses(request)) {", "sha": "70a11d6ff802" }],
       "packages/cli/src/chat/orchestration-script-approval.ts:23-44": [{ "text": "export interface OrchestrationRunApproval {", "sha": "f31f721db743" }],
       "packages/cli/src/chat/orchestration-script-approval.ts:55-58": [{ "text": "export function orchestrationOptionsSha256(runId: string | undefined, caps: OrchestrationScriptCardCaps): string {", "sha": "4a5ac1739971" }],
       "packages/cli/src/chat/orchestration-script-chip.ts:55-65": [{ "text": "/**", "sha": "13eed5a952a1" }],
@@ -16,7 +16,7 @@
       "packages/cli/src/chat/orchestration-script-slash.ts:439-447": [{ "text": "function renderInspect(runId: string, disk: DiskRun | undefined, live: OrchestrationLiveRun | undefined, nowMs: number): string {", "sha": "aea5a66d8798" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:252-260": [{ "text": "const findings = scanOrchestrationScript(script);", "sha": "a47ea12891c8" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:387-403": [{ "text": "function toolResult(snapshot: OrchestrationRunSnapshot, journalPath: string | undefined): JsonObject {", "sha": "9de8fa19505e" }],
-      "packages/cli/src/chat/tui/turn-error-copy.ts:336-341": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "3ea6bb583d18" }]
+      "packages/cli/src/chat/tui/turn-error-copy.ts:351-356": [{ "text": "`Tool ${toolName} did not run — its approval card got no answer (the turn was stopped, or the card timed out). [${TUI_TOOL_NO_ANSWER_CODE}]`,", "sha": "3ea6bb583d18" }]
     }
   }
 }

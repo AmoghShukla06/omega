@@ -587,7 +587,7 @@ function messageText(m: Message): string {
     typeof m.content === "string"
       ? m.content
       : m.content
-          .map((p) => {
+          .map((p, index) => {
             if (p.type === "text") return p.text;
             if (p.type === "event") {
               // Guarded: a circular event payload must not throw — messageText feeds
@@ -598,6 +598,10 @@ function messageText(m: Message): string {
               } catch {
                 return "[unserializable event]";
               }
+            }
+            if (p.type === "image") {
+              const mime = p.mimeType ?? "unknown image type";
+              return `[image:${mime} attachment ${index + 1} omitted from compacted history]`;
             }
             return "";
           })

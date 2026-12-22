@@ -125,7 +125,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Provider-stream tracing: `packages/core/src/runtime.ts:10681-10687`. Hold selection and terminal release: `packages/core/src/runtime.ts:5612-5615`, `packages/core/src/runtime.ts:9766-9770`. Required streaming support: `packages/core/src/runtime.ts:10514-10516`. Run option forwarding: `packages/core/src/framework.ts:2987-3006`. `tool.finished` and its fields: `packages/core/src/runtime.ts:8567-8576`. `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`. The `"auto"` default, and a `trace` sink replacing the default one: `packages/core/src/runtime.ts:2400`, `packages/core/src/runtime.ts:2377-2379`.
+Provider-stream tracing: `packages/core/src/runtime.ts:10720-10726`. Hold selection and terminal release: `packages/core/src/runtime.ts:5645-5648`, `packages/core/src/runtime.ts:9805-9809`. Required streaming support: `packages/core/src/runtime.ts:10553-10555`. Run option forwarding: `packages/core/src/framework.ts:2987-3006`. `tool.finished` and its fields: `packages/core/src/runtime.ts:8606-8615`. `teeWithDefaultTraceEgress`: `packages/core/src/default-trace-sink.ts:407-422`. The `"auto"` default, and a `trace` sink replacing the default one: `packages/core/src/runtime.ts:2402`, `packages/core/src/runtime.ts:2379-2381`.
 
 </details>
 

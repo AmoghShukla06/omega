@@ -10,7 +10,7 @@ vi.mock("@omega/browser-tools-provider", async (importOriginal) => ({
 }));
 beforeEach(() => { vi.mocked(chromiumExecutableAvailable).mockReturnValue(true); });
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -106,7 +106,7 @@ function handlers(messages: TuiMessage[], deltas: string[]): TuiEventHandlers {
 const workspaces: string[] = [];
 const controllers: ChatTuiController[] = [];
 
-async function startController(provider: ModelProvider): Promise<{ deltas: string[]; controller: ChatTuiController }> {
+async function startController(provider: ModelProvider): Promise<{ deltas: string[]; messages: TuiMessage[]; controller: ChatTuiController; workspaceRoot: string }> {
   const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tool-surface-"));
   workspaces.push(workspaceRoot);
   execFileSync("git", ["-C", workspaceRoot, "init", "--quiet"], { stdio: "ignore" });
@@ -117,9 +117,10 @@ async function startController(provider: ModelProvider): Promise<{ deltas: strin
   });
   controllers.push(controller);
   const deltas: string[] = [];
-  await controller.start(handlers([], deltas));
+  const messages: TuiMessage[] = [];
+  await controller.start(handlers(messages, deltas));
   controller.setWorkflowMode?.("direct");
-  return { deltas, controller };
+  return { deltas, messages, controller, workspaceRoot };
 }
 
 afterEach(async () => {
@@ -147,6 +148,21 @@ const systemText = (request: ModelRequest): string =>
   request.messages.filter((message) => message.role === "system").map((message) => String(message.content)).join("\n");
 
 describe("chat tool surface on the real TUI assembly", () => {
+  it("sends pinned /add content to the TUI model turn", async () => {
+    const provider = new ScriptedProvider(() => ({ content: "done" }));
+    const { controller, messages, workspaceRoot } = await startController(provider);
+    await writeFile(path.join(workspaceRoot, "pinned.txt"), "PINNED_TUI_CONTENT");
+
+    controller.dispatchSlash?.("/add pinned.txt");
+    await vi.waitFor(() => expect(messages.some((message) => message.text.includes("pinned context"))).toBe(true), { timeout: 5_000 });
+    controller.submit("Use the pinned file.");
+    await vi.waitFor(() => expect(provider.main.length).toBeGreaterThan(0), { timeout: 10_000 });
+
+    const requestText = provider.main[0]!.messages.map((message) => String(message.content)).join("\\n");
+    expect(requestText).toContain("PINNED_TUI_CONTENT");
+    expect(requestText).toContain("Use the pinned file.");
+  }, 60_000);
+
   it("sends a coding turn only the core tools and a prompt under 25K chars", async () => {
     const provider = new ScriptedProvider(() => ({ content: "done" }));
     const { controller } = await startController(provider);

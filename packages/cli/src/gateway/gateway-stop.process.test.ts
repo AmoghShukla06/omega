@@ -1,0 +1,456 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createFsGatewayDedupeStore } from "@omega/gateway";
+import { afterEach, describe, expect, it } from "vitest";
+
+/** The built command, a Bot API stub and a model stub, each its own server on 127.0.0.1, with real sockets and signals. */
+const cli = resolve(import.meta.dirname, "../../dist/index.js");
+const SEEN_BOUND_MS = 60_000;
+/** Longer than the time a running turn gets plus the time the last calls to Telegram get; far shorter than a turn's deadline. */
+const EXIT_BOUND_MS = 20_000;
+
+interface Update {
+  readonly id: number;
+  readonly text: string;
+}
+
+/** Waits for `check` after every change `changed` reports, and fails with `what` when the bound passes first. */
+function createSignal() {
+  const waiting = new Set<() => void>();
+  return {
+    changed: () => {
+      for (const wake of [...waiting]) wake();
+    },
+    until: (what: string, check: () => boolean): Promise<void> =>
+      new Promise((done, fail) => {
+        const timer = setTimeout(() => {
+          waiting.delete(wake);
+          fail(new Error(`not seen in time: ${what}`));
+        }, SEEN_BOUND_MS);
+        const wake = (): void => {
+          if (check()) {
+            clearTimeout(timer);
+            waiting.delete(wake);
+            done();
+          }
+        };
+        waiting.add(wake);
+        wake();
+      }),
+  };
+}
+
+const read = async (req: IncomingMessage): Promise<string> => {
+  let body = "";
+  for await (const chunk of req) body += String(chunk);
+  return body;
+};
+const json = (res: ServerResponse, value: unknown): void => {
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify(value));
+};
+
+async function listen(server: Server): Promise<string> {
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** Telegram's own rules: an update stays until a getUpdates asks past it, and a poll with nothing to return is held open. */
+async function startWorld() {
+  const signal = createSignal();
+  const pending: Update[] = [];
+  const sent: string[] = [];
+  const asked: string[] = [];
+  const held: ServerResponse[] = [];
+  const holdSends = { on: false, waiting: [] as Array<() => void> };
+  /** A stop's last getUpdates takes 0.9 s, and the sends still held are accepted `acceptAfterMs` into it. */
+  const lastConfirmation = { acceptAfterMs: undefined as number | undefined, seen: 0 };
+  const model = { answers: false, waiting: [] as Array<() => void> };
+  const telegram = createServer(
+    (req, res) =>
+      void (async () => {
+        const url = new URL(req.url ?? "/", "http://stub");
+        const body = await read(req);
+        if (url.pathname.endsWith("/getMe"))
+          return json(res, { ok: true, result: { id: 1, is_bot: true } });
+        if (url.pathname.endsWith("/getUpdates")) {
+          const offset = Number(url.searchParams.get("offset"));
+          for (let index = pending.length - 1; index >= 0; index -= 1)
+            if (pending[index]!.id < offset) pending.splice(index, 1);
+          const result = pending.map(({ id, text }) => ({
+            update_id: id,
+            message: {
+              message_id: id * 10,
+              from: { id: 42 },
+              chat: { id: 42, type: "private" },
+              text,
+            },
+          }));
+          signal.changed();
+          if (
+            lastConfirmation.acceptAfterMs !== undefined &&
+            url.searchParams.get("limit") === "1"
+          ) {
+            lastConfirmation.seen += 1;
+            setTimeout(() => {
+              for (const accept of holdSends.waiting.splice(0)) accept();
+            }, lastConfirmation.acceptAfterMs);
+            await new Promise((done) => setTimeout(done, 900));
+          }
+          if (result.length > 0 || url.searchParams.get("timeout") === "0")
+            return json(res, { ok: true, result });
+          held.push(res);
+          res.on("close", () => {
+            held.splice(held.indexOf(res), 1);
+            signal.changed();
+          });
+          signal.changed();
+          return;
+        }
+        if (url.pathname.endsWith("/sendMessage")) {
+          sent.push((JSON.parse(body) as { text: string }).text);
+          signal.changed();
+          const accept = (): void => json(res, { ok: true, result: { message_id: 1 } });
+          if (holdSends.on) return void holdSends.waiting.push(accept); // not answered until a test accepts it
+          return accept();
+        }
+        return json(res, { ok: true, result: true });
+      })().catch(() => res.destroy()),
+  );
+  const endpoint = createServer(
+    (req, res) =>
+      void (async () => {
+        const body = await read(req);
+        if (req.method !== "POST") return json(res, { data: [{ id: "my-model" }] });
+        const request = JSON.parse(body) as {
+          stream?: boolean;
+          messages: Array<{ role: string; content: unknown }>;
+        };
+        const last = request.messages.filter((message) => message.role === "user").at(-1);
+        const text =
+          typeof last?.content === "string" ? last.content : JSON.stringify(last?.content);
+        const answer = (): void => {
+          const content = `re:${/one|two|six/u.exec(text)?.[0]}`; // the user's words come first; recalled context may follow
+          if (request.stream !== true)
+            return json(res, {
+              id: "r",
+              object: "chat.completion",
+              model: "my-model",
+              choices: [
+                { index: 0, message: { role: "assistant", content }, finish_reason: "stop" },
+              ],
+              usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+            });
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          for (const choice of [
+            { index: 0, delta: { role: "assistant", content }, finish_reason: null },
+            { index: 0, delta: {}, finish_reason: "stop" },
+          ]) {
+            res.write(
+              `data: ${JSON.stringify({ id: "r", object: "chat.completion.chunk", model: "my-model", choices: [choice] })}\n\n`,
+            );
+          }
+          res.end("data: [DONE]\n\n");
+        };
+        asked.push(text);
+        if (model.answers) answer();
+        else model.waiting.push(answer);
+        signal.changed();
+      })().catch(() => res.destroy()),
+  );
+  const [telegramUrl, modelUrl, root] = [
+    await listen(telegram),
+    await listen(endpoint),
+    await mkdtemp(join(tmpdir(), "omega-gateway-stop-")),
+  ];
+  await Promise.all([mkdir(join(root, "bot")), mkdir(join(root, "home"))]);
+  // Sends the Bot API's fixed origin to the stub; everything else in the process is the real thing.
+  const preload = `data:text/javascript,${encodeURIComponent(`const real = globalThis.fetch;
+    globalThis.fetch = (input, init) => real(String(input?.url ?? input).replace("https://api.telegram.org", ${JSON.stringify(telegramUrl)}), init);`)}`;
+  const bots: ChildProcess[] = [];
+
+  return {
+    pending,
+    sent,
+    asked,
+    held,
+    holdSends,
+    lastConfirmation,
+    model,
+    until: signal.until,
+    /** What a second copy of this bot does when it runs message `id`: it records it in the store both copies use. */
+    claimAsSecondCopy: (id: number) =>
+      createFsGatewayDedupeStore(
+        { OMEGA_HOME: join(root, "home", ".omega") },
+        { scope: "telegram:1" },
+      ).claim(`telegram:42:${id * 10}`),
+    message: (id: number, text: string) => {
+      pending.push({ id, text });
+      for (const res of held.splice(0)) json(res, { ok: true, result: [] });
+    },
+    async start() {
+      const bot = spawn(
+        process.execPath,
+        [
+          "--import",
+          preload,
+          cli,
+          "gateway",
+          "--platform",
+          "telegram",
+          "--allow",
+          "42",
+          "--backend",
+          "gateway",
+        ],
+        {
+          cwd: join(root, "bot"),
+          stdio: ["ignore", "pipe", "pipe"],
+          env: {
+            PATH: process.env.PATH,
+            HOME: join(root, "home"),
+            OMEGA_HOME: join(root, "home", ".omega"),
+            TMPDIR: root,
+            OMEGA_TELEMETRY: "0",
+            DO_NOT_TRACK: "1",
+            TELEGRAM_BOT_TOKEN: "1:stub",
+            OMEGA_MODEL_BASE_URL: `${modelUrl}/v1`,
+            OMEGA_MODEL: "my-model",
+            OMEGA_MODEL_API_KEY: "stub",
+          },
+        },
+      );
+      bots.push(bot);
+      let output = "";
+      for (const stream of [bot.stdout!, bot.stderr!])
+        stream.setEncoding("utf8").on("data", (chunk: string) => {
+          output += chunk;
+          signal.changed();
+        });
+      const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done) =>
+        bot.once("exit", (code, name) => {
+          done({ code, signal: name });
+          signal.changed();
+        }),
+      );
+      await signal.until(
+        "the live line, or an exit before it",
+        () => output.includes("live on telegram") || bot.exitCode !== null,
+      );
+      if (bot.exitCode !== null)
+        throw new Error(`the bot did not start (exit ${bot.exitCode}):\n${output}`);
+      return {
+        output: () => output,
+        kill: (name: NodeJS.Signals) => bot.kill(name),
+        /** The exit, or "still running" once the bound passed. */
+        async exit(boundMs = EXIT_BOUND_MS) {
+          let timer: NodeJS.Timeout | undefined;
+          const bound = new Promise<"still running">((done) => {
+            timer = setTimeout(() => done("still running"), boundMs);
+          });
+          try {
+            return await Promise.race([exited, bound]);
+          } finally {
+            clearTimeout(timer);
+          }
+        },
+      };
+    },
+    async close() {
+      await Promise.all(
+        bots.map((bot) =>
+          bot.exitCode !== null || bot.signalCode !== null
+            ? undefined
+            : new Promise((done) => {
+                bot.once("exit", done);
+                bot.kill("SIGKILL");
+              }),
+        ),
+      );
+      for (const server of [telegram, endpoint]) {
+        server.closeAllConnections();
+        server.close();
+      }
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+describe("omega gateway on SIGTERM and SIGINT", () => {
+  let world: Awaited<ReturnType<typeof startWorld>> | undefined;
+  afterEach(async () => {
+    await world?.close();
+    world = undefined;
+  });
+
+  it("answers the running message, confirms it to Telegram and leaves a later one for the next start", {
+    timeout: 180_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.message(1, "one");
+    const bot = await w.start();
+    await w.until("the first model call", () => w.asked.length === 1);
+    bot.kill("SIGTERM");
+    await w.until("the stopping line", () =>
+      bot.output().includes("stopping: the message being answered has up to 5 s"),
+    );
+    w.message(2, "two");
+    w.model.waiting.shift()!();
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(bot.output()).toMatch(/↳ replied to 42\n\nomega gateway — stopped\.\n$/);
+    expect(bot.output()).not.toContain("✗");
+    expect(w.sent).toEqual(["re:one"]);
+    expect(w.pending.map(({ id }) => id)).toEqual([2]);
+
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("the second answer", () => w.sent.length === 2 && w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one", "re:two"]);
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it("cuts off a turn that does not finish, says so, sends nothing for it and exits; the next start answers every message once", {
+    timeout: 180_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.message(1, "one");
+    w.message(2, "two");
+    w.message(3, "six");
+    const bot = await w.start();
+    await w.until("the first model call", () => w.asked.length === 1);
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(bot.output()).toContain(
+      "✗ messages left without a reply: 1 cut off, 2 not run\n\nomega gateway — stopped.\n",
+    );
+    expect(bot.output()).not.toContain("replied to");
+    expect(w.sent).toEqual([]);
+    expect(w.pending.map(({ id }) => id)).toEqual([1, 2, 3]);
+
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("every answer", () => w.sent.length === 3 && w.pending.length === 0);
+    expect(w.sent).toEqual(["re:one", "re:two", "re:six"]);
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it.each(["SIGTERM", "SIGINT"] as const)(
+    "stops an idle bot on %s without waiting for the poll Telegram holds open",
+    { timeout: 120_000 },
+    async (name) => {
+      const w = (world = await startWorld());
+      const bot = await w.start();
+      await w.until("a held poll", () => w.held.length === 1);
+      bot.kill(name);
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(bot.output()).toMatch(/Ctrl-C to stop\.\n\nomega gateway — stopped\.\n$/);
+    },
+  );
+
+  it("exits at once on a second signal", { timeout: 120_000 }, async () => {
+    const w = (world = await startWorld());
+    w.message(1, "one");
+    const bot = await w.start();
+    await w.until("the model call", () => w.asked.length === 1);
+    bot.kill("SIGINT");
+    await w.until("the stopping line", () =>
+      bot.output().includes("Signal again to stop at once and lose that message."),
+    );
+    bot.kill("SIGINT");
+    expect(await bot.exit()).toEqual({ code: null, signal: "SIGINT" });
+    expect(bot.output()).not.toContain("omega gateway — stopped.");
+    expect(w.pending.map(({ id }) => id)).toEqual([1]);
+
+    // As the stopping line said: the message was being answered, so it is recorded and does not run again.
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("the skipped message", () => next.output().includes("already handled"));
+    expect(w.sent).toEqual([]);
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it("does not confirm a reply Telegram never accepted, and does not wait for it", {
+    timeout: 120_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.model.answers = true;
+    w.holdSends.on = true;
+    w.message(1, "one");
+    const bot = await w.start();
+    await w.until("the reply on its way", () => w.sent.length === 1);
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(bot.output()).toContain(
+      "✗ messages left without a reply: 1 answered but not delivered\n",
+    );
+    expect(w.pending.map(({ id }) => id)).toEqual([1]);
+
+    w.holdSends.on = false;
+    const next = await w.start();
+    await w.until(
+      "the reply after the restart",
+      () => w.sent.length === 2 && w.pending.length === 0,
+    );
+    expect(next.output()).not.toContain("already handled");
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+
+  it.each([100, 300, 600])(
+    "answers once when Telegram accepts a reply %i ms into the last confirmation",
+    { timeout: 180_000 },
+    async (acceptAfterMs) => {
+      const w = (world = await startWorld());
+      w.model.answers = true;
+      w.holdSends.on = true;
+      w.lastConfirmation.acceptAfterMs = acceptAfterMs;
+      w.message(1, "one");
+      w.message(2, "two");
+      const bot = await w.start();
+      await w.until("both replies on their way", () => w.holdSends.waiting.length === 2);
+      bot.kill("SIGTERM");
+      await new Promise((done) => setTimeout(done, 500));
+      w.holdSends.waiting.shift()!(); // the first is accepted in time, so the stop has something to confirm
+      expect(await bot.exit()).toEqual({ code: 0, signal: null });
+      expect(w.lastConfirmation.seen).toBe(1);
+      expect(w.holdSends.waiting).toEqual([]);
+
+      w.holdSends.on = false;
+      w.lastConfirmation.acceptAfterMs = undefined;
+      const next = await w.start();
+      await w.until("both messages settled", () => w.pending.length === 0);
+      expect(w.sent).toEqual(["re:one", "re:two"]);
+      next.kill("SIGTERM");
+      expect(await next.exit()).toEqual({ code: 0, signal: null });
+    },
+  );
+
+  it("leaves a message alone that a second copy of the bot already ran", {
+    timeout: 180_000,
+  }, async () => {
+    const w = (world = await startWorld());
+    w.message(1, "one");
+    w.message(2, "two");
+    const bot = await w.start();
+    await w.until("the first model call", () => w.asked.length === 1);
+    expect(w.claimAsSecondCopy(2)).toBe(true); // while it waits here behind the first
+    bot.kill("SIGTERM");
+    expect(await bot.exit()).toEqual({ code: 0, signal: null });
+    expect(bot.output()).toContain("1 cut off, 1 not run");
+
+    w.model.answers = true;
+    const next = await w.start();
+    await w.until("both messages settled", () => w.pending.length === 0);
+    expect(next.output()).toContain("skipped a message from 42 that was already handled");
+    expect(w.sent).toEqual(["re:one"]);
+    next.kill("SIGTERM");
+    expect(await next.exit()).toEqual({ code: 0, signal: null });
+  });
+});
