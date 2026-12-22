@@ -6565,6 +6565,7 @@ interface ShellJobSummary {
 // @public
 interface ShellJobView extends ShellJobSummary {
     readonly commandLine: string;
+    readonly endedAt?: string;
     readonly lastLine?: string;
     readonly leftRunning?: true;
     readonly processGroup?: number;

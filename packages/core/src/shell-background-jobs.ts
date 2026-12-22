@@ -138,7 +138,7 @@ class JobStream {
       this.head.push(kept);
       this.headLength += kept.length;
     }
-    this.tail.push(bytes);
+    const last = this.tail.at(-1); /* small pieces are joined, so that neither a write nor a read walks thousands of them */ if (last !== undefined && last.length + bytes.length <= JOINED_PIECE_BYTES) this.tail[this.tail.length - 1] = Buffer.concat([last, bytes]); else this.tail.push(bytes);
     this.tailLength += bytes.length;
     while (this.tailLength > TAIL_BYTES) {
       const first = this.tail[0]!, excess = this.tailLength - TAIL_BYTES;
@@ -218,7 +218,7 @@ interface ShellJob {
   readonly abort: AbortController;
   readonly readCursor: { stdout: number; stderr: number };
   state: ShellJobState;
-  exitCode?: number;
+  exitCode?: number; /** When the job ended, with what it left running. */ endedAt?: string;
   timedOut?: boolean;
   error?: string;
   warning?: string;
@@ -300,7 +300,7 @@ class ShellJobTable implements SessionShellJobs {
         ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {}),
         ...(job.spawn?.pid !== undefined && (job.state === "running" || leftRunning) ? { processGroup: job.spawn.pid } : {}),
         ...(line !== undefined ? { lastLine: line } : {}),
-        ...(leftRunning ? { leftRunning: true } : {})
+        ...(leftRunning ? { leftRunning: true } : {}), ...(job.endedAt !== undefined && !leftRunning ? { endedAt: job.endedAt } : {})
       };
     });
   }
@@ -326,7 +326,7 @@ class ShellJobTable implements SessionShellJobs {
 
   /** Forgets the process group of a job that has none left. */
   private releaseGroup(job: ShellJob): void {
-    job.orphanGroup = undefined;
+    if (job.orphanGroup !== undefined) { job.orphanGroup = undefined; job.endedAt = new Date().toISOString(); }
     if (job.spawn?.pid !== undefined) this.guard?.remove(job.spawn.pid);
   }
 
@@ -388,7 +388,7 @@ class ShellJobTable implements SessionShellJobs {
           this.finish(job, error.commandResult, undefined);
           return;
         }
-        job.state = "failed"; job.error = maskedEventErrorText(error instanceof Error ? error.message : String(error)); job.endedBy ??= "exit"; if (job.spawn?.pid !== undefined) this.guard?.remove(job.spawn.pid);
+        job.state = "failed"; job.endedAt = new Date().toISOString(); job.error = maskedEventErrorText(error instanceof Error ? error.message : String(error)); job.endedBy ??= "exit"; if (job.spawn?.pid !== undefined) this.guard?.remove(job.spawn.pid);
       }
     );
     this.jobs.set(job.id, job);
@@ -403,7 +403,7 @@ class ShellJobTable implements SessionShellJobs {
     if (job.stderr.total === 0 && typeof result.stderr === "string") job.stderr.push(result.stderr);
     const gap = Math.max(0, (result.stdoutTotalBytes ?? 0) - job.stdout.total) + Math.max(0, (result.stderrTotalBytes ?? 0) - job.stderr.total);
     if (gap > 0) job.observerGapBytes = gap;
-    job.exitCode = result.exitCode;
+    job.exitCode = result.exitCode; job.endedAt = new Date().toISOString();
     if (result.cancelled === true || job.endedBy === "kill" || job.endedBy === "reap") {
       job.state = "killed";
       job.endedBy ??= runSignal?.aborted === true ? "run" : "kill";
@@ -720,7 +720,7 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
     defineTool({
       name: "shell_output",
       description:
-        "Read a background shell job started with shell background:true. Without jobId, list the jobs. With jobId, " +
+        "Read a background shell job started with shell background:true. Without jobId, list this run's jobs. With jobId, " +
         "return its state (running, exited, killed, timed_out or failed), exitCode once it ended, and the stdout and stderr " +
         "written since the last read (or since `cursor`), plus the cursor to pass next. waitMs waits for the job to end first.",
       inputSchema: {
@@ -773,7 +773,7 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
     }),
     defineTool({
       name: "shell_kill", mutating: true,
-      description: "Stop a background shell job (its whole process group, or its container). Returns its final state.",
+      description: "Stop a background shell job of this run (its whole process group, or its container). Returns its final state.",
       inputSchema: {
         type: "object",
         properties: { jobId: { type: "string", description: "The job id shell returned." } },
@@ -801,6 +801,7 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
 
 // Session tables. At the end so that no line above it moves more than it must (the docs cite this file by line number).
 import { SandboxProtectedPathMutationError } from "./sandbox.js";
+import { normalisedForDisplay } from "./display-normalise.js";
 import { redactSecretsInText } from "./secret-redaction.js";
 import { ShellJobGuard } from "./shell-job-guard.js";
 
@@ -812,11 +813,16 @@ const EXIT_GRACE_MS = 300;
 /** What the host's view reads of a stream to find its newest line, and the most characters of a line it shows. */
 const SHOWN_WINDOW_BYTES = 64 * 1024;
 const SHOWN_LINE_CHARS = 240;
+/** Output pieces are joined up to this size. */
+const JOINED_PIECE_BYTES = 1024;
 
-/** Secret shapes, secret-named fields and the credential values this process holds, masked, whatever the run's own screen is set to. */
+/**
+ * Secret shapes, secret-named fields and the credential values this process holds, masked, whatever the run's own screen
+ * is set to. Terminal codes and invisible characters go first: the mask reads the text as it will be shown.
+ */
 function maskedForHost(text: string): string {
   if (text.length === 0) return text;
-  const screened = screenToolResultSecrets({ text: redactSecretsInText(text) }).value as { readonly text?: JsonValue };
+  const screened = screenToolResultSecrets({ text: redactSecretsInText(normalisedForDisplay(text, { keepTab: true, keepNewline: true })) }).value as { readonly text?: JsonValue };
   return typeof screened.text === "string" ? maskedEventErrorText(screened.text) : "";
 }
 
@@ -835,6 +841,8 @@ export interface ShellJobView extends ShellJobSummary {
   readonly lastLine?: string;
   /** True when the command has ended and processes it started still run. */
   readonly leftRunning?: true;
+  /** When the job ended, what it left running included (ISO 8601). Absent while any of it runs. */
+  readonly endedAt?: string;
 }
 
 /**

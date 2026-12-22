@@ -12,6 +12,7 @@ import {
   OmegaRuntime,
   ProviderRegistry,
   RUN_SHELL_JOBS,
+  SANDBOX_BACKGROUND_RUN,
   ToolRegistry,
   createBaselineBashTools,
   createSessionShellJobs,
@@ -20,6 +21,7 @@ import {
   type ModelRequest,
   type ModelResponse,
   type Sandbox,
+  type SandboxRunCommand,
   type SessionShellJobs,
   type ToolDefinition,
   type ToolExecutionContext,
@@ -281,6 +283,29 @@ describe("what a host sees of a session's jobs", () => {
     expect(job!.commandLine.length).toBeLessThanOrEqual(240);
   });
 
+  it.each([
+    ["a colour code", "\u001b[32m"],
+    ["a title sequence", "\u001b]0;t\u0007"],
+    ["a zero-width space", "\u200b"],
+  ])(
+    "reads the text as it will be shown before it masks and cuts: %s inside a value",
+    async (_, code) => {
+      const jobs = sessionTable(),
+        file = join(root, "styled.txt");
+      const styled = `${credential.slice(0, 14)}${code}${credential.slice(14)}`;
+      writeFileSync(file, `${"w ".repeat(108)}${styled} tail\n`);
+      await start(`cat ${file}`, jobs);
+      await start(`: '${"w ".repeat(105)}${styled} tail'`, jobs);
+      expect(await eventually(() => jobs.view().every((job) => job.state !== "running"))).toBe(
+        true,
+      );
+      const shown = JSON.stringify(jobs.view().map((job) => [job.lastLine, job.commandLine]));
+      for (let at = 4; at + 6 <= credential.length; at += 1)
+        expect(shown).not.toContain(credential.slice(at, at + 6));
+      expect(jobs.view()[0]!.lastLine).toMatch(/^w w /u);
+    },
+  );
+
   it("leaves out a running job's unfinished line", async () => {
     const jobs = sessionTable();
     await start(`echo whole; printf 'token ${credential.slice(0, 12)}'; exec sleep 300`, jobs);
@@ -333,6 +358,44 @@ describe("what a host sees of a session's jobs", () => {
     expect(Object.hasOwn(jobs.view()[0]!, "leftRunning")).toBe(false);
     expect(await jobs.stop("job_unknown")).toBeUndefined();
   });
+
+  it("says when a job ended, and only once nothing it left behind runs", async () => {
+    const file = join(root, "ended-at.pid"),
+      jobs = sessionTable();
+    await start(`sleep 300 >/dev/null 2>&1 & echo $! > ${file}`, jobs);
+    await start("exit 3", jobs);
+    expect(await eventually(() => jobs.view().every((job) => job.state === "exited"))).toBe(true);
+    const [left, plain] = jobs.view();
+    expect(left).toMatchObject({ leftRunning: true });
+    expect(left!.endedAt).toBeUndefined();
+    expect(Date.parse(plain!.endedAt!)).toBeGreaterThanOrEqual(Date.parse(plain!.startedAt));
+    process.kill(await pidFrom(file), "SIGKILL");
+    expect(await eventually(() => jobs.view()[0]!.endedAt !== undefined)).toBe(true);
+    expect(Date.parse(jobs.view()[0]!.endedAt!)).toBeGreaterThanOrEqual(
+      Date.parse(plain!.endedAt!),
+    );
+  });
+
+  it("stays quick with output that came in very small pieces", async () => {
+    let write: (piece: string) => void = () => {};
+    const sandbox = {
+      mode: "pieces",
+      [SANDBOX_BACKGROUND_RUN]: (command: SandboxRunCommand) => {
+        write = command.onStdoutChunk!;
+        return new Promise(() => {});
+      },
+    } as unknown as Sandbox;
+    const jobs = createSessionShellJobs();
+    await start("pieces", jobs, {}, sandbox);
+    for (let count = 0; count < 70_000; count += 1) write(count % 50 === 49 ? "\n" : "x");
+    const began = performance.now();
+    for (let count = 0; count < 40; count += 1) {
+      write(`line ${count}\n`);
+      expect(jobs.view()[0]!.lastLine).toContain(`line ${count}`);
+    }
+    expect(performance.now() - began).toBeLessThan(9_000);
+    await jobs.reap({ timeoutMs: 0 });
+  }, 60_000);
 
   it("stops what a job left running when the table drops the job", async () => {
     const file = join(root, "dropped.pid"),
