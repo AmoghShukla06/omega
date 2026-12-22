@@ -97,10 +97,10 @@
  * This is installed onto the two store classes from the end of `memory.ts` (see `installMemoryTombstones`), so
  * the many line-cited sources above it keep their line numbers.
  */
-import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { types as utilTypes } from "node:util";
-import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, storeRootPin, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
+import { StoreDirectoryPin, StoreFileRefusedError, removeEntryNoFollowSync, renameStoreEntrySync, storeRootPin, unlinkStoreEntrySync, unlinkStoreFileSync, watchReplacedStoreFiles, writeStoreFileSync } from "../store-file-write.js";
 import { MemoryFileKeyError, isSealedMemoryFile, memoryFileKeyId, openMemoryTombstoneSidecar, sealMemoryTombstoneSidecar, sealedMemoryFileDocumentId, sealedMemoryFileKeyId } from "./memory-file-encryption.js";
 import { MemoryFileLockError, currentMemoryFileLockKey } from "../memory-file-lock.js";
 import path from "node:path";
@@ -469,7 +469,7 @@ function legacyOrphanTempsOf(store: StoreInternals): string[] {
 /** Inside the lock: remove the orphan temps beside legacy names (see {@link legacyOrphanTempsOf}). One that cannot be removed stays and blocks no write. */
 function removeLegacyOrphanTemps(store: StoreInternals): void {
   for (const temp of legacyOrphanTempsOf(store)) {
-    try { unlinkSync(temp); } catch { /* a directory of that name, or a file this process may not remove: left in place */ }
+    try { unlinkStoreEntrySync(temp); } catch { /* a directory of that name, or a file this process may not remove: left in place */ }
   }
 }
 
@@ -634,7 +634,7 @@ function migrateLegacySidecars(store: StoreInternals, read: () => SidecarState, 
   for (const { file } of adopted) {
     memoryTombstoneSidecarMigrationProbe.step?.("remove-legacy");
     removeLegacySidecarTemps(file); // after the publish of the merged sidecar, a crash temp beside the old name is an orphan; before it, a retry may need it
-    try { unlinkSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    try { unlinkStoreEntrySync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   }
 }
 
@@ -644,7 +644,7 @@ function removeLegacySidecarTemps(legacySidecar: string): void {
   try { names = readdirSync(path.dirname(legacySidecar)); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
   for (const name of names) {
     if (!isSidecarTempName(legacySidecar, name)) continue;
-    try { unlinkSync(path.join(path.dirname(legacySidecar), name)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    try { unlinkStoreEntrySync(path.join(path.dirname(legacySidecar), name)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   }
 }
 
@@ -987,7 +987,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
           const full = path.join(path.dirname(sidecar), name);
           try {
             if (!lstatSync(full).isFile()) continue; // a directory or a link with the name is left alone
-            unlinkSync(full);
+            unlinkStoreEntrySync(full);
           } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
         }
         throw unchanged;
@@ -2053,7 +2053,7 @@ function quarantineDamagedSidecar(store: StoreInternals): boolean {
   let raw: string;
   try { raw = readSidecarNoFollow(store, sidecar, true); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
   if (isSealedMemoryFile(raw) || parsesAsJson(raw)) return false;
-  renameSync(sidecar, damagedSidecarName(sidecar));
+  renameStoreEntrySync(sidecar, damagedSidecarName(sidecar));
   fsyncDirectory(path.dirname(sidecar));
   return true;
 }
@@ -2131,10 +2131,10 @@ function quarantineDamagedLegacySidecars(store: StoreInternals, sidecar: string)
   const moved = damagedLegacySidecars(store);
   for (const file of moved) {
     const target = damagedSidecarName(sidecar);
-    try { renameSync(file, target); } catch {
+    try { renameStoreEntrySync(file, target); } catch {
       // A rename across filesystems (EXDEV) or one the process may not make: copy, then remove. A file that cannot be moved either way stays where it is,
       // blocks no write, and is counted by the receipt (it is a legacy-named file the scan lists).
-      try { writeStoreFileSync(target, readFileSync(file), { mode: 0o600 }); unlinkSync(file); } catch { try { unlinkSync(target); } catch { /* no copy was made */ } }
+      try { writeStoreFileSync(target, readFileSync(file), { mode: 0o600 }); unlinkStoreEntrySync(file); } catch { try { unlinkStoreEntrySync(target); } catch { /* no copy was made */ } }
     }
   }
   if (moved.length > 0) { fsyncDirectory(path.dirname(sidecar)); for (const dir of new Set(moved.map((file) => path.dirname(file)))) if (dir !== path.dirname(sidecar)) fsyncDirectory(dir); }
@@ -2569,7 +2569,7 @@ class TombstoneSidecarLinkedError extends TombstoneSidecarDamagedError {
  */
 function readSidecarNoFollow(_store: StoreInternals, sidecar: string, sharedOk = false): string {
   try { return readStoreFileDescriptorSync(sidecar, { allowHardlink: sharedOk }).bytes.toString("utf8"); } catch (error) {
-    if (!(error instanceof StoreFileRefusedError)) throw error;
+    if (!(error instanceof StoreFileRefusedError) || error.reason === "outside_store_root") throw error; // the directory moved: that says nothing about this store's own sidecar
     if (error.reason === "target_is_symlink" && linkedSidecarKind(sidecar) === "dangling") throw Object.assign(new Error("No tombstone file is there to read."), { code: "ENOENT" }); // a dangling symlink holds no entry; a write onto it is refused
     throw new TombstoneSidecarLinkedError();
   }
@@ -2598,7 +2598,7 @@ function linkedSidecarKind(sidecar: string): "moved" | "dangling" | "hardlink" |
 function moveLinkedSidecarAside(sidecar: string, hardlinkToo = false): boolean {
   const kind = linkedSidecarKind(sidecar);
   if (kind !== "moved" && !(hardlinkToo && kind === "hardlink")) return false;
-  renameSync(sidecar, damagedSidecarName(sidecar));
+  renameStoreEntrySync(sidecar, damagedSidecarName(sidecar));
   fsyncDirectory(path.dirname(sidecar));
   return true;
 }

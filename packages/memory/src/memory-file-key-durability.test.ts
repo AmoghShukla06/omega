@@ -11,6 +11,7 @@ const io = vi.hoisted(() => ({ log: [] as string[], failKeyWrites: false }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const isKeyPath = (p: unknown): boolean => String(p).includes(".key");
   const enospc = (): Error => Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
   const wrapHandle = (handle: Awaited<ReturnType<typeof actual.open>>, target: string) => new Proxy(handle, {
@@ -29,11 +30,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return {
     ...actual,
     open: async (target: Parameters<typeof actual.open>[0], ...rest: unknown[]) =>
-      wrapHandle(await (actual.open as (...a: unknown[]) => ReturnType<typeof actual.open>)(target, ...rest), String(target)),
-    rename: async (from: string, to: string) => { io.log.push(`rename ${to}`); return actual.rename(from, to); },
-    link: async (from: string, to: string) => { io.log.push(`link ${to}`); return actual.link(from, to); },
+      wrapHandle(await (actual.open as (...a: unknown[]) => ReturnType<typeof actual.open>)(target, ...rest), storePathOf(target)),
+    rename: async (from: string, to: string) => { io.log.push(`rename ${storePathOf(to)}`); return actual.rename(from, to); },
+    link: async (from: string, to: string) => { io.log.push(`link ${storePathOf(to)}`); return actual.link(from, to); },
     writeFile: async (target: Parameters<typeof actual.writeFile>[0], ...rest: unknown[]) => {
-      io.log.push(`writeFile ${String(target)}`);
+      io.log.push(`writeFile ${storePathOf(target)}`);
       if (io.failKeyWrites && isKeyPath(target)) {
         await (actual.writeFile as (...a: unknown[]) => Promise<void>)(target, "", rest[1]);
         throw enospc();
