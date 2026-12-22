@@ -2,7 +2,7 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
 import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly } from "./auth/keyring.js";
+import { getProviderCredential, maskSecret, normalizeProviderId, removeGatewayCredentialOnly, scrubAuthKeyringBackup } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
   loadGatewayAuth,
@@ -346,6 +346,18 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
   }
 
   if (!existing) {
+    try {
+      scrubAuthKeyringBackup("future-agi", env);
+    } catch (error) {
+      const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+      const msg = `Could not update auth store backup (${resolveGatewayAuthPath(env)}.bak): ${detail}`;
+      if (json) {
+        writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, error: msg })}\n`);
+      } else {
+        writeErr(io, `${msg}\n`);
+      }
+      return 1;
+    }
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: true, loggedOut: false, message: "Not logged in." })}\n`);
     } else {
@@ -367,6 +379,18 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
     const msg = `Could not update auth store (${resolveGatewayAuthPath(env)}): ${detail}`;
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal: false, error: msg })}\n`);
+    } else {
+      writeErr(io, `${msg}\n`);
+    }
+    return 1;
+  }
+  try {
+    scrubAuthKeyringBackup("future-agi", env);
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+    const msg = `Could not update auth store backup (${resolveGatewayAuthPath(env)}.bak): ${detail}`;
+    if (json) {
+      writeOut(io, `${JSON.stringify({ ok: false, loggedOut: false, revokedRemote, removedLocal, error: msg })}\n`);
     } else {
       writeErr(io, `${msg}\n`);
     }
@@ -640,4 +664,19 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
     else writeErr(io, `Credits check failed: ${msg}\n`);
     return 1;
   }
+}
+
+/** Top-level `omega logout <args...>` dispatch: routes vendor/`--all`/`--claude-token` to `authCommand`, else gateway logout. */
+export async function runCliLogoutCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
+  if (shouldRouteLogoutToAuth(args)) {
+    const { authCommand } = await import("./auth-command.js");
+    return await authCommand(["logout", ...args], {
+      stdout: io.stdout,
+      ...(io.stderr !== undefined ? { stderr: io.stderr } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {}),
+      ...(io.isTty !== undefined ? { isTty: io.isTty } : {}),
+      ...(io.fetchImpl !== undefined ? { fetch: io.fetchImpl } : {})
+    });
+  }
+  return await gatewayLogoutCommand(args, io);
 }

@@ -8,6 +8,7 @@ import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
   isTosAcknowledgedForVendor,
+  scrubConnectStoreBackup,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
@@ -19,7 +20,7 @@ import {
   repairDefaultUserChatBackendOnLogout
 } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
-import { ALL_AUTH_PROVIDERS, getProviderCredential, loadAuthKeyringStrict, normalizeProviderId, removeGatewayCredentialOnly, removeProviderCredential, type MultiProviderKeyring } from "./auth/keyring.js";
+import { ALL_AUTH_PROVIDERS, getProviderCredential, loadAuthKeyringStrict, normalizeProviderId, removeGatewayCredentialOnly, removeProviderCredential, scrubAuthKeyringBackup, type MultiProviderKeyring } from "./auth/keyring.js";
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
@@ -808,7 +809,23 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
     const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
-    const code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    let code: number;
+    try {
+      code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    } catch (error) {
+      const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+      writeErr(io, `Could not read connect store (${store.file}): ${detail}\n`);
+      return 1;
+    }
+    if (code === 0) {
+      try {
+        await scrubConnectStoreBackup(store.file, "anthropic-claude-token");
+      } catch (error) {
+        const detail = error instanceof SyntaxError ? "not valid JSON" : (error instanceof Error ? error.message : String(error));
+        writeErr(io, `Could not update connect store backup (${store.file}.bak): ${detail}\n`);
+        return 1;
+      }
+    }
     if (code === 0 && repairStaleDefault) {
       const remaining = await store.load().catch(() => undefined);
       if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
@@ -932,6 +949,21 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     if (removedGateway) {
       removedVendors.push("gateway");
     }
+    try {
+      await scrubConnectStoreBackup(store.file, "all");
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "connect store backup", `${store.file}.bak`, error));
+    }
+    try {
+      await providerStore.scrubBackupForProvider("all");
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+    }
+    try {
+      scrubAuthKeyringBackup("all", env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
+    }
     if (removedVendors.length > 0) {
       writeOut(io, `Removed stored credentials for: ${removedVendors.join(", ")}.\n`);
     }
@@ -1023,6 +1055,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         return 1;
       }
       if (storedGateway === undefined) {
+        try {
+          scrubAuthKeyringBackup("future-agi", env);
+        } catch (error) {
+          writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
+          return 1;
+        }
         writeOut(io, "No gateway credential stored; nothing removed.\n");
         return 0;
       }
@@ -1036,6 +1074,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         removedGateway = removeGatewayCredentialOnly(env);
       } catch (error) {
         writeErr(io, `${formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      try {
+        scrubAuthKeyringBackup("future-agi", env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
         return 1;
       }
       if (removedGateway) {
@@ -1060,6 +1104,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         return 1;
       }
       if (authKeyring.providers["custom"] === undefined) {
+        try {
+          scrubAuthKeyringBackup("custom", env);
+        } catch (error) {
+          writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
+          return 1;
+        }
         writeOut(io, "No custom credential stored; nothing removed.\n");
         return 0;
       }
@@ -1068,6 +1118,12 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
         removedCustom = removeProviderCredential("custom", env).removed;
       } catch (error) {
         writeErr(io, `${formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error)}\n`);
+        return 1;
+      }
+      try {
+        scrubAuthKeyringBackup("custom", env);
+      } catch (error) {
+        writeErr(io, `${formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error)}\n`);
         return 1;
       }
       if (removedCustom) {
@@ -1159,6 +1215,23 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       removedFromKeyring = removeProviderCredential(authProviderId, env).removed;
     } catch (error) {
       storeErrors.push(formatStoreError("update", "auth store", resolveGatewayAuthPath(env), error));
+    }
+  }
+  try {
+    await scrubConnectStoreBackup(store.file, vendor);
+  } catch (error) {
+    storeErrors.push(formatStoreError("update", "connect store backup", `${store.file}.bak`, error));
+  }
+  try {
+    await providerStore.scrubBackupForProvider(vendor);
+  } catch (error) {
+    storeErrors.push(formatStoreError("update", "providers store backup", `${providerStore.file}.bak`, error));
+  }
+  if (authProviderId !== undefined) {
+    try {
+      scrubAuthKeyringBackup(authProviderId, env);
+    } catch (error) {
+      storeErrors.push(formatStoreError("update", "auth store backup", `${resolveGatewayAuthPath(env)}.bak`, error));
     }
   }
   if (removedFromConnect || removedProviderAccounts > 0 || removedFromKeyring) {

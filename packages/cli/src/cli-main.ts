@@ -1268,18 +1268,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "logout") {
-    const { gatewayLogoutCommand, shouldRouteLogoutToAuth } = await import("./gateway-cli-commands.js");
-    const [, ...logoutArgs] = args;
-    if (shouldRouteLogoutToAuth(logoutArgs)) {
-      ({ authCommand } = await import("./auth-command.js"));
-      process.exitCode = await authCommand(["logout", ...logoutArgs], {
-        stdout: process.stdout,
-        stderr: process.stderr,
-        isTty: interactive
-      });
-      return;
-    }
-    process.exitCode = await gatewayLogoutCommand(args.slice(1), {
+    const { runCliLogoutCommand } = await import("./gateway-cli-commands.js");
+    process.exitCode = await runCliLogoutCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,

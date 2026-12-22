@@ -484,3 +484,77 @@ export function authKeyringFileMode(env: NodeJS.ProcessEnv = process.env): numbe
   if (!existsSync(filePath)) return undefined;
   return statSync(filePath).mode & 0o777;
 }
+
+const LEGACY_GATEWAY_BACKUP_KEYS = [
+  "version",
+  "gatewayUrl",
+  "authMode",
+  "accessToken",
+  "user",
+  "org",
+  "defaultModel",
+  "cachedBalanceUsd",
+  "cachedMonthlySpendUsd",
+  "topUpUrl",
+  "savedAt",
+  "expiresAt"
+] as const;
+
+/**
+ * Remove signed-out credentials from `<auth.json>.bak` if a backup file exists.
+ * Unlinks the backup when no credentials remain or when it is unparseable;
+ * lets filesystem errors propagate so sign-out fails closed if cleanup fails.
+ */
+export function scrubAuthKeyringBackup(
+  target: AuthProviderId | "all",
+  env: NodeJS.ProcessEnv = process.env
+): void {
+  const bakPath = `${resolveGatewayAuthPath(env)}.bak`;
+  if (!existsSync(bakPath)) return;
+  if (target === "all") {
+    unlinkSync(bakPath);
+    return;
+  }
+  const raw = readFileSync(bakPath, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    unlinkSync(bakPath);
+    return;
+  }
+  if (!isRecord(parsed)) {
+    unlinkSync(bakPath);
+    return;
+  }
+  const next: Record<string, unknown> = { ...parsed };
+  let changed = false;
+  if (isRecord(next["providers"])) {
+    const providersCopy: Record<string, unknown> = { ...next["providers"] };
+    if (Object.hasOwn(providersCopy, target)) {
+      delete providersCopy[target];
+      next["providers"] = providersCopy;
+      changed = true;
+    }
+  }
+  if (target === "future-agi") {
+    for (const key of LEGACY_GATEWAY_BACKUP_KEYS) {
+      if (Object.hasOwn(next, key)) {
+        delete next[key];
+        changed = true;
+      }
+    }
+  }
+  if (!changed) return;
+  const remainingProviders = isRecord(next["providers"]) ? Object.keys(next["providers"]) : [];
+  const hasLegacyGateway = typeof next["accessToken"] === "string" && next["accessToken"].trim().length > 0;
+  if (remainingProviders.length === 0 && !hasLegacyGateway) {
+    unlinkSync(bakPath);
+    return;
+  }
+  const tmpPath = `${bakPath}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  chmodSync(tmpPath, 0o600);
+  renameSync(tmpPath, bakPath);
+  chmodSync(bakPath, 0o600);
+}

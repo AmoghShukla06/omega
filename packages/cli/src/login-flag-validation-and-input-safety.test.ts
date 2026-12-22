@@ -1,7 +1,9 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -14,7 +16,12 @@ import { authCommand, loginCommand, type AuthCommandIo } from "./auth-command.js
 import { setupCommand } from "./setup-command.js";
 import { providersRegistryCommand } from "./models-registry-command.js";
 import { providersCommand } from "./providers/providers-command.js";
-import { gatewayLogoutCommand, shouldRouteLogoutToAuth } from "./gateway-cli-commands.js";
+import {
+  gatewayLogoutCommand,
+  runCliLogoutCommand,
+  shouldRouteLogoutToAuth,
+} from "./gateway-cli-commands.js";
+import { runFastAuthStatus } from "./startup-fast-path.js";
 import { loadGatewayAuth, saveGatewayAuth } from "./gateway-auth-store.js";
 import { logoutGatewaySession } from "./gateway-client.js";
 import { getProviderCredential, saveProviderCredential } from "./auth/keyring.js";
@@ -1119,6 +1126,272 @@ describe("login/logout flag validation, interactive input safety, and MCP home r
       assertNoLeak(multiErr.text(), "connect.json");
       assertNoLeak(multiErr.text(), "providers.json");
       assertNoLeak(multiErr.text(), "auth.json");
+
+      // Damaged connect.json must never leak key bytes on --claude-token or auth status (plain & --json).
+      const claudeTopErr = capture();
+      const claudeTopOut = capture();
+      expect(
+        await runCliLogoutCommand(["--claude-token", "--yes"], {
+          stdout: claudeTopOut.stdout,
+          stderr: claudeTopErr.stdout,
+          env: subEnv,
+        }),
+      ).toBe(1);
+      assertNoLeak(`${claudeTopOut.text()}${claudeTopErr.text()}`, "connect.json");
+
+      const claudeAuthErr = capture();
+      const claudeAuthOut = capture();
+      expect(
+        await authCommand(
+          ["logout", "--claude-token", "--yes"],
+          makeIo({
+            stdout: claudeAuthOut.stdout,
+            stderr: claudeAuthErr.stdout,
+            env: subEnv,
+            store: subStore,
+          }),
+        ),
+      ).toBe(1);
+      assertNoLeak(`${claudeAuthOut.text()}${claudeAuthErr.text()}`, "connect.json");
+
+      const statusPlainOut = capture();
+      const statusPlainErr = capture();
+      expect(
+        await authCommand(
+          ["status"],
+          makeIo({
+            stdout: statusPlainOut.stdout,
+            stderr: statusPlainErr.stdout,
+            env: subEnv,
+            store: subStore,
+          }),
+        ),
+      ).toBe(1);
+      assertNoLeak(`${statusPlainOut.text()}${statusPlainErr.text()}`, "connect.json");
+
+      const statusJsonOut = capture();
+      expect(
+        await authCommand(
+          ["status", "--json"],
+          makeIo({ stdout: statusJsonOut.stdout, env: subEnv, store: subStore }),
+        ),
+      ).toBe(1);
+      const parsedStatus = JSON.parse(statusJsonOut.text()) as { storeError?: string };
+      expect(parsedStatus.storeError).toBe("not valid JSON");
+      assertNoLeak(statusJsonOut.text(), "connect.json");
+
+      const fastPlainOut = capture();
+      expect(
+        runFastAuthStatus(["auth", "status"], {
+          stdout: fastPlainOut.stdout,
+          stderr: capture().stdout,
+          env: subEnv,
+        }),
+      ).toBe(1);
+      assertNoLeak(fastPlainOut.text(), "connect.json");
+
+      const fastJsonOut = capture();
+      expect(
+        runFastAuthStatus(["auth", "status", "--json"], {
+          stdout: fastJsonOut.stdout,
+          stderr: capture().stdout,
+          env: subEnv,
+        }),
+      ).toBe(1);
+      expect(JSON.parse(fastJsonOut.text())).toMatchObject({ storeError: "not valid JSON" });
+      assertNoLeak(fastJsonOut.text(), "connect.json");
+    }
+  });
+
+  it("removes signed-out keys from .bak backups too so zero occurrences remain anywhere in HOME", async () => {
+    const collectAllFiles = (dir: string): string[] => {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          files.push(...collectAllFiles(full));
+        } else if (entry.isFile()) {
+          files.push(full);
+        }
+      }
+      return files;
+    };
+    const assertSecretAbsentFromDisk = (dir: string, secret: string): void => {
+      for (const file of collectAllFiles(dir)) {
+        const content = readFileSync(file, "utf8");
+        expect(content, `secret lingered in ${file}`).not.toContain(secret);
+      }
+    };
+
+    // 1. Single-vendor `omega auth logout mistral` removes Mistral from providers.json AND providers.json.bak
+    //    while keeping Groq and custom endpoints intact.
+    const singleHome = path.join(home, "bak-single");
+    mkdirSync(singleHome, { recursive: true, mode: 0o700 });
+    const singleEnv = { OMEGA_HOME: singleHome } as NodeJS.ProcessEnv;
+    const singleProv = new OmegaProviderStore({ dir: singleHome });
+    const mistralKey = fakeKey("mistral", "bak", "wipe", "11112222");
+    const groqKey = fakeKey("groq", "bak", "keep", "33334444");
+    writeFileSync(
+      singleProv.file,
+      `${JSON.stringify({ providers: [{ id: "local-endpoint", baseUrl: "http://127.0.0.1:9999/v1" }] }, null, 2)}\n`,
+      { encoding: "utf8", mode: 0o600 },
+    );
+    await singleProv.addAccount({
+      providerId: "mistral",
+      label: "Mistral",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(mistralKey, "mistral-api-key") },
+      makeDefault: true,
+    });
+    await singleProv.addAccount({
+      providerId: "groq",
+      label: "Groq",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(groqKey, "groq-api-key") },
+      makeDefault: true,
+    });
+    // `providers.json.bak` now holds the pre-Groq snapshot containing `mistralKey`.
+    expect(existsSync(`${singleProv.file}.bak`)).toBe(true);
+    expect(readFileSync(`${singleProv.file}.bak`, "utf8")).toContain(mistralKey);
+
+    expect(
+      await authCommand(
+        ["logout", "mistral"],
+        makeIo({ env: singleEnv, store: new OmegaConnectStore({ dir: singleHome }) }),
+      ),
+    ).toBe(0);
+    assertSecretAbsentFromDisk(singleHome, mistralKey);
+    expect(readFileSync(singleProv.file, "utf8")).toContain(groqKey);
+    expect(readFileSync(singleProv.file, "utf8")).toContain("local-endpoint");
+
+    // 2. `omega auth logout --all` leaves zero bytes of any key across providers.json, connect.json,
+    //    auth.json, and all of their .bak backups.
+    const allHome = path.join(home, "bak-all");
+    mkdirSync(allHome, { recursive: true, mode: 0o700 });
+    const allEnv = { OMEGA_HOME: allHome } as NodeJS.ProcessEnv;
+    const allStore = new OmegaConnectStore({ dir: allHome });
+    const allProv = new OmegaProviderStore({ dir: allHome });
+    const allConnectKey = fakeKey("openai", "all", "connect", "55556666");
+    const allProvKey = fakeKey("mistral", "all", "prov", "77778888");
+    const allGwKey = fakeKey("gw", "all", "auth", "99990000");
+    await allStore.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret(allConnectKey, "openai-apiKey"),
+    });
+    writeFileSync(`${allStore.file}.bak`, readFileSync(allStore.file, "utf8"), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    await allProv.addAccount({
+      providerId: "mistral",
+      label: "Mistral",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(allProvKey, "mistral-api-key") },
+    });
+    writeFileSync(`${allProv.file}.bak`, readFileSync(allProv.file, "utf8"), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: allGwKey,
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      allEnv,
+    );
+    const allAuthPath = path.join(allHome, "auth.json");
+    writeFileSync(`${allAuthPath}.bak`, readFileSync(allAuthPath, "utf8"), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+
+    expect(
+      await authCommand(
+        ["logout", "--all"],
+        makeIo({
+          env: allEnv,
+          store: allStore,
+          fetch: (async () => new Response("{}", { status: 200 })) as typeof fetch,
+        }),
+      ),
+    ).toBe(0);
+    assertSecretAbsentFromDisk(allHome, allConnectKey);
+    assertSecretAbsentFromDisk(allHome, allProvKey);
+    assertSecretAbsentFromDisk(allHome, allGwKey);
+
+    // 3. `omega logout`, `omega auth logout custom`, and `omega auth logout --claude-token --yes`
+    //    also clean their .bak files, and unwritable backup cleanup fails closed naming the .bak file.
+    const gwHome = path.join(home, "bak-gw");
+    mkdirSync(gwHome, { recursive: true, mode: 0o700 });
+    const gwEnv = { OMEGA_HOME: gwHome } as NodeJS.ProcessEnv;
+    const gwToken = fakeKey("gw", "bak", "logout", "12121212");
+    const customToken = fakeKey("custom", "bak", "logout", "34343434");
+    saveProviderCredential(
+      { provider: "custom", authMethod: "api_key", accessToken: customToken },
+      gwEnv,
+    );
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: gwToken,
+        savedAt: new Date().toISOString(),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      gwEnv,
+    );
+    const gwAuthPath = path.join(gwHome, "auth.json");
+    writeFileSync(`${gwAuthPath}.bak`, readFileSync(gwAuthPath, "utf8"), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+    expect(
+      await gatewayLogoutCommand([], {
+        stdout: capture().stdout,
+        stderr: capture().stdout,
+        env: gwEnv,
+        fetchImpl: (async () => new Response("{}", { status: 200 })) as typeof fetch,
+      }),
+    ).toBe(0);
+    assertSecretAbsentFromDisk(gwHome, gwToken);
+    expect(getProviderCredential("custom", gwEnv)?.accessToken).toBe(customToken);
+
+    expect(
+      await authCommand(
+        ["logout", "custom"],
+        makeIo({ env: gwEnv, store: new OmegaConnectStore({ dir: gwHome }) }),
+      ),
+    ).toBe(0);
+    assertSecretAbsentFromDisk(gwHome, customToken);
+
+    // Unwritable directory preventing auth.json.bak cleanup must name auth.json.bak and exit 1.
+    const roBakHome = path.join(home, "bak-ro");
+    mkdirSync(roBakHome, { recursive: true, mode: 0o700 });
+    const roBakEnv = { OMEGA_HOME: roBakHome } as NodeJS.ProcessEnv;
+    writeFileSync(
+      path.join(roBakHome, "auth.json.bak"),
+      JSON.stringify({ version: 1, accessToken: fakeKey("gw", "ro", "bak", "56565656") }),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    chmodSync(roBakHome, 0o500);
+    try {
+      const roErr = capture();
+      expect(
+        await gatewayLogoutCommand([], {
+          stdout: capture().stdout,
+          stderr: roErr.stdout,
+          env: roBakEnv,
+        }),
+      ).toBe(1);
+      expect(roErr.text()).toContain("auth.json.bak");
+    } finally {
+      chmodSync(roBakHome, 0o700);
     }
   });
 });
