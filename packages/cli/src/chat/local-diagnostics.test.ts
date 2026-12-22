@@ -164,6 +164,10 @@ describe("local diagnostics — redaction", () => {
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).toContain("~\\creds");
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).not.toContain("alice");
   });
+
+  it("collapses a JSON-escaped Windows home path", () => {
+    expect(redactSensitiveText('{"p":"C:\\\\Users\\\\alice\\\\x"}')).toBe('{"p":"~\\\\x"}');
+  });
 });
 
 describe("local diagnostics — opt-in ledger", () => {
@@ -447,7 +451,8 @@ describe("home-path rule keeps an Omega file under a folder named home (sl-B6)",
     ["a semicolon before a file name", "/home/alice;x.json;", "~"],
     ["a comma before a key file", "/home/alice,notes.key)", "~"],
     ["a username that ends in .json", "/home/alice.json", "~"],
-    ["a file name as a username with more path", "/home/alice.config.json/x", "~/x"]
+    ["a dotted file name as a username with more path", "/home/alice.config.json/x", "~/x"],
+    ["a file name as a username with more path", "/home/config.json/x", "~/x"]
   ])("still hides the username %s", (_label, raw, expected) => {
     const redacted = redactSensitiveText(raw);
     expect(redacted).toBe(expected);
