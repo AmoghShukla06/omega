@@ -7321,7 +7321,7 @@ async function matchAntiLeakPath(
  * {@link matchAntiLeakPath} for many paths in one guard walk: the protected paths' own candidates are
  * resolved once (not per path), and each path's verdict is remembered. Same answers, same order. `real` reads each path once.
  */
-function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], real: PathLookup<string> = pathLookup((absolute) => realpath(absolute))): (resolved: string) => Promise<string | undefined> {
+function antiLeakPathMatcher(root: string, protectedPaths: readonly string[], real: PathLookup<string>): (resolved: string) => Promise<string | undefined> {
   let protectedCandidates: Promise<Array<{ readonly matched: string; readonly candidates: readonly string[] }>> | undefined;
   const verdicts = new Map<string, Promise<string | undefined>>();
   const match = async (resolved: string): Promise<string | undefined> => {
@@ -7776,7 +7776,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 }
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
 import { regExpTest } from "./own-fields.js";
-import { checkReadingOnce, LONGEST_PATH, pathLookup, type PathLookup, type PathReads } from "./path-lookups.js";
+import { checkReadingOnce, LONGEST_PATH, type PathLookup, type PathReads } from "./path-lookups.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
 async function runWithDockerHostValues(docker: DockerCli, hostValues: DockerHostValues, command: SandboxRunCommand): Promise<SandboxCommandResult> {

@@ -19,8 +19,8 @@ import { guardShellCommand } from "./shell-line-guard.js";
 
 const reads = vi.hoisted(() => ({
   count: 0,
-  /** Runs once, right after `call` found that `at` does not exist: the disk changing while a line is checked. */
-  whenMissed: undefined as { call: string; at: string; then: () => Promise<void> } | undefined,
+  /** Runs once, right after `call` has read `at`: the disk changing while a line is checked. */
+  afterRead: undefined as { call: string; at: string; then: () => Promise<void> } | undefined,
 }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
@@ -30,13 +30,12 @@ vi.mock("node:fs/promises", async (original) => {
       reads.count += 1;
       try {
         return await call(...args);
-      } catch (error) {
-        const next = reads.whenMissed;
+      } finally {
+        const next = reads.afterRead;
         if (next?.call === name && next.at === args[0]) {
-          reads.whenMissed = undefined;
+          reads.afterRead = undefined;
           await next.then();
         }
-        throw error;
       }
     };
   return {
@@ -102,7 +101,7 @@ describe("checkReadingOnce", () => {
       return found;
     };
 
-  it("reads only the topmost missing paths once more, and keeps the result while they are still missing", async () => {
+  it("reads what is there and the topmost missing paths once more, and keeps the result while nothing changed", async () => {
     const ask = vi.fn(async (absolute: string) => {
       if (absolute === at("here")) return "real";
       throw failure("ENOENT");
@@ -114,11 +113,12 @@ describe("checkReadingOnce", () => {
     ]);
     expect(ask.mock.calls.map(([absolute]) => absolute)).toEqual([
       ...paths.slice(0, 4),
+      at("here"),
       at("gone"),
     ]);
   });
 
-  it("checks again and asks every time when one is there now, or can no longer be told", async () => {
+  it("checks again and asks every time when a missing path is there now, or can no longer be told", async () => {
     for (const now of ["there", "unreadable"]) {
       let asked = 0;
       const ask = async (): Promise<string> => {
@@ -131,6 +131,22 @@ describe("checkReadingOnce", () => {
       const paths = [at("late"), at("late"), at("late", "a")];
       expect(await checkReadingOnce(lookingUp(paths, ask))).toEqual([answer, answer, answer]);
       expect(asked).toBe(1 + 1 + 3);
+    }
+  });
+
+  it("checks again when a path that was there leads elsewhere now, is gone, or can no longer be read", async () => {
+    for (const now of ["moved", "ENOENT", "EACCES"]) {
+      let asked = 0;
+      const ask = async (): Promise<string> => {
+        asked += 1;
+        if (asked === 1) return "real";
+        if (now === "moved") return now;
+        throw failure(now);
+      };
+      const answer = now === "moved" ? now : undefined;
+      const paths = [at("place"), at("place")];
+      expect(await checkReadingOnce(lookingUp(paths, ask))).toEqual([answer, answer]);
+      expect(asked).toBe(1 + 1 + 2);
     }
   });
 
@@ -163,7 +179,7 @@ describe("the guard reads each path once for a command", () => {
   });
   beforeEach(() => {
     reads.count = 0;
-    reads.whenMissed = undefined;
+    reads.afterRead = undefined;
   });
 
   /** Nothing is run, so the Docker program only has to be named: these pass on a machine without one. */
@@ -293,7 +309,7 @@ describe("the guard reads each path once for a command", () => {
       const name = `later-${kind}-${form.length}`;
       const link = path.join(root, name);
       const others = Array.from({ length: 20 }, (_, k) => `file${k}.ts`);
-      reads.whenMissed = { call, at: link, then: () => symlink(target, link) };
+      reads.afterRead = { call, at: link, then: () => symlink(target, link) };
       const { refusal } = await sandboxOf(kind, ["keys"]).inspectCommand(
         form === "a shell line"
           ? {
@@ -302,13 +318,67 @@ describe("the guard reads each path once for a command", () => {
             }
           : { command: "cat", args: [`${name}/a`, ...others, `${name}/value.txt`] },
       );
-      expect(reads.whenMissed).toBeUndefined(); // the link was made while the line was being checked
+      expect(reads.afterRead).toBeUndefined(); // the link was made while the line was being checked
       expect(refusal).toMatch(/protected path: keys/u);
     },
   );
 
+  it.each([
+    ["local", "a folder", "realpath", "keys"],
+    ["local", "a link", "realpath", "keys"],
+    // Links that lead somewhere only inside the container.
+    ["docker", "a folder", "readlink", "/workspace/keys"],
+    ["docker", "a link", "readlink", "/workspace/keys"],
+  ] as const)(
+    "%s, %s that leads to the protected folder after it was read: refused",
+    async (kind, before, call, target) => {
+      const name = `swapped-${kind}-${before.length}`;
+      const place = path.join(root, name);
+      if (before === "a link") await symlink("d0", place);
+      else await mkdir(place);
+      const swap = async () => {
+        await rm(place, { recursive: true });
+        await symlink(target, place);
+      };
+      reads.afterRead = { call, at: place, then: swap };
+      const line = `cd src; cat ../${name}/. ../${name}/../plain.txt ../${name}/value.txt`;
+      const refused = await inspect(kind, line, ["keys"]);
+      expect(reads.afterRead).toBeUndefined(); // it was swapped while the line was being checked
+      expect(refused).toMatch(/protected path: keys/u);
+    },
+  );
+
+  it.each(["local", "docker"] as const)(
+    "%s, a signal on Object.prototype does not stop the check",
+    async (kind) => {
+      await symlink("../keys/value.txt", path.join(root, "src", `z-${kind}`));
+      const aborted = AbortSignal.abort();
+      Object.defineProperty(Object.prototype, "signal", { configurable: true, get: () => aborted });
+      try {
+        expect(await inspect(kind, "cat src/*", ["keys"])).toMatch(/protected path: keys/u);
+      } finally {
+        delete (Object.prototype as { signal?: unknown }).signal;
+      }
+    },
+  );
+
+  it("asks the sandbox's own rule about each path once, however the line spells it", async () => {
+    const protectedPathOf = vi.fn(async () => undefined);
+    await guardShellCommand(["bash", "-lc", "cat src/a ./src/a src/./a; cd src; cat a ../src/a"], {
+      root,
+      cwd: root,
+      env: {},
+      denylist: [],
+      deniedProgram: () => false,
+      protectedPathOf,
+    });
+    const asked = protectedPathOf.mock.calls.map(([absolute]: unknown[]) => absolute);
+    expect(asked).toContain(path.join(root, "src", "a"));
+    expect(asked).toEqual([...new Set(asked)]);
+  });
+
   it("each program of a line checked again is graded once", async () => {
-    reads.whenMissed = {
+    reads.afterRead = {
       call: "realpath",
       at: path.join(root, "plain"),
       then: () => mkdir(path.join(root, "plain")).then(() => undefined),
@@ -323,7 +393,7 @@ describe("the guard reads each path once for a command", () => {
       onProgram: (words) => seen.push(words.join(" ")),
       protectedPathOf: async () => undefined,
     });
-    expect(reads.whenMissed).toBeUndefined();
+    expect(reads.afterRead).toBeUndefined();
     expect(verdict.protectedPath).toBeUndefined();
     expect(seen).toEqual(["cd plain", "ls a", "cat b"]);
   });
