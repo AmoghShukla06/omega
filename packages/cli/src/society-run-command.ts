@@ -290,6 +290,9 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
   const dockerRefusal = route === "tree" && sandboxArg === "docker" ? await dockerUnavailable(io.env) : undefined; if (dockerRefusal !== undefined) return usage(err, dockerRefusal);
+  const imageRefusal = route === "tree" && explicitDockerImage !== undefined && societyTreeSandboxKind(sandboxArg, io.env) === "docker"
+    ? await dockerImageUnavailable(explicitDockerImage, io.env, () => { err.write(`  [society] pulling the Docker image ${maskForDisplay(explicitDockerImage)}\n`); }) : undefined;
+  if (imageRefusal !== undefined) return usage(err, imageRefusal);
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
   const budget = tokenBudget !== undefined || costBudgetUsd !== undefined
     ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
@@ -458,7 +461,7 @@ function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict
       executed: false,
       language: lang,
       reason: verdict.reason ?? `not run (${lang})`,
-      ...(inDocker ? {} : { hint }) // the hint names --sandbox docker, which this run already used
+      ...(!inDocker ? { hint } : verdict.ok ? {} : { hint: "The check did not run in Docker. Check that the image can be pulled and has the command (python3, node or sh), or name another with --docker-image." })
     };
   }
   if (!verdict.ok) {
@@ -556,7 +559,9 @@ async function runRoute(
     }
     const verificationFailed = verification?.status === "failed";
     const deliverable = !verificationFailed && result.stoppedEarly === undefined && result.text.trim().length > 0;
-    const stopReason = verificationFailed && verification?.reason !== undefined
+    // A block Docker could not start stops the tree too: its reason says more than the tree's "failed".
+    const notStarted = result.stoppedEarly !== undefined && verification?.status === "unverified" && recordedVerdicts.at(-1)?.verdict.ok === false;
+    const stopReason = (verificationFailed || notStarted) && verification?.reason !== undefined
       ? verification.reason
       : result.stoppedEarly;
     return {
@@ -804,4 +809,4 @@ export interface SocietyRunReport {
 
 import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
 
-import { dockerUnavailable } from "./society/docker-preflight.js";
+import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";

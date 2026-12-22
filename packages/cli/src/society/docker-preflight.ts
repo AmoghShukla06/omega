@@ -1,11 +1,12 @@
 /**
  * What `omega society run --route tree` checks before it spends a model call, when an answer's code will run in Docker:
- * that Docker runs.
+ * that Docker runs, and that it has, or can pull, the image the user named.
  */
 import { execFile } from "node:child_process";
 import { cutForDisplay, maskForDisplay } from "../display-cut.js";
 
 const DAEMON_TIMEOUT_MS = 15_000;
+const PULL_TIMEOUT_MS = 10 * 60_000;
 
 interface DockerCall {
   readonly ok: boolean;
@@ -44,4 +45,24 @@ export async function dockerUnavailable(env: NodeJS.ProcessEnv): Promise<string 
   return info.missing
     ? `--sandbox docker needs Docker, and there is no docker command on your PATH. Install Docker and start it, ${instead}`
     : `--sandbox docker needs a running Docker, and it does not answer (${info.said}). Start Docker, ${instead}`;
+}
+
+/**
+ * Why Docker has no image named `image` to run an answer's code in, pulling it when it is not on this machine
+ * (`pulling` is told first); undefined when it is there.
+ */
+export async function dockerImageUnavailable(
+  image: string,
+  env: NodeJS.ProcessEnv,
+  pulling: () => void,
+): Promise<string | undefined> {
+  if (image === "" || image.startsWith("-") || /\s/u.test(image)) {
+    return `--docker-image needs an image name, such as python:3.12-slim, not ${JSON.stringify(image)}.`;
+  }
+  if ((await docker(["image", "inspect", "--format", "{{.Id}}", image], env, DAEMON_TIMEOUT_MS)).ok)
+    return undefined;
+  pulling();
+  const pull = await docker(["pull", "--quiet", image], env, PULL_TIMEOUT_MS);
+  if (pull.ok) return undefined;
+  return `Docker cannot get the image ${JSON.stringify(image)} (${pull.said}). Check the name with docker pull ${image}, or leave --docker-image and OMEGA_SOCIETY_DOCKER_IMAGE unset to use the default images.`;
 }

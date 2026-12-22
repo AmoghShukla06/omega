@@ -5,7 +5,7 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelProvider, ModelResponse } from "@omega/core";
 import { runSocietyRunSubcommand } from "./society-run-command.js";
 
@@ -17,6 +17,7 @@ beforeEach(async () => {
   await mkdir(bin);
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(home, { recursive: true, force: true });
 });
 
@@ -112,6 +113,52 @@ describe.skipIf(process.platform === "win32")(
       expect(result.code, result.err).toBe(0);
       expect(result.calls).toBeGreaterThan(0);
       expect(await dockerLog()).toEqual([]);
+    });
+  },
+);
+
+describe.skipIf(process.platform === "win32")(
+  "omega society run --docker-image checks the image first",
+  { timeout: 60_000 },
+  () => {
+    const IMAGE = "registry.invalid/no-such-image:1";
+    const args = ["--sandbox", "docker", "--docker-image", IMAGE] as const;
+    const daemon = 'if [ "$1" = info ]; then echo 27.0.0; exit 0; fi';
+
+    it("an image that is not here and cannot be pulled is refused with Docker's reason, before any model call", async () => {
+      await fakeDocker(
+        `${daemon}\necho "Error response from daemon: pull access denied for no-such-image" >&2; exit 1`,
+      );
+      const result = await run([...args, "--json"]);
+      expect(result.code).toBe(2);
+      expect(result.calls).toBe(0);
+      const { error } = JSON.parse(result.out) as { error: string };
+      expect(error).toContain(
+        `Docker cannot get the image "${IMAGE}" (Error response from daemon: pull access denied for no-such-image).`,
+      );
+      expect((await dockerLog()).at(-1)).toBe(`pull --quiet ${IMAGE}`);
+    });
+
+    it("an image that is here is not pulled, and the run goes on", async () => {
+      await fakeDocker(
+        `${daemon}\n[ "$1 $2" = "image inspect" ] && echo sha256:0 && exit 0\nexit 1`,
+      );
+      vi.stubEnv("PATH", bin + path.delimiter + (process.env.PATH ?? ""));
+      const result = await run(args);
+      expect(result.calls, result.err).toBeGreaterThan(0);
+      expect(result.code, result.err).toBe(0);
+      expect((await dockerLog()).some((line) => line.startsWith("pull"))).toBe(false);
+    });
+
+    it("a value that is not an image name is refused and never reaches docker's command line", async () => {
+      await fakeDocker(`${daemon}\nexit 1`);
+      const result = await run(["--sandbox", "docker", "--docker-image", "--json"]);
+      expect(result.code).toBe(2);
+      expect(result.calls).toBe(0);
+      expect(result.err).toContain(
+        '--docker-image needs an image name, such as python:3.12-slim, not "--json".',
+      );
+      expect((await dockerLog()).filter((line) => !line.startsWith("info"))).toEqual([]);
     });
   },
 );

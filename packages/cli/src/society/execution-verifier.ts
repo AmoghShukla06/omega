@@ -289,7 +289,7 @@ async function runSnippetInIsolatedSandbox(block: RunnableBlock, sandbox: Verifi
   }
   if (refusal !== undefined) return { ok: false, verified: false, reason: `blocked by sandbox policy — unverified (not run): ${refusal}` };
   try {
-    const res = await sandbox.run({ ...command, timeoutMs: SNIPPET_TIMEOUT_MS });
+    const { res, notStarted } = await runWatchingStart(sandbox, { ...command, timeoutMs: SNIPPET_TIMEOUT_MS }); if (notStarted !== undefined) return notStartedVerdict(block.lang, notStarted);
     if (res.timedOut === true) return { ok: false, reason: `execution FAILED (${block.lang}, timed out after ${SNIPPET_TIMEOUT_MS}ms, in the ${mode} sandbox)` };
     return res.exitCode === 0
       ? { ok: true, reason: `execution passed (${block.lang}, exit 0, in the ${mode} sandbox)` }
@@ -389,7 +389,7 @@ export function createExecutionVerifier(
       return { ok: false, verified: false, reason: `not statically checkable (${unresolved.factor}) — unverified (not run)` };
     }
     try {
-      const res = await sandbox.run(command);
+      const { res, notStarted } = await runWatchingStart(sandbox, command); if (notStarted !== undefined) return notStartedVerdict(block.lang, notStarted);
       return res.exitCode === 0
         ? { ok: true, reason: `execution passed (${block.lang}, exit 0)` }
         : { ok: false, reason: `execution FAILED (${block.lang}, exit ${res.exitCode})` };
@@ -404,3 +404,35 @@ import { maskCaughtErrorText } from "../environment-variable-name.js";
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutForDisplay, maskForDisplay } from "../display-cut.js";
+
+/** Core's docker sandbox calls this with the container it created, before the command starts (`sandbox.ts`). */
+const SPAWN_OBSERVER = Symbol.for("omega.sandbox.spawn-observer");
+
+/** Docker's own words when it made no container: the daemon, the image or its pull failed. */
+const NO_CONTAINER = /^(?:docker: |Error response from daemon: |Unable to find image |error during connect: |Cannot connect to the Docker daemon)/mu;
+
+/** Docker's own words when it made the container but could not start the command in it: the image has no such program. */
+const NO_COMMAND = /^Error response from daemon: .*(?:executable file not found|no such file or directory|permission denied)/mu;
+
+type VerifierRunResult = Awaited<ReturnType<VerifierSandbox["run"]>>;
+
+/**
+ * Runs `command`, and tells a command that ran and failed from one Docker never started: `notStarted` is then what
+ * Docker said. Docker reports both as a non-zero exit. Its words count only where no container ran the block, or for
+ * the one line it prints when a container could not start it.
+ */
+async function runWatchingStart(sandbox: VerifierSandbox, command: Parameters<VerifierSandbox["run"]>[0]): Promise<{ readonly res: VerifierRunResult; readonly notStarted?: string }> {
+  if (sandbox.mode !== "docker") return { res: await sandbox.run(command) };
+  let created = false;
+  const res = await sandbox.run(Object.defineProperty({ ...command }, SPAWN_OBSERVER, { value: () => { created = true; } }));
+  if (res.exitCode === 0 && res.timedOut !== true) return { res };
+  const stderr = res.stderr ?? "";
+  // Core's own time limit for the pull, the create and the start.
+  const neverStarted = res.timedOut === true && stderr.includes("timed out before container start completed");
+  return neverStarted || (created ? NO_COMMAND : NO_CONTAINER).test(stderr) ? { res, notStarted: firstLine(stderr) } : { res };
+}
+
+/** The verdict for a block Docker never started: nothing ran, so nothing failed, and nothing passed. */
+function notStartedVerdict(lang: RunnableLang, said: string): ExecutionVerdict {
+  return { ok: false, verified: false, reason: `${lang} block could not be started in the docker sandbox — unverified (not run)${said}` };
+}
