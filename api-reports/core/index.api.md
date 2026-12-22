@@ -49706,7 +49706,7 @@ export interface MemoryFilesToolOptions {
 
 export { MemoryGistRescue }
 
-// @public
+// @public (undocumented)
 type MemoryIdentity = {
     readonly agentId?: string;
     readonly ownerId?: string;
