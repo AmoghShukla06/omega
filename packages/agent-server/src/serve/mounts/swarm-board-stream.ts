@@ -221,6 +221,45 @@ interface BoardState {
   latestId?: string;
 }
 
+function snapshotForView(state: BoardState, view: SwarmBoardView): SocietyBoardSnapshot {
+  const full = state.model.snapshot();
+  if (view.kind === "summary") return full;
+
+  const members = full.members.filter((member) =>
+    view.kind === "member" ? member.id === view.id : member.nodeId === view.id,
+  );
+  const memberIds = new Set(members.map((member) => member.id));
+  const latest = (values: readonly string[]): string | null =>
+    values.length === 0 ? null : values.reduce((current, value) => (value > current ? value : current));
+  const earliest = (values: readonly string[]): string | null =>
+    values.length === 0 ? null : values.reduce((current, value) => (value < current ? value : current));
+  const progressAt = latest(
+    members.flatMap((member) =>
+      member.lines.filter((line) => line.kind === "progress").map((line) => line.at),
+    ),
+  );
+  return {
+    ...full,
+    order: members.map((member) => member.id),
+    members,
+    needsYou: full.needsYou.filter((id) => memberIds.has(id)),
+    ...(full.approvals === undefined
+      ? {}
+      : { approvals: full.approvals.filter((approval) => memberIds.has(approval.memberId)) }),
+    lastProgressAt: progressAt,
+    latestEventAt: latest(members.map((member) => member.lastEventAt)),
+    swarmAlarm: null,
+    totals: {
+      ...full.totals,
+      startedAt: earliest(members.map((member) => member.firstEventAt)),
+      tokens: members.reduce((total, member) => total + member.spend.tokens, 0),
+      usd: members.reduce((total, member) => total + member.spend.usd, 0),
+      done: members.filter((member) => member.status === "ok").length,
+      failed: members.filter((member) => member.status === "failed").length,
+    },
+  };
+}
+
 function snapshotFrames(
   state: BoardState,
   view: SwarmBoardView,
@@ -236,7 +275,7 @@ function snapshotFrames(
       view,
       resync,
       latestEventId: state.latestId ?? null,
-      snapshot: state.model.snapshot(),
+      snapshot: snapshotForView(state, view),
     },
   };
   if (!resync) return [snapshot];
