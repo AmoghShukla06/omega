@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { MessageLine, truncateBlock, TOOL_OUTPUT_MAX } from "./MessageLine.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -339,6 +339,16 @@ describe("MessageLine (Ink)", () => {
     expect(frame).toContain("you");
     expect(frame).toContain("hello there");
     unmount();
+  });
+
+  it("renders mixed RTL user and markdown text in visual order", () => {
+    vi.stubEnv("OMEGA_TUI_BIDI", "on");
+    const user = render(<MessageLine theme={defaultTuiTheme} message={{ id: "u-rtl", role: "user", text: "Review שלום now" }} />).lastFrame() ?? "";
+    expect(user).toContain("Review םולש now");
+    const assistant = render(<MessageLine theme={defaultTuiTheme} message={{ id: "a-rtl", role: "assistant", text: "**שלום** now" }} />).lastFrame() ?? "";
+    expect(assistant).toContain("םולש");
+    expect(assistant).toContain("now");
+    vi.unstubAllEnvs();
   });
 
   it("renders an assistant message with an `omega` label and markdown body", () => {

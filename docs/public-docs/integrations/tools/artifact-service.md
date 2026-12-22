@@ -55,7 +55,7 @@ Back up or move the catalog file together with the store's directory: blobs with
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `mimeType` | `string` | No | — | MIME type recorded for this version. Overrides the part's `mimeType`; without either it is `text/plain` for a text part and `application/octet-stream` otherwise. Stored as given, not checked against the bytes; a blank value or one containing NUL throws a TypeError before any blob is written. |
+| `mimeType` | `string` | No | — | Declared MIME type for this version. Overrides the part's `mimeType`; without either it is `text/plain` for a text part and `application/octet-stream` otherwise. The saved record also includes the byte-detected type, so callers can see when a declaration was corrected; a blank value or one containing NUL throws a TypeError before any blob is written. |
 
 <!-- /fields -->
 
@@ -88,7 +88,7 @@ export async function main(base: string) {
 }
 ```
 
-- **`mimeType`** is the MIME type recorded with this version and returned by `load`. When omitted, the part's own `mimeType` applies, then `text/plain` for a text part and `application/octet-stream` for bytes or a binary part. Set it when the default is wrong, for example `text/csv` for a text part. It is stored as given and is not compared with the bytes at any point. A blank value or one containing NUL throws a `TypeError` before the blob is written, so the failed save takes no version.
+- **`mimeType`** is the MIME type you declare for this version; `load` returns it as `declaredMimeType`. When omitted, the part's own `mimeType` applies, then `text/plain` for a text part and `application/octet-stream` for bytes or a binary part. Set it when the default is wrong, for example `text/csv` for a text part. The bytes are checked too: when they clearly hold another type, such as a PNG image, `load` returns that type as `mimeType`. A blank value or one containing NUL throws a `TypeError` before the blob is written, so the failed save takes no version.
 
 Filenames are at most 255 UTF-8 bytes, without `/`, `\` or NUL. Ordinary names belong to the session; names starting with `user:` are shared by every session of the same `userId` in the same application, organization and workspace, and throw a `TypeError` without a `userId`.
 
@@ -96,13 +96,17 @@ Filenames are at most 255 UTF-8 bytes, without `/`, `\` or NUL. Ordinary names b
 
 `load(scope, filename, version?)` resolves to one saved version, or to `undefined` when the filename, or the exact version asked for, does not exist. A missing version does not fall back to the latest in any case.
 
+`mimeType` is the type detected from the saved bytes, which the blob reference also carries. `detectedMimeType` repeats it and `declaredMimeType` keeps what the caller declared, so a version whose bytes did not match its declaration shows both.
+
 <!-- fields: LoadedArtifact -->
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `version` | `number` | Yes | — | The version number that was read: the latest when none was requested. Versions start at 0. |
 | `bytes` | `Uint8Array` | Yes | — | The content, read from the blob store and re-verified by it; a fresh copy on every load. |
-| `mimeType` | `string` | Yes | — | The MIME type recorded when this version was saved. |
+| `mimeType` | `string` | Yes | — | The byte-detected MIME type used for the artifact and its blob reference. |
+| `declaredMimeType` | `string` | No | — | The MIME type declared by the caller before byte detection. `ArtifactService.load` always sets it (a version saved before it was recorded reports `mimeType`); optional so other producers of this type still fit. |
+| `detectedMimeType` | `string` | No | — | The MIME type detected from the saved bytes. Set like `LoadedArtifact.declaredMimeType`. |
 | `ref` | `ArtifactRef` | Yes | — | The existing content-addressed blob, not a filename-based copy. |
 
 <!-- /fields -->
@@ -147,6 +151,6 @@ export async function main(base: string) {
 
 <details><summary>Source</summary>
 
-The types are `packages/core/src/artifact-service.ts:13-80`. The constructor checks `catalog` and picks the catalog file (`packages/core/src/artifact-service.ts:118-124`). `save` resolves the MIME type before writing the blob, then allocates the version (`packages/core/src/artifact-service.ts:127-145`, `packages/core/src/artifact-service.ts:523-551`); `load` returns the recorded version, MIME type and ref and reads the bytes from the store (`packages/core/src/artifact-service.ts:148-160`); `delete` empties the catalog entry only (`packages/core/src/artifact-service.ts:180-187`). The tests also check that `"memory"` writes no catalog file, that a store with an `s3://` root keeps its catalog in memory, a part's own `mimeType`, and that two filenames with the same bytes share one stored blob.
+The types are `packages/core/src/artifact-service.ts:14-88`. The constructor checks `catalog` and picks the catalog file (`packages/core/src/artifact-service.ts:126-132`). `save` resolves the MIME type before writing the blob, then allocates the version (`packages/core/src/artifact-service.ts:135-158`, `packages/core/src/artifact-service.ts:540-568`); `load` returns the recorded version, MIME type and ref and reads the bytes from the store (`packages/core/src/artifact-service.ts:161-177`); `delete` empties the catalog entry only (`packages/core/src/artifact-service.ts:197-204`). The tests also check that `"memory"` writes no catalog file, that a store with an `s3://` root keeps its catalog in memory, a part's own `mimeType`, and that two filenames with the same bytes share one stored blob.
 
 </details>

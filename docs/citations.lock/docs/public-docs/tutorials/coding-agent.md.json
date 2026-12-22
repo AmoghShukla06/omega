@@ -5,7 +5,7 @@
     "docs/public-docs/tutorials/coding-agent.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
       "packages/core/src/agent-toolkit.ts:48-69": [{ "text": "/**", "sha": "e7e4ed1a353b" }],
-      "packages/core/src/baseline-bash-tools.ts:57-68": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "b6e87be628a6" }],
+      "packages/core/src/baseline-bash-tools.ts:56-67": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "b6e87be628a6" }],
       "packages/core/src/harness-os/process/kernel.ts:374-388": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
       "packages/core/src/harness-os/reality/command-oracle.ts:166-169": [{ "text": "const summary =", "sha": "d315803fceec" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:57-64": [{ "text": "try {", "sha": "65240c91f61a" }],
@@ -19,21 +19,21 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:399-404": [{ "text": "} finally {", "sha": "36460fbab067" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:129-134": [{ "text": "let stopped = false;", "sha": "2424f5894f56" }],
       "packages/core/src/harness-os/sdk/define-memory-view.ts:33-34": [{ "text": "* The view writes nothing and holds no state of its own: each `read()` or `entries()` call projects", "sha": "872dad30c991" }],
-      "packages/core/src/runtime.ts:10848": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
-      "packages/core/src/runtime.ts:10965-10981": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11472-11493": [{ "text": "", "sha": "86acbd9cfa9e" }],
-      "packages/core/src/runtime.ts:11726-11759": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:2457": [{ "text": "this.unannotatedTools = runtimeGateOption(options, \"unannotatedTools\") ?? \"allow\";", "sha": "ae46ada1c90b" }],
+      "packages/core/src/runtime.ts:10887": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11004-11020": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11511-11532": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:11765-11798": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:2459": [{ "text": "this.unannotatedTools = runtimeGateOption(options, \"unannotatedTools\") ?? \"allow\";", "sha": "ae46ada1c90b" }],
       "packages/core/src/sandbox-shell-confinement.ts:27-37": [{ "text": "* - **The policy's own protected paths and system-control programs: yes, by name.** The secret", "sha": "89a7505f1836" }],
       "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:511-515": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
-      "packages/core/src/sandbox.ts:1623-1664": [{ "text": "}", "sha": "b6cc3c0321a4" }],
-      "packages/core/src/sandbox.ts:1719-1747": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
-      "packages/core/src/sandbox.ts:6719-6745": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:6747-6755": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
-      "packages/core/src/sandbox.ts:940-943": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
-      "packages/core/src/worker-command-approval.ts:291-331": [{ "text": "*/", "sha": "aead3d8c4cec" }]
+      "packages/core/src/sandbox.ts:1005-1008": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "ad2b8b3dc9d4" }],
+      "packages/core/src/sandbox.ts:1690-1731": [{ "text": "}", "sha": "b6cc3c0321a4" }],
+      "packages/core/src/sandbox.ts:1790-1818": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy.", "sha": "fa797126689e" }],
+      "packages/core/src/sandbox.ts:6841-6867": [{ "text": "}", "sha": "dfef8ad30d6a" }],
+      "packages/core/src/sandbox.ts:6869-6877": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/worker-command-approval.ts:605-645": [{ "text": "*/", "sha": "aead3d8c4cec" }]
     }
   }
 }

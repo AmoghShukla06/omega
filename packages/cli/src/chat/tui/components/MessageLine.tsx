@@ -13,6 +13,7 @@ import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import type { JsonObject } from "@omega/core";
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
+import { bidiVisualText } from "../bidi.js";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
 const GUTTER = "▌ ";
@@ -303,7 +304,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           {/* UXC-5: the user's echoed prompt is slightly recessive (muted, not full white) so the
               conversation reads question → ANSWER — the assistant's reply is the focus (Codex convention).
               Color-only; not visible in ink-testing frames (no ANSI), verified in a real terminal. */}
-          <Text color={theme.muted} wrap="wrap">{message.text}</Text>
+          <Text color={theme.muted} wrap="wrap">{bidiVisualText(message.text)}</Text>
         </Box>
       </Box>
     );
@@ -327,7 +328,7 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
           {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
             ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
-            <Text wrap="wrap">{message.text}</Text>
+            <Text wrap="wrap">{bidiVisualText(message.text)}</Text>
           ) : (
             <Markdown theme={theme} text={message.text} {...(bodyColumns !== undefined ? { columns: bodyColumns } : {})} />
           )}

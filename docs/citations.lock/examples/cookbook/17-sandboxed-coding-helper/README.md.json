@@ -5,21 +5,21 @@
     "examples/cookbook/17-sandboxed-coding-helper/README.md": {
       "packages/core/src/agent-toolkit.ts:215": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "5f519f5e9cb2" }],
       "packages/core/src/agent-toolkit.ts:217-226": [{ "text": "const accessOverrides: Partial<FullAccessToolkitOptions> = fullAccess", "sha": "66ef9d908318" }],
-      "packages/core/src/baseline-bash-tools.ts:105": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
-      "packages/core/src/runtime.ts:2392-2396": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/runtime.ts:5675-5691": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "9da72fb19e6e" }],
+      "packages/core/src/baseline-bash-tools.ts:104": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
+      "packages/core/src/runtime.ts:2394-2398": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
+      "packages/core/src/runtime.ts:5708-5724": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "9da72fb19e6e" }],
       "packages/core/src/sandbox-shell-confinement.ts:487": [{ "text": "if (platform !== \"darwin\") {", "sha": "eead83ce3cf3" }],
-      "packages/core/src/sandbox.ts:1625": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
-      "packages/core/src/sandbox.ts:1721-1749": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
-      "packages/core/src/sandbox.ts:640-644": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
-      "packages/core/src/sandbox.ts:6539": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/sandbox.ts:6723-6749": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
-      "packages/core/src/sandbox.ts:690": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
-      "packages/core/src/sandbox.ts:835-849": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
-      "packages/core/src/sandbox.ts:933": [{ "text": "const unconfined = this.shellConfinement.requested !== \"required\" ? undefined", "sha": "dc1e348d1639" }],
-      "packages/core/src/sandbox.ts:944": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],
+      "packages/core/src/sandbox.ts:1009": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],
+      "packages/core/src/sandbox.ts:1692": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "a67c8b259afb" }],
+      "packages/core/src/sandbox.ts:1792-1820": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "b9e960382b21" }],
+      "packages/core/src/sandbox.ts:6657": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/sandbox.ts:6845-6871": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
+      "packages/core/src/sandbox.ts:708-712": [{ "text": "private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {", "sha": "63ce2f7b14eb" }],
+      "packages/core/src/sandbox.ts:758": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
+      "packages/core/src/sandbox.ts:903-917": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
+      "packages/core/src/sandbox.ts:998": [{ "text": "const unconfined = this.shellConfinement.requested !== \"required\" ? undefined", "sha": "dc1e348d1639" }],
       "packages/core/src/types.ts:1350": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
-      "packages/core/src/worker-command-approval.ts:511": [{ "text": "", "sha": "e3b0c44298fc" }]
+      "packages/core/src/worker-command-approval.ts:826": [{ "text": "function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {", "sha": "f9157f502988" }]
     }
   }
 }

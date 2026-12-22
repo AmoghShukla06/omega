@@ -4,6 +4,7 @@
 
 ```ts
 
+import { ContentPart } from '@omega/core';
 import { ModelProvider } from '@omega/core';
 import { Readable } from 'node:stream';
 import { Writable } from 'node:stream';
@@ -174,6 +175,7 @@ export interface AcpSessionRecord {
     readonly history: Array<{
         readonly role: "user" | "assistant";
         readonly text: string;
+        readonly content?: string | ContentPart[];
         readonly timestamp: string;
     }>;
     // (undocumented)
@@ -345,6 +347,9 @@ export interface OmegaAcpBackendOptions {
     // (undocumented)
     readonly systemPrompt?: string;
 }
+
+// @public
+export function promptBlocksToContent(blocks: readonly AcpPromptBlock[]): string | ContentPart[];
 
 // @public
 export function resolveOmegaAcpProvider(options?: OmegaAcpBackendOptions): ModelProvider;

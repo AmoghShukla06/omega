@@ -4,7 +4,7 @@ import { loadPdf, type LoadedDocument } from "./document-loaders.js";
 import { nativeRequestSignal, untilAborted } from "./native-provider-support.js";
 import { ownField, setOwn } from "./own-fields.js";
 import { promiseWithAbort } from "./streaming-abort.js";
-import type { ContentPart, ModelProvider, ModelRequest } from "./types.js";
+import type { ContentPart, ModelProvider, ModelRequest, ModelUsage } from "./types.js";
 
 /** Media types the parsers accept, by lower-case file extension. */
 export const DOCUMENT_PARSER_MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
@@ -200,6 +200,19 @@ function replyText(content: unknown): string {
   return text;
 }
 
+const OCR_USAGE_FIELDS = ["inputTokens", "outputTokens", "reasoningTokens", "totalTokens", "costUsd"] as const;
+
+function ocrUsage(value: unknown): ModelUsage | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const usage: Record<string, number> = {};
+  for (const key of OCR_USAGE_FIELDS) {
+    const raw = field(value, key);
+    if (raw !== undefined && (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0)) continue;
+    if (raw !== undefined) usage[key] = raw;
+  }
+  return Object.keys(usage).length === 0 ? undefined : usage as ModelUsage;
+}
+
 // Drop one leading ``` fence line (with any language tag) and one trailing fence; no pattern matching.
 function stripFence(reply: string): string {
   let text = reply.trim();
@@ -282,10 +295,12 @@ export function visionOcrParser(options: VisionOcrOptions): DocumentParser {
         ...(requestSignal === undefined ? {} : { signal: requestSignal })
       };
       let reply: string;
+      let usage: ModelUsage | undefined;
       try {
         const work = new Promise<unknown>(resolve => { resolve(Reflect.apply(generate, model, [request])); });
         const response = await promiseWithAbort(work, requestSignal, () => new Error("aborted"));
         reply = replyText(field(response, "content"));
+        usage = ocrUsage(field(response, "usage"));
       } catch (error) {
         if (error instanceof DocumentParseError) throw error;
         checkAbort(signal, VISION_PARSER);
@@ -295,7 +310,14 @@ export function visionOcrParser(options: VisionOcrOptions): DocumentParser {
       if (reply.length > maxOutputChars) throw new DocumentParseError("too_large", VISION_PARSER);
       const pages = ocrPages(reply, maxPages);
       const totalPages = pages.reduce((most, entry) => Math.max(most, entry.page), 0);
-      return pages.filter(entry => entry.text.trim() !== "").map(entry => pageDocument(entry.text, source, entry.page, totalPages, VISION_PARSER));
+      return pages.filter(entry => entry.text.trim() !== "").map(entry => pageDocument(
+        entry.text,
+        source,
+        entry.page,
+        totalPages,
+        VISION_PARSER,
+        usage === undefined ? {} : { usage }
+      ));
     }
   };
 }

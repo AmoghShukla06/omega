@@ -8,8 +8,10 @@ import {
   ACP_ERROR_CODES,
   ACP_MAX_FRAME_BYTES,
   AcpServer,
-  createOmegaAcpBackend
+  createOmegaAcpBackend,
+  promptBlocksToContent,
 } from "./acp-server.js";
+import type { ModelProvider, ModelRequest } from "@omega/core";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
@@ -47,7 +49,10 @@ function createInMemoryServer(opts: { maxFrameBytes?: number } = {}) {
   const server = new AcpServer({ input, output, ...opts });
   server.start();
 
-  const waitFor = async (predicate: (msgs: readonly RpcMessage[]) => RpcMessage | undefined, timeoutMs = 2000) => {
+  const waitFor = async (
+    predicate: (msgs: readonly RpcMessage[]) => RpcMessage | undefined,
+    timeoutMs = 2000,
+  ) => {
     const start = Date.now();
     while (true) {
       const found = predicate(received);
@@ -86,14 +91,18 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
     const h1 = createInMemoryServer();
     servers.push(h1.server);
     h1.input.write("Content-Length: 999999999999999999\r\n\r\n");
-    const err1 = await h1.waitFor((msgs) => msgs.find((m) => m.error?.code === ACP_ERROR_CODES.INVALID_REQUEST));
+    const err1 = await h1.waitFor((msgs) =>
+      msgs.find((m) => m.error?.code === ACP_ERROR_CODES.INVALID_REQUEST),
+    );
     expect(err1.error?.code).toBe(ACP_ERROR_CODES.INVALID_REQUEST);
     expect(err1.error?.message).toMatch(/exceeds maximum frame size/i);
 
     const h2 = createInMemoryServer({ maxFrameBytes: 4096 });
     servers.push(h2.server);
     h2.input.write("x".repeat(5000) + "\n");
-    const err2 = await h2.waitFor((msgs) => msgs.find((m) => m.error?.code === ACP_ERROR_CODES.INVALID_REQUEST));
+    const err2 = await h2.waitFor((msgs) =>
+      msgs.find((m) => m.error?.code === ACP_ERROR_CODES.INVALID_REQUEST),
+    );
     expect(err2.error?.code).toBe(ACP_ERROR_CODES.INVALID_REQUEST);
     expect(ACP_MAX_FRAME_BYTES).toBeLessThanOrEqual(4 * 1024 * 1024);
   });
@@ -102,15 +111,19 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
     const h = createInMemoryServer();
     servers.push(h.server);
 
-    h.input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: "bad" })}\n`);
+    h.input.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: "bad" })}\n`,
+    );
     const badParams = await h.waitFor((msgs) => msgs.find((m) => m.id === 1));
     expect(badParams.error?.code).toBe(ACP_ERROR_CODES.INVALID_PARAMS);
 
-    h.input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: 1 } })}\n`);
+    h.input.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: 1 } })}\n`,
+    );
     await h.waitFor((msgs) => msgs.find((m) => m.id === 2));
 
     h.input.write(
-      `${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "session/new", params: { cwd: "/tmp", mode: "bogus-mode" } })}\n`
+      `${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "session/new", params: { cwd: "/tmp", mode: "bogus-mode" } })}\n`,
     );
     const badMode = await h.waitFor((msgs) => msgs.find((m) => m.id === 3));
     expect(badMode.error?.code).toBe(ACP_ERROR_CODES.INVALID_PARAMS);
@@ -131,16 +144,22 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
           `data: ${JSON.stringify({
             id: "chatcmpl-real-1",
             object: "chat.completion.chunk",
-            choices: [{ index: 0, delta: { role: "assistant", content: "Real Omega reply from mock LLM." }, finish_reason: null }]
-          })}\n\n`
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: "Real Omega reply from mock LLM." },
+                finish_reason: null,
+              },
+            ],
+          })}\n\n`,
         );
         res.write(
           `data: ${JSON.stringify({
             id: "chatcmpl-real-1",
             object: "chat.completion.chunk",
             choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-            usage: { prompt_tokens: 12, completion_tokens: 7 }
-          })}\n\n`
+            usage: { prompt_tokens: 12, completion_tokens: 7 },
+          })}\n\n`,
         );
         res.write("data: [DONE]\n\n");
         res.end();
@@ -156,8 +175,8 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
         env: {
           OPENAI_BASE_URL: `http://127.0.0.1:${port}/v1`,
           OPENAI_API_KEY: "sk-test-acp-real-key-1234567890",
-          OMEGA_MODEL: "openai:gpt-4o-mini"
-        }
+          OMEGA_MODEL: "openai:gpt-4o-mini",
+        },
       });
 
       const input = new PassThrough();
@@ -178,8 +197,12 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
       servers.push(server);
       server.start();
 
-      input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } })}\n`);
-      input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/tmp" } })}\n`);
+      input.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } })}\n`,
+      );
+      input.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/tmp" } })}\n`,
+      );
       await new Promise((r) => setTimeout(r, 80));
       const created = received.find((m) => m.id === 2);
       const sessionId = (created?.result as { sessionId: string }).sessionId;
@@ -189,8 +212,8 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
           jsonrpc: "2.0",
           id: 3,
           method: "session/prompt",
-          params: { sessionId, prompt: [{ type: "text", text: "What is 2+2?" }] }
-        })}\n`
+          params: { sessionId, prompt: [{ type: "text", text: "What is 2+2?" }] },
+        })}\n`,
       );
 
       const deadline = Date.now() + 4000;
@@ -204,7 +227,7 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
       expect(seenBody).toContain("What is 2+2?");
       const chunks = received
         .filter((m) => m.method === "session/update")
-        .map((m) => ((m.params?.["update"] as { content?: { text?: string } })?.content?.text ?? ""))
+        .map((m) => (m.params?.["update"] as { content?: { text?: string } })?.content?.text ?? "")
         .join("");
       expect(chunks).toContain("Real Omega reply from mock LLM.");
       expect(chunks).not.toContain("Omega ACP session (default) received:");
@@ -213,10 +236,75 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
     }
   });
 
+  it("preserves ACP image blocks as multimodal provider content across follow-up turns", async () => {
+    let seenRequest: ModelRequest | undefined;
+    const provider = {
+      id: "fake-vision",
+      supports: ["text", "image"],
+      generate: async (request: ModelRequest) => {
+        seenRequest = request;
+        return { content: "ok" };
+      },
+    } as unknown as ModelProvider;
+    const backend = createOmegaAcpBackend({ provider });
+    const session = {
+      sessionId: "acp_test",
+      cwd: "/tmp",
+      mode: "default" as const,
+      mcpServers: [],
+      history: [],
+      createdAt: new Date().toISOString(),
+    };
+    const prompt = [
+      { type: "text" as const, text: "Inspect this screenshot" },
+      { type: "image" as const, data: "aGVsbG8=", mimeType: "image/png" },
+    ];
+
+    await backend.runPrompt({
+      session,
+      prompt,
+      signal: new AbortController().signal,
+      emitUpdate: () => undefined,
+      requestPermission: async () => ({ outcome: "cancelled" as const }),
+    });
+
+    expect(seenRequest?.modalities).toEqual(["text", "image"]);
+    expect(seenRequest?.messages.at(-1)?.content).toEqual([
+      { type: "text", text: "Inspect this screenshot" },
+      { type: "image", data: "aGVsbG8=", mimeType: "image/png" },
+    ]);
+
+    session.history.push({
+      role: "user",
+      text: "Inspect this screenshot",
+      content: promptBlocksToContent(prompt),
+      timestamp: new Date().toISOString(),
+    });
+    session.history.push({
+      role: "user",
+      text: "What changed?",
+      content: "What changed?",
+      timestamp: new Date().toISOString(),
+    });
+    await backend.runPrompt({
+      session,
+      prompt: [{ type: "text", text: "What changed?" }],
+      signal: new AbortController().signal,
+      emitUpdate: () => undefined,
+      requestPermission: async () => ({ outcome: "cancelled" as const }),
+    });
+
+    expect(seenRequest?.messages[1]?.content).toEqual([
+      { type: "text", text: "Inspect this screenshot" },
+      { type: "image", data: "aGVsbG8=", mimeType: "image/png" },
+    ]);
+    expect(seenRequest?.messages.at(-1)?.content).toBe("What changed?");
+  });
+
   it("B-P1-07 & B-P1-08 & B-P1-09 & B-P1-10: real omega-acp.mjs subprocess handles shutdown exit, missing method, oversized frame, and EPIPE cleanly", async () => {
     // 1. Missing method + shutdown exits cleanly even with stdin still open
     const proc1 = spawn(process.execPath, [omegaAcpBin, "--echo-test"], {
-      stdio: ["pipe", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe"],
     });
     const out1: string[] = [];
     const err1: string[] = [];
@@ -248,7 +336,7 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
 
     // 2. Oversized Content-Length rejected immediately without deadlock
     const proc2 = spawn(process.execPath, [omegaAcpBin, "--echo-test"], {
-      stdio: ["pipe", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe"],
     });
     const out2: string[] = [];
     proc2.stdout.on("data", (c: Buffer) => out2.push(c.toString("utf8")));
@@ -269,7 +357,7 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
 
     // 3. Abrupt stdout close (EPIPE) mid-turn exits cleanly without unhandled 'error' crash
     const proc3 = spawn(process.execPath, [omegaAcpBin, "--echo-test"], {
-      stdio: ["pipe", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe"],
     });
     const err3: string[] = [];
     proc3.stderr.on("data", (c: Buffer) => err3.push(c.toString("utf8")));
@@ -283,8 +371,12 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
         }
       };
       proc3.stdout.on("data", onData);
-      proc3.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } })}\n`);
-      proc3.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/tmp" } })}\n`);
+      proc3.stdin.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } })}\n`,
+      );
+      proc3.stdin.write(
+        `${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd: "/tmp" } })}\n`,
+      );
     });
     const sessionLine = firstMsgs
       .join("")
@@ -301,8 +393,8 @@ describe("ACP Server red-team regressions (B-P0-03, B-P1-07..10, B-P2-05)", () =
         jsonrpc: "2.0",
         id: 3,
         method: "session/prompt",
-        params: { sessionId: sid, prompt: [{ type: "text", text: "A".repeat(250_000) }] }
-      })}\n`
+        params: { sessionId: sid, prompt: [{ type: "text", text: "A".repeat(250_000) }] },
+      })}\n`,
     );
     proc3.stdin.end();
     const exitCode3 = await new Promise<number | null>((resolve, reject) => {

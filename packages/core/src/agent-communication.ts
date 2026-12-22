@@ -92,7 +92,7 @@ export interface AgentTask {
   readonly status: AgentTaskStatus;
   readonly successCriteria?: readonly string[];
   readonly allowedTools?: readonly ToolName[];
-  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+  readonly sandbox?: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
   readonly budget?: AgentTaskBudget;
   readonly deadline?: string;
   readonly approvalRequirements?: readonly string[];
@@ -611,15 +611,16 @@ function agentSocietyDecisionVote(input: AgentSocietyDecisionVote): AgentSociety
 }
 
 function sandboxSummary(
-  sandbox: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">
-): Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist"> {
+  sandbox: Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">
+): Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist"> {
   return cleanObject({
     mode: sandbox.mode,
     network: sandbox.network,
     root: sandbox.root,
     commandAllowlist: sandbox.commandAllowlist !== undefined ? [...sandbox.commandAllowlist] : undefined,
+    trustedCommandLines: sandbox.trustedCommandLines !== undefined ? [...sandbox.trustedCommandLines] : undefined,
     commandDenylist: sandbox.commandDenylist !== undefined ? [...sandbox.commandDenylist] : undefined
-  }) as Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "commandDenylist">;
+  }) as Pick<SandboxPolicy, "mode" | "network" | "root" | "commandAllowlist" | "trustedCommandLines" | "commandDenylist">;
 }
 
 function contentToText(content: string | JsonValue | readonly ContentPart[]): string {

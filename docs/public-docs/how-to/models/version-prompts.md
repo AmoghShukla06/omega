@@ -214,7 +214,7 @@ The version's model replaces the agent's, and the template is copied unrendered:
 
 <details><summary>Source</summary>
 
-The contract error and its two lines: `packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/agent-contract.ts:482`. The CLI's list line, with the prompt id: `packages/cli/src/prompt-command.ts:155`.
+The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`. The CLI's list line, with the prompt id: `packages/cli/src/prompt-command.ts:155`.
 
 </details>
 

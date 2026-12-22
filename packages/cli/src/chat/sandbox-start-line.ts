@@ -49,6 +49,8 @@ export interface ChatOwnShell {
   readonly onHost: boolean;
   /** The report `omega doctor sandbox` prints as its `chat's shell` row; undefined off Linux or with confinement off. */
   readonly mountNamespace: () => SandboxMountNamespaceReport | undefined;
+  /** The same live report used by the shell runtime, including non-Linux write confinement availability. */
+  readonly confinement?: () => { readonly shell: { readonly writeConfinement: "enforced" | "unenforced"; readonly mountNamespace?: SandboxMountNamespaceReport } };
 }
 
 /**
@@ -73,9 +75,11 @@ const CHAT_PROJECT_SPEC_MAX_BYTES = 1024 * 1024;
 export interface ChatProjectNetworkSandbox {
   readonly file: string;
   readonly mode: "local" | "docker";
-  readonly network: "none" | "egress";
+  readonly network: "none" | "egress" | "full";
   /** The allowlist required to enforce a local `network: "egress"` sandbox. */
   readonly egressAllowlist?: readonly string[];
+  readonly dockerNetwork?: string;
+  readonly dockerSocket?: "host";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -121,7 +125,13 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
       ? rawEgressAllowlist
       : []
     : undefined;
-  if (network === "none" && (mode === "local" || mode === "docker")) return { file, mode, network };
+  const dockerNetwork = ownField(sandbox, "dockerNetwork");
+  const dockerSocket = ownField(sandbox, "dockerSocket");
+  const namedDockerNetwork = typeof dockerNetwork === "string" ? dockerNetwork : undefined;
+  if (mode === "docker" && (network === "none" || namedDockerNetwork !== undefined || dockerSocket === "host")) {
+    return { file, mode, network: network === "none" ? network : "full", ...(namedDockerNetwork !== undefined ? { dockerNetwork: namedDockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
+  }
+  if (network === "none" && mode === "local") return { file, mode, network };
   if (network === "egress" && mode === "local") return { file, mode, network, egressAllowlist: egressAllowlist! };
   return undefined;
 }
@@ -160,8 +170,9 @@ export function chatSandboxStartLine(workspaceRoot: string, host: ChatSandboxNet
   const project = chatProjectNetworkSandbox(workspaceRoot);
   const shellOnHost = shell?.onHost === true;
   if (project === undefined && !shellOnHost) return undefined;
-  const mountNamespace = shellOnHost ? shell.mountNamespace() : undefined;
-  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher);
+  const confinement = shellOnHost ? shell.confinement?.() : undefined;
+  const mountNamespace = confinement?.shell.mountNamespace ?? (shellOnHost ? shell.mountNamespace() : undefined);
+  return chatSandboxLineFor(project, project === undefined ? undefined : host(project), mountNamespace, scriptsLauncher, confinement?.shell.writeConfinement === "unenforced");
 }
 
 /**
@@ -175,12 +186,17 @@ export function chatSandboxLineFor(
   project: ChatProjectNetworkSandbox | undefined,
   report: SandboxNetworkNoneHostReport | undefined,
   chatShellMountNamespace?: SandboxMountNamespaceReport,
-  scriptsLauncher?: ChatCodeScriptsLauncher
+  scriptsLauncher?: ChatCodeScriptsLauncher,
+  shellWriteUnconfined = false
 ): string | undefined {
   const projectClause = project !== undefined && report !== undefined && !report.enforceable ? chatProjectSandboxOutcome(project, report) : undefined;
-  const shellUnconfined = chatShellMountNamespace !== undefined && !chatShellMountNamespace.enforced;
+  const shellUnconfined = shellWriteUnconfined || (chatShellMountNamespace !== undefined && !chatShellMountNamespace.enforced);
   if (projectClause === undefined && !shellUnconfined) return undefined;
-  const cause = projectClause !== undefined && report !== undefined ? chatSandboxHostCause(report) : chatShellHostCause(chatShellMountNamespace!);
+  const cause = projectClause !== undefined && report !== undefined
+    ? chatSandboxHostCause(report)
+    : chatShellMountNamespace !== undefined
+      ? chatShellHostCause(chatShellMountNamespace)
+      : "no filesystem confinement";
   // Code scripts run in Docker only where they are switched on for the session and the launcher choice picked Docker.
   const scriptsInDocker = shellUnconfined && scriptsLauncher === "docker";
   const clauses = [...(shellUnconfined ? [CHAT_SHELL_UNCONFINED_CLAUSE] : []), ...(scriptsInDocker ? [CHAT_CODE_SCRIPTS_DOCKER_CLAUSE] : []), ...(projectClause !== undefined ? [projectClause] : [])];
@@ -213,12 +229,16 @@ export async function chatSessionSandboxStartLine(
   workspaceRoot: string, host: ChatSandboxNetworkHost, shell: ChatOwnShell | undefined, scriptsOn: boolean
 ): Promise<string | undefined> {
   let asked: { readonly report: SandboxMountNamespaceReport | undefined } | undefined;
+  let confinementAsked: { readonly report: ReturnType<NonNullable<ChatOwnShell["confinement"]>> } | undefined;
+  const getConfinement = shell?.confinement;
   const once: ChatOwnShell | undefined = shell === undefined ? undefined : {
     onHost: shell.onHost,
-    mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report
+    mountNamespace: () => (asked ??= { report: shell.mountNamespace() }).report,
+    ...(getConfinement === undefined ? {} : { confinement: () => (confinementAsked ??= { report: getConfinement() }).report })
   };
-  const mountNamespace = once?.onHost === true ? once.mountNamespace() : undefined;
-  const shellUnconfined = mountNamespace !== undefined && !mountNamespace.enforced;
+  const confinement = once?.onHost === true ? once.confinement?.() : undefined;
+  const mountNamespace = confinement?.shell.mountNamespace ?? (once?.onHost === true ? once.mountNamespace() : undefined);
+  const shellUnconfined = confinement?.shell.writeConfinement === "unenforced" || (mountNamespace !== undefined && !mountNamespace.enforced);
   return chatSandboxStartLine(workspaceRoot, host, once, shellUnconfined ? await chatCodeScriptsLauncher(scriptsOn) : undefined);
 }
 

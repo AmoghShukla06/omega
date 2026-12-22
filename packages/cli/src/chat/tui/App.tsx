@@ -17,6 +17,7 @@ import { createLiveStreamStore, type LiveStreamStore } from "./live-stream-store
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
+import { suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -48,10 +49,11 @@ import {
   updateStoredGatewayBalance,
   type StoredGatewayAuth
 } from "../../gateway-auth-store.js";
-import type {
-  GatewayCatalogModel,
-  GatewayCatalogTool,
-  GatewayCreditsResponse
+import {
+  gatewayMonthlyQuota,
+  type GatewayCatalogModel,
+  type GatewayCatalogTool,
+  type GatewayCreditsResponse
 } from "../../gateway-client.js";
 const loadGatewayClient = () => import("../../gateway-client.js");
 const loadMigrate = () => import("../../migrate/index.js");
@@ -69,6 +71,7 @@ import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustComman
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
+import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js";
 import { SocietyTreePanel } from "./components/SocietyTreePanel.js";
 import { SocietyActivityPanel, societyCounts } from "./components/SocietyActivityPanel.js";
 import { SocietySummaryLine } from "./components/SocietySummaryLine.js";
@@ -92,6 +95,7 @@ import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod }
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
+import { createTuiSpeechOutput, type TuiSpeechOutput } from "./speech-output.js";
 import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
 import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
 import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
@@ -126,7 +130,7 @@ import type { ChatSessionSummary } from "../session-controls.js"; import { forma
 import { currentLiveChatSessionRef } from "../session-switch.js";
 import { renderKeybindings } from "./keybindings.js";
 import { editLineInEditor, type EditLineInEditorOptions } from "../input-source.js";
-import { readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
+import { clipboardEmptyMessage, readSystemClipboard, type TuiClipboardContent, type TuiClipboardReader } from "./clipboard.js";
 import {
   applyKeymapCommand,
   bindingMatches,
@@ -159,7 +163,7 @@ import {
 import { rotatingWelcomeTip, usedCommandTokens } from "../generated-tips.js";
 import {
   REMOTE_MANAGED_COMMANDS,
-  allSlashCommandNames,
+  projectSlashCommandEntries,
   remoteUnsupportedSlashNotice,
   renderTuiHelp,
   routeChatSubmit,
@@ -169,7 +173,7 @@ import {
 import { slashCommandOpensArgumentComposer } from "./slash-command-preview.js";
 import { parseMcpAddArgs } from "../mcp-add.js";
 import { formatMcpBridgeOfferToolList, mcpBridgeOfferAnswer } from "../mcp-probe.js";
-import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask } from "../scheduler.js";
+import { parseScheduleCommand, nextFireOf, scheduledLineRefusal, type ScheduledTask, type ScheduledWorkflowTarget } from "../scheduler.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../../schedule-daemon.js";
 import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
@@ -337,6 +341,10 @@ export interface ChatAppProps {
   readonly fullscreen?: boolean; readonly plain?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** Speech provider flags shared with `omega serve`; output remains opt-in via OMEGA_SPEECH_OUTPUT=1. */
+  readonly speechArgs?: readonly string[];
+  /** Test/embedding seam for the configured speech provider's HTTP transport. */
+  readonly speechFetch?: typeof fetch;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
   readonly dispatchBackend?: (command: string, signal?: AbortSignal) => Promise<string>;
   /**
@@ -383,7 +391,9 @@ interface AppBridgeTicket {
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
 function describeScheduledTask(task: ScheduledTask): string {
-  const prompt = task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt;
+  const prompt = task.workflow === undefined
+    ? (task.prompt.length > 60 ? task.prompt.slice(0, 57) + "…" : task.prompt)
+    : `workflow ${task.workflow.command}${task.workflow.args.length > 0 ? ` ${task.workflow.args}` : ""}`;
   if (task.trigger.kind === "monitor") {
     const check = task.trigger.check;
     const cond = check.kind === "file-exists"
@@ -429,7 +439,8 @@ function safeProcessRow(process: RunningProcess): RunningProcess {
   return {
     ...process,
     label: safeTuiText(process.label),
-    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {})
+    ...(process.detail !== undefined ? { detail: safeTuiText(process.detail) } : {}),
+    ...(process.output !== undefined ? { output: safeTuiText(process.output) } : {})
   };
 }
 
@@ -439,6 +450,12 @@ function modelKeptLine(status: TuiStatus, modelId: string): string {
   return status.keylessFallback === true
     ? "offline echo — /login or /model <vendor> <model> to choose one"
     : `model unchanged — kept ${modelId}`;
+}
+
+/** A remote session's HUD never shows this machine's checkout: its path and branch are local facts. */
+function withoutLocalWorkspace(status: TuiStatus): TuiStatus {
+  const { branch: _branch, workspacePath: _workspacePath, ...rest } = status;
+  return rest;
 }
 
 /** Resolved once the launch trust card is answered; the controller starts after it (the card blocks repo content). */
@@ -571,10 +588,36 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
 
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, initialSubmits, motionOverride, onRenderCrash }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
+  const speechOutputRef = useRef<TuiSpeechOutput | undefined>(undefined);
+  if (speechOutputRef.current === undefined) {
+    speechOutputRef.current = createTuiSpeechOutput({
+      ...(speechArgs !== undefined ? { args: speechArgs } : {}),
+      env: env ?? process.env,
+      ...(speechFetch !== undefined ? { fetch: speechFetch } : {})
+    });
+  }
+  const speechOutput = speechOutputRef.current!;
+  const speechNoticeShownRef = useRef(false);
+  const speakIfEnabled = (text: string): void => {
+    if (!speechOutput.enabled) return;
+    if (!speechOutput.configured) {
+      if (!speechNoticeShownRef.current) {
+        speechNoticeShownRef.current = true;
+        dispatch({ type: "system", text: "speech output is enabled but no speech provider is configured — set OMEGA_SPEECH_BASE_URL and OMEGA_SPEECH_API_KEY, then restart." });
+      }
+      return;
+    }
+    void speechOutput.speak(text).catch(() => {
+      if (!speechNoticeShownRef.current) {
+        speechNoticeShownRef.current = true;
+        dispatch({ type: "system", text: "speech output failed; the text reply is still available." });
+      }
+    });
+  };
   const remoteOrigin = remoteIdentity?.origin;
   // Switchable theme (T1/K4). Seeded from the saved preferences (prop as fallback), or plain when NO_COLOR is set.
   // T3 — capability detection (NO_COLOR → mono keeps every surface hex-free, incl. /skin below).
@@ -1011,8 +1054,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [launchTrustGate] = useState(() => (launchTrustCeremony !== undefined ? launchTrustAnswerSignal() : undefined));
   const [trustCommand, setTrustCommand] = useState<(TrustCommandCard & { readonly ceremony: TrustCeremonyModel }) | undefined>(undefined);
   const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const trustInventory = useDirectoryTrustInventory(trustCeremonyOpen ? trustCeremony : undefined, env); useFirstRunLoginMenu(autoOpenLoginMenu && state.onboarding && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0 && !state.modelOptions.some((option) => option.configured && option.vendor !== "echo"), () => { dispatch({ type: "system", text: FIRST_RUN_LOGIN_MENU_LINE }); setAuthOverlayOpen(true); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
-  // Phase MCP 3b — when set, the masked MCP-secret overlay is open for this env var.
+  // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
   const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined);
+  const [chatSecretOverlay, setChatSecretOverlay] = useState(false);
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
   // undefined when none is open. Set by `openConfigurator` (snapshots the current appearance for the
   // Esc-restore), cleared on commit/cancel.
@@ -1162,6 +1206,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Session resume picker (SE1).
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [sessions, setSessions] = useState<readonly ChatSessionSummary[]>([]);
+  // One browse surface for the resources that used to each require a different command.
+  const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
+  const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's message <Static> (clear / resume reload, SE1b).
   const [transcriptKey, setTranscriptKey] = useState(0);
   // Narrow-to-wide resize redraws only the width-sensitive banner, not settled conversation history.
@@ -1419,6 +1466,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
+  // Ctrl-Z is a terminal control key, not a composer edit. Leave raw mode and the alternate screen
+  // before SIGTSTP so the shell is usable; SIGCONT restores them and forces Ink to repaint the frame.
+  const suspendToShell = (): boolean => suspendTuiToShell({
+    stdout,
+    isRawModeSupported,
+    setRawMode,
+    fullscreen,
+    mouseEnabled: mouseOverlayActiveRef.current,
+    onResume: () => {
+      clearScreen();
+      setTranscriptKey((key) => key + 1);
+    },
+  });
+
   // A session-replacing command (/new, /clear, resume, /rewind, /delete confirm, /undo, /redo) never
   // runs under live work: it would change the transcript or history the running turn still writes to.
   // Returns true when it refused (and said so in one line).
@@ -1544,34 +1605,193 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
   };
 
-  // Load the slash-command names + entries (native + full backend palette) for Tab completion + palette.
+  const updateResourceManagerTab = (id: ResourceManagerTabId, patch: Partial<ResourceManagerTab>): void => {
+    setResourceManagerTabs((current) => current.map((tab) => tab.id === id ? { ...tab, ...patch } : tab));
+  };
+
+  const resourceManagerItemsFromMemory = (text: string): readonly ResourceManagerItem[] => {
+    const lines = text.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.length > 0);
+    return lines.map((line, index) => {
+      const clean = safeTuiText(line.replace(/^[•*-]\s*/u, ""));
+      return { id: `memory-${index}`, label: clean.length > 80 ? `${clean.slice(0, 77)}…` : clean, detail: clean };
+    });
+  };
+
+  const openResourceManager = (): void => {
+    const schedules = (controller.listScheduledTasks?.() ?? [])
+      .filter((task) => task.status === "pending" || task.status === "recurring" || task.status === "monitoring" || task.status === "waiting")
+      .map((task) => ({ id: task.id, label: task.id, detail: describeScheduledTask(task), status: task.status }));
+    const forged = controller.listForgedSkills?.() ?? [];
+    const learned = controller.listLearnedSkills?.() ?? [];
+    const skills: ResourceManagerItem[] = [
+      ...forged.map((skill) => ({ id: `forged:${skill.name}`, label: skill.name, detail: skill.description, status: "stored" })),
+      ...learned.map((skill, index) => ({ id: `learned:${index}`, label: skill, status: "learned" })),
+    ];
+    setResourceManagerTabs([
+      {
+        id: "agents",
+        label: "agents",
+        items: SOCIETY_ROLES.map((role) => ({ id: role, label: role, detail: "standing Society role" })),
+        canCreate: true,
+        canEdit: true,
+        emptyLabel: "no agents are available in this session",
+      },
+      {
+        id: "skills",
+        label: "skills",
+        items: skills,
+        canCreate: true,
+        canEdit: true,
+        emptyLabel: "no stored or learned skills yet — use /skills to inspect the full receipt",
+      },
+      {
+        id: "memory",
+        label: "memory",
+        items: [],
+        canCreate: true,
+        canEdit: true,
+        loading: controller.inspectProjectMemory !== undefined || controller.recallUserFacts !== undefined,
+        emptyLabel: "no project memory yet — use /remember <fact> to add one",
+      },
+      {
+        id: "schedules",
+        label: "schedules",
+        items: schedules,
+        canCreate: true,
+        canEdit: true,
+        canDelete: controller.cancelScheduledTask !== undefined,
+        deleteLabel: "cancel this schedule",
+        emptyLabel: "no active schedules — use /schedule to create one",
+      },
+      {
+        id: "sessions",
+        label: "sessions",
+        items: [],
+        canCreate: true,
+        canEdit: true,
+        canDelete: true,
+        deleteLabel: "clear this session's transcript",
+        loading: controller.listSessions !== undefined,
+        emptyLabel: "no saved sessions yet — they appear as you chat",
+      },
+    ]);
+    setResourceManagerOpen(true);
+
+    if (controller.listSessions !== undefined) {
+      void withDeadline(controller.listSessions(), SESSION_LIST_TIMEOUT_MS).then((list) => {
+        const next = list ?? [];
+        setSessions(next);
+        updateResourceManagerTab("sessions", {
+          loading: false,
+          items: next.map((session) => ({
+            id: session.id,
+            label: session.title ?? session.firstMessage ?? session.id,
+            detail: `${session.turns} turn${session.turns === 1 ? "" : "s"}`,
+            // `/delete` clears the open session only, so no other row offers delete.
+            ...(session.current ? { status: "current" } : { canDelete: false }),
+          })),
+        });
+      }).catch(() => updateResourceManagerTab("sessions", { loading: false, emptyLabel: "couldn't load sessions — try /sessions" }));
+    }
+
+    const inspect = controller.inspectProjectMemory?.();
+    if (inspect !== undefined) {
+      void inspect.then((text) => updateResourceManagerTab("memory", { loading: false, items: resourceManagerItemsFromMemory(text) }))
+        .catch(() => updateResourceManagerTab("memory", { loading: false, emptyLabel: "couldn't read memory — try /memory" }));
+    } else if (controller.recallUserFacts !== undefined) {
+      void controller.recallUserFacts().then((facts) => updateResourceManagerTab("memory", {
+        loading: false,
+        items: facts.map((fact, index) => ({ id: `fact-${index}`, label: fact, status: "saved fact" })),
+      })).catch(() => updateResourceManagerTab("memory", { loading: false, emptyLabel: "couldn't read memory — try /memory" }));
+    } else {
+      updateResourceManagerTab("memory", { loading: false });
+    }
+  };
+
+  const handleResourceManagerAction = (tab: ResourceManagerTabId, item: ResourceManagerItem, action: "open" | "create" | "edit" | "delete"): void => {
+    setResourceManagerOpen(false);
+    const commandFor = (command: string): void => {
+      setInput(command);
+      dispatch({ type: "system", text: `manager → ${command}  · press enter to run` });
+    };
+    if (action === "delete") {
+      if (tab === "schedules" && controller.cancelScheduledTask !== undefined) {
+        const cancelled = controller.cancelScheduledTask(item.id);
+        dispatch({ type: "system", text: cancelled ? `cancelled ${item.id}.` : `no scheduled task "${item.id}".` });
+      } else if (tab === "sessions" && item.canDelete !== false) {
+        commandFor("/delete confirm");
+      } else if (tab === "sessions") {
+        dispatch({ type: "system", text: "only the open session can be cleared here; open it first, then delete. Nothing was deleted." });
+      } else {
+        dispatch({ type: "system", text: `${tab} items are managed by their existing command surface; nothing was deleted.` });
+      }
+      return;
+    }
+    if (action === "create") {
+      const createCommands: Record<ResourceManagerTabId, string> = {
+        agents: "/talk ",
+        skills: "/skills",
+        memory: "/remember ",
+        schedules: "/schedule in ",
+        sessions: "/new",
+      };
+      commandFor(createCommands[tab]);
+      return;
+    }
+    if (action === "edit") {
+      const editCommands: Record<ResourceManagerTabId, string> = {
+        agents: "/talk ",
+        skills: "/skills",
+        memory: "/remember ",
+        schedules: "/schedule in ",
+        sessions: "/title ",
+      };
+      commandFor(editCommands[tab]);
+      return;
+    }
+    if (tab === "sessions") {
+      resumeSessionInTui(item.id);
+      return;
+    }
+    dispatch({ type: "system", text: `${tab} · ${item.label}${item.detail !== undefined ? ` — ${item.detail}` : ""}` });
+  };
+
+  // Load native/backend commands plus trusted project commands. Project metadata is re-read so edits and
+  // trust decisions are reflected in both the composer picker and Ctrl-P without restarting the chat.
   useEffect(() => {
     let live = true;
-    void allSlashCommandNames().then((names) => {
-      if (live) {
-        setCommandNames(remoteIdentity === undefined
-          ? names
-          : [...new Set([
-              ...names.filter((name) => !shouldDispatchSlashToRemoteController(name)),
-              ...REMOTE_MANAGED_COMMANDS.map((entry) => entry.name)
-            ])].sort());
-      }
-    }).catch(() => {
-      // A rejected dynamic import must never float (Node would crash the session); say so once instead.
-      if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
-    });
-    void allSlashCommandEntries().then((entries) => {
-      if (live) {
-        setCommandEntries(remoteIdentity === undefined
-          ? entries
-          : [
-              ...entries.filter((entry) =>
-                !shouldDispatchSlashToRemoteController(entry.name) &&
-                !REMOTE_MANAGED_COMMANDS.some((remote) => remote.name === entry.name)
-              ),
-              ...REMOTE_MANAGED_COMMANDS
-            ]);
-      }
+    let refreshTimer: ReturnType<typeof setInterval> | undefined;
+    let lastProjectSignature: string | undefined;
+    const refresh = (baseEntries: readonly TuiSlashCommandInfo[]): void => {
+      const projectEntries = remoteIdentity === undefined
+        ? projectSlashCommandEntries(workspaceRoot, env ?? process.env, new Set(baseEntries.flatMap((entry) => [entry.name, ...(entry.aliases ?? [])])))
+        : [];
+      const projectSignature = JSON.stringify(projectEntries.map((entry) => [entry.name, entry.summary, entry.usage]));
+      if (projectSignature === lastProjectSignature) return;
+      lastProjectSignature = projectSignature;
+      const entries = [...baseEntries, ...projectEntries];
+      const names = entries.map((entry) => entry.name).sort();
+      setCommandNames(remoteIdentity === undefined
+        ? names
+        : [...new Set([
+            ...names.filter((name) => !shouldDispatchSlashToRemoteController(name)),
+            ...REMOTE_MANAGED_COMMANDS.map((entry) => entry.name)
+          ])].sort());
+      setCommandEntries(remoteIdentity === undefined
+        ? entries
+        : [
+            ...entries.filter((entry) =>
+              !shouldDispatchSlashToRemoteController(entry.name) &&
+              !REMOTE_MANAGED_COMMANDS.some((remote) => remote.name === entry.name)
+            ),
+            ...REMOTE_MANAGED_COMMANDS
+          ]);
+    };
+    void allSlashCommandEntries().then((baseEntries) => {
+      if (!live) return;
+      refresh(baseEntries);
+      refreshTimer = setInterval(() => refresh(baseEntries), 500);
+      if (typeof refreshTimer.unref === "function") refreshTimer.unref();
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
@@ -1581,8 +1801,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
     });
-    return () => { live = false; };
-  }, [remoteIdentity]);
+    return () => { live = false; if (refreshTimer !== undefined) clearInterval(refreshTimer); };
+  }, [remoteIdentity, workspaceRoot, env]);
 
   // Best-effort model-list refresh on mount (models.dev plus each connected provider's own list, at most every
   // 6 hours; connect/model-list-refresh.ts) so the picker shows new models without a release. Fire-and-forget:
@@ -1745,6 +1965,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         liveActivity.handle.message(message.role, message.text);
+        if (message.role === "assistant" && message.id.startsWith("a-final-")) {
+          speakIfEnabled(message.text);
+        }
         if (message.verboseOnly === true && !verboseRef.current) return;
         flushStream();
         const disposition = message.liveStream ?? (message.role === "assistant" ? "discard" : "keep");
@@ -1817,7 +2040,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "status", status });
       },
-      onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
+      onApproval: (request) => {
+        liveActivity.handle.touch();
+        flushStream();
+        speakIfEnabled(`Approval requested. ${request.command}`);
+        dispatch({ type: "approval", request });
+      },
       onApprovalResolved: (id) => {
         liveActivity.handle.touch();
         flushStream();
@@ -2133,7 +2361,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Phase V — when a scheduled task fires, run its prompt as a real turn (or queue it if a turn is in flight),
   // reusing the same queue a typed task uses. Registered once; busyRef keeps the decision current.
   useEffect(() => {
-    controller.onScheduledFire?.((prompt) => {
+    controller.onScheduledFire?.((prompt, _origin, workflow?: ScheduledWorkflowTarget) => {
+      if (workflow !== undefined) {
+        const command = `${workflow.command}${workflow.args.length > 0 ? ` ${workflow.args}` : ""}`;
+        dispatch({ type: "system", text: `⏰ scheduled workflow starting: ${command}` });
+        controller.dispatchSlash?.(command);
+        return;
+      }
       const refusal = scheduledLineRefusal(prompt);
       if (refusal !== undefined) {
         dispatch({ type: "system", text: refusal });
@@ -2207,7 +2441,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
+  // of them opens behind the arrival barrier below, so this one list keeps the two in step.
+  const otherOverlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = otherOverlayActive || activeApproval !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2301,9 +2538,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Something else owned the keyboard when the card took over: the keys in flight were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
   // barrier that spends the first non-text key on handing the keys over.
-  const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
-    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
-    || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
+  const approvalOverOtherOverlay = approvalShown && otherOverlayActive;
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
   // behind the barrier and ate the first key the person aimed at IT — Ctrl-C included, so stopping
@@ -2563,9 +2798,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ? sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
         : "";
       if (text.length === 0) {
-        dispatch({ type: "system", text: content.kind === "empty" && content.reason === "ssh_remote_clipboard"
-          ? "/paste — remote clipboard is unavailable; use your terminal's paste"
-          : "/paste — the clipboard is empty or unreadable here; nothing to paste" });
+        dispatch({
+          type: "system",
+          text: `/paste — ${content.kind === "empty" ? clipboardEmptyMessage(content) : "nothing to paste (the clipboard is empty or unreadable here)"}`
+        });
         return;
       }
       const collapsed = collapsePaste(text, liveInput());
@@ -2829,10 +3065,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (draft.length > 0) {
           lastIdleCtrlCRef.current = 0;
           inputGuard.disarmCtrlCExit();
-          // Undoable too: the Composer records the replaced draft, so ⌃Z brings it back.
+          // Undoable too: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
-          dispatch({ type: "system", text: "draft cleared — ↑ or ⌃Z brings it back (Ctrl-C on an empty prompt exits)" });
+          dispatch({ type: "system", text: "draft cleared — ↑ or ⌃⇧Z brings it back (Ctrl-C on an empty prompt exits)" });
           return;
         }
         const now = Date.now();
@@ -2900,7 +3136,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (composerClaimedEscSince(escAt)) {
             return; // the Composer used this Esc (closed its panel) — the draft stays
           }
-          // Undoable: the Composer records the replaced draft, so ⌃Z brings it back.
+          // Undoable: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           clearComposerDraft();
           setMessageDraft(undefined);
           lastEscRef.current = 0;
@@ -3057,6 +3293,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const handleProcessPanelKey = (action: Exclude<ProcessPanelKeyAction, { readonly kind: "noop" }>): void => {
     if (action.kind === "close") {
       setProcessPanelOpen(false);
+    } else if (action.kind === "followSelected") {
+      const selected = processesRef.current.find((p) => p.id === processSelIdRef.current);
+      if (selected?.kind !== "background-task") {
+        dispatch({ type: "system", text: "only background lanes have live output to follow." });
+        return;
+      }
+      setProcessPanelOpen(false);
+      controller.dispatchSlash?.(`/task ${selected.id} --follow`);
     } else if (action.kind === "move") {
       const rows = processesRef.current;
       if (rows.length === 0) { return; }
@@ -3583,6 +3827,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "system", text: `${next ? "focus view ON" : "focus view off"} — latest answer, failures, and edited files stay visible${savedSuffix(saveOk)}` });
       },
       sessions: () => openSessionPicker(),
+      manage: () => {
+        dispatch({ type: "localEcho", text: line });
+        openResourceManager();
+      },
       resumeSession: (target, json) => {
         dispatch({ type: "localEcho", text: line });
         resumeTypedSession(target, json, `/resume ${target}${json ? " --json" : ""}`);
@@ -4290,10 +4538,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
           .then((credits) => {
-            updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd }, env);
+            const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
+            updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
             setGatewayAuth((prev) =>
               prev !== undefined
-                ? { ...prev, cachedBalanceUsd: credits.balanceUsd, cachedMonthlySpendUsd: credits.monthlySpendUsd, topUpUrl: credits.topUpUrl }
+                ? { ...prev, cachedBalanceUsd: credits.balanceUsd, cachedMonthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}), topUpUrl: credits.topUpUrl }
                 : prev
             );
             setInsufficientCredits(undefined);
@@ -4320,7 +4569,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (current) {
           void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
             .then((live) => {
-              updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd }, env);
+              const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
+              updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
+              setGatewayAuth((prev) => prev !== undefined && quota !== undefined ? { ...prev, monthlyQuota: quota } : prev);
               setSubscribeOverlay((prev) =>
                 prev !== undefined
                   ? {
@@ -4555,6 +4806,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: "storing MCP secrets isn't available yet (still starting up)." });
           return;
         }
+        setChatSecretOverlay(false);
+        setMcpSecretEnvVar(envVar);
+      },
+      secret: (envVar) => {
+        if (controller.storeMcpSecret === undefined) {
+          dispatch({ type: "system", text: "storing chat secrets isn't available yet (still starting up)." });
+          return;
+        }
+        setChatSecretOverlay(true);
         setMcpSecretEnvVar(envVar);
       },
       schedule: (argv) => {
@@ -4589,7 +4849,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         // A command monitor is inspected (and, when it must be, confirmed on the approval card) before
         // it exists; a refusal is reported instead of a "scheduled" line.
-        void controller.scheduleTask({ prompt: cmd.prompt, trigger: cmd.trigger })
+        void controller.scheduleTask({ prompt: cmd.prompt, ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}), trigger: cmd.trigger })
           .then((created) => { dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}` }); })
           .catch((error: unknown) => { dispatch({ type: "system", text: `⚠ ${error instanceof Error ? error.message : String(error)}` }); });
       },
@@ -4736,6 +4996,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         ...(balanceUsd !== undefined ? { balanceUsd } : {}),
         sessionSpendUsd: gatewayBillingSnap.sessionSpendUsd,
         ...(gatewayAuth.cachedMonthlySpendUsd !== undefined ? { monthlySpendUsd: gatewayAuth.cachedMonthlySpendUsd } : {}),
+        ...(gatewayAuth.monthlyQuota !== undefined
+          ? {
+              monthlyLimitUsd: gatewayAuth.monthlyQuota.ceilingUsd,
+              monthlyRemainingUsd: gatewayAuth.monthlyQuota.remainingUsd,
+              monthlyLimitSource: gatewayAuth.monthlyQuota.source,
+              monthlyQuotaWarning: gatewayAuth.monthlyQuota.warning
+            }
+          : {}),
         ...(gatewayAuth.topUpUrl !== undefined ? { topUpUrl: gatewayAuth.topUpUrl } : {}),
         gatewayUrl: gatewayAuth.gatewayUrl
       },
@@ -5155,9 +5423,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             }
             void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
               .then((credits) => {
-                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd }, env);
+                const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
+                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
                 setGatewayAuth((prev) =>
-                  prev !== undefined ? { ...prev, cachedBalanceUsd: credits.balanceUsd } : prev
+                  prev !== undefined ? { ...prev, cachedBalanceUsd: credits.balanceUsd, cachedMonthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) } : prev
                 );
                 if (credits.balanceUsd > 0) {
                   setInsufficientCredits(undefined);
@@ -5183,7 +5452,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             if (!current) return;
             void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
               .then((credits) => {
-                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd }, env);
+                const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
+                updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
+                setGatewayAuth((prev) => prev !== undefined && quota !== undefined ? { ...prev, monthlyQuota: quota, cachedMonthlySpendUsd: credits.monthlySpendUsd } : prev);
                 setCreditsOverlay(credits);
               })
               .catch(() => undefined);
@@ -5219,7 +5490,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             if (!current) return;
             void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken }))
               .then((live) => {
-                updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd }, env);
+                const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
+                updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
+                setGatewayAuth((prev) => prev !== undefined && quota !== undefined ? { ...prev, monthlyQuota: quota, cachedMonthlySpendUsd: live.monthlySpendUsd } : prev);
                 setSubscribeOverlay((prev) =>
                   prev !== undefined
                     ? { ...prev, activePlan: live.plan || prev.activePlan, balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd }
@@ -5440,6 +5713,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({ type: "showModelPicker", show: false });
             dispatch({ type: "system", text: modelKeptLine(state.status, state.status.model) });
           }}
+        />
+      ) : resourceManagerOpen ? (
+        <ResourceManager
+          theme={theme}
+          tabs={resourceManagerTabs}
+          columns={cols}
+          rows={rows}
+          onAction={handleResourceManagerAction}
+          onClose={() => setResourceManagerOpen(false)}
         />
       ) : sessionPickerOpen ? (
         <SessionPicker
@@ -5868,19 +6150,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           columns={cols}
           envVarName={mcpSecretEnvVar}
-          onCancel={() => setMcpSecretEnvVar(undefined)}
+          purpose={chatSecretOverlay ? "chat" : "mcp"}
+          onCancel={() => { setMcpSecretEnvVar(undefined); setChatSecretOverlay(false); }}
           onSubmit={(value) => {
             const name = mcpSecretEnvVar;
+            const forChatShell = chatSecretOverlay;
             setMcpSecretEnvVar(undefined);
+            setChatSecretOverlay(false);
             // The write is synchronous file IO (mkdir + 0600 write): a read-only ~/.omega throws here,
             // inside the key handler. The receipt claims only what landed; the value is never echoed.
             try {
               controller.storeMcpSecret?.(name, value);
+              if (forChatShell) controller.addChatSecret?.(name, value);
             } catch (error) {
               dispatch({ type: "system", text: safeTuiError("TUI-MCP-SECRET-001", `Storing the secret for ${name}`, error) });
               return;
             }
-            dispatch({ type: "system", text: `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
+            dispatch({ type: "system", text: forChatShell
+              ? `✓ stored ${name} for this chat's shell. Only this named secret is passed; the rest of your environment stays scrubbed.`
+              : `✓ stored a secret for ${name}. It loads into the MCP server on the next start.` });
           }}
         />
       ) : elicitation !== undefined ? (
@@ -5964,6 +6252,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
+          onSuspend={suspendToShell}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
             argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
@@ -5979,6 +6268,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           vimEnabled={vimEnabled}
           {...(historySearchBinding !== undefined ? { historySearchBinding } : {})}
           {...(clipboardBinding !== undefined ? { clipboardBinding } : {})}
+          newlineBinding={resolvedKeymap.get("newline")}
+          submitBinding={resolvedKeymap.get("submit")}
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
           busy={composerBusy}
@@ -6028,7 +6319,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       />
       <StatusBar
         theme={theme}
-        status={effectiveStatus}
+        status={remoteIdentity === undefined ? effectiveStatus : withoutLocalWorkspace(effectiveStatus)}
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}

@@ -1,5 +1,5 @@
 import type { OrganismWorkflowChoice } from "../organism-workflow-choice.js";
-import { hasImageRefs } from "../image-input.js";
+import { hasAttachmentRefs } from "../image-input.js";
 import {
   workflowStatusForRoute,
   type ChatWorkflowStatus,
@@ -95,7 +95,7 @@ export function resolveTuiWorkflowRouteControl(input: {
   const continuationControl = input.text !== undefined
     ? chatWorkflowTaskTreeContinuationControlMessageFromPrompt(input.text)
     : undefined;
-  const multimodalInput = input.multimodalInput ?? (input.text !== undefined && hasImageRefs(input.text));
+  const multimodalInput = input.multimodalInput ?? (input.text !== undefined && hasAttachmentRefs(input.text));
   // With the turn's text, the control carries Omega's workstream contract only for a turn about Omega.
   const textOption = input.text !== undefined ? { text: input.text, workspaceRoot: input.workspaceRoot } : {};
   const entryControl = input.taskTreeEntry === undefined || input.text === undefined

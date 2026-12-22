@@ -92,7 +92,7 @@ The `sandbox` block is there for the release policy, which accepts only `local` 
 
 <details><summary>Source</summary>
 
-The built-in policies and their sandbox modes: `packages/core/src/agent-contract.ts:282` (release) and `packages/core/src/agent-contract.ts:286-296` (enterprise). The sandbox check: `packages/core/src/agent-contract.ts:545-552`. The empty-tools warning: `packages/core/src/agent-contract.ts:423`.
+The built-in policies and their sandbox modes: `packages/core/src/agent-contract.ts:283` (release) and `packages/core/src/agent-contract.ts:287-297` (enterprise). The sandbox check: `packages/core/src/agent-contract.ts:546-553`. The empty-tools warning: `packages/core/src/agent-contract.ts:424`.
 
 </details>
 
@@ -170,7 +170,7 @@ omega contract --spec omega.agent.json --policy release --version-out .omega/con
 
 <details><summary>Source</summary>
 
-Every CLI process except `omega agents` installs a memory embedder source at start-up; it embeds only when `OMEGA_SEMANTIC_RECALL=1` is set, and with Vertex AI only when a Vertex credential variable is set as well (`packages/cli/src/cli-main.ts:841-855`, `packages/cli/src/model-resolver.ts:170-187`). The tool forge of `omega code-worker` (on by default) and of `omega chat --forge-tools` embeds under the same opt-in, and without it sends nothing (`packages/cli/src/forge-embedder-consent.ts:53-66`). `omega chat` with no backend and a Vertex credential set runs on Vertex AI and says so on stderr (`packages/cli/src/chat/backend-resolution.ts:164-177`).
+Every CLI process except `omega agents` installs a memory embedder source at start-up; it embeds only when `OMEGA_SEMANTIC_RECALL=1` is set, and with Vertex AI only when a Vertex credential variable is set as well (`packages/cli/src/cli-main.ts:843-857`, `packages/cli/src/model-resolver.ts:170-187`). The tool forge of `omega code-worker` (on by default) and of `omega chat --forge-tools` embeds under the same opt-in, and without it sends nothing (`packages/cli/src/forge-embedder-consent.ts:53-66`). `omega chat` with no backend and a Vertex credential set runs on Vertex AI and says so on stderr (`packages/cli/src/chat/backend-resolution.ts:164-177`).
 
 </details>
 
@@ -226,7 +226,7 @@ The exit codes are the CLI's contract with CI:
 
 <details><summary>Source</summary>
 
-`omega run` registers `echo` and, with `--backend`, the resolved backend's provider (`packages/cli/src/cli-main.ts:1495-1512`). `validate` starts at `packages/cli/src/cli-main.ts:1714`. `contract` returns 1 when the agent is not runnable (`packages/cli/src/cli-main.ts:1936`), and `eval` when the result did not pass (`packages/cli/src/cli-main.ts:6162`). [Exit codes](../../../docs/public-docs/reference/exit-codes.md#build-run-and-evaluate-an-agent-spec) lists every command's.
+`omega run` registers `echo` and, with `--backend`, the resolved backend's provider (`packages/cli/src/cli-main.ts:1497-1514`). `validate` starts at `packages/cli/src/cli-main.ts:1716`. `contract` returns 1 when the agent is not runnable (`packages/cli/src/cli-main.ts:1938`), and `eval` when the result did not pass (`packages/cli/src/cli-main.ts:6164`). [Exit codes](../../../docs/public-docs/reference/exit-codes.md#build-run-and-evaluate-an-agent-spec) lists every command's.
 
 </details>
 
@@ -260,7 +260,7 @@ export function scaffoldProject({ name = "support-desk" } = {}) {
 
 <details><summary>Source</summary>
 
-Declared tools become stubs marked `preview: true` (`packages/core/src/project-capabilities.ts:117-138`) whose result is `status: "stubbed"` with `replaceBeforeProduction: true` (`packages/core/src/project-capabilities.ts:140-149`). The policy refuses a preview tool (`packages/core/src/agent-contract.ts:516-517`) and an unresolved handoff (`packages/core/src/agent-contract.ts:531`).
+Declared tools become stubs marked `preview: true` (`packages/core/src/project-capabilities.ts:117-138`) whose result is `status: "stubbed"` with `replaceBeforeProduction: true` (`packages/core/src/project-capabilities.ts:140-149`). The policy refuses a preview tool (`packages/core/src/agent-contract.ts:517-518`) and an unresolved handoff (`packages/core/src/agent-contract.ts:532`).
 
 </details>
 

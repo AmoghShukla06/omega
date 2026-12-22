@@ -18,7 +18,7 @@ npm install @future-agi/omega-agent-server@1.8.2
 | --- | --- | --- | --- | --- |
 | `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 227 |
 | `@omega/agent-server/deploy-client` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 18 |
-| `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 12 |
+| `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 13 |
 
 ## `@omega/agent-server` value exports
 
@@ -289,6 +289,7 @@ npm install @future-agi/omega-agent-server@1.8.2
 | `defaultAcpSessionDirectory` | function | The per-user directory `omega acp` keeps its sessions in: `$OMEGA_HOME/acp-sessions` or `~/.omega/acp-sessions`. | `packages/agent-server/src/acp-server.ts` |
 | `extractPromptText` | function | — | `packages/agent-server/src/acp-server.ts` |
 | `installAcpStdioGuard` | function | Keep protocol frames on stdout while routing accidental application output to stderr. | `packages/agent-server/src/acp-server.ts` |
+| `promptBlocksToContent` | function | Convert ACP prompt blocks to the multimodal content shape understood by model providers. | `packages/agent-server/src/acp-server.ts` |
 | `resolveOmegaAcpProvider` | function | Resolve a real `ModelProvider` from explicit options, environment variables (`OMEGA_MODEL_BASE_URL` + `OMEGA_MODEL_API_KEY`, `OPENAI_BASE_URL` + `OPENAI_API_KEY`, `OMEGA_MODEL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `OMEGA_API_KEY`), or `~/.omega/connect.json`. | `packages/agent-server/src/acp-server.ts` |
 | `startStdioAcpServer` | function | Convenience launcher for stdio ACP usage (`node dist/acp-server.js`). | `packages/agent-server/src/acp-server.ts` |
 

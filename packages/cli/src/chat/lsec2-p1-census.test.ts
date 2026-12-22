@@ -204,7 +204,7 @@ const permitted: readonly string[] = [
   ...routes(
     `${cli}chat-command.ts`,
     "module | lineSource | ImportSpecifier lineSource",
-    "runChatCommand | lineSource | lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, { history: restoredInputHistory, multiline: false, onBufferedLine: activeTurnCommands.onBufferedLine, bufferedLineQueue, deferBufferedLines: true, onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission })",
+    "runChatCommand | lineSource | lineSource(eventsOutput === undefined ? io : { ...io, isTty: false }, completionSource, { history: restoredInputHistory, multiline: false, onBufferedLine: activeTurnCommands.onBufferedLine, onInterrupt: interruptRunningWork, bufferedLineQueue, deferBufferedLines: true, onPhysicalSubmission: inputCoordinator.stampPhysicalSubmission })",
     "runChatCommand | onPhysicalSubmission | PropertyAssignment onPhysicalSubmission",
     "runChatCommand | stampPhysicalSubmission | PropertyAssignment inputCoordinator.stampPhysicalSubmission",
   ),
@@ -270,7 +270,7 @@ const permitted: readonly string[] = [
     "withControlPrompt | key | pass key to fallbackSerializers.set",
     "withControlPrompt | key | pass key to pendingFallbackReads.get",
     "withControlPrompt | iterator | VariableDeclaration iterator",
-    "withControlPrompt | lineSource | lineSource(io, undefined, { multiline: false, deferBufferedLines: true })",
+    "withControlPrompt | lineSource | lineSource(io, undefined, { multiline: false, deferBufferedLines: true, answersOnly: true })",
     "withControlPrompt | io | pass io to lineSource",
     "read | iterator | iterator.next()",
     "read | key | pass key to pendingFallbackReads.set",

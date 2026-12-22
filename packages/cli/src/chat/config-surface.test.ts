@@ -216,6 +216,43 @@ describe("config and permissions chat surface", () => {
     }
   });
 
+  it("sets a locale through /language and /config, with auto following the injected OS locale", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-chat-language-"));
+    try {
+      const out = capture();
+      const state = createDefaultChatOperatorState();
+      const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+        io: { stdout: out.stdout, env: { LANG: "es_MX.UTF-8" } },
+        json: true,
+        buildConfigStatus: () => ({
+          json: true, model: "fixture-model", providerId: "fixture-provider", backend: "echo", workspaceRoot: workspace,
+          projectId: "fixture-project", rich: false, maxRetries: 0, learningEnabled: false, preactionDeny: true,
+          operator: operatorSnapshot(state), config: {}, mcpServerCount: 0, mcpToolCount: 0
+        }),
+        buildPermissionsStatus: () => ({
+          json: true, workspaceRoot: workspace, preactionDeny: true, deniedCommands: [], forbiddenPaths: [], tools: [],
+          mcpToolNames: new Set(), operator: operatorSnapshot(state)
+        }),
+        operatorState: state
+      }));
+
+      await expect(registry.dispatch("/language --json", undefined)).resolves.toBe(true);
+      expect(parseJsonLine(out.text())).toEqual({
+        language: expect.objectContaining({ preference: "auto", effective: "es" })
+      });
+      await expect(registry.dispatch("/language fr --json", undefined)).resolves.toBe(true);
+      expect(state.locale).toBe("fr");
+      await expect(registry.dispatch("/config locale=de --json", undefined)).resolves.toBe(true);
+      expect(state.locale).toBe("de");
+      const last = out.text().split("\n").filter((line) => line.startsWith("{")).at(-1);
+      expect(JSON.parse(last!)).toEqual({
+        configSet: expect.objectContaining({ applied: expect.objectContaining({ locale: "de" }) })
+      });
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   // GATE-RW-204 — `/config fast=off` shares the `/fast` posture transitions, so it owes the
   // displaced effort back too. Starts from `high`, not the default: from the default a restore and
   // a reset both print "medium" and the bug stays invisible.

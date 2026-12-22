@@ -56,7 +56,7 @@ export function builtInToolCallName(request: { readonly toolName: string; readon
 export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "file_write", "edit_file", "file_delete",
   "terminal_exec", "shell", "bash", "exec", "run_command",
-  "web_fetch", "web_fetch_many",
+  "web_fetch", "web_fetch_many", "video_transcript",
   "run_task_tree", "drive_task_tree", "advance_task_tree", "dispatch_task_tree", "continue_task_tree",
   "run_task_tree_direct", "run_task_tree_elastic", "run_task_tree_society", "delegate_to_society",
   "fetch_url", "terminal.exec", "load_skill", "omega_sandbox_command"

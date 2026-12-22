@@ -145,12 +145,17 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
     expect(sessionMutatingBackendSlash("/rewind 1 --both")).toBe("/rewind");
     expect(sessionMutatingBackendSlash("/rewind 1 --conversation")).toBe("/rewind");
     expect(sessionMutatingBackendSlash("/checkpoint 1")).toBe("/checkpoint");
+    expect(sessionMutatingBackendSlash("/rewind 1 --files --yes")).toBe("/rewind");
+    expect(sessionMutatingBackendSlash("/rewind 1 --files --include-unscoped")).toBe("/rewind");
+    expect(sessionMutatingBackendSlash("/rewind 1 --both --include-unscoped --yes")).toBe("/rewind");
     expect(sessionMutatingBackendSlash("/rewind 1 --dry-run")).toBeUndefined();
     expect(sessionMutatingBackendSlash("/rewind lots")).toBeUndefined();
 
     expect(resolveTuiSlash("/rewind 1").kind).toBe("transcriptRewrite");
     expect(resolveTuiSlash("/rewind 1 --both").kind).toBe("transcriptRewrite");
     expect(resolveTuiSlash("/rewind 1 --conversation").kind).toBe("transcriptRewrite");
+    expect(resolveTuiSlash("/rewind 1 --both --include-unscoped --yes").kind).toBe("transcriptRewrite");
+    expect(resolveTuiSlash("/rewind 1 --files --include-unscoped").kind).toBe("passthrough");
     expect(resolveTuiSlash("/rewind 1 --files").kind).toBe("passthrough");
     expect(resolveTuiSlash("/rewind 1 --dry-run").kind).toBe("passthrough");
   });

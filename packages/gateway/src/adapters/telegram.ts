@@ -505,7 +505,8 @@ const CONCURRENT_IDLE_MS = 1000;
  * settled above that oldest one) are skipped by update id, so within one process no update is delivered twice.
  * After a crash or restart Telegram re-sends every unconfirmed update: each unsettled one, and any later one that
  * settled after it, may run again. That is the same at-least-once the one-at-a-time mode gives, where a crash
- * re-sends the whole unfinished batch. A delivery that throws is reported through `onDispatchError` and not
+ * re-sends the whole unfinished batch. With a `dedupeStore` in the runner (`omega gateway`), an update whose turn
+ * had started does not run again. A delivery that throws is reported through `onDispatchError` and not
  * fetched again (at-most-once for a throw, as in the one-at-a-time mode). While any delivery runs Telegram answers
  * at once with the unconfirmed updates, so a cycle that brought nothing new waits for a delivery to settle (or a
  * short pause) instead of asking again at once. Telegram returns at most 100 updates a call, counted from the oldest

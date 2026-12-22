@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/01-first-agent/README.md": {
-      "packages/core/src/agent-contract.ts:1006-1012": [{ "text": "} catch {", "sha": "a35f77153c50" }],
-      "packages/core/src/agent-contract.ts:481-482": [{ "text": "const errors = contract.issues.filter((issue) => issue.severity === \"error\");", "sha": "5edf5dbab5fc" }],
+      "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "a35f77153c50" }],
+      "packages/core/src/agent-contract.ts:482-483": [{ "text": "const errors = contract.issues.filter((issue) => issue.severity === \"error\");", "sha": "5edf5dbab5fc" }],
       "packages/core/src/framework.ts:2982-3007": [{ "text": "* });", "sha": "3d03e88d6eb4" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:3416-3422": [{ "text": "async execute(input, context) {", "sha": "10192d53ea68" }],
@@ -15,7 +15,7 @@
       "packages/core/src/testing/scripted-model.ts:81-168": [{ "text": "/**", "sha": "4fee9fa63b7e" }],
       "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "2b712e3ea88e" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
-      "packages/core/src/types.ts:1577-1683": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }],
+      "packages/core/src/types.ts:1593-1699": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }],
       "packages/core/src/types.ts:209-216": [{ "text": "export interface ToolResult {", "sha": "737af18e9740" }],
       "packages/core/src/types.ts:875-882": [{ "text": "export interface ModelProvider {", "sha": "4937466d08fa" }],
       "packages/core/src/types.ts:948-954": [{ "text": "/** Makes one model call and resolves with the whole response: text, tool calls, usage. */", "sha": "a3d601348aee" }]

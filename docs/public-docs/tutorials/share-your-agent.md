@@ -296,7 +296,7 @@ Scripted replies show what your team does with an answer, not how good a model's
 
 <details><summary>Source</summary>
 
-A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:875-877`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3926-3928`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
+A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:875-877`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3960-3962`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
 
 </details>
 
@@ -388,7 +388,7 @@ npx skills add your-account/translation-team --list
 
 <details><summary>Source</summary>
 
-The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11093`).
+The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11132`).
 
 </details>
 
@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1967-2015`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1969-2017`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:408-476`).
 
 </details>
 
@@ -880,7 +880,7 @@ The tests for both solutions are in `examples/docs/tutorials/share-your-agent/ch
 
 <details><summary>Source</summary>
 
-The pack manifest records the folder's absolute path (`packages/core/src/capability-packs.ts:461`, `packages/core/src/capability-packs.ts:488-495`), and the fingerprint hashes that manifest (`packages/core/src/capability-packs.ts:2197-2210`); `examples/docs/tutorials/share-your-agent/checkpoints.test.ts` reads the same folder from two places and gets two fingerprints. The contract's hash leaves the instructions out (`packages/core/src/agent-contract.ts:407-475`), and it records each skill by its name and whether it resolved, with no text or version (`packages/core/src/agent-contract.ts:1036-1057`). The same test file runs `--diff-from` after an edit to the instructions alone, and again after an edit to the skill's instructions and version in `omega.capabilities.json`; both read `no changes`. When a folder has a `SKILL.md`, the pack is read from the files of that name alone (`packages/core/src/capability-packs.ts:1690-1713`; a folder with none is read from its `AGENTS.md`, `CLAUDE.md` or `README.md`, `packages/core/src/capability-packs.ts:1716-1730`). Only the files read are hashed, and each body is cut at `maxInstructionBytes`, 20,000 by default (`packages/core/src/capability-packs.ts:460-477`, `packages/core/src/capability-packs.ts:1751-1752`).
+The pack manifest records the folder's absolute path (`packages/core/src/capability-packs.ts:461`, `packages/core/src/capability-packs.ts:488-495`), and the fingerprint hashes that manifest (`packages/core/src/capability-packs.ts:2197-2210`); `examples/docs/tutorials/share-your-agent/checkpoints.test.ts` reads the same folder from two places and gets two fingerprints. The contract's hash leaves the instructions out (`packages/core/src/agent-contract.ts:408-476`), and it records each skill by its name and whether it resolved, with no text or version (`packages/core/src/agent-contract.ts:1037-1058`). The same test file runs `--diff-from` after an edit to the instructions alone, and again after an edit to the skill's instructions and version in `omega.capabilities.json`; both read `no changes`. When a folder has a `SKILL.md`, the pack is read from the files of that name alone (`packages/core/src/capability-packs.ts:1690-1713`; a folder with none is read from its `AGENTS.md`, `CLAUDE.md` or `README.md`, `packages/core/src/capability-packs.ts:1716-1730`). Only the files read are hashed, and each body is cut at `maxInstructionBytes`, 20,000 by default (`packages/core/src/capability-packs.ts:460-477`, `packages/core/src/capability-packs.ts:1751-1752`).
 
 </details>
 

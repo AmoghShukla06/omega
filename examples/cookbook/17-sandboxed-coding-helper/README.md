@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5675-5691`).
+Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5708-5724`).
 
 </details>
 
@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1625`. The environment: `packages/core/src/sandbox.ts:6723-6749`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:944`. Command grading: `packages/core/src/sandbox.ts:1721-1749`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:933`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:835-849`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:105`. The report: `packages/core/src/sandbox.ts:690`.
+Path resolution: `packages/core/src/sandbox.ts:1698`. The environment: `packages/core/src/sandbox.ts:6841-6867`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:1015`. Command grading: `packages/core/src/sandbox.ts:1798-1826`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:1004`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:906-920`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:105`. The report: `packages/core/src/sandbox.ts:761`.
 
 </details>
 
@@ -253,7 +253,7 @@ The order matters. The approver is asked first, with the model's arguments, so i
 
 <details><summary>Source</summary>
 
-The default factory: `packages/core/src/runtime.ts:2392-2396`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
+The default factory: `packages/core/src/runtime.ts:2394-2398`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
 
 </details>
 
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2392-2396`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:640-644`. The denylist check: `packages/core/src/sandbox.ts:6539`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:711-715`. The denylist check: `packages/core/src/sandbox.ts:6653`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:826`.
 
 </details>
 

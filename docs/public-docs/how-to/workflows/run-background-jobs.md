@@ -153,7 +153,7 @@ export async function readJob(storePath: string, runId: string) {
 
 <details><summary>Source</summary>
 
-Submit, claim and dispatch: `packages/core/src/runs.ts:791-915`, `packages/core/src/runs.ts:925-1226`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1091-1143`, `packages/core/src/runs.ts:1299-1321`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1540-1615`. The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`. A claim clears `error`: `packages/core/src/runs.ts:1191-1200`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:581-744`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:1567`, `packages/cli/src/cli-main.ts:5955`.
+Submit, claim and dispatch: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:927-1228`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1093-1145`, `packages/core/src/runs.ts:1301-1323`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1542-1627`. The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`. A claim clears `error`: `packages/core/src/runs.ts:1193-1202`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:583-746`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:1569`, `packages/cli/src/cli-main.ts:5957`.
 
 </details>
 
@@ -196,7 +196,7 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 <details><summary>Source</summary>
 
-`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:1566-1596`. `omega worker`: `packages/cli/src/cli-main.ts:5910-5997`, `packages/cli/src/cli-main.ts:6009-6015`. Paused runs and resume: `packages/core/src/runs.ts:791-915`, `packages/core/src/runs.ts:1475-1491`.
+`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:1568-1598`. `omega worker`: `packages/cli/src/cli-main.ts:5912-5999`, `packages/cli/src/cli-main.ts:6011-6017`. Paused runs and resume: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:1477-1493`.
 
 </details>
 
@@ -214,7 +214,7 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 <details><summary>Source</summary>
 
-The agent contract error: `packages/core/src/agent-contract.ts:1006-1013`, `packages/core/src/agent-contract.ts:477-483`, recorded on the run by `packages/core/src/runs.ts:1091-1143`. The worker's empty poll: `packages/core/src/runs.ts:1591-1600`.
+The agent contract error: `packages/core/src/agent-contract.ts:1007-1014`, `packages/core/src/agent-contract.ts:478-484`, recorded on the run by `packages/core/src/runs.ts:1093-1145`. The worker's empty poll: `packages/core/src/runs.ts:1603-1612`.
 
 </details>
 

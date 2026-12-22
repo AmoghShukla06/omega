@@ -1,7 +1,7 @@
 # omega worker
 <!-- page: type=reference status=ready applies-to=cli -->
 
-`omega worker` claims and runs queued durable runs. See the [CLI synopsis](../cli.md#omega-worker) or, for the SDK, [durable run worker options](../../orchestration/durable-runs-options.md#workers). (`packages/core/src/runs.ts:1228-1250`)
+`omega worker` claims and runs queued durable runs. See the [CLI synopsis](../cli.md#omega-worker) or, for the SDK, [durable run worker options](../../orchestration/durable-runs-options.md#workers). (`packages/core/src/runs.ts:1230-1252`)
 
 
 ## Synopsis
@@ -10,9 +10,9 @@
 ```text
 omega worker
   omega worker [--run-store .omega/runs.json|.omega/runs.sqlite | --server http://127.0.0.1:8787] [--server-api-key-env OMEGA_SERVER_API_KEY] [--max-runs 1]
-      [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>]
+      [--concurrency 1] [--watch] [--idle-timeout-ms 30000] [--poll-ms 1000] [--recover-stale-after-ms <ms>] [--worker-id <id>]
       [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral|together|fireworks|cohere|bedrock|azure]
-      [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>]
+      [--provider-id <id>] [--base-url <url> ...] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>]
       [--location global] [--max-turns 200] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json]
       [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--fail-on-idle] [--no-mcp] [--json]
 ```
@@ -20,20 +20,20 @@ omega worker
 See [Full CLI help](../cli.md#omega-worker) for the full help screen.
 ## Drain a queue
 
-- **Local queue:** Submit a run with [`omega run --durable --queued`](./run.md#durable-runs), then run `omega worker`. Both commands default to `.omega/runs.json`. To use a different store, pass the same `--run-store <path>` to both commands. (`packages/cli/src/cli-main.ts:1566-1580`, `packages/cli/src/cli-main.ts:5910-5921`)
-- **Server queue:** Use `omega worker --server <url>` to claim runs from an Omega server. The worker executes them locally and reports their results back to the server. (`packages/cli/src/cli-main.ts:6057-6065`, `packages/cli/src/cli-main.ts:6078-6106`)
+- **Local queue:** Submit a run with [`omega run --durable --queued`](./run.md#durable-runs), then run `omega worker`. Both commands default to `.omega/runs.json`. To use a different store, pass the same `--run-store <path>` to both commands. (`packages/cli/src/cli-main.ts:1568-1582`, `packages/cli/src/cli-main.ts:5912-5923`)
+- **Server queue:** Use `omega worker --server <url>` to claim runs from an Omega server. The worker executes them locally and reports their results back to the server. (`packages/cli/src/cli-main.ts:6059-6067`, `packages/cli/src/cli-main.ts:6080-6108`)
 
-Without `--watch`, the worker drains up to `--max-runs` runs (default `1`) and, with no `--idle-timeout-ms`, stops at the first empty poll. With `--watch`, it has no run limit unless you set `--max-runs`, and with no `--idle-timeout-ms` it keeps polling an empty queue. In either mode, `--idle-timeout-ms N` stops the worker at the first empty poll at least `N` milliseconds after startup. (`packages/cli/src/cli-main.ts:5973-5988`, `packages/cli/src/cli-main.ts:6020-6049`)
+Without `--watch`, the worker drains up to `--max-runs` runs (default `1`) and, with no `--idle-timeout-ms`, stops at the first empty poll. With `--watch`, it has no run limit unless you set `--max-runs`, and with no `--idle-timeout-ms` it keeps polling an empty queue. `--concurrency N` dispatches up to N runs at once (default `1`). In either mode, `--idle-timeout-ms N` stops the worker at the first empty poll at least `N` milliseconds after startup. (`packages/cli/src/cli-main.ts:5975-5990`, `packages/cli/src/cli-main.ts:6022-6051`)
 
 ## Output and exit codes
 
-The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8870-8944`, `packages/cli/src/cli-main.ts:9036-9046`)
+The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8876-8950`, `packages/cli/src/cli-main.ts:9042-9052`)
 
 For a completed drain, the worker exits `0` if no run failed, including an empty queue by default. With `--fail-on-idle`, it exits `1` if it dispatched nothing. It exits `2` if any drained run has status `failed`. (`packages/cli/src/worker-exit-code.ts:13-18`, `packages/cli/src/worker-exit-code.ts:45-73`)
 
 ## Providers
 
-With `--provider vertex`, `omega worker` reads a service-account key from `--service-account`, then the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS`, as the key's JSON or a path to it (a relative path is read from the working directory), the project from `--project`, `GOOGLE_CLOUD_PROJECT` or the key, and defaults to `gemini-3.5-flash` in the `global` location (`--location` picks another).
+With `--provider vertex`, `omega worker` reads a service-account key from `--service-account`, then the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS`, as the key's JSON or a path to it (a relative path is read from the working directory), the project from `--project`, `GOOGLE_CLOUD_PROJECT` or the key, and defaults to `gemini-3.5-flash` in the `global` location (`--location` picks another). With `--provider chat-completions`, repeat `--base-url` for model replicas or set comma-separated `OMEGA_MODEL_BASE_URLS`; requests use the least-busy healthy endpoint and cool down an endpoint after a failure.
 
 ## Exit codes
 

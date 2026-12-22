@@ -360,14 +360,14 @@ describe("slow bracketed paste", () => {
 });
 
 describe("externally replaced drafts are undoable", () => {
-  it("⌃Z restores a draft App cleared (Esc-clear, steer flush, editor round-trip)", async () => {
+  it("⌃⇧Z restores a draft App cleared (Esc-clear, steer flush, editor round-trip)", async () => {
     let setExternal: ((v: string) => void) | undefined;
     const { stdin, lastFrame } = render(<Harness expose={(set) => { setExternal = set; }} />);
     stdin.write("a long draft worth keeping");
     await vi.waitFor(() => expect(draft(lastFrame())).toBe("a long draft worth keeping"));
     setExternal!("");
     await vi.waitFor(() => expect(draft(lastFrame())).toBe(""));
-    stdin.write("\x1a"); // ⌃Z
+    stdin.write("\x1b[122;6u"); // ⌃⇧Z (kitty CSI-u)
     await vi.waitFor(() => expect(draft(lastFrame())).toBe("a long draft worth keeping"));
   });
 });

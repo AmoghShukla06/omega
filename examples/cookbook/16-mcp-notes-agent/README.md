@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6135-6199`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6168-6232`).
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11726-11759`; the denial with no handler: `packages/core/src/runtime.ts:10965-10981`. An `isError` result throws: `packages/core/src/mcp.ts:4801-4839`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11765-11798`; the denial with no handler: `packages/core/src/runtime.ts:11004-11020`. An `isError` result throws: `packages/core/src/mcp.ts:4801-4839`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:557`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:912`, `packages/cli/src/chat/mcp-bridge.ts:990-1023`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:717-735`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:557`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:912`, `packages/cli/src/chat/mcp-bridge.ts:990-1023`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:835-853`.
 
 </details>
 

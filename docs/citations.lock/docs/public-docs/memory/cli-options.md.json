@@ -14,7 +14,7 @@
       "packages/cli/src/memory-command.ts:2496-2581": [{ "text": "if (metadata !== undefined) options.metadata = metadata;", "sha": "a4ecfc6a0cd6" }],
       "packages/cli/src/memory-command.ts:2650-2672": [{ "text": "}", "sha": "23434185796d" }],
       "packages/cli/src/memory-command.ts:2730-2743": [{ "text": "const actor = actorFromArgs(args);", "sha": "7af56b810f63" }],
-      "packages/cli/src/memory-command.ts:3847-3850": [{ "text": "return { args: [...flags.map((token) => MEMORY_READ_SELECTOR_ALIASES.get(token) ?? token), ...rest] };", "sha": "4433bd8cf57a" }],
+      "packages/cli/src/memory-command.ts:3850-3853": [{ "text": "return { args: [...flags.map((token) => MEMORY_READ_SELECTOR_ALIASES.get(token) ?? token), ...rest] };", "sha": "4433bd8cf57a" }],
       "packages/cli/src/memory-command.ts:493-561": [{ "text": "async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "c76898ab0d26" }],
       "packages/cli/src/memory-command.ts:524": [{ "text": "if (kind !== undefined) input.kind = kind;", "sha": "992a64d6270e" }],
       "packages/cli/src/memory-command.ts:558-592": [{ "text": "? [`masked personal data in ${masked.fields.join(\", \")} (${masked.kinds.join(\", \")}). ${masked.optIn}`]", "sha": "38b50ab9808b" }],

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/prompts.md": {
-      "packages/cli/src/prompt-command.ts:36-352": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "7496dcf41d2d" }],
+      "packages/cli/src/prompt-command.ts:35-355": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "845fd6c2e756" }],
       "packages/core/src/prompts.ts:152-161": [{ "text": "export interface PromptRegistry {", "sha": "5adaba0190e1" }],
       "packages/core/src/prompts.ts:223-289": [{ "text": "export class FilePromptRegistry implements PromptRegistry {", "sha": "477336e29044" }],
       "packages/core/src/prompts.ts:296-324": [{ "text": "export function createPromptVersion(input: PromptVersionCreateInput, previous?: PromptVersion, options: PromptVersionCreateOptions = {}): PromptVersion {", "sha": "b2ee85179e4c" }],
@@ -17,7 +17,7 @@
       "packages/core/src/prompts.ts:670-681": [{ "text": "function promptFingerprint(input: NormalizedPromptVersionInput): string {", "sha": "47bac9f607db" }],
       "packages/core/src/prompts.ts:683-694": [{ "text": "function promptVersionComparable(version: PromptVersion): JsonObject {", "sha": "135826f83804" }],
       "packages/core/src/prompts.ts:715-745": [{ "text": "function filterPromptVersions(versions: readonly PromptVersion[], filter?: PromptVersionFilter | string): PromptVersion[] {", "sha": "4bf9a2e8c9c9" }],
-      "packages/core/src/runtime.ts:11772-11784": [{ "text": "case \"medium\":", "sha": "d1115c0130d6" }]
+      "packages/core/src/runtime.ts:11811-11823": [{ "text": "case \"medium\":", "sha": "d1115c0130d6" }]
     }
   }
 }

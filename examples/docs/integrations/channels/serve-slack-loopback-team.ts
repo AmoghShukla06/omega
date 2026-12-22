@@ -111,7 +111,7 @@ export async function startDesk(options: { stepMs: number }) {
         const before = slack.calls.length;
         const body = JSON.stringify({
           type: "event_callback", team_id: "TLOOPBACK", api_app_id: "ALOOPBACK", event_id: `EvTeam${n}`,
-          event: { type: "message", channel: "CLOOPBACK", channel_type: "channel", user: "ULOOPADA", text, ts: `1700000100.00${n}` }
+          event: { type: "message", channel: "CLOOPBACK", channel_type: "channel", user: "ULOOPADA", text: `<@ULOOPBOT> ${text}`, ts: `1700000100.00${n}` }
         });
         const timestamp = String(Math.floor(Date.now() / 1000));
         const signature = createHmac("sha256", signingSecret).update(`v0:${timestamp}:${body}`).digest("hex");

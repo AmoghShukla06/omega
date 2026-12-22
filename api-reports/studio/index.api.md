@@ -2354,13 +2354,7 @@ export interface StudioDevControl {
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
     readonly project: StudioProject;
     recentEvents(): readonly StudioDevEventRecord[];
-    societyControl?(request: {
-        readonly runId: string;
-        readonly scope: "member" | "swarm";
-        readonly taskId?: string;
-        readonly action: StudioSocietyControlAction;
-        readonly note?: string;
-    }): Promise<StudioSocietyControlResult>;
+    societyControl?(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
     steerRun?(request: {
         readonly runId: string;
         readonly message: string;
@@ -3892,6 +3886,27 @@ export interface StudioSharedMasks {
 // @public
 export function studioSharedMaskScope(key: Buffer, deployment: string): string;
 
+// @public
+export interface StudioSocietyControlCall {
+    // (undocumented)
+    readonly action: StudioSocietyControlAction;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly scope: "member" | "swarm";
+    readonly society?: string;
+    // (undocumented)
+    readonly taskId?: string;
+}
+
+// @public
+export type StudioSocietyControlOutcome = StudioSocietyControlResult | {
+    readonly status: "ambiguous";
+    readonly societies: readonly string[];
+};
+
 // @public (undocumented)
 interface StudioStopCancellation {
     // (undocumented)
@@ -4265,13 +4280,7 @@ export class StudioWorkerHost implements StudioDevControl {
     reload(files: readonly string[]): Promise<void>;
     // (undocumented)
     get reloadMode(): StudioReloadMode;
-    societyControl(request: {
-        readonly runId: string;
-        readonly scope: "member" | "swarm";
-        readonly taskId?: string;
-        readonly action: StudioSocietyControlAction;
-        readonly note?: string;
-    }): Promise<StudioSocietyControlResult>;
+    societyControl(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome>;
     static start(options: StudioWorkerHostOptions): Promise<StudioWorkerHost>;
     steerRun(request: {
         readonly runId: string;

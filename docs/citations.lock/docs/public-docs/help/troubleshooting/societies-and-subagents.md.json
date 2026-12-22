@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/societies-and-subagents.md": {
       "packages/cli/src/code-worker-patch-capture-persistence.ts:373-380": [{ "text": "): Promise<GitWorkingTreePatchInputs> {", "sha": "ea5d12d7bb7d" }],
-      "packages/cli/src/delegated-work-run-command.ts:444-466": [{ "text": "let session: SubagentSessionRecord;", "sha": "125de2247a2f" }],
-      "packages/cli/src/delegated-work-run-command.ts:478-481": [{ "text": "let patchCaptureSummary: string | undefined;", "sha": "27aed3ef24f3" }],
+      "packages/cli/src/delegated-work-run-command.ts:443-465": [{ "text": "let session: SubagentSessionRecord;", "sha": "125de2247a2f" }],
+      "packages/cli/src/delegated-work-run-command.ts:477-480": [{ "text": "let patchCaptureSummary: string | undefined;", "sha": "27aed3ef24f3" }],
       "packages/core/src/delegate-society-tool.ts:189": [{ "text": "const DEFAULT_DEPTH = 2;", "sha": "c4172ae273e9" }],
       "packages/core/src/delegate-society-tool.ts:526-541": [{ "text": "if (!Number.isSafeInteger(defaultDepth) || defaultDepth < 0 || defaultDepth > bounds.maxDepth) {", "sha": "db25a71c010e" }],
       "packages/core/src/harness-os/society/scheduler.ts:231-241": [{ "text": "const overA = loadOf(a.process.id) - a.capacity;", "sha": "db0ea93678db" }],

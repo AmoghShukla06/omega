@@ -151,7 +151,7 @@ The result is a `RunOutput`:
 
 <details><summary>Source</summary>
 
-`runAgent` wraps the agent in `createOmega` with it as the default agent and calls `app.run` (`packages/core/src/framework.ts:2982-3007`). A model with no registered provider is a contract error on `$.model` (`packages/core/src/agent-contract.ts:1006-1012`), and the contract throws `Agent contract blocked:` with each error's path and message (`packages/core/src/agent-contract.ts:481-482`). The result type: `packages/core/src/types.ts:1577-1683`, and `ToolResult`: `packages/core/src/types.ts:209-216`.
+`runAgent` wraps the agent in `createOmega` with it as the default agent and calls `app.run` (`packages/core/src/framework.ts:2982-3007`). A model with no registered provider is a contract error on `$.model` (`packages/core/src/agent-contract.ts:1007-1013`), and the contract throws `Agent contract blocked:` with each error's path and message (`packages/core/src/agent-contract.ts:482-483`). The result type: `packages/core/src/types.ts:1595-1701`, and `ToolResult`: `packages/core/src/types.ts:209-216`.
 
 </details>
 

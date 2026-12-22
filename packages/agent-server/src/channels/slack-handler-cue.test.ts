@@ -58,7 +58,7 @@ async function rig(options: { assistant?: boolean; inbox?: ChannelInbox; pacing?
   const inbox = options.inbox ?? new ChannelInbox();
   const make = (): SlackChannelHandler => {
     const handler = createSlackChannelHandler({
-      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: team, appId: "A-fixture", botUserId: "U-bot", allowedChannels: ["C-fixture"], allowedUsers: ["U-one"],
+      config: { deploymentId: "scope-1", entryId: "agent-1", teamId: team, appId: "A-fixture", botUserId: "U-bot", requireMention: false, allowedChannels: ["C-fixture"], allowedUsers: ["U-one"],
         ...(options.assistant === true ? { assistantThreads: true, allowDirectMessages: true } : {}), ...(options.extra ?? {}) } as never,
       secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot }, upstream, fetch: slackFetch, inbox,
       ...(options.pacing === undefined ? {} : { pacing: options.pacing }) } as never);

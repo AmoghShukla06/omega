@@ -68,7 +68,7 @@ describe("MCP secret overlay", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the secret for NOTION_TOKEN"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("enter the MCP secret for NOTION_TOKEN"));
     stdin.write("secret_value_1");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
     expect(() => stdin.write("\r")).not.toThrow();
