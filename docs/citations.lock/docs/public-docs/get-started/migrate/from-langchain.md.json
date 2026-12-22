@@ -5,6 +5,7 @@
     "docs/public-docs/get-started/migrate/from-langchain.md": {
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
       "packages/cli/src/chat/background-worktrees.ts:59-75": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "8aabdd699e1c" }],
+      "packages/cli/src/chat/background-worktrees.ts:62-77": [{ "text": "const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;", "sha": "d8984ef56c0a" }],
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
@@ -76,6 +77,7 @@
       "packages/core/src/society-runtime.ts:4196-4226": [{ "text": "// ask_member / delegate_to_member for a model-backed member (not in a debate, not an executor).", "sha": "318dcef4f2ff" }],
       "packages/core/src/society-runtime.ts:4198-4211": [{ "text": "const adoptedToolsFor = (memberId: string, hostTools: readonly ToolDefinition[] = []): ToolDefinition[] =>", "sha": "c31d4458fb36" }],
       "packages/core/src/society-runtime.ts:4346-4351": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "c023075baa65" }],
+      "packages/core/src/society-runtime.ts:4435-4443": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "c8a7884f3592" }],
       "packages/core/src/society-runtime.ts:4466-4491": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4492-4518": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
       "packages/core/src/society-runtime.ts:6474-6489": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "8acfaf90a28b" }],

@@ -5,6 +5,7 @@
     "docs/public-docs/chat/sessions-and-context.md": {
       "packages/cli/src/chat-command.ts:3025-3026": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
       "packages/cli/src/chat-command.ts:587-597": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "9a67f27945af" }],
+      "packages/cli/src/chat-command.ts:599-618": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "4fd763aba87d" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "4fd763aba87d" }],
       "packages/cli/src/chat-command.ts:722-723": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
       "packages/cli/src/chat/auto-compaction.ts:71-89": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "b6c67366e75f" }],
       "packages/cli/src/chat/session-lifecycle-surface.ts:207-211": [{ "text": "const removedMessages = input.history.length;", "sha": "ef339e52a1cd" }],
@@ -12,6 +13,7 @@
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
       "packages/cli/src/chat/session-store-v2.ts:376-386": [{ "text": "}", "sha": "6adc5342cd76" }],
       "packages/cli/src/chat/slash-command-composition.ts:1675-1765": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "861aa2f5d308" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1689-1779": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "b80cc7e8cc80" }],
       "packages/cli/src/chat/tui/App.tsx:2078-2089": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
       "packages/cli/src/chat/tui/App.tsx:2661-2669": [{ "text": "const draft = liveInput();", "sha": "9d68bf9f682e" }],
       "packages/cli/src/chat/tui/App.tsx:770-796": [{ "text": "/**", "sha": "50c8a71c695a" }],

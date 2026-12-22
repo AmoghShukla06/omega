@@ -256,7 +256,7 @@ The skill's body follows the agent's instructions after a blank line, and the fr
 
 <details><summary>Source</summary>
 
-The runtime reads the named skills' instructions (`packages/core/src/runtime.ts:11035`) and joins them to the agent's instructions with a blank line (`packages/core/src/runtime.ts:11091`). An absent `skills` key means every registered skill; `skills: []` means none (`packages/core/src/types.ts:1183-1188`, `packages/core/src/skills.ts:27-38`).
+The runtime reads the named skills' instructions (`packages/core/src/runtime.ts:11035`) and joins them to the agent's instructions with a blank line (`packages/core/src/runtime.ts:11093`). An absent `skills` key means every registered skill; `skills: []` means none (`packages/core/src/types.ts:1183-1188`, `packages/core/src/skills.ts:27-38`).
 
 </details>
 
@@ -746,7 +746,7 @@ The tests for both solutions are in `examples/docs/tutorials/agent-skills/challe
 
 <details><summary>Source</summary>
 
-Every named skill's full instructions are joined into the system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11091`); `triggers` are read into metadata and nothing else reads them (`packages/core/src/capability-packs.ts:1747`). The held-out eval passes no trial count (`packages/core/src/harness-os/sdk/define-skill.ts:198-208`), so each probe runs once per side (`packages/core/src/capability-empowerment.ts:76`), and admission is a flag on the handle (`packages/core/src/harness-os/sdk/define-skill.ts:70-71`). The pack's root path is part of the fingerprinted manifest (`packages/core/src/capability-packs.ts:488-495`), `sourceVersion` is copied into it as given (`packages/core/src/capability-packs.ts:492`), and the pinned-version gate passes when that string is not empty (`packages/core/src/capability-packs.ts:560-565`).
+Every named skill's full instructions are joined into the system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:11093`); `triggers` are read into metadata and nothing else reads them (`packages/core/src/capability-packs.ts:1747`). The held-out eval passes no trial count (`packages/core/src/harness-os/sdk/define-skill.ts:198-208`), so each probe runs once per side (`packages/core/src/capability-empowerment.ts:76`), and admission is a flag on the handle (`packages/core/src/harness-os/sdk/define-skill.ts:70-71`). The pack's root path is part of the fingerprinted manifest (`packages/core/src/capability-packs.ts:488-495`), `sourceVersion` is copied into it as given (`packages/core/src/capability-packs.ts:492`), and the pinned-version gate passes when that string is not empty (`packages/core/src/capability-packs.ts:560-565`).
 
 </details>
 

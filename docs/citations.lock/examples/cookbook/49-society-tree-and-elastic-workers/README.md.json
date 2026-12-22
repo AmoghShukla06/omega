@@ -22,6 +22,7 @@
       "packages/core/src/society-tree.ts:1643-1654": [{ "text": "if (options.verifyNode !== undefined && !escalated) {", "sha": "614d11a3880d" }],
       "packages/core/src/society-tree.ts:1658-1700": [{ "text": "if (treeWorkBlockReason(options) === undefined && tokenBudget?.blockReason() === undefined && !escalated", "sha": "4c2f0f8e541d" }],
       "packages/core/src/society-tree.ts:1825-1853": [{ "text": "const subArtifacts = [...subResults.values()]", "sha": "4dadc9919b96" }],
+      "packages/core/src/society-tree.ts:1972-1985": [{ "text": "const blockReason = treeWorkBlockReason(options) ?? tokenBudget.blockReason();", "sha": "1a30582d3f94" }],
       "packages/core/src/society-tree.ts:2070-2080": [{ "text": "const maxWallClockMs = options.maxWallClockMs ?? options.runtimeOptions?.termination?.maxWallClockMs", "sha": "ca1a8a0e2164" }],
       "packages/core/src/society-tree.ts:2205-2222": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "7666e1af7bcb" }],
       "packages/core/src/society-tree.ts:669": [{ "text": "if (subCharter.budget.depthRemaining <= 0) return null;", "sha": "0515c6bce0fd" }],

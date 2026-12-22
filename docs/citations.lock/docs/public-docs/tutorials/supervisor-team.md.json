@@ -40,6 +40,7 @@
       "packages/core/src/society-runtime.ts:4265-4271": [{ "text": "const workerInput = [", "sha": "d4fee2719d7e" }],
       "packages/core/src/society-runtime.ts:4265-4283": [{ "text": "const workerInput = [", "sha": "57efdc3a9bd1" }],
       "packages/core/src/society-runtime.ts:4346-4370": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "50a3b2edcd64" }],
+      "packages/core/src/society-runtime.ts:4435-4462": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "1c97f3788b4e" }],
       "packages/core/src/society-runtime.ts:4466": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "4cf45f55f64d" }],
       "packages/core/src/society-runtime.ts:4466-4518": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "d7ccc084813a" }],
       "packages/core/src/society-runtime.ts:4492-4518": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],

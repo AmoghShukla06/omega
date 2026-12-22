@@ -24,6 +24,7 @@
       "packages/core/src/runtime.ts:4820-4831": [{ "text": "// VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a", "sha": "811f93c2a241" }],
       "packages/core/src/runtime.ts:7281-7311": [{ "text": "const deniedByAgent = deniedToolNames.has(call.name);", "sha": "2aaf5345d17d" }],
       "packages/core/src/runtime.ts:7551-7594": [{ "text": "// ToolRegistry owns schema validation. Run its side-effect-free preflight before approval,", "sha": "2bae77316512" }],
+      "packages/core/src/runtime.ts:7552-7596": [{ "text": "// ToolRegistry owns schema validation. Run its side-effect-free preflight before approval,", "sha": "dfaf3734f3d6" }],
       "packages/core/src/runtime.ts:8120-8155": [{ "text": "let approval: ToolApprovalDecision;", "sha": "eac81bfcb0ce" }],
       "packages/core/src/runtime.ts:8286-8327": [{ "text": "// Pre-action authorization (default-OFF). A default-deny lease decided BEFORE the tool runs —", "sha": "4fb0289bf057" }],
       "packages/core/src/runtime.ts:8329-8377": [{ "text": "// P-14 Syscall boundary (DEFAULT-OFF). Authorize the tool's declared capability requirements", "sha": "1a1ad12aab05" }],

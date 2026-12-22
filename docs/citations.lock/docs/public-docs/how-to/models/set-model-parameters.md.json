@@ -6,6 +6,7 @@
       "packages/core/src/model-call-deadline.ts:78-329": [{ "text": "/**", "sha": "5093a2255bf3" }],
       "packages/core/src/model-provider-http-error.ts:126-130": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "272350436126" }],
       "packages/core/src/models.ts:1629-1685": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "ea0f88cf5c0e" }],
+      "packages/core/src/models.ts:1629-1691": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "4c9d171b8c43" }],
       "packages/core/src/models.ts:1675-1682": [{ "text": "...(reasoningEffort && openRouter.reasoning === undefined ? { reasoning_effort: reasoningEffort } : {}),", "sha": "6f9273ea129c" }],
       "packages/core/src/models.ts:1679-1682": [{ "text": "...(() => {", "sha": "ef0e53680c53" }],
       "packages/core/src/models.ts:1704-1711": [{ "text": "", "sha": "0eb5729c0243" }],
