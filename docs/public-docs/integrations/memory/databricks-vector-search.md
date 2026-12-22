@@ -179,7 +179,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-databricks-vector-search.ts:380-382`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-databricks-vector-search.ts:380-382`.
 
 </details>
 

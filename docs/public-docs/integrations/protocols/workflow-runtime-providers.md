@@ -41,7 +41,7 @@ Serve an Omega graph workflow, or a job of your own, behind the [runtime-adapter
 
 <details><summary>Source</summary>
 
-The local provider's server, routes and address (`packages/workflow-local-provider/src/index.ts:167-240`, `packages/workflow-local-provider/src/index.ts:397-451`); the request checks (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the graph provider wraps it (`packages/workflow-graph-provider/src/index.ts:223-238`); the kit protocol (`packages/workflow-runtime-adapter/src/index.ts:317`); the bin (`packages/workflow-runtime-adapter/package.json:12-14`).
+The local provider's server, routes and address (`packages/workflow-local-provider/src/index.ts:182-255`, `packages/workflow-local-provider/src/index.ts:412-466`); the request checks (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the graph provider wraps it (`packages/workflow-graph-provider/src/index.ts:223-238`); the kit protocol (`packages/workflow-runtime-adapter/src/index.ts:317`); the bin (`packages/workflow-runtime-adapter/package.json:12-14`).
 
 </details>
 
@@ -376,7 +376,7 @@ The same checks without a kit are `runOmegaWorkflowRuntimeAdapterConformance`; `
 
 <details><summary>Source</summary>
 
-The gates and the status rule (`packages/workflow-runtime-adapter/src/index.ts:417-899`, `packages/workflow-runtime-adapter/src/index.ts:1395-1405`); the request-boundary gates (`packages/workflow-runtime-adapter/src/request-boundary-gates.ts:42-182`, `packages/workflow-runtime-adapter/src/metadata-approvals-gate.ts:34-139`); the kit and its `ready` (`packages/workflow-runtime-adapter/src/index.ts:959-1047`); the package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:789-883`).
+The gates and the status rule (`packages/workflow-runtime-adapter/src/index.ts:417-899`, `packages/workflow-runtime-adapter/src/index.ts:1395-1405`); the request-boundary gates (`packages/workflow-runtime-adapter/src/request-boundary-gates.ts:42-182`, `packages/workflow-runtime-adapter/src/metadata-approvals-gate.ts:34-139`); the kit and its `ready` (`packages/workflow-runtime-adapter/src/index.ts:959-1047`); the package kits (`packages/workflow-local-provider/src/index.ts:348-400`, `packages/workflow-graph-provider/src/index.ts:789-883`).
 
 </details>
 
@@ -443,7 +443,7 @@ The kit CLI: module loading, exit code and output files (`packages/workflow-runt
 
 <details><summary>Source</summary>
 
-Stored answers and defaults (`packages/workflow-local-provider/src/index.ts:460-595`); the refusals and their codes (`packages/workflow-local-provider/src/request-boundary.ts:32-203`, `packages/workflow-local-provider/src/index.ts:473-483`, `packages/workflow-local-provider/src/index.ts:602-613`); what each request-boundary gate passes on (`packages/workflow-runtime-adapter/src/request-boundary-gates.ts:42-182`); graph failures become `failed` answers (`packages/workflow-graph-provider/src/index.ts:528-544`), among them a `workflowResumes` entry that names an approval step (`packages/workflow-graph-provider/src/index.ts:404-409`); a thrown handler becomes a stored `failed` job and a `500` (`packages/workflow-local-provider/src/index.ts:500-513`), and any other error in a request is answered `500` instead of reaching Node (`packages/workflow-local-provider/src/index.ts:185-195`).
+Stored answers and defaults (`packages/workflow-local-provider/src/index.ts:475-610`); the refusals and their codes (`packages/workflow-local-provider/src/request-boundary.ts:32-203`, `packages/workflow-local-provider/src/index.ts:488-498`, `packages/workflow-local-provider/src/index.ts:617-628`); what each request-boundary gate passes on (`packages/workflow-runtime-adapter/src/request-boundary-gates.ts:42-182`); graph failures become `failed` answers (`packages/workflow-graph-provider/src/index.ts:528-544`), among them a `workflowResumes` entry that names an approval step (`packages/workflow-graph-provider/src/index.ts:404-409`); a thrown handler becomes a stored `failed` job and a `500` (`packages/workflow-local-provider/src/index.ts:515-528`), and any other error in a request is answered `500` instead of reaching Node (`packages/workflow-local-provider/src/index.ts:200-210`).
 
 </details>
 

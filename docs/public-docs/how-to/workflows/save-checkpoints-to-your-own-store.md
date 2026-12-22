@@ -141,7 +141,7 @@ export async function resumeRelease(saver: SqliteCheckpointSaver, threadId: stri
 
 <details><summary>Source</summary>
 
-The checkpoint and its state: `packages/core/src/workflow.ts:456-476`, `packages/core/src/workflow.ts:4736-4757`, `packages/core/src/workflow.ts:4867-4889`. Checkpoints taken and emitted, each awaited before the loop goes on: `packages/core/src/workflow.ts:1742-1758`, `packages/core/src/workflow.ts:1960-1973`. The runner's options: `packages/core/src/workflow.ts:554-667`. `app.runWorkflow` registers the tools: `packages/core/src/framework.ts:2423-2437`. Omega's SQLite stores open `node:sqlite` too: `packages/core/src/sqlite.ts:2536-2549`.
+The checkpoint and its state: `packages/core/src/workflow.ts:456-476`, `packages/core/src/workflow.ts:4736-4757`, `packages/core/src/workflow.ts:4867-4889`. Checkpoints taken and emitted, each awaited before the loop goes on: `packages/core/src/workflow.ts:1742-1758`, `packages/core/src/workflow.ts:1960-1973`. The runner's options: `packages/core/src/workflow.ts:554-667`. `app.runWorkflow` registers the tools: `packages/core/src/framework.ts:2423-2437`. Omega's SQLite stores open `node:sqlite` too: `packages/core/src/sqlite.ts:2534-2538`.
 
 </details>
 

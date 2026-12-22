@@ -13,7 +13,7 @@
       "packages/cli/src/workflow-run-store-command.ts:307-316": [{ "text": "function workflowStatusFromArgs(args: string[]): AgentWorkflowRunStatus | undefined {", "sha": "9dc706c31aad" }],
       "packages/cli/src/workflow-run-store-command.ts:73-91": [{ "text": "async function workflowGet(args: string[]): Promise<number> {", "sha": "917fad5119b8" }],
       "packages/cli/src/workflow-run-store-path.ts:43-49": [{ "text": "{", "sha": "6561d1cec0bb" }],
-      "packages/core/src/sqlite.ts:1863-1870": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "08c001fc8289" }],
+      "packages/core/src/sqlite.ts:1852-1859": [{ "text": "export class SqliteWorkflowRunStore implements WorkflowRunStore {", "sha": "08c001fc8289" }],
       "packages/core/src/workflow-child-run-evidence.test.ts:67-120": [{ "text": "describe(\"child workflow runs in evidence and agent-run counts\", () => {", "sha": "96e881f3ea23" }],
       "packages/core/src/workflow-expiry-sweep.ts:93-107": [{ "text": "", "sha": "702347c80506" }],
       "packages/core/src/workflow-nested.ts:311-321": [{ "text": "const record: AgentWorkflowChildRun = {", "sha": "18ff055bd527" }],

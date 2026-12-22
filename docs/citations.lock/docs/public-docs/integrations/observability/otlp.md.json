@@ -11,7 +11,8 @@
       "packages/core/src/otel-egress-delivery.ts:118-124": [{ "text": "const response = await settings.fetch(url, {", "sha": "757e2bd581f0" }],
       "packages/core/src/otel-egress-delivery.ts:66-67": [{ "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }, { "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }],
       "packages/core/src/otel-egress-delivery.ts:96-127": [{ "text": "export async function postWithRetry(", "sha": "0a6aa24b5fd7" }, { "text": "export async function postWithRetry(", "sha": "0a6aa24b5fd7" }],
-      "packages/core/src/otel-egress.ts:1006-1015": [{ "text": "private async post(request: OtelTransportRequest): Promise<boolean> {", "sha": "edf7b9cbfcd7" }, { "text": "private async post(request: OtelTransportRequest): Promise<boolean> {", "sha": "edf7b9cbfcd7" }],
+      "packages/core/src/otel-egress.ts:1006-1015": [{ "text": "private async post(request: OtelTransportRequest): Promise<boolean> {", "sha": "edf7b9cbfcd7" }],
+      "packages/core/src/otel-egress.ts:1007-1012": [{ "text": "const binary = request.protobufBody;", "sha": "95c3bd17d2c3" }],
       "packages/core/src/otel-egress.ts:1020-1022": [{ "text": "this.failedPosts += outcome.failedAttempts;", "sha": "1047ce0793c5" }, { "text": "this.failedPosts += outcome.failedAttempts;", "sha": "1047ce0793c5" }],
       "packages/core/src/otel-egress.ts:1113-1130": [{ "text": "private withAllowedAttributes(span: OtlpSpan): OtlpSpan {", "sha": "fa5d5c1706f6" }],
       "packages/core/src/otel-egress.ts:1134-1148": [{ "text": "private envelope(spans: readonly OtlpSpan[]): OtlpTraceExportRequest {", "sha": "e8893638b174" }],
@@ -32,14 +33,15 @@
       "packages/core/src/otel-egress.ts:720-736": [{ "text": "private enforceQueueBound(): void {", "sha": "80f439477fa6" }],
       "packages/core/src/otel-egress.ts:756-765": [{ "text": "private oldestTraceId(): string | undefined {", "sha": "02ef4c34ba54" }],
       "packages/core/src/otel-egress.ts:911-926": [{ "text": "private async sweepStaleTraces(): Promise<void> {", "sha": "9c696e3fa314" }, { "text": "private async sweepStaleTraces(): Promise<void> {", "sha": "9c696e3fa314" }],
-      "packages/core/src/otel-egress.ts:969-976": [{ "text": "let allDelivered = traceEncoded;", "sha": "d322658b6065" }, { "text": "let allDelivered = traceEncoded;", "sha": "d322658b6065" }],
+      "packages/core/src/otel-egress.ts:969-971": [{ "text": "let allDelivered = traceEncoded;", "sha": "a232f4cf5bbf" }],
+      "packages/core/src/otel-egress.ts:970": [{ "text": "for (const request of requests) if (request.spanCount > 0 && !(await this.post(request))) allDelivered = false;", "sha": "c8412e796059" }],
       "packages/core/src/otel-egress.ts:995-1001": [{ "text": "const requests: OtelTransportRequest[] = [];", "sha": "a371b2066096" }, { "text": "const requests: OtelTransportRequest[] = [];", "sha": "a371b2066096" }],
       "packages/core/src/otel-export.ts:134-222": [{ "text": "*/", "sha": "ab4807a0de4d" }],
       "packages/core/src/otel-export.ts:30-45": [{ "text": "/** OTLP span kind enum (subset Omega emits). https://opentelemetry.io/docs/specs/otlp/ */", "sha": "bb5d541b0f2a" }],
       "packages/core/src/otel-genai-metrics.ts:255-260": [{ "text": "const requestHeaders = new Headers(headers);", "sha": "4e5a9a5512dd" }],
       "packages/core/src/otel-genai-metrics.ts:40-48": [{ "text": "export function startOtelGenAiMetrics(env: Readonly<Record<string, string | undefined>>, headers: Readonly<Record<string, string>>) {", "sha": "779816035c39" }],
       "packages/core/src/otel-genai-spans.ts:432-437": [{ "text": "return {", "sha": "9c7a8974204c" }],
-      "packages/core/src/runtime.ts:2372-2377": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
+      "packages/core/src/runtime.ts:2374-2379": [{ "text": "/** The resolved `spendBudget` option; see {@link OmegaRuntimeOptions.spendBudget}. */", "sha": "e1de74ab630b" }]
     }
   }
 }

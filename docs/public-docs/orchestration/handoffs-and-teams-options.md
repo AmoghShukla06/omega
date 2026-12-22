@@ -317,7 +317,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4976-5054`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1828`, `:1953` and `:1989`).
+`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4976-5054`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1828`, `:1975` and `:2011`).
 
 </details>
 

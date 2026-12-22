@@ -25,7 +25,7 @@
       "packages/memory/src/backends/memory-databricks-vector-search.ts:96-119": [{ "text": "export function createDatabricksVectorSearchFetchClient(options: DatabricksVectorSearchFetchClientOptions): DatabricksVectorSearchTransport {", "sha": "c71a6efda49a" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }]
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }]
     }
   }
 }

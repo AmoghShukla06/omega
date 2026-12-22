@@ -56,9 +56,9 @@ Text output names the turns folded and kept, the size before and after, and `/hi
 
 <details><summary>Source</summary>
 
-Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:104-156`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:167-199`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1710-1720`. Line-mode dispatch: `packages/cli/src/chat-command.ts:2841-2879`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:3979-4006`.
+Pressure, framing and re-arming: `packages/cli/src/chat/auto-compaction.ts:8-16`, `packages/cli/src/chat/auto-compaction.ts:39-65`. Reading and saving the preference: `packages/cli/src/chat/auto-compaction.ts:104-156`; wording of the notices: `packages/cli/src/chat/auto-compaction.ts:167-199`. The receipt reads the saved preference under the launch override: `packages/cli/src/chat/slash-command-composition.ts:1712-1722`. Line-mode dispatch: `packages/cli/src/chat-command.ts:2891-2929`; full-screen policy and notices: `packages/cli/src/chat/tui/live-controller.ts:4029-4056`.
 
-Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1712-1865`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:678-758`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
+Summary requests, refusal paths, usage and adoption: `packages/cli/src/chat/slash-command-composition.ts:1714-1867`. Summary focus and receipts: `packages/cli/src/chat/compact-surface.ts:678-758`. Credential masking: `packages/core/src/summarizer-transcript-mask.ts:21-49`.
 
 
 </details>

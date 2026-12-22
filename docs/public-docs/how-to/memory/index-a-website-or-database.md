@@ -112,7 +112,7 @@ export async function cite(store: MemoryStore, text: string) {
 
 <details><summary>Source</summary>
 
-The source URI of a query: `packages/memory/src/ingest/connector-database.ts:354-357`. What each chunk's `metadata.ingest` holds: `packages/memory/src/ingest/pipeline.ts:462-497`.
+The source URI of a query: `packages/memory/src/ingest/connector-database.ts:354-357`. What each chunk's `metadata.ingest` holds: `packages/memory/src/ingest/pipeline.ts:463-498`.
 
 </details>
 <!-- /steps -->
@@ -144,7 +144,7 @@ Run the same two syncs again on a schedule. A page is stored as document `acme-s
 
 <details><summary>Source</summary>
 
-The document id: `packages/memory/src/ingest/source-pull.ts:176-178`. Replacement is keyed on the document id and the whole tenancy: `packages/memory/src/ingest/pipeline.ts:311-318`.
+The document id: `packages/memory/src/ingest/source-pull.ts:176-178`. Replacement is keyed on the document id and the whole tenancy: `packages/memory/src/ingest/pipeline.ts:312-319`.
 
 </details>
 
@@ -156,7 +156,7 @@ The document id: `packages/memory/src/ingest/source-pull.ts:176-178`. Replacemen
 
 <details><summary>Source</summary>
 
-`crawlPuller` runs `crawlSite` and then parses the pages it kept: `packages/memory/src/ingest/connector-crawl.ts:359-370`. `ingestMemoryDocument` chunks text it is handed: `packages/memory/src/ingest/pipeline.ts:183-195`. `chunkMemoryDocument` detects the format and routes to its chunker: `packages/memory/src/ingest/chunk-dispatch.ts:85-88`. The prose chunker takes plain text and Markdown: `packages/memory/src/ingest/chunk.ts:75-83`.
+`crawlPuller` runs `crawlSite` and then parses the pages it kept: `packages/memory/src/ingest/connector-crawl.ts:359-370`. `ingestMemoryDocument` chunks text it is handed: `packages/memory/src/ingest/pipeline.ts:184-196`. `chunkMemoryDocument` detects the format and routes to its chunker: `packages/memory/src/ingest/chunk-dispatch.ts:85-88`. The prose chunker takes plain text and Markdown: `packages/memory/src/ingest/chunk.ts:75-83`.
 
 </details>
 
@@ -183,7 +183,7 @@ The document id: `packages/memory/src/ingest/source-pull.ts:176-178`. Replacemen
 
 <details><summary>Source</summary>
 
-The binding error: `packages/memory/src/ingest/pipeline.ts:143-152`. Per-document failures: `packages/memory/src/ingest/source-pull.ts:273-283`.
+The binding error: `packages/memory/src/ingest/pipeline.ts:144-153`. Per-document failures: `packages/memory/src/ingest/source-pull.ts:273-283`.
 
 </details>
 

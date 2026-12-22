@@ -11,7 +11,7 @@
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-50": [{ "text": "export type ChatTaskPlanRole =", "sha": "a97a5f52cc2c" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1689-1692": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1725-1728": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/file-trace-sink.ts:45-64": [{ "text": "export class FileTraceSink implements TraceStore {", "sha": "f8e325125fbf" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
@@ -25,10 +25,10 @@
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],
-      "packages/core/src/runtime.ts:2114-2122": [{ "text": "readonly contextManager?: RuntimeContextManager;", "sha": "98af6a4968ee" }],
-      "packages/core/src/runtime.ts:3961-3975": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "cd2adc3f5363" }],
-      "packages/core/src/runtime.ts:8921-8930": [{ "text": "});", "sha": "ed0951ab80fd" }],
-      "packages/core/src/runtime.ts:9609-9647": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "a631f957f97e" }],
+      "packages/core/src/runtime.ts:2116-2124": [{ "text": "readonly contextManager?: RuntimeContextManager;", "sha": "98af6a4968ee" }],
+      "packages/core/src/runtime.ts:4015-4029": [{ "text": "for (const tool of (ownField(options, \"strictToolAllowlist\") === true && agent.tools?.length === 0 ? [] : this.tools.list(agent.tools)).filter((listed) => !deniedToolNames.has(listed.name))) {", "sha": "bf67c6e23f09" }],
+      "packages/core/src/runtime.ts:9305-9317": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "9155c5724fc7" }],
+      "packages/core/src/runtime.ts:9611-9649": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "a631f957f97e" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1967-1976": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2815-2819": [{ "text": "for (const provider of providers) {", "sha": "3c3b3e785382" }],
@@ -59,12 +59,12 @@
       "packages/core/src/workflow-validation.ts:474-476": [{ "text": "// Every cycle must go through a loop edge that declares how it ends (workflow-loop-validation.ts).", "sha": "22895db17ae9" }],
       "packages/core/src/workflow.ts:1005-1021": [{ "text": "/**", "sha": "3156edc39a9b" }],
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/backends/memory-pgvector.ts:466": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
+      "packages/memory/src/backends/memory-pgvector.ts:474": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11809-11841": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
-      "packages/memory/src/stores/memory.ts:12099-12102": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12902-12904": [{ "text": "* ({@link matchesScopedIdentity}); the remaining gates are ordinary query filters.", "sha": "d49659311b82" }],
-      "packages/memory/src/stores/memory.ts:12937-12943": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
+      "packages/memory/src/stores/memory.ts:11844-11877": [{ "text": "/** Store attempts share discovery dependencies with gist; direct callers validate only supplied records. */", "sha": "add7cf2ecbe3" }],
+      "packages/memory/src/stores/memory.ts:12135-12138": [{ "text": "for (const record of records) {", "sha": "5ec7735b1b8a" }],
+      "packages/memory/src/stores/memory.ts:12938-12940": [{ "text": "if (!query.scopes.includes(record.scope)) {", "sha": "e65865bedbed" }],
+      "packages/memory/src/stores/memory.ts:12973-12979": [{ "text": "if (!matchesScopedIdentity(record, query)) {", "sha": "e75c26a416b8" }]
     }
   }
 }

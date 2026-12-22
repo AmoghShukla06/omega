@@ -82,7 +82,7 @@ The collector stays local, and the CLI and outage parts stay on the echo and scr
 
 <details><summary>Source</summary>
 
-The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:5672-5736`).
+The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:5674-5738`).
 
 </details>
 
@@ -124,7 +124,7 @@ The composition matters. Evals, workflow evals and simulations read a run's trac
 
 <details><summary>Source</summary>
 
-The variables and their defaults (`packages/core/src/otel-egress.ts:1296-1362`, `packages/core/src/otel-egress.ts:360-364`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:422-425`); per-trace sampling (`packages/core/src/otel-egress.ts:444-453`); the runtime's default sink (`packages/core/src/runtime.ts:2374-2376`) and the composite it builds (`packages/core/src/default-trace-sink.ts:279-317`).
+The variables and their defaults (`packages/core/src/otel-egress.ts:1296-1362`, `packages/core/src/otel-egress.ts:360-364`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:422-425`); per-trace sampling (`packages/core/src/otel-egress.ts:444-453`); the runtime's default sink (`packages/core/src/runtime.ts:2376-2378`) and the composite it builds (`packages/core/src/default-trace-sink.ts:279-317`).
 
 </details>
 
@@ -173,7 +173,7 @@ Omega's own ids (`trace_…`, `span_…`) are rewritten into the 32- and 16-hex-
 
 <details><summary>Source</summary>
 
-A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:634-640`); delivery and span batching are at `packages/core/src/otel-egress.ts:939-1003`, with retries at `packages/core/src/otel-egress.ts:1005-1023`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:840-846`, `packages/core/src/runtime.ts:9926-9940`). The OTLP ids are normalized at `packages/core/src/otel-egress.ts:409-414`; `flush` is at `packages/core/src/otel-egress.ts:776-793`, `close` at `packages/core/src/otel-egress.ts:856-877`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:562-571`.
+A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:634-640`); delivery and span batching are at `packages/core/src/otel-egress.ts:939-1003`, with retries at `packages/core/src/otel-egress.ts:1005-1023`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:840-846`, `packages/core/src/runtime.ts:9928-9942`). The OTLP ids are normalized at `packages/core/src/otel-egress.ts:409-414`; `flush` is at `packages/core/src/otel-egress.ts:776-793`, `close` at `packages/core/src/otel-egress.ts:856-877`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:562-571`.
 
 </details>
 
@@ -267,7 +267,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-The model span's attributes (`packages/core/src/otel-genai-spans.ts:441-478`); the evals' `trace unavailable` result (`packages/core/src/eval-judge-checks.ts:10-69`), which workflow evals and simulations give too (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); retries with backoff, then a counted drop (`packages/core/src/otel-egress.ts:981-999`, `packages/core/src/otel-egress.ts:1299-1319`); the bounded queue (`packages/core/src/otel-egress.ts:704-714`); the excluded stream kinds (`packages/core/src/otel-egress.ts:354-358`); the idle and age sweep (`packages/core/src/otel-egress.ts:882-903`).
+The model span's attributes (`packages/core/src/otel-genai-spans.ts:441-478`); the evals' `trace unavailable` result (`packages/core/src/eval-judge-checks.ts:10-69`), which workflow evals and simulations give too (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); retries with backoff, then a counted drop (`packages/core/src/otel-egress.ts:981-999`, `packages/core/src/otel-egress.ts:1349-1354`); the bounded queue (`packages/core/src/otel-egress.ts:704-714`); the excluded stream kinds (`packages/core/src/otel-egress.ts:354-358`); the idle and age sweep (`packages/core/src/otel-egress.ts:882-903`).
 
 </details>
 
