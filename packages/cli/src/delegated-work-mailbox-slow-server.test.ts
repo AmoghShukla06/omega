@@ -481,6 +481,26 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     );
   }, 30_000);
 
+  it("says which delivery stays claimed while an answer command without a time limit runs", async () => {
+    limit.settleMs = 600;
+    const flags = answerWith("setTimeout(()=>console.log('this one'),2_000)", 0);
+    const says =
+      "is still running after 0.6 s and has no time limit (its timeout is 0). Delivery slow-server-work stays claimed until it ends.";
+    const hosted = await run(askAndEnd, ...flags);
+    expect(delivered).toEqual(["which one?", "this one", "the final answer"]);
+    expect(hosted.err.split(says)).toHaveLength(2);
+    expect(hosted.code).toBe(0);
+  }, 30_000);
+
+  it("says the same with a local mailbox", async () => {
+    limit.settleMs = 600;
+    const flags = answerWith("setTimeout(()=>console.log('this one'),2_000)", 0);
+    const { code, err, stored } = await runLocal(askAndEnd, ...flags);
+    expect(stored).toEqual(["which one?", "this one", "the final answer"]);
+    expect(err).toContain("Delivery slow-server-work stays claimed until it ends.");
+    expect(code).toBe(0);
+  }, 30_000);
+
   it("adds what was not confirmed to a summary given with --ack-summary", async () => {
     failDelivery = (nth) => (nth === 2 ? 503 : undefined);
     await run(worker(0, 0), "--ack-summary", "Checked by hand");

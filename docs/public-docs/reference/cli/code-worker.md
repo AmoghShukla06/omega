@@ -299,7 +299,7 @@ The `--spend-*` flags also accept `--flag=value`. A `--spend-` flag that is not 
 | `--worker-control-answer-command <cmd>` (also `--worker-question-answer-command`) | none | Run this command with the question as JSON on standard input. What it prints is the answer. |
 | `--worker-control-answer-arg <arg>` (also `--worker-question-answer-arg`) | none | Repeatable. Arguments for the answer command. |
 | `--worker-control-answer-cwd <dir>` (also `--worker-question-answer-cwd`) | none | The answer command's directory. |
-| `--worker-control-answer-timeout-ms <n>` (also `--worker-question-answer-timeout-ms`) | none | The answer command's deadline. |
+| `--worker-control-answer-timeout-ms <n>` (also `--worker-question-answer-timeout-ms`) | `10000` | The answer command's deadline. `0` means no deadline. |
 | `--worker-control-answer-json <json>` (also `--worker-question-answer-json`) | none | A structured answer with content and evidence references. |
 | `--worker-control-answer <text>` (also `--worker-question-answer`) | none | A fixed answer. |
 | `--worker-control-answer-file <path>` (also `--worker-question-answer-file`) | none | Read the answer from a file. |

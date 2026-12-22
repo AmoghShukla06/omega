@@ -150,6 +150,23 @@ describe("delegated-work mailbox worker event parser", () => {
     expect(parser.undeliveredAnswers.map((error) => error.lineNumber)).toEqual([2]);
   });
 
+  it("says once that a step without a time limit is still going, and nothing about steps that end in time", async () => {
+    const said: number[] = [];
+    const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (event, _signal, reached) => {
+      reached("stored", Number.POSITIVE_INFINITY);
+      await new Promise((resolve) => setTimeout(resolve, event.content === "slow" ? 700 : 20));
+      reached("answering");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }, 200, (seconds) => { said.push(seconds); });
+    const line = (content: string) => `OMEGA_TURN {"kind":"question","content":"${content}"}\n`;
+    await parser.onChunk("stdout", line("fast") + line("slow") + line("fast")); // the worker still runs: nothing closes the parser
+    expect(said).toEqual([0.2]);
+    await parser.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(said).toEqual([0.2]);
+    expect(parser.errors).toEqual([]);
+  });
+
   it("does not say that a server gave no answer when it was the answer that took too long", async () => {
     const parser = createDelegatedWorkMailboxWorkerEventStreamParser([], async (_event, _signal, reached) => {
       reached("stored", 100);

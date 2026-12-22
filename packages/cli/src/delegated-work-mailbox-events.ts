@@ -115,7 +115,9 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   args: string[],
   /** Delivers one event. If it has more to do once the event is stored, such as getting an answer, it reports each step to `reached`. */
   onEvent: (event: DelegatedWorkMailboxWorkerEvent, signal: AbortSignal, reached: DelegatedWorkMailboxWorkerEventProgress) => Promise<void>,
-  settleMs: number = DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS
+  settleMs: number = DELEGATED_WORK_MAILBOX_WORKER_EVENT_SETTLE_MS,
+  /** Called once when a step that has no time limit has taken `settleMs`, also while the worker still runs. */
+  onEndlessStep?: (seconds: number) => void
 ): DelegatedWorkMailboxWorkerEventStreamParser {
   const prefixes = delegatedWorkMailboxWorkerEventPrefixes(args);
   const maxEvents = Math.max(1, optionalInt(args, "--worker-event-max") ?? 100);
@@ -130,8 +132,14 @@ export function createDelegatedWorkMailboxWorkerEventStreamParser(
   const giveUp = new AbortController();
   let limitMs = settleMs;
   let restart = (): void => {};
+  let endless: ReturnType<typeof setTimeout> | undefined;
   const progressed = (extraMs = 0): void => {
     limitMs = settleMs + extraMs;
+    clearTimeout(endless);
+    if (limitMs === Number.POSITIVE_INFINITY && onEndlessStep !== undefined) {
+      endless = setTimeout(() => { onEndlessStep(settleMs / 1000); }, settleMs);
+      endless.unref();
+    }
     restart();
   };
   let deliveries: Promise<void> = Promise.resolve();

@@ -314,7 +314,7 @@ export async function delegatedWorkMailboxRunCommand(
           if (answerDelivery !== undefined) {
             interactiveWorkerEventDeliveries.push(answerDelivery);
           }
-        }, workerEventSettleMs)
+        }, workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery.id, seconds); })
       : undefined;
     const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
       ? await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
@@ -714,7 +714,7 @@ async function delegatedWorkMailboxRunRemote(
               interactiveWorkerEventDeliveries.push(hostedAnswerDelivery);
             }
           }
-        }), workerEventSettleMs)
+        }), workerEventSettleMs, (seconds) => { warnOfEndlessAnswerCommand(delivery.id, seconds); })
       : undefined;
     const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
       ? await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
@@ -978,6 +978,14 @@ function warnOfUndeliveredWorkerEvents(parser: UndeliveredWorkerEvents, subagent
   process.stderr.write(
     `omega delegated-work mailbox-run:${undeliveredWorkerEventsNote(parser)} The first: ${cutForDisplay(first.reason.trim(), 1_000, "...")}\n` +
     `The worker's output is kept in subagent session ${subagentSessionId} (${storePath}).\n`
+  );
+}
+
+/** Without a time limit nothing else would ever say why the run does not end. */
+function warnOfEndlessAnswerCommand(deliveryId: string, seconds: number): void {
+  process.stderr.write(
+    `omega delegated-work mailbox-run: the command that answers the worker's question is still running after ${seconds} s and has no time limit (its timeout is 0). ` +
+    `Delivery ${deliveryId} stays claimed until it ends. Give it a limit with --worker-control-answer-timeout-ms.\n`
   );
 }
 
