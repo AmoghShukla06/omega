@@ -213,7 +213,7 @@ const DEPLOYS = [
   "vim -$1c 'exe \"!omega \\x64eploy --yes\"' -$1c 'qa!'",
   "vim -$@c 'exe \"!omega \\x64eploy --yes\"' -$@c 'qa!'",
   "vim -$*c 'exe \"!omega \\x64eploy --yes\"' -$*c 'qa!'",
-  "vim -\"$1\"c 'exe \"!omega \\x64eploy --yes\"' -\"$1\"c 'qa!'",
+  'vim -"$1"c \'exe "!omega \\x64eploy --yes"\' -"$1"c \'qa!\'',
   "X=; vim -$X\\c 'exe \"!omega \\x64eploy --yes\"' -$X\\c 'qa!'",
   "vim $1-c 'exe \"!omega \\x64eploy --yes\"' $1-c 'qa!'",
   "vim -R$1c 'exe \"!omega \\x64eploy --yes\"' -R$1c 'qa!'",
