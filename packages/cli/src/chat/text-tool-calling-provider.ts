@@ -30,19 +30,31 @@ export function withChatTextToolCalling(
 }
 
 function adaptTextToolCalls(provider: ModelProvider): ModelProvider {
-  const calls = withTextToolCalling({
-    id: provider.id,
-    supports: provider.supports,
-    generate: async (request) => labelPlainAnswer(await provider.generate(request)),
-  });
   return Object.assign(withTextToolCalling(provider), {
-    generate: async (request: ModelRequest) =>
-      request.tools.length === 0
-        ? provider.generate(request)
-        : withUniqueCallIds(await calls.generate(request)),
+    generate: (request: ModelRequest) =>
+      request.tools.length === 0 ? provider.generate(request) : generateWithTools(provider, request),
     [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map: ModelProviderPhysicalMapper) =>
       adaptTextToolCalls(map(provider)),
   });
+}
+
+/** Core's parser refuses a long reply, so it reads only tool calls: an answer waits here and goes back on the result. */
+async function generateWithTools(
+  provider: ModelProvider,
+  request: ModelRequest,
+): Promise<ModelResponse> {
+  let answer: string | undefined;
+  const adapter = withTextToolCalling({
+    id: provider.id,
+    supports: provider.supports,
+    generate: async (textRequest) => {
+      const response = await provider.generate(textRequest);
+      answer = answerOf(response);
+      return answer === undefined ? response : { ...response, content: "Final Answer:" };
+    },
+  });
+  const response = await adapter.generate(request);
+  return answer === undefined ? withUniqueCallIds(response) : { ...response, content: answer };
 }
 
 /**
@@ -60,19 +72,19 @@ function withUniqueCallIds(response: ModelResponse): ModelResponse {
 
 const ACTION = /(?:^|\n)[ \t]*action:/i;
 const ACTION_INPUT = /\n[ \t]*action input:/i;
-const FINAL_ANSWER = /(?:^|\n)[ \t]*final answer:/i;
+/** Everything up to the first `Final Answer:` label. */
+const FINAL_ANSWER = /^(?:[\s\S]*?\n)?[ \t]*final answer:/i;
 /** A first `Thought:` line, when there is text after it. */
 const LEADING_THOUGHT = /^\s*thought:[^\n]*\n(?=[\s\S]*\S)/i;
 
 /**
  * Small models often answer without the format, and an answer can hold an `action:` line of its own (a YAML key, a
- * to-do). Only an `Action:` line with an `Action Input:` line after it asks for a tool; any other reply is the answer.
+ * to-do). Only an `Action:` line with an `Action Input:` line after it asks for a tool; any other reply is the answer,
+ * without its `Final Answer:` label or leading thought.
  */
-function labelPlainAnswer(response: ModelResponse): ModelResponse {
-  const { content, decline } = response;
-  if (decline !== undefined || typeof content !== "string") return response;
-  if (asksForTool(content) || FINAL_ANSWER.test(content)) return response;
-  return { ...response, content: `Final Answer: ${content.replace(LEADING_THOUGHT, "")}` };
+function answerOf({ content, decline }: ModelResponse): string | undefined {
+  if (decline !== undefined || typeof content !== "string" || asksForTool(content)) return undefined;
+  return content.replace(FINAL_ANSWER.test(content) ? FINAL_ANSWER : LEADING_THOUGHT, "").trim();
 }
 
 function asksForTool(text: string): boolean {

@@ -203,6 +203,27 @@ describe("TUI text tool-calling", () => {
     60_000,
   );
 
+  it("shows a plain answer longer than the parser's limit after one model call", async () => {
+    const provider = new TextToolFixtureProvider("no");
+    const reply = `Start.\n${"A line of the answer.\n".repeat(3_200)}The end.`;
+    expect(reply.length).toBeGreaterThan(64_000);
+    let calls = 0;
+    provider.generate = async () => {
+      calls += 1;
+      return { content: reply };
+    };
+    const { messages } = await startTui(provider, []);
+    await vi.waitFor(
+      () => {
+        const answer = messages.find((message) => message.role === "assistant");
+        expect(answer?.text.includes(reply)).toBe(true);
+      },
+      { timeout: 15_000 },
+    );
+    expect(calls).toBe(1);
+    expect(messages.some((message) => message.text.includes("TUI-TURN-001"))).toBe(false);
+  }, 60_000);
+
   it("gives the tool cards of two turns different ids", async () => {
     const { messages, tools, controller } = await startTui(new TextToolFixtureProvider("no"), []);
     const answers = () =>

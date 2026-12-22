@@ -101,6 +101,33 @@ describe("withChatTextToolCalling", () => {
     expect(requests).toHaveLength(1);
   });
 
+  // Core's parser refuses a reply over 64,000 characters.
+  it.each([
+    ["just under the parser's limit", "", 63_990],
+    ["over it", "", 70_000],
+    ["over it, after a final answer label", "Thought: done.\nFinal Answer: ", 70_000],
+  ])("keeps the whole of a long answer %s, in one model call", async (_name, label, length) => {
+    const answer = `Start ${"x".repeat(length - 10)} end`;
+    const { provider, requests } = scripted([label + answer], "no");
+    const response = await adapt(provider).adapted.generate(ask());
+    expect(response.content === answer).toBe(true);
+    expect(response.usage).toMatchObject({ totalTokens: 15 });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("shows the answer to a re-ask, and never an earlier answer in place of a tool call", async () => {
+    const reasked = scripted(["Action: nope\nAction Input: {}", "Hello!"], "no");
+    const reply = await adapt(reasked.provider).adapted.generate(ask());
+    expect(reply).toMatchObject({ content: "Hello!", usage: { totalTokens: 30 } });
+
+    const { adapted } = adapt(scripted(["Hello!", ACTION], "no").provider);
+    expect((await adapted.generate(ask())).content).toBe("Hello!");
+    expect(await adapted.generate(ask())).toMatchObject({
+      content: "",
+      toolCalls: [{ name: "file_read" }],
+    });
+  });
+
   it("gives the calls of two turns different ids, though history keeps only text", async () => {
     const { adapted } = adapt(scripted([ACTION], "no").provider);
     const mapped = adapted[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!((inner) => inner);
