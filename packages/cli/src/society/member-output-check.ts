@@ -4,8 +4,9 @@
  * returned a bare `{"findings":[]}`, and both read as a delivered result.
  *
  * - {@link societyMemberOutputConcern}: a member that used no tool and returned an empty result (`[]`, `{}`,
- *   `{"findings":[]}`, nothing), or, on a goal that needs the workspace, said explicitly that it had no access to the
- *   files, the repository or the tools its part needed. A member that used a tool acted, whatever it concluded.
+ *   `{"findings":[]}`, nothing), or, on a goal that needs the workspace (it names files there, or asks to read, search
+ *   or audit the repository), said explicitly that it had no access to the files, the repository or the tools its part
+ *   needed. A member that used a tool acted, whatever it concluded.
  * - {@link societyProviderRefusal}: a model call the provider refused for its content (a refusal stop, a content
  *   filter, a safeguard), however it arrived, even as an HTTP 500. The same input is refused again, so it is not retried.
  */
@@ -82,17 +83,24 @@ export function societyMemberOutputConcern(
   return undefined;
 }
 
-/** A goal that asks about the repository, the workspace or the codebase. */
-const WORKSPACE_GOAL =
-  /\b(?:repo|repository|workspace|codebase|code\s+base|working\s+directory|source\s+tree)\b/iu;
+/**
+ * A goal that asks to read, search or audit the repository, the workspace or its files: a verb and, after only
+ * determiners, what it acts on ("scan our entire codebase", "read the repo"). A bare noun is not an ask: "this snippet
+ * is from our repo: ..." carries its own input. A negated verb ("no need to read the repo") is not one either.
+ */
+const WORKSPACE_ASK = new RegExp(
+  String.raw`(?<!(?:\bnot|\bnever|n['’]t|\bno\s+need\s+to)\s+)\b(?:read|scan|audit|search|open|inspect|examine|explore|browse|grep|crawl|list|summari[sz]e|(?:go|look|walk)\s+through)\s+(?:(?:all|any|each|every|the|this|that|these|those|its|my|our|your|their|entire|whole|full|of)\s+)*(?:repositor(?:y|ies)|repo|workspace|codebase|code\s+base|working\s+directory|source\s+(?:tree|files)|files|folders|directories)\b`,
+  "iu",
+);
 
 /**
- * Whether a goal needs the workspace: it names a file or directory that exists under `root`, or asks about the
- * repository, the workspace or the codebase. A goal that carries its own input (code pasted inline) does not, so a
- * member that answers it without a tool is never read as unable to act, whatever it wrote.
+ * Whether a goal needs the workspace: it names a file or directory that exists under `root`, or asks to read, search
+ * or audit the repository, the workspace or its files ({@link WORKSPACE_ASK}). A goal that carries its own input (code
+ * pasted inline) does not, so a member that answers it without a tool is never read as unable to act, whatever it
+ * wrote.
  */
 export function societyGoalNeedsWorkspace(goal: string, root: string): boolean {
-  if (WORKSPACE_GOAL.test(goal)) return true;
+  if (WORKSPACE_ASK.test(goal)) return true;
   const base = path.resolve(root);
   const tokens = goal
     .slice(0, 20_000)

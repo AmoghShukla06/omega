@@ -694,7 +694,7 @@ export interface ElasticChatTurnInput {
    */
   readonly splitByParts?: boolean;
   /**
-   * The request needs the workspace (it names files that exist there, or asks about the repository): only then is a
+   * The request needs the workspace (it names files there, or asks to read, search or audit the repository): only then is a
    * member that used no tool and wrote that it had no access to the files or no tools read as unable to do its part.
    * Without it, only an empty result is. `omega society run` sets it from the goal (`societyGoalNeedsWorkspace`).
    */

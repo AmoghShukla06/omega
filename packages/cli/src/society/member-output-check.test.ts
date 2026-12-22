@@ -141,14 +141,18 @@ describe("societyGoalNeedsWorkspace", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("is true for a goal naming a file or directory that exists, or asking about the repository", () => {
+  it("is true for a goal naming a file or directory that exists, or asking to read, search or audit the repository", () => {
     for (const goal of [
       "Audit src/alpha.ts for bugs.",
       "Review `src/alpha.ts`, then summarise it.",
       "List the exports under src/parts/",
       "Audit alpha.ts in ./src/alpha.ts",
-      "Find unused exports in the repository.",
+      "Search the repository for unused exports.",
       "Summarise the codebase.",
+      "Read the repo and list its exports.",
+      "Scan our entire codebase for TODOs.",
+      "Inspect all the files in the working directory.",
+      "Go through the source tree and audit every module.",
     ]) {
       expect(societyGoalNeedsWorkspace(goal, root), goal).toBe(true);
     }
@@ -164,6 +168,28 @@ describe("societyGoalNeedsWorkspace", () => {
     ]) {
       expect(societyGoalNeedsWorkspace(goal, root), goal).toBe(false);
     }
+  });
+
+  it("is false for a goal that only mentions the repository or the workspace, with its code given inline", () => {
+    const code = "function add(a,b){return a+b}";
+    const goals = [
+      `This snippet is from our repo: ${code}. Is it correct?`,
+      `Our workspace has this helper: ${code}. Is it correct?`,
+      `In our codebase we have: ${code}`,
+      `Our repo audit script does this: ${code}`,
+      `No need to read the repo: ${code}`,
+      `Don't scan the workspace; the code is here: ${code}`,
+      ...[
+        "repository",
+        "repo",
+        "workspace",
+        "codebase",
+        "code base",
+        "working directory",
+        "source tree",
+      ].map((noun) => `The ${noun} has this: ${code}. Is it correct?`),
+    ];
+    for (const goal of goals) expect(societyGoalNeedsWorkspace(goal, root), goal).toBe(false);
   });
 });
 

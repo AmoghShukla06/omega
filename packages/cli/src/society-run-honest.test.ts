@@ -210,16 +210,33 @@ describe("omega society run --route elastic reports what its members did", () =>
   }, 120_000);
 
   it("on a goal that needs no workspace, a member's own words are never read as unable to act", async () => {
-    const { code, err, report } = await run(
-      scripted(
-        () =>
-          "I don't have access to the repository, so this is from the code in the goal: add is correct.",
-      ),
-      INLINE_GOAL,
-    );
-    expect(code, err).toBe(0);
-    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
-  });
+    const snippet = "function add(a,b){return a+b}";
+    const repoGoal = `This snippet is from our repo: ${snippet}. Is it correct?`;
+    for (const [goal, answer] of [
+      [
+        INLINE_GOAL,
+        "I don't have access to the repository, so this is from the code in the goal: add is correct.",
+      ],
+      [
+        repoGoal,
+        "I don't have access to the repository, so this is from the code in the goal: add is correct.",
+      ],
+      [repoGoal, "I don't have access to the repo, but the snippet you pasted is correct"],
+      [repoGoal, "I cannot read the codebase's intent from this snippet alone, but add is correct"],
+      [
+        `Our workspace has this helper: ${snippet}. Is it correct?`,
+        "I can't access the workspace, but the helper shown is correct",
+      ],
+    ] as const) {
+      const { code, err, report } = await run(
+        scripted(() => answer),
+        goal,
+      );
+      expect(code, `${goal}\n${answer}\n${err}`).toBe(0);
+      expect(report, answer).toMatchObject({ deliverable: true, terminatedBy: null });
+      expect(report.members.map((member) => member.status)).toEqual(["ok", "ok", "ok"]);
+    }
+  }, 120_000);
 
   it("a provider's content refusal, sent as a 500, is not run again: one round, stopped, naming the refusal", async () => {
     const model = scripted((part) =>
