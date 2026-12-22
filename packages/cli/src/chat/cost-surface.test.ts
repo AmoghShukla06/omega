@@ -156,6 +156,27 @@ describe("cache accounting", () => {
   });
 });
 
+describe("cache accounting without a price", () => {
+  it.each(["/cost", "/cost --json"])("%s names no saving when the model has no known price", (line) => {
+    const out = capture();
+    createCostSlashCommand<void>({
+      io: { stdout: out.stdout },
+      json: false,
+      getCost: () => ({
+        inputTokens: 2_000,
+        outputTokens: 100,
+        usd: 0,
+        priced: false,
+        cacheReadInputTokens: 1_500,
+        cacheWriteInputTokens: 500,
+        cacheSavingsUsd: 0
+      })
+    }).run(line, undefined);
+    expect(out.text()).toContain("1500");
+    expect(out.text()).not.toMatch(/saved|estimatedSavingsUsd/u);
+  });
+});
+
 function costWorkflowReceipt(): ChatWorkflowTurnReceipt {
   return {
     protocol: "omega-chat-workflow-turn-receipt/v0",

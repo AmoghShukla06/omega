@@ -141,7 +141,7 @@ export function chatCacheStatus(cost: ChatCacheCostSource): ChatCacheStatus | un
     cacheWriteInputTokens: write,
     cacheWrite1hInputTokens: write1h,
     ...(rate !== undefined ? { hitRate: rate } : {}),
-    ...(cost.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: cost.cacheSavingsUsd } : {}),
+    ...((cost.cacheSavingsUsd ?? 0) > 0 ? { estimatedSavingsUsd: cost.cacheSavingsUsd! } : {}), // 0 also means "no price known"
     ...(cost.lastCacheTurn !== undefined ? { lastTurn: cost.lastCacheTurn } : {}),
     ...(cost.cacheMissNotice !== undefined ? { cacheMissNotice: cost.cacheMissNotice } : {})
   };

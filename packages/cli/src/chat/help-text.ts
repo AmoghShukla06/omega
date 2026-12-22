@@ -70,7 +70,7 @@ export function chatHelpText(): string {
     ...helpOption("--max-budget-usd <n>", "Hard USD spend cap across lead, delegates, verifiers and retries; stops new billable calls (exit 3) and refuses unpriced routes."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."), ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
     ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
-    ...helpOption("--allow-metered-failover", "Let a subscription route fail over to a metered API-key route without asking (charges apply); headless runs need it."),
+    ...helpOption("--allow-metered-failover", "Full-screen chat: at a subscription's limit, move to a metered API-key route without asking (charges apply). No effect in -p, --json or --classic."),
     ...helpOption("--retry-window <seconds>", "After the normal retry/failover budget, keep a trace-free turn pending through transient provider errors for this many seconds. Off by default; capped at 24 hours."),
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
     ...helpOption("--no-record-tool-arguments", "Omit tool args from turn records. Default: kept, masked (OMEGA_RECORD_TOOL_ARGUMENTS=0)."),
