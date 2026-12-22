@@ -28,7 +28,7 @@
       "packages/core/src/azure-openai-embedder.ts:188-194": [{ "text": "try {", "sha": "81c07d5e7eee" }],
       "packages/core/src/azure-openai-embedder.ts:35": [{ "text": "export const AZURE_OPENAI_DEFAULT_EMBEDDING_DIM = 1536 as const;", "sha": "71b8ec42839b" }],
       "packages/core/src/azure-openai-embedder.ts:84-213": [{ "text": "export function createAzureOpenAIEmbedder(options: AzureOpenAIEmbedderOptions): BatchMemoryEmbedder {", "sha": "c2ba6c596fec" }],
-      "packages/core/src/bedrock-embedder.ts:133-248": [{ "text": "export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "6ac854774426" }],
+      "packages/core/src/bedrock-embedder.ts:133-249": [{ "text": "export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "8b49b92a0ac6" }],
       "packages/core/src/cohere-embedder.ts:105-148": [{ "text": "export function createCohereEmbedder(options: CohereEmbedderOptions): BatchMemoryEmbedder {", "sha": "fca2e456fab5" }],
       "packages/core/src/fail-soft-embedder.ts:128-134": [{ "text": "try {", "sha": "398b5439126e" }],
       "packages/core/src/fail-soft-embedder.ts:65-151": [{ "text": "export function createFailSoftEmbedder(spec: FailSoftEmbedderSpec): BatchMemoryEmbedder {", "sha": "10859576b666" }],

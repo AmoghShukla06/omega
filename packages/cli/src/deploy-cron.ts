@@ -309,7 +309,7 @@ export async function deployCronCommand(
   const self = tokenMark(target.token);
   switch (parsed.verb) {
     case "create": {
-      const route = parsed.thread === undefined ? "/studio/v1/crons" : `/studio/v1/threads/${encodeURIComponent(parsed.thread)}/crons`;
+      const route = parsed.thread === undefined ? "/studio/v1/crons" : `/studio/v1/threads/${pathSegment(parsed.thread)}/crons`;
       const view = await deploymentRequest(target, "POST", route, {
         schedule: parsed.schedule, input: parsed.input,
         ...(parsed.timezone === undefined ? {} : { timezone: parsed.timezone }), ...(parsed.entry === undefined ? {} : { entry: parsed.entry })
@@ -330,7 +330,7 @@ export async function deployCronCommand(
     }
     case "pause":
     case "resume": {
-      const view = await deploymentRequest(target, "PATCH", `/studio/v1/crons/${encodeURIComponent(parsed.cronId!)}`, { paused: parsed.verb === "pause" }) as StudioCronView;
+      const view = await deploymentRequest(target, "PATCH", `/studio/v1/crons/${pathSegment(parsed.cronId!)}`, { paused: parsed.verb === "pause" }) as StudioCronView;
       target.emit(view, [parsed.verb === "pause"
         ? `Paused cron ${view.id} on ${target.label}; it fires nothing until it is resumed.`
         : `Resumed cron ${view.id} on ${target.label}; next run ${view.nextRunAt ?? "none"}.`]);
@@ -339,7 +339,7 @@ export async function deployCronCommand(
     case "update":
     case "run": {
       const running = parsed.verb === "run";
-      const route = `/studio/v1/crons/${encodeURIComponent(ownField(parsed, "cronId")!)}${running ? "/run" : ""}`;
+      const route = `/studio/v1/crons/${pathSegment(ownField(parsed, "cronId")!)}${running ? "/run" : ""}`;
       const answer = await deploymentRequest(target, running ? "POST" : "PATCH", route, running ? undefined : ownField(parsed, "update"), true);
       const id = plainObject(answer) ? ownField(answer, "id") : undefined;
       const threadId = plainObject(answer) ? ownField(answer, "threadId") : undefined;
@@ -355,7 +355,7 @@ export async function deployCronCommand(
       return 0;
     }
     case "delete": {
-      const deleted = await deploymentRequest(target, "DELETE", `/studio/v1/crons/${encodeURIComponent(parsed.cronId!)}`);
+      const deleted = await deploymentRequest(target, "DELETE", `/studio/v1/crons/${pathSegment(parsed.cronId!)}`);
       target.emit(deleted, [`Deleted cron ${parsed.cronId!} from ${target.label}.`]);
       return 0;
     }
@@ -558,3 +558,4 @@ export { deploymentRequest };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { displayText } from "./display-cut.js";
+import { pathSegment } from "./path-segment.js";

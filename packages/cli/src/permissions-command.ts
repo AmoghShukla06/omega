@@ -471,7 +471,7 @@ async function decideWatchedPermissionPrompt(
     return;
   }
   const approved = answer === "y" || answer === "yes";
-  const response = await postServerJson(serverUrl, `/tool-permissions/${encodeURIComponent(permissionId)}/decision`, {
+  const response = await postServerJson(serverUrl, `/tool-permissions/${pathSegment(permissionId)}/decision`, {
     approved,
     reviewerId: "omega-permissions-watch",
     reason: approved ? "Approved from omega permissions watch." : "Rejected from omega permissions watch.",
@@ -596,6 +596,7 @@ function matchPatternsFlag(args: string[]): { readonly given: boolean; readonly 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { environmentVariableNameForMessage } from "./environment-variable-name.js";
 import type { PermissionMatchPatterns } from "@omega/core";
+import { pathSegment } from "./path-segment.js";
 
 /**
  * The `omega permissions` entry the CLI dispatches to: {@link permissionsCommand}, plus `trust-directory status`, the

@@ -20,7 +20,7 @@
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:256-259": [{ "text": "const detailHidden = (count: number): string | undefined => {", "sha": "fbd89e8a3ffb" }],
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:289-317": [{ "text": "const detailCap = tier === \"full\" ? 4 : 2;", "sha": "0fbc782d0b05" }],
       "packages/cli/src/chat/tui/live-controller.ts:6668-6671": [{ "text": "});", "sha": "a3c333a016d2" }],
-      "packages/cli/src/chat/tui/managed-controller.ts:603-614": [{ "text": "const publishApproval = (approval: ManagedApproval): void => {", "sha": "886dbd54b114" }],
+      "packages/cli/src/chat/tui/managed-controller.ts:604-615": [{ "text": "const publishApproval = (approval: ManagedApproval): void => {", "sha": "886dbd54b114" }],
       "packages/cli/src/chat/tui/workspace-events.ts:145-159": [{ "text": "case \"approval_request\":", "sha": "bb5a67e2977f" }],
       "packages/cli/src/permissions-command.ts:94-122": [{ "text": "return valueAfter(args, \"--permission-store\") ?? \".omega/tool-permissions.json\";", "sha": "9629da6b934c" }],
       "packages/cli/src/web-approval-gate.ts:117-122": [{ "text": "}", "sha": "485e0d8d9e4c" }],

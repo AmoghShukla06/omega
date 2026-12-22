@@ -29,6 +29,7 @@ import type {
   TuiStatus,
   TuiTool
 } from "./types.js";
+import { isPathSegment, pathSegment } from "../../path-segment.js";
 
 type ManagedConversationStatus = "active" | "waiting_approval" | "done" | "error" | "canceled";
 
@@ -276,7 +277,7 @@ function normalizeBaseUrl(value: string): string {
 }
 
 function managedUrl(baseUrl: string, conversationId: string, suffix: string): string {
-  return `${baseUrl}/workspace/conversations/${encodeURIComponent(conversationId)}${suffix}`;
+  return `${baseUrl}/workspace/conversations/${pathSegment(conversationId)}${suffix}`;
 }
 
 function statusLabel(status: ManagedConversationStatus, phase?: string): string {
@@ -373,7 +374,7 @@ function managedArtifact(event: ManagedStreamEvent): ManagedArtifact | undefined
   const artifact = asRecord(event.artifact);
   if (
     artifact === undefined ||
-    typeof artifact.id !== "string" ||
+    typeof artifact.id !== "string" || !isPathSegment(artifact.id) ||
     typeof artifact.name !== "string" ||
     typeof artifact.sha256 !== "string"
   ) return undefined;

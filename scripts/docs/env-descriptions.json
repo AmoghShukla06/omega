@@ -2065,7 +2065,7 @@
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
-      "description": "Sets the control-plane base URL for Studio project deployments from `omega dev` in place of the local Docker default and requires `OMEGA_CONTROL_PLANE_TOKEN`; use HTTPS (HTTP only for loopback) without credentials, query or fragment (`packages/cli/src/dev/dev-start.ts:111`, `packages/agent-server/src/deploy/protocol.ts:346-367`)."
+      "description": "Sets the control-plane base URL for Studio project deployments from `omega dev` in place of the local Docker default and requires `OMEGA_CONTROL_PLANE_TOKEN`; use HTTPS (HTTP only for loopback) without credentials, query or fragment (`packages/cli/src/dev/dev-start.ts:111`, `packages/agent-server/src/deploy/protocol.ts:349-370`)."
     },
     "OMEGA_STUDIO_TOKEN": {
       "group": "Stores and paths",

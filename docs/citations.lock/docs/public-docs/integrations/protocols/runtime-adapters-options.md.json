@@ -36,7 +36,7 @@
       "packages/core/src/runtime-adapters.ts:2360-2366": [{ "text": "function applyLimit<T>(records: readonly T[], limit?: number): T[] {", "sha": "8ff98e3959eb" }],
       "packages/core/src/runtime-adapters.ts:2368-2384": [{ "text": "function sanitizeRuntimeAdapterManifestForStore(manifest: OmegaRuntimeAdapterManifest): OmegaRuntimeAdapterManifest {", "sha": "6ee8879bc43a" }],
       "packages/core/src/runtime-adapters.ts:258-266": [{ "text": "export interface OmegaRuntimeAdapterReadinessRecordFilter {", "sha": "97d5b9864270" }],
-      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "1745163060d5" }],
+      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "53b5614be8fe" }],
       "packages/core/src/runtime-adapters.ts:268-309": [{ "text": "export interface OmegaRuntimeAdapterLifecycle {", "sha": "e2c2a5b59b8a" }],
       "packages/core/src/runtime-adapters.ts:2696-2708": [{ "text": "function runtimeAdapterLifecycleSummary(", "sha": "ad1e1af17fc8" }],
       "packages/core/src/runtime-adapters.ts:2747-2794": [{ "text": "function normalizeRuntimeAdapterCredentialBindings(", "sha": "1ef20940b3c1" }],

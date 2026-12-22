@@ -906,7 +906,7 @@ Each test skips, and prints how to run it, when its server or key is missing.
 
 <details><summary>Source</summary>
 
-`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-248`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
+`packages/core/src/cohere-embedder.ts:105-148`, `packages/core/src/bedrock-embedder.ts:133-249`, and the fallback loop they share, `packages/core/src/fail-soft-embedder.ts:65-151`.
 
 </details>
 
