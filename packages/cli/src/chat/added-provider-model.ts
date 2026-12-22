@@ -20,6 +20,7 @@ interface AddedProvider {
   readonly id: string;
   /** The model ids it lists; empty for a provider with no models yet. */
   readonly models: readonly string[];
+  readonly defaultModel?: string;
 }
 
 /** Backends that take `<vendor>/<model>` as their own model ids, so a slash there names no provider of the user's. */
@@ -53,10 +54,17 @@ function addedProviderNamed(name: string, env: NodeJS.ProcessEnv): AddedProvider
   }
 }
 
+function providerLists(provider: AddedProvider, model: string): boolean {
+  return provider.defaultModel === model || provider.models.includes(model);
+}
+
 /** True when `backend`, one of Omega's own or a provider the user added, has `model` word for word among its model ids. */
 function backendLists(backend: string, model: string, env: NodeJS.ProcessEnv): boolean {
   const own = chatProviderCatalogEntryForBackend(backend);
-  if (own === undefined) return addedProviderNamed(backend, env)?.models.includes(model) === true;
+  if (own === undefined) {
+    const added = addedProviderNamed(backend, env);
+    return added !== undefined && providerLists(added, model);
+  }
   return (
     own.defaultModel === model ||
     catalogModelIdsForVendor(own.backend).includes(model) ||
@@ -73,14 +81,19 @@ function backendLists(backend: string, model: string, env: NodeJS.ProcessEnv): b
  *   flag alone says where the text may go;
  * - the backend in force lists the whole text as one of its model ids, as a proxy that serves `other/model` does, and
  *   as Omega's own vendors do whose ids start with an organization (`meta-llama/...` on together);
- * - only a saved backend is in force (`savedBackend`) and it takes `<vendor>/<model>` as model ids.
+ * - `--backend`, or the backend saved with this same model, already names the provider and it does not list the rest:
+ *   the prefix is then part of the model's own id, as in a saved `moonshotai/Kimi-K2` on a provider named `moonshotai`;
+ * - only a saved backend is in force (`saved`) and it takes `<vendor>/<model>` as model ids.
  *
  * Otherwise the provider named in `--model` is used over a saved backend, as `--model openai:<model>` is.
+ *
+ * A launch comes through here more than once (the full-screen chat applies the config, then its start does), and the
+ * second time a saved or split-off backend reads as typed. The result is therefore one this function leaves as it is.
  */
 export function addedProviderModelArgs(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-  savedBackend?: string,
+  saved: { readonly backend?: string; readonly model?: string } = {},
 ): readonly string[] {
   if (args.some((arg) => arg.startsWith("--backend="))) return args;
   const model = valueAfter(args, "--model")?.trim();
@@ -89,7 +102,7 @@ export function addedProviderModelArgs(
   const provider = addedProviderNamed(match[1]!, env);
   if (provider === undefined) return args;
   const flagged = args.includes("--backend");
-  const inForce = (flagged ? valueAfter(args, "--backend") : savedBackend)?.trim();
+  const inForce = (flagged ? valueAfter(args, "--backend") : saved.backend)?.trim();
   const inForceIsNamed = inForce?.toLowerCase() === provider.id.toLowerCase();
   if (flagged && !inForceIsNamed) return args;
   if (
@@ -100,9 +113,21 @@ export function addedProviderModelArgs(
   )
     return args;
   if (inForce !== undefined && backendLists(inForce, model!, env)) return args;
+  const rest = match[3]!;
+  const isOwnId = flagged || (inForceIsNamed && saved.model === model);
+  if (isOwnId && !providerLists(provider, rest)) return args;
   const out = [...args];
-  out[args.indexOf("--model") + 1] = match[3]!;
+  out[args.indexOf("--model") + 1] = withoutRepeatedPrefix(provider, rest);
   return flagged ? out : [...out, "--backend", provider.id];
+}
+
+/** `model` as `--backend <provider> --model <model>` runs it: a repeated prefix comes off before a model it lists. */
+function withoutRepeatedPrefix(provider: AddedProvider, model: string): string {
+  if (providerLists(provider, model)) return model;
+  const id = provider.id.toLowerCase();
+  const repeated = [`${id}/`, `${id}:`].some((prefix) => model.toLowerCase().startsWith(prefix));
+  const rest = model.slice(id.length + 1);
+  return repeated && providerLists(provider, rest) ? rest : model;
 }
 
 /**

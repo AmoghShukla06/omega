@@ -796,7 +796,7 @@ export function formatChatConfigDiagnostics(
 }
 
 export function augmentArgsWithConfig(launchArgs: readonly string[], config: ChatConfig, env: NodeJS.ProcessEnv = process.env): string[] {
-  const args = addedProviderModelArgs(launchArgs, env, config.backend), out = [...args];
+  const args = addedProviderModelArgs(launchArgs, env, config), out = [...args];
   if (config.backend !== undefined && valueAfter(args, "--backend") === undefined) {
     out.push("--backend", config.backend);
   }
@@ -834,7 +834,7 @@ export function augmentArgsWithConfig(launchArgs: readonly string[], config: Cha
   if (config.costBudgetUsd !== undefined && valueAfter(args, "--cost-budget-usd") === undefined) {
     out.push("--cost-budget-usd", String(config.costBudgetUsd));
   }
-  return out;
+  return [...addedProviderModelArgs(out, env)]; // the saved pair, read as the same pair given as flags
 }
 
 export function projectChatConfigPath(workspaceRoot: string): string {

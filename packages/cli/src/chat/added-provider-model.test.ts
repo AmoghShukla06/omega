@@ -15,6 +15,8 @@ import {
   setModelRegistryProjectRoot,
 } from "../connect/model-registry-overlay.js";
 import { addedProviderModelArgs } from "./added-provider-model.js";
+import { augmentArgsWithConfig, loadChatConfig } from "./config.js";
+import { oneShotFailureContext } from "./one-shot-turn-failure.js";
 import { profileConnectStore } from "./profiles.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { isKeylessFallbackRefusal } from "./backend-resolution.js";
@@ -146,13 +148,12 @@ describe("--model names a provider the user added", () => {
   });
 
   it("the prefix comes off when --backend or the saved backend is that provider", async () => {
-    expect((await launch(["--backend", "alpha", "--model", "alpha/small"])).sent).toBe(
-      "alpha.test small",
-    );
+    const small = { sent: "alpha.test small", header: "small" };
+    expect(await launch(["--backend", "alpha", "--model", "alpha/small"])).toEqual(small);
     save({ backend: "alpha" });
-    expect((await launch(["--model", "alpha/small"])).sent).toBe("alpha.test small");
+    expect(await launch(["--model", "alpha/small"])).toEqual(small);
     save({ backend: "alpha", model: "alpha/small" });
-    expect((await launch([])).sent).toBe("alpha.test small");
+    expect(await launch([])).toEqual(small);
   });
 
   it("a --backend that names another provider wins, and gets the text as typed", async () => {
@@ -203,7 +204,7 @@ describe("--model names a provider the user added", () => {
   it("a saved openrouter or gateway keeps <vendor>/<model>, which is how it names models", () => {
     for (const saved of ["openrouter", "gateway", "omega"]) {
       const args = ["--model", "alpha/small"];
-      expect(addedProviderModelArgs(args, env, saved), saved).toBe(args);
+      expect(addedProviderModelArgs(args, env, { backend: saved }), saved).toBe(args);
     }
   });
 
@@ -230,7 +231,7 @@ describe("--model names a provider the user added", () => {
       "empty",
     ]);
     save({ backend: "beta" });
-    expect(addedProviderModelArgs(["--model", "empty/m1"], env, "beta")).toEqual([
+    expect(addedProviderModelArgs(["--model", "empty/m1"], env, { backend: "beta" })).toEqual([
       "--model",
       "m1",
       "--backend",
@@ -258,6 +259,82 @@ describe("--model names a provider the user added", () => {
     });
     resetModelRegistryCache();
     expect(addedProviderModelArgs(args, env)).toEqual(["--model", "m", "--backend", "fromrepo"]);
+  });
+});
+
+describe("a model whose own id starts with the provider's id", () => {
+  const OWN = "moonshotai/Kimi-K2-Thinking";
+  const kept = { sent: `moonshotai.test ${OWN}`, header: OWN };
+
+  // `models` is optional in providers.json, so the default is the one model this provider lists.
+  const addMoonshot = (more: Record<string, unknown> = {}) => {
+    env = { ...env, MOONSHOT_TEST_KEY: "placeholder" };
+    writeFileSync(
+      path.join(home, "providers.json"),
+      JSON.stringify({
+        providers: [
+          {
+            id: "moonshotai",
+            kind: "openai-compatible",
+            baseUrl: "https://moonshotai.test/v1",
+            apiKeyEnv: "MOONSHOT_TEST_KEY",
+            defaultModel: "moonshotai/Kimi-K2",
+            ...more,
+          },
+        ],
+      }),
+    );
+  };
+
+  /** The launch as the line chat makes it, and as the full-screen chat does: with the config applied once before. */
+  const launchBoth = async (args: readonly string[]) => {
+    const line = await launch(args);
+    const applied = augmentArgsWithConfig(args, loadChatConfig(project, env), env);
+    expect(await launch(applied), "full-screen").toEqual(line);
+    return line;
+  };
+
+  it("is sent as saved, and is the model the header shows", async () => {
+    addMoonshot();
+    save({ backend: "moonshotai", model: OWN });
+    expect(await launchBoth([])).toEqual(kept);
+    expect(await launchBoth(["--model", OWN])).toEqual(kept);
+    expect(await launchBoth(["--backend", "moonshotai"])).toEqual(kept);
+  });
+
+  it("is sent by the resume command of a session that ran it", async () => {
+    addMoonshot();
+    save({ backend: "moonshotai", model: OWN });
+    const cfgArgs = augmentArgsWithConfig([], loadChatConfig(project, env), env);
+    const { resume } = oneShotFailureContext(cfgArgs, OWN, "s1", "s1");
+    expect(resume).toBe(`omega chat --session s1 --backend moonshotai --model ${OWN}`);
+    rmSync(path.join(project, ".omega", "chat.config.json"));
+    expect(await launchBoth(resume!.split(" ").slice(2))).toEqual(kept);
+  });
+
+  it.each([
+    ["alpha/alpha/unlisted", "alpha/unlisted"],
+    ["alpha:alpha/unlisted", "alpha/unlisted"],
+    ["alpha/alpha/alpha/small", "alpha/alpha/small"],
+    ["alpha/alpha/small", "small"],
+  ])(
+    "--model %s takes one prefix off, and a second only before a listed model",
+    async (typed, model) => {
+      const expected = { sent: `alpha.test ${model}`, header: model };
+      expect(await launchBoth(["--model", typed])).toEqual(expected);
+      for (const backend of ["alpha", "beta"]) {
+        save({ backend, model: "small" });
+        expect(await launchBoth(["--model", typed]), backend).toEqual(expected);
+      }
+    },
+  );
+
+  it("loses the prefix before the provider's default model, also when `models` leaves that out", async () => {
+    addMoonshot({ defaultModel: "Kimi-K2", models: ["Kimi-K1"] });
+    expect(await launchBoth(["--backend", "moonshotai", "--model", "moonshotai/Kimi-K2"])).toEqual({
+      sent: "moonshotai.test Kimi-K2",
+      header: "Kimi-K2",
+    });
   });
 });
 
