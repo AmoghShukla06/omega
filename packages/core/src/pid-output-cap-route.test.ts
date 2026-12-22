@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { InMemoryTraceSink, OmegaRuntime, PidBudgetController, ProviderRegistry, StructuredResponsesProvider } from "./index.js";
+import {
+  InMemoryTraceSink,
+  OmegaRuntime,
+  PidBudgetController,
+  ProviderRegistry,
+  resolvePidBudgetControllerOptionsFromEnv,
+  StructuredResponsesProvider
+} from "./index.js";
 
 const agent = { id: "one-shot", name: "One shot", instructions: "Answer briefly.", model: "login-route" };
 
@@ -13,7 +20,10 @@ function setup(honorsMaxOutputTokens: boolean) {
     honorsMaxOutputTokens,
     fetch: async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json({ id: "resp_1", model: "gpt-5.5", output_text: "Hello.", output: [] });
+      const response = { id: "resp_1", model: "gpt-5.5", status: "completed", output_text: "Hello.", output: [] };
+      return new Response(`data: ${JSON.stringify({ type: "response.completed", response })}\n\n`, {
+        headers: { "content-type": "text/event-stream" }
+      });
     }
   });
   return { bodies, trace, runtime: new OmegaRuntime({ providers: new ProviderRegistry().register(provider), trace }) };
@@ -55,6 +65,17 @@ describe("the budget controller's output cap", () => {
     const pidBudgetController = new PidBudgetController({ headlessAutonomous: true });
 
     await expect(runtime.run(agent, { input: "Say hello." }, { pidBudgetController, modelSettings: { maxOutputTokens: 321 } }))
+      .rejects.toThrow("does not support provider-side maxOutputTokens");
+    expect(bodies).toHaveLength(0);
+  });
+
+  it("does not drop a cap chosen with OMEGA_MAX_OUTPUT_TOKENS: the refusing route still refuses it", async () => {
+    const { bodies, runtime } = setup(false);
+    const pidBudgetController = new PidBudgetController(
+      resolvePidBudgetControllerOptionsFromEnv({ OMEGA_MAX_OUTPUT_TOKENS: "4000" }, { headlessAutonomous: true })
+    );
+
+    await expect(runtime.run(agent, { input: "Say hello." }, { pidBudgetController }))
       .rejects.toThrow("does not support provider-side maxOutputTokens");
     expect(bodies).toHaveLength(0);
   });
