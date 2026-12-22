@@ -436,10 +436,11 @@
     {
       "route": "groq",
       "capability": "image-input",
-      "expect": "yes",
+      "expect": "no",
+      "note": "`gpt-oss` reads text only: refused before the call. A Groq model that reads images takes them",
       "test": {
         "file": "examples/docs/integrations/models/im1/support.test.ts",
-        "title": "groq: image-input yes"
+        "title": "groq: image-input no"
       }
     },
     {

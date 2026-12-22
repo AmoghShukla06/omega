@@ -34,7 +34,7 @@
       "packages/core/src/models.ts:7176-7177": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "1179e54c5436" }],
       "packages/core/src/models.ts:7176-7189": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
       "packages/core/src/models.ts:7177": [{ "text": "function refuseResponsesOnlyOptions(modelSpec: string, options: CreateProviderFromModelOptions): void {", "sha": "6ce71698ccae" }],
-      "packages/core/src/models.ts:7198-7201": [{ "text": "const gateway = oneKeyGatewayProviderFromModel(modelSpec, options);", "sha": "195df65988ef" }],
+      "packages/core/src/models.ts:7198-7201": [{ "text": "const gateway = oneKeyGatewayProviderFromModel(modelSpec, options);", "sha": "4d70f3ba5fcc" }],
       "packages/core/src/models.ts:7202-7204": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],
       "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
       "packages/core/src/native-protocol-routes.ts:50-51": [{ "text": "registerNativeProtocolRoute(\"ollama\", createOllamaProviderFromModelSpec, { nativeStructuredOutput: true });", "sha": "a3c92a598147" }]
