@@ -367,7 +367,7 @@ Option contract: `packages/core/src/models.ts:10227-10240`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7000-7001`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7221-7226`, `packages/core/src/models.ts:10205-10211`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1182-1184`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:741-778`, `packages/core/src/models.ts:7045-7046`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7266-7271`, `packages/core/src/models.ts:10250-10256`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1201-1203`.
 
 </details>
 

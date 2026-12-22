@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5116-5145`. Usage from the stream: `packages/core/src/models.ts:6380-6491`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5234-5544`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7169-7181`.
+The headers: `packages/core/src/models.ts:5161-5190`. Usage from the stream: `packages/core/src/models.ts:6425-6536`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5279-5589`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7214-7226`.
 
 </details>
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:388-529`, `packages/cli/src/auth-command.ts:635-664`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-174`, `packages/cli/src/auth-command.ts:468-478`, `packages/cli/src/auth-command.ts:531-604`, `packages/cli/src/auth-command.ts:898-908`. The API-key path: `packages/cli/src/auth-command.ts:957-966`. `omega auth status`: `packages/cli/src/auth-command.ts:705-731`, `packages/cli/src/auth-claude-routes.ts:176-201`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:561-564`, `packages/cli/src/connect/backend.ts:1402-1424`. The store and its mode: `packages/cli/src/connect/store.ts:129-132`, `packages/cli/src/connect/store.ts:173-179`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5252-5259`, `packages/core/src/models.ts:5123-5135`, `packages/core/src/models.ts:3379-3384`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:388-529`, `packages/cli/src/auth-command.ts:635-664`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-174`, `packages/cli/src/auth-command.ts:468-478`, `packages/cli/src/auth-command.ts:531-604`, `packages/cli/src/auth-command.ts:923-933`. The API-key path: `packages/cli/src/auth-command.ts:982-991`. `omega auth status`: `packages/cli/src/auth-command.ts:713-756`, `packages/cli/src/auth-claude-routes.ts:176-201`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:583-586`, `packages/cli/src/connect/backend.ts:1492-1514`. The store and its mode: `packages/cli/src/connect/store.ts:131-134`, `packages/cli/src/connect/store.ts:175-181`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5297-5304`, `packages/core/src/models.ts:5168-5180`, `packages/core/src/models.ts:3423-3428`.
 
 </details>
 

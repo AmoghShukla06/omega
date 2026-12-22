@@ -65,7 +65,7 @@ These limits end the run. To end the tool loop and still get an answer, use `max
 
 <details><summary>Source</summary>
 
-- **`toolCallLimits`** checks the normal tool-bearing turn's complete plan before `onToolPlan`, approval or execution. Declined turns and tool calls returned on a final-response turn are handled earlier without this plan check; their `onToolPlan` callback can still run. The normal plan is admitted through the limiter before dispatch (`packages/core/src/runtime.ts:4262-4263`, `packages/core/src/runtime.ts:5981-5983`, `packages/core/src/runtime.ts:5985-5986`).
+- **`toolCallLimits`** checks the normal tool-bearing turn's complete plan before `onToolPlan`, approval or execution. Declined turns and tool calls returned on a final-response turn are handled earlier without this plan check; their `onToolPlan` callback can still run. The normal plan is admitted through the limiter before dispatch (`packages/core/src/runtime.ts:4265-4266`, `packages/core/src/runtime.ts:5986-5988`, `packages/core/src/runtime.ts:5990-5991`).
 
 </details>
 

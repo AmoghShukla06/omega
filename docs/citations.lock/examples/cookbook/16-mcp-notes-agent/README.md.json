@@ -4,12 +4,10 @@
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
       "packages/cli/src/chat/config.ts:684-702": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
-      "packages/cli/src/chat/mcp-bridge.ts:386": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
-      "packages/cli/src/chat/mcp-bridge.ts:433": [{ "text": "options.onClient?.(client);", "sha": "38b9f71af3ce" }],
-      "packages/cli/src/chat/mcp-bridge.ts:591": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/chat/mcp-bridge.ts:657": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
-      "packages/cli/src/chat/mcp-bridge.ts:658-686": [{ "text": "/**", "sha": "58dc05ec160f" }],
-      "packages/cli/src/chat/mcp-bridge.ts:719-752": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
+      "packages/cli/src/chat/mcp-bridge.ts:392": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
+      "packages/cli/src/chat/mcp-bridge.ts:439": [{ "text": "options.onClient?.(client);", "sha": "38b9f71af3ce" }],
+      "packages/cli/src/chat/mcp-bridge.ts:663": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
+      "packages/cli/src/chat/mcp-bridge.ts:725-758": [{ "text": "/**", "sha": "6fb9cc5e9a58" }],
       "packages/cli/src/mcp-command.ts:23": [{ "text": "* `omega mcp` — manage the MCP (Model Context Protocol) servers whose tools the chat agent bridges", "sha": "b11a3483555c" }],
       "packages/cli/src/mcp-command.ts:427": [{ "text": "return result.connected ? 0 : 1;", "sha": "233a39410c9f" }],
       "packages/cli/src/mcp-command.ts:585": [{ "text": "`omega mcp — manage Model Context Protocol servers for 'omega chat'.\\n\\n` +", "sha": "7921e1d2d047" }],
@@ -24,9 +22,9 @@
       "packages/core/src/mcp.ts:3234": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
       "packages/core/src/mcp.ts:4137": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
       "packages/core/src/mcp.ts:4799-4837": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:10963-10979": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11724-11757": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
+      "packages/core/src/runtime.ts:10975-10991": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11736-11769": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6146-6210": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
     }
   }
 }

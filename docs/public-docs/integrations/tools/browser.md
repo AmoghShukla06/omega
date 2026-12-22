@@ -700,7 +700,7 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <details><summary>Source</summary>
 
-Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1770-1781`, `packages/core/src/models.ts:3148-3162`). Memory write condition and sweep (`packages/core/src/runtime.ts:10107-10109`, `packages/core/src/runtime.ts:10203`, `packages/core/src/runtime.ts:12899-12922`, `packages/memory/src/memory-maintenance.ts:70-85`).
+Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1773-1784`, `packages/core/src/models.ts:3188-3202`). Memory write condition and sweep (`packages/core/src/runtime.ts:10119-10121`, `packages/core/src/runtime.ts:10215`, `packages/core/src/runtime.ts:12911-12934`, `packages/memory/src/memory-maintenance.ts:70-85`).
 
 </details>
 
@@ -717,7 +717,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:413-433`, `packages/core/src/runtime.ts:2834-2852`, `packages/core/src/runtime.ts:4582-4610`, `packages/core/src/runtime.ts:6202-6212`.
+`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:413-433`, `packages/core/src/runtime.ts:2837-2855`, `packages/core/src/runtime.ts:4585-4613`, `packages/core/src/runtime.ts:6214-6224`.
 
 </details>
 
@@ -725,7 +725,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-The inherited run option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); the governed agent's spec (`packages/browser-tools-provider/src/governed-agent.ts:299-305`); the authority declaration and assignment (`packages/core/src/runtime.ts:1705-1706`, `packages/core/src/runtime.ts:2421`); prompt assembly and evidence (`packages/core/src/runtime.ts:11148-11152`); opt-in, authority checks and lookup failure (`packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-142`).
+The inherited run option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); the governed agent's spec (`packages/browser-tools-provider/src/governed-agent.ts:299-305`); the authority declaration and assignment (`packages/core/src/runtime.ts:1708-1709`, `packages/core/src/runtime.ts:2424`); prompt assembly and evidence (`packages/core/src/runtime.ts:11160-11164`); opt-in, authority checks and lookup failure (`packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-142`).
 
 </details>
 
@@ -733,7 +733,7 @@ The inherited run option and forwarding (`packages/browser-tools-provider/src/go
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1638-1641`); the per-run binding (`packages/core/src/runtime.ts:2756-2761`); the tool context (`packages/core/src/runtime.ts:8132`).
+The options (`packages/core/src/runtime.ts:1641-1644`); the per-run binding (`packages/core/src/runtime.ts:2759-2764`); the tool context (`packages/core/src/runtime.ts:8144`).
 
 </details>
 
@@ -745,7 +745,7 @@ A completion-repair run gets the same options, including `run: { sessionId }`, s
 
 <details><summary>Source</summary>
 
-The inherited run option and both forwarded runs (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-345`); top-level `sessionId` normalization (`packages/browser-tools-provider/src/governed-agent.ts:424-456`); the store declaration and assignment (`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:1731`); history loading before execution and appending afterward (`packages/core/src/framework.ts:2282-2325`, `packages/core/src/framework.ts:1873-1888`); explicit-history, cancellation and append conditions (`packages/core/src/framework.ts:2140-2170`); `runAgent` delegates to the app (`packages/core/src/framework.ts:2959-2984`). Only `run` is read as per-run options, and other keys become app options (`packages/core/src/framework.ts:8545-8555`); the session id comes from `run.sessionId` or a `sessionId` on the input object (`packages/core/src/framework.ts:5454-5458`); a run with no session id gets a generated one (`packages/core/src/runtime.ts:2643`).
+The inherited run option and both forwarded runs (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-345`); top-level `sessionId` normalization (`packages/browser-tools-provider/src/governed-agent.ts:424-456`); the store declaration and assignment (`packages/core/src/framework.ts:534-540`, `packages/core/src/framework.ts:1731`); history loading before execution and appending afterward (`packages/core/src/framework.ts:2282-2325`, `packages/core/src/framework.ts:1873-1888`); explicit-history, cancellation and append conditions (`packages/core/src/framework.ts:2140-2170`); `runAgent` delegates to the app (`packages/core/src/framework.ts:2959-2984`). Only `run` is read as per-run options, and other keys become app options (`packages/core/src/framework.ts:8545-8555`); the session id comes from `run.sessionId` or a `sessionId` on the input object (`packages/core/src/framework.ts:5454-5458`); a run with no session id gets a generated one (`packages/core/src/runtime.ts:2646`).
 
 </details>
 
@@ -760,7 +760,7 @@ The inherited run option and both forwarded runs (`packages/browser-tools-provid
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-345`); declaration and default (`packages/core/src/runtime.ts:1649-1650`, `packages/core/src/runtime.ts:2367`); context binding and commit (`packages/core/src/runtime.ts:2863-2869`, `packages/core/src/runtime.ts:9979-9985`); buffering, explicit flush and identity errors (`packages/core/src/scoped-session-state.ts:227-275`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-345`); declaration and default (`packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime.ts:2370`); context binding and commit (`packages/core/src/runtime.ts:2866-2872`, `packages/core/src/runtime.ts:9991-9997`); buffering, explicit flush and identity errors (`packages/core/src/scoped-session-state.ts:227-275`).
 
 </details>
 
@@ -768,7 +768,7 @@ Inherited option and forwarding (`packages/browser-tools-provider/src/governed-a
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1651-1652`, `packages/core/src/runtime.ts:2368`); fresh app per call (`packages/core/src/framework.ts:2982-3007`); partitioning and validation (`packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1654-1655`, `packages/core/src/runtime.ts:2371`); fresh app per call (`packages/core/src/framework.ts:2982-3007`); partitioning and validation (`packages/core/src/scoped-session-state.ts:77-91`, `packages/core/src/scoped-session-state.ts:200-207`).
 
 </details>
 
@@ -776,7 +776,7 @@ Inherited option and forwarding (`packages/browser-tools-provider/src/governed-a
 
 <details><summary>Source</summary>
 
-Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-345`); declaration and assignment (`packages/core/src/runtime.ts:1655-1656`, `packages/core/src/runtime.ts:2280`); capture and extraction gates (`packages/core/src/runtime.ts:9665-9685`, `packages/core/src/runtime.ts:9772-9802`); accepted-source checks, deadline and failure handling (`packages/memory/src/ingest/pipeline.ts:663-685`, `packages/memory/src/ingest/pipeline.ts:848-850`).
+Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-345`); declaration and assignment (`packages/core/src/runtime.ts:1658-1659`, `packages/core/src/runtime.ts:2283`); capture and extraction gates (`packages/core/src/runtime.ts:9677-9697`, `packages/core/src/runtime.ts:9784-9814`); accepted-source checks, deadline and failure handling (`packages/memory/src/ingest/pipeline.ts:663-685`, `packages/memory/src/ingest/pipeline.ts:848-850`).
 
 </details>
 
@@ -784,7 +784,7 @@ Inherited option, generated spec and forwarding (`packages/browser-tools-provide
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and unconditional validation (`packages/core/src/runtime.ts:1657-1658`, `packages/core/src/runtime.ts:2371`); extraction gate (`packages/core/src/runtime.ts:9772-9775`); deadline contract, validation and cancellation (`packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:677-685`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and unconditional validation (`packages/core/src/runtime.ts:1660-1661`, `packages/core/src/runtime.ts:2374`); extraction gate (`packages/core/src/runtime.ts:9784-9787`); deadline contract, validation and cancellation (`packages/memory/src/ingest/pipeline.ts:242-256`, `packages/memory/src/ingest/pipeline.ts:677-685`).
 
 </details>
 
@@ -792,7 +792,7 @@ Inherited option and forwarding (`packages/browser-tools-provider/src/governed-a
 
 <details><summary>Source</summary>
 
-Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and default (`packages/core/src/runtime.ts:1659-1660`, `packages/core/src/runtime.ts:2372`); speaker matching and capture gating (`packages/core/src/runtime.ts:9674-9676`, `packages/core/src/runtime.ts:9665`).
+Inherited option, generated spec and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:299-327`); declaration and default (`packages/core/src/runtime.ts:1662-1663`, `packages/core/src/runtime.ts:2375`); speaker matching and capture gating (`packages/core/src/runtime.ts:9686-9688`, `packages/core/src/runtime.ts:9677`).
 
 </details>
 
@@ -802,7 +802,7 @@ Inherited option, generated spec and forwarding (`packages/browser-tools-provide
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1702-1708`, `packages/core/src/runtime.ts:2384`); error and stop reason (`packages/core/src/runtime.ts:4521-4530`); boundary after tool execution (`packages/core/src/runtime.ts:9496-9498`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1705-1711`, `packages/core/src/runtime.ts:2387`); error and stop reason (`packages/core/src/runtime.ts:4524-4533`); boundary after tool execution (`packages/core/src/runtime.ts:9508-9510`).
 
 </details>
 
@@ -1100,7 +1100,7 @@ snapshots: a started, a finished, b started, b finished
 
 <details><summary>Source</summary>
 
-`run` spreads your options, then sets the tools, the approval handler (yours, if any, asked after the gate's) and the authorizer (`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:354-380`); the one policy both gates apply, which denies any other tool (`packages/browser-tools-provider/src/governed-agent.ts:203-227`); every browser tool's risk, permission and serial marker (`packages/browser-tools-provider/src/index.ts:7417-7453`, `packages/core/src/personal-tools.ts:210-216`); approval is resolved first, and the authorizer is asked on every call it lets through (`packages/core/src/runtime.ts:7677-7683`, `packages/core/src/runtime.ts:7782-7839`, `packages/core/src/runtime.ts:7786-7795`); a serial tool does not run concurrently (`packages/core/src/runtime.ts:8658-8707`); the syscall check runs after the pre-action authorizer, and reads the tool's declared permissions (`packages/core/src/runtime.ts:7827-7878`, `packages/core/src/harness-os/syscall/capabilities.ts:57-76`), each grant of which must be held (`packages/core/src/harness-os/syscall/table.ts:116-160`); the forge controls are registered as tools (`packages/core/src/runtime.ts:2439-2453`).
+`run` spreads your options, then sets the tools, the approval handler (yours, if any, asked after the gate's) and the authorizer (`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:354-380`); the one policy both gates apply, which denies any other tool (`packages/browser-tools-provider/src/governed-agent.ts:203-227`); every browser tool's risk, permission and serial marker (`packages/browser-tools-provider/src/index.ts:7417-7453`, `packages/core/src/personal-tools.ts:210-216`); approval is resolved first, and the authorizer is asked on every call it lets through (`packages/core/src/runtime.ts:7689-7695`, `packages/core/src/runtime.ts:7794-7851`, `packages/core/src/runtime.ts:7798-7807`); a serial tool does not run concurrently (`packages/core/src/runtime.ts:8670-8719`); the syscall check runs after the pre-action authorizer, and reads the tool's declared permissions (`packages/core/src/runtime.ts:7839-7890`, `packages/core/src/harness-os/syscall/capabilities.ts:57-76`), each grant of which must be held (`packages/core/src/harness-os/syscall/table.ts:116-160`); the forge controls are registered as tools (`packages/core/src/runtime.ts:2442-2456`).
 
 </details>
 

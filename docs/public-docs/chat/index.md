@@ -424,7 +424,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:510-553`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:332-373` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:67-104` and `:449-467`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:528-571`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:332-373` and `:152-166`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:67-104` and `:449-467`.
 
 </details>
 

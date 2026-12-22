@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/deploy/run-a-telegram-bot.md": {
       "examples/docs/how-to/deploy/hd/run-a-telegram-bot.test.ts:69-89": [{ "text": "// With two ids, each user's sessions live in that user's own store under the Omega home (HOME/.omega/gateway/<workspace>/),", "sha": "7480a31381cf" }],
-      "packages/cli/src/chat/agent-runtime.ts:959-975": [{ "text": "function rememberMemberInstructionRenderer(", "sha": "d584e47f199e" }],
+      "packages/cli/src/chat/agent-runtime.ts:987-1003": [{ "text": "function rememberMemberInstructionRenderer(", "sha": "d584e47f199e" }],
       "packages/cli/src/chat/backend-resolution.ts:449-498": [{ "text": "? { ok: true, provider: resolution.provider, model: resolution.model }", "sha": "c5e4bc5a56f6" }],
       "packages/cli/src/chat/vertex-backend.ts:136-138": [{ "text": "export function vertexCredentialPresent(env: NodeJS.ProcessEnv): boolean {", "sha": "b9a7bdb44273" }],
       "packages/cli/src/gateway/chat-turn.ts:70": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],

@@ -5,7 +5,7 @@
     "examples/cookbook/72-local-web-gui/README.md": {
       "packages/cli/src/chat/omega-runtime.ts:673-683": [{ "text": "return review;", "sha": "0e6f457046b7" }],
       "packages/cli/src/chat/omega-runtime.ts:699-712": [{ "text": "};", "sha": "775c39aeca25" }],
-      "packages/cli/src/connect/backend.ts:374": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
+      "packages/cli/src/connect/backend.ts:376": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
       "packages/cli/src/web-agent-spec.ts:31-35": [{ "text": "export function webAgentFromSpec(base: OmegaAgent, spec: AgentSpec, model: string, toolkitNames: readonly string[]): OmegaAgent {", "sha": "8bc992dd2eea" }],
       "packages/cli/src/web-approval-gate.ts:106-130": [{ "text": "const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === \"\"; // a tool that is not Omega's own: never more permissive", "sha": "4442f925a141" }],
       "packages/cli/src/web-command.ts:129-141": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],

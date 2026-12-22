@@ -261,7 +261,7 @@ The declaration is `packages/core/src/mcp.ts:2083-2084`; the constructor collect
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/mcp.ts:2087-2088`; validation and token capture are at `packages/core/src/mcp.ts:2397-2409`, header selection at `packages/core/src/mcp.ts:2444-2447`, and per-request injection and HTTP failure handling at `packages/core/src/mcp.ts:2923-2985`.
+The declaration is `packages/core/src/mcp.ts:2089-2090`; validation and token capture are at `packages/core/src/mcp.ts:2397-2409`, header selection at `packages/core/src/mcp.ts:2444-2447`, and per-request injection and HTTP failure handling at `packages/core/src/mcp.ts:2923-2985`.
 
 </details>
 
