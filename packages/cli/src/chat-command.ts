@@ -3689,16 +3689,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
   return { ...output, usage: usage!, ...(contractVerification !== undefined ? { metadata: { ...output.metadata, contractVerification } } : {}) };
 }
 
-/** The token counts of several calls or attempts added up; every other field is the first one's. Undefined for none. */
-function sumUsage([first, ...rest]: readonly ModelUsage[]): ModelUsage | undefined {
-  if (first === undefined) return undefined;
-  const usage: Record<string, unknown> = { ...first };
-  for (const [key, value] of rest.flatMap((other) => Object.entries(other))) {
-    if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
-  }
-  return usage as ModelUsage;
-}
-
 import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
+import { sumUsage } from "./chat/turn-spend.js";
 import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type { ModelUsage } from "@omega/core";
 import { createRepeatedCallStop, repeatedCallStopLine } from "./chat/repeated-call-stop.js";

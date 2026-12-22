@@ -4365,7 +4365,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
-  let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined;
+  let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined; let turnSpend: TurnSpend = createTurnSpend(() => {});
   // The session's `/title` (or its resumed title) for the terminal title; startup binds it, undefined until then.
   let sessionTitleFn: () => string | undefined = () => undefined;
   // GATE-CMP-008 — hoisted accessor: `runTurn` must feed the SPEND sentinel the settled turn so
@@ -8227,7 +8227,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           suppressAutomaticConversationWrites = false,
           initialReasoningEffort,
         ) => {
-          assertControllerHeldAdmission();
+          assertControllerHeldAdmission(); const spend = turnSpend; // the turn's own: a stopped turn may still be here when the next one starts
           const instructionSessionId = currentSessionId();
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
@@ -8434,7 +8434,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...mcpBridgeToolOutages(liveMcpDiagnostics()).flatMap(({ withheldTools }) => withheldTools)
               .filter((name) => dispatchAgent.tools?.includes(name))
           ];
-          const output = await omega.app.controller.run(
+          const output = await spend.run((answered) => omega.app.controller.run(
             dispatchAgent,
             input,
             {
@@ -8481,7 +8481,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             onModelResponse: (response: ModelResponse, context: { readonly turn: number }) => {
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).
-              const promptTokens = response.usage?.inputTokens;
+              const promptTokens = response.usage?.inputTokens; answered(response.usage);
               if (!signal.aborted && typeof promptTokens === "number") {
                 contextLedger.reportTurnPromptTokens(promptTokens);
               }
@@ -8976,7 +8976,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             },
             ...(recoveryReadOnly ? { strictToolAllowlist: true } : {}),
-          });
+          }));
           // A held stream (mutating evidence or an output check) is discarded by the runtime when the verifier
           // abstained, and the accepted answer then travels in the run's output only. It is accepted by now, so it
           // takes the place of the stream that never reached the live region (live-controller-stream-draft.ts). A
@@ -9382,7 +9382,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // can't interleave deltas into this turn's shared buffer.
       if (modelTurnActive) {
         outcomes.interrupted += 1;
-        const supersededOwnerId = turnEpoch;
+        const supersededOwnerId = turnEpoch; turnSpend.stop();
         // A speculative provider belongs to the predecessor. Restore/retire it synchronously so
         // this successor snapshots the committed route rather than inheriting a transient target.
         rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.superseded);
@@ -9478,7 +9478,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
       let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
       let failedTurnHistoryMessage: Message | undefined;
-      let turnUsageRecorded = false;
+      let turnUsageRecorded = false; turnSpend = createTurnSpend((usage) => sessionSpendFn()?.add(usage)); const spend = turnSpend;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -12244,8 +12244,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             );
           }
           const recordTurnUsageOnce = (runOutput: RunOutput | undefined): void => {
-            if (turnUsageRecorded || !runOutput || !runOutput.usage) return;
-            turnUsageRecorded = true;
+            if (turnUsageRecorded || signal.aborted || !runOutput || !runOutput.usage) return;
+            turnUsageRecorded = true; spend.reported();
             sessionInputTokens += runOutput.usage.inputTokens ?? 0;
             sessionOutputTokens += runOutput.usage.outputTokens ?? 0;
             contextLedger.reconcile(
@@ -12266,7 +12266,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const settledRun = out as RunOutput;
             const sentinelBudgetCard = observeSentinelTurnFn({
               turn,
-              usage: settledRun.usage,
+              usage: signal.aborted ? undefined : settledRun.usage, // a stopped turn's calls are already counted
               // RunOutput carries settled results, not the stream's call records: derive the
               // signature from the results (the same helper's documented fallback).
               actionSignature: turnActionSignature([], settledRun.toolResults),
@@ -12406,8 +12406,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               surface: "tui"
             });
           }
-          if (!turnUsageRecorded && out && out.usage) {
-            turnUsageRecorded = true;
+          if (!turnUsageRecorded && !signal.aborted && out && out.usage) {
+            turnUsageRecorded = true; spend.reported();
             sessionInputTokens += out.usage.inputTokens ?? 0;
             sessionOutputTokens += out.usage.outputTokens ?? 0;
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
@@ -12489,7 +12489,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // claimed the shared state — must NOT finalize the successor's stream, flip the HUD to
           // ready, or emit the settle frame that drains the queue. The catch above swallowed any
           // error, so standing down here discards nothing.
-          if (!ownsTurn()) { return; }
+          spend.stop(); if (!ownsTurn()) { return; }
           // ── SETTLE LANE · the settle frame is unconditional ─────────────────────────────────────
           //
           // This block used to AWAIT the background-merge receipt write, the transcript checkpoint,
@@ -13314,7 +13314,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // Finding 11 — interrupt is a no-op unless a MODEL turn is actually in flight: the /processes
       // fall-through (any non-cancellable row) or a stray Esc while idle must not print a phantom
       // "⊘ interrupted — kept N…" line, flip the HUD, or abort an already-settled controller.
-      if (stopped || !modelTurnActive || abort === undefined) { return; } if (activeAutomaticFailover !== undefined && activeAutomaticFailover.failureReason === undefined) activeAutomaticFailover.failureReason = FAILOVER_FAILURE_REASONS.interrupted; // an interrupted failover names why
+      if (stopped || !modelTurnActive || abort === undefined) { return; } turnSpend.stop(); /* counted on the route that ran them, and before the checkpoint below */ if (activeAutomaticFailover !== undefined && activeAutomaticFailover.failureReason === undefined) activeAutomaticFailover.failureReason = FAILOVER_FAILURE_REASONS.interrupted; // an interrupted failover names why
       // Roll back while this turn still owns the UI and before the epoch is disowned. Its later
       // asynchronous catch sees the retired transaction and cannot emit a duplicate receipt.
       rollbackActiveAutomaticFailover(true);
@@ -14571,7 +14571,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     stop() {
       if (stopped) { return; }
-      stopped = true;
+      stopped = true; turnSpend.stop();
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
@@ -14906,3 +14906,4 @@ import {
   formatFailoverSkippedReceipt,
   type FailoverFailureReason,
 } from "../durable-turn.js";
+import { createTurnSpend, type TurnSpend } from "../turn-spend.js";
