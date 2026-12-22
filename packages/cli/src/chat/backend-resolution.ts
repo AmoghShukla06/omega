@@ -523,7 +523,7 @@ export async function resolveChatBackend(
   if (backendId === "bedrock" && custom.reason.startsWith("unknown custom provider:")) {
     if (!requestedModel) return { ok: false, message: "--backend bedrock needs a model: pass --model <id>, such as amazon.nova-lite-v1:0." };
     const maxRetries = resolveExplicitMaxRetries(args);
-    const core = coreRouteProvider(backendId, requestedModel, io.env ?? process.env, { ...stallOptions, ...(maxRetries !== undefined ? { maxRetries } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+    const core = coreRouteProvider(backendId, requestedModel, io.env ?? process.env, { ...stallOptions, maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
     return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
   }
   return { ok: false, message: custom.reason };
