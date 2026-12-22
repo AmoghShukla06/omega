@@ -15,7 +15,8 @@ import {
   persistDefaultUserChatBackend,
   pickChatConfig,
   projectChatConfigPath,
-  repairDefaultUserChatBackendOnLogout
+  repairDefaultUserChatBackendOnLogout,
+  repairProjectChatBackendOnLogout
 } from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
@@ -765,6 +766,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
             ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
             : undefined
         );
+        repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), "anthropic");
       }
     }
     return code;
@@ -842,6 +844,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
       ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
       : undefined
   );
+  repairProjectChatBackendOnLogout(io.workspaceRoot ?? process.cwd(), vendor);
   const removedLocations: string[] = [];
   if (removedFromConnect) removedLocations.push(store.file);
   if (removedProviderAccounts > 0) removedLocations.push(`${providerStore.file} (${removedProviderAccounts} account${removedProviderAccounts === 1 ? "" : "s"})`);

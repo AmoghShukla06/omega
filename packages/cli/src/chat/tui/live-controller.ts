@@ -223,7 +223,13 @@ import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEna
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
-import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
+import { knownSecretValues, registerHeldSecretValues } from "../../connect/known-secret-values.js";
+import {
+  checkLiveCredentialBeforeTurn,
+  isCredentialCheckedVendor,
+  resolveLiveCredentialSnapshot,
+  type LiveCredentialSnapshot
+} from "./live-credential-guard.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote } from "../mcp-oauth.js";
 import { McpProcessSupervisor, ingestMcpBridgeOutcomes } from "../mcp-supervisor.js";
@@ -3221,6 +3227,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let activeProvider = "echo";
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
+  const sessionUsesInjectedProvider = options.io.provider !== undefined;
+  let activeCredentialSnapshot: LiveCredentialSnapshot | undefined;
+  let activeCredentialInvalidatedReason: string | undefined;
   // True only for the IMPLICIT keyless echo fallback (nothing requested a backend) — the HUD's
   // "offline echo — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
   // Set at start(); any successful provider rebind (login/model switch/onboarding) clears it.
@@ -5719,6 +5728,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeProvider = rebind.vendor;
       activeProviderSource = rebind.source === "connect" ? "connect" : "other";
       activeOpenAiAuthRoute = openAiAuthRoute;
+      activeCredentialInvalidatedReason = undefined;
       providerBindingRevision += 1;
       offerHeldKeylessTaskIfAny(wasKeyless);
       return applied.liveRebound;
@@ -5732,18 +5742,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     activeProvider = rebind.vendor;
     activeProviderSource = rebind.source === "connect" ? "connect" : "other";
     activeOpenAiAuthRoute = openAiAuthRoute;
+    activeCredentialInvalidatedReason = undefined;
     providerBindingRevision += 1;
     offerHeldKeylessTaskIfAny(wasKeyless);
     return false;
   };
   const bindLiveProviderRebind = async (rebind: TuiResolvedProviderRebind): Promise<boolean> => {
+    const controllerEnv = options.io.env ?? process.env;
     const applied = applyLiveProviderRebind(rebind, await resolveBoundOpenAiAuthRoute({
       provider: rebind.vendor,
       source: rebind.source === "connect" ? "connect" : "other",
-      env: options.io.env ?? process.env,
+      env: controllerEnv,
     }));
     committedLiveProvider = liveProvider;
     quarantinedAutomaticFailoverVendors.delete(rebind.vendor.trim().toLowerCase());
+    await knownSecretValues(controllerEnv).catch(() => undefined);
+    activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(rebind.vendor)
+      ? await resolveLiveCredentialSnapshot(rebind.vendor, controllerEnv).catch(() => undefined)
+      : undefined;
     return applied;
   };
   const switchLiveModel = async (
@@ -5837,6 +5853,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       committedLiveProvider = liveProvider;
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
+    const switchEnv = options.io.env ?? process.env;
+    await knownSecretValues(switchEnv).catch(() => undefined);
+    activeCredentialSnapshot = !sessionUsesInjectedProvider && isCredentialCheckedVendor(resolved.rebind.vendor)
+      ? await resolveLiveCredentialSnapshot(resolved.rebind.vendor, switchEnv).catch(() => undefined)
+      : undefined;
     switchOptions.afterApply?.(); if (switchOptions.automatic !== true) requestedModel = chatRequestedModel(switchOptions.requestedName, resolved.rebind.model);
     contextLedger.setModel(resolved.rebind.model, liveProvider);
     const swSnap = contextLedger.snapshot();
@@ -6127,6 +6148,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const startupProvider = prepareLiveProvider(rt.provider);
         liveProvider = startupProvider;
         committedLiveProvider = startupProvider;
+        const startupEnv = options.io.env ?? process.env;
+        await knownSecretValues(startupEnv).catch(() => undefined);
+        activeCredentialInvalidatedReason = undefined;
+        activeCredentialSnapshot = !injectedProvider && isCredentialCheckedVendor(activeProvider)
+          ? await resolveLiveCredentialSnapshot(activeProvider, startupEnv).catch(() => undefined)
+          : undefined;
         let lastTaskTreeSocietyTreeMs = 0;
         const emitTaskTreeSocietyTree = (tree: SocietyTree): void => {
           const now = Date.now();
@@ -8181,6 +8208,67 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           initialReasoningEffort,
         ) => {
           assertControllerHeldAdmission();
+          if (!sessionUsesInjectedProvider && isCredentialCheckedVendor(activeProvider)) {
+            const turnEnv = options.io.env ?? process.env;
+            if (activeCredentialInvalidatedReason !== undefined || liveProvider === undefined) {
+              const refreshed = await resolveLiveCredentialSnapshot(activeProvider, turnEnv).catch(() => undefined);
+              if (refreshed === undefined || !refreshed.present) {
+                throw new Error(
+                  activeCredentialInvalidatedReason ??
+                    `Credentials for "${activeProvider}" were signed out or removed. Run /login ${activeProvider} or /model to choose another configured provider.`
+                );
+              }
+              const rebound = await resolveTuiProviderRebind({
+                vendor: activeProvider,
+                model,
+                env: turnEnv,
+                workspaceRoot: options.workspaceRoot,
+                ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+              });
+              if (!rebound.ok) {
+                throw new Error(rebound.reason);
+              }
+              await bindLiveProviderRebind(rebound.rebind);
+              activeCredentialSnapshot = refreshed;
+            } else {
+              const credCheck = await checkLiveCredentialBeforeTurn({
+                vendor: activeProvider,
+                previousSnapshot: activeCredentialSnapshot,
+                env: turnEnv
+              });
+              if (credCheck.status === "removed") {
+                liveProvider = undefined;
+                committedLiveProvider = undefined;
+                activeCredentialSnapshot = undefined;
+                activeCredentialInvalidatedReason = credCheck.reason;
+                handlers?.onModelOptions(modelOptions());
+                handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+                throw new Error(credCheck.reason);
+              }
+              if (credCheck.status === "changed") {
+                const rebound = await resolveTuiProviderRebind({
+                  vendor: activeProvider,
+                  model,
+                  env: turnEnv,
+                  workspaceRoot: options.workspaceRoot,
+                  ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+                });
+                if (!rebound.ok) {
+                  liveProvider = undefined;
+                  committedLiveProvider = undefined;
+                  activeCredentialSnapshot = undefined;
+                  activeCredentialInvalidatedReason = rebound.reason;
+                  handlers?.onModelOptions(modelOptions());
+                  handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+                  throw new Error(rebound.reason);
+                }
+                await bindLiveProviderRebind(rebound.rebind);
+                activeCredentialSnapshot = credCheck.snapshot;
+              } else {
+                activeCredentialSnapshot = credCheck.snapshot;
+              }
+            }
+          }
           const instructionSessionId = currentSessionId();
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
@@ -13528,9 +13616,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     async loginApiKey(vendor: string, key: string) {
-      const store = new OmegaConnectStore({ env: options.io.env ?? process.env });
+      const env = options.io.env ?? process.env;
+      const store = new OmegaConnectStore({ env });
       const out = await storeProviderApiKey({ setCredential: (c) => store.setCredential(c), storedCredential: async (v) => (await store.load()).credentials[v] }, vendor, key);
-      if (out.ok) { handlers?.onModelOptions(modelOptions()); }
+      if (out.ok) {
+        if (key.trim().length >= 8) {
+          try { registerHeldSecretValues([key]); } catch { /* admission enforced on save/turn */ }
+        }
+        await knownSecretValues(env).catch(() => undefined);
+        if (activeProvider.trim().toLowerCase() === vendor.trim().toLowerCase()) {
+          activeCredentialInvalidatedReason = undefined;
+        }
+        handlers?.onModelOptions(modelOptions());
+      }
       return out;
     },
 
@@ -13550,7 +13648,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (out.ok) imported.push(vendor);
         else if (out.notice !== undefined) notices.push(out.notice);
       }
-      if (imported.length > 0) handlers?.onModelOptions(modelOptions());
+      if (imported.length > 0) {
+        await knownSecretValues(env).catch(() => undefined);
+        handlers?.onModelOptions(modelOptions());
+      }
       return { imported, note: importedProviderKeysNote(tool, imported, notices) };
     },
 
@@ -13917,6 +14018,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
         );
         if (code === 0) {
+          await knownSecretValues(env).catch(() => undefined);
+          if (activeProvider.trim().toLowerCase() === v) {
+            activeCredentialInvalidatedReason = undefined;
+          }
           handlers?.onModelOptions(modelOptions());
           return { ok: true, vendor: v };
         }
@@ -14089,6 +14194,61 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     hasStartupFailure(): boolean {
       return startupFailure !== undefined;
+    },
+
+    async invalidateCredentials(removedVendors: readonly string[]) {
+      const controllerEnv = options.io.env ?? process.env;
+      handlers?.onModelOptions(modelOptions());
+      const normalizedRemoved = new Set(removedVendors.map((v) => v.trim().toLowerCase()).filter((v) => v.length > 0));
+      const activeLower = activeProvider.trim().toLowerCase();
+      const backendLower = activeBackend.trim().toLowerCase();
+      const affectsActive =
+        normalizedRemoved.has("all") ||
+        normalizedRemoved.has(activeLower) ||
+        normalizedRemoved.has(backendLower) ||
+        ((activeLower === "gateway" || backendLower === "gateway") && (normalizedRemoved.has("gateway") || normalizedRemoved.has("future-agi")));
+      if (!affectsActive || sessionUsesInjectedProvider || !isCredentialCheckedVendor(activeProvider)) {
+        return { invalidatedActive: false };
+      }
+      const nextSnap = await resolveLiveCredentialSnapshot(activeProvider, controllerEnv).catch(() => undefined);
+      if (nextSnap === undefined || !nextSnap.present) {
+        liveProvider = undefined;
+        committedLiveProvider = undefined;
+        activeCredentialSnapshot = undefined;
+        activeCredentialInvalidatedReason = `Credentials for "${activeProvider}" were signed out or removed. Run /login ${activeProvider} or /model to choose another configured provider.`;
+        handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+        return {
+          invalidatedActive: true,
+          note: "active session credentials cleared — use /login or /model to connect a provider."
+        };
+      }
+      if (activeCredentialSnapshot === undefined || nextSnap.fingerprint !== activeCredentialSnapshot.fingerprint) {
+        const rebound = await resolveTuiProviderRebind({
+          vendor: activeProvider,
+          model,
+          env: controllerEnv,
+          workspaceRoot: options.workspaceRoot,
+          ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {})
+        });
+        if (rebound.ok) {
+          await bindLiveProviderRebind(rebound.rebind);
+          activeCredentialSnapshot = nextSnap;
+          return {
+            invalidatedActive: true,
+            note: "removed key cleared from the active session (switched to remaining credential)."
+          };
+        }
+        liveProvider = undefined;
+        committedLiveProvider = undefined;
+        activeCredentialSnapshot = undefined;
+        activeCredentialInvalidatedReason = rebound.reason;
+        handlers?.onStatus({ statusLabel: "signed out — /login to reconnect" });
+        return {
+          invalidatedActive: true,
+          note: "active session credentials cleared — use /login or /model to connect a provider."
+        };
+      }
+      return { invalidatedActive: false };
     },
 
     async retryStart(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }> {

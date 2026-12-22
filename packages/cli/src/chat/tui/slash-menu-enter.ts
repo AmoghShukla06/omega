@@ -68,7 +68,7 @@ export interface SlashMenuEnterInput {
  * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
-  "/exit", "/quit", "/q", "/logout", "/stop", "/cancel", "/cancel-task", "/continue",
+  "/exit", "/quit", "/q", "/logout", "/signout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
   "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
 ]);

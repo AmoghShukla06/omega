@@ -1,6 +1,7 @@
 import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
+import { currentHeldSecretValues } from "../../connect/known-secret-values.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
 
 /**
@@ -82,8 +83,44 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${tail}`;
 }
 
+function maskHeldSecretValues(value: string, heldValues: readonly string[]): string {
+  if (heldValues.length === 0 || value.length < 8) return value;
+  const sorted = heldValues.length > 1 ? [...heldValues].sort((a, b) => b.length - a.length) : heldValues;
+  let out = value;
+  for (const secret of sorted) {
+    if (secret.length >= 8 && out.includes(secret)) {
+      out = out.split(secret).join("[redacted-key]");
+    }
+  }
+  return out;
+}
+
+/**
+ * If `text` ends with a non-empty strict prefix of any held secret value, return the earliest index
+ * where such a prefix starts so chunked streaming waits before emitting a split credential.
+ */
+function incompleteHeldSecretTailStart(text: string, heldValues: readonly string[]): number {
+  const n = text.length;
+  if (n === 0 || heldValues.length === 0) return n;
+  let earliest = n;
+  for (const secret of heldValues) {
+    if (secret.length < 8) continue;
+    const maxLen = Math.min(secret.length - 1, n);
+    for (let len = maxLen; len >= 1; len -= 1) {
+      const start = n - len;
+      if (start >= earliest) break;
+      if (text.endsWith(secret.slice(0, len))) {
+        earliest = start;
+        break;
+      }
+    }
+  }
+  return earliest;
+}
+
 function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
-  const text = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+  const shaped = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+  const text = maskHeldSecretValues(shaped, currentHeldSecretValues());
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
@@ -309,7 +346,9 @@ export function createStreamTerminalSanitizer(): StreamTerminalSanitizer {
     push(chunk: string): string {
       if (chunk.length === 0) return "";
       const combined = pending + chunk;
-      const cut = incompleteEscapeTailStart(combined);
+      const escCut = incompleteEscapeTailStart(combined);
+      const secretCut = incompleteHeldSecretTailStart(combined, currentHeldSecretValues());
+      const cut = Math.min(escCut, secretCut);
       const ready = combined.slice(0, cut);
       pending = combined.slice(cut);
       return ready.length > 0 ? safeTuiText(ready) : "";

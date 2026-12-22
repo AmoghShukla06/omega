@@ -900,6 +900,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     return rows;
   };
   const [authOverlayOpen, setAuthOverlayOpen] = useState(false); const pendingLogin = usePendingLogin(controller.cancelOAuthLogin !== undefined ? () => controller.cancelOAuthLogin!() : undefined); // the waiting browser/device login's status line, Esc and /login cancel
+  const [pendingLogoutConfirm, setPendingLogoutConfirm] = useState<
+    | {
+        readonly dropGateway: boolean;
+        readonly currentGateway: StoredGatewayAuth | undefined;
+        readonly vendorsToRemove: readonly string[];
+        readonly summaryLabels: readonly string[];
+        readonly requestedAll: boolean;
+      }
+    | undefined
+  >(undefined);
   const [gatewayAuth, setGatewayAuth] = useState<StoredGatewayAuth | undefined>(() => loadGatewayAuth(env));
   const [gatewayBillingSnap, setGatewayBillingSnap] = useState(() => getLatestGatewayBillingSnapshot());
   const [creditsOverlay, setCreditsOverlay] = useState<GatewayCreditsResponse | undefined>(undefined);
@@ -2098,7 +2108,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   };
 
-  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
+  const overlayActive = (state.onboarding && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || processPanelOpen || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || activeApproval !== undefined || elicitation !== undefined || pagerOpen || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || authProvidersOverlay !== undefined;
   // The escape hatch under every handler (terminal-input-guard.ts): escape sequences that crash Ink's
   // key parser are dropped (a colored paste used to kill the process), a key handler that throws
   // costs one key instead of the session, and a second Ctrl-C inside the window exits from ANY
@@ -2881,6 +2891,145 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       openSessionPicker(); // SE2: quick-switch to a saved session
     }
   }, { isActive: !overlayActive });
+
+  const executeLogoutPlan = useCallback(
+    (plan: {
+      readonly dropGateway: boolean;
+      readonly currentGateway: StoredGatewayAuth | undefined;
+      readonly vendorsToRemove: readonly string[];
+      readonly requestedAll: boolean;
+    }): void => {
+      void (async () => {
+        const removedNotes: string[] = [];
+        const removedVendors: string[] = [];
+        if (plan.dropGateway && plan.currentGateway !== undefined) {
+          await loadGatewayClient()
+            .then((gw) => gw.logoutGatewaySession({ gatewayUrl: plan.currentGateway!.gatewayUrl, accessToken: plan.currentGateway!.accessToken }))
+            .catch(() => undefined);
+          clearGatewayAuth(env);
+          removeProviderCredential("future-agi", env);
+          setGatewayAuth(undefined);
+          setCreditsOverlay(undefined);
+          setInsufficientCredits(undefined);
+          removedNotes.push(`Future AGI AI Gateway (${plan.currentGateway.user.email})`);
+          removedVendors.push("gateway", "future-agi");
+        }
+        // Remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
+        // and clear any stale user/project default backend pointing at a removed provider.
+        try {
+          const [
+            { OmegaConnectStore, isUnusedClaudeToken },
+            { OmegaProviderStore },
+            { repairDefaultUserChatBackendOnLogout, repairProjectChatBackendOnLogout },
+            { CONNECT_VENDORS, DEFAULT_MODELS }
+          ] = await Promise.all([
+            import("../../connect/store.js"),
+            import("../../providers/provider-store.js"),
+            import("../config.js"),
+            import("../../connect/backend.js")
+          ]);
+          const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
+          const loaded = await connectStore.load().catch(() => ({ version: 1 as const, credentials: {} as Record<string, unknown> }));
+          const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
+            ? new OmegaProviderStore({ env })
+            : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+          const allNativeAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
+            (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+          );
+          for (const vendorKey of plan.vendorsToRemove) {
+            let removedAny = false;
+            const lowerVendor = vendorKey.toLowerCase();
+            if (Object.hasOwn(loaded.credentials, lowerVendor)) {
+              await connectStore.clearCredential(lowerVendor as Parameters<typeof connectStore.clearCredential>[0]);
+              removedAny = true;
+            }
+            const matchingAccounts = allNativeAccounts.filter((a) => a.providerId.toLowerCase() === lowerVendor);
+            for (const acct of matchingAccounts) {
+              if (await providerStore.removeAccount(acct.id).catch(() => false)) {
+                removedAny = true;
+              }
+            }
+            const authId = normalizeProviderId(lowerVendor);
+            if (authId !== undefined && authId !== "future-agi" && removeProviderCredential(authId, env).removed) {
+              removedAny = true;
+            }
+            if (removedAny) {
+              const remaining = await connectStore.load().catch(() => ({
+                version: 1 as const,
+                credentials: {} as Record<string, { authMode: string }>
+              }));
+              let fallbackVendor = CONNECT_VENDORS.find(
+                (v) => v !== lowerVendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode as "oauth" | "apiKey")
+              );
+              if (fallbackVendor === undefined) {
+                const remainingProviderAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
+                  (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+                );
+                for (const candidate of CONNECT_VENDORS) {
+                  if (candidate === lowerVendor) continue;
+                  if (remainingProviderAccounts.some((a) => a.providerId.toLowerCase() === candidate)) {
+                    fallbackVendor = candidate;
+                    break;
+                  }
+                  const cAuthId = normalizeProviderId(candidate);
+                  const cKey = cAuthId !== undefined ? getProviderCredential(cAuthId, env) : undefined;
+                  if (cKey !== undefined && !isUnusedClaudeToken(candidate, cKey.authMethod === "oauth_pkce" || cKey.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+                    fallbackVendor = candidate;
+                    break;
+                  }
+                }
+              }
+              repairDefaultUserChatBackendOnLogout(
+                connectStore.dir,
+                lowerVendor,
+                fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
+              );
+              if (workspaceRoot !== undefined) {
+                repairProjectChatBackendOnLogout(workspaceRoot, lowerVendor);
+              }
+              removedNotes.push(`${vendorKey} credential`);
+              removedVendors.push(lowerVendor);
+            }
+          }
+        } catch {
+          // Best-effort credential store cleanup.
+        }
+        if (removedNotes.length === 0) {
+          dispatch({
+            type: "system",
+            text: "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
+          });
+          return;
+        }
+        const invalidation = await controller
+          .invalidateCredentials?.(plan.requestedAll ? ["all", ...removedVendors] : removedVendors)
+          .catch(() => undefined);
+        const sessionSuffix = invalidation?.invalidatedActive && invalidation.note !== undefined ? ` ${invalidation.note}` : "";
+        dispatch({
+          type: "system",
+          text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.${sessionSuffix}`
+        });
+      })();
+    },
+    [controller, env, workspaceRoot]
+  );
+
+  useInput(
+    (_input, key) => {
+      const plan = pendingLogoutConfirm;
+      if (plan === undefined) return;
+      if (_input === "y" || _input === "Y") {
+        setPendingLogoutConfirm(undefined);
+        executeLogoutPlan(plan);
+        return;
+      }
+      if (_input === "n" || _input === "N" || key.escape || key.return || (key.ctrl && _input === "c")) {
+        setPendingLogoutConfirm(undefined);
+        dispatch({ type: "system", text: "Sign-out cancelled — stored credentials were kept." });
+      }
+    },
+    { isActive: pendingLogoutConfirm !== undefined }
+  );
 
   // W2-05 — `k` acts on the SELECTED row ONLY (never falls through to the global interrupt):
   // scheduled → cancel it; background task → cancel THAT task (R23); a governed shell child →
@@ -4035,102 +4184,114 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       logout: (requested) => {
         dispatch({ type: "localEcho", text: line });
-        const targetArg = typeof requested === "string" && requested.trim().length > 0
-          ? requested.trim().split(/\s+/u)[0]!.toLowerCase()
-          : undefined;
+        const rawTokens = typeof requested === "string" && requested.trim().length > 0
+          ? requested.trim().split(/\s+/u)
+          : [];
+        let skipConfirm = false;
+        const positional: string[] = [];
+        for (const tok of rawTokens) {
+          const lower = tok.toLowerCase();
+          if (lower === "--yes" || lower === "-y" || lower === "--confirm") {
+            skipConfirm = true;
+          } else {
+            positional.push(tok);
+          }
+        }
+        const rawTarget = positional[0];
+        const targetLower = rawTarget?.toLowerCase();
         const currentGateway = loadGatewayAuth(env) ?? gatewayAuth;
         const activeVendor = (state.status.vendor ?? "").trim().toLowerCase();
-        const targetVendor = targetArg && targetArg !== "gateway" && targetArg !== "future-agi" && targetArg !== "all"
-          ? targetArg
-          : (targetArg === undefined && activeVendor.length > 0 && activeVendor !== "echo" && activeVendor !== "gateway"
-            ? activeVendor
-            : undefined);
-        const dropGateway = currentGateway !== undefined && (targetArg === undefined || targetArg === "gateway" || targetArg === "future-agi" || targetArg === "all");
+        const requestedAll = targetLower === "all";
+
+        // Resolve aliases (gpt/codex -> openai, claude -> anthropic, gemini -> google, grok -> xai)
+        // while still allowing custom provider IDs stored in providers.json.
+        let resolvedVendor: string | undefined;
+        if (targetLower !== undefined && targetLower !== "gateway" && targetLower !== "future-agi" && !requestedAll) {
+          const resolvedArg = resolveVendorArgument([rawTarget!]);
+          resolvedVendor = resolvedArg.kind === "vendor" ? resolvedArg.vendor : targetLower;
+        } else if (targetLower === undefined && activeVendor.length > 0 && activeVendor !== "echo" && activeVendor !== "gateway") {
+          resolvedVendor = activeVendor;
+        }
+
+        const dropGateway = currentGateway !== undefined && (targetLower === undefined || targetLower === "gateway" || targetLower === "future-agi" || requestedAll);
 
         void (async () => {
-          const removedNotes: string[] = [];
-          if (dropGateway && currentGateway !== undefined) {
-            await loadGatewayClient()
-              .then((gw) => gw.logoutGatewaySession({ gatewayUrl: currentGateway.gatewayUrl, accessToken: currentGateway.accessToken }))
-              .catch(() => undefined);
-            clearGatewayAuth(env);
-            setGatewayAuth(undefined);
-            setCreditsOverlay(undefined);
-            setInsufficientCredits(undefined);
-            removedNotes.push(`Future AGI AI Gateway (${currentGateway.user.email})`);
-          }
-          // Also remove stored provider API key / OAuth credentials from connect.json, providers.json, and auth.json
-          // so `/logout` actually drops the key that `/login` saved instead of leaving it on disk.
+          const candidateVendors = new Map<string, string>();
           try {
-            const [{ OmegaConnectStore }, { OmegaProviderStore }, { repairDefaultUserChatBackendOnLogout }] = await Promise.all([
+            const [{ OmegaConnectStore }, { OmegaProviderStore }] = await Promise.all([
               import("../../connect/store.js"),
-              import("../../providers/provider-store.js"),
-              import("../config.js")
-            ]);
-            const [{ isUnusedClaudeToken }, { CONNECT_VENDORS, DEFAULT_MODELS }] = await Promise.all([
-              import("../../connect/store.js"),
-              import("../../connect/backend.js")
+              import("../../providers/provider-store.js")
             ]);
             const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
-            const loaded = await connectStore.load();
+            const loaded = await connectStore.load().catch(() => ({ version: 1 as const, credentials: {} as Record<string, unknown> }));
             const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
               ? new OmegaProviderStore({ env })
               : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
-            const vendorsToRemove: string[] = targetArg === "all"
-              ? Object.keys(loaded.credentials)
-              : targetVendor !== undefined
-                ? [targetVendor]
-                : [];
-            for (const vendorKey of vendorsToRemove) {
-              let removedAny = false;
-              if (Object.hasOwn(loaded.credentials, vendorKey)) {
-                await connectStore.clearCredential(vendorKey as Parameters<typeof connectStore.clearCredential>[0]);
-                removedAny = true;
+            const nativeAccounts = (await providerStore.list().catch(() => ({ accounts: [] }))).accounts.filter(
+              (a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1"
+            );
+            const keyring = loadAuthKeyring(env);
+
+            const hasStoredForVendor = (vendorKey: string): boolean => {
+              const lower = vendorKey.toLowerCase();
+              if (Object.hasOwn(loaded.credentials, lower)) return true;
+              if (nativeAccounts.some((a) => a.providerId.toLowerCase() === lower)) return true;
+              const authId = normalizeProviderId(lower);
+              if (authId !== undefined && authId !== "future-agi" && keyring.providers[authId] !== undefined) return true;
+              return false;
+            };
+
+            if (requestedAll) {
+              for (const k of Object.keys(loaded.credentials)) candidateVendors.set(k.toLowerCase(), k);
+              for (const a of nativeAccounts) {
+                const lower = a.providerId.toLowerCase();
+                if (!candidateVendors.has(lower)) candidateVendors.set(lower, a.providerId);
               }
-              const accounts = (await providerStore.accountsFor(vendorKey).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-              for (const acct of accounts) {
-                if (await providerStore.removeAccount(acct.id).catch(() => false)) {
-                  removedAny = true;
-                }
+              for (const authId of Object.keys(keyring.providers)) {
+                if (authId === "future-agi") continue;
+                const lower = authId.toLowerCase();
+                if (!candidateVendors.has(lower)) candidateVendors.set(lower, authId);
               }
-              const authId = normalizeProviderId(vendorKey);
-              if (authId !== undefined && removeProviderCredential(authId, env).removed) {
-                removedAny = true;
-              }
-              if (removedAny) {
-                const remaining = await connectStore.load();
-                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
-                if (fallbackVendor === undefined) {
-                  for (const candidate of CONNECT_VENDORS) {
-                    if (candidate === vendorKey) continue;
-                    const remAccts = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-                    if (remAccts.length > 0) { fallbackVendor = candidate; break; }
-                    const cAuthId = normalizeProviderId(candidate);
-                    const cKey = cAuthId !== undefined ? getProviderCredential(cAuthId, env) : undefined;
-                    if (cKey !== undefined && !isUnusedClaudeToken(candidate, cKey.authMethod === "oauth_pkce" || cKey.authMethod === "oauth_device" ? "oauth" : "apiKey")) { fallbackVendor = candidate; break; }
-                  }
-                }
-                repairDefaultUserChatBackendOnLogout(
-                  connectStore.dir,
-                  vendorKey,
-                  fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
-                );
-                removedNotes.push(`${vendorKey} credential`);
-              }
+            } else if (resolvedVendor !== undefined && hasStoredForVendor(resolvedVendor)) {
+              const matchingAccount = nativeAccounts.find((a) => a.providerId.toLowerCase() === resolvedVendor!.toLowerCase());
+              candidateVendors.set(resolvedVendor.toLowerCase(), matchingAccount?.providerId ?? resolvedVendor);
             }
           } catch {
-            // Best-effort credential store cleanup.
+            // Fall back to empty candidate list if credential stores cannot be read.
           }
-          if (removedNotes.length === 0) {
+
+          const vendorsToRemove = [...candidateVendors.values()];
+          const summaryLabels: string[] = [
+            ...(dropGateway && currentGateway !== undefined ? [`Future AGI AI Gateway (${currentGateway.user.email})`] : []),
+            ...vendorsToRemove.map((v) => `${v} credential`)
+          ];
+
+          if (summaryLabels.length === 0) {
             dispatch({
               type: "system",
-              text: targetVendor !== undefined
-                ? `No stored credential found for "${safeTuiText(targetVendor)}".`
+              text: resolvedVendor !== undefined
+                ? `No stored credential found for "${safeTuiText(resolvedVendor)}".`
                 : "Not logged in to any stored provider or Future AGI AI Gateway. Use /login to sign in."
             });
             return;
           }
-          dispatch({ type: "system", text: `✓ Signed out — removed ${removedNotes.join(" and ")} from disk.` });
+
+          const plan = {
+            dropGateway,
+            currentGateway,
+            vendorsToRemove,
+            summaryLabels,
+            requestedAll
+          };
+          if (skipConfirm) {
+            executeLogoutPlan(plan);
+            return;
+          }
+          setPendingLogoutConfirm(plan);
+          dispatch({
+            type: "system",
+            text: `Confirm sign-out: delete ${summaryLabels.join(" and ")} from disk? Press y to confirm, or n / Esc / Enter to cancel.`
+          });
         })();
       },
       credits: () => {
@@ -5166,6 +5327,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRemove={(pid) => {
             const res = removeProviderCredential(pid, env);
             if (pid === "future-agi") setGatewayAuth(undefined);
+            if (res.removed) {
+              void controller.invalidateCredentials?.([pid === "future-agi" ? "gateway" : pid]);
+            }
             setAuthProvidersOverlay({
               statusMessage: res.removed
                 ? `✓ Removed ${pid} from ~/.omega/auth.json (active: ${res.activeProvider})`
@@ -5767,6 +5931,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}
         />
+      ) : pendingLogoutConfirm !== undefined ? (
+        <Box flexDirection="column" borderStyle="round" borderColor={theme.warn} paddingX={1}>
+          <Text color={theme.warn} bold>Confirm sign-out</Text>
+          <Text>Delete {pendingLogoutConfirm.summaryLabels.join(" and ")} from disk?</Text>
+          <Text color={theme.muted}>Press y to confirm, or n / Esc / Enter to cancel.</Text>
+        </Box>
       ) : societyWatchOpen ? (
         // CALM-B — the ⌃A Society Watch drill-in: per-member subtask · tools · narration · join markers,
         // from the accumulated ledger. Same overlay grammar as the pager (bordered card, ↑↓/jk, q/Esc/⌃A).

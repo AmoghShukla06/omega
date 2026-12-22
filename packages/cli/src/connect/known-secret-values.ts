@@ -16,19 +16,60 @@ export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, pa
 }
 
 /**
- * {@link environmentSecretValues}, plus every key and OAuth token in the connect store `env` points at. A store
- * that cannot be read (missing, loose permissions) adds nothing.
+ * {@link environmentSecretValues}, plus every key and OAuth token in the connect store, provider store
+ * (`providers.json`), multi-provider keyring (`auth.json`), and gateway auth store `env` points at.
+ * A store that cannot be read (missing, loose permissions) adds nothing.
  */
 export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-  const stored = await new OmegaConnectStore({ env }).load().then(
+  const connectStore = new OmegaConnectStore({ env });
+  const stored = await connectStore.load().then(
     (config) => Object.values(config.credentials).flatMap((credential) => (credential === undefined ? [] : [credential.secret.reveal(), ...(credential.refreshToken !== undefined ? [credential.refreshToken.reveal()] : [])])),
     () => [] as string[]
   );
+  const providerSecrets = await import("../providers/provider-store.js").then(async ({ OmegaProviderStore }) => {
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, dir: connectStore.dir });
+    const view = await providerStore.list().catch(() => undefined);
+    if (view === undefined) return [] as string[];
+    const values: string[] = [];
+    for (const account of view.accounts) {
+      if (account.provenance === "connect-v1") continue;
+      const material = await providerStore.resolveSecret(account.id).catch(() => undefined);
+      if (material === undefined) continue;
+      if (material.kind === "api-key") {
+        values.push(material.secret.reveal());
+      } else if (material.kind === "oauth") {
+        values.push(material.access.reveal());
+        if (material.refresh !== undefined) values.push(material.refresh.reveal());
+      }
+    }
+    return values;
+  }).catch(() => [] as string[]);
+  const keyringSecrets = await import("../auth/keyring.js").then(({ loadAuthKeyring }) => {
+    const keyring = loadAuthKeyring(env);
+    const values: string[] = [];
+    for (const cred of Object.values(keyring.providers)) {
+      if (cred === undefined) continue;
+      if (cred.accessToken.length > 0) values.push(cred.accessToken);
+      if (cred.refreshToken !== undefined && cred.refreshToken.length > 0) values.push(cred.refreshToken);
+    }
+    if (keyring.legacyGateway !== undefined && keyring.legacyGateway.accessToken.length > 0) {
+      values.push(keyring.legacyGateway.accessToken);
+    }
+    return values;
+  }).catch(() => [] as string[]);
+  const gatewaySecrets = await import("../gateway-auth-store.js").then(({ loadGatewayAuth }) => {
+    const gw = loadGatewayAuth(env);
+    if (gw === undefined || gw.accessToken.length === 0) return [] as string[];
+    return [gw.accessToken];
+  }).catch(() => [] as string[]);
   const environment = environmentSecretValues(env);
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
-  registerHeldSecretValues([...environment, ...stored]);
-  return [...new Set([...environment, ...stored, ...heldSecretValues()])];
+  const collected = [...environment, ...stored, ...providerSecrets, ...keyringSecrets, ...gatewaySecrets];
+  registerHeldSecretValues(collected);
+  return [...new Set([...collected, ...heldSecretValues()])];
 }
 
 /**
@@ -66,6 +107,15 @@ export function registerHeldSecretValues(values: Iterable<string>): void {
 /** The registered held values (see {@link registerHeldSecretValues}). */
 function heldSecretValues(): string[] {
   assertHeldSecretAdmission(); return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
+}
+
+/**
+ * Synchronous read-only snapshot of every held secret value already registered in this process, for
+ * live terminal output masking. Returns already-recorded values even if admission later latched, so
+ * live rendering still hides every secret previously loaded or pasted into this process.
+ */
+export function currentHeldSecretValues(): readonly string[] {
+  return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
 }
 
 /**

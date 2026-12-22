@@ -549,6 +549,42 @@ export function repairDefaultUserChatBackendOnLogout(
   }
 }
 
+/**
+ * When a logged-out vendor was pinned as the project backend in `<workspaceRoot>/.omega/chat.config.json`,
+ * clear the stale `backend` and `model` keys so future chats in this project inherit the repaired user
+ * default instead of failing to start on the removed provider.
+ */
+export function repairProjectChatBackendOnLogout(
+  workspaceRoot: string,
+  removedBackend: string
+): boolean {
+  const file = projectChatConfigPath(workspaceRoot);
+  if (!existsSync(file)) return false;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    const raw = parsed as Record<string, unknown>;
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
+    const existingBackend =
+      Object.hasOwn(target, "backend") && typeof target.backend === "string"
+        ? target.backend.trim().toLowerCase()
+        : "";
+    if (existingBackend !== removedBackend.trim().toLowerCase()) {
+      return false;
+    }
+    delete target.backend;
+    delete target.model;
+    writeChatConfigFileAtomically(file, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,

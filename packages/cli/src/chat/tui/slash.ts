@@ -160,7 +160,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/mode", summary: "what Omega can do without asking — default | auto-edit | plan | full-access", aliases: ["/permission-mode"] },
   { name: "/browser", summary: "browser autonomy — auto (default) | approve (ask per action) | status" },
   { name: "/login", summary: "connect Future AGI Gateway or an AI provider — sign in or paste a key (also /signin)", aliases: ["/signin"] },
-  { name: "/logout", summary: "sign out and remove stored provider or Gateway credentials — /logout [vendor|gateway|all]" },
+  { name: "/logout", summary: "sign out and delete stored provider or Gateway keys — asks to confirm (also /signout)", aliases: ["/signout"] },
   { name: "/credits", summary: "show live Future AGI Gateway credit balance, session spend, and top-up URL (also /billing)", aliases: ["/billing"] },
   { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
@@ -911,7 +911,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       }
       return words.length > 0 ? { kind: "login", requested: words.join(" ") } : { kind: "login" };
     }
-    case "/logout": {
+    case "/logout":
+    case "/signout": {
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
       const words = slashArgWords(trimmed);
       return words.length > 0 ? { kind: "logout", requested: words.join(" ") } : { kind: "logout" };

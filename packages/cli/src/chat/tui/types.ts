@@ -703,6 +703,11 @@ export interface ChatTuiController {
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
+  /** Invalidate active in-memory provider credentials after sign-out or credential removal. */
+  invalidateCredentials?(removedVendors: readonly string[]): Promise<{
+    readonly invalidatedActive: boolean;
+    readonly note?: string;
+  }>;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
   retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
