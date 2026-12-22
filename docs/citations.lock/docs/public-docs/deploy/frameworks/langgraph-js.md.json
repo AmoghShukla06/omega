@@ -36,7 +36,7 @@
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164": [{ "text": "test('native object discovery keeps chat replay and text output', options, async t => {", "sha": "a0ec74f5572c" }],
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110": [{ "text": "test('selected graph returns both nodes’ channel values and wire messages for object input', options, async t => {", "sha": "6181e652b432" }],
       "packages/cli/scripts/bundle.mjs:280-298": [{ "text": "// The Studio generative UI bundler (packages/studio/src/ui/bundle.ts) and the langgraph.json graph module syntax check", "sha": "498f9360330a" }],
-      "packages/cli/scripts/bundle.mjs:764-792": [{ "text": "const thinPkg = {", "sha": "08c104bab2d1" }],
+      "packages/cli/scripts/bundle.mjs:765-793": [{ "text": "const thinPkg = {", "sha": "08c104bab2d1" }],
       "packages/cli/src/deploy-command.ts:2188-2215": [{ "text": "emit(", "sha": "042d79b417ab" }],
       "packages/cli/src/deploy-command.ts:2612-2618": [{ "text": "`Deployed ${deployed.name} revision ${deployed.revision} to local Docker${deployed.previousRevision === null ? \"\" : ` (replaced revision ${deployed.previousRevision})`}`,", "sha": "a8000aca238b" }],
       "packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62": [{ "text": "it(\"says why on stderr, answers /health 503 with the refusal reason, and reports it in /studio/v1/info\", { timeout: 60_000 }, async () => {", "sha": "04904c944c55" }],

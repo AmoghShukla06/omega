@@ -42,7 +42,7 @@
       "packages/agent-server/src/serve/mounts/a2a.ts:792-798": [{ "text": "};", "sha": "9448ed1c4127" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:890-903": [{ "text": "const agentCard = async (extended = false, v1 = false) => {", "sha": "d656bdb9b9a8" }],
       "packages/agent-server/src/serve/mounts/custom.ts:12-50": [{ "text": "type Declaration = { module: string; export: string };", "sha": "b6eb33f17135" }],
-      "packages/agent-server/src/serve/mounts/custom.ts:159-454": [{ "text": "export async function createCustomMount(projectPath: string, dataRoot?: string, options: CustomLimits = {}): Promise<ServeMount & { close(): Promise<void> }> {", "sha": "892101d5a133" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:159-458": [{ "text": "export async function createCustomMount(projectPath: string, dataRoot?: string, options: CustomLimits = {}): Promise<ServeMount & { close(): Promise<void> }> {", "sha": "73517f9345c5" }],
       "packages/agent-server/src/serve/mounts/index.ts:15-25": [{ "text": "export const SERVE_MOUNTS: readonly ServeMount[] = [", "sha": "41b1ace387ed" }],
       "packages/agent-server/src/serve/mounts/metrics.ts:45-74": [{ "text": "async function readSnapshot(c: ServeMountContext): Promise<Snapshot> {", "sha": "808e008aa7e4" }],
       "packages/agent-server/src/serve/mounts/metrics.ts:76-165": [{ "text": "function prometheus(snapshot: Snapshot): string {", "sha": "2a5dc0a63f20" }],
