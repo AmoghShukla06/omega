@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:511-539`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6331-6334`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2392-2396`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:573-601`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6445-6448`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2394-2398`).
 
 </details>
 
@@ -93,7 +93,7 @@ export async function main(projectDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveInsideRoot` (`packages/core/src/sandbox.ts:1620-1626`).
+`resolveInsideRoot` (`packages/core/src/sandbox.ts:1693-1699`).
 
 </details>
 
@@ -118,7 +118,7 @@ realpath shared/notes.txt
 
 <details><summary>Source</summary>
 
-`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1643-1661`).
+`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1716-1734`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6535-6557`) and the guard's refusal (`packages/core/src/sandbox.ts:950-954`).
+The list check (`packages/core/src/sandbox.ts:6649-6671`) and the guard's refusal (`packages/core/src/sandbox.ts:1021-1025`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6549-6556`.
+`packages/core/src/sandbox.ts:6663-6670`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1718-1736`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:605-650`) and the refusal (`packages/core/src/sandbox.ts:1795-1813`).
 
 </details>
 
@@ -281,7 +281,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1670-1702`).
+`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1743-1779`).
 
 </details>
 
@@ -326,7 +326,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/personal-tools.ts:1240-1243` and the message (`packages/core/src/terminal-exec-command.ts:194-200`).
+`packages/core/src/personal-tools.ts:1338-1341` and the message (`packages/core/src/terminal-exec-command.ts:264-270`).
 
 </details>
 
@@ -366,7 +366,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6032-6045`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:846`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6140-6153`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:917`).
 
 </details>
 
@@ -407,7 +407,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:926-929`).
+`packages/core/src/sandbox-shell-confinement.ts:358-370`, `packages/core/src/sandbox-shell-confinement.ts:487-499`, and the check before spawning (`packages/core/src/sandbox.ts:997-1000`).
 
 </details>
 
@@ -427,7 +427,7 @@ The tsx CLI prints that. `multiprocessing.Manager()`, `logger`, `docker`, the ss
 
 <details><summary>Source</summary>
 
-The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the sandbox asks for it (`packages/core/src/sandbox.ts:1020`).
+The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the sandbox asks for it (`packages/core/src/sandbox.ts:1091`).
 
 </details>
 
@@ -443,7 +443,7 @@ The filter (`packages/core/src/sandbox-linux-landlock.ts:58-92`) and where the s
 
 <details><summary>Source</summary>
 
-Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:945-946`).
+Where npm's cache goes (`packages/core/src/sandbox-npm-cache.ts:55-77`), and the call before spawning (`packages/core/src/sandbox.ts:1016-1017`).
 
 </details>
 
@@ -482,7 +482,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:168-283`), the message (`packages/core/src/sandbox-network-confinement.ts:327-330`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:930-933`).
+The plan per host and the Linux probe (`packages/core/src/sandbox-network-confinement.ts:168-283`), the message (`packages/core/src/sandbox-network-confinement.ts:327-330`), the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`), and the check before spawning (`packages/core/src/sandbox.ts:1001-1004`).
 
 </details>
 
@@ -500,7 +500,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6876-6921`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6997-7065`, `packages/core/src/sandbox-read-only-restore.ts:101-127`).
 
 </details>
 
@@ -518,7 +518,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy cannot confirm that 
 
 <details><summary>Source</summary>
 
-The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:7862-7881`).
+The supervisor (`packages/core/src/sandbox-orphan-reap.ts:590-672`) and the check after the command (`packages/core/src/sandbox.ts:8011-8030`).
 
 </details>
 
@@ -573,7 +573,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6335-6356`).
+`createSandbox` (`packages/core/src/sandbox.ts:6449-6470`).
 
 </details>
 
@@ -598,7 +598,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6344-6347`.
+`packages/core/src/sandbox.ts:6458-6461`.
 
 </details>
 

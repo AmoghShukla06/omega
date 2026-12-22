@@ -201,7 +201,8 @@ export function createGatewaySessionBrain(opts: {
   };
 
   const brain: GatewayBrain = {
-    runTurn({ sessionKey, source, text }) {
+    queuesTurns: true,
+    runTurn({ sessionKey, source, text, onStart }) {
       if (opts.slashCommandReply !== undefined && text.trimStart().startsWith("/")) {
         return Promise.resolve(opts.slashCommandReply);
       }
@@ -215,6 +216,7 @@ export function createGatewaySessionBrain(opts: {
       let turnSession: ResidentSession | undefined;
       const turn = tail.then(async () => {
         if (stopped) throw new Error("the gateway is stopping");
+        if (onStart?.() === false) return "";
         // The deadline covers building the session's runner as well as its turn: a build that never settles
         // must not hold every other sender either.
         const opening = open(sessionId, source);

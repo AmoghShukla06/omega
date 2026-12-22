@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Message } from "@omega/core";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -16,6 +17,90 @@ function capture(): { readonly stdout: { write(value: string): boolean }; readon
 }
 
 describe("new chat surface", () => {
+  it("previews a bounded carry brief before changing sessions", async () => {
+    const out = capture();
+    let resets = 0;
+    const history: Message[] = [
+      { role: "user", content: "decide the migration plan" },
+      { role: "assistant", content: "keep the migration backward compatible" },
+      { role: "user", content: "what remains open?" },
+      { role: "assistant", content: "verify the rollback path" }
+    ];
+    const command = createNewChatSlashCommand({
+      io: { stdout: out.stdout },
+      json: false,
+      resetChat: async () => { resets += 1; },
+      getHistory: () => history,
+      getSessionId: () => "session-source"
+    });
+
+    await command.run("/new --carry --json", undefined as never);
+
+    const parsed = JSON.parse(out.text()) as { newCarry: { protocol: string; status: string; brief: string; next: string } };
+    expect(parsed.newCarry).toMatchObject({
+      protocol: "omega-chat-new-carry/v0",
+      status: "preview",
+      next: "/new --carry --brief <edited brief> --json"
+    });
+    expect(parsed.newCarry.brief).toContain("Source session: session-source");
+    expect(parsed.newCarry.brief).toContain("> verify the rollback path");
+    expect(resets).toBe(0);
+  });
+
+  it("seeds the reviewed carry brief into a new session", async () => {
+    const out = capture();
+    let carried: string | undefined;
+    const command = createNewChatSlashCommand({
+      io: { stdout: out.stdout },
+      json: false,
+      resetChat: async (brief) => {
+        carried = brief;
+        return {
+          kind: "carried" as const,
+          sessionId: "session-new",
+          recordId: "record-new",
+          preserved: { sessionId: "session-source", turns: 4 },
+          brief: brief!
+        };
+      }
+    });
+
+    await command.run("/new --carry --brief Goal: ship the rollback fix --json", undefined as never);
+
+    expect(carried).toBe("Goal: ship the rollback fix");
+    expect(JSON.parse(out.text())).toMatchObject({
+      new: {
+        modelTurn: false,
+        reset: {
+          mode: "carried",
+          sessionId: "session-new",
+          preservedSessionId: "session-source",
+          preservedTurns: 4,
+          brief: "Goal: ship the rollback fix",
+          resume: "/resume session-source"
+        }
+      }
+    });
+  });
+
+  it("rejects a carry flag without a brief value only after preview is bypassed", async () => {
+    const out = capture();
+    const command = createNewChatSlashCommand({
+      io: { stdout: out.stdout },
+      json: false,
+      resetChat: async () => undefined
+    });
+
+    await command.run("/new --carry --brief --json", undefined as never);
+
+    expect(JSON.parse(out.text())).toEqual({
+      commandError: expect.objectContaining({
+        reason: "unexpected-arguments",
+        args: "--carry --brief --json"
+      })
+    });
+  });
+
   it("threads workflow cockpit evidence through new-chat reset receipts", async () => {
     const out = capture();
     let resets = 0;

@@ -35,8 +35,10 @@ import { backendRefusalExitCode, resolveBackendProvider, unknownBackendError } f
 import { valueAfter } from "./chat/utils.js";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import { buildLocalSurfaceTools } from "./chat/local-surface-tools.js";
+import { loadChatConfig } from "./chat/config.js";
 import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
+import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
@@ -304,6 +306,10 @@ export interface CreateWebChatServerOptions {
   readonly fetchUrl?: Pick<BaselineBashToolOptions, "fetchUrlAllow" | "fetchUrlResolve">;
   /** Optional speech-to-text provider for the web microphone button; defaults to OMEGA_SPEECH_BASE_URL when configured. */
   readonly speechProvider?: OmegaSpeechProvider;
+  /** Independent `web_fetch` provider (`native` or `firecrawl`); defaults to OMEGA_FETCH_PROVIDER. */
+  readonly fetchProvider?: string;
+  /** Explicit scoped private/fake-IP ranges for `web_fetch`; otherwise read from chat config/env. */
+  readonly webFetchAllowCidrs?: readonly string[];
 }
 
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -396,6 +402,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // The web runtime carries the governed tool set + a sandbox rooted at the selected workspace.
   // The default chat agent declares no tools, so this remains inert for plain chat.
   const workspaceRoot = options.workspace ?? process.cwd();
+  const webFetchAllowCidrs = options.webFetchAllowCidrs ?? loadChatConfig(workspaceRoot, options.env ?? process.env).webFetch?.allowCidrs;
   process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92
   // A TOOLKIT IS NOT A TERMINAL FEATURE EITHER. Discovery used to attach `web_search` only when a Brave key was present,
   // so on a box without one (the default) the GUI had NO web search of any kind while the terminal always had a
@@ -403,7 +410,12 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // Measured on the clean HEAD build before this change: chat 41 tools, web 10, and no note anywhere
   // said the GUI could not search. `buildLocalSurfaceTools` is the seam that states the invariant
   // once — a local surface has exactly one `web_search` — so it cannot be true of one surface only.
-  const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), { env: options.env ?? process.env });
+  const { tools: fullToolkit, notes: toolkitNotes } = await buildLocalSurfaceTools(webTools(Object.hasOwn(options, "fetchUrl") ? options.fetchUrl : undefined), {
+    env: options.env ?? process.env,
+    workspaceRoot,
+    ...(options.fetchProvider === undefined ? {} : { fetchProvider: options.fetchProvider }),
+    ...(webFetchAllowCidrs !== undefined ? { webFetchAllowCidrs } : {})
+  });
   // What this machine cannot offer and why (no Playwright browser, for one), for the Tools tab; notes that only say a family is on stay out.
   const unavailableToolNotes = toolkitNotes.filter((note) => /: unavailable\b/.test(note));
   // `--tools`: mount only the selected tools. Filtering here (not just in the agent spec) is what makes
@@ -524,7 +536,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChat(body, app, agent, sessions, runLog, res);
+        void handleChat(body, app, agent, sessions, runLog, res, workspaceRoot);
       });
       return;
     }
@@ -597,7 +609,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         }
       });
       req.on("end", () => {
-        void handleChatStream(body, app, agent, sessions, runLog, res);
+        void handleChatStream(body, app, agent, sessions, runLog, res, workspaceRoot);
       });
       return;
     }
@@ -659,7 +671,8 @@ async function handleChat(
   agent: OmegaAgent,
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
-  res: import("node:http").ServerResponse
+  res: import("node:http").ServerResponse,
+  workspaceRoot: string
 ): Promise<void> {
   let parsed: { message?: unknown; sessionId?: unknown; image?: unknown };
   try {
@@ -685,7 +698,7 @@ async function handleChat(
       sessionId,
       signal,
       ...(session.history.length > 0 ? { history: [...session.history] } : {})
-    });
+    }, { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } });
     const reply = typeof output.content === "string"
       ? output.content
       : output.content.map((part) => (part.type === "text" ? part.text : "")).join("");
@@ -705,11 +718,13 @@ async function handleChat(
     // `abstained` one when its last call failed (interactive-verification.ts); the caveat travels
     // beside the reply, never inside history.
     const verificationCaveat = formatVerificationCaveat(output);
+    const completionFileReceipt = chatCompletionFileCheck(output, workspaceRoot);
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
       JSON.stringify({
         reply,
         ...(verificationCaveat !== undefined ? { verificationCaveat } : {}),
+        ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
         runId: output.id,
         ...(output.usage !== undefined ? { usage: output.usage } : {}),
         ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})
@@ -733,7 +748,8 @@ async function handleChatStream(
   agent: OmegaAgent,
   sessions: Map<string, WebSession>,
   runLog: RunLogEntry[],
-  res: import("node:http").ServerResponse
+  res: import("node:http").ServerResponse,
+  workspaceRoot: string
 ): Promise<void> {
   let parsed: { message?: unknown; sessionId?: unknown; image?: unknown };
   try {
@@ -767,6 +783,7 @@ async function handleChatStream(
       agent.spec,
       { input: buildTurnInput(message, parsed.image), sessionId, signal, ...(session.history.length > 0 ? { history: [...session.history] } : {}) },
       {
+        completionContract: { checkClaimedFiles: true, maxContinuations: 0 },
         onModelStreamEvent: (event) => {
           if (event.kind === "model.stream.delta" && event.content !== undefined) {
             const text = typeof event.content === "string"
@@ -802,11 +819,14 @@ async function handleChatStream(
     });
     // Same caveat as the terminal: shown under the streamed answer, kept out of session history.
     const verificationCaveat = formatVerificationCaveat(output);
+    const completionFileReceipt = chatCompletionFileCheck(output, workspaceRoot);
     if (verificationCaveat !== undefined) sse({ delta: `\n\n${verificationCaveat}` });
+    if (completionFileReceipt?.notice !== undefined) sse({ delta: `\n\n${completionFileReceipt.notice}` });
     sse({
       done: true,
       reply,
       ...(verificationCaveat !== undefined ? { verificationCaveat } : {}),
+      ...(completionFileReceipt !== undefined ? { completionFileCheck: completionFileReceipt } : {}),
       runId: output.id,
       ...(output.usage !== undefined ? { usage: output.usage } : {}),
       ...(output.memoriesRecalled !== undefined ? { recalled: output.memoriesRecalled.length } : {})

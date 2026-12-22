@@ -131,6 +131,8 @@ function parseDispatchNode(value: unknown): ChatTaskPlanNode | undefined {
   const dependsOn = parseTaskTreeNodeEvidence(value.dependsOn, 16);
   const successCriteria = parseTaskTreeNodeEvidence(value.successCriteria);
   const expectedEvidence = parseTaskTreeNodeEvidence(value.expectedEvidence);
+  const writeScope = parseTaskTreeNodeEvidence(value.writeScope, 16);
+  const resourceClaims = parseTaskTreeNodeEvidence(value.resourceClaims, 16);
   if (
     id === undefined ||
     title === undefined ||
@@ -152,6 +154,8 @@ function parseDispatchNode(value: unknown): ChatTaskPlanNode | undefined {
     dependsOn,
     successCriteria,
     expectedEvidence,
+    ...(writeScope !== undefined && writeScope.length > 0 ? { writeScope } : {}),
+    ...(resourceClaims !== undefined && resourceClaims.length > 0 ? { resourceClaims } : {}),
   };
   // Keep the "added by Omega: <why>" label of a node Omega added, so a parsed receipt still knows which
   // nodes were the planner's (a node Omega added seeds teams only as its own workstream step).

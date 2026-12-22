@@ -76,7 +76,9 @@ function networkOptionsE2B(policy: SandboxPolicy): E2BOptions {
 const HOST_ONLY_POLICY_FIELDS = {
   inheritEnv: "a hosted machine never gets the host's environment; set the variables it needs in env",
   secretEnv: "a hosted machine never gets host variables; set the variables it needs in env",
-  root: "a hosted machine has its own workspace, where every file path resolves, never a folder on the host"
+  root: "a hosted machine has its own workspace, where every file path resolves, never a folder on the host",
+  dockerNetwork: "a hosted machine has its own network namespace; use the provider's network settings instead",
+  dockerSocket: "a hosted machine cannot mount this host's Docker socket"
 } as const satisfies { readonly [K in keyof SandboxPolicy]?: string };
 
 /**

@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path"; import { omegaToolCallEnv } from "./tool-call-ancestry.js"; import { chatOwnShellOnHost, type ChatOwnShell } from "./sandbox-start-line.js"; import type { ChatCommandIo } from "./types.js";
+import type { ChatShellEnvironmentConfig } from "./config.js";
 import {
   classifyProtectedPath,
   describeSandboxNetworkNoneHost,
@@ -105,6 +106,21 @@ export const CHAT_SHELL_CONFINEMENT_ENV_VAR = "OMEGA_SHELL_CONFINEMENT";
  */
 export const CHAT_SHELL_KERNEL_READABLE_ENV_VAR = "OMEGA_SHELL_KERNEL_READABLE";
 
+/** Comma- or space-separated names of credentials the chat shell may receive. Values come from the
+ * launch environment or the governed 0600 secret store; no other host variables are forwarded. */
+export const CHAT_SHELL_SECRET_ENV_VAR = "OMEGA_CHAT_SECRET_ENV";
+
+const CHAT_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+export function resolveChatSecretEnvNames(
+  env: Record<string, string | undefined> = process.env
+): readonly string[] {
+  return [...new Set((env[CHAT_SHELL_SECRET_ENV_VAR] ?? "")
+    .split(/[,\s]+/u)
+    .map((entry) => entry.trim())
+    .filter((entry) => regExpTest(CHAT_ENV_NAME, entry)))];
+}
+
 export function resolveChatShellConfinement(
   env: Record<string, string | undefined> = process.env
 ): SandboxShellConfinementMode {
@@ -142,10 +158,44 @@ export function ignoredChatKernelReadablePaths(
 
 export interface ChatSandboxPolicyOptions {
   readonly confineShell?: SandboxShellConfinementMode;
+  /** Project-selected venv/conda directory or BASH_ENV file for every chat shell command. */
+  readonly shellEnvironment?: ChatShellEnvironmentConfig;
   /** Absolute paths a confined command may write to on top of the workspace and scratch dirs. */
   readonly extraWritablePaths?: readonly string[];
   /** Secret protected paths to downgrade to write-only (reads restored). */
   readonly kernelReadableProtectedPaths?: readonly string[];
+  /** Treat Git's current ignored paths as protected from writes. */
+  readonly protectIgnoredPaths?: boolean;
+  /** Explicit credential names to pass to chat shell commands. */
+  readonly secretEnv?: readonly string[];
+  /** Stable per-lane variables inherited by every command in an isolated lane. */
+  readonly laneEnvironment?: Readonly<Record<string, string>>;
+}
+
+/** Resolve the configured project environment into the minimal variables a shell needs. */
+export function resolveChatShellEnvironment(
+  root: string,
+  config: ChatShellEnvironmentConfig | undefined,
+  hostPath: string | undefined = process.env.PATH
+): { readonly path: string; readonly env: Readonly<Record<string, string>> } | undefined {
+  if (config === undefined) return undefined;
+  const configuredPath = config.path ?? (config.kind === "venv" ? ".venv" : undefined);
+  if (configuredPath === undefined || configuredPath.trim().length === 0) return undefined;
+  const resolvedPath = path.resolve(root, configuredPath);
+  if (config.kind === "bash-env") {
+    return { path: resolvedPath, env: { BASH_ENV: resolvedPath } };
+  }
+  const bin = path.join(resolvedPath, process.platform === "win32" ? "Scripts" : "bin");
+  const effectivePath = [bin, hostPath].filter((entry): entry is string => entry !== undefined && entry.length > 0).join(path.delimiter);
+  return {
+    path: resolvedPath,
+    env: {
+      PATH: effectivePath,
+      ...(config.kind === "venv"
+        ? { VIRTUAL_ENV: resolvedPath }
+        : { CONDA_PREFIX: resolvedPath, CONDA_DEFAULT_ENV: path.basename(resolvedPath) })
+    }
+  };
 }
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
@@ -174,14 +224,23 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     mode: "local",
     root,
     inheritEnv: containerFullAccess,
+    secretEnv: [...(options.secretEnv ?? resolveChatSecretEnvNames(options.env))],
     // `git status` refreshes the stat cache in .git/index, which the .git mutation check reports as a
     // write, so `!git status` failed in a fresh checkout. Git's own switch for readers that must not
     // write turns that refresh off; commits, checkouts and other real writes are still refused.
-    env: { ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: "0" }), ...omegaToolCallEnv("omega chat") }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it
+    env: {
+      ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: "0" }),
+      ...omegaToolCallEnv("omega chat"),
+      ...(resolveChatShellEnvironment(root, options.shellEnvironment)?.env ?? {}),
+      ...(options.laneEnvironment ?? {})
+    }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it
     commandDenylist: containerFullAccess ? [] : [...CHAT_DENIED_COMMANDS],
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
-    antiLeak,
+    antiLeak: {
+      ...antiLeak,
+      ...(options.protectIgnoredPaths === true ? { protectIgnoredPaths: true } : {})
+    },
     confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
     ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
     kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
@@ -220,7 +279,7 @@ export function chatNetworkNoneHost(networkHost?: SandboxNetworkNoneHostInput): 
 }
 
 export function chatSandboxNetworkHost(
-  project: { readonly mode: "local" | "docker"; readonly network: "none" | "egress"; readonly egressAllowlist?: readonly string[] } | undefined,
+  project: { readonly mode: "local" | "docker"; readonly network: "none" | "egress" | "full"; readonly egressAllowlist?: readonly string[] } | undefined,
   networkHost?: SandboxNetworkNoneHostInput
 ): SandboxNetworkNoneHostReport {
   if (project?.mode !== "local" || project.network !== "egress") return chatNetworkNoneHost(networkHost);
@@ -386,12 +445,28 @@ export function chatOwnShell(
   runtime: { readonly tools: readonly { readonly name: string }[]; readonly hardIsolationProven: boolean },
   io: Pick<ChatCommandIo, "sandboxShellMountNamespace"> = {}
 ): ChatOwnShell {
+  let cachedReport: ReturnType<ChatReceiptSandbox["describeConfinement"]> | undefined;
+  const report = (): ReturnType<ChatReceiptSandbox["describeConfinement"]> => {
+    if (cachedReport !== undefined) return cachedReport;
+    const root = path.resolve(workspaceRoot);
+    cachedReport = new ChatReceiptSandbox(chatSandboxPolicy(root), [root]).describeConfinement();
+    return cachedReport;
+  };
   return {
     onHost: chatOwnShellOnHost(runtime),
-    mountNamespace: () => {
-      if (io.sandboxShellMountNamespace !== undefined) return io.sandboxShellMountNamespace();
-      const root = path.resolve(workspaceRoot);
-      return new ChatReceiptSandbox(chatSandboxPolicy(root), [root]).describeConfinement().shell.mountNamespace;
+    mountNamespace: () => io.sandboxShellMountNamespace !== undefined
+      ? io.sandboxShellMountNamespace()
+      : report().shell.mountNamespace,
+    confinement: () => {
+      const current = report();
+      const shell = {
+        writeConfinement: current.shell.writeConfinement,
+        ...(current.shell.mountNamespace === undefined ? {} : { mountNamespace: current.shell.mountNamespace })
+      };
+      const mountNamespace = io.sandboxShellMountNamespace?.();
+      return mountNamespace === undefined
+        ? { shell }
+        : { shell: { ...shell, mountNamespace } };
     }
   };
 }
@@ -473,4 +548,4 @@ function resolveEffectiveChatNetworkFields(
   };
 }
 
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";

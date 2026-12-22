@@ -197,7 +197,7 @@ On protected Studio routes, default bearer authentication returns 401 `invalid_t
 
 <details><summary>Source</summary>
 
-The SDK refusal: `packages/sdk/src/remote/client.ts:2141-2145`. The server's check hashes the presented bearer value: `packages/agent-server/src/serve/revision-control.ts:9-16`, `packages/studio-protocol/src/auth.ts:49-54`; the 401 and its challenge: `packages/agent-server/src/serve/front-server.ts:513-518`, `packages/agent-server/src/serve/auth/credential-refusal.ts:18-43`.
+The SDK refusal: `packages/sdk/src/remote/client.ts:2141-2145`. The server's check hashes the presented bearer value: `packages/agent-server/src/serve/revision-control.ts:9-16`, `packages/studio-protocol/src/auth.ts:49-54`; the 401 and its challenge: `packages/agent-server/src/serve/front-server.ts:519-524`, `packages/agent-server/src/serve/auth/credential-refusal.ts:18-43`.
 
 </details>
 

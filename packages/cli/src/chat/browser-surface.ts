@@ -26,6 +26,13 @@ export const CHAT_BROWSER_PROTOCOL = "omega-chat-browser/v0";
  * simply had no reference to a provider. When this is present the human can pause the agent, drive the
  * real window themselves, hand control back, and close the browser.
  */
+export interface ChatBrowserProfileControl {
+  readonly name: string;
+  readonly path: string;
+  readonly clear: () => boolean;
+  readonly save: () => Promise<boolean>;
+}
+
 export interface ChatBrowserTakeover {
   /** True when this session launched a browser the human can actually SEE. */
   readonly visible: boolean;
@@ -46,7 +53,9 @@ export function runBrowserStatus(
   workflow?: ChatWorkflowCockpitSummary,
   takeover?: ChatBrowserTakeover,
   toolNames?: ReadonlySet<string>,
-  originPolicy?: ChatBrowserOriginPolicy
+  originPolicy?: ChatBrowserOriginPolicy,
+  profile?: ChatBrowserProfileControl,
+  cdpEndpoint?: string
 ): void {
   const wantsJson = json || /(^|\s)--json(\s|$)/.test(line);
   const driver = browserDriverStatus({
@@ -74,6 +83,11 @@ export function runBrowserStatus(
         } : {}),
         takeoverAvailable: takeover !== undefined,
         humanHasControl: takeover?.held() ?? false,
+        ...(profile !== undefined ? { profile: { name: profile.name, path: profile.path } } : {}),
+        ...(cdpEndpoint !== undefined ? {
+          cdpEndpoint,
+          cdpWarning: "Omega shares this Chrome's tabs, cookies, and page actions; /browser close only disconnects Omega."
+        } : {}),
         modelTurn: false,
         ...(workflow !== undefined ? { workflow } : {}),
       },
@@ -86,6 +100,12 @@ export function runBrowserStatus(
     "",
     `  Browser: ${driver.available === true ? "available" : driver.partial === true ? "partial" : "unavailable"}`,
     ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
+    ...(profile !== undefined ? [`  Profile: ${profile.name} (${profile.path})`, "  /browser profile save   persist the current login", "  /browser profile clear  remove the saved login"] : []),
+    ...(cdpEndpoint !== undefined ? [
+      `  Attached Chrome: ${cdpEndpoint}`,
+      "  Warning: the agent and you share this Chrome's tabs, cookies, and page actions.",
+      "  Use /browser close to disconnect Omega; it will not close your Chrome.",
+    ] : []),
     ...(driver.available === true ? [
       `  The agent can drive a real ${takeover?.visible === true ? "VISIBLE" : "headless"} browser when you ask it to:`,
       "    browser_open      open a URL and return bounded page evidence (title/text/screenshot)",
@@ -136,6 +156,10 @@ export function createBrowserSlashCommands<Ctx>(input: {
   readonly getToolNames?: () => ReadonlySet<string>;
   /** The browser policy of this session (allowed, denied, IP literals), from the chat config. */
   readonly getOriginPolicy?: () => ChatBrowserOriginPolicy | undefined;
+  /** The persistent profile controls for this session, if configured. */
+  readonly getProfile?: () => ChatBrowserProfileControl | undefined;
+  /** The configured CDP endpoint, if this session attaches to an existing Chrome. */
+  readonly getCdpEndpoint?: () => string | undefined;
 }): readonly ChatSlashCommand<Ctx>[] {
   return [
     {
@@ -145,7 +169,23 @@ export function createBrowserSlashCommands<Ctx>(input: {
       source: "builtin",
       run: (line) => {
         const takeover = input.getTakeover?.();
+        const profile = input.getProfile?.();
         const verb = line.trim().split(/\s+/)[1]?.toLowerCase();
+        const profileVerb = line.trim().split(/\s+/)[2]?.toLowerCase();
+        if (verb === "profile" && (profileVerb === "save" || profileVerb === "clear")) {
+          if (profile === undefined) {
+            writeOut(input.io, "\n  No persistent browser profile is configured. Set chat.browser.profile first.\n\n");
+            return;
+          }
+          if (profileVerb === "clear") {
+            writeOut(input.io, `\n  ${profile.clear() ? "Cleared" : "No saved login found for"} browser profile ${profile.name}.\n\n`);
+            return;
+          }
+          void profile.save().then((saved) => {
+            writeOut(input.io, `\n  ${saved ? "Saved" : "Could not save"} browser profile ${profile.name}.\n\n`);
+          });
+          return;
+        }
         if (verb === "take" || verb === "give" || verb === "close") {
           if (takeover === undefined) {
             writeOut(input.io, "\n  No browser is attached to this session, so there is nothing to take over.\n\n");
@@ -174,7 +214,9 @@ export function createBrowserSlashCommands<Ctx>(input: {
             : undefined,
           takeover,
           input.getToolNames?.(),
-          input.getOriginPolicy?.()
+          input.getOriginPolicy?.(),
+          profile,
+          input.getCdpEndpoint?.()
         );
       }
     }
