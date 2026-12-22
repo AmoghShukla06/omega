@@ -39,7 +39,7 @@ import { ownField } from "./own-fields.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
-import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
+import { exclusionOperands, literalShellField, readsGitObjects, shellFieldInfo, ShellPathTracker, type ShellFieldInfo } from "./shell-line-paths.js";
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
@@ -252,6 +252,8 @@ class ShellLineWalk implements ShellProgramHost {
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
   async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+    const git = readsGitObjects(fields.map((field) => field.literal)); // `git show REV:FILE` reads from the top of the repository
+    for (const field of fields) if (git && field.literal?.includes(":") === true) await this.checkPath(field, { git });
     await checkShellPrograms(this, fields, 0, stdin);
   }
 
@@ -389,7 +391,8 @@ class ShellLineWalk implements ShellProgramHost {
     }
     for (const body of nested) await this.body(body, frame);
     for (const field of pathFields) await this.checkPath(field);
-    for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
+    const git = readsGitObjects(fields.map((field) => field.literal));
+    for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field), git });
     for (const field of opened) await this.checkPath(field, { opened: true });
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
     await checkShellPrograms(this, fields, 0, effectiveStdin);
@@ -553,7 +556,7 @@ class ShellLineWalk implements ShellProgramHost {
     if (!this.unresolved.has(key) && this.unresolved.size < MAX_UNRESOLVED) this.unresolved.set(key, { factor, detail });
   }
 
-  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean }): Promise<void> {
+  private async checkPath(field: ShellFieldInfo, options?: { readonly opened?: boolean; readonly excluded?: boolean; readonly git?: boolean }): Promise<void> {
     if (this.denied === undefined) await this.paths.check(field, options);
   }
 }
