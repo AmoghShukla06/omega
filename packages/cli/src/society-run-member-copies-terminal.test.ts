@@ -374,9 +374,47 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       expect(at.cards.filter(isEndCard)).toHaveLength(0);
       expect(code).toBe(1);
       expect(report.deliverable).toBe(false);
+      expect(report.memberCopies.status).toMatch(
+        /A change in \d+ member cop(?:y|ies) could not be merged/u,
+      );
+      expect(report.memberCopies.status).not.toContain("No file changed");
       expect(await filesIn()).toEqual(["keep.txt"]);
     },
   );
+  it.each([
+    ["throws", write("keep.txt/alpha.txt", "alpha\n")],
+    [
+      "answers ok: false",
+      {
+        name: "edit_file",
+        arguments: { path: "keep.txt", oldString: "not in the file", newString: "changed" },
+      },
+    ],
+  ])("an approved write whose tool %s is not a success", async (_how, step) => {
+    const results: string[] = [];
+    const at = terminal(() => "o");
+    const { code, report } = await run(membersThatCall({ alpha: [step], beta: [] }, results), at);
+    expect(at.cards, results.join("\n")).toHaveLength(1);
+    expect(code).toBe(1);
+    expect(report).toMatchObject({
+      deliverable: false,
+      terminatedBy:
+        "nothing was applied to this directory: 1 member write failed and no file changed",
+    });
+    expect(await filesIn()).toEqual(["keep.txt"]);
+  });
+  it("a write that failed and then went through is a success", async () => {
+    const at = terminal(() => "o");
+    const { code, report } = await run(
+      membersThatCall({
+        alpha: [write("keep.txt/alpha.txt", "alpha\n"), write("alpha.txt", "alpha\n")],
+        beta: [],
+      }),
+      at,
+    );
+    expect(code).toBe(0);
+    expect(report.memberCopies.applied).toEqual(["alpha.txt"]);
+  });
   it("denying the end card applies nothing, keeps the staged copy and is not a success", async () => {
     const at = terminal((card) => (isEndCard(card) ? "d" : "o"));
     const { code, report } = await run(

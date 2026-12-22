@@ -84,7 +84,7 @@ A member's card shows the change against the file as that member's copy has it. 
 
 Standard input and standard error must both be a terminal. In a script or a CI job, where nobody can answer, `--member-copies` is refused (exit 2) and nothing runs.
 
-A run whose members proposed changes and applied none exits 1, with `deliverable: false` and a `terminatedBy` that says why: the writes were refused, or you denied the card at the end. A refused command counts as a proposed change, because a command can write files. A run whose members proposed no change, such as one that only answers a question, exits 0 when it delivers its result, as it does without `--member-copies`.
+A run whose members proposed changes and applied none exits 1, with `deliverable: false` and a `terminatedBy` that says why: the writes were refused or failed, or you denied the card at the end. A refused command counts as a proposed change, because a command can write files. A run whose members proposed no change, such as one that only answers a question, exits 0 when it delivers its result, as it does without `--member-copies`.
 
 With `--member-copies` the run ends with a status line after the result:
 

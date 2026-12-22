@@ -432,8 +432,11 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       if (diffSize(diff) === 0 && conflicts.length === 0) {
         await removeSocietyWorkDirectoryCopy(staging);
         await rm(runDirectory, { recursive: true, force: true });
+        const unmerged = [...reports.flatMap((report) => report.merges), ...teamMerges]
+          .filter((merge) => merge.notMerged !== undefined || (merge.failed?.length ?? 0) > 0).length;
+        const why = unmerged > 0 ? `A change in ${plural(unmerged, "member copy", "member copies")} could not be merged` : "No file changed";
         return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [],
-          status: `${mergeLine(mergedCopies, conflicts)} No file changed, so nothing was applied.` };
+          status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.` };
       }
       const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies });
       let approved = false;

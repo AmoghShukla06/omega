@@ -21,6 +21,7 @@ import {
   type AgentSpec,
   type ModelProvider,
   type ToolApprovalHandler,
+  type ToolDefinition,
 } from "@omega/core";
 import { chatTools } from "../chat/agent-runtime.js";
 import { makeChatApproveTool, requestChatConfirmation } from "../chat/approval-gate.js";
@@ -46,6 +47,8 @@ export interface SocietyRunMemberCopies {
   readonly confirm: (request: ChatConfirmRequest) => Promise<boolean>;
   /** How many of the members' writes and commands were refused so far, by the user or by policy. */
   readonly refused: () => number;
+  /** How many of the members' file writes failed after they were allowed: the tool threw, or answered `ok: false`. */
+  readonly failedWrites: () => number;
   /** Gives the terminal back. Call it once the run has ended. */
   readonly close: () => void;
 }
@@ -53,6 +56,9 @@ export interface SocietyRunMemberCopies {
 const SOCIETY_RUN_MEMBER_INSTRUCTIONS =
   "You are a member of an Omega society working on one part of the goal. Use your tools in your own copy of the workspace, " +
   "and return a short report of what you changed and how you checked it.";
+
+/** The member tools whose only purpose is to change files; a command's own failure is not a failed write. */
+const FILE_WRITE_TOOL_NAMES: readonly string[] = ["file_write", "edit_file", "file_delete", "file_move"];
 
 /** The longest timer Node takes. The run's own signal ends a card earlier; this only keeps the process up for the answer. */
 const CARD_OPEN_MS = 2_147_483_647;
@@ -125,6 +131,20 @@ export function createSocietyRunMemberCopies(input: {
       return decision;
     };
   };
+  let failedWrites = 0;
+  const copyTools = tools.map((tool): ToolDefinition => !FILE_WRITE_TOOL_NAMES.includes(tool.name) ? tool : {
+    ...tool,
+    execute: async (args, context) => {
+      let written = false;
+      try {
+        const result = await tool.execute(args, context);
+        written = !(typeof result === "object" && result !== null && "ok" in result && result.ok === false);
+        return result;
+      } finally {
+        if (!written) failedWrites += 1;
+      }
+    },
+  });
   const memberGate = new AsyncLocalStorage<ToolApprovalHandler>();
   const workspaceGate = gateFor(workspaceRoot);
   const runtime = new OmegaRuntime({
@@ -150,7 +170,7 @@ export function createSocietyRunMemberCopies(input: {
     workspaceId: workspaceRoot,
     memberCopies: {
       workspaceRoot,
-      tools,
+      tools: copyTools,
       sandboxFor: (root) => new LocalSandbox(chatSandboxPolicy(root)),
     },
   });
@@ -161,6 +181,7 @@ export function createSocietyRunMemberCopies(input: {
     workerExecutor,
     confirm: (request) => requestChatConfirmation(ioFor(workspaceRoot), isTty, withConfirmSignal(request, input.signal)),
     refused: () => refused,
+    failedWrites: () => failedWrites,
     close: () => cards?.close(),
   };
 }

@@ -662,6 +662,7 @@ interface RouteOutcome {
 interface MemberCopiesWatch {
   settled?: SocietyMemberCopiesOutcome;
   refused?: () => number;
+  failedWrites?: () => number;
   close?: () => void;
 }
 
@@ -685,7 +686,7 @@ function cardsAtTerminal(io: SocietyRunIo): boolean {
 /**
  * The run with its copies' outcome, also when a time limit or Ctrl-C stopped the runner after the copies settled. A run
  * whose members proposed changes did not deliver when none reached the directory: it says why, and exits 1. A refused
- * write or command counts as proposed (a command can write files). A run that proposed no change keeps its runner's
+ * write or command counts as proposed (a command can write files), and so does a write that failed. A run that proposed no change keeps its runner's
  * verdict, as a run without `--member-copies` does.
  */
 function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, interrupted: boolean): RouteOutcome {
@@ -694,8 +695,13 @@ function withMemberCopiesOutcome(ran: RouteOutcome, watch: MemberCopiesWatch, in
   const text = ran.text.includes(memberCopies.status) ? ran.text : withSocietyMemberCopiesStatus(ran.text, memberCopies);
   if (!ran.deliverable || memberCopies.applied.length > 0) return { ...ran, text, memberCopies };
   const refused = watch.refused?.() ?? 0;
+  const failed = watch.failedWrites?.() ?? 0;
+  const lost = [
+    ...(refused > 0 ? [`${refused} member ${refused === 1 ? "write or command was" : "writes or commands were"} refused`] : []),
+    ...(failed > 0 ? [`${failed} member ${failed === 1 ? "write" : "writes"} failed`] : []),
+  ];
   const why = memberCopies.kept !== undefined ? "the staged changes were not applied"
-    : refused > 0 ? `${refused} member ${refused === 1 ? "write or command was" : "writes or commands were"} refused and no file changed`
+    : lost.length > 0 ? `${lost.join(", ")} and no file changed`
     : undefined;
   if (why === undefined) return { ...ran, text, memberCopies };
   return { ...ran, text, memberCopies, deliverable: false, nothingApplied: true,
@@ -744,7 +750,7 @@ async function societyRunMemberCopiesOptions(copies: NonNullable<RouteLimits["me
     signal: copies.signal,
     ...(copies.io.terminal !== undefined ? { terminal: copies.io.terminal } : {}),
   });
-  Object.assign(copies.watch, { refused: members.refused, close: members.close });
+  Object.assign(copies.watch, { refused: members.refused, failedWrites: members.failedWrites, close: members.close });
   return {
     memberCopies: true,
     ...(copies.width !== undefined ? { maxConcurrentSubtasks: copies.width } : {}),
