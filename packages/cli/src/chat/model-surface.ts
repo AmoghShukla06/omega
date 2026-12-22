@@ -52,6 +52,8 @@ export interface ChatModelReceipt {
     readonly providerId: string;
     readonly backend: string;
     readonly switchable: boolean;
+    readonly contextWindow?: number;
+    readonly contextWindowSource?: string;
   };
   readonly requested?: {
     readonly model: string;
@@ -128,6 +130,7 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  readonly getContextWindow?: () => { readonly tokens: number; readonly source: string };
   readonly autoModel?: {
     readonly get: () => boolean;
     readonly set: (enabled: boolean) => void;
@@ -305,7 +308,11 @@ function buildModelReceipt(
       provider: displayProvider(input.getProviderId(), input.getModel(), backend),
       providerId: input.getProviderId(),
       backend,
-      switchable
+      switchable,
+      ...(input.getContextWindow !== undefined ? {
+        contextWindow: input.getContextWindow().tokens,
+        contextWindowSource: input.getContextWindow().source
+      } : {})
     },
     ...(extra.requestedModel !== undefined ? { requested: { model: truncateText(extra.requestedModel, 180) } } : {}),
     ...(extra.result !== undefined
@@ -472,6 +479,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
+    ...(receipt.current.contextWindow !== undefined ? [`    context  : ${receipt.current.contextWindow} tokens (${receipt.current.contextWindowSource})`] : []),
     ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),

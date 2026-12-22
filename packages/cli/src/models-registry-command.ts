@@ -18,6 +18,7 @@
  *   omega providers add --openai-compatible <base-url> [--id <id>] [--label <text>]
  *                 [--auth-env NAME | --key-stdin | --keyless] [--header Name=Value|Name=env:VAR]
  *                 [--default-model <id>] [--discover] [--project]
+ *   omega providers edit <custom id> [--label <text>] [--openai-compatible <base-url>] [--header Name=Value] [--default-model <id>]
  *   omega providers discover <id> · omega providers remove <custom id>
  *
  * `--project` edits `<cwd>/.omega/models.json` (it wins over the global file); the default is the global file.
@@ -41,6 +42,7 @@ import {
   baseUrlCharacterProblem,
   baseUrlProblem,
   connectedAddress,
+  withoutTrailingSlashes,
   effectiveCompactionSettings,
   findOverlayModel,
   formatTokenCount,
@@ -76,7 +78,9 @@ import {
 } from "./connect/model-registry-providers.js";
 import {
   confirmProjectProviders,
+  PROJECT_PROVIDER_UNCONFIRMED,
   projectProviderConflict,
+  unconfirmedProjectProviders,
   projectProviderEntries,
   providerVariables,
 } from "./connect/project-provider-boundary.js";
@@ -142,6 +146,7 @@ export const MODELS_REGISTRY_USAGE = [
 export const PROVIDERS_REGISTRY_USAGE = [
   "omega providers add --openai-compatible <base-url> [--id <id>] [--label <text>] [--auth-env NAME | --key-stdin | --keyless]",
   "    [--header Name=Value|Name=env:VAR] [--default-model <id>] [--discover] [--project] [--json]",
+  "omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]",
   "omega providers discover <id> [--json]     list the provider's /models and add what it serves",
   "omega providers remove <id>                remove a custom provider (and its models) from models.json",
   "",
@@ -195,6 +200,7 @@ const VALUE_FLAGS = new Set([
   "--header",
   "--default-model",
   "--openai-compatible",
+  "--base-url",
   "--auto-compact",
   "--forecast",
   "--strategy",
@@ -1036,6 +1042,10 @@ export function isProvidersRegistryInvocation(
       args.some((arg) => arg.startsWith("--openai-compatible="))
     );
   if (sub === "discover") return true;
+  if (sub === "edit") {
+    const id = args[1];
+    return id !== undefined && loadModelRegistry(locationOf(io)).providers.some((provider) => provider.id === id);
+  }
   if (sub === "remove" || sub === "rm") {
     const id = args[1];
     return (
@@ -1074,6 +1084,8 @@ export async function providersRegistryCommand(
     switch (args[0]) {
       case "add":
         return await addProvider(args, io, out);
+      case "edit":
+        return editProvider(args, io, out, io.env ?? process.env);
       case "discover":
         return await discoverCommand(args, io, out);
       case "remove":
@@ -1258,7 +1270,7 @@ async function addProvider(
   const defaultModel = flagValue(args, "--default-model");
   const provider: OverlayProvider = {
     ...(label ? { label } : {}),
-    baseUrl: baseUrl.replace(/\/+$/, ""),
+    baseUrl: withoutTrailingSlashes(baseUrl),
     ...(authEnv !== undefined
       ? { auth: { env: authEnv } }
       : credential !== undefined
@@ -1367,6 +1379,51 @@ function confirmOwnAddition(id: string, io: ModelRegistryCommandIo, env: NodeJS.
   const root = loadModelRegistry(locationOf(io)).projectRoot;
   const entries = projectProviderEntries(root, env).filter((entry) => entry.id === id);
   confirmProjectProviders({ workspaceRoot: root, entries, save: true, env });
+}
+
+function editProvider(args: readonly string[], io: ModelRegistryCommandIo, out: Out, env: NodeJS.ProcessEnv): number {
+  const id = positionals(args)[0];
+  if (id === undefined) throw new UsageError("Usage: omega providers edit <id> [--openai-compatible <base-url>] [--label <text>] [--header Name=Value] [--default-model <id>]");
+  const layer = layerOf(args);
+  const overlay = openOrFail(layer, io, out);
+  if (overlay === undefined) return 1;
+  const existing = overlay.doc.providers?.[id];
+  if (existing === undefined) throw new UsageError(`No custom provider "${id}" in ${overlay.path}.`);
+  const baseUrl = (flagValue(args, "--openai-compatible") ?? flagValue(args, "--base-url"))?.trim();
+  if (baseUrl !== undefined && baseUrl !== "") {
+    const problem = baseUrlProblem(baseUrl);
+    if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
+  }
+  const label = flagValue(args, "--label");
+  const headers = parseHeaders(args);
+  const defaultModel = flagValue(args, "--default-model");
+  if (baseUrl === undefined && label === undefined && headers === undefined && defaultModel === undefined) {
+    throw new UsageError("Provide --openai-compatible, --label, --header or --default-model to change.");
+  }
+  if (label !== undefined && label.trim() === "") throw new UsageError("--label needs a value.");
+  if (defaultModel !== undefined && defaultModel.trim() === "") throw new UsageError("--default-model needs a value.");
+  const provider: OverlayProvider = {
+    ...existing,
+    ...(baseUrl !== undefined && baseUrl !== "" ? { baseUrl: withoutTrailingSlashes(baseUrl) } : {}),
+    ...(label !== undefined ? { label: label.trim() } : {}),
+    ...(headers !== undefined ? { headers } : {}),
+    ...(defaultModel !== undefined ? { defaultModel: defaultModel.trim() } : {}),
+  };
+  if (layer === "project") {
+    const conflict = projectProviderConflict(id, provider, loadModelRegistry(locationOf(io)), env);
+    if (conflict !== undefined) throw new UsageError(`Not changed in the project: ${conflict}.`);
+  }
+  overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
+  if (!save(overlay, out)) return 1;
+  if (out.json) out.line(JSON.stringify({ modelRegistry: { action: "provider-edit", id, layer, path: overlay.path, provider } }));
+  else {
+    out.line(`Updated provider ${id} in ${overlay.path}`);
+    // An edit confirms nothing: the entry may be one the person never answered for. One that connects otherwise now waits.
+    if (layer === "project" && unconfirmedProjectProviders(loadModelRegistry(locationOf(io)).projectRoot, env).some((entry) => entry.id === id))
+      out.line(`  It is not in use now: ${PROJECT_PROVIDER_UNCONFIRMED}.`);
+    noteUntrustedProject(layer, io, out);
+  }
+  return 0;
 }
 
 interface DiscoverResult {

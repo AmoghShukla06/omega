@@ -46,7 +46,7 @@ Add a heading named `Compact instructions` to a project instruction file listed 
 
 The [session walkthrough](sessions-and-context.md#smallest-working-example) shows a dry run on the echo backend. Its receipt reports `modelSummaryCall=false` and has no boundary or summary usage.
 
-Text output names the turns folded and kept, the size before and after, and `/history`. With `--json`, a completed fold reports a `context.compacted` boundary with `estTokensBefore` and `estTokensAfter`, and `summaryUsage` counts the summary tokens. An automatic fold's usage counts toward `/cost`, `/status`, `--token-budget` and `--cost-budget-usd`; manual usage stays outside them.
+Text output names the turns folded and kept, the size before and after, and `/history`. With `--json`, a completed fold reports a `context.compacted` boundary with `estTokensBefore` and `estTokensAfter`, and `summaryUsage` counts the summary tokens. A fold's usage, automatic or manual, counts toward `/cost`, `/status`, `--token-budget`, `--cost-budget-usd` and `--max-budget-usd`.
 
 ## If something goes wrong
 

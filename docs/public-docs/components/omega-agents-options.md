@@ -281,7 +281,7 @@ In `result.traceEvents`, a fold after a turn appears as a trace event with `kind
 
 <details><summary>Source</summary>
 
-The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:305-317`, `packages/core/src/runtime-context-manager.ts:1453`, `packages/core/src/runtime-context-manager.ts:1469-1473`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9358-9366`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
+The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:305-317`, `packages/core/src/runtime-context-manager.ts:1453`, `packages/core/src/runtime-context-manager.ts:1469-1473`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9370-9378`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
 
 </details>
 
@@ -446,7 +446,7 @@ Use `deferLoading` when the provider supports tool search and should load tool d
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4330-4346`, `packages/core/src/models.ts:3132-3133`, `packages/core/src/models.ts:5228-5233`.
+`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4380-4396`, `packages/core/src/models.ts:3172-3173`, `packages/core/src/models.ts:5273-5278`.
 
 </details>
 

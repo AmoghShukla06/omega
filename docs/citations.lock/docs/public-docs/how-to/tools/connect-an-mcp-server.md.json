@@ -10,8 +10,8 @@
       "packages/core/src/mcp-registry.ts:298-321": [{ "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "c2e5ac325121" }],
       "packages/core/src/mcp.ts:1039-1081": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "2b5d10a57740" }],
       "packages/core/src/mcp.ts:1612-1620": [{ "text": "async close(): Promise<void> {", "sha": "bd4e23b45f0f" }],
-      "packages/core/src/mcp.ts:4469-4477": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
-      "packages/core/src/runtime.ts:11004-11020": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
+      "packages/core/src/mcp.ts:4519-4527": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
+      "packages/core/src/runtime.ts:11016-11032": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
     }
   }
 }

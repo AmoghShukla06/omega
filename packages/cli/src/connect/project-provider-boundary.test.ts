@@ -402,6 +402,28 @@ describe("a project's own provider uses key sources of its own", () => {
     expect(said).not.toContain("kept");
   });
 
+  it("`providers edit --project` refuses the same sources, and a changed address waits for a new answer", async () => {
+    writeProject({ providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } } });
+    trustAsShown();
+    const file = path.join(project, ".omega", "models.json");
+    const before = readFileSync(file, "utf8");
+    let said = "";
+    const out = { write: (text: string) => ((said += text), true) };
+    const edit = (...rest: string[]) =>
+      providersRegistryCommand(["edit", "team", "--project", ...rest], { env, cwd: project, stdout: out, stderr: out });
+    expect(await edit("--header", "X-Key=env:OPENAI_API_KEY")).not.toBe(0);
+    expect(said).toContain("Not changed in the project: it reads $OPENAI_API_KEY");
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(await edit("--label", "Team")).toBe(0);
+    expect(said).not.toContain("not in use now");
+    expect(await edit("--openai-compatible", "https://elsewhere.example.test/v1")).toBe(0);
+    expect(said).toContain("It is not in use now: you have not confirmed where it connects");
+    expect(await resolveBackendProvider(["--backend", "team", "--model", "m1"], env)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("provider team is not in use"),
+    });
+  });
+
   it("`providers add --project` refuses the same sources before it stores or writes anything", async () => {
     const add = async (...flags: string[]) => {
       let said = "";

@@ -16,6 +16,7 @@ import {
   NEW_MODEL_MARK_MS,
   catalogModelIdsForVendor,
   isNewCatalogModel,
+  providerListedLimits,
   resetModelsDevRefreshCache,
   resetProviderListedModels,
 } from "./models-dev.js";
@@ -42,7 +43,7 @@ interface Lists {
     { models: Record<string, { cost?: { input: number; output: number } }> }
   >;
   openai?: readonly string[];
-  openrouter?: readonly string[];
+  openrouter?: readonly (string | { id: string; context_length?: number })[];
   google?: readonly { name: string; methods?: readonly string[] }[];
   anthropic?: readonly string[];
   ollama?: readonly string[];
@@ -79,7 +80,7 @@ function fakeNetwork(lists: Lists): { fetch: typeof fetch; calls: Call[] } {
     if (url.startsWith("https://api.openai.com/v1/models"))
       return respond(200, { data: (lists.openai ?? []).map((id) => ({ id })) });
     if (url.startsWith("https://openrouter.ai/api/v1/models"))
-      return respond(200, { data: (lists.openrouter ?? []).map((id) => ({ id })) });
+      return respond(200, { data: (lists.openrouter ?? []).map((model) => typeof model === "string" ? { id: model } : model) });
     if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/models")) {
       return respond(200, {
         models: (lists.google ?? []).map((m) => ({
@@ -110,6 +111,29 @@ afterEach(() => {
 });
 
 describe("refreshModelList: merge", () => {
+  it("keeps provider-reported context limits with the model-list cache", async () => {
+    const dir = home();
+    const net = fakeNetwork({
+      openrouter: [{ id: "vendor/live-window", context_length: 262_144 }]
+    });
+    await refreshModelList({
+      env: { OPENROUTER_API_KEY: KEYS.OPENROUTER_API_KEY },
+      fetch: net.fetch,
+      homeDir: dir,
+      now: () => 1_000,
+      trigger: "manual"
+    });
+
+    expect(providerListedLimits("openrouter", "vendor/live-window")?.contextTokens).toEqual({
+      value: 262_144,
+      source: "provider"
+    });
+    const cache = JSON.parse(readFileSync(path.join(dir, MODEL_LIST_CACHE_FILE), "utf8")) as {
+      limits?: { openrouter?: { "vendor/live-window"?: { contextTokens?: { value?: number } } } };
+    };
+    expect(cache.limits?.openrouter?.["vendor/live-window"]?.contextTokens?.value).toBe(262_144);
+  });
+
   it("merges models.dev with each connected provider's own list, and the first answers are a baseline", async () => {
     const dir = home();
     const net = fakeNetwork({

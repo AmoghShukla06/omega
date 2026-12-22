@@ -32,6 +32,7 @@
  */
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { ModelLimits } from "@omega/core";
 import { readProviderKeyFile } from "./key-file.js";
 import { probeLocalServer } from "./local-server-probe.js";
 import {
@@ -42,8 +43,10 @@ import {
   catalogModelIdsForVendor,
   loadModelsDevCatalog,
   sanitizeFirstSeen,
+  sanitizeProviderListedLimits,
   sanitizeVendorLists,
   setProviderListedModels,
+  type ProviderListedModelLimits,
   type VendorCatalog,
 } from "./models-dev.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
@@ -68,6 +71,7 @@ export const PROVIDER_LIST_VENDORS = [
   "google",
   "anthropic",
   "ollama",
+  "lmstudio",
 ] as const;
 export type ProviderListVendor = (typeof PROVIDER_LIST_VENDORS)[number];
 
@@ -141,6 +145,8 @@ interface ModelListCache {
   readonly checkedAt: number;
   /** The last list each provider's endpoint returned. A failed provider keeps its previous entry. */
   readonly providers: Partial<Record<ConnectVendor, readonly string[]>>;
+  /** Context/output limits the provider reported for each model, when its listing includes them. */
+  readonly limits: ProviderListedModelLimits;
   /** Sources that have answered at least once (their next answer can mark models new). */
   readonly baselined: readonly ModelListSource[];
   /** When a refresh first added each id, per vendor; entries older than the mark window are dropped. */
@@ -149,7 +155,11 @@ interface ModelListCache {
 
 /** Whether a provider answered, and with which ids. */
 type Settled =
-  | { readonly ok: true; readonly models: readonly string[] }
+  | {
+      readonly ok: true;
+      readonly models: readonly string[];
+      readonly limits?: Readonly<Record<string, ModelLimits>>;
+    }
   | { readonly ok: false; readonly reason: string };
 
 /** Whether a source answered, and how many ids it listed. */
@@ -198,7 +208,7 @@ async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRe
   // Land what is already on disk first (no network): the models.dev cache and the provider lists. This
   // is also the "before" list a refresh compares against.
   await loadModelsDevCatalog({ env, cacheDir: dir, fetch: cacheOnlyFetch });
-  setProviderListedModels(cache?.providers ?? {}, firstSeen);
+  setProviderListedModels(cache?.providers ?? {}, firstSeen, cache?.limits ?? {});
 
   if (modelListOffline(env)) {
     return { status: "offline", added: {}, addedCount: 0, sources: [], ...checked(cache) };
@@ -244,6 +254,7 @@ async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRe
   const providers: Partial<Record<ConnectVendor, readonly string[]>> = {
     ...(cache?.providers ?? {}),
   };
+  const limits: ProviderListedModelLimits = { ...(cache?.limits ?? {}) };
   const sources: ModelListSourceResult[] = [];
   const baselined = new Set(baselinedBefore);
   sources.push(sourceResult("models.dev", modelsDev.outcome, baselinedBefore));
@@ -264,10 +275,11 @@ async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRe
     );
     if (settled.ok) {
       providers[vendor] = settled.models;
+      if (settled.limits !== undefined) limits[vendor] = settled.limits;
       baselined.add(vendor);
     }
   }
-  setProviderListedModels(providers, firstSeen);
+  setProviderListedModels(providers, firstSeen, limits);
 
   // "New": in the list now, not before, and named by a source that had answered before.
   const stamp = now();
@@ -295,13 +307,14 @@ async function runRefresh(options: RefreshModelListOptions): Promise<ModelListRe
       ...Object.fromEntries(fresh.map((id) => [id, stamp])),
     };
   }
-  setProviderListedModels(providers, nextFirstSeen);
+  setProviderListedModels(providers, nextFirstSeen, limits);
 
   const anyOk = sources.some((source) => source.status === "ok");
   await writeModelListCache(dir, {
     version: 1,
     checkedAt: stamp,
     providers,
+    limits,
     baselined: [...baselined].sort(),
     firstSeen: nextFirstSeen,
   });
@@ -323,6 +336,7 @@ export async function loadCachedModelList(
     setProviderListedModels(
       cache?.providers ?? {},
       pruneFirstSeen(cache?.firstSeen ?? {}, (options.now ?? Date.now)()),
+      cache?.limits ?? {},
     );
   } catch {
     // the catalog alone stands
@@ -411,10 +425,10 @@ async function planProviderListing(
   trigger: "startup" | "manual",
 ): Promise<ListingPlan> {
   const stored = config?.credentials[vendor];
-  if (vendor === "ollama") {
-    // Keyless and local: asked when configured (a stored entry or OLLAMA_HOST), and on every manual refresh.
-    // A manual refresh also asks an unconfigured local server, and says nothing when none is running.
-    if (stored !== undefined || ollamaHostBaseUrl(env) !== undefined) return { kind: "list" };
+  if (vendor === "ollama" || vendor === "lmstudio") {
+    // Keyless and local: ask when configured, and on every manual refresh so a newly started local
+    // server can teach Omega its installed models and context limits.
+    if (stored !== undefined || (vendor === "ollama" && ollamaHostBaseUrl(env) !== undefined)) return { kind: "list" };
     return trigger === "manual" ? { kind: "list", optional: true } : { kind: "absent" };
   }
   const fileKey = async (): Promise<string | undefined> =>
@@ -474,11 +488,13 @@ export async function listProviderModels(
 ): Promise<Settled> {
   try {
     switch (vendor) {
-      case "ollama": {
-        const probe = await probeLocalServer("ollama", {
+      case "ollama":
+      case "lmstudio": {
+        const probe = await probeLocalServer(vendor, {
           env,
           fetch: fetchImpl,
           timeoutMs: Math.min(timeoutMs, 2000),
+          ...(vendor === "ollama" ? { includeModelDetails: true } : {})
         });
         if (!probe.running) return { ok: false, reason: "not running" };
         if (!probe.listed) {
@@ -486,11 +502,15 @@ export async function listProviderModels(
           const reason = status !== undefined ? `HTTP ${status}` : "unreadable answer";
           return { ok: false, reason };
         }
-        return { ok: true, models: capped(probe.models) };
+        return {
+          ok: true,
+          models: capped(probe.models),
+          ...(probe.limits !== undefined ? { limits: probe.limits } : {})
+        };
       }
       case "openrouter": {
         const body = await getJson(fetchImpl, PROVIDER_MODEL_LIST_URLS.openrouter, {}, timeoutMs);
-        return body.ok ? idsFrom(dataIds(body.value)) : body;
+        return body.ok ? modelsFrom(dataModels(body.value)) : body;
       }
       case "openai": {
         if (key === undefined) return { ok: false, reason: "no API key" };
@@ -501,12 +521,12 @@ export async function listProviderModels(
           timeoutMs,
         );
         return body.ok
-          ? idsFrom(dataIds(body.value)?.filter((id) => !OPENAI_NON_CHAT_RE.test(id)))
+          ? modelsFrom(dataModels(body.value)?.filter((row) => !OPENAI_NON_CHAT_RE.test(row.id)))
           : body;
       }
       case "google": {
         if (key === undefined) return { ok: false, reason: "no API key" };
-        const ids: string[] = [];
+        const rows: ListedModel[] = [];
         let pageToken: string | undefined;
         for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
           const url = `${PROVIDER_MODEL_LIST_URLS.google}?pageSize=1000${pageToken !== undefined ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
@@ -514,15 +534,15 @@ export async function listProviderModels(
           if (!body.ok) return body;
           const parsed = geminiPage(body.value);
           if (parsed === undefined) return { ok: false, reason: "unreadable answer" };
-          ids.push(...parsed.ids);
+          rows.push(...parsed.models);
           pageToken = parsed.nextPageToken;
           if (pageToken === undefined) break;
         }
-        return idsFrom(ids);
+        return modelsFrom(rows);
       }
       case "anthropic": {
         if (key === undefined) return { ok: false, reason: "no API key" };
-        const ids: string[] = [];
+        const rows: ListedModel[] = [];
         let afterId: string | undefined;
         for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
           const url = `${PROVIDER_MODEL_LIST_URLS.anthropic}?limit=1000${afterId !== undefined ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
@@ -533,9 +553,9 @@ export async function listProviderModels(
             timeoutMs,
           );
           if (!body.ok) return body;
-          const pageIds = dataIds(body.value);
-          if (pageIds === undefined) return { ok: false, reason: "unreadable answer" };
-          ids.push(...pageIds);
+          const pageModels = dataModels(body.value);
+          if (pageModels === undefined) return { ok: false, reason: "unreadable answer" };
+          rows.push(...pageModels);
           const record = body.value as { has_more?: unknown; last_id?: unknown };
           afterId =
             record.has_more === true && typeof record.last_id === "string"
@@ -543,7 +563,7 @@ export async function listProviderModels(
               : undefined;
           if (afterId === undefined) break;
         }
-        return idsFrom(ids);
+        return modelsFrom(rows);
       }
     }
   } catch (error) {
@@ -584,47 +604,79 @@ async function getJson(
   }
 }
 
-/** `data[].id` of an OpenAI-style list body, or undefined when the body is not one. */
-function dataIds(body: unknown): readonly string[] | undefined {
-  const data =
-    body !== null && typeof body === "object" ? (body as { data?: unknown }).data : undefined;
+/** A provider model row with optional account/server-reported token limits. */
+type ListedModel = { readonly id: string; readonly limits?: ModelLimits };
+
+/** `data[].id` of an OpenAI-style list body, retaining any standard context-limit fields. */
+function dataModels(body: unknown): readonly ListedModel[] | undefined {
+  const data = body !== null && typeof body === "object" ? (body as { data?: unknown }).data : undefined;
   if (!Array.isArray(data)) return undefined;
   return data.flatMap((row) => {
-    const id = row !== null && typeof row === "object" ? (row as { id?: unknown }).id : undefined;
-    return typeof id === "string" && id.trim().length > 0 ? [id.trim()] : [];
+    if (row === null || typeof row !== "object") return [];
+    const record = row as Record<string, unknown>;
+    const id = record.id;
+    if (typeof id !== "string" || id.trim().length === 0) return [];
+    const limits = providerLimits(record);
+    return limits === undefined ? [{ id: id.trim() }] : [{ id: id.trim(), limits }];
   });
 }
 
-/** One page of Gemini's models.list: the ids that generate content (`models/` stripped), and the next page token. */
+/** Convert provider/model registry fields to provenance-preserving limits. */
+function providerLimits(record: Record<string, unknown>): ModelLimits | undefined {
+  const number = (...keys: string[]): number | undefined => {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
+    }
+    return undefined;
+  };
+  const context = number("context_length", "contextLength", "max_context_length", "context_window", "max_model_len", "maxContextLength");
+  const input = number("input_tokens", "inputTokenLimit", "max_input_tokens", "maxInputTokens");
+  const output = number("output_tokens", "outputTokenLimit", "max_output_tokens", "maxOutputTokens");
+  if (context === undefined && input === undefined && output === undefined) return undefined;
+  return {
+    ...(context !== undefined ? { contextTokens: { value: context, source: "provider" as const } } : {}),
+    ...(input !== undefined ? { inputTokens: { value: input, source: "provider" as const } } : {}),
+    ...(output !== undefined ? { outputTokens: { value: output, source: "provider" as const } } : {})
+  };
+}
+
+/** One page of Gemini's models.list: model rows that generate content (`models/` stripped), and the next page token. */
 function geminiPage(
   body: unknown,
-): { readonly ids: readonly string[]; readonly nextPageToken?: string } | undefined {
+): { readonly models: readonly ListedModel[]; readonly nextPageToken?: string } | undefined {
   if (body === null || typeof body !== "object") return undefined;
   const record = body as { models?: unknown; nextPageToken?: unknown };
   if (record.models !== undefined && !Array.isArray(record.models)) return undefined;
-  const ids = (Array.isArray(record.models) ? record.models : []).flatMap((row) => {
+  const models = (Array.isArray(record.models) ? record.models : []).flatMap((row) => {
     if (row === null || typeof row !== "object") return [];
-    const entry = row as { name?: unknown; supportedGenerationMethods?: unknown };
+    const entry = row as Record<string, unknown>;
     const methods = Array.isArray(entry.supportedGenerationMethods)
       ? entry.supportedGenerationMethods
       : undefined;
     if (methods !== undefined && !methods.includes("generateContent")) return [];
-    return typeof entry.name === "string" && entry.name.trim().length > 0
-      ? [entry.name.trim().replace(/^models\//u, "")]
-      : [];
+    if (typeof entry.name !== "string" || entry.name.trim().length === 0) return [];
+    const id = entry.name.trim().replace(/^models\//u, "");
+    const limits = providerLimits(entry);
+    return limits === undefined ? [{ id }] : [{ id, limits }];
   });
   const next =
     typeof record.nextPageToken === "string" && record.nextPageToken.length > 0
       ? record.nextPageToken
       : undefined;
-  return next !== undefined ? { ids, nextPageToken: next } : { ids };
+  return next !== undefined ? { models, nextPageToken: next } : { models };
 }
 
 /** Sorted (the HTTP endpoints return no useful order), deduplicated and capped like the catalog. */
-function idsFrom(ids: readonly string[] | undefined): Settled {
-  return ids === undefined
-    ? { ok: false, reason: "unreadable answer" }
-    : { ok: true, models: capped([...ids].sort()) };
+function modelsFrom(rows: readonly ListedModel[] | undefined): Settled {
+  if (rows === undefined) return { ok: false, reason: "unreadable answer" };
+  const byId = new Map<string, ModelLimits>();
+  for (const row of rows) {
+    if (row.limits !== undefined) byId.set(row.id, row.limits);
+  }
+  const models = capped(rows.map((row) => row.id).sort());
+  const limits = Object.fromEntries(models.flatMap((id) => byId.has(id) ? [[id, byId.get(id)!]] : []));
+  return Object.keys(limits).length > 0 ? { ok: true, models, limits } : { ok: true, models };
 }
 
 /** Model ids deduplicated, in order, at most {@link VENDOR_MODEL_CAP} of them (whole ids, never a cut string). */
@@ -695,6 +747,7 @@ async function readModelListCache(dir: string): Promise<ModelListCache | undefin
       version: 1,
       checkedAt: parsed.checkedAt,
       providers: sanitizeVendorLists(parsed.providers),
+      limits: sanitizeProviderListedLimits(parsed.limits),
       baselined: Array.isArray(parsed.baselined)
         ? SOURCES.filter((source) => (parsed.baselined as unknown[]).includes(source))
         : [],

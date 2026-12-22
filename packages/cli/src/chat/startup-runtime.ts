@@ -15,6 +15,7 @@ import {
 import {
   augmentArgsWithConfig,
   loadChatConfigWithDiagnostics,
+  resolveChatProfileEnvironment,
   type ChatConfig
 } from "./config.js";
 import { customProviderDefaultModel } from "./custom-providers.js";
@@ -444,18 +445,26 @@ export async function resolveChatStartupRuntime(
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
-  const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
+  const profileResolution = resolveChatProfileEnvironment(workspaceRoot, io.env ?? process.env);
+  // An absent env stays absent (the process's own) unless a project profile changed it.
+  const changedEnv = io.env !== undefined || profileResolution.env !== process.env;
+  const sessionIo = {
+    ...io,
+    ...(changedEnv ? { env: profileResolution.env } : {}),
+    ...(io.profile === undefined ? { profile: profileResolution.profile } : {})
+  };
+  const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, profileResolution.env);
   const config = configLoad.config;
   const cfgArgs = augmentArgsWithConfig(args, config);
-  const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
-  const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
-  const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
+  const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
+  const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
+  const backend = await resolveChatBackend(sessionIo, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
     const setupBackend = chatProviderBackendId(isGatewayEndpointMissing(backend.message) ? "gateway" : requestedChatBackend(cfgArgs));
     // cfgArgs holds the saved model when it belongs to this backend. The resolver reads `auto` and "" as no model.
-    const defaultModel = customProviderDefaultModel(setupBackend, io.env) ?? chatProviderDefaultModel(setupBackend);
+    const defaultModel = customProviderDefaultModel(setupBackend, profileResolution.env) ?? chatProviderDefaultModel(setupBackend);
     const typedModel = valueAfter(cfgArgs, "--model")?.trim() || defaultModel;
     const setupModel = typedModel.toLowerCase() === "auto" && defaultModel === CHAT_MODEL_PLACEHOLDER ? defaultModel : typedModel;
     const projectId = resolveProjectId(cfgArgs, workspaceRoot);
@@ -503,7 +512,7 @@ export async function resolveChatStartupRuntime(
         workspaceRoot,
         projectId,
         config,
-        configDiagnostics: configLoad.diagnostics,
+        configDiagnostics: [...profileResolution.diagnostics, ...configLoad.diagnostics],
         cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
         rich,
         usingReadline,
@@ -543,7 +552,7 @@ export async function resolveChatStartupRuntime(
       json,
       workspaceRoot,
       config,
-      configDiagnostics: configLoad.diagnostics,
+      configDiagnostics: [...profileResolution.diagnostics, ...configLoad.diagnostics],
       cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,

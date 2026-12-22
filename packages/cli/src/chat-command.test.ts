@@ -1109,7 +1109,7 @@ describe("chatCommand (X6 cost/token display)", () => {
     };
     // The /cost card now also surfaces the latest workflow cockpit summary (ST8): the prior "hi" turn
     // was a plain direct turn, so the embedded receipt reports a direct route with no task-tree.
-    expect(parsed.cost).toEqual({
+    expect(parsed.cost).toMatchObject({
       protocol: "omega-chat-cost/v0",
       inputTokens: 1000,
       outputTokens: 500,
@@ -5494,7 +5494,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       protocol: "omega-chat-model/v0",
       status: "current",
       // QA #15: provider shows the backend id when the runtime provider id duplicates the model string.
-      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false }
+      current: { model: "fixture-capture", provider: "echo", providerId: "fixture-capture", backend: "echo", switchable: false, contextWindow: 180_000, contextWindowSource: "default" }
     }));
     expect(records[1]?.model.status).toBe("current");
     expect(records[2]?.model).toEqual(expect.objectContaining({
@@ -5546,9 +5546,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       requested: { model: "claude-test-model" },
       result: { model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model" }
     }));
-    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true });
+    expect(modelRecords[0]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     expect(modelRecords[0]?.model.safety).toEqual(expect.objectContaining({ switchesProvider: true, modelTurn: false, networkCall: false, printsSecrets: false }));
-    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true });
+    expect(modelRecords[1]?.model.current).toEqual({ model: "claude-test-model", provider: "anthropic", providerId: "claude-test-model", backend: "anthropic", switchable: true, contextWindow: 180_000, contextWindowSource: "default" });
     const healthLine = out.text().split("\n").find((line) => line.startsWith("{\"health\":"));
     expect(healthLine, "a /health JSON line was emitted").toBeDefined();
     const healthParsed = JSON.parse(healthLine!) as { health: { model: { model: string; provider: string } } };

@@ -487,7 +487,7 @@ The code calls three other kinds of component organs:
 
 <details><summary>Source</summary>
 
-The terminal agent's status organs (`packages/cli/src/chat/status-organ-catalog.ts:1-11`, `packages/cli/src/chat/status-organ-catalog.ts:44-46`). The team and tool components the code calls organs (`packages/core/src/runtime-society.ts:34-35`, `packages/core/src/society-evolution.ts:4`, `packages/core/src/shared-memory-plane.ts:6`, `packages/core/src/compose-tool.ts:4`). The speech option (`packages/core/src/runtime.ts:1877-1882`).
+The terminal agent's status organs (`packages/cli/src/chat/status-organ-catalog.ts:1-11`, `packages/cli/src/chat/status-organ-catalog.ts:44-46`). The team and tool components the code calls organs (`packages/core/src/runtime-society.ts:34-35`, `packages/core/src/society-evolution.ts:4`, `packages/core/src/shared-memory-plane.ts:6`, `packages/core/src/compose-tool.ts:4`). The speech option (`packages/core/src/runtime.ts:1880-1885`).
 
 </details>
 

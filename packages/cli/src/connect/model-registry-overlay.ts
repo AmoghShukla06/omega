@@ -122,6 +122,7 @@ export interface OverlayProvider {
   /** Absent: the endpoint is keyless (a local server). */
   readonly auth?: OverlayAuth;
   readonly headers?: Readonly<Record<string, OverlayHeaderValue>>;
+  readonly capabilities?: OverlayCapabilities;
   readonly defaultModel?: string;
 }
 
@@ -139,11 +140,19 @@ export interface OverlayFastCapability {
   readonly tier?: string;
 }
 
+export type OverlayTokenParameter = "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+export type OverlayReasoningField = "reasoning_effort" | "reasoning" | "none";
+
 export interface OverlayCapabilities {
   readonly tools?: boolean;
   readonly vision?: boolean;
   /** `true` (reasons, levels not stated), `false`, or the effort levels it takes (`["low","high","max"]`). */
   readonly reasoning?: boolean | readonly ReasoningEffort[];
+  readonly temperature?: boolean;
+  readonly tokenParameter?: OverlayTokenParameter;
+  readonly toolChoice?: boolean;
+  readonly strictTools?: boolean | null;
+  readonly reasoningField?: OverlayReasoningField;
   readonly fast?: boolean | OverlayFastCapability;
 }
 
@@ -497,7 +506,7 @@ function validateProvider(
     errors.push(`${at}: must be an object`);
     return undefined;
   }
-  unknownKeys(raw, ["label", "kind", "baseUrl", "auth", "headers", "defaultModel"], at, errors);
+  unknownKeys(raw, ["label", "kind", "baseUrl", "auth", "headers", "capabilities", "defaultModel"], at, errors);
   const kind = own(raw, "kind");
   if (kind !== undefined && kind !== "openai-compatible")
     errors.push(`${at}.kind: only "openai-compatible" is supported`);
@@ -510,7 +519,7 @@ function validateProvider(
   } else {
     const problem = baseUrlProblem(baseUrl.trim());
     if (problem !== undefined) errors.push(`${at}.baseUrl: ${problem}`);
-    else base = baseUrl.trim().replace(/\/+$/, "");
+    else base = withoutTrailingSlashes(baseUrl.trim());
   }
   const label = own(raw, "label");
   if (
@@ -526,6 +535,7 @@ function validateProvider(
     errors.push(`${at}.defaultModel: must be a model id`);
   const auth = validateAuth(own(raw, "auth"), `${at}.auth`, errors);
   const headers = validateHeaders(own(raw, "headers"), `${at}.headers`, errors);
+  const capabilities = validateCapabilities(own(raw, "capabilities"), `${at}.capabilities`, errors);
   if (base === undefined) return undefined;
   return {
     ...(typeof label === "string" ? { label: label.trim() } : {}),
@@ -533,6 +543,7 @@ function validateProvider(
     baseUrl: base,
     ...(auth !== undefined ? { auth } : {}),
     ...(headers !== undefined ? { headers } : {}),
+    ...(capabilities !== undefined ? { capabilities } : {}),
     ...(typeof defaultModel === "string" ? { defaultModel } : {}),
   };
 }
@@ -547,7 +558,7 @@ function validateCapabilities(
     errors.push(`${at}: must be an object`);
     return undefined;
   }
-  unknownKeys(raw, ["tools", "vision", "reasoning", "fast"], at, errors);
+  unknownKeys(raw, ["tools", "vision", "reasoning", "temperature", "tokenParameter", "toolChoice", "strictTools", "reasoningField", "fast"], at, errors);
   const out: { -readonly [K in keyof OverlayCapabilities]: OverlayCapabilities[K] } = {};
   for (const flag of ["tools", "vision"] as const) {
     const value = own(raw, flag);
@@ -572,6 +583,30 @@ function validateCapabilities(
       errors.push(
         `${at}.reasoning: must be true, false or a list of ${REASONING_EFFORTS.join(", ")}`,
       );
+  }
+  for (const flag of ["temperature", "toolChoice"] as const) {
+    const value = own(raw, flag);
+    if (value !== undefined) {
+      if (typeof value !== "boolean") errors.push(`${at}.${flag}: must be true or false`);
+      else out[flag] = value;
+    }
+  }
+  const tokenParameter = own(raw, "tokenParameter");
+  if (tokenParameter !== undefined) {
+    if (typeof tokenParameter !== "string" || !["max_tokens", "max_completion_tokens", "max_output_tokens"].includes(tokenParameter))
+      errors.push(`${at}.tokenParameter: must be max_tokens, max_completion_tokens or max_output_tokens`);
+    else out.tokenParameter = tokenParameter as OverlayTokenParameter;
+  }
+  const strictTools = own(raw, "strictTools");
+  if (strictTools !== undefined) {
+    if (strictTools !== null && typeof strictTools !== "boolean") errors.push(`${at}.strictTools: must be true, false or null`);
+    else out.strictTools = strictTools;
+  }
+  const reasoningField = own(raw, "reasoningField");
+  if (reasoningField !== undefined) {
+    if (typeof reasoningField !== "string" || !["reasoning_effort", "reasoning", "none"].includes(reasoningField))
+      errors.push(`${at}.reasoningField: must be reasoning_effort, reasoning or none`);
+    else out.reasoningField = reasoningField as OverlayReasoningField;
   }
   const fast = own(raw, "fast");
   if (fast !== undefined) {
@@ -1501,4 +1536,11 @@ export function writeOverlay(
   }
   resetModelRegistryCache();
   return { ok: true, path: overlay.path };
+}
+
+/** A linear scan: `/\/+$/` backtracks on a long run of slashes inside the URL. */
+export function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
 }

@@ -64,7 +64,7 @@ Each command prints one JSON receipt. A script beside the session file prints th
 
 <details><summary>Source</summary>
 
-The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/src/chat/subagents.ts:32-50`); a read-only sub-agent keeps only the tools annotated read-only whose claim counts (`packages/cli/src/chat/subagents.ts:80-82`; [Read-only tool sets](approvals-and-safety.md#read-only-tool-sets)). The default single-agent answer is `resolveDefaultSocietyRouting` (`packages/cli/src/chat/tui/live-controller.ts:1715-1740`). `/agent` only sets the preference (`packages/cli/src/chat/agent-control-surface.ts:35-87`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:342-344`).
+The two sub-agents and their instructions are `CHAT_SUBAGENTS` (`packages/cli/src/chat/subagents.ts:32-50`); a read-only sub-agent keeps only the tools annotated read-only whose claim counts (`packages/cli/src/chat/subagents.ts:80-82`; [Read-only tool sets](approvals-and-safety.md#read-only-tool-sets)). The default single-agent answer is `resolveDefaultSocietyRouting` (`packages/cli/src/chat/tui/live-controller.ts:1734-1759`). `/agent` only sets the preference (`packages/cli/src/chat/agent-control-surface.ts:35-87`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:342-344`).
 
 </details>
 
@@ -463,7 +463,7 @@ Otherwise the target is plain prompt text: a schedule never turns slash commands
 
 <details><summary>Source</summary>
 
-The grammar is `parseScheduleCommand`, `packages/cli/src/chat/scheduler.ts:87-205`. Firing, and the sandboxed command run, are `packages/cli/src/chat/tui/live-controller.ts:5164-5242`; every schedule is created through `packages/cli/src/chat/tui/live-controller.ts:5245-5258`, which checks a command at `packages/cli/src/chat/schedule-monitor-admission.ts:93-126`. The model's tool is `packages/cli/src/chat/schedule-tool.ts:1-84`. Both terminals keep schedules in `.omega/scheduled-tasks.json` in a trusted folder; in any other folder they stay in memory for the session (`packages/cli/src/chat/tui/live-controller.ts:5160-5162`). Line mode writes the file, in a trusted folder only, in `packages/cli/src/chat/schedule-surface.ts:53-102`, checks it at `packages/cli/src/chat-command.ts:2115-2177`, and answers a bare `/schedule` with `packages/cli/src/chat/schedule-surface.ts:126-167`.
+The grammar is `parseScheduleCommand`, `packages/cli/src/chat/scheduler.ts:87-205`. Firing, and the sandboxed command run, are `packages/cli/src/chat/tui/live-controller.ts:5198-5276`; every schedule is created through `packages/cli/src/chat/tui/live-controller.ts:5279-5292`, which checks a command at `packages/cli/src/chat/schedule-monitor-admission.ts:93-126`. The model's tool is `packages/cli/src/chat/schedule-tool.ts:1-84`. Both terminals keep schedules in `.omega/scheduled-tasks.json` in a trusted folder; in any other folder they stay in memory for the session (`packages/cli/src/chat/tui/live-controller.ts:5194-5196`). Line mode writes the file, in a trusted folder only, in `packages/cli/src/chat/schedule-surface.ts:53-102`, checks it at `packages/cli/src/chat-command.ts:2154-2216`, and answers a bare `/schedule` with `packages/cli/src/chat/schedule-surface.ts:126-167`.
 
 </details>
 
