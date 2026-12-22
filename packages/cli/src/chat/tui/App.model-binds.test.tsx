@@ -173,7 +173,8 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
     expect(controller.refreshModelOptions).toHaveBeenCalledTimes(1); // asks local servers as the picker opens
     await settle();
-    stdin.write("2");
+    stdin.write("2"); // a digit only highlights the row; Enter opens it
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Together AI — pick a model"));
     await settle();
     stdin.write("\r");
@@ -207,6 +208,48 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(controller.loginApiKey).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["/model", "the picker opened on purpose"],
+    ["/model fx-modle", "the picker a mistyped model name opened"],
+  ])("%s: messages that start with a digit never reach a provider, a key field or a saved model (%s)", async (command) => {
+    const { env, root } = authTestEnv();
+    rmSync(path.join(env.OMEGA_HOME!, "auth.json")); // nothing is signed in: `/model` opens the provider list
+    try {
+      const setAutoModel = vi.fn();
+      const controller = Object.assign(
+        scriptedController([
+          { vendor: "corp", label: "Corp", defaultModel: "fx-model", configured: true, via: "connect" },
+          { vendor: "anthropic", label: "Anthropic (Claude)", defaultModel: "claude-opus-4-8", configured: false, via: "none" },
+          ...OPTIONS,
+        ]),
+        { setAutoModel },
+      );
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={{ ...STATUS, model: "fx-model", vendor: "corp", keylessFallback: false }} columns={100} env={env} detectReusableLogins={NO_SAVED_LOGIN} />,
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, command);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+      await settle();
+      for (const message of ["2 tests fail in the cart", "please look at them", "they are in cart.ts"]) {
+        for (const ch of message) {
+          stdin.write(ch);
+          await settle();
+        }
+        await pause(COMPOSER_ALT_ENTER_MS + 10);
+        stdin.write("\r");
+        await pause();
+      }
+      expect(controller.switchModel).not.toHaveBeenCalled();
+      expect(controller.loginApiKey).not.toHaveBeenCalled();
+      expect(setAutoModel).not.toHaveBeenCalled();
+      expect(lastFrame() ?? "").toContain("no provider matches");
+      expect(flat(lastFrame())).toContain("filter: 2 tests fail in the cart");
+      expect(lastFrame() ?? "").not.toContain("needs an API key");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   describe("`/model openai/<model>` when OpenRouter lists that id too", () => {
     const listedTwice: readonly TuiModelOption[] = [
       { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.6-terra", configured: false, via: "none" },

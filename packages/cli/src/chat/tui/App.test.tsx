@@ -1027,7 +1027,8 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI")); // picker open
-    stdin.write("2"); // quick-pick row 2 = OpenAI (unconfigured in the demo catalog) → its model list
+    stdin.write("2"); // row 2 = OpenAI (unconfigured in the demo catalog)
+    stdin.write("\r"); // → its model list
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI — pick a model"));
     stdin.write("\r"); // select the first listed model → the switch is attempted and refused
     await vi.waitFor(() => {

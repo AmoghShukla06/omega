@@ -376,7 +376,8 @@ describe("finding where to connect a model", () => {
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("3. ＋ connect another provider"));
     await settle();
-    stdin.write("3");
+    stdin.write("3"); // a digit only highlights the row; Enter opens it
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("log in / add a provider"));
   });
 

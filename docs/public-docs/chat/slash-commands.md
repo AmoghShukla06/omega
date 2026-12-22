@@ -405,7 +405,7 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 39, and `1` to `9` pick one of the first nine before you type the key.
 
-In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In a model list, `1` to `9` move the highlight and Enter chooses. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
+In the picker, typed or pasted text filters the list: by provider name, or by a model that a connected provider lists. Enter opens the highlighted provider's models, and Esc clears the filter before it closes the picker. In both lists, `1` to `9` only move the highlight and Enter chooses. Enter does nothing while no row matches the filter; in a model list, ↓ then reaches the row for a custom model id. The last row turns automatic model choice on or off. A typed `/model <name>` switches to a connected provider that lists the name; when only a provider you have not connected lists it, the picker opens and shows the command for each provider.
 
 ### Keep the model list current
 

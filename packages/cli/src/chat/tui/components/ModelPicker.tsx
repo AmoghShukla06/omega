@@ -30,7 +30,7 @@ export type PickerAction =
 
 /**
  * Pure key dispatch for the model picker — exported for deterministic testing of
- * the keystroke matrix without a fake stdin. Digits 1-9 quick-pick the n-th row;
+ * the keystroke matrix without a fake stdin. Digits 1-9 name the n-th row (the model picker only highlights it);
  * Enter selects the highlighted row; arrows (and vim `j`/`k`) move within bounds; Esc cancels.
  * (`j`/`k` are safe here: the model and session pickers read typed text as their filter, see
  * {@link pickerFilterText}, before this machine ever sees it.)
@@ -219,6 +219,7 @@ interface PickerPosition {
   readonly sel: number;
   /** The provider whose model list is open (level 2). */
   readonly vendorForModels?: TuiModelOption | undefined;
+  /** The highlighted model row; -1 while a filter matches no model, though the custom-id row stays listed. */
   readonly modelSel: number;
   /** The text narrowing the list on screen; undefined = not filtering. */
   readonly modelFilter?: string | undefined;
@@ -228,8 +229,8 @@ interface PickerPosition {
 /**
  * A bordered, arrow-navigable model picker. Single-level (vendor → onSelect) by default; TWO-LEVEL when
  * `onSelectModel` is given — vendor list → that vendor's model list (M1). Typed or pasted text filters the
- * list on screen. 1-9 opens a vendor row; in a model list it only moves the highlight, because choosing a model
- * is saved for the project. Enter advances/selects, Esc clears the filter, then backs out / cancels. One
+ * list on screen. 1-9 only moves the highlight, in both lists: a message can start with a digit, and choosing a
+ * row opens a provider, turns a mode on or is saved for the project. Enter advances/selects, Esc clears the filter, then backs out / cancels. One
  * `useInput` owner across both levels (no competing handlers).
  */
 export function ModelPicker({ theme, options, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, env, maxRows }: ModelPickerProps) {
@@ -254,7 +255,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   // The refresh row's state: undefined until used, then "refreshing…" and the outcome's first line.
   const [refreshNote, setRefreshNote] = useState<string | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(false);
-  // Digits that moved the model-list highlight: they join the filter when more text follows (`3` then `.5`).
+  // Digits typed as row numbers: they join the filter when more text follows (`3` then `.5`, `2` then ` tests fail`).
   const heldDigits = useRef("");
   // When a bracketed paste is under way, the time of its last event: a paste never presses a key.
   const pasteEventAt = useRef<number | undefined>(undefined);
@@ -322,7 +323,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     });
   }
 
-  /** Enter, a click or a digit on a row of the vendor list. No row (-1) is nothing. */
+  /** Enter or a click on a row of the vendor list. No row (-1) is nothing. */
   function openRow(index: number): void {
     const list = vendorListAt(positionRef.current);
     if (index < 0) return;
@@ -351,10 +352,13 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     }
   }
 
-  /** Set the filter of the list on screen, and put the highlight on its first match. */
+  /** Set the filter of the list on screen, and put the highlight on its first match: with none, Enter takes no row. */
   function filterTo(modelFilter: string | undefined): void {
     heldDigits.current = "";
-    if (positionRef.current.vendorForModels !== undefined) { setPosition({ modelFilter, modelSel: 0 }); return; }
+    if (positionRef.current.vendorForModels !== undefined) {
+      setPosition({ modelFilter, modelSel: modelListAt({ ...positionRef.current, modelFilter }).findIndex((row) => !row.custom) });
+      return;
+    }
     setPosition({ modelFilter, sel: filterProviderRows(options, modelFilter, listedModelIds).length > 0 ? 0 : -1 });
   }
 
@@ -454,16 +458,19 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       if (key.escape) { filterTo(undefined); return; }
       if (key.backspace || key.delete) { filterTo(modelFilter.slice(0, -1)); return; }
     }
+    const action = vendorForModels !== undefined
+      ? modelPickerAction(ch, key, modelSel, modelListAt(positionRef.current).length)
+      : modelPickerAction(ch, key, sel, vendorListAt(positionRef.current).count);
+    // A digit only moves the highlight, as in the setup wizard, and is kept even when it names no row: "42 tests
+    // fail" must not open a provider, turn automatic choice on or save a model, and it filters as it was typed.
+    if (/^[1-9]$/u.test(ch) && !key.ctrl && !key.meta) {
+      heldDigits.current += ch;
+      if (action.kind === "select") setPosition(vendorForModels !== undefined ? { modelSel: action.index } : { sel: action.index });
+      return;
+    }
+    heldDigits.current = "";
     if (vendorForModels !== undefined) {
-      // Level 2 — model list for the chosen vendor. A digit only moves the highlight, as in the setup wizard:
-      // choosing a model is saved for the project, and "42 tests fail" must not do that.
-      const action = modelPickerAction(ch, key, modelSel, modelListAt(positionRef.current).length);
-      if (action.kind === "select" && !key.return) {
-        heldDigits.current += ch;
-        setPosition({ modelSel: action.index });
-        return;
-      }
-      heldDigits.current = "";
+      // Level 2 — model list for the chosen vendor.
       if (action.kind === "select") {
         openModel(action.index);
       } else if (action.kind === "move") {
@@ -474,7 +481,6 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
       return;
     }
     // Level 1 — vendor list (+ optional trailing refresh, login and automatic-choice rows).
-    const action = modelPickerAction(ch, key, sel, vendorListAt(positionRef.current).count);
     if (action.kind === "select") {
       openRow(action.index);
     } else if (action.kind === "move") {
@@ -536,7 +542,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
         </Box>
         <Box marginTop={1} flexDirection="column">
           {modelFilter !== undefined ? (
-            <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ↑/↓ select · enter use · esc clear filter`}</Text>
+            <Text color={theme.dim}>{`filter: ${modelFilter}▏ · ${modelSel < 0 ? "no model matches · ↑/↓ select" : "↑/↓ select · enter use"} · esc clear filter`}</Text>
           ) : (
             <Text color={theme.dim}>{"↑/↓ or 1-9 select · type to filter · enter use · esc back"}</Text>
           )}
@@ -578,8 +584,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           <Text key="__login__" wrap={vendors.windowed ? "truncate-end" : "wrap"}>
             <Text color={sel === loginIndex ? theme.accentBright : theme.dim}>{sel === loginIndex ? "▸ " : "  "}</Text>
             <Text color={sel === loginIndex ? theme.accentBright : theme.success} bold={sel === loginIndex} inverse={sel === loginIndex}>
-              {/* S11: number the login row to match the vendor rows (the footer advertises "1-9 quick" + this row IS
-                  quick-pickable at digit options.length+1). The ＋ + success color keep it visually distinct. */}
+              {/* S11: number the login row to match the vendor rows (the footer advertises 1-9 + this row IS
+                  reachable at digit options.length+1). The ＋ + success color keep it visually distinct. */}
               {`${loginIndex + 1}. ＋ ${connectProviderRowLabel(options)}`}
             </Text>
           </Text>
@@ -603,7 +609,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           ? "esc cancel"
           : providerFilter !== undefined
             ? `filter: ${providerFilter}▏ · ↑/↓ select · enter use · esc clear filter`
-            : `↑/↓ select · enter ${onSelectModel !== undefined ? "▶ models" : "switch"} · 1-9 quick · type to filter · esc cancel`}</Text>
+            : `↑/↓ or 1-9 select · enter ${onSelectModel !== undefined ? "▶ models" : "switch"} · type to filter · esc cancel`}</Text>
       </Box>
     </Box>
   );

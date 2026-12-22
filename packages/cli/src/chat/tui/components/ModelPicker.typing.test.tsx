@@ -7,11 +7,13 @@ import {
 } from "./ModelPicker.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
+import { CUSTOM_MODEL_ENTRY } from "../model-catalog.js";
 import type { TuiModelOption } from "../types.js";
 
 /**
  * Text typed or pasted while the model picker is open filters its list. It used to be read key by key as commands:
- * a digit chose a provider and then a model, and `a` turned on automatic model choice and closed the picker.
+ * a digit chose a provider and then a model, and `a` turned on automatic model choice and closed the picker. A lone
+ * digit still names a row, but it only moves the highlight: a message can start with one.
  */
 const { render, cleanup } = createTrackedInkRenderer();
 afterEach(cleanup);
@@ -35,7 +37,7 @@ const options: readonly TuiModelOption[] = [
   { vendor: "xai", label: "xAI (Grok)", defaultModel: "grok-4.3", configured: false, via: "none" },
 ];
 
-function openPicker(currentVendor = "anthropic") {
+function openPicker(currentVendor = "anthropic", rows = options) {
   const calls = {
     onSelect: vi.fn(),
     onSelectModel: vi.fn(),
@@ -48,7 +50,7 @@ function openPicker(currentVendor = "anthropic") {
   const view = render(
     <ModelPicker
       theme={defaultTuiTheme}
-      options={options}
+      options={rows}
       currentVendor={currentVendor}
       currentModel="claude-opus-4-8"
       {...calls}
@@ -75,6 +77,11 @@ describe("typing in the open model picker filters it", () => {
     "breaker",
     "say ok",
     "after switching to the removed provider",
+    "2 tests fail",
+    "42 tests fail in the cart",
+    "5 of them are in cart.ts",
+    "7 tests fail",
+    "9 lives",
   ])("%j and Enter chooses nothing and turns nothing on", async (text) => {
     const picker = openPicker();
     await picker.type(text);
@@ -125,6 +132,54 @@ describe("typing in the open model picker filters it", () => {
     picker.nothingChosen();
   });
 
+  it("text that starts with a row number keeps it, however fast its keys arrive", async () => {
+    const picker = openPicker("openai");
+    for (const key of [..."2 tests fail", "\r"]) picker.stdin.write(key);
+    await vi.waitFor(() => expect(picker.frame()).toContain("filter: 2 tests fail▏"));
+    expect(picker.frame()).toContain("select model");
+    picker.nothingChosen();
+  });
+  it("a row number only moves the highlight, and a digit before an arrow or Enter is not filter text", async () => {
+    const picker = openPicker();
+    await picker.type("2");
+    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ● 2\. OpenAI/u));
+    picker.stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ ○ 3\. Groq/u));
+    await picker.type("xai");
+    await vi.waitFor(() => expect(picker.frame()).toContain("filter: xai▏"));
+    picker.nothingChosen();
+  });
+  it("in a model list, Enter on text that names no model takes no row; ↓ reaches the custom id row", async () => {
+    const picker = openPicker("openai");
+    picker.stdin.write("\r");
+    await vi.waitFor(() => expect(picker.frame()).toContain("OpenAI — pick a model"));
+    await picker.type("please look at them");
+    await vi.waitFor(() => expect(picker.frame()).toContain("filter: please look at them▏"));
+    expect(picker.frame()).toContain("no model matches");
+    expect(picker.frame()).not.toContain("▸");
+    picker.stdin.write("\r");
+    picker.stdin.write("\u001b[<0;1;1M"); // a click opens the highlighted row, and there is none
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    picker.nothingChosen();
+    picker.stdin.write("\u001b[B");
+    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ +1\. \+ type a custom model id/u));
+    picker.stdin.write("\r");
+    await vi.waitFor(() =>
+      expect(picker.onSelectModel).toHaveBeenCalledWith("openai", CUSTOM_MODEL_ENTRY),
+    );
+  });
+  it("in a model list, a number past the last row still joins the text after it", async () => {
+    const picker = openPicker("tiny", [
+      { vendor: "tiny", label: "Tiny", defaultModel: "tiny-1", configured: true, via: "connect" },
+    ]);
+    picker.stdin.write("\r");
+    await vi.waitFor(() => expect(picker.frame()).toContain("Tiny — pick a model · 1 model"));
+    await picker.type("9 lives");
+    await vi.waitFor(() => expect(picker.frame()).toContain("filter: 9 lives▏"));
+    picker.stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    picker.nothingChosen();
+  });
   it("Esc clears the filter first, and the next Esc closes the picker", async () => {
     const picker = openPicker();
     await picker.type("groq");
@@ -139,7 +194,7 @@ describe("typing in the open model picker filters it", () => {
 
   it("in a provider's model list a digit moves the highlight, and the text after it filters with the digit", async () => {
     const picker = openPicker("openai");
-    picker.stdin.write("2");
+    picker.stdin.write("\r");
     await vi.waitFor(() => expect(picker.frame()).toContain("OpenAI — pick a model"));
     await picker.type("3");
     await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ +3\. /u));
@@ -175,6 +230,9 @@ describe("automatic model choice is a row, not a letter", () => {
     expect(picker.frame()).toContain("6. ＋ connect another provider");
     expect(picker.frame()).toContain("7. automatic model choice: off");
     picker.stdin.write("7");
+    await vi.waitFor(() => expect(picker.frame()).toMatch(/▸ 7\. automatic model choice/u));
+    expect(picker.onSelectAuto).not.toHaveBeenCalled();
+    picker.stdin.write("\r");
     await vi.waitFor(() => expect(picker.onSelectAuto).toHaveBeenCalledTimes(1));
   });
 
