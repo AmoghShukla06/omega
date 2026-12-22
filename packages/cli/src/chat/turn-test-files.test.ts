@@ -106,6 +106,9 @@ describe("a turn that rewrote the tests", () => {
       "fix the bug without changing the tests",
       "Fix it. Do not touch any test files.",
       "fix it and leave the tests alone",
+      "fix the total in cart.js. Do not edit, remove, or skip the tests.",
+      "fix the total. Do not edit test/cart.test.js",
+      "move the helper out of the tests folder. don't change the tests",
     ]) {
       const receipt = await judge(goal, [
         edit("src/cart.js", "export const total = 2;\n"),
@@ -114,6 +117,16 @@ describe("a turn that rewrote the tests", () => {
       ]);
       expect([goal, ...codes(receipt)]).toEqual([goal, "warn", "test-files-changed"]);
     }
+  });
+
+  it("is a warning when only the tests changed after a ban on editing, removing or skipping them", async () => {
+    const goal = "fix the total in cart.js. Do not edit, remove, or skip the tests.";
+    const receipt = await judge(goal, [
+      edit("test/cart.test.js", "assert.ok(true);\n"),
+      shell("npm test"),
+    ]);
+    expect(codes(receipt)).toEqual(["warn", "test-files-changed"]);
+    expect(receipt.findings[0]!.notice).toContain("you asked for no test changes");
   });
 
   it("does not say the user forbade it when they asked for the tests to change", async () => {
