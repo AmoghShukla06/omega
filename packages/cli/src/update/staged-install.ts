@@ -424,6 +424,8 @@ export async function installStagedNpm(input: {
   readonly packageName: string;
   readonly env: NodeJS.ProcessEnv;
   readonly runNpm: (stagingPrefix: string, env: NodeJS.ProcessEnv) => string | undefined;
+  /** Asked once the new copy is ready, just before it takes the old one's place: why it may not, or undefined. */
+  readonly beforeSwap?: () => string | undefined;
   readonly seams?: StagedInstallSeams;
 }): Promise<StagedInstallResult> {
   const { prefix, packageName, env, runNpm } = input;
@@ -474,6 +476,8 @@ export async function installStagedNpm(input: {
       seams.publishedSize ?? defaultPublishedSize,
     );
     if (problem !== undefined) return refuse(problem);
+    const notNow = input.beforeSwap?.();
+    if (notNow !== undefined) return refuse(notNow);
     const previous = path.join(staging, "previous");
     const failure = swapIn({ live, bin, staged, binTarget, previous, version, env });
     if (failure === undefined) return { ok: true, version, replaced: true };

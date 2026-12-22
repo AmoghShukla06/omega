@@ -487,13 +487,18 @@ function installWithNpm(
   env: NodeJS.ProcessEnv,
   seams: PackageManagerSeams,
   output: StepOutput,
-  options: { readonly timeoutMs?: number; readonly beforeStep?: (step: PackageManagerStep) => void },
+  options: {
+    readonly timeoutMs?: number;
+    readonly beforeStep?: (step: PackageManagerStep) => void;
+    readonly beforeSwap?: () => string | undefined;
+  },
 ): Promise<StagedInstallResult> {
   return installStagedNpm({
     prefix,
     packageName: method.packageName,
     env,
     seams,
+    ...(options.beforeSwap === undefined ? {} : { beforeSwap: options.beforeSwap }),
     runNpm: (stagingPrefix, npmEnv) => {
       const step = { tool: "npm", prefix: stagingPrefix, packageName: method.packageName } as const;
       options.beforeStep?.(step);
@@ -810,14 +815,17 @@ async function runBackgroundRefresh(
   // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
   const othersRunning = (): boolean =>
     ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;
-  const busy = (): boolean => {
-    if (!othersRunning()) return false;
+  const OTHERS = "another omega process runs from this install";
+  const log = (reason: string): void => {
     try {
-      const line = notUpdated("another omega process runs from this install");
-      writeFileSync(logFile, line, { mode: 0o600 });
+      writeFileSync(logFile, notUpdated(reason), { mode: 0o600 });
     } catch {
       // the notice stays; there is nowhere to say more
     }
+  };
+  const busy = (): boolean => {
+    if (!othersRunning()) return false;
+    log(OTHERS);
     return true;
   };
   if (busy()) return 0;
@@ -851,6 +859,8 @@ async function runBackgroundRefresh(
       fd = openSync(logFile, "w", 0o600);
       const result = await installWithNpm(method, method.prefix, env, seams, { fd }, {
         timeoutMs: BACKGROUND_STEP_TIMEOUT_MS,
+        // npm takes seconds to minutes: a chat opened meanwhile keeps the files it runs from.
+        beforeSwap: () => (othersRunning() ? OTHERS : undefined),
       });
       if (result.ok) return { from: before, to: result.version };
       writeSync(fd, notUpdated(result.reason, result.oldCopyKept));

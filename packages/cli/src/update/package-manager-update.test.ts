@@ -539,6 +539,24 @@ describe("the launch refresh on a global npm install", () => {
     }
   });
 
+  it("does not replace the package under an omega that was started while npm ran", async () => {
+    const { prefix, method, env } = npmInstall();
+    const steps: PackageManagerStep[] = [];
+    await runPackageManagerUpdate({
+      args: ["--check", "--background"],
+      io: capture(env).io,
+      env,
+      method,
+      seams: seams(steps, { otherInstallProcesses: () => (steps.length === 0 ? [] : [4242]) }),
+    });
+    expect(steps.length).toBe(1);
+    expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), process.env)).toBe("1.0.1");
+    expect(readFileSync(path.join(env["OMEGA_HOME"]!, "auto-update.log"), "utf8")).toMatch(
+      /omega 1\.0\.1 was not updated to 1\.4\.0: another omega process runs from this install\. omega 1\.0\.1 is still installed\.\n$/u,
+    );
+    expect(readUpdateCheckState(env)?.autoUpdatedTo).toBeUndefined();
+  });
+
   it("finds another process running this install by its command line, and never itself", async () => {
     if (process.platform !== "linux" && process.platform !== "darwin") return;
     const { prefix, method } = npmInstall();

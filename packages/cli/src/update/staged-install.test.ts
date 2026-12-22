@@ -212,6 +212,36 @@ describe("installing a new version beside the installed one", () => {
     expect(run(at.bin, "--version")).toBe("1.0.0");
   });
 
+  it("asks once more when the new copy is ready, and keeps the old one when the answer is no", async () => {
+    const at = installed();
+    const asked: string[] = [];
+    const attempt = (answer: string | undefined): ReturnType<typeof installStagedNpm> =>
+      installStagedNpm({
+        prefix: at.prefix,
+        packageName: PACKAGE,
+        env: process.env,
+        runNpm: (staging) => {
+          asked.push("npm");
+          writeNpmInstall(staging, "1.1.0");
+          return undefined;
+        },
+        beforeSwap: () => {
+          asked.push(run(at.bin, "--version"));
+          return answer;
+        },
+        seams: roomy,
+      });
+    expect(await attempt("a chat is open")).toEqual({
+      ok: false,
+      reason: "a chat is open",
+      oldCopyKept: true,
+      npmFailed: false,
+    });
+    expectOldCopy(at);
+    expect((await attempt(undefined)).ok).toBe(true);
+    expect(asked).toEqual(["npm", "1.0.0", "npm", "1.0.0"]);
+  });
+
   it("does not replace an omega command that npm did not make", async () => {
     const at = installed();
     rmSync(at.bin);
