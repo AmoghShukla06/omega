@@ -83,6 +83,32 @@ describe("member copies: a team grown after its parent's turn", () => {
   });
 });
 
+describe("member copies: the one change card decides", () => {
+  it("a declined card leaves the workspace as it was, even with no member reports", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "base.txt"), "base\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-declined" });
+    writeFileSync(join(run.stagingRoot, "new.txt"), "staged\n");
+    let asked = 0;
+    const outcome = await run.settle({ reports: [], confirm: async () => { asked += 1; return false; } });
+    expect(asked).toBe(1);
+    expect(outcome).toMatchObject({ asked: true, approved: false, applied: [] });
+    expect(outcome.review).toBeUndefined();
+    expect(existsSync(join(workspace, "new.txt"))).toBe(false);
+    expect(existsSync(join(run.runDirectory, "base"))).toBe(false);
+  });
+
+  it("a run that changed nothing shows no card", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "base.txt"), "base\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-unchanged" });
+    let asked = 0;
+    const outcome = await run.settle({ reports: [], confirm: async () => { asked += 1; return true; } });
+    expect(asked).toBe(0);
+    expect(outcome).toMatchObject({ asked: false, approved: false, applied: [] });
+  });
+});
+
 describe("member copies: what the card shows and what an apply does", () => {
   it("names a staged symbolic link with its target and an executable file as executable", async () => {
     const workspace = scratch();

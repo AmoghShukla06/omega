@@ -51,6 +51,7 @@ function societyTool(definition: StudioSocietyEntryDefinition) {
       const { callId, ...input } = args;
       const watch = new StudioSocietyWatch({
         prefix: `${context.runId}:${typeof callId === "string" ? callId : "society"}`,
+        runId: context.runId,
         signal: context.signal,
         emit: (frame) => { emitStudioCustom(STUDIO_SOCIETY_EVENT_NAME, frame as unknown as JsonValue); }
       });

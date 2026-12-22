@@ -497,7 +497,7 @@ Omega gives shared tools no network wherever the host can refuse it, so a tool t
 
 <details><summary>Source</summary>
 
-The protected paths and the network rule: `packages/cli/src/society/share-tools-sandbox.ts:51-64`. The command it builds: `packages/cli/src/society/share-tools-sandbox.ts:170-198`. What it reports, the refusal and the warning: `packages/cli/src/society/share-tools-sandbox.ts:200-253`. The turn builds it for both the tests and the calls at `packages/cli/src/society/society-turn.ts:129-133`.
+The protected paths and the network rule: `packages/cli/src/society/share-tools-sandbox.ts:51-64`. The command it builds: `packages/cli/src/society/share-tools-sandbox.ts:170-198`. What it reports, the refusal and the warning: `packages/cli/src/society/share-tools-sandbox.ts:200-253`. The turn builds it for both the tests and the calls at `packages/cli/src/society/society-turn.ts:135-139`.
 
 </details>
 

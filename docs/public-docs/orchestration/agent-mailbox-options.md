@@ -486,7 +486,7 @@ Participants are kept in id order, and the first entry for an id wins. Being a p
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox.ts:100-106`, `:972-988`, and the endpoint reduced to a reference (`packages/core/src/agent-communication.ts:560-567`).
+`packages/core/src/agent-mailbox.ts:100-106`, `:972-988`, and the endpoint reduced to a reference (`packages/core/src/agent-communication.ts:580-587`).
 
 </details>
 

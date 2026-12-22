@@ -7,13 +7,14 @@
 // large for a frame is left out of it (`metadataLeftOut` gives its size), never cut.
 
 import {
+  createSocietyTreeControl,
   runSocietyTree,
   type Charter, type JsonObject, type RoleBiddingModel, type RunSocietyTreeOptions, type SocietyCandidate, type SocietyNodeDiagnosticInput,
-  type SocietyTreeResult, type SocietyTreeStreamEvent
+  type SocietyTreeControl, type SocietyTreeResult, type SocietyTreeStreamEvent
 } from "@omega/core";
 import {
   STUDIO_SOCIETY_PROTOCOL,
-  type StudioSocietyBidOutcome, type StudioSocietyFrame
+  type StudioSocietyBidOutcome, type StudioSocietyControlAction, type StudioSocietyControlResult, type StudioSocietyFrame
 } from "@omega/studio-protocol";
 
 /** Event metadata larger than this (as JSON) is left out of its frame. */
@@ -28,7 +29,64 @@ export interface StudioSocietyWatchOptions {
   readonly emit: (frame: StudioSocietyFrame) => void;
   /** Names each society execution (`<prefix>:1`, `<prefix>:2`, ...). */
   readonly prefix: string;
+  /** The enclosing Studio run id, used by the member-control route. */
+  readonly runId?: string;
   readonly signal?: AbortSignal | undefined;
+}
+
+interface RegisteredSociety {
+  readonly control: SocietyTreeControl;
+}
+
+const SOCIETY_CONTROL_REGISTRY = Symbol.for("omega.studio.society-control.v1");
+
+function societyControls(): Map<string, RegisteredSociety> {
+  const holder = globalThis as unknown as Record<symbol, Map<string, RegisteredSociety> | undefined>;
+  return (holder[SOCIETY_CONTROL_REGISTRY] ??= new Map<string, RegisteredSociety>());
+}
+
+/** Apply a route control in the process that owns the society tree. */
+export async function controlStudioSociety(request: {
+  readonly runId: string;
+  readonly scope: "member" | "swarm";
+  readonly taskId?: string;
+  readonly action: StudioSocietyControlAction;
+  readonly note?: string;
+}): Promise<StudioSocietyControlResult> {
+  const base = { runId: request.runId, scope: request.scope, action: request.action, ...(request.taskId === undefined ? {} : { taskId: request.taskId }) };
+  const registered = societyControls().get(request.runId);
+  if (registered === undefined) return { ...base, status: "not_running" };
+  const control = registered.control;
+  if (request.scope === "swarm") {
+    if (request.action === "hold") control.hold(request.note);
+    else if (request.action === "release") control.release(request.note);
+    else return { ...base, status: "not_running" };
+    return { ...base, status: "delivered" };
+  }
+  if (request.taskId === undefined) return { ...base, status: "not_running" };
+  // A member verb takes only a task of this run's live tree; any other id is not running here.
+  let took: boolean;
+  if (request.action === "pause") took = control.pause(request.taskId, request.note);
+  else if (request.action === "resume") took = control.resume(request.taskId, request.note);
+  else if (request.action === "stop") took = control.stop(request.taskId, request.note);
+  else if (request.action === "steer") {
+    // The control answers at once for a task that is not this run's running member. Otherwise the note is queued on
+    // the member's lane, and its provider-boundary delivery is reported in the stream.
+    const delivery = control.steer(request.taskId, request.note ?? "");
+    void delivery.catch(() => undefined);
+    const early = await Promise.race([delivery, new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined)))]).catch(() => undefined);
+    if (early?.status === "not_running") return { ...base, status: "not_running" };
+    return { ...base, status: early?.status === "delivered" ? "delivered" : "queued" };
+  } else return { ...base, status: "not_running" };
+  return { ...base, status: took ? "delivered" : "not_running" };
+}
+
+function registerSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {
+  if (runId !== undefined) societyControls().set(runId, { control });
+}
+
+function unregisterSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {
+  if (runId !== undefined && societyControls().get(runId)?.control === control) societyControls().delete(runId);
 }
 
 export class StudioSocietyWatch {
@@ -48,11 +106,16 @@ export class StudioSocietyWatch {
     const society = `${this.options.prefix}:${this.executions}`;
     const execution = new SocietyExecution(society, this.options.emit);
     execution.start(rootCharter.goal, policy?.societyId ?? null, candidates);
+    const control = options.control ?? createSocietyTreeControl({ actor: "studio" });
+    registerSocietyControl(this.options.runId, control);
     let result: SocietyTreeResult;
-    try { result = await runSocietyTree(rootCharter, candidates, policy, execution.wrap(options, this.options.signal)); }
-    catch (error) {
+    try {
+      result = await runSocietyTree(rootCharter, candidates, policy, execution.wrap({ ...options, control }, this.options.signal));
+    } catch (error) {
       execution.end(false, `the society stopped: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
+    } finally {
+      unregisterSocietyControl(this.options.runId, control);
     }
     execution.end(result.rootResult.succeeded, result.rootResult.terminationReason);
     this.watched.set(result, society);
