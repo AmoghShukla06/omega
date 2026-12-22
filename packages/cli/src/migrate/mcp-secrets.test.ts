@@ -79,6 +79,45 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       ["--token", "${MY_SRV_TOKEN}", "--token", "${MY_SRV_TOKEN_2}"],
     ],
     [
+      "a field of a JSON argument",
+      ["--config", `{"apiKey":"${OPAQUE}", "region":"eu","port":8080,"max_tokens":4096}`],
+      ["--config", '{"apiKey":"${MY_SRV_APIKEY}", "region":"eu","port":8080,"max_tokens":4096}'],
+    ],
+    [
+      "a short password in JSON, nested or in a list",
+      ['--cfg={"db":[{"password":"pwFAKE"}],"apiKeys":{"search":"pwFAKE2"},"tokens":["pwFAKE3"]}'],
+      [
+        '--cfg={"db":[{"password":"${MY_SRV_PASSWORD}"}],"apiKeys":{"search":"${MY_SRV_APIKEYS_SEARCH}"},"tokens":["${MY_SRV_TOKENS}"]}',
+      ],
+    ],
+    [
+      "a header and a URL in JSON",
+      ['{"headers":{"Authorization":"Bearer pwFAKE"},"url":"https://u:pwFAKE@mcp.test/x"}'],
+      [
+        '{"headers":{"Authorization":"Bearer ${MY_SRV_AUTHORIZATION}"},"url":"https://u:${MY_SRV_URL_PASSWORD}@mcp.test/x"}',
+      ],
+    ],
+    [
+      "a flag's value and a number in JSON",
+      ['{"args":["--token","pwFAKE","--port","80","tail"],"env":{"PASSWORD":123456}}'],
+      [
+        '{"args":["--token","${MY_SRV_TOKEN}","--port","80","tail"],"env":{"PASSWORD":"${MY_SRV_PASSWORD}"}}',
+      ],
+    ],
+    [
+      "JSON that is itself a JSON text",
+      [JSON.stringify('{"password":"pwFAKE","n":1}')],
+      [JSON.stringify('{"password":"${MY_SRV_PASSWORD}","n":1}')],
+    ],
+    [
+      "JSON inside a shell line",
+      ["-c", `srv --config '{"password":"pwFAKE"}' --cfg2 "{\\"token\\":\\"pwFAKE\\"}" && echo ok`],
+      [
+        "-c",
+        `srv --config '{"password":"\${MY_SRV_PASSWORD}"}' --cfg2 "{\\"token\\":\\"\${MY_SRV_TOKEN}\\"}" && echo ok`,
+      ],
+    ],
+    [
       "a variable in front of a command, and keeps the command",
       ["-c", "API_TOKEN=pwFAKE exec node server.js --port 80"],
       ["-c", "API_TOKEN=${MY_SRV_API_TOKEN} exec node server.js --port 80"],
@@ -200,6 +239,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       "--token",
       "-v",
       // unchanged, whatever is in them
+      ` {"maxTokens": 4096, "auth":{"type":"none"} , "sortKey":"created","commit":"${COMMIT}","n":1.0} `,
       `MAX_TOKENS=16000 KEY="$KEY" 'a b'  "c \\"d\\"" --token $(cat /run/token) $HOME\\x; true`,
       `it's {not json} "open`,
     ];

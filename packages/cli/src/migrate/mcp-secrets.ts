@@ -160,6 +160,44 @@ export function createMcpSecretPlaceholders(
     );
   };
 
+  /** JSON text with the credentials in its values replaced and every other character kept; undefined for other text. */
+  const json = (value: string): string | undefined => {
+    if (!/^\s*[[{]/u.test(value)) return undefined;
+    try {
+      JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+    let name = "";
+    let flag = "";
+    const outer: string[] = [];
+    return regExpReplace(
+      value,
+      /("(?:[^"\\]|\\[\s\S])*")(\s*:)?|[[\]{}]|-?\d[\d.eE+-]*/gu,
+      (token: string, string?: string, colon?: string) => {
+        if (string !== undefined && colon === undefined) {
+          const content = JSON.parse(string) as string;
+          // In ["--token","..."] the flag is the name, as it is among a server's arguments.
+          const label = flag !== "" && !isOption(content) ? flag : name;
+          flag = FLAG.test(content) && isSecretName(content) ? content : "";
+          const kept = isSecretName(label) ? credential(label, content) : text(content, label);
+          return kept === content ? token : JSON.stringify(kept);
+        }
+        flag = "";
+        if (string !== undefined) {
+          const key = JSON.parse(string) as string;
+          // In {"apiKeys":{"search":"..."}} the outer name is the one that says it.
+          const parent = outer.at(-1) ?? "";
+          name = isSecretName(parent) ? `${parent}_${key}` : key;
+        } else if (token === "{" || token === "[") outer.push(name);
+        else if (token === "}" || token === "]") name = outer.pop() ?? "";
+        else if (isSecretName(name) && isSecretValue(name, token))
+          return JSON.stringify(placeholder(name, token));
+        return token;
+      },
+    );
+  };
+
   /** `name` is the flag, variable or field that `value` belongs to, if there is one. */
   const text = (value: string, name = ""): string => {
     if (REFERENCE.test(value)) return value;
@@ -175,6 +213,8 @@ export function createMcpSecretPlaceholders(
       return kept === plain ? value : `"${regExpReplace(kept, /["\\]/gu, "\\$&")}"`;
     }
     if (URL_START.test(value) && !/\s/u.test(value)) return url(value);
+    const parsed = json(value);
+    if (parsed !== undefined) return parsed;
     const words = shellWords(value);
     if (words.length === 1 || !isShellLine(value, name)) {
       const assigned = /^(-{0,2}[A-Za-z][\w.-]*)=([\s\S]*)$/u.exec(value);
