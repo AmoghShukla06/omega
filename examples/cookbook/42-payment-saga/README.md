@@ -158,7 +158,7 @@ The journal here is `FileOmegaDurableTaskJournalStore`, a JSON file guarded by a
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:862-1068`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:890-897`. The step key: `packages/core/src/durable-task.ts:2293-2304`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:155-167`. The SQLite journal: `packages/core/src/sqlite.ts:1739-1744`.
+The epoch runner: `packages/core/src/durable-task.ts:862-1068`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:890-897`. The step key: `packages/core/src/durable-task.ts:2293-2304`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:155-167`. The SQLite journal: `packages/core/src/sqlite.ts:1745-1750`.
 
 </details>
 
