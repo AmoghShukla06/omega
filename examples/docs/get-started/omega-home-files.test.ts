@@ -14,7 +14,7 @@
 // time (a lock beside a file, a moved-aside corrupt copy, a digest), are not file-name literals, so
 // they are listed by hand; the table must still show them.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -311,14 +311,16 @@ test("Studio's opener is classified as a per-user reader and its project file is
   assert.ok(row.includes("`--workflow` uses the command's directory"), "workflow mode uses the command's directory");
 });
 
-test("the command the table names for the personal service definition writes it", { skip: process.platform === "win32" }, (t) => {
+test("the command the table names for a leftover personal service definition removes it", { skip: process.platform === "win32" }, (t) => {
   const row = readFileSync(path.join(REPO, PAGE), "utf8").split("\n").find((line) => line.includes("omega-personal.service"));
-  const command = row?.split("|")[2]?.match(/`omega ([^`]+)`/)?.[1];
+  const command = row?.match(/`omega (personal [^`[]+)/)?.[1];
   assert.ok(command, "the row names a command");
   const home = freshDir();
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const run = omega(command.split(" "), { cwd: home });
+  const file = path.join(home, process.platform === "darwin" ? "Library/LaunchAgents/com.omega.omega-personal.plist" : ".config/systemd/user/omega-personal.service");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "");
+  const run = omega(command.trim().split(" "), { cwd: home });
   assert.equal(run.status, 0, run.stderr);
-  const file = process.platform === "darwin" ? "Library/LaunchAgents/com.omega.omega-personal.plist" : ".config/systemd/user/omega-personal.service";
-  assert.ok(existsSync(path.join(home, file)), file);
+  assert.ok(!existsSync(file), file);
 });

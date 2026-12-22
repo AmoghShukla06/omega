@@ -116,7 +116,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 | Command | What the public CLI does |
 | --- | --- |
-| `omega personal start`, `omega personal supervise`, `omega personal service` | Prints `… is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1 |
+| `omega personal start`, `omega personal supervise` | Prints `… is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1 |
 | `omega worker --server <url>` | Claims runs from that server's queue; with no server there, exits 1 |
 | `omega runtime-session …`, `omega realtime …`, `omega permissions watch` | Asks for `--server` and exits 1 |
 | `omega os …` | Calls an OS daemon at `OMEGA_OS_URL`; with none reachable, exits 1 |
@@ -128,7 +128,7 @@ To keep your own assistant running unattended, run `omega gateway` [under a supe
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusal is `packages/cli/src/cli-main.ts:782-785`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusals are `packages/cli/src/cli-main.ts:782-785`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 
