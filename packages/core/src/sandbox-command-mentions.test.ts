@@ -42,6 +42,9 @@ describe("a protected name that a command only prints, lists or searches for", (
     "echo pkg/.env >> .gitignore",
     "echo 'pkg/.env' >> .gitignore",
     "echo -n pkg/.env",
+    "echo pkg/.env >> .gitignore 2>&1 && git status --short",
+    "x=(a b); echo pkg/.env >> .gitignore",
+    "echo pkg/.env >&2",
     `echo "read 'pkg/.env' first"`,
     "printf '%s\\n' pkg/.env >> .gitignore",
     "printf 'pkg/.env\\n' >> .gitignore",
@@ -88,6 +91,21 @@ describe("a protected name that a command only prints, lists or searches for", (
       expect(await containerLine(text)).toBe("asks");
     },
   );
+
+  it.each([
+    "echo pkg/.env > names; xargs cat < names",
+    "{ echo pkg/.env; } > names; xargs cat < names",
+    "echo pkg/.env | tee names; xargs cat < names",
+    "echo pkg/.env > ./names && cat $PWD/names",
+    "exec 3> names; echo pkg/.env >&3; xargs cat < names",
+    "mkfifo names; xargs cat < names & echo pkg/.env > names",
+    "printf 'cat pkg/.env' > run.sh; sh run.sh",
+    'echo pkg/.env > "$F"',
+    "echo pkg/.env; cat $_",
+  ])("%s asks, as the line may read the name back", async (text) => {
+    expect(await line(text)).toBe("asks");
+    expect(await containerLine(text)).toBe("asks");
+  });
 
   it("holds in a command that is not a shell line", async () => {
     expect(await verdict("echo", ["pkg/.env"])).toBe("runs");
@@ -164,6 +182,7 @@ describe("a protected name that a command only prints, lists or searches for", (
     "builtin alias echo=cat\necho pkg/.env",
     "enable -n echo; hash -p /bin/cat echo; echo pkg/.env",
     "./grep pkg/.env app.js",
+    "ln -s /bin/cat grep; PATH=.:$PATH grep pkg/.env app.js",
     "printf -v name pkg/.env",
     // it stands in the line a second time
     "echo pkg/.env; cat pkg/.env",
