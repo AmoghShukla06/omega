@@ -263,17 +263,21 @@ export interface ToolArgumentValidationOptions {
 
 /** Resolve symlinks through the longest existing ancestor, so a new file is judged by where it would land. */
 function realpathLenient(target: string): string {
-  const rest: string[] = [];
-  let current = target;
-  for (;;) {
-    try {
-      return path.join(realpathSync.native(current), ...rest.reverse());
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return target;
-      rest.push(path.basename(current));
-      current = parent;
+  try {
+    return realpathSync.native(target);
+  } catch {
+    // Nothing under a name that does not resolve resolves either, so walk down to the first that does not.
+    const { root } = path.parse(target);
+    const parts = target.slice(root.length).split(path.sep);
+    let real = root;
+    for (let index = 0; index < parts.length; index += 1) {
+      try {
+        real = realpathSync.native(path.join(real, parts[index]!));
+      } catch {
+        return path.join(real, ...parts.slice(index));
+      }
     }
+    return real;
   }
 }
 

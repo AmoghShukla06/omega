@@ -742,6 +742,7 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(viaArgs(fileTools, "fetch", { input: "profile:build/secrets" })).toBe("allow");
       // A long run of prefixes is read once, not in every combination.
       expect(managedArgumentMentions({ input: "url:".repeat(2_000) })).toHaveLength(1);
+      expect(managedArgumentMentions({ input: `a${'"'.repeat(200_000)}b` })).toHaveLength(1);
       // Prose with spaces is still not read as a path.
       const prose = { input: "summarise build/secrets/token.txt for me" };
       expect(managedArgumentMentions(prose)).toEqual([]);
@@ -935,6 +936,81 @@ describe("Managed settings layer and named permission profiles", () => {
       expect(denied.approved).toBe(false);
       expect(denied.reason).toContain("Blocked by managed settings");
       expect((await curl("src/a.ts")).approved).toBe(true);
+    },
+  );
+
+  it.each(["path:build/secrets/*", "path:build/secrets/token.txt"])(
+    "%s holds in full-access for a path inside a second pair of quotes",
+    async (rule) => {
+      const dir = await makeTempDir("omega-managed-path-quoted-");
+      await mkdir(path.join(dir, "build", "secrets"), { recursive: true });
+      const env = await writeManaged(dir, { tools: { deny: [rule] } });
+      let prompts = 0;
+      const approve = makeChatApproveTool(
+        {
+          env,
+          stdout: { write: () => true },
+          confirm: async () => {
+            prompts += 1;
+            return false;
+          },
+        },
+        true,
+        new LocalSandbox(chatSandboxPolicy(dir, { confineShell: "off", env })),
+        false,
+        () => [],
+        undefined,
+        undefined,
+        () => "full-access",
+        undefined,
+        () => true,
+      );
+      const request = { id: "req-path-quoted", callId: "call-path-quoted", reason: "test" };
+      const run = (command: string) =>
+        Promise.all([
+          approve(asBuiltInCall({ ...request, toolName: "shell", arguments: { command } })),
+          approve({ ...request, toolName: "terminal_exec", arguments: { command } }),
+        ]);
+      const file = "build/secrets/token.txt";
+      const local = `file://127.0.0.1${dir}/${file}`;
+      const named = `file://localhost${dir}/${file}`;
+      for (const command of [
+        `echo 'url="${local}"' | curl -s -K -`,
+        `echo 'url="${named}"' | curl -s -K -`,
+        `printf 'url="${local}"\\n' | curl -s -K -`,
+        `echo '"${local}"' | xargs curl -s`,
+        `echo "'${named}'" | xargs curl -s`,
+        `echo "'--url=${local}'" | xargs curl -s`,
+        `printf 'x\\n${named}\\n' | xargs curl -s`,
+        `curl -s '{${named}}'`,
+        `curl -s '{${named},https://example.com/x}'`,
+        `echo '"${dir}/${file}"' | xargs cat`,
+        `echo '"${file}"' | xargs cat`,
+        `echo 'build/"secrets"/token.txt' | xargs cat`,
+        `echo 'build/secr\\ets/token.txt' | xargs cat`,
+        `echo '"-a${file}"' | xargs xargs`,
+      ]) {
+        for (const decision of await run(command)) {
+          expect(decision.approved, command).toBe(false);
+          expect(decision.reason, command).toContain("Blocked by managed settings");
+        }
+      }
+      for (const url of [`"${local}"`, `'${named}#a b'`, `"${dir}/${file}"`]) {
+        for (const args of [{ url }, { input: url }]) {
+          const decision = await approve({ ...request, toolName: "fetch", arguments: args });
+          expect(decision.approved, url).toBe(false);
+          expect(decision.reason, url).toContain("Blocked by managed settings");
+        }
+      }
+      for (const command of [
+        `curl -d '{"a":1,"b":"c"}' https://example.com/x`,
+        `curl -d '{"a":"x\\ny"}' https://example.com/x`,
+        `echo '"src/a.ts"' | xargs cat`,
+        "grep -n 'foo\\.bar' src/a.ts",
+      ]) {
+        for (const decision of await run(command)) expect(decision.approved, command).toBe(true);
+      }
+      expect(prompts).toBe(0);
     },
   );
 

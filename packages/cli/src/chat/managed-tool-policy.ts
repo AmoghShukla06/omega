@@ -48,9 +48,9 @@ const PATH_KEY_WORD =
   /^(?:paths?|pathnames?|files?|filenames?|filepaths?|dirs?|directory|directories|folders?|uris?|urls?|src|sources?|dest|destinations?|targets?|locations?|from|to)$/u;
 /**
  * What a reader peels off before a `file:` URL: Unicode spaces (Python strips U+0085, which `\s` leaves
- * out), an opening `<`, and `URL:` or an outer scheme (`view-source:`, `git+`).
+ * out), an opening `<` or quote, and `URL:` or an outer scheme (`view-source:`, `git+`).
  */
-const FILE_URL_LEAD = /^(?:[\s\u0085<]|url:(?=\s)|[a-z][a-z0-9.-]*[:+](?!\s))*?(?=file:)/iu;
+const FILE_URL_LEAD = /^(?:[\s\u0085<"']|url:(?=\s)|[a-z][a-z0-9.-]*[:+](?!\s))*?(?=file:)/iu;
 const OTHER_URL = /^[a-z][a-z0-9+.-]*:\/\//iu;
 /** A C0 control or DEL left in an argument after URL input normalisation: no path rule can read it. */
 const CONTROL = /[\u0000-\u001f\u007f]/u;
@@ -134,7 +134,8 @@ function pathOfArgument(text: string): string[] {
   // Fail closed: a control left after normalisation is read as a path only a deny can match.
   if (regExpTest(CONTROL, value)) return [value];
   if (regExpTest(FILE_URL_LEAD, value)) return fileUrlPaths(value);
-  return value.length === 0 || regExpTest(OTHER_URL, value) ? [] : [value];
+  if (value.length === 0 || regExpTest(OTHER_URL, value)) return [];
+  return [...new Set([value, value.replace(/^["']+|(?<!["'])["']+$/gu, "")])];
 }
 
 /**
@@ -150,8 +151,8 @@ function fileUrlPaths(text: string): string[] {
   const input = urlInput(text);
   const lead = FILE_URL_LEAD.exec(input)?.[0];
   if (lead === undefined) return [];
-  const tail = lead.includes("<")
-    ? /(?<![\s\u0085>])[\s\u0085>]+$/u
+  const tail = /[<"']/u.test(lead)
+    ? /(?<![\s\u0085>"'])[\s\u0085>"']+$/u
     : /(?<![\s\u0085])[\s\u0085]+$/u;
   const url = input.slice(lead.length).replace(tail, "");
   const rest = url.slice("file:".length);
@@ -380,8 +381,9 @@ const PLAIN_FLAG = /^--?[A-Za-z0-9][\w-]*$/u;
  * The paths a call names. A file tool's path arguments are literal paths; a command line it runs is
  * also read word by word, for a deny only. A command line is read word by word with shell quoting,
  * including the value after `=`, `:`, `@` or `,` and a value attached anywhere in a short-option group
- * (`--out=f`, `HEAD:f`, `@f`, `-ff`, `-0af`), and relative words resolve from the start directory and
- * from every directory a `cd`/`pushd` on the line names.
+ * (`--out=f`, `HEAD:f`, `@f`, `-ff`, `-0af`), then again without any quoting left inside the word.
+ * Relative words resolve from the start directory and from every directory a `cd`/`pushd` on the line
+ * names.
  */
 function pathArguments(
   toolName: string,
@@ -449,15 +451,7 @@ function commandPaths(line: string, starts: readonly string[] | undefined): Path
   });
   return words.flatMap((word, index): PathArgument[] => {
     if (word === undefined) return [{ at: undefined, operand: true }];
-    const values = [
-      word,
-      ...[...word.matchAll(/[=:@,]/gu)].map((match) => word.slice((match.index ?? 0) + 1)),
-    ];
-    // A short option's value may follow any letter of its group: `-abuild/x`, `-0abuild/x`, `-rtdir`.
-    if (/^-[A-Za-z0-9]/u.test(word))
-      for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
-        values.push(word.slice(at));
-    return values.flatMap((value, valueIndex) => {
+    return [...new Set(rereadings(word).flatMap(attachedValues))].flatMap((value, valueIndex) => {
       const operand = valueIndex === 0 && index > 0 && !PLAIN_FLAG.test(value);
       // A `file:` URL names its decoded path (`curl file:///x/%73ecrets`).
       return [value, ...fileUrlPaths(value)]
@@ -472,6 +466,30 @@ function commandPaths(line: string, starts: readonly string[] | undefined): Path
         });
     });
   });
+}
+
+/**
+ * A word as the shell passes it, then as a program that unquotes it again may take it: `xargs` drops
+ * quotes and backslashes (`"a/b"`, `a/"b"`, `a/\b`), and a curl config line, a curl list of whole URLs
+ * (`{file:///a,file:///b}`) and a `printf` escape hold a value between their marks (`url="a/b"\n`).
+ */
+function rereadings(word: string): string[] {
+  return [word, word.replace(/["'\\]/gu, ""), ...word.split(/["'{},]|\\./su)];
+}
+
+/** A word and every value attached inside it: after `=`, `:`, `@` or `,`, from `file:`, or in a short-option group. */
+function attachedValues(word: string): string[] {
+  const values = [
+    word,
+    ...[...word.matchAll(/[=:@,]|(?=file:)/giu)].map((match) =>
+      word.slice(match.index + match[0].length),
+    ),
+  ];
+  // A short option's value may follow any letter of its group: `-abuild/x`, `-0abuild/x`, `-rtdir`.
+  if (/^-[A-Za-z0-9]/u.test(word))
+    for (let at = 2; at < word.length && /[A-Za-z0-9]/u.test(word[at - 1]!); at += 1)
+      values.push(word.slice(at));
+  return values;
 }
 
 /**
