@@ -180,16 +180,13 @@ describe("the society verifier on a host that cannot confine python or node (SW-
     expect(confinementCalls.count).toBe(1);
   });
 
-  it("under the opt-in, a confinement question that throws counts as 'can confine': the confined run is tried and fails closed", async () => {
+  it("under the opt-in, a confinement question that throws leaves the block not run and the answer unverified", async () => {
     setPlatform("win32");
     confinementCalls.throws = true;
     const sandbox = localSandbox();
     const verdict = await createExecutionVerifier(sandbox, OPT_IN)(node(CORRECT));
     Object.defineProperty(process, "platform", realPlatform);
-    expect(verdict.ok).toBe(false);
-    expect(verdict.verified).toBe(false);
-    expect(verdict.reason).toMatch(/^python block could not be run confined — unverified \(not run\): /);
-    expect(verdict.reason).toContain('No supported OS confinement mechanism on platform "win32"');
+    expect(verdict).toEqual({ ok: true, verified: false, reason: UNCONFINED_REASON });
     expect(sandbox.runs).toBe(0);
   });
 
