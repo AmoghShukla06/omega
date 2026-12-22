@@ -363,6 +363,36 @@ describe("installing a new version beside the installed one", () => {
     chmodSync(left, 0o755);
   });
 
+  it("keeps a version that was installed while it ran, newer or older than its own", async () => {
+    for (const meanwhile of ["1.2.0", "0.9.0"]) {
+      const at = installed();
+      const result = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"), {
+        // Asked for after npm has finished: the last moment before the new copy is checked.
+        publishedSize: async () => void writeNpmInstall(at.prefix, meanwhile),
+      });
+      expect(result).toEqual({
+        ok: false,
+        reason: `omega ${meanwhile} was installed while this ran`,
+        oldCopyKept: true,
+        npmFailed: false,
+      });
+      expect(run(at.bin, "--version")).toBe(meanwhile);
+      expect(readdirSync(at.scope)).toEqual(["omega"]);
+    }
+    const at = installed();
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    const half = await install(at.prefix, (staging) => writeNpmInstall(staging, "1.1.0"), {
+      publishedSize: async () => void rmSync(path.join(live, "package.json")), // an npm is replacing it now
+    });
+    expect(half).toMatchObject({ ok: false, reason: `${live} was changed while this ran` });
+    expect(existsSync(path.join(live, "omega-launch.cjs"))).toBe(true);
+    // An older version than the installed one is fine when nothing changed: that is what a rollback installs.
+    const back = installed();
+    expect(
+      await install(back.prefix, (staging) => writeNpmInstall(staging, "0.9.0")),
+    ).toMatchObject({ ok: true, version: "0.9.0" });
+  });
+
   it("does not replace an omega command that npm did not make", async () => {
     const at = installed();
     rmSync(at.bin);

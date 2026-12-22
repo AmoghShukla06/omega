@@ -656,7 +656,11 @@ async function runUpdate(
       prefix: method.prefix,
     }); // for `omega update rollback`
   }
-  const kept = `omega${current === undefined ? "" : ` ${current}`} is still installed`;
+  // Read when it is printed: someone may have installed another version while this ran.
+  const kept = (): string => {
+    const version = installedNpmVersion(method) ?? current;
+    return `omega${version === undefined ? "" : ` ${version}`} is still installed`;
+  };
   const announce = (step: PackageManagerStep): void =>
     writeOut(io, `  $ ${stepLine(step, platform)}\n`);
   const lowSpaceNow = (): string | undefined =>
@@ -683,13 +687,13 @@ async function runUpdate(
         ({ missing, leftover } = result);
         return result.version;
       }
-      const after = result.oldCopyKept ? `\n    ${kept}; nothing about it changed.` : "";
+      const after = result.oldCopyKept ? `\n    ${kept()}; nothing about it changed.` : "";
       writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}\n`);
       return undefined;
     }
     const lowSpace = lowSpaceNow();
     if (lowSpace !== undefined) {
-      writeOut(io, `  ✗ not updated: ${visibleText(lowSpace)}.\n    ${kept}; nothing ran.\n`);
+      writeOut(io, `  ✗ not updated: ${visibleText(lowSpace)}.\n    ${kept()}; nothing ran.\n`);
       return undefined;
     }
     for (const step of steps) {
@@ -698,7 +702,7 @@ async function runUpdate(
       if (why !== undefined) {
         writeOut(
           io,
-          `  ✗ \`${stepLine(step, platform)}\` failed (${why}). ${kept}; nothing after it ran.\n`,
+          `  ✗ \`${stepLine(step, platform)}\` failed (${why}). ${kept()}; nothing after it ran.\n`,
         );
         return undefined;
       }
@@ -726,7 +730,7 @@ async function runUpdate(
       io,
       locked.writeError === undefined
         ? `  ✗ ${why}; nothing ran. Run \`omega update\` again when it finishes.\n`
-        : `  ✗ not updated: ${why}.\n    ${kept}; nothing ran.\n`,
+        : `  ✗ not updated: ${why}.\n    ${kept()}; nothing ran.\n`,
     );
     return 1;
   }
@@ -840,7 +844,7 @@ async function runBackgroundRefresh(
   if (steps === undefined || (refusal !== undefined && refusal !== NOT_WRITABLE)) return 0;
   const logFile = path.join(connectHomeDir(env), AUTO_UPDATE_LOG);
   const notUpdated = (reason: string, kept = true): string =>
-    `${new Date().toISOString()} omega ${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${current} is still installed.` : ""}\n`;
+    `${new Date().toISOString()} omega ${current} was not updated to ${latest}: ${visibleText(reason)}.${kept ? ` omega ${installedNpmVersion(method) ?? current} is still installed.` : ""}\n`;
   // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
   const othersRunning = (): boolean =>
     ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;

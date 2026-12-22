@@ -598,6 +598,7 @@ export async function installStagedNpm(input: {
   clearLeftovers(prefix, packageName);
   const lowSpace = npmLowSpaceReason(prefix, packageName, env, seams.freeBytes);
   if (lowSpace !== undefined) return refuse(lowSpace);
+  const before = manifestOf(live).version;
   try {
     staging = mkdtempSync(path.join(path.dirname(live), `.omega-update-${process.pid}-`));
     writeFileSync(path.join(staging, STAGING_MARK), stagingMark());
@@ -637,6 +638,14 @@ export async function installStagedNpm(input: {
     await syncFiles(staged);
     const notNow = input.beforeSwap?.();
     if (notNow !== undefined) return refuse(notNow);
+    // Someone may have run `npm i -g` meanwhile. What they installed is newer than this decision, whatever its number.
+    const now = manifestOf(live).version;
+    if (now !== before)
+      return refuse(
+        typeof now === "string"
+          ? `omega ${now} was installed while this ran`
+          : `${live} was changed while this ran`,
+      );
     const previous = path.join(staging, "previous");
     const beside = `${staging}${BESIDE}`;
     const failure = swapIn({

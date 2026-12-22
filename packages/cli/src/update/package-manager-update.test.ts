@@ -647,6 +647,35 @@ describe("the launch refresh on a global npm install", () => {
     expect(background.log).toContain(background.rm);
   });
 
+  it("reports no success, and names the installed version, when another one was installed while it ran", async () => {
+    const attempt = async (args: string[]): Promise<{ code: number; text: string; log: string }> => {
+      const { prefix, method, env } = npmInstall();
+      const out = capture(env);
+      const code = await runPackageManagerUpdate({
+        args,
+        io: out.io,
+        env,
+        method,
+        seams: seams([], { publishedSize: async () => void writeNpmInstall(prefix, "1.5.0") }),
+      });
+      expect(defaultProbeVersion(path.join(prefix, "bin", "omega"), env)).toBe("1.5.0");
+      expect(readUpdateCheckState(env)?.autoUpdatedTo).toBeUndefined();
+      const log = path.join(env["OMEGA_HOME"]!, "auto-update.log");
+      return { code, text: out.text(), log: existsSync(log) ? readFileSync(log, "utf8") : "" };
+    };
+    const byHand = await attempt([]);
+    expect(byHand.code).toBe(1);
+    expect(byHand.text).toContain(
+      "✗ not updated: omega 1.5.0 was installed while this ran.\n    omega 1.5.0 is still installed; nothing about it changed.\n",
+    );
+    expect(byHand.text).not.toContain("✓");
+    const background = await attempt(["--check", "--background"]);
+    expect([background.code, background.text]).toEqual([0, ""]);
+    expect(background.log).toMatch(
+      / omega 1\.0\.1 was not updated to 1\.4\.0: omega 1\.5\.0 was installed while this ran\. omega 1\.5\.0 is still installed\.\n$/u,
+    );
+  });
+
   it("does not replace the package under an omega that was started while npm ran", async () => {
     const { prefix, method, env } = npmInstall();
     const steps: PackageManagerStep[] = [];
