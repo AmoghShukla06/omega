@@ -87,7 +87,7 @@ Set `OMEGA_LIVE_SPEND_LOG` to a file, and [`withCallBudget`](../../reference/cor
 
 <details><summary>Source</summary>
 
-The spec: `packages/core/src/testing/live-model.ts:42-52`. The provider for each prefix, and the key check: `packages/core/src/testing/live-model.ts:126-166`. The variables each prefix needs: `packages/core/src/model-route-description.ts:86-125`. `createProviderFromModel`, whose provider id is the whole spec: `packages/core/src/models.ts:7222-7224`. It reads the key without checking it: `packages/core/src/models.ts:7201`, `packages/core/src/models.ts:7237-7238`. The call cap and the log: `packages/core/src/testing/call-budget.ts:59-142`.
+The spec: `packages/core/src/testing/live-model.ts:42-52`. The provider for each prefix, and the key check: `packages/core/src/testing/live-model.ts:126-166`. The variables each prefix needs: `packages/core/src/model-route-description.ts:86-125`. `createProviderFromModel`, whose provider id is the whole spec: `packages/core/src/models.ts:7228-7230`. It reads the key without checking it: `packages/core/src/models.ts:7207`, `packages/core/src/models.ts:7243-7244`. The call cap and the log: `packages/core/src/testing/call-budget.ts:59-142`.
 
 </details>
 
@@ -382,7 +382,7 @@ The local server provider: `packages/core/src/testing/live-model.ts:144-151`. Th
 
 <details><summary>Source</summary>
 
-`--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`. A set `OMEGA_LIVE_MODEL` wins over it: `packages/core/src/testing/live-model.ts:47-52`. Recipe 03's live step passes `--backend <vendor>` for the named model and `--backend vertex` otherwise: `examples/cookbook/03-cli-spec-agent/index.mjs:107-114`. The Vertex AI placeholder signature: `packages/core/src/vertex-auth.ts:281-285`; the `google:` route builds its provider without it: `packages/core/src/models.ts:7221-7238`. The options a `vendor:model` provider takes: `packages/core/src/models.ts:6976-7072`. The built-in price table: `packages/core/src/spend-budget.ts:109-127`. Recipe 09's illustrative rates: `examples/cookbook/09-budget-capped-agent/index.mjs:43-50`.
+`--live` sets `OMEGA_LIVE_VERTEX=1`: `examples/cookbook/run-all.mjs:113-123`. A set `OMEGA_LIVE_MODEL` wins over it: `packages/core/src/testing/live-model.ts:47-52`. Recipe 03's live step passes `--backend <vendor>` for the named model and `--backend vertex` otherwise: `examples/cookbook/03-cli-spec-agent/index.mjs:107-114`. The Vertex AI placeholder signature: `packages/core/src/vertex-auth.ts:281-285`; the `google:` route builds its provider without it: `packages/core/src/models.ts:7227-7244`. The options a `vendor:model` provider takes: `packages/core/src/models.ts:6982-7078`. The built-in price table: `packages/core/src/spend-budget.ts:109-127`. Recipe 09's illustrative rates: `examples/cookbook/09-budget-capped-agent/index.mjs:43-50`.
 
 </details>
 

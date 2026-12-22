@@ -99,7 +99,7 @@ stand-in saw: POST /v1/chat/completions, model deepseek-chat, the key as a beare
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7200-7201`, `packages/core/src/models.ts:1244-1247`. `runAgent` builds the provider: `packages/core/src/framework.ts:2991-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7206-7207`, `packages/core/src/models.ts:1244-1247`. `runAgent` builds the provider: `packages/core/src/framework.ts:2991-2995`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -223,7 +223,7 @@ DEEPSEEK_API_KEY=<your key> node --import tsx --test examples/docs/integrations/
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7273-7286`, `packages/core/src/models.ts:1611-1612`, `packages/core/src/models.ts:7222-7238`.
+`packages/core/src/models.ts:7279-7292`, `packages/core/src/models.ts:1611-1612`, `packages/core/src/models.ts:7228-7244`.
 
 </details>
 
@@ -270,7 +270,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6976-7072`, `packages/core/src/models.ts:6946-6956`, `packages/core/src/models.ts:7200-7201`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2991-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1141-1158`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10183-10229`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The options and where the key is read: `packages/core/src/models.ts:6982-7078`, `packages/core/src/models.ts:6952-6962`, `packages/core/src/models.ts:7206-7207`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2991-2995`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1141-1158`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10189-10235`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

@@ -182,7 +182,7 @@ The runtime does not run such a call. The model gets a tool error that names the
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:164-207`. How each route sends a tool turn: `packages/core/src/models.ts:8073-8142` (Chat Completions), `packages/core/src/models.ts:8251-8314` (Responses), `packages/core/src/models.ts:5714-5740`, `packages/core/src/models.ts:5762-5787` (Anthropic). What `providerMetadata` each route fills in and sends back: `packages/core/src/models.ts:1325-1327`, `packages/core/src/models.ts:8174-8188` (Chat Completions), `packages/core/src/models.ts:6009-6016`, `packages/core/src/models.ts:6156-6166` (Anthropic), `packages/core/src/models.ts:8593-8604`, `packages/core/src/models.ts:8713-8723`, `packages/core/src/models.ts:8620-8630`, `packages/core/src/models.ts:8680-8707` (Responses), `packages/core/src/vertex-gemini-stream.ts:554-564`, `packages/core/src/vertex-gemini-stream.ts:719-728`, `packages/core/src/bedrock-converse-answer.ts:140-147`, `packages/core/src/bedrock-converse.ts:363-367`. The Bedrock thinking blocks are kept out of `extra_content` by `packages/core/src/models.test.ts:1173-1188`.
+The types: `packages/core/src/types.ts:164-207`. How each route sends a tool turn: `packages/core/src/models.ts:8079-8148` (Chat Completions), `packages/core/src/models.ts:8257-8320` (Responses), `packages/core/src/models.ts:5720-5746`, `packages/core/src/models.ts:5768-5793` (Anthropic). What `providerMetadata` each route fills in and sends back: `packages/core/src/models.ts:1325-1327`, `packages/core/src/models.ts:8180-8194` (Chat Completions), `packages/core/src/models.ts:6015-6022`, `packages/core/src/models.ts:6162-6172` (Anthropic), `packages/core/src/models.ts:8599-8610`, `packages/core/src/models.ts:8719-8729`, `packages/core/src/models.ts:8626-8636`, `packages/core/src/models.ts:8686-8713` (Responses), `packages/core/src/vertex-gemini-stream.ts:554-564`, `packages/core/src/vertex-gemini-stream.ts:719-728`, `packages/core/src/bedrock-converse-answer.ts:140-147`, `packages/core/src/bedrock-converse.ts:363-367`. The Bedrock thinking blocks are kept out of `extra_content` by `packages/core/src/models.test.ts:1173-1188`.
 
 </details>
 
@@ -279,7 +279,7 @@ export async function main(): Promise<string> {
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:62-159`, `packages/core/src/models.ts:7592-7602`, `packages/core/src/models.ts:7754-7764`.
+`packages/core/src/types.ts:62-159`, `packages/core/src/models.ts:7598-7608`, `packages/core/src/models.ts:7760-7770`.
 
 </details>
 
@@ -334,7 +334,7 @@ gemini messages:     user: CSV, about 2 GB.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8235-8250`, `packages/core/src/models.ts:5710-5713`, `packages/core/src/models.ts:5793`, `packages/core/src/models.ts:8088`, `packages/core/src/models.ts:8143-8151`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5267-5271`, `packages/core/src/models.ts:4669-4672`.
+`packages/core/src/models.ts:8241-8256`, `packages/core/src/models.ts:5716-5719`, `packages/core/src/models.ts:5799`, `packages/core/src/models.ts:8094`, `packages/core/src/models.ts:8149-8157`. The cache marker and its default `ttl`: `packages/core/src/models.ts:5273-5277`, `packages/core/src/models.ts:4675-4678`.
 
 </details>
 
@@ -628,7 +628,7 @@ anthropic:claude-sonnet-4-6                                   none      none    
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:8332-8356`, `packages/core/src/models.ts:8382-8391`, `packages/core/src/models.ts:8358-8365`, `packages/core/src/models.ts:7903-7910`, `packages/core/src/models.ts:7207`, `packages/core/src/model-registry/transport-flags.ts:82-88`.
+`packages/core/src/models.ts:8338-8362`, `packages/core/src/models.ts:8388-8397`, `packages/core/src/models.ts:8364-8371`, `packages/core/src/models.ts:7909-7916`, `packages/core/src/models.ts:7213`, `packages/core/src/model-registry/transport-flags.ts:82-88`.
 
 </details>
 

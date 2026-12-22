@@ -43,7 +43,7 @@ Let an agent use a real browser driven through Playwright, with every action dec
 
 <details><summary>Source</summary>
 
-The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6939`). CI installs Chromium independently in `docs-examples` before the snippet tests (`.github/workflows/ci.yml:310-311`) and in `docs-outputs` before checking displayed output (`.github/workflows/ci.yml:405-406`).
+The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-35`); the OpenAI key variable (`packages/core/src/models.ts:6945`). CI installs Chromium independently in `docs-examples` before the snippet tests (`.github/workflows/ci.yml:310-311`) and in `docs-outputs` before checking displayed output (`.github/workflows/ci.yml:405-406`).
 
 **Run it on a real model.** A live test runs the governed agent with `gemini-3.5-flash` on Vertex AI, a real Chromium and a page served on loopback. The task asks for the allowed page and then for an off-list site; CI does not run it:
 

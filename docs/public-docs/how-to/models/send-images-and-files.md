@@ -188,7 +188,7 @@ export async function askVertexGemini(parts: ContentPart[], tokenSource: () => P
 
 <details><summary>Source</summary>
 
-The Responses provider's parts: `packages/core/src/models.ts:8367-8414`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5816-5854`, `packages/core/src/models.ts:5860-5889`, `packages/core/src/models.ts:4569-4573`. Chat Completions' image part and file label: `packages/core/src/models.ts:7782-7791`, `packages/core/src/models.ts:7793-7797`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
+The Responses provider's parts: `packages/core/src/models.ts:8373-8420`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5822-5860`, `packages/core/src/models.ts:5866-5895`, `packages/core/src/models.ts:4575-4579`. Chat Completions' image part and file label: `packages/core/src/models.ts:7788-7797`, `packages/core/src/models.ts:7799-7803`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
 
 </details>
 
@@ -215,7 +215,7 @@ The OpenAI provider's image bound (`packages/core/src/models.ts:2496-2518`). The
 
 <details><summary>Source</summary>
 
-A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4812-4846`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7787`, `packages/core/src/models.ts:8350`).
+A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4812-4846`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7793`, `packages/core/src/models.ts:8356`).
 
 </details>
 

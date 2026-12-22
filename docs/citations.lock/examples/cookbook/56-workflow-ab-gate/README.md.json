@@ -6,7 +6,7 @@
       "packages/cli/src/cli-main.ts:10323": [{ "text": "omega hub login [--registry url] [--token-stdin | --token-file f]   (a Hub token for the Future AGI Hub registry; never printed)", "sha": "9227bc37e249" }],
       "packages/cli/src/cli-main.ts:2219": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/cli-main.ts:2238-2242": [{ "text": "function agentWorkflowShapeIssues(value: unknown): AgentWorkflowIssue[] {", "sha": "28c713416f9a" }],
-      "packages/cli/src/cli-main.ts:2259-2283": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "d3fa73e41fd1" }],
+      "packages/cli/src/cli-main.ts:2259-2283": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "6e156ae585ee" }],
       "packages/cli/src/cli-main.ts:2332-2337": [{ "text": "async function remoteWorkflowRun(args: string[], workflowPath: string, workflow: AgentWorkflow, serverUrl: string): Promise<number> {", "sha": "f5f6615a854c" }],
       "packages/cli/src/cli-main.ts:2354-2359": [{ "text": "}", "sha": "03e256e2bf24" }],
       "packages/cli/src/cli-main.ts:2462-2476": [{ "text": "const baselineId = valueAfter(args, \"--baseline\") ?? valueAfter(args, \"--from\") ?? positional[0];", "sha": "3256e1f54048" }],

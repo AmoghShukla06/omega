@@ -270,7 +270,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7193`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7199`, `packages/core/src/bedrock-provider.ts:408-425`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:388`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:473-482`.
 
 </details>
 

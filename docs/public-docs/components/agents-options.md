@@ -119,7 +119,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7179`, `packages/core/src/models.ts:7215`, `packages/core/src/models.ts:7251-7265`.
+`packages/core/src/framework.ts:2907-2919`, `packages/core/src/models.ts:7185`, `packages/core/src/models.ts:7221`, `packages/core/src/models.ts:7257-7271`.
 
 </details>
 
