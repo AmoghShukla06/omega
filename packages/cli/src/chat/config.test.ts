@@ -158,6 +158,14 @@ describe("chat config setup policy fields", () => {
     });
   });
 
+  it("picks model stream timeout overrides and preserves the zero opt-out", () => {
+    expect(pickChatConfig({ chat: { firstByteTimeoutMs: 420_001.9, streamIdleTimeoutMs: 0 } })).toMatchObject({
+      firstByteTimeoutMs: 420_001,
+      streamIdleTimeoutMs: 0
+    });
+    expect(pickChatConfig({ chat: { firstByteTimeoutMs: -1, streamIdleTimeoutMs: "slow" } })).not.toHaveProperty("firstByteTimeoutMs");
+  });
+
   it("picks bounded terminal preferences from nested chat config", () => {
     const picked = pickChatConfig({
       chat: {

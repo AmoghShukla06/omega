@@ -85,6 +85,8 @@ interface StoredCheckpoint {
   readonly label: string;
   readonly createdAtMs: number;
   readonly entries: ReadonlyMap<string, SnapshotEntry>;
+  readonly skippedPaths: ReadonlySet<string>;
+  readonly skippedDirs: ReadonlySet<string>;
   readonly totalBytes: number;
   readonly truncated: boolean;
 }
@@ -177,13 +179,20 @@ export class WorkspaceTransactionManager {
   }
 
   /** Walk eligible regular files inside `workspaceRoot`, never following symlinks or entering grader paths. */
-  private scanWorkspaceFiles(): { readonly files: Map<string, { absPath: string; mode: number; size: number }>; readonly truncated: boolean } {
+  private scanWorkspaceFiles(): {
+    readonly files: Map<string, { absPath: string; mode: number; size: number }>;
+    readonly skippedPaths: Set<string>;
+    readonly skippedDirs: Set<string>;
+    readonly truncated: boolean;
+  } {
     const files = new Map<string, { absPath: string; mode: number; size: number }>();
+    const skippedPaths = new Set<string>();
+    const skippedDirs = new Set<string>();
     let totalBytes = 0;
     let truncated = false;
 
     if (!existsSync(this.workspaceRoot) || this.isGraderPath(this.workspaceRoot)) {
-      return { files, truncated: false };
+      return { files, skippedPaths, skippedDirs, truncated: false };
     }
 
     const walk = (dirAbs: string, relPrefix: string): void => {
@@ -192,20 +201,30 @@ export class WorkspaceTransactionManager {
       try {
         names = readdirSync(dirAbs);
       } catch {
+        if (relPrefix.length === 0) {
+          truncated = true;
+        } else {
+          skippedDirs.add(relPrefix);
+        }
         return;
       }
       for (const name of names) {
         if (truncated) return;
         const abs = path.join(dirAbs, name);
         if (this.isGraderPath(abs)) continue;
+        const rel = relPrefix.length === 0 ? name : `${relPrefix}/${name}`;
         let st;
         try {
           st = lstatSync(abs);
         } catch {
+          skippedPaths.add(rel);
+          skippedDirs.add(rel);
           continue;
         }
         if (st.isSymbolicLink()) {
           // Verify symlink does not escape or point into grader; never dereference symlinks into snapshots.
+          skippedPaths.add(rel);
+          skippedDirs.add(rel);
           try {
             const target = path.resolve(dirAbs, readlinkSync(abs));
             if (this.isGraderPath(target)) continue;
@@ -214,16 +233,19 @@ export class WorkspaceTransactionManager {
           }
           continue;
         }
-        const rel = relPrefix.length === 0 ? name : `${relPrefix}/${name}`;
         if (st.isDirectory()) {
           if (SKIPPED_DIRS.has(name)) continue;
           walk(abs, rel);
           continue;
         }
-        if (!st.isFile()) continue;
+        if (!st.isFile()) {
+          skippedPaths.add(rel);
+          continue;
+        }
         const ext = path.extname(name).toLowerCase();
         if (ext.length > 0 && SKIPPED_BINARY_EXTS.has(ext)) continue;
         if (st.size > this.maxFileBytes) {
+          skippedPaths.add(rel);
           continue;
         }
         if (files.size >= this.maxFiles || totalBytes + st.size > this.maxTotalBytes) {
@@ -236,7 +258,7 @@ export class WorkspaceTransactionManager {
     };
 
     walk(this.workspaceRoot, "");
-    return { files, truncated };
+    return { files, skippedPaths, skippedDirs, truncated };
   }
 
   /** Capture a lightweight content-addressed snapshot of the current workspace. */
@@ -245,7 +267,7 @@ export class WorkspaceTransactionManager {
       throw new Error("WorkspaceTransactionManager has already been disposed.");
     }
     const cleanLabel = label.trim().slice(0, 64) || "checkpoint";
-    const { files, truncated } = this.scanWorkspaceFiles();
+    const { files, skippedPaths, skippedDirs, truncated } = this.scanWorkspaceFiles();
     const entries = new Map<string, SnapshotEntry>();
     let totalBytes = 0;
 
@@ -260,7 +282,8 @@ export class WorkspaceTransactionManager {
         entries.set(relPath, { relPath, sha256, mode: meta.mode, size: data.length });
         totalBytes += data.length;
       } catch {
-        // Best-effort skip unreadable transient files.
+        // Preserve pre-existing unreadable/transient paths so rollback never unlinks them.
+        skippedPaths.add(relPath);
       }
     }
 
@@ -271,6 +294,8 @@ export class WorkspaceTransactionManager {
       label: cleanLabel,
       createdAtMs: Date.now(),
       entries,
+      skippedPaths,
+      skippedDirs,
       totalBytes,
       truncated
     };
@@ -347,9 +372,31 @@ export class WorkspaceTransactionManager {
       return false;
     };
 
-    // 1. Remove regular files created after the checkpoint (skipping anything outside workspace or under grader).
+    // Fail closed on truncated checkpoints: if save() hit maxFiles or maxTotalBytes, any pre-existing
+    // file past the cap is absent from target.entries and would be mistaken for a newly created file
+    // if another file was deleted or shrunk during repair. Never unlink unsnapshotted files.
+    if (target.truncated) {
+      return {
+        ok: false,
+        checkpointId: target.id,
+        label: target.label,
+        restoredFiles: 0,
+        removedFiles: 0,
+        error: `Checkpoint '${target.id}' is truncated (workspace exceeded snapshot cap); refusing rollback to avoid deleting unsnapshotted files.`
+      };
+    }
+
+    const wasSkippedAtSave = (relPath: string): boolean => {
+      if (target.skippedPaths.has(relPath)) return true;
+      for (const dir of target.skippedDirs) {
+        if (relPath === dir || relPath.startsWith(`${dir}/`)) return true;
+      }
+      return false;
+    };
+
+    // 1. Remove regular files created after the checkpoint (skipping anything outside workspace, under grader, or pre-existing at save time).
     for (const [relPath, meta] of current) {
-      if (!target.entries.has(relPath)) {
+      if (!target.entries.has(relPath) && !wasSkippedAtSave(relPath)) {
         if (!isWithin(meta.absPath, this.workspaceRoot) || this.isGraderPath(meta.absPath)) continue;
         if (hasSymlinkComponent(relPath)) continue;
         try {
@@ -486,7 +533,8 @@ export function createWorkspaceSnapshotTool(manager: WorkspaceTransactionManager
             id: c.id,
             label: c.label,
             fileCount: c.fileCount,
-            totalBytes: c.totalBytes
+            totalBytes: c.totalBytes,
+            truncated: c.truncated
           }))
         };
       }

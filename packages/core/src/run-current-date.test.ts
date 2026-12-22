@@ -98,16 +98,17 @@ describe("RunInput.currentDate: the run's answer date", () => {
   });
 
   it("RUN_DATE_LEAVES_RECALL_AND_WRITES_ALONE: the search query and the written records do not depend on it", async () => {
-    const seen: unknown[] = [];
+    const seen: Array<{ queries: Record<string, unknown>[]; records: unknown[] }> = [];
     for (const extra of [{}, { currentDate: "2023-06-27" }]) {
       const { runtime, store, search } = await fixture();
       const put = vi.spyOn(store, "put");
       const writing: AgentSpec = { ...agent, memory: { ...agent.memory!, writeUserMessages: true } };
       await runtime.run(writing, { input: "When did Ana start the class?", userId: "ana", sessionId: "session-ana", ...extra } as RunInput);
       const records = put.mock.calls.map(([record]) => JSON.parse(JSON.stringify(record, (key, value) => key === "runId" ? undefined : value)) as unknown);
-      seen.push({ queries: search.mock.calls.map(([query]) => query), records });
+      seen.push({ queries: search.mock.calls.map(([query]) => query as unknown as Record<string, unknown>), records });
     }
-    expect(JSON.stringify(seen[1])).toBe(JSON.stringify(seen[0]));
+    expect(seen[1]!.records).toEqual(seen[0]!.records);
+    expect(seen[1]!.queries).toEqual(seen[0]!.queries.map((query) => ({ ...query, now: "2023-06-27" })));
   });
 
   it("RUN_DATE_TRAVELS_THROUGH_PUBLIC_ENTRIES: app.run, app.run options and runAgent forward it", async () => {

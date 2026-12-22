@@ -216,11 +216,12 @@ function sanitizeWorkspaceTuiEvent(event: TuiEvent): TuiEvent {
         ...event,
         request: {
           ...relayed,
-          ...(hasHiddenApprovalText([event.request.command, event.request.risk, event.request.factor, event.request.detail, event.request.kind, event.request.takeover?.loginUrl])
+          ...(hasHiddenApprovalText([event.request.command, event.request.executionTarget, event.request.risk, event.request.factor, event.request.detail, event.request.kind, event.request.takeover?.loginUrl])
             || hasHiddenApprovalText(event.request.takeover?.loginUrl, true)
             ? { hasHiddenControlCharacters: true } : {}),
           command: terminalSafeSingleLine(event.request.command),
           risk: terminalSafeSingleLine(event.request.risk),
+          ...(event.request.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(event.request.executionTarget) } : {}),
           ...(event.request.factor !== undefined ? { factor: terminalSafeSingleLine(event.request.factor) } : {}),
           ...(event.request.detail !== undefined ? { detail: sanitizeDaemonTerminalText(event.request.detail) } : {}),
           ...(event.request.kind !== undefined ? { kind: terminalSafeSingleLine(event.request.kind) } : {}),
@@ -262,14 +263,15 @@ function sanitizeWorkspaceMessage(message: TuiMessage): TuiMessage {
 }
 
 function sanitizeWorkspaceTool<
-  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly summary?: string }
+  T extends { readonly name: string; readonly detail?: string; readonly output?: string; readonly summary?: string; readonly executionTarget?: string }
 >(tool: T): T {
   return {
     ...tool,
     name: terminalSafeSingleLine(tool.name),
     ...(tool.detail !== undefined ? { detail: terminalSafeSingleLine(tool.detail) } : {}),
     ...(tool.output !== undefined ? { output: sanitizeDaemonTerminalText(tool.output) } : {}),
-    ...(tool.summary !== undefined ? { summary: terminalSafeSingleLine(tool.summary) } : {})
+    ...(tool.summary !== undefined ? { summary: terminalSafeSingleLine(tool.summary) } : {}),
+    ...(tool.executionTarget !== undefined ? { executionTarget: terminalSafeSingleLine(tool.executionTarget) } : {})
   };
 }
 
@@ -311,7 +313,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#title = options.title;
     this.#approvalPostTimeoutMs = options.approvalPostTimeoutMs ?? REMOTE_APPROVAL_POST_TIMEOUT_MS;
     this.#probeOnStart = options.probeOnStart === true;
-    this.#adapter = createWorkspaceTuiEventAdapter();
+    this.#adapter = createWorkspaceTuiEventAdapter(undefined, this.controllerIdentity.origin);
   }
 
   start(handlers: TuiEventHandlers): void {
@@ -458,7 +460,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     }
 
     this.#conversationId = conversationId;
-    this.#adapter = createWorkspaceTuiEventAdapter();
+    this.#adapter = createWorkspaceTuiEventAdapter(undefined, this.controllerIdentity.origin);
     this.#handlers?.onStatus(remoteReadyStatus(conversationId));
     this.#openStream(conversationId);
   }

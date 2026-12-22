@@ -1,6 +1,6 @@
 {
   "name": "@future-agi/omega-workspace",
-  "version": "1.6.0",
+  "version": "1.8.2",
   "private": true,
   "description": "Open agent runtime, Society, RSI, harness, benchmarks, providers, SDK, and TUI for Omega.",
   "type": "module",
@@ -53,7 +53,7 @@
     "docs:site": "node docs/public-docs/site/build.mjs --out \"${TMPDIR:-/tmp}/omega-docs-site\"",
     "docs:site-test": "node --test docs/public-docs/site/build.test.mjs",
     "docs:copy-test": "node --test docs/public-docs/site/browser/copy.test.mjs",
-    "docs:check": "node --test scripts/check-public-docs.test.mjs scripts/docs/source-install-steps.test.mjs scripts/docs/heal-citations.test.mjs scripts/docs/public-claims-docs-a.test.mjs scripts/docs/current-version-claims.test.mjs scripts/check-benchmark-claims.test.mjs scripts/docs/channel-docs-citations.test.mjs scripts/docs/studio-known-issues.test.mjs scripts/docs/studio-stale-claims.test.mjs scripts/docs/fi-traces-url-collector.test.mjs scripts/docs/deploy-platform-origin.test.mjs scripts/docs/deploy-runnable-blocks.test.mjs scripts/codemods/examples-use-testing-api.test.mjs scripts/codemods/merge-testing-imports.test.mjs && node scripts/codemods/merge-testing-imports.mjs && pnpm --filter @omega/core exec vitest run src/prompt-templates.test.ts src/answer-correctness-evaluators.test.ts src/event-workflow-retry.test.ts src/event-workflow.test.ts && node scripts/check-public-docs.mjs --cli-families",
+    "docs:check": "node --test scripts/check-public-docs.test.mjs scripts/docs/source-install-steps.test.mjs scripts/docs/heal-citations.test.mjs scripts/docs/public-claims-docs-a.test.mjs scripts/docs/current-version-claims.test.mjs scripts/check-benchmark-claims.test.mjs scripts/docs/channel-docs-citations.test.mjs scripts/docs/studio-known-issues.test.mjs scripts/docs/studio-stale-claims.test.mjs scripts/docs/sandbox-confinement-claims.test.mjs scripts/docs/fi-traces-url-collector.test.mjs scripts/docs/deploy-platform-origin.test.mjs scripts/docs/deploy-runnable-blocks.test.mjs scripts/codemods/examples-use-testing-api.test.mjs scripts/codemods/merge-testing-imports.test.mjs && node scripts/codemods/merge-testing-imports.mjs && pnpm --filter @omega/core exec vitest run src/prompt-templates.test.ts src/answer-correctness-evaluators.test.ts src/event-workflow-retry.test.ts src/event-workflow.test.ts && node scripts/check-public-docs.mjs --cli-families",
     "docs:sync-snippets": "node scripts/check-public-docs.mjs --fix --only include",
     "docs:cookbooks": "node examples/cookbook/run-all.mjs",
     "test:demo-rsi-b": "node --import tsx --test examples/demos/rsi-b/demo.test.ts",
@@ -64,7 +64,7 @@
     "test:dockerignore": "node --test scripts/check-dockerignore.test.mjs",
     "check:corpus-prereqs": "node bench/harnesses/tui-real-simulation/pty-harness/check-corpus-prereqs.mjs",
     "check:memory-instrument": "node docs/programs/memory-eval/probes/clone-instrument-audit.mjs",
-    "verify": "pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:benchmark-claims && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && pnpm test",
+    "verify": "pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:benchmark-claims && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && if [ \"${OMEGA_VERIFY_SKIP_WORKSPACE_TESTS:-}\" = 1 ]; then echo 'pnpm verify: OMEGA_VERIFY_SKIP_WORKSPACE_TESTS=1, so pnpm test is skipped (CI runs it in the workspace-tests shards)'; else pnpm test; fi",
     "check:rsi-firewall": "node scripts/check-rsi-firewall.mjs && node --test scripts/check-rsi-firewall.test.mjs scripts/check-rsi-firewall-stages.test.mjs scripts/check-rsi-grading-isolation.test.mjs scripts/check-rsi-harness-grading.test.mjs scripts/check-rsi-governance.test.mjs",
     "bench:smoke": "pnpm --filter @omega/core build && pnpm --filter @omega/bench build && pnpm --filter @omega/cli build && node packages/cli/dist/index.js bench smoke --json",
     "schema:agent": "pnpm --filter @omega/core build && pnpm --filter @omega/cli build && node packages/cli/dist/index.js schema agent-spec --out schemas/agent-spec.schema.json",
@@ -135,6 +135,9 @@
       "source-map-js": "1.2.2",
       "vite": "~6.4.6",
       "ws@>=8.0.0 <8.23.0": "8.23.1"
+    },
+    "patchedDependencies": {
+      "ink@6.8.0": "patches/ink@6.8.0.patch"
     }
   },
   "packageManager": "pnpm@10.12.1",

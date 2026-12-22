@@ -168,7 +168,7 @@ describe("flags only omega code-worker reads are refused by omega chat, naming t
   });
 
   it("control: chat's own --max-retries and --lean still start a session", async () => {
-    const result = await launch(["--max-retries", "0", "--lean", "hello"]);
+    const result = await launch(["--backend", "echo", "--max-retries", "0", "--lean", "hello"]);
     expect(result.code, result.text).toBe(0);
     expect(result.text).toContain("Echo: hello");
   }, 30_000);
@@ -275,7 +275,7 @@ describe("--tui-sim-tool-fixture is a harness input, accepted only with OMEGA_TU
   });
 
   it("control: with OMEGA_TUI_SIM=1 the launch starts and the path is not read as the prompt", async () => {
-    const result = await launch(["--tui-sim-tool-fixture", fixturePath, "hello"], { env: { OMEGA_TUI_SIM: "1" } });
+    const result = await launch(["--backend", "echo", "--tui-sim-tool-fixture", fixturePath, "hello"], { env: { OMEGA_TUI_SIM: "1" } });
     expect(result.code, result.text).toBe(0);
     expect(result.text).toContain("Echo: hello");
     expect(result.text).not.toContain(`Echo: ${fixturePath}`);
@@ -348,7 +348,7 @@ describe("remote-workspace flags: daemon-only flags need a daemon transport, val
   });
 
   it("control: --workspace-transport local starts the local session", async () => {
-    const result = await launch(["--workspace-transport", "local", "hello"]);
+    const result = await launch(["--backend", "echo", "--workspace-transport", "local", "hello"]);
     expect(result.code, result.text).toBe(0);
     expect(result.text).toContain("Echo: hello");
   }, 30_000);

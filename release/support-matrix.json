@@ -47,9 +47,9 @@
       "arch": "x64",
       "status": "partial",
       "ci": [
-        { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22", "continueOnError": true }
+        { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22" }
       ],
-      "note": "One job runs the core and CLI subagent suites, and it does not gate merges. The rest of Omega is not tested on Windows."
+      "note": "One required job runs the core and CLI subagent suites plus a setup-and-one-shell smoke. The rest of Omega is not tested on Windows."
     },
     {
       "os": "macOS",

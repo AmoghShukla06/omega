@@ -160,7 +160,7 @@ Each record stores every entity's folded name under `metadata.entities`, and the
 
 <details><summary>Source</summary>
 
-The model stage reaches the cascade: `packages/memory/src/ingest/pipeline.ts:315-320`. The three gates: `packages/memory/src/extract/admit.ts:10-24`, grounding and no forking at `packages/memory/src/extract/admit.ts:86-126`, types at `packages/memory/src/extract/admit.ts:136-166`, with the model ceiling at `packages/memory/src/extract/types.ts:363-371`. The single-shot stage's types pass the same gate: `packages/memory/src/extract/cascade.ts:133-139`. Relation conformance: `packages/memory/src/extract/cascade.ts:203-249`, dropped endpoints at `packages/memory/src/extract/cascade.ts:277-287`. The stored metadata: `packages/memory/src/ingest/pipeline.ts:451-514`.
+The model stage reaches the cascade: `packages/memory/src/ingest/pipeline.ts:316-321`. The three gates: `packages/memory/src/extract/admit.ts:10-24`, grounding and no forking at `packages/memory/src/extract/admit.ts:86-126`, types at `packages/memory/src/extract/admit.ts:136-166`, with the model ceiling at `packages/memory/src/extract/types.ts:363-371`. The single-shot stage's types pass the same gate: `packages/memory/src/extract/cascade.ts:133-139`. Relation conformance: `packages/memory/src/extract/cascade.ts:203-249`, dropped endpoints at `packages/memory/src/extract/cascade.ts:277-287`. The stored metadata: `packages/memory/src/ingest/pipeline.ts:452-515`.
 
 </details>
 
@@ -210,7 +210,7 @@ Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extract
 
 <details><summary>Source</summary>
 
-What each record stores, typed entities only and relations without their conformance: `packages/memory/src/ingest/pipeline.ts:500-521`.
+What each record stores, typed entities only and relations without their conformance: `packages/memory/src/ingest/pipeline.ts:501-522`.
 
 </details>
 
@@ -257,7 +257,7 @@ export async function extractWithPasses(text, complete) {
 
 <details><summary>Source</summary>
 
-`createModelCascadePasses`: `packages/memory/src/extract/model-passes.ts:61`. The typing pass sees only untyped entities: `packages/memory/src/extract/cascade.ts:141-148`. Pass fallbacks: `packages/memory/src/extract/cascade.ts:97-101`, `packages/memory/src/extract/passes.ts:130`. The ingest option: `packages/memory/src/ingest/pipeline.ts:98`.
+`createModelCascadePasses`: `packages/memory/src/extract/model-passes.ts:61`. The typing pass sees only untyped entities: `packages/memory/src/extract/cascade.ts:141-148`. Pass fallbacks: `packages/memory/src/extract/cascade.ts:97-101`, `packages/memory/src/extract/passes.ts:130`. The ingest option: `packages/memory/src/ingest/pipeline.ts:99`.
 
 </details>
 
@@ -274,7 +274,7 @@ export async function extractWithPasses(text, complete) {
 
 <details><summary>Source</summary>
 
-The cue window: `packages/memory/src/ontology/types.ts:247`, applied at `packages/memory/src/ontology/ontology.ts:350-351`. `modelAcceptedEntities`: `packages/memory/src/extract/cascade.ts:296`. The receipt's `stages`: `packages/memory/src/ingest/pipeline.ts:327-339`. The default ontology: `packages/memory/src/ontology/default-ontology.ts:40`, `packages/memory/src/ontology/default-ontology.ts:252-257`.
+The cue window: `packages/memory/src/ontology/types.ts:247`, applied at `packages/memory/src/ontology/ontology.ts:350-351`. `modelAcceptedEntities`: `packages/memory/src/extract/cascade.ts:296`. The receipt's `stages`: `packages/memory/src/ingest/pipeline.ts:328-340`. The default ontology: `packages/memory/src/ontology/default-ontology.ts:40`, `packages/memory/src/ontology/default-ontology.ts:252-257`.
 
 </details>
 
