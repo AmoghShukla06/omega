@@ -9,7 +9,7 @@
  * copy is put back. Every failure before the swap leaves the installed copy as it was.
  *
  * Used by `omega update`, its background run (package-manager-update.ts) and `omega update rollback`
- * (registry-rollback.ts) for npm installs; the start check also covers Homebrew.
+ * (registry-rollback.ts) for npm installs; the space check and the start check also cover Homebrew.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -23,9 +23,11 @@ import {
   readlinkSync,
   renameSync,
   rmSync,
+  statfsSync,
+  statSync,
   symlinkSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
 /** What the registry says a published version holds, without its dependencies. */
@@ -34,8 +36,10 @@ export interface PublishedSize {
   readonly bytes: number;
 }
 
-/** Test seams; production asks the registry. */
+/** Test seams; production asks the disk and the registry. */
 export interface StagedInstallSeams {
+  /** Free bytes on the disk that holds `dir` (default: statfs); undefined when unknown, which skips the check. */
+  readonly freeBytes?: (dir: string) => number | undefined;
   /** The files and bytes of a published version (default: registry.npmjs.org); undefined when unknown. */
   readonly publishedSize?: (
     packageName: string,
@@ -55,6 +59,7 @@ export type StagedInstallResult =
       readonly npmFailed: boolean;
     };
 
+const MB = 1024 * 1024;
 
 /** The package directory of a global npm install. */
 export function npmPackageDir(prefix: string, packageName: string): string {
@@ -76,10 +81,11 @@ function manifestOf(dir: string): { readonly name?: unknown; readonly version?: 
   }
 }
 
-/** Regular files under `dir` and their bytes. `skip` names top-level entries to leave out. */
-function treeSize(dir: string, skip: readonly string[] = []): PublishedSize {
+/** Regular files under `dir`, their bytes, and the disk space they take. `skip` names top-level entries to leave out. */
+function treeSize(dir: string, skip: readonly string[] = []): PublishedSize & { disk: number } {
   let files = 0;
   let bytes = 0;
+  let disk = 0;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (skip.includes(entry.name)) continue;
     const full = path.join(dir, entry.name);
@@ -87,12 +93,68 @@ function treeSize(dir: string, skip: readonly string[] = []): PublishedSize {
       const inner = treeSize(full);
       files += inner.files;
       bytes += inner.bytes;
+      disk += inner.disk;
     } else if (entry.isFile()) {
+      const stat = lstatSync(full);
       files += 1;
-      bytes += lstatSync(full).size;
+      bytes += stat.size;
+      disk += Math.max(stat.blocks * 512, stat.size);
     }
   }
-  return { files, bytes };
+  return { files, bytes, disk };
+}
+
+function defaultFreeBytes(dir: string): number | undefined {
+  try {
+    const stat = statfsSync(dir);
+    return stat.bavail * stat.bsize;
+  } catch {
+    return undefined;
+  }
+}
+
+function nearestExisting(dir: string): string {
+  let at = path.resolve(dir);
+  while (!existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
+  return at;
+}
+
+/**
+ * Why an update of the copy in `installedDir` would run out of space, or undefined when it fits or cannot be told.
+ * Measured with a published release: the new copy takes the size of the installed one, and the package manager's
+ * downloads 0.62 of it. Each gets about a quarter more. Two needs on one disk are added up.
+ */
+export function lowSpaceReason(
+  installedDir: string,
+  cacheDir: string,
+  freeBytes: (dir: string) => number | undefined = defaultFreeBytes,
+): string | undefined {
+  const needs = new Map<number, { readonly dir: string; bytes: number }>();
+  try {
+    const installed = treeSize(installedDir).disk;
+    for (const [dir, share] of [
+      [path.dirname(installedDir), 1.25],
+      [nearestExisting(cacheDir), 0.75],
+    ] as const) {
+      const disk = statSync(dir).dev;
+      const need = needs.get(disk);
+      if (need === undefined) needs.set(disk, { dir, bytes: installed * share });
+      else need.bytes += installed * share;
+    }
+  } catch {
+    return undefined;
+  }
+  for (const { dir, bytes } of needs.values()) {
+    const free = freeBytes(dir);
+    if (free !== undefined && free < bytes)
+      return `it needs about ${Math.ceil(bytes / MB)} MB free on the disk that holds ${dir}, and ${Math.floor(free / MB)} MB is free`;
+  }
+  return undefined;
+}
+
+/** Where npm keeps its downloads, as far as the environment says. */
+function npmCacheDir(env: NodeJS.ProcessEnv): string {
+  return env["npm_config_cache"] ?? env["NPM_CONFIG_CACHE"] ?? path.join(homedir(), ".npm");
 }
 
 /** The version `<bin> --version` reports, or undefined when it does not start. The exit status is the verdict. */
@@ -289,6 +351,8 @@ export async function installStagedNpm(input: {
   });
   let staging: string | undefined;
   let keepStaging = false;
+  const lowSpace = lowSpaceReason(live, npmCacheDir(env), seams.freeBytes);
+  if (lowSpace !== undefined) return refuse(lowSpace);
   try {
     staging = mkdtempSync(path.join(path.dirname(live), `.omega-update-${process.pid}-`));
     // npm reads `<prefix>/etc/npmrc` (a registry, a proxy) by its --prefix; keep it on the real one's.

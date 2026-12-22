@@ -10,8 +10,8 @@
  * - A copy in a project's node_modules belongs to that project: omega prints the npm command and runs nothing.
  *
  * npm never works on the installed copy: it installs into a staging directory beside it, and the new copy takes the
- * old one's place only once it starts and its chat loads (staged-install.ts). A Homebrew upgrade is not called done
- * until the new keg's chat loads.
+ * old one's place only once it starts and its chat loads (staged-install.ts). Before anything runs, the disk must have
+ * room for it. A Homebrew upgrade gets the same space check, and is not called done until the new keg's chat loads.
  *
  * Each command is printed before it runs, and its output streams to the terminal. The result names the old version
  * and the new one, which the new install's `omega --version` reports. omega never runs sudo: when the user cannot
@@ -39,6 +39,7 @@ import {
   readdirSync,
   readFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { runRegistryUpdateNpm } from "@omega/studio";
 import { hasFlag, writeOut } from "../chat/utils.js";
@@ -59,6 +60,7 @@ import {
   chatStartProblem,
   defaultProbeVersion,
   installStagedNpm,
+  lowSpaceReason,
   npmPackageDir,
   type StagedInstallResult,
   type StagedInstallSeams,
@@ -491,6 +493,16 @@ function installWithNpm(
   });
 }
 
+/** Where Homebrew keeps its downloads. */
+function homebrewCacheDir(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
+  return (
+    env["HOMEBREW_CACHE"] ??
+    (platform === "darwin"
+      ? path.join(homedir(), "Library", "Caches", "Homebrew")
+      : path.join(env["XDG_CACHE_HOME"] ?? path.join(homedir(), ".cache"), "Homebrew"))
+  );
+}
+
 function installedBy(method: PackageManagerInstall): "homebrew" | "npm" {
   return method.kind === "homebrew" ? "homebrew" : "npm";
 }
@@ -636,6 +648,12 @@ async function runUpdate(
       if (result.ok) return result.version;
       const after = result.oldCopyKept ? `\n    ${kept}; nothing about it changed.` : "";
       writeOut(io, `  ✗ not updated: ${visibleText(result.reason)}.${after}\n`);
+      return undefined;
+    }
+    const keg = path.join(dir ?? "", "omega", current ?? "");
+    const lowSpace = lowSpaceReason(keg, homebrewCacheDir(env, platform), seams.freeBytes);
+    if (lowSpace !== undefined) {
+      writeOut(io, `  ✗ not updated: ${visibleText(lowSpace)}.\n    ${kept}; nothing ran.\n`);
       return undefined;
     }
     for (const step of steps) {

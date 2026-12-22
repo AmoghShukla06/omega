@@ -161,6 +161,15 @@ describe("registry install: omega update rollback", () => {
     expect(text).toContain(`npm i -g --prefix ${f.prefix} ${PACKAGE}@1.0.0`);
   });
 
+  it("without room for the earlier version runs no npm and leaves the installed one", async () => {
+    const f = await updated();
+    writeFileSync(path.join(f.packageRoot, "chunk"), "x".repeat(1024 * 1024));
+    const { code, text } = await run(["rollback", "--yes"], f, "2.0.0", {}, { freeBytes: () => 1024 * 1024 });
+    expect(code).toBe(1);
+    expect(text).toMatch(/not rolled back to 1\.0\.0: it needs about \d+ MB free on the disk that holds .*, and 1 MB is free\.\n {2}the installed version is unchanged\.\n/u);
+    expect(existsSync(f.log)).toBe(false);
+    expect(readFileSync(path.join(f.packageRoot, "package.json"), "utf8")).toContain("2.0.0");
+  });
   it("says plainly when update has recorded nothing to go back to", async () => {
     const f = fixture();
     const { code, text } = await run(["rollback", "--yes"], f, "2.0.0");

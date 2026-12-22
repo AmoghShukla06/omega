@@ -22,11 +22,13 @@ import { writeNpmInstall } from "./npm-install.test-helper.js";
 import {
   chatStartProblem,
   installStagedNpm,
+  lowSpaceReason,
   npmPackageDir,
   type StagedInstallSeams,
 } from "./staged-install.js";
 
 const PACKAGE = "@future-agi/omega";
+const MB = 1024 * 1024;
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -51,6 +53,7 @@ function installed(): { root: string; prefix: string; scope: string; bin: string
 }
 
 const roomy: StagedInstallSeams = {
+  freeBytes: () => 10_000 * MB,
   publishedSize: async () => undefined,
 };
 
@@ -265,5 +268,34 @@ describe("the chat start check", () => {
       "OMEGA_TELEMETRY",
     ]);
     expect(existsSync(seen[1]!)).toBe(false); // its scratch directory is gone
+  });
+});
+
+describe("the free space check", () => {
+  it("refuses before npm runs, and says how much is needed and free", async () => {
+    const at = installed();
+    writeFileSync(path.join(npmPackageDir(at.prefix, PACKAGE), "big"), Buffer.alloc(10 * MB, 1));
+    let ran = false;
+    const env = { ...process.env, npm_config_cache: path.join(at.root, "not", "made", "yet") };
+    const npm = (staging: string): void => {
+      ran = true;
+      writeNpmInstall(staging, "1.1.0");
+    };
+    const refused = await install(at.prefix, npm, { freeBytes: () => 19.5 * MB }, env);
+    expect(refused).toEqual({
+      ok: false,
+      oldCopyKept: true,
+      npmFailed: false,
+      reason: `it needs about 21 MB free on the disk that holds ${at.scope}, and 19 MB is free`,
+    });
+    expect(ran).toBe(false);
+    expectOldCopy(at);
+    expect((await install(at.prefix, npm, { freeBytes: () => 21 * MB }, env)).ok).toBe(true);
+  });
+
+  it("does not refuse when the free space or the installed size cannot be read", () => {
+    const at = installed();
+    expect(lowSpaceReason(at.scope, at.root, () => undefined)).toBeUndefined();
+    expect(lowSpaceReason(path.join(at.scope, "absent"), at.root, () => 0)).toBeUndefined();
   });
 });

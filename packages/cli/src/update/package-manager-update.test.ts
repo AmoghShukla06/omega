@@ -247,6 +247,16 @@ describe("omega update on a Homebrew install", () => {
     expect(out.text()).toContain("brew reinstall future-agi/tap/omega");
     expect(out.text()).not.toContain("✓");
   });
+  it("runs no brew when the disk has no room for the new version", async () => {
+    const { root, log, method, env } = brewInstall();
+    writeFileSync(path.join(root, "Cellar/omega/1.0.1/libexec/chunk"), "x".repeat(2 ** 20));
+    const out = capture(env);
+    const seams = { ...latest, freeBytes: () => 0 };
+    expect(await runPackageManagerUpdate({ args: [], io: out.io, env, method, seams })).toBe(1);
+    expect(brewCalls(log)).toEqual([]);
+    expect(out.text()).toMatch(/✗ not updated: it needs about \d+ MB free on the disk that holds /u);
+    expect(out.text()).toContain("omega 1.0.1 is still installed; nothing ran.");
+  });
   it("waits for a running background update instead of running brew beside it", async () => {
     const { log, method, env } = brewInstall();
     mkdirSync(autoUpdateLockPath(env), { recursive: true });
@@ -755,6 +765,11 @@ describe("an update that cannot be completed on a global npm install", () => {
     };
   }
   const cases: readonly { name: string; chat?: string; seams: PackageManagerSeams; reason: RegExp }[] = [
+    {
+      name: "a nearly full disk",
+      seams: { freeBytes: () => 0 },
+      reason: /it needs about \d+ MB free on the disk that holds .*, and 0 MB is free/u,
+    },
     {
       name: "a new version whose chat does not load",
       chat: "echo 'resolveFlag is not a function' >&2; exit 1",
