@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
-import { ownJsonCopy } from "../own-fields.js";
+import { ownField, ownJsonCopy } from "../own-fields.js";
 import type { ChatConfig } from "./config.js";
 
 /**
@@ -208,18 +208,18 @@ export function restoreConfigHistoryFiles(
   snapshots: readonly ConfigHistoryFileSnapshot[],
   allowedPaths?: ReadonlySet<string>
 ): boolean {
-  const forbidden = new Set(["__proto__", "prototype", "constructor"]);
   const setNested = (target: Record<string, unknown>, dottedPath: string, value: unknown): void => {
     const parts = dottedPath.split(".");
-    if (parts.some((part) => forbidden.has(part))) throw new Error("unsafe history path");
     let cursor = target;
     for (let index = 0; index < parts.length - 1; index += 1) {
       const key = parts[index]!;
-      const existing = cursor[key];
-      if (existing === null || typeof existing !== "object" || Array.isArray(existing)) cursor[key] = {};
+      if (key === "__proto__" || key === "prototype" || key === "constructor") throw new Error("unsafe history path");
+      const existing = ownField(cursor, key);
+      if (existing === undefined || existing === null || typeof existing !== "object" || Array.isArray(existing)) cursor[key] = {};
       cursor = cursor[key] as Record<string, unknown>;
     }
     const leaf = parts[parts.length - 1]!;
+    if (leaf === "__proto__" || leaf === "prototype" || leaf === "constructor") throw new Error("unsafe history path");
     if (value === undefined) delete cursor[leaf];
     else cursor[leaf] = value;
   };
