@@ -338,7 +338,7 @@ The other limits:
 
 <details><summary>Source</summary>
 
-The default and the final-response turn (`packages/core/src/runtime.ts:2381`, `packages/core/src/runtime.ts:4519-4528`); the error and its message (`packages/core/src/runtime.ts:907-942`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2764-2767`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6745-6822`, `packages/core/src/runtime.ts:6890-6938`).
+The default and the final-response turn (`packages/core/src/runtime.ts:2381`, `packages/core/src/runtime.ts:4519-4528`); the error and its message (`packages/core/src/runtime.ts:908-943`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2764-2767`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6745-6822`, `packages/core/src/runtime.ts:6890-6938`).
 
 </details>
 
@@ -495,7 +495,7 @@ The context types, and every field a tool receives (`packages/core/src/types.ts:
 
 <details><summary>Source</summary>
 
-The contract check and the failed-result rule (`packages/core/src/runtime.ts:2511-2520`); the tool result for a thrown error (`packages/core/src/types.ts:2124-2128`); the final-response error (`packages/core/src/runtime.ts:907-942`); the abort messages (`packages/core/src/runtime.ts:11060-11068`, `packages/core/src/runtime.ts:11137-11168`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1286-1288`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5501-5513`).
+The contract check and the failed-result rule (`packages/core/src/runtime.ts:2511-2520`); the tool result for a thrown error (`packages/core/src/types.ts:2124-2128`); the final-response error (`packages/core/src/runtime.ts:908-943`); the abort messages (`packages/core/src/runtime.ts:11060-11068`, `packages/core/src/runtime.ts:11137-11168`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1286-1288`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5501-5513`).
 
 </details>
 

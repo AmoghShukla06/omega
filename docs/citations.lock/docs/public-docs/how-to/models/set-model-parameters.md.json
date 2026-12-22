@@ -17,7 +17,7 @@
       "packages/core/src/models.ts:5318-5348": [{ "text": "...serverTools.map((server) => String(server.name)),", "sha": "bdab7dffa866" }],
       "packages/core/src/models.ts:5432-5458": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "dda1bd6b936b" }],
       "packages/core/src/models.ts:5446-5455": [{ "text": "// rather than sent as a request the API will 400 or silently raised past the caller's cap.", "sha": "bb0d51565526" }],
-      "packages/core/src/models.ts:6975-7071": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
+      "packages/core/src/models.ts:6976-7072": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
       "packages/core/src/models.ts:794-801": [{ "text": "/**", "sha": "5c6145023145" }],
       "packages/core/src/models.ts:853-861": [{ "text": "/**", "sha": "33a9cb8ae2aa" }],
       "packages/core/src/models.ts:991-1004": [{ "text": "result += codePoint;", "sha": "46444309d8e5" }],

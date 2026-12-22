@@ -21,9 +21,9 @@
  * omission — which is precisely what could not happen before.
  *
  * Not here on purpose: commands the public CLI withholds from both surfaces. `omega personal start`,
- * `supervise` and `service` are hosted-product commands, absent from `printPersonalHelp` and stripped from the
- * reference by `fullHelpText()`; adding them here would advertise a capability this build does not
- * ship.
+ * `supervise`, and service planning/installation are hosted-product commands, absent from `printPersonalHelp`
+ * and stripped from the reference by `fullHelpText()`; adding them here would advertise a capability this build
+ * does not ship. Service uninstall is public and appears in the personal inventory.
  */
 
 import { renderUsageLine } from "./cli-option-table.js";

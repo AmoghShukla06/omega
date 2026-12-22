@@ -13,7 +13,7 @@
       "packages/core/src/models.ts:1242-1288": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "551f40510c93" }],
       "packages/core/src/models.ts:1583-1686": [{ "text": "", "sha": "6dcd4d6f8e7e" }],
       "packages/core/src/models.ts:1673": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
-      "packages/core/src/models.ts:8189-8209": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:8190-8210": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:937-948": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/runtime.ts:5269-5275": [{ "text": ": thinkingOnlyReaskWasTruncatedThisTurn", "sha": "0648eb21f759" }]
     }

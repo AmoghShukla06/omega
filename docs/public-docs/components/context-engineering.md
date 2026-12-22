@@ -1097,7 +1097,7 @@ Other one-turn messages come only from features you turn on, such as the context
 
 <details><summary>Source</summary>
 
-The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9888-9904`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4526-4530` and `packages/core/src/runtime.ts:4730-4736`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2259`). The final-response instruction is `packages/core/src/runtime.ts:877-878`, appended in `packages/core/src/runtime.ts:4708-4719`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7781-7783`.
+The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9888-9904`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4526-4530` and `packages/core/src/runtime.ts:4730-4736`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2259`). The final-response instruction is `packages/core/src/runtime.ts:878-879`, appended in `packages/core/src/runtime.ts:4708-4719`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7781-7783`.
 
 </details>
 

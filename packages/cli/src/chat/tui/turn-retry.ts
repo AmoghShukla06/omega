@@ -1,5 +1,5 @@
 /**
- * W1-02 — auto-retry for the TUI turn path (task-loop G3).
+ * Bounded auto-retry for the TUI turn path.
  *
  * Pure retry loop around a single turn run. Classification (transient vs fatal) and the backoff
  * curve are REUSED from `../retry-policy.js` — this module adds only what the TUI needs on top:
@@ -10,8 +10,8 @@
  *    safe while the failed attempt left no trace (no streamed text, no executed tools). Anything
  *    else falls through to the caller's classified error copy.
  */
-import { MODEL_PROVIDER_OPERATION_DEADLINE_ERROR_CODE } from "@omega/core";
-import { isTransientChatError, retryDelayMs } from "../retry-policy.js";
+import { isModelTransportFinal, isModelTransportRetriesExhausted, MODEL_PROVIDER_OPERATION_DEADLINE_ERROR_CODE } from "@omega/core";
+import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../retry-policy.js";
 
 /** One retry-wait notification: retry N of M is about to run after `delayMs`. */
 export interface TurnRetryWait {
@@ -19,6 +19,8 @@ export interface TurnRetryWait {
   readonly retry: number;
   readonly maxRetries: number;
   readonly delayMs: number;
+  /** Remaining opt-in post-budget retry window, when this is a bounded-window retry. */
+  readonly windowRemainingMs?: number;
   /** Plain-words cause for the HUD ("rate limited", "network error", …). */
   readonly reason: string;
   readonly error: unknown;
@@ -50,12 +52,19 @@ export interface RunTurnWithRetryOptions<T> {
   /** Injectable backoff for tests; defaults to `retryDelayMs`. */
   delayFor?(retry: number): number;
   /**
-   * W3-08 — resume/failover decision hook. When provided it REPLACES the default
+   * Opt-in post-budget retry window for trace-free transient failures. The ordinary retry/failover
+   * budget is still consumed first; this window never replays a turn that produced output or tools.
+   */
+  readonly retryWindowMs?: number;
+  /** Injectable clock for deterministic retry-window tests. */
+  now?(): number;
+  /**
+   * The recovery hook — resume/failover decision hook. When provided it REPLACES the default
    * transient + no-trace gate: given the failed attempt it decides whether to retry and may
    * perform the side effects a non-trivial recovery needs BEFORE the backoff wait (rebind the
    * provider for a failover, emit the failover/resume receipt), then returns `{ retry }`.
    * The abort + budget guards stay with this loop, so a hook can never overrun `maxRetries` or
-   * fight an Esc. Absent ⇒ byte-identical W1-02 behavior (`isTransient(error) && no-trace`).
+   * fight an Esc. Absent ⇒ the default retry behavior (`isTransient(error) && no-trace`).
    */
   planRecovery?(attempt: TurnRetryAttempt): Promise<TurnRecoveryOutcome> | TurnRecoveryOutcome;
 }
@@ -66,46 +75,110 @@ export interface TurnRetryAttempt {
   /** 1-based number of the retry this failure would trigger (retry `retry` of `maxRetries`). */
   readonly retry: number;
   readonly maxRetries: number;
-  /** The W1-02 no-trace verdict for this attempt (`attemptLeftNoTrace?.()`, true when absent). */
+  /** The default no-trace verdict for this attempt (`attemptLeftNoTrace?.()`, true when absent). */
   readonly attemptLeftNoTrace: boolean;
 }
 
 /** What `planRecovery` decided: retry (the loop backs off + re-runs) or not (the error rethrows). */
 export interface TurnRecoveryOutcome {
   readonly retry: boolean;
+  /** Allow the bounded post-budget retry window when no configured failover remains. */
+  readonly retryWindow?: boolean;
+}
+
+/** The last trace-free transient error after the opt-in retry window elapsed. */
+export class TurnRetryWindowExpiredError extends Error {
+  readonly elapsedMs: number;
+  readonly lastError: unknown;
+
+  constructor(elapsedMs: number, lastError: unknown) {
+    super(`Provider remained unavailable after waiting ${formatDelaySeconds(elapsedMs)}; retry window expired.`, { cause: lastError });
+    this.name = "TurnRetryWindowExpiredError";
+    this.elapsedMs = Math.max(0, elapsedMs);
+    this.lastError = lastError;
+  }
+}
+
+export function isTurnRetryWindowExpiredError(error: unknown): error is TurnRetryWindowExpiredError {
+  return error instanceof TurnRetryWindowExpiredError;
 }
 
 /**
  * Run a turn with transient-failure retry. Resolves with the first successful attempt's result;
  * rethrows the last error when the failure is fatal, the attempt left a trace, the signal aborted,
- * or the retry budget is exhausted — so the caller's existing classified error copy renders.
+ * or the retry budget/window is exhausted — so the caller's existing classified error copy renders.
  */
 export async function runTurnWithRetry<T>(options: RunTurnWithRetryOptions<T>): Promise<T> {
   const isTransient = options.isTransient ?? isTransientChatError;
   const delayFor = options.delayFor ?? retryDelayMs;
   const sleep = options.sleep ?? abortableSleep;
+  const now = options.now ?? Date.now;
   const requestedMaxRetries = Math.floor(options.maxRetries);
   const maxRetries = Number.isFinite(requestedMaxRetries) ? Math.max(0, requestedMaxRetries) : 0;
+  const requestedRetryWindowMs = Math.floor(options.retryWindowMs ?? 0);
+  const retryWindowMs = Number.isFinite(requestedRetryWindowMs) ? Math.max(0, requestedRetryWindowMs) : 0;
   let attemptSlotsUsed = 0;
+  let retryWindowStartedAt: number | undefined;
+  let retryWindowAllowed = false;
   while (true) {
     try {
       return await options.run();
     } catch (error) {
       attemptSlotsUsed += retryAttemptCost(error);
       const retry = attemptSlotsUsed;
-      // Abort, replay safety, and budget stay with the loop so no recovery hook can replay an
-      // accepted provider request, overrun the budget, or fight an Esc.
-      if (options.signal.aborted || transportReplayForbidden(error) || retry > maxRetries) {
+      // Abort and replay safety stay with the loop so no recovery hook can replay an accepted
+      // provider request or fight an Esc. The post-budget window is admitted below only for a
+      // trace-free transient failure and only when the caller explicitly opted into it.
+      if (options.signal.aborted || transportReplayForbidden(error)) {
         throw error;
       }
       const noTrace = options.attemptLeftNoTrace === undefined || options.attemptLeftNoTrace();
-      let willRetry: boolean;
-      if (options.planRecovery !== undefined) {
-        // W3-08 — the hook owns the resume/failover/re-request choice (and any rebind side effect).
-        willRetry = (await options.planRecovery({ error, retry, maxRetries, attemptLeftNoTrace: noTrace })).retry;
-      } else {
-        // W1-02 default — retry only a transient failure that left no trace.
-        willRetry = isTransient(error) && noTrace;
+      let willRetry = false;
+      if (retry <= maxRetries) {
+        if (options.planRecovery !== undefined) {
+          // The recovery hook — the hook owns the resume/failover/re-request choice (and any rebind side effect).
+          const outcome = await options.planRecovery({ error, retry, maxRetries, attemptLeftNoTrace: noTrace });
+          willRetry = outcome.retry;
+          retryWindowAllowed = outcome.retryWindow === true;
+        } else {
+          // The default retry policy — retry only a transient failure that left no trace.
+          willRetry = isTransient(error) && noTrace;
+        }
+      }
+      const retryWindowCandidate = retryWindowMs > 0
+        && maxRetries > 0
+        && noTrace
+        && (isTransientChatErrorForRetryWindow(error) || (!isModelTransportFinal(error) && isTransient(error)))
+        && (retry > maxRetries || retryWindowAllowed ||
+          (options.planRecovery === undefined && isModelTransportRetriesExhausted(error)));
+      if (!willRetry && retryWindowCandidate) {
+        const failedAt = now();
+        retryWindowStartedAt ??= failedAt;
+        const elapsedMs = Math.max(0, failedAt - retryWindowStartedAt);
+        const remainingMs = retryWindowMs - elapsedMs;
+        if (remainingMs <= 0) {
+          throw new TurnRetryWindowExpiredError(elapsedMs, error);
+        }
+        const wait: TurnRetryWait = {
+          retry,
+          maxRetries,
+          delayMs: Math.min(Math.max(0, delayFor(retry)), remainingMs),
+          windowRemainingMs: remainingMs,
+          reason: turnRetryReason(error),
+          error
+        };
+        options.onRetryWait?.(wait);
+        await sleep(wait.delayMs, options.signal);
+        // Esc/Ctrl-C during the wait: stop instantly and surface the original failure.
+        if (options.signal.aborted) {
+          throw error;
+        }
+        const afterWaitElapsedMs = Math.max(0, now() - retryWindowStartedAt);
+        if (afterWaitElapsedMs >= retryWindowMs) {
+          throw new TurnRetryWindowExpiredError(afterWaitElapsedMs, error);
+        }
+        options.onRetryResume?.(wait);
+        continue;
       }
       if (!willRetry) {
         throw error;
@@ -312,7 +385,11 @@ export function turnRetryReason(error: unknown): string {
 
 /** HUD status line for a retry wait: `↻ retrying 1/2 — rate limited, waiting 1.2s`. */
 export function formatTurnRetryStatus(wait: TurnRetryWait): string {
-  return `↻ retrying ${wait.retry}/${wait.maxRetries} — ${wait.reason}, waiting ${formatDelaySeconds(wait.delayMs)}`;
+  const progress = wait.windowRemainingMs === undefined ? `${wait.retry}/${wait.maxRetries}` : `${wait.retry}`;
+  const remaining = wait.windowRemainingMs === undefined
+    ? ""
+    : `, ${formatDelaySeconds(wait.windowRemainingMs)} left`;
+  return `↻ retrying ${progress} — ${wait.reason}, waiting ${formatDelaySeconds(wait.delayMs)}${remaining}`;
 }
 
 /**

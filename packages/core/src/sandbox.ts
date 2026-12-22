@@ -58,6 +58,7 @@
  */
 import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type RemoteSandboxLinePreflightResult } from "./sandbox-remote.js";
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js";
+import { routeWslProcess } from "./wsl.js";
 import { spawn } from "node:child_process";
 import {
   accessSync,
@@ -94,13 +95,14 @@ import {
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
+import { isPathInsideRoot } from "./path-containment.js";
 import {
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
 import { guardShellCommand, type ShellLineGuardPolicy, type ShellLineVerdict } from "./shell-line-guard.js";
-import { GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation } from "./shell-line-wrappers.js";
+import { GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import {
   ALLOWLIST_FREE_BUILTINS,
   CODE_RUNNING_ENVIRONMENT,
@@ -6198,13 +6200,17 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       return;
     }
     const detached = process.platform !== "win32";
+    const routed = routeWslProcess(options.command, options.args, options.cwd, options.env);
     let child: ChildProcess;
     try {
-      child = spawn(options.command, options.args, {
-        cwd: options.cwd,
-        env: options.env,
+      // A Windows host cannot start a Linux command with a `\\wsl$` cwd directly. Route it
+      // through the owning distribution, translating the cwd and path arguments first.
+      child = spawn(routed?.command ?? options.command, routed === undefined ? options.args : [...routed.args], {
+        cwd: routed?.cwd ?? options.cwd,
+        env: routed?.env ?? options.env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
-        detached
+        detached,
+        windowsHide: true
       });
     } catch (error) {
       if (isSpawnResourceError(error)) {
@@ -6803,7 +6809,7 @@ function assertEveryProgramAllowlisted(input: AllowlistGuardInput, dockerCliExec
   if (callPath !== undefined && callPath !== expectedPath) {
     throw refuse("the call's environment sets PATH, which decides which program a name runs (programs are looked up on the PATH the sandbox fixes)");
   }
-  const startsShell = argv[0] !== undefined && SHELL_PROGRAMS.has(path.basename(argv[0]));
+  const startsShell = argv[0] !== undefined && SHELL_PROGRAMS.has(shellProgramName(argv[0]));
   for (const name of ["HOME", "ZDOTDIR"]) {
     if (callEnv?.[name] !== undefined || (startsShell && policyEnv?.[name] !== undefined)) {
       throw refuse(`the environment overrides ${name}, which decides which startup files a shell reads`);
@@ -6830,8 +6836,8 @@ function assertEveryProgramAllowlisted(input: AllowlistGuardInput, dockerCliExec
     if (!programAllowlisted(allowlist, program, pathDirectories)) throw refuse(program);
     const argumentHazard = allowlistProgramArgumentHazard(words);
     if (argumentHazard !== undefined) throw refuse(argumentHazard);
-    if (GENERIC_LAUNCHERS.has(path.basename(program))) throw refuse(`${program} runs the program its arguments name`);
-    if (SHELL_PROGRAMS.has(path.basename(program))) throw refuse(`${program} started by the line runs commands it does not hold`);
+    if (GENERIC_LAUNCHERS.has(shellProgramName(program))) throw refuse(`${program} runs the program its arguments name`);
+    if (SHELL_PROGRAMS.has(shellProgramName(program))) throw refuse(`${program} started by the line runs commands it does not hold`);
   }
 }
 
@@ -7259,12 +7265,6 @@ async function inspectAntiLeakMetadataEntry(
     }
     throw error;
   }
-}
-
-function isPathInsideRoot(root: string, resolved: string): boolean {
-  return root === path.parse(root).root
-    ? resolved.startsWith(root)
-    : resolved === root || resolved.startsWith(`${root}${path.sep}`);
 }
 
 async function canonicalizeFromNearestExistingAncestor(resolved: string, mustExist: boolean): Promise<string> {

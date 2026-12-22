@@ -897,13 +897,13 @@ A tool's `execute` function runs in your process, outside any sandbox. So does c
 
 <details><summary>Source</summary>
 
-Local file-tool confinement, host-user privileges and otherwise unconfined reads (`packages/core/src/sandbox.ts:9-41`); Kernel shell-write confinement (macOS Seatbelt and Linux Landlock) and its unavailable-mechanism modes (`packages/core/src/sandbox-shell-confinement.ts:63-74`). Local network policy defaults to `"full"` and resolves to seatbelt, a probed Linux network namespace or refusal (`packages/core/src/sandbox-network-confinement.ts:209-282`); the Linux probe requires `unshare` with user and network namespaces (`packages/core/src/sandbox-network-confinement.ts:139-195`), while filesystem Unix sockets stay reachable (`packages/core/src/sandbox-network-confinement.ts:19-24`). Commands refuse an unavailable plan before spawning and otherwise use the enforcement wrapper (`packages/core/src/sandbox.ts:924-931`, `packages/core/src/sandbox.ts:992-1040`). Docker provides process containment (`packages/core/src/sandbox.ts:43-49`).
+Local file-tool confinement, host-user privileges and otherwise unconfined reads (`packages/core/src/sandbox.ts:9-41`); Kernel shell-write confinement (macOS Seatbelt and Linux Landlock) and its unavailable-mechanism modes (`packages/core/src/sandbox-shell-confinement.ts:63-74`). Local network policy defaults to `"full"` and resolves to seatbelt, a probed Linux network namespace or refusal (`packages/core/src/sandbox-network-confinement.ts:209-282`); the Linux probe requires `unshare` with user and network namespaces (`packages/core/src/sandbox-network-confinement.ts:139-195`), while filesystem Unix sockets stay reachable (`packages/core/src/sandbox-network-confinement.ts:19-24`). Commands refuse an unavailable plan before spawning and otherwise use the enforcement wrapper (`packages/core/src/sandbox.ts:926-933`, `packages/core/src/sandbox.ts:992-1040`). Docker provides process containment (`packages/core/src/sandbox.ts:43-49`).
 
 </details>
 
 ## Secrets
 
-**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, Windows system variables and your `env`, not the rest of your process environment:
+**Local MCP servers receive minimal environments.** The `McpStdioClient` supplies only `PATH`, `HOME`, temp-directory variables, `LANG`, the proxy variables, Windows system and profile variables and your `env`, not the rest of your process environment. A proxy variable whose URL carries a user name or password (an `@`) is left out unless your `env` grants it; `NO_PROXY` always passes:
 
 <!-- include: examples/docs/production/security/mcp-env.ts#L4-L18 -->
 ```ts
@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3502-3508`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:77-123`), then the runtime applies the screen (`packages/core/src/runtime.ts:10790-10842`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2457`); `omega run` enables it (`packages/cli/src/cli-main.ts:1525`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1301`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:174-191`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1066-1081`, `packages/core/src/mcp.ts:1680-1689`), which leaves out a proxy URL with an `@` (`packages/core/src/mcp.ts:6754-6764`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3554-3560`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:77-123`), then the runtime applies the screen (`packages/core/src/runtime.ts:10792-10844`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2458`); `omega run` enables it (`packages/cli/src/cli-main.ts:1535`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1301`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:174-191`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 

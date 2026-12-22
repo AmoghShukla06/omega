@@ -256,7 +256,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:631-632`, `packages/core/src/runtime.ts:1445-1450`, `packages/core/src/framework.ts:1862-1879`, `packages/core/src/framework.ts:2232-2233`, `packages/core/src/framework.ts:2325-2334`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:3260-3262`, `packages/core/src/models.ts:5392-5404`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:631-632`, `packages/core/src/runtime.ts:1446-1451`, `packages/core/src/framework.ts:1862-1879`, `packages/core/src/framework.ts:2232-2233`, `packages/core/src/framework.ts:2325-2334`, `packages/core/src/runtime.ts:5279`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/models.ts:3260-3262`, `packages/core/src/models.ts:5392-5404`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -288,7 +288,7 @@ Declaration and branch selection: `packages/core/src/framework.ts:8827-8830`, `p
 
 <details><summary>Source</summary>
 
-Inherited contract and forwarding: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:1890-1912`, `packages/core/src/runtime.ts:1370-1371`. Provider-marker detection before response handling: `packages/core/src/runtime.ts:5634-5639`, `packages/core/src/runtime.ts:5676-5679`, `packages/core/src/runtime.ts:5957-5958`; only completed runs reach the JSON repair/envelope path: `packages/core/src/framework.ts:7836-7867`.
+Inherited contract and forwarding: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:1890-1912`, `packages/core/src/runtime.ts:1371-1372`. Provider-marker detection before response handling: `packages/core/src/runtime.ts:5634-5639`, `packages/core/src/runtime.ts:5676-5679`, `packages/core/src/runtime.ts:5957-5958`; only completed runs reach the JSON repair/envelope path: `packages/core/src/framework.ts:7836-7867`.
 
 </details>
 
@@ -296,7 +296,7 @@ Inherited contract and forwarding: `packages/core/src/framework.ts:608-629`, `pa
 
 <details><summary>Source</summary>
 
-Inherited option and reuse across attempts: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:2216-2244`, `packages/core/src/framework.ts:2245-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`. Policy contract and registry default: `packages/core/src/runtime.ts:1362-1367`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7553-7565`.
+Inherited option and reuse across attempts: `packages/core/src/framework.ts:608-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`, `packages/core/src/framework.ts:631-640`, `packages/core/src/framework.ts:2216-2244`, `packages/core/src/framework.ts:2245-2282`, `packages/core/src/framework.ts:2311-2340`, `packages/core/src/framework.ts:7836-7867`. Policy contract and registry default: `packages/core/src/runtime.ts:1363-1368`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7553-7565`.
 
 </details>
 
@@ -360,7 +360,7 @@ The fields `output` and `maxRepairs` are the ones `runJson` adds; [Repair turns]
 
 <details><summary>Source</summary>
 
-The structured options inherit the app run options (`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2232-2233`); both validate the resumed chain (`packages/core/src/framework.ts:1887-1893`, `packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:8658-8709`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6084-6086`, `packages/core/src/runtime.ts:12155-12164`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1337-1343`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:2020-2022`, `packages/core/src/framework.ts:2099-2100`) and the structured error or raw result (`packages/core/src/framework.ts:2300-2308`).
+The structured options inherit the app run options (`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:696-698`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2232-2233`); both validate the resumed chain (`packages/core/src/framework.ts:1887-1893`, `packages/core/src/framework.ts:2216-2230`, `packages/core/src/framework.ts:8658-8709`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6084-6086`, `packages/core/src/runtime.ts:12155-12164`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1338-1344`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:2020-2022`, `packages/core/src/framework.ts:2099-2100`) and the structured error or raw result (`packages/core/src/framework.ts:2300-2308`).
 
 </details>
 
@@ -711,7 +711,7 @@ empty, twice:
 
 <details><summary>Source</summary>
 
-`parseRunOutputJson` hands the reply to `extractJsonFromReply` (`packages/core/src/json-reply.ts`), which tries the whole reply, then each fenced block, then each balanced span, keeping the first the schema accepts (`packages/core/src/framework.ts:5295-5306`). A blocked run throws before parsing (`packages/core/src/framework.ts:5276-5279`). Only a parse or schema failure is repaired (`packages/core/src/structured-output-repair.ts:86-89`). A reply with no visible content sends the run to one more call for the answer (`packages/core/src/runtime.ts:6348-6358`), and a second empty reply throws `OmegaFinalResponseRequiredError` with the reason `empty_response` (`packages/core/src/runtime.ts:6392`, `packages/core/src/runtime.ts:905-942`).
+`parseRunOutputJson` hands the reply to `extractJsonFromReply` (`packages/core/src/json-reply.ts`), which tries the whole reply, then each fenced block, then each balanced span, keeping the first the schema accepts (`packages/core/src/framework.ts:5295-5306`). A blocked run throws before parsing (`packages/core/src/framework.ts:5276-5279`). Only a parse or schema failure is repaired (`packages/core/src/structured-output-repair.ts:86-89`). A reply with no visible content sends the run to one more call for the answer (`packages/core/src/runtime.ts:6348-6358`), and a second empty reply throws `OmegaFinalResponseRequiredError` with the reason `empty_response` (`packages/core/src/runtime.ts:6392`, `packages/core/src/runtime.ts:906-943`).
 
 </details>
 

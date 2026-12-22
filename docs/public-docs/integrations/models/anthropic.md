@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5116-5145`. Usage from the stream: `packages/core/src/models.ts:6380-6491`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5181-5436`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7169-7181`.
+The headers: `packages/core/src/models.ts:5116-5145`. Usage from the stream: `packages/core/src/models.ts:6381-6492`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5181-5436`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7170-7182`.
 
 </details>
 
@@ -271,7 +271,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7169-7182`, `packages/core/src/models.ts:7226-7231`, `packages/core/src/models.ts:7272-7285`.
+`packages/core/src/models.ts:7170-7183`, `packages/core/src/models.ts:7227-7232`, `packages/core/src/models.ts:7273-7286`.
 
 </details>
 
@@ -350,7 +350,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7169-7181`. The options: `packages/core/src/models.ts:3335-3606`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10182-10228`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7170-7182`. The options: `packages/core/src/models.ts:3335-3606`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10183-10229`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

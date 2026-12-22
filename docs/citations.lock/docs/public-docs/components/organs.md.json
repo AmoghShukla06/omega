@@ -35,7 +35,7 @@
       "packages/core/src/runtime-foraging.ts:211-229": [{ "text": "private async deriveFok(input: ForageInput): Promise<number> {", "sha": "6c27ff6e3d01" }],
       "packages/core/src/runtime-foraging.ts:246-259": [{ "text": "private async scentRank(goal: string, results: readonly WebSearchResult[]): Promise<ForageFinding[]> {", "sha": "2a68eac15a97" }],
       "packages/core/src/runtime-tool-skill.ts:377-440": [{ "text": "/**", "sha": "7b298a6c3d55" }],
-      "packages/core/src/runtime.ts:1792-1799": [{ "text": "/**", "sha": "707abee6fea7" }],
+      "packages/core/src/runtime.ts:1793-1800": [{ "text": "/**", "sha": "707abee6fea7" }],
       "packages/core/src/runtime.ts:1916": [{ "text": "* missing from it fails the contract with `handoff.missing_agent`. `createOmega` passes its registered", "sha": "e8563a6fe16c" }],
       "packages/core/src/runtime.ts:1998": [{ "text": "readonly syscallPrincipal?: OmegaPrincipal;", "sha": "cfce9cc21971" }],
       "packages/core/src/runtime.ts:2016": [{ "text": "* run records `tool_journal.scope_ignored` with `reason: \"unissued\"`.", "sha": "7e94731b575f" }],

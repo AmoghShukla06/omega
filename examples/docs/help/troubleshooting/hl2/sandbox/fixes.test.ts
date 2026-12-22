@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createFullAccessAgentToolkit, createSandbox, defineHarness, LocalSandbox, runAgent, tool, type SandboxError } from "@omega/core";
+import { createFullAccessAgentToolkit, createSandbox, defineHarness, LocalSandbox, resolveShell, runAgent, tool, type SandboxError } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { MODELS } from "../../../../_shared/models.ts";
 import { main as agentSandbox } from "./fix-agent-sandbox.ts";
@@ -86,8 +86,9 @@ test("fix-shell-line: the model's shell line runs through terminal_exec with bas
   assert.equal(call?.name, "terminal_exec");
   assert.equal(call?.ok, true, call?.error);
   const content = call?.content as { stdout: string; evidence: { commandLine: string[] } };
-  assert.deepEqual(content.evidence.commandLine, ["bash", "-lc", "ls | wc -l"]);
-  assert.equal(content.stdout.trim(), "2", "bash ran the pipe");
+  // The resolved shell, spelled as it is spawned (`/bin/bash` where SHELL says so; `bash` with no SHELL).
+  assert.deepEqual(content.evidence.commandLine, [resolveShell().executable, "-lc", "ls | wc -l"]);
+  assert.equal(content.stdout.trim(), "2", "the shell ran the pipe");
 
   // Without an approval handler, the same call is refused before it runs.
   const { tools } = createFullAccessAgentToolkit({ fullAccess: false, terminalExecShellLines: "shell" });

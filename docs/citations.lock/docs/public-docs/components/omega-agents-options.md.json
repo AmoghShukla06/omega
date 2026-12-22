@@ -52,7 +52,7 @@
       "packages/browser-tools-provider/src/index.ts:7583-7596": [{ "text": "url.password.length > 0 ||", "sha": "d85a23e73413" }],
       "packages/browser-tools-provider/src/index.ts:7899-7924": [{ "text": "const target = control?.getAttribute('formtarget') || form?.getAttribute('target') || baseTarget();", "sha": "a7ae4dd694a9" }],
       "packages/core/src/context-budget.ts:304-316": [{ "text": "const header = input.summaryHeader ?? ORGANIZED_COMPACTION_SUMMARY_HEADER;", "sha": "78ef51a300c5" }],
-      "packages/core/src/mcp.ts:4278-4294": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
+      "packages/core/src/mcp.ts:4330-4346": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
       "packages/core/src/models.ts:3126-3127": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
       "packages/core/src/models.ts:5222-5227": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1449": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
