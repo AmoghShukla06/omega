@@ -7499,6 +7499,7 @@ interface RuntimeMiddleware {
     }>;
     readonly beforeModel?: (request: ModelRequest, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<ModelRequest | RuntimeMiddlewareModelLimit | RuntimeMiddlewareJump>;
     readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
+    readonly editsArguments?: boolean | ((call: ToolCall, context: RuntimeMiddlewareContext) => boolean);
     readonly externalToolExecution?: boolean;
     readonly name: string;
     readonly wrapModelCall?: (request: ModelRequest, next: (request?: ModelRequest) => Promise<ModelResponse>, context: RuntimeMiddlewareContext) => Promise<ModelResponse>;

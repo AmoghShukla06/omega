@@ -119,7 +119,7 @@ describe("omega serve: a project whose own @omega/core is not the core this omeg
       cause: "this project's @omega/core 9.8.7 (a link) is not the core this omega runs (the @omega/core built into omega 3.4.5, installed); " +
         "Studio loads only the core of the omega that serves the project, so it refused the project's copy.",
       next: `pnpm --dir ${project} remove @omega/core && omega serve --port 0`,
-      docs: "docs/public-docs/reference/cli/serve.md#project-core-mismatch", retryable: false
+      docs: "https://docs.futureagi.com/docs/omega/reference/cli/serve#project-core-mismatch", retryable: false
     });
   });
 

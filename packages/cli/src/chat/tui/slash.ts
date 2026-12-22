@@ -684,13 +684,13 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/rewind":
     case "/checkpoint": {
-      // `/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]`
+      // `/rewind [turns] [--conversation|--files|--both] [--include-unscoped] [--dry-run] [--yes] [--json]`
       // Mutating forms that rewrite conversation history (`bare`, `--both`, `--conversation`) take
       // `transcriptRewrite` so the App applies the mid-turn busy guard AND reloads the visible
       // transcript on settle. `--files` (without `--dry-run`) mutates disk files without truncating
       // conversation history, so it passes through and is busy-guarded by `sessionMutatingBackendSlash`.
       // `--dry-run` is read-only and invalid forms keep the backend's own argument error (SC-001).
-      const words = slashArgWords(trimmed);
+      const words = slashArgWords(trimmed).filter((word) => word !== "--yes" && word !== "--include-unscoped");
       let seenCount = false;
       let mode: "conversation" | "files" | "both" | undefined;
       let dryRun = false;

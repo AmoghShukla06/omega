@@ -160,7 +160,7 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 > [!WARNING]
 > **Limits.**
 > - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says.
-> - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval.
+> - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone.
 > - `maxToolCalls` passed to `app.run` or `runAgent({ run })` caps each agent run, so every hop of a routed handoff gets the full cap; pass one `toolCallBudget` to cap the whole chain.
 
 ## If something goes wrong

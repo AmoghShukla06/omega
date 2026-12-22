@@ -134,7 +134,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/route", "choose how the next task runs — quick answer or a team of agents"],
   ["/workflow", "show repeatable terminal workflow recipes — /workflow [context-diff|m1|list]"],
   ["/new", "start a fresh chat (memory stays)"],
-  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--dry-run]; file restores ask first, /redo re-applies"],
+  ["/rewind", "remove recent conversation turns (files untouched) — /rewind [turns] [--conversation|--files|--both] [--include-unscoped] [--dry-run]; file restores ask first, /redo re-applies"],
   ["/retry", "rerun the latest user request as a new model turn"],
   // OMEGA-QA-012 — the durable-task scheduler is a real TUI command (tui/slash.ts routes it to the
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
@@ -2599,7 +2599,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/health": "/health [--json] | /reliability [--json]",
   "/framework": "/framework [--json]",
   "/platforms": "/platforms [query] [--category continue-session|account|cloud-workflow|integration|terminal] [--status local-alternative-available|external-action-required|workflow-equivalent-available] [--include-compat] [--parity] [--coverage native|native-alias|posture|workflow-equivalent] [--json] | /compat [query] [--category <category>] [--status <status>] [--include-compat] [--json] | /parity [query] [--category <category>] [--status <status>] [--json]",
-  "/doctor": "/doctor [--json]",
+  "/doctor": "/doctor [perf] [--json]",
   "/debug": "/debug [--json]",
   "/models": "/models [--json]",
   "/model": "/model [name] [--json]",
@@ -2661,7 +2661,7 @@ const CHAT_COMMAND_USAGE_BY_NAME: Partial<Record<string, string>> = {
   "/map": "/map [query] [--json]",
   "/map-refresh": "/map-refresh [query] [--json]",
   "/new": "/new [--json] | /reset [--json]",
-  "/rewind": "/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]",
+  "/rewind": "/rewind [turns] [--conversation|--files|--both] [--include-unscoped] [--dry-run] [--yes] [--json]",
   "/last": "/last [--json] | /last-reply [--json] | /response [--json] | /answer [--json]",
   "/copy": "/copy [N] [--json] | /copy code [N] [--json]",
   "/retry": "/retry [--json] | /again [--json] | /rerun [--json] | /regenerate [--json]",

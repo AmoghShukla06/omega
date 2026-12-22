@@ -61,7 +61,7 @@
       "packages/core/src/models.ts:6945": [{ "text": "...(options.adapterFamily !== undefined ? { adapterFamily: options.adapterFamily } : {})", "sha": "9811136387ed" }],
       "packages/core/src/personal-tools.ts:213-219": [{ "text": "permissions: [", "sha": "38ae657070d1" }],
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],
-      "packages/core/src/runtime-middleware.ts:413-433": [{ "text": "const onModelCallLimit = Object.hasOwn(options, \"onModelCallLimit\") ? options.onModelCallLimit : undefined;", "sha": "e68c9aca7b05" }],
+      "packages/core/src/runtime-middleware.ts:420-440": [{ "text": "const onModelCallLimit = Object.hasOwn(options, \"onModelCallLimit\") ? options.onModelCallLimit : undefined;", "sha": "e68c9aca7b05" }],
       "packages/core/src/runtime-procedural-instructions.ts:139-142": [{ "text": "} catch {", "sha": "6ab7e26236a9" }],
       "packages/core/src/runtime-procedural-instructions.ts:45-70": [{ "text": "/** The host supplies authority, never a record, tool argument or serialized AgentSpec. */", "sha": "b32a12ea900c" }],
       "packages/core/src/runtime.ts:10109-10111": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "045bed42a5ba" }],

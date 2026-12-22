@@ -115,7 +115,7 @@ import { FileMemoryStore } from "@omega/memory";
 export function gatewayEnv({ home, log, updates, extra = {} }) {
   const env = { ...process.env, HOME: home, OMEGA_NO_UPDATE_CHECK: "1", TELEGRAM_BOT_TOKEN: "123456:FAKE-TOKEN" };
   for (const name of ["GOOGLE_APPLICATION_CREDENTIALS", "OMEGA_VERTEX_SA", "OMEGA_VERTEX_CREDS", "TELEGRAM_ALLOWED_USERS", "OMEGA_LIVE_VERTEX", "OMEGA_HOME", "OMEGA_PROFILE", "OMEGA_BRAIN_DIR"]) delete env[name];
-  return { ...env, FAKE_TELEGRAM_LOG: log, FAKE_TELEGRAM_UPDATES: JSON.stringify(updates), ...extra };
+  return { ...env, FAKE_TELEGRAM_LOG: log, FAKE_TELEGRAM_UPDATES: JSON.stringify(updates), FAKE_TELEGRAM_FIRST_MESSAGE_ID: String(runs * 100 - 90), ...extra };
 ```
 
 The bot keeps its conversations under `.omega/` in the directory you start it from, for example `.omega/chat-memory.json`. That file is sealed at rest by default (the key comes from `OMEGA_MEMORY_FILE_KEY` or the key file beside it), so the recipe reads it back through `FileMemoryStore`, and `omega memory list` reads it too. So the recipe gives each run its own working directory and `HOME`, and it removes the variables that would change the run behind your back:
@@ -161,6 +161,8 @@ export async function runTelegramBot({ args, updates = [], extraEnv = {}, timeou
 
 <!-- include: examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs#L24-L39 -->
 ```js
+const firstMessageId = Number(process.env.FAKE_TELEGRAM_FIRST_MESSAGE_ID ?? 10);
+
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input?.url ?? input);
   if (passThrough && url.startsWith(passThrough)) return realFetch(input, init);
@@ -175,8 +177,6 @@ globalThis.fetch = async (input, init = {}) => {
     log({ method });
     return process.env.FAKE_TELEGRAM_REJECT === "1"
       ? json({ ok: false, error_code: 401, description: "Unauthorized" }, 401)
-      : json({ ok: true, result: { id: 1, is_bot: true, username: "cookbook_64_bot" } });
-  }
 ```
 
 The CLI's poller calls `getMe` to check the token, then long-polls `getUpdates`. The fake serves the queued messages on the first poll and nothing after, answers `sendMessage` and `sendChatAction`, logs every call to a JSONL file, and refuses any other URL, logging it as `blocked`. A queued message is a DM unless it names a `chat`.

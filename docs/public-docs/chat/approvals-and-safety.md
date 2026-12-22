@@ -114,7 +114,7 @@ In the default mode the listing and the saved fact ran; the `chmod`, the write a
 | `OMEGA_SHELL_KERNEL_READABLE` | paths | none | Secret protected paths, such as `.ssh`, the confined shell may read but still not write |
 | `--cost-budget-usd <n>`, `--token-budget <n>` | number | none | Warn when the session passes the budget; past it, a society route or task-tree team starts no further member, and the budget does not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped |
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds one turn may take |
-| `/privacy diagnostics on\|off` | command | off | The local diagnostics ledger; nothing in it leaves your machine |
+| `/privacy diagnostics on\|off` | command | off | The local diagnostics ledger. It records the timing of each full-screen chat turn, which `/doctor perf` reads, with no prompt or answer text; nothing in it leaves your machine |
 | `OMEGA_NO_UPDATE_CHECK=1`, `OMEGA_OFFLINE=1`, `OMEGA_TRAJECTDB_AUTODETECT=0` | environment | unset | Turn off the three automatic network requests the CLI makes (update check, model catalog refresh, and local TrajectDB loopback health probe) |
 
 The mode and `--dangerously-allow-all-tools` set the baseline for the session. `/approve` and the `always` choice on an approval card add narrow exceptions to it, and `/permissions` lists every exception in force.

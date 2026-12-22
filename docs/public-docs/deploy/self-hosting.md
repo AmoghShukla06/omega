@@ -116,17 +116,19 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 | Command | What the public CLI does |
 | --- | --- |
-| `omega personal start` | Prints `… is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1 |
+| `omega personal start`, `omega personal supervise` | Prints `… is not included in the public CLI. It needs a hosted Omega server (--server), which is part of the hosted Future AGI product, not included in the open-source packages.` and exits 1 |
 | `omega worker --server <url>` | Claims runs from that server's queue; with no server there, exits 1 |
 | `omega runtime-session …`, `omega realtime …`, `omega permissions watch` | Asks for `--server` and exits 1 |
 | `omega os …` | Calls an OS daemon at `OMEGA_OS_URL`; with none reachable, exits 1 |
 | `omega gateway connect \| approve \| status \| disconnect` | Writes and reads the gateway server's configuration in `~/.omega/` |
 
+To keep your own assistant running unattended, run `omega gateway` [under a supervisor](gateway-bot.md#run-it-under-a-supervisor) instead of `omega personal`.
+
 [Open core](../concepts/open-core.md) explains the split, and the [CLI reference](../reference/cli.md) marks each command that needs a server.
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:782-785`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `omega personal` refusals are `packages/cli/src/cli-main.ts:782-785`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 
@@ -155,6 +157,7 @@ The SQLite stores load `node:sqlite` and refuse to open without it, as the core 
 | `~/.omega/config.json`, `~/.omega/providers.json` | `omega mcp`, you | Configuration; custom providers can hold keys |
 | `~/.omega/update-check.json`, `~/.omega/models-dev.json` | the update check, full-screen `omega chat` | Caches |
 | `~/.omega/gateway.json`, `gateway-pairing.json`, `gateway-identity.json`, `gateway-salt` | `omega gateway connect \| approve`, the pairing gate | Secrets for the gateway server: bot tokens, webhook secrets, pairing records. Each is mode `0600`. The local Telegram bot does not read them |
+| `~/.omega/gateway-dedupe.json` | `omega gateway` (the local Telegram bot) | State: the ids of the last 4096 messages whose turn the bot started, so one Telegram sends again after a restart is not run twice. Mode `0600` |
 
 See [Encrypted stores](encrypted-stores.md).
 

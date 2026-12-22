@@ -7,7 +7,7 @@
       "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
       "packages/gateway/src/adapters/echo.ts:42-44": [{ "text": "return {", "sha": "170ce13c5ed7" }],
       "packages/gateway/src/gate.ts:77-88": [{ "text": "const allow = new Set(options.allowPlatforms ?? []);", "sha": "14f29f521140" }],
-      "packages/gateway/src/runner.ts:148-149": [{ "text": "if (event.messageId !== undefined) {", "sha": "b77014208dcd" }],
+      "packages/gateway/src/runner.ts:183-184": [{ "text": "if (event.messageId !== undefined) {", "sha": "b77014208dcd" }],
       "packages/gateway/src/session-key.ts:26-27": [{ "text": "export function buildSessionKey(source: MessageSource): string {", "sha": "dda12a1bed7a" }],
       "packages/gateway/src/signature.ts:11": [{ "text": "export const GATEWAY_SIGNATURE_HEADER = \"x-omega-gateway-signature\";", "sha": "2d2f71eca729" }],
       "packages/gateway/src/signature.ts:29-102": [{ "text": "export function hmacSha256Hex(secret: string, rawBody: string | Uint8Array): string {", "sha": "89f1d4991904" }],

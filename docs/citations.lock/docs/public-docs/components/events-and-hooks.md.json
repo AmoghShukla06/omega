@@ -77,8 +77,8 @@
       "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }],
       "packages/core/src/workflow.ts:3329-3338": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
       "packages/core/src/workflow.ts:598": [{ "text": "readonly onEvent?: AgentWorkflowStreamEventHandler;", "sha": "09f813c9d6a5" }],
-      "packages/gateway/src/runner.ts:99-103": [{ "text": "export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunner {", "sha": "cf5b58c8a67a" }],
-      "packages/gateway/src/types.ts:218-224": [{ "text": "/** Gateway lifecycle/telemetry events (for logging — never throws into the loop). */", "sha": "134084e80b1a" }]
+      "packages/gateway/src/runner.ts:114-118": [{ "text": "export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunner {", "sha": "cf5b58c8a67a" }],
+      "packages/gateway/src/types.ts:228-234": [{ "text": "/** Gateway lifecycle/telemetry events (for logging — never throws into the loop). */", "sha": "134084e80b1a" }]
     }
   }
 }

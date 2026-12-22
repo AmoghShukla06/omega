@@ -1457,6 +1457,13 @@ export function createChatLifecycleHooksMiddleware(
 
   return {
     name: "workspace-lifecycle-hooks",
+    // Any hook on tool calls keeps them one at a time: a call can run others inside it that the hook matches and rewrites.
+    editsArguments: (_call, context) => {
+      if (excluded?.has(context.agent.id) === true) return false;
+      const { trusted, hooksByEvent } = loadWorkspaceLifecycleHooks(options);
+      return trusted && (["PreToolUse", "PostToolUse"] as const).some((event) =>
+        hooksByEvent?.get(event)?.some((hook) => hook.enabled) === true);
+    },
     async beforeTool(call, context) {
       if (excluded?.has(context.agent.id) === true) {
         return undefined;

@@ -109,7 +109,7 @@
       "packages/core/src/mcp-server-transports.ts:231-233": [{ "text": "if (!isLoopback(host) && !ownField(options, \"authToken\")) {", "sha": "a3e736afa013" }],
       "packages/core/src/mcp-server-transports.ts:254-257": [{ "text": "if (expected !== undefined && !sameSecret(request.headers.authorization, expected)) {", "sha": "b1eb20ce644a" }],
       "packages/core/src/model-graded-evaluator.ts:171-201": [{ "text": "export function deterministicStringSimilarityScorer(expected: string, actual: string): number {", "sha": "4f8e036437b2" }],
-      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "6e2b2c5bf074" }],
+      "packages/core/src/nested-tool-call.ts:168-293": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "b7b1af37d3a9" }],
       "packages/core/src/optimization.ts:193": [{ "text": "evalResults.push(await new EvalRunner({ runtime, agent: candidate.agent }).runSuite(suite, optimizerEvalRunOptions(this.options.repeats)));", "sha": "fb149c26a333" }],
       "packages/core/src/optimization.ts:196-199": [{ "text": "const simulationResults: SimulationResult[] = [];", "sha": "33774dc57e7e" }],
       "packages/core/src/otel-attribute-allowlist.ts:74-76": [{ "text": "// partial: a run's root span sent before the run ended; continuation: a span re-sent, finished, later.", "sha": "a114ab40b1e8" }],
