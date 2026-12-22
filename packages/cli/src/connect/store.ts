@@ -379,14 +379,14 @@ export class OmegaConnectStore {
     } finally {
       await handle.close();
     }
-    await (await import("./core-rename-retry.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
+    await (await import("./core-file-lock.js")).renameWithRetry(tmp, this.file); noteConnectStoreWritten();
     await chmod(this.file, FILE_MODE).catch(() => undefined);
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    return (await import("@omega/core")).withFileLock(this.lockFile, operation, {
+    return (await import("./core-file-lock.js")).withFileLock(this.lockFile, operation, {
       timeoutMs: LOCK_TIMEOUT_MS,
       staleMs: STALE_LOCK_MS
     });
