@@ -249,6 +249,7 @@ export interface GatewayConfig {
 // @public
 export interface GatewayDedupeStore {
     claim(key: string): boolean;
+    release?(key: string): void;
 }
 
 // @public
@@ -320,6 +321,7 @@ export interface GatewayPlatformConfig {
 // @public
 export interface GatewayRunner {
     handle(event: MessageEvent_2, opts?: GatewayHandleOptions): Promise<TurnResult>;
+    release?(event: MessageEvent_2): void;
 }
 
 // @public
@@ -851,7 +853,7 @@ export function telegramPlainText(html: string): string;
 // @public
 export interface TelegramPoller {
     start(): Promise<boolean>;
-    stop(): void;
+    stop(graceMs?: number): Promise<number>;
 }
 
 // @public

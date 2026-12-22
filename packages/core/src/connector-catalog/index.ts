@@ -21,6 +21,7 @@ import {
 } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { COMPOSIO_PARITY_CATALOG_GZIP_B64 } from "./catalog-data.js";
+import { isPathSegment } from "../path-segment.js";
 
 /** Enterprise connector catalog type: `ConnectorVertical`. */
 export type ConnectorVertical =
@@ -532,10 +533,15 @@ export class EnterpriseConnectorRegistry {
 
     const baseRaw = (options.baseUrlOverride ?? connector.baseUrl).replace(/\/+$/, "");
     const usedPathKeys = new Set<string>();
-    const interpolatedPath = tool.http.path.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (_m, key: string) => {
+    const interpolatedPath = tool.http.path.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (match: string, key: string, at: number, path: string) => {
       usedPathKeys.add(key);
-      const val = ownEntry(args, key);
-      return encodeURIComponent(String(val ?? ""));
+      const val = String(ownEntry(args, key) ?? "");
+      const next = path[at + match.length];
+      const wholeSegment = (at === 0 || path[at - 1] === "/") && (next === undefined || next === "/" || next === "?");
+      if (wholeSegment && !isPathSegment(val)) {
+        throw new ConnectorValidationError([`parameter "${key}" must not be empty, "." or ".."`]);
+      }
+      return encodeURIComponent(val);
     });
     const fullUrl = new URL(`${baseRaw}${interpolatedPath.startsWith("/") ? "" : "/"}${interpolatedPath}`);
 

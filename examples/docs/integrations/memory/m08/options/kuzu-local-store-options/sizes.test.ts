@@ -2,6 +2,7 @@
 // maxDatabaseSize)`, in bytes. Omitted, both are passed as 0. With `database` or `connection` given,
 // the store opens no database, so the sizes are not used at all.
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
 import { KuzuLocalMemoryStore, openKuzuLocalDatabase } from "@omega/memory";
 import { opened } from "../../stand-ins-kuzu-local.ts";
@@ -13,7 +14,7 @@ standInKuzu();
 test("the sizes reach the Database constructor in bytes", async () => {
   assert.equal(await main("./omega-kuzu-sized"), 1);
   assert.deepEqual(opened.at(-1), {
-    path: "./omega-kuzu-sized",
+    path: resolve("./omega-kuzu-sized"),
     bufferManagerSize: 268435456,
     enableCompression: true,
     readOnly: false,

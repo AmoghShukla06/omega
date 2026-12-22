@@ -18,6 +18,7 @@
  */
 import type { HubManifest } from "@omega/hub";
 import { describeFetchFailure, githubHubSource } from "../fetch-failure.js";
+import { pathSegment } from "../../path-segment.js";
 
 export interface RegistryDisclosure {
   readonly summary: string;
@@ -101,7 +102,7 @@ export class RegistryMoved extends Error {
   }
 }
 
-const segment = (value: string) => encodeURIComponent(value);
+const segment = (value: string) => pathSegment(value);
 export const entryPath = (publisher: string, name: string) => `/entries/${segment(publisher)}/${segment(name)}`;
 export const versionPath = (publisher: string, name: string, version: string) => `${entryPath(publisher, name)}/versions/${segment(version)}`;
 

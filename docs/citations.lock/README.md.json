@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "README.md": {
-      "packages/core/src/azure-openai-endpoint.ts:136-142": [{ "text": "export async function azureOpenAIAuthHeaders(auth: AzureOpenAIAuth): Promise<Record<string, string>> {", "sha": "07b94c7a9bb3" }],
+      "packages/core/src/azure-openai-endpoint.ts:138-144": [{ "text": "export async function azureOpenAIAuthHeaders(auth: AzureOpenAIAuth): Promise<Record<string, string>> {", "sha": "07b94c7a9bb3" }],
       "packages/core/src/framework.ts:2992-3020": [{ "text": "export async function runAgent(", "sha": "d1ce5e21a5a4" }],
       "packages/core/src/models.ts:7000-7010": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
       "packages/core/src/models.ts:7210-7300": [{ "text": "}", "sha": "49054c31603d" }],

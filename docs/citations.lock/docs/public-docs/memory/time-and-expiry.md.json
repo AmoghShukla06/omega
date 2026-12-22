@@ -31,7 +31,7 @@
       "packages/memory/src/stores/memory.ts:3471-3482": [{ "text": "/** See {@link FileMemoryStore.applyTemporalEnvelope}; identical contract, in-memory. */", "sha": "e8e01febc975" }],
       "packages/memory/src/temporal/decision-store.ts:49-74": [{ "text": "function assertDecision(value: unknown): asserts value is TemporalContradictionDecision {", "sha": "283774db5213" }],
       "packages/memory/src/temporal/decision-store.ts:76-90": [{ "text": "function insert(decisions: readonly TemporalContradictionDecision[], incoming: TemporalContradictionDecision): TemporalContradictionDecision[] {", "sha": "e361c70fb2f2" }],
-      "packages/memory/src/temporal/decision-store.ts:98-139": [{ "text": "export class InMemoryTemporalDecisionStore implements TemporalDecisionStore {", "sha": "d64ad4b53617" }],
+      "packages/memory/src/temporal/decision-store.ts:98-139": [{ "text": "export class InMemoryTemporalDecisionStore implements TemporalDecisionStore {", "sha": "fdef627cc5c4" }],
       "packages/memory/src/temporal/decision.ts:10-32": [{ "text": "* ## The invariant", "sha": "c88aa1adeb73" }],
       "packages/memory/src/temporal/decision.ts:121-177": [{ "text": "export function resolveTemporalContradictionDecision(", "sha": "c7978ffff5ea" }],
       "packages/memory/src/temporal/decision.ts:121-223": [{ "text": "export function resolveTemporalContradictionDecision(", "sha": "f7488f48db77" }],

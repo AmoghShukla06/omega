@@ -2470,7 +2470,7 @@ function normalizeServerUrl(value: string): string {
 }
 
 function segment(value: string): string {
-  return encodeURIComponent(value);
+  return pathSegment(value);
 }
 
 function workspaceInputIdempotencyKey(_conversationId: string): string {
@@ -2488,3 +2488,4 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody } from "../../omega-server-client.js";
+import { pathSegment } from "../../path-segment.js";

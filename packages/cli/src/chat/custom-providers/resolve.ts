@@ -7,7 +7,7 @@ import {
   type ModelProvider,
 } from "@omega/core";
 import { loadCustomProviders } from "./with-overlay.js";
-import { liveOverlayModelLimits, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
+import { liveOverlayModelLimits, overlayBackendUnavailable, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
 
 export type CustomProviderBackendResolution =
@@ -42,7 +42,7 @@ export async function resolveCustomProviderBackend(
   const definition = loadCustomProviders(env, options.read)
     .find((provider) => provider.id.toLowerCase() === options.vendor.toLowerCase());
   if (definition === undefined) {
-    return { ok: false, reason: `unknown custom provider: ${options.vendor}` };
+    return { ok: false, reason: (options.read === undefined ? overlayBackendUnavailable(options.vendor, env) : undefined) ?? `unknown custom provider: ${options.vendor}` };
   }
   // A model registry overlay provider's key: its stored account, or none (keyless); an env-var key is read below. Never logged.
   const overlayKey = definition.source === "models.json" && (definition.keyless === true || definition.credentialRef !== undefined) ? await overlayProviderKey(definition, env) : undefined;
