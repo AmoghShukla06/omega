@@ -1,0 +1,181 @@
+/**
+ * Which of a turn's tool results was a real check (tests, lint, typecheck), and how the last one ended: the evidence
+ * behind the fast verify gate's `fast:test-signal` (verify-tree.ts).
+ *
+ * Only the command that ran is read, never what it printed: a README that mentions `pytest` is not a test run. A call that
+ * starts no check (`pytest --version`, `--collect-only`, `cat jest.config.js`) says nothing, so it cannot clear an earlier
+ * failure either. The exit code is the check's own only when nothing after it can hide it; behind `|| true`, a pipe or
+ * `; echo done` the check's own summary has to show how it ended, and without one the run is `inconclusive`. So is a run
+ * that reports it had no tests.
+ */
+import type { ToolResult } from "@omega/core";
+import { ownField } from "../own-fields.js";
+import { LAUNCHER_ERROR, NOTHING_RAN } from "./tui/red-green-evidence.js";
+import { isTestCommandPiece, NON_EXECUTING_FLAG, RED_GREEN_TEST_TOOL, toolLeaf } from "./tui/red-green-invocation.js";
+import {
+  commandText,
+  isRecord,
+  shellSkeleton,
+  shellWords,
+  SHELL_TOOL,
+  splitEnvPrefix,
+  splitShellPieces,
+  unwrapSubshell,
+  type ShellPiece
+} from "./tui/red-green-shell.js";
+import { deriveToolResultState } from "./tui/tool-result-status.js";
+
+/**
+ * `none`: no check ran. `inconclusive`: one ran but did not show a result (no tests ran, or its exit code was hidden and
+ * its output names no result).
+ */
+export type TurnVerificationState = "none" | "passed" | "failed" | "inconclusive";
+
+export interface TurnVerificationSignal {
+  readonly state: TurnVerificationState;
+  /** The check that decided the state, cut to 80 characters. */
+  readonly command?: string;
+}
+
+interface CheckRun {
+  readonly outcome: Exclude<TurnVerificationState, "none">;
+  readonly isTest: boolean;
+  readonly command: string;
+}
+
+/** A check tool named as a whole word (`npx vitest`, `uv run mypy`), not part of a file name (`jest.config.js`). */
+const CHECK_COMMAND =
+  /(?:^|[\s/])(?:vitest|jest|mocha|pytest|unittest|playwright\s+test|(?:node|bun|deno)(?:\s+--?[\w-]+(?:=\S+)?)*\s+(?:--)?test|cargo\s+(?:test|nextest|check|clippy)|go\s+(?:test|vet)|npm\s+(?:t|test|run\s+(?:test|lint|typecheck|check|build)(?::[\w:-]+)?)|(?:pnpm|yarn|bun)(?:\s+-\S+(?:\s+(?!run\b|test\b)\S+)?)*\s+(?:run\s+)?(?:test|lint|typecheck|check|build)(?::[\w:-]+)?|tsc|eslint|ruff|mypy|pyright|flake8|(?:make|dotnet|mvn|gradle|\.\/gradlew|\.\/mvnw|swift|mix)\s+(?:test|check)|ctest|rspec|phpunit)(?=\s|$)/iu;
+/** Commands that read, print, install or move things: a check tool in their arguments is not run by them. */
+const NOT_A_CHECK_HEAD =
+  /^(?:cat|less|more|head|tail|wc|ls|tree|echo|printf|grep|egrep|fgrep|rg|ag|ack|find|fd|which|type|command|man|git|gh|cp|mv|rm|mkdir|touch|ln|chmod|sed|awk|cut|sort|uniq|diff|jq|tee|export|cd|pushd|test|\[|curl|wget|apt|apt-get|brew|pip\d*|pipx|python\d*\s+-m\s+pip|(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|remove|rm|uninstall|update|up|ls|list|view|info|why)|(?:uv|poetry)\s+(?:add|remove|sync|lock|pip|install))(?=\s|$)/iu;
+/** An interpreter or a path running a script in a test folder: `node test/run.js`, `./tests/run.sh`. */
+const TEST_FOLDER_SCRIPT =
+  /^(?:(?:python\d*(?:\.\d+)?|node|bun|deno\s+run|tsx|ts-node|ruby|php|bash|sh|zsh)(?:\s+-{1,2}[\w-]+)*\s+)?(?:\.\/)?(?:[\w.-]+\/)*(?:tests?|__tests__|specs?|e2e)\/(?:[\w.-]+\/)*[\w-]+\.(?:py|[cm]?[jt]s|rb|php|sh)(?=\s|$)/iu;
+const NESTED_SHELL = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh$/u;
+
+/** A check's summary that counts a failure, whichever runner wrote it. */
+const REPORTS_FAILURE =
+  /(?<![\d.])[1-9]\d*\s+(?:failed|failing|failures?|errors?|problems?)\b|^\s*(?:#|\u2139)\s*fail\s+[1-9]|^\s*not ok\s+\d|^\s*(?:FAIL|FAILED)\b|\berror(?:\s+TS\d+|\[E\d+\]):/mu;
+/** A check's summary that counts at least one pass, or a linter's or type checker's clean line. */
+const REPORTS_PASS =
+  /(?<![\d.])[1-9]\d*\s+(?:passed|passing)\b|^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*ok\s+\S|^\s*(?:OK|PASS)\b|^test result: ok\.\s+[1-9]|\bAll checks passed\b|\bSuccess: no issues found\b/mu;
+
+const MAX_COMMAND_CHARS = 80;
+
+/** The command line a shell tool ran, from its receipt; empty when the result carries none (a declined call). */
+function ranCommand(result: ToolResult): string {
+  const command = commandText(result);
+  if (command.length > 0) return command;
+  const raw = isRecord(result.content) ? ownField(result.content, "command") : undefined;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+/** A `bash -c "<line>"` piece replaced by the commands of its line. */
+function flattenPieces(command: string, depth = 0): ShellPiece[] {
+  return splitShellPieces(unwrapSubshell(command)).flatMap((piece) => {
+    const words = shellWords(splitEnvPrefix(piece.text).rest);
+    const line = NESTED_SHELL.test(words[0] ?? "") && /^-[a-z]*c$/u.test(words[1] ?? "") ? words[2] : undefined;
+    if (line === undefined || depth >= 2) return [piece];
+    const inner = flattenPieces(line, depth + 1);
+    return inner.map((item, index) => (index === inner.length - 1 ? { text: item.text, next: piece.next } : item));
+  });
+}
+
+/** Is this one simple command a check that really runs, and is it a test run? */
+function checkPiece(text: string): { readonly isTest: boolean } | undefined {
+  const { rest } = splitEnvPrefix(text);
+  if (isTestCommandPiece(rest)) return { isTest: true };
+  if (NOT_A_CHECK_HEAD.test(rest)) return undefined;
+  const words = shellWords(rest);
+  // `-c` names a config file for most tools (only `go test -c` compiles without running), and ctest's `-V` is verbose.
+  if (words.some((word) => NON_EXECUTING_FLAG.test(word)
+    && (word !== "-c" || /^go\s+test\b/u.test(rest)) && (word !== "-V" || words[0] !== "ctest"))) return undefined;
+  if (/(?:^|[\s/])vitest\s+list\b/u.test(rest)) return undefined;
+  if (TEST_FOLDER_SCRIPT.test(rest)) return { isTest: true };
+  const check = CHECK_COMMAND.exec(shellSkeleton(rest))?.[0];
+  if (check === undefined) return undefined;
+  return { isTest: /test|jest|mocha|rspec|phpunit|npm\s+t$/iu.test(check) };
+}
+
+/**
+ * Can anything after the check at `index` replace its exit code? `&&` keeps a failure, `|| exit 1` does too, and
+ * `set -o pipefail` / `set -e` make a pipe or a `;` keep it.
+ */
+function exitIsHidden(pieces: readonly ShellPiece[], index: number): boolean {
+  const options = pieces.slice(0, index).map((piece) => piece.text).filter((text) => /^set\s+-/u.test(text)).join(" ");
+  const pipefail = /\bpipefail\b/u.test(options);
+  const errexit = /\s-[a-z]*e/u.test(options);
+  return pieces.slice(index).some((piece, offset, rest) => {
+    const following = rest[offset + 1];
+    if (piece.next === "&") return true;
+    if (following === undefined || piece.next === "&&" || piece.next === "") return false;
+    if (piece.next === "|") return !pipefail;
+    if (piece.next === "||") return !/^(?:exit\s+[1-9]\d*|false)$/u.test(following.text);
+    return !errexit;
+  });
+}
+
+function outputText(content: unknown): string {
+  if (!isRecord(content)) return "";
+  return [ownField(content, "stdout"), ownField(content, "stderr")]
+    .filter((part): part is string => typeof part === "string")
+    .join("\n");
+}
+
+function readCheckRun(result: ToolResult): CheckRun | undefined {
+  const tool = result.name.toLowerCase();
+  const isShell = SHELL_TOOL.test(tool);
+  if (!isShell && !RED_GREEN_TEST_TOOL.test(toolLeaf(tool))) return undefined;
+  const line = ranCommand(result);
+  const command = (line.length > 0 ? line : tool).slice(0, MAX_COMMAND_CHARS);
+  const pieces = isShell ? flattenPieces(line) : [];
+  let hidden = false;
+  let isTest = !isShell;
+  if (isShell) {
+    // The last check in the line is the one whose exit code the line can still carry.
+    let last = -1;
+    for (let index = 0; index < pieces.length; index += 1) {
+      const check = checkPiece(pieces[index]!.text);
+      if (check === undefined) continue;
+      last = index;
+      isTest ||= check.isTest;
+    }
+    if (last === -1) return undefined;
+    hidden = pieces.some((piece, index) => index <= last && checkPiece(piece.text) !== undefined && exitIsHidden(pieces, index));
+  }
+  const text = outputText(result.content);
+  // A summary the command itself spells out (`; echo "3 passed"`) is not the check's.
+  const reportsPass = REPORTS_PASS.test(text) && !REPORTS_PASS.test(line.replace(/["']/gu, "\n"));
+  const record = isRecord(result.content) ? result.content : undefined;
+  // No exit code yet: a check started in the background.
+  if (isShell && (record === undefined || typeof ownField(record, "exitCode") !== "number")) hidden = true;
+  const outcome = ((): CheckRun["outcome"] => {
+    const exitFailed = deriveToolResultState({ name: result.name, ok: result.ok, content: result.content }) === "failed";
+    if (!hidden && exitFailed) return "failed";
+    if (record !== undefined && ownField(record, "timedOut") === true) return "inconclusive";
+    if (LAUNCHER_ERROR.test(text) || (NOTHING_RAN.test(text) && !reportsPass)) return "inconclusive";
+    if (!hidden) return "passed";
+    if (REPORTS_FAILURE.test(text)) return "failed";
+    if (reportsPass) return "passed";
+    // A linter or type checker with nothing to say prints nothing.
+    return !isTest && !exitFailed && text.trim().length === 0 ? "passed" : "inconclusive";
+  })();
+  return { outcome, isTest, command };
+}
+
+/** How the checks among these results ended: the last one that said anything decides. */
+export function readVerificationSignal(results: readonly ToolResult[]): TurnVerificationSignal {
+  let last: CheckRun | undefined;
+  for (const result of results) {
+    const run = readCheckRun(result);
+    if (run === undefined) continue;
+    // A run that showed nothing leaves an earlier result standing, and a clean lint does not undo a failed test.
+    if (last !== undefined && last.outcome !== "inconclusive") {
+      if (run.outcome === "inconclusive") continue;
+      if (last.outcome === "failed" && last.isTest && run.outcome === "passed" && !run.isTest) continue;
+    }
+    last = run;
+  }
+  return last === undefined ? { state: "none" } : { state: last.outcome, command: last.command };
+}

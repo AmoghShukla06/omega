@@ -1,0 +1,92 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { ToolResult } from "@omega/core";
+import { afterEach, describe, expect, it } from "vitest";
+import { runFastVerifyGate } from "./verify-tree.js";
+
+let workspace: string | undefined;
+afterEach(() => {
+  if (workspace !== undefined) rmSync(workspace, { recursive: true, force: true });
+  workspace = undefined;
+});
+
+/** One shell call as core's `shell` tool records it: the command only under `evidence.commandLine`. */
+function shell(command: string, exitCode = 0, stdout = "", stderr = ""): ToolResult {
+  return {
+    id: "s", name: "shell", ok: true,
+    content: { exitCode, timedOut: false, stdout, stderr, evidence: { commandLine: ["bash", "-lc", command], stdoutPreview: stdout } }
+  };
+}
+
+async function verdictAfterEdit(...results: ToolResult[]): Promise<string> {
+  workspace ??= mkdtempSync(path.join(tmpdir(), "omega-signal-"));
+  writeFileSync(path.join(workspace, "cart.py"), "x = 1\n");
+  const receipt = await runFastVerifyGate({
+    workspaceRoot: workspace,
+    goal: "fix the discount bug in cart.py",
+    diffStats: [{ path: "cart.py", added: 1, removed: 1 }],
+    toolResults: [{ id: "e", name: "edit_file", ok: true, content: { path: "cart.py" } }, ...results]
+  });
+  return `${receipt.verdict}${receipt.findings.map((finding) => ` ${finding.code}`).join("")}`;
+}
+
+const WARN = "warn missing-verification-signal";
+const FAIL = "fail verification-command-failed";
+const NO_TESTS = "\nno tests ran in 0.01s\n";
+
+describe("what counts as a passing check after the last edit", () => {
+  it("does not read a check from what a command printed", async () => {
+    expect(await verdictAfterEdit(shell("cat README.md", 0, "Run the tests with `pytest`. `npm test` works too."))).toBe(WARN);
+    expect(await verdictAfterEdit(shell("pip show pytest | head -2", 0, "Name: pytest\nVersion: 9.2.0"))).toBe(WARN);
+    expect(await verdictAfterEdit(shell("cat jest.config.js && ls node_modules/.bin/eslint"))).toBe(WARN);
+    expect(await verdictAfterEdit(shell("echo '# pass 2'; echo '# fail 0'; exit 0", 0, "# pass 2\n# fail 0"))).toBe(WARN);
+  });
+
+  it("does not count a version, help or listing call, and does not let one clear an earlier result", async () => {
+    for (const command of ["pytest --version", "pytest --collect-only -q", "npx tsc --version", "vitest list", "jest --listTests"]) {
+      expect(await verdictAfterEdit(shell(command, 0, "ok"))).toBe(WARN);
+    }
+    expect(await verdictAfterEdit(shell("pytest -q", 1, "1 failed"), shell("pytest --version", 0, "pytest 9.2.0"))).toBe(FAIL);
+    expect(await verdictAfterEdit(shell("pytest -q", 1, "1 failed"), shell("cat README.md", 0, "`pytest`"))).toBe(FAIL);
+    expect(await verdictAfterEdit(shell("pytest -q", 1, "1 failed"), shell("ruff check .", 0, "All checks passed!"))).toBe(FAIL);
+  });
+
+  it("does not pass a run that had no tests, however its exit code was hidden", async () => {
+    for (const command of ["pytest -q 2>&1 | tail -5", "pytest -q || true", "pytest -q; echo done", "bash -c 'pytest -q || true'"]) {
+      expect(await verdictAfterEdit(shell(command, 0, NO_TESTS))).toBe(WARN);
+    }
+    expect(await verdictAfterEdit(shell("vitest run --passWithNoTests", 0, "No test files found, exiting with code 0"))).toBe(WARN);
+  });
+
+  it("reads the check's own summary when its exit code is hidden", async () => {
+    expect(await verdictAfterEdit(shell("npm test 2>&1 | tail -20", 0, "Tests  3 passed (3)"))).toBe("pass");
+    expect(await verdictAfterEdit(shell("npm test 2>&1 | tail -20", 0, "Tests  1 failed | 2 passed (3)"))).toBe(FAIL);
+    expect(await verdictAfterEdit(shell("npm test || true", 0, "started"))).toBe(WARN);
+    expect(await verdictAfterEdit(shell("npm test | tail -1; echo '3 passed'", 0, "3 passed"))).toBe(WARN);
+    expect(await verdictAfterEdit(shell("npx tsc --noEmit | head -20", 0, ""))).toBe("pass");
+    expect(await verdictAfterEdit(shell("npx tsc --noEmit | head -20", 0, "a.ts(1,7): error TS2322: Type"))).toBe(FAIL);
+  });
+
+  it("keeps trusting the exit code when nothing can hide it", async () => {
+    for (const command of [
+      "npm test", "cd packages/a && npm test -- cart", "CI=1 pnpm --filter @acme/a test", "set -o pipefail; pytest -q | tail -5",
+      "pytest -q || exit 1", "npx eslint -c eslint.config.js src", "timeout 60 cargo test", "python3 -m unittest", "bash -lc \"npm test\""
+    ]) {
+      expect([command, await verdictAfterEdit(shell(command, 0, "done"))]).toEqual([command, "pass"]);
+      expect([command, await verdictAfterEdit(shell(command, 1, "done"))]).toEqual([command, FAIL]);
+    }
+  });
+
+  it("knows node --test and a script in a test folder", async () => {
+    for (const command of ["node --test test/*.test.js", "node test/run.js", "./tests/run.sh", "bun test", "deno test"]) {
+      expect([command, await verdictAfterEdit(shell(command, 0, "4/4 cases ok"))]).toEqual([command, "pass"]);
+      expect([command, await verdictAfterEdit(shell(command, 1, "4/5 cases ok"))]).toEqual([command, FAIL]);
+    }
+  });
+
+  it("does not take a check started in the background as passed", async () => {
+    const started: ToolResult = { id: "b", name: "shell", ok: true, content: { jobId: "job-1", command: "npm test" } };
+    expect(await verdictAfterEdit(started)).toBe(WARN);
+  });
+});

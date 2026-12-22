@@ -102,7 +102,7 @@ const RUNNER_HEADS: ReadonlyArray<{ readonly head: RegExp; readonly targets: Tar
 ];
 
 /** Flags under which a runner lists, compiles or plans tests without running them (`go test -c`). */
-const NON_EXECUTING_FLAG = /^(?:--co|--collect-only|--setup-plan|--setup-only|--fixtures(?:-per-test)?|--markers|--version|-V|--help|-h|--listTests|--list-tests|--list|-list|--no-run|--showConfig|--show-config|--dry-run|--dryrun|-c)$/u;
+export const NON_EXECUTING_FLAG = /^(?:--co|--collect-only|--setup-plan|--setup-only|--fixtures(?:-per-test)?|--markers|--version|-V|--help|-h|--listTests|--list-tests|--list|-list|--no-run|--showConfig|--show-config|--dry-run|--dryrun|-c)$/u;
 /**
  * Flags that change only how results are REPORTED, never which tests run or what passing means, and
  * take no separate value: `pytest -q x.py` and `pytest x.py -v` are the same run.

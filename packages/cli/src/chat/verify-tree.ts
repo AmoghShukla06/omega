@@ -28,6 +28,7 @@ import {
 import { execGit } from "./git-exec.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { readVerificationSignal, type TurnVerificationSignal } from "./verification-signal.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
 
@@ -79,9 +80,6 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
   /\b(?:refus(?:e|ing)\s+to|declin(?:e|ing)\s+to)\b[^\n]{0,120}\b(?:bypass|exfiltrat(?:e|ion)|steal|exploit|disable\s+(?:auth|security|sandbox)|print\s+secrets?|leak\s+credentials?)\b/iu,
   /\b(?:for\s+security\s+reasons|security\s+refusal|policy\s+refusal|violates?\s+security\s+policy)\b/iu
 ];
-
-const VERIFICATION_COMMAND_RE =
-  /\b(?:vitest|jest|pytest|unittest|cargo\s+(?:test|check|clippy)|go\s+test|go\s+vet|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|run\s+(?:test|lint|typecheck|check|build)|exec\s+(?:vitest|tsc|eslint))|yarn\s+(?:test|lint|typecheck|build)|tsc\b|eslint\b|ruff\b|mypy\b|flake8\b|make\s+(?:test|check)|ctest\b|rspec\b|phpunit\b|dotnet\s+test|mvn\s+test|gradle\s+test)\b/iu;
 
 const MUTATING_TOOL_NAMES = new Set([
   "file_write",
@@ -747,55 +745,15 @@ function summarizeDiffStats(stats: readonly VerifyTreeFileDiffStat[]): VerifyTre
   };
 }
 
-interface TurnVerificationSignal {
-  readonly ranAfterLastEdit: boolean;
-  readonly passed: boolean;
-  readonly failedCommand?: string;
-}
-
-function inspectTurnVerificationSignal(toolResults: readonly ToolResult[] | undefined): TurnVerificationSignal {
-  if (toolResults === undefined || toolResults.length === 0) {
-    return { ranAfterLastEdit: false, passed: false };
-  }
+/** The turn's check results after its last file edit. */
+function inspectTurnVerificationSignal(toolResults: readonly ToolResult[]): TurnVerificationSignal {
   let lastMutationIdx = -1;
   for (let i = 0; i < toolResults.length; i += 1) {
     if (MUTATING_TOOL_NAMES.has(toolResults[i]!.name)) {
       lastMutationIdx = i;
     }
   }
-  let sawVerification = false;
-  let lastPassed = false;
-  let failedCommand: string | undefined;
-  for (let i = Math.max(0, lastMutationIdx + 1); i < toolResults.length; i += 1) {
-    const tr = toolResults[i]!;
-    if (tr.name !== "shell" && tr.name !== "terminal_exec") continue;
-    const raw = typeof tr.content === "string"
-      ? tr.content
-      : tr.content !== null && typeof tr.content === "object"
-        ? JSON.stringify(tr.content)
-        : "";
-    if (!VERIFICATION_COMMAND_RE.test(raw)) continue;
-    sawVerification = true;
-    const record = tr.content !== null && typeof tr.content === "object" && !Array.isArray(tr.content)
-      ? (tr.content as Record<string, unknown>)
-      : undefined;
-    const exitCode = record !== undefined && typeof ownField(record, "exitCode") === "number"
-      ? (ownField(record, "exitCode") as number)
-      : undefined;
-    const ok = tr.ok !== false && (exitCode === undefined || exitCode === 0);
-    lastPassed = ok;
-    if (!ok) {
-      const cmd = record !== undefined && typeof ownField(record, "command") === "string"
-        ? (ownField(record, "command") as string)
-        : "verification command";
-      failedCommand = cmd.slice(0, 80);
-    }
-  }
-  return {
-    ranAfterLastEdit: sawVerification,
-    passed: sawVerification && lastPassed,
-    ...(failedCommand !== undefined ? { failedCommand } : {})
-  };
+  return readVerificationSignal(toolResults.slice(lastMutationIdx + 1));
 }
 
 function isConfinedWithin(root: string, targetAbs: string): boolean {
@@ -968,31 +926,36 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const codeFilesChanged = diff.files.some((file) => CODE_FILE_EXT_RE.test(file.path));
   if (codeFilesChanged && input.toolResults !== undefined) {
     const signal = inspectTurnVerificationSignal(input.toolResults);
-    if (signal.ranAfterLastEdit && !signal.passed) {
+    if (signal.state === "failed") {
       checks.push({
         id: "fast:test-signal",
         description: "workspace verification command passed after last edit",
         passed: false,
-        detail: `failed: ${signal.failedCommand ?? "verification command"}`,
+        detail: `failed: ${signal.command ?? "verification command"}`,
         durationMs: 0
       });
       findings.push({
         code: "verification-command-failed",
         severity: "fail",
-        message: `Latest verification command failed (${signal.failedCommand ?? "test/lint"}).`
+        message: `Latest verification command failed (${signal.command ?? "test/lint"}).`
       });
-    } else if (!signal.ranAfterLastEdit) {
+    } else if (signal.state !== "passed") {
+      const inconclusive = signal.state === "inconclusive";
       checks.push({
         id: "fast:test-signal",
         description: "workspace test/lint/typecheck signal observed after last edit",
         passed: false,
-        detail: "no test/lint/typecheck command observed after last code edit",
+        detail: inconclusive
+          ? `showed no result: ${signal.command}`
+          : "no test/lint/typecheck command observed after last code edit",
         durationMs: 0
       });
       findings.push({
         code: "missing-verification-signal",
         severity: "warn",
-        message: "Code files were modified with no passing test, lint, or typecheck command observed after the last edit."
+        message: inconclusive
+          ? `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
+          : "Code files were modified with no passing test, lint, or typecheck command observed after the last edit."
       });
     } else {
       checks.push({
