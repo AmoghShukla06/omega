@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
       "packages/cli/src/chat-command.ts:1294": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
-      "packages/cli/src/chat/approval-gate.ts:1455-1456": [{ "text": "const command = typeof args[\"command\"] === \"string\" ? args[\"command\"] : undefined;", "sha": "a663eea48c3c" }],
-      "packages/cli/src/chat/approval-gate.ts:329-340": [{ "text": "const unknownRun = card.runId !== undefined ? orchestrationRunNotFound(card.runId, workspaceRoot, owner?.sessionId) : undefined;", "sha": "277bbfeffa46" }],
-      "packages/cli/src/chat/approval-gate.ts:415-425": [{ "text": "reason: consoleApprover === undefined", "sha": "520d0c8d2c0f" }],
+      "packages/cli/src/chat/approval-gate.ts:1458-1459": [{ "text": "const command = typeof args[\"command\"] === \"string\" ? args[\"command\"] : undefined;", "sha": "a663eea48c3c" }],
+      "packages/cli/src/chat/approval-gate.ts:330-341": [{ "text": "const unknownRun = card.runId !== undefined ? orchestrationRunNotFound(card.runId, workspaceRoot, owner?.sessionId) : undefined;", "sha": "277bbfeffa46" }],
+      "packages/cli/src/chat/approval-gate.ts:416-426": [{ "text": "reason: consoleApprover === undefined", "sha": "520d0c8d2c0f" }],
       "packages/cli/src/chat/capability-surface.ts:387": [{ "text": "toolSearchEnabled: input.tools.some((tool) => tool.name === \"tool_search\"),", "sha": "a289273b8638" }],
       "packages/cli/src/chat/learned-skills-loader.ts:127-232": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "f6b825116396" }],
       "packages/cli/src/chat/learned-skills-loader.ts:416-644": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "2b5dbecba335" }],
