@@ -879,7 +879,7 @@ async function runAutoBundleUpdate(input: {
     }
     return background ? 0 : 1;
   }
-  if (background && !(await (waitForLauncherExit ?? defaultWaitForLauncherExit)())) {
+  if (background && !(await (waitForLauncherExit ?? (() => defaultWaitForLauncherExit(installDir)))())) {
     return 0;
   }
   const bundleProcesses = otherBundleProcesses ?? defaultOtherBundleProcesses;

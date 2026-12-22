@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/chat/background-tasks.md": {
       "packages/cli/src/chat-command.ts:2026-2088": [{ "text": "setWorkflowOverride: workflowRouteState.setMode,", "sha": "e3d159e2fb54" }],
-      "packages/cli/src/chat-command.ts:2447-2448": [{ "text": "", "sha": "c8c4c6d06e24" }],
+      "packages/cli/src/chat-command.ts:2459-2460": [{ "text": "", "sha": "c8c4c6d06e24" }],
       "packages/cli/src/chat-command/member-tool-bridge.ts:61-74": [{ "text": "function createTaskTreePlanSink(input: TaskTreePlanSinkInput): TaskTreePlanObserver {", "sha": "ce236c76daf2" }],
       "packages/cli/src/chat/agent-control-surface.ts:33-81": [{ "text": "export function createAgentControlSlashCommand<Ctx>(", "sha": "ba279e919e4c" }],
       "packages/cli/src/chat/approval-gate.ts:2269-2271": [{ "text": "// A lane running on the chat's runtime asks here too: its request carries the lane's origin (SEC-2).", "sha": "22b215c2ceff" }],
