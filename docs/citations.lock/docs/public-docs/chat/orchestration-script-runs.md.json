@@ -161,7 +161,7 @@
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:116-120": [{ "text": "", "sha": "423712ad307b" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:188-223": [{ "text": "", "sha": "07dc89032a40" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:354-380": [{ "text": "const compact = columns !== undefined && columns <= 60;", "sha": "a2feb7db7e3c" }],
-      "packages/cli/src/chat/tui/components/TrustPrompt.tsx:405-407": [{ "text": "<Text color={theme.warn} wrap=\"truncate-end\">{printableName(escalation.reason ?? escalation.scopeNote)}</Text>", "sha": "f6a028c9c700" }],
+      "packages/cli/src/chat/tui/components/TrustPrompt.tsx:403-413": [{ "text": "<Text bold color={theme.warn}>Directory trust check</Text>", "sha": "a2e072d54dbd" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:451-456": [{ "text": "case \"orchestration-script\":", "sha": "8d9d7cce8d8e" }],
       "packages/cli/src/chat/tui/components/approval-card-text.ts:475-480": [{ "text": "export function approvalScriptGloss(kind: ApprovalCardKind, option: TuiApprovalDecision): string | undefined {", "sha": "90e56c7a0fb4" }],
       "packages/cli/src/chat/tui/components/approval-keys.ts:255-304": [{ "text": "export function approvalAction(", "sha": "20979a4840f0" }],
