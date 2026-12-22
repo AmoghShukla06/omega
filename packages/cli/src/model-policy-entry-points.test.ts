@@ -48,7 +48,10 @@ const PLACES: Readonly<Record<string, Place>> = {
   "cli-main.ts > tryCreateProviderFromSpecModel": [1, "checked"], // run and contract without --backend
   "cli-main.ts > createUncappedProvider": [2, "checked"], // --provider: eval, worker, optimize, simulate and the rest
   "cli-main.ts > main": [1, "checked"], // agents
-  "auth-command.ts > authStatus": [1, "exempt: reads which key is in use and sends no model request"],
+  "auth-command.ts > authStatus": [
+    1,
+    "exempt: reads which key is in use and sends no model request",
+  ],
   "cli-model-providers.ts > vendorProvider": [2, "checked"],
   "cli-model-providers.ts > vertexProvider": [1, "checked"],
   "code-worker-provider-setup.ts > codeWorkerProviderFromArgs": [4, "checked"],

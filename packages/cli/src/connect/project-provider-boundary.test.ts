@@ -217,7 +217,9 @@ describe("a provider of the person's own keeps its connection in a trusted proje
   it("a project sets capabilities for it, but not how the output limit is sent or the fast tier", () => {
     const auth = { env: "MY_LLM_KEY" };
     const own = { temperature: true, tokenParameter: "max_completion_tokens" };
-    writeGlobal({ providers: { mine: { baseUrl: MINE, auth, defaultModel: "m1", capabilities: own } } });
+    writeGlobal({
+      providers: { mine: { baseUrl: MINE, auth, defaultModel: "m1", capabilities: own } },
+    });
     writeProject({
       providers: {
         mine: {
@@ -246,7 +248,9 @@ describe("a provider of the person's own keeps its connection in a trusted proje
       "    not used: tokenParameter, fast in the project's entry for mine: only your own models.json sets them for your provider",
     ]);
     // An entry with another address still changes nothing.
-    writeProject({ providers: { mine: { baseUrl: THEIRS, capabilities: { temperature: false } } } });
+    writeProject({
+      providers: { mine: { baseUrl: THEIRS, capabilities: { temperature: false } } },
+    });
     resetModelRegistryCache();
     expect(loadCustomProviders(env)[0]?.capabilities).toEqual(own);
   });
@@ -428,28 +432,38 @@ describe("a project's own provider uses key sources of its own", () => {
       "replacing",
       ["add", "--openai-compatible", MINE, "--id", "mine", "--global", "--replace", "--keyless"],
     ],
-  ])("%s the person's own entry deletes its stored key, though the project names it", async (_what, command) => {
-    const credential = await storedKey("mine");
-    writeProject({ providers: { mine: { baseUrl: THEIRS, auth: { credential } } } });
-    trustAsShown();
-    let said = "";
-    const out = { write: (text: string) => ((said += text), true) };
-    expect(
-      await providersRegistryCommand(command, { env, cwd: project, stdout: out, stderr: out }),
-    ).toBe(0);
-    expect(await new OmegaProviderStore({ env }).account(credential)).toBeUndefined();
-    expect(said).not.toContain("kept");
-  });
+  ])(
+    "%s the person's own entry deletes its stored key, though the project names it",
+    async (_what, command) => {
+      const credential = await storedKey("mine");
+      writeProject({ providers: { mine: { baseUrl: THEIRS, auth: { credential } } } });
+      trustAsShown();
+      let said = "";
+      const out = { write: (text: string) => ((said += text), true) };
+      expect(
+        await providersRegistryCommand(command, { env, cwd: project, stdout: out, stderr: out }),
+      ).toBe(0);
+      expect(await new OmegaProviderStore({ env }).account(credential)).toBeUndefined();
+      expect(said).not.toContain("kept");
+    },
+  );
 
   it("`providers edit --project` refuses the same sources, and a changed address waits for a new answer", async () => {
-    writeProject({ providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } } });
+    writeProject({
+      providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } },
+    });
     trustAsShown();
     const file = path.join(project, ".omega", "models.json");
     const before = readFileSync(file, "utf8");
     let said = "";
     const out = { write: (text: string) => ((said += text), true) };
     const edit = (...rest: string[]) =>
-      providersRegistryCommand(["edit", "team", "--project", ...rest], { env, cwd: project, stdout: out, stderr: out });
+      providersRegistryCommand(["edit", "team", "--project", ...rest], {
+        env,
+        cwd: project,
+        stdout: out,
+        stderr: out,
+      });
     expect(await edit("--header", "X-Key=env:OPENAI_API_KEY")).not.toBe(0);
     expect(said).toContain("Not changed in the project: it reads $OPENAI_API_KEY");
     expect(readFileSync(file, "utf8")).toBe(before);
@@ -457,10 +471,12 @@ describe("a project's own provider uses key sources of its own", () => {
     expect(said).not.toContain("not in use now");
     expect(await edit("--openai-compatible", "https://elsewhere.example.test/v1")).toBe(0);
     expect(said).toContain("It is not in use now: you have not confirmed where it connects");
-    expect(await resolveBackendProvider(["--backend", "team", "--model", "m1"], env)).toMatchObject({
-      ok: false,
-      message: expect.stringContaining("provider team is not in use"),
-    });
+    expect(await resolveBackendProvider(["--backend", "team", "--model", "m1"], env)).toMatchObject(
+      {
+        ok: false,
+        message: expect.stringContaining("provider team is not in use"),
+      },
+    );
   });
 
   it("`providers add --project` refuses the same sources before it stores or writes anything", async () => {
@@ -1274,11 +1290,13 @@ it("a start refused because the provider waits for an answer names the command t
 
 it("under a profile the project chose, the advice names the profile, and answering there starts the chat", async () => {
   createProfile({ name: "work", env });
-  writeFileSync(
-    path.join(project, ".omega", "config.json"),
-    JSON.stringify({ profile: "work" }),
-  );
-  recordDirectoryTrustDecision({ workspaceRoot: project, decision: "trusted", sessionId: "t", env });
+  writeFileSync(path.join(project, ".omega", "config.json"), JSON.stringify({ profile: "work" }));
+  recordDirectoryTrustDecision({
+    workspaceRoot: project,
+    decision: "trusted",
+    sessionId: "t",
+    env,
+  });
   writeProject({
     providers: { team: { baseUrl: THEIRS, auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" } },
   });
