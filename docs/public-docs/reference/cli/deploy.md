@@ -1011,10 +1011,10 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 
 - `packages/cli/src/deploy-data.ts:12-16`: the verbs and the resource check.
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
-- `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
-- `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
+- `packages/cli/src/deploy-data.ts:126-131`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
+- `packages/cli/src/deploy-data.ts:121-123`: the message for a server without run routes.
 - `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
-- `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
+- `packages/cli/src/deploy-data.ts:142-144`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>
 
@@ -1026,7 +1026,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:10115`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:10130`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:10114`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:10129`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1301,7 +1301,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--print` | open | Print the deployment's Studio URL instead of opening a browser. |
 | `--search <text>` | threads list | Free-text match on thread ids, names and metadata. |
 | `--status <status>` | threads list | Only threads with this status: `idle`, `busy`, `interrupted` or `error`. |
-| `--limit <n>` | threads list, threads history, threads export, events, run-history | threads: at most this many, 1 to 1000 (default: the server's; threads export sends 100 when it is absent). events: show only the newest `<n>` audit events, any whole number from 1; the page itself is not cut on the server. run-history: runs per page, 1 to 200 (with `--all`, 200 per page unless `--limit` is given). Any other verb refuses `--limit` on the events and run-history path (`packages/cli/src/deploy-data.ts:27`, `packages/cli/src/deploy-data.ts:45`, `packages/cli/src/deploy-data.ts:61-62`, `packages/cli/src/deploy-audit-events.ts:23-28`, `packages/cli/src/deploy-audit-events.ts:43-47`, `packages/cli/src/deploy-run-history.ts:22-29`, `packages/cli/src/deploy-run-history.ts:80-82`). |
+| `--limit <n>` | threads list, threads history, threads export, events, run-history | threads: at most this many, 1 to 1000 (default: the server's; threads export sends 100 when it is absent). events: show only the newest `<n>` audit events, any whole number from 1; the page itself is not cut on the server. run-history: runs per page, 1 to 200 (with `--all`, 200 per page unless `--limit` is given). Any other verb refuses `--limit` on the events and run-history path (`packages/cli/src/deploy-data.ts:27`, `packages/cli/src/deploy-data.ts:45`, `packages/cli/src/deploy-data.ts:70-71`, `packages/cli/src/deploy-audit-events.ts:23-28`, `packages/cli/src/deploy-audit-events.ts:43-47`, `packages/cli/src/deploy-run-history.ts:22-29`, `packages/cli/src/deploy-run-history.ts:80-82`). |
 | `--cursor <cursor>` | run-history | Start at the page a previous run printed after `More runs`: 1 to 512 characters, sent exactly as given. Write `--cursor=<value>` when the value starts with `--` (`packages/cli/src/deploy-run-history.ts:31-37`, `packages/cli/src/deploy-run-history.ts:55`, `packages/cli/src/deploy-command.ts:621-628`). |
 | `--all` | run-history | Follow the next-page cursors and print every page, stopping after fifty pages or 10000 runs. With `--json` the output is `{ "deployment": { ... }, "pages": [...] }` (`packages/cli/src/deploy-run-history.ts:18-20`, `packages/cli/src/deploy-run-history.ts:56`, `packages/cli/src/deploy-run-history.ts:96-103`). |
 | `--id <dep-id>` | events | The deployment id, `dep-` and 16 lowercase hex digits, in place of `--name`. It reads the events of a deleted deployment, which drops off the list after deletion. Any other verb refuses it (`packages/cli/src/deploy-audit-events.ts:17-21`, `packages/cli/src/deploy-audit-events.ts:48`). |

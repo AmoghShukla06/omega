@@ -8,7 +8,7 @@
  */
 import path from "node:path";
 import { regExpTest } from "./own-fields.js";
-import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS } from "./shell-line-wrappers.js";
+import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, isShellProgram } from "./shell-line-wrappers.js";
 
 /**
  * Builtins that start no program and have no evaluation path: a line may use them under any
@@ -125,7 +125,7 @@ function callbackAllowed(callback: string, isAllowlisted: ((program: string) => 
   if (ALLOWLIST_FREE_BUILTINS.has(callback)) return callback !== "wait" && callback !== "cd" && callback !== "exit" && callback !== "return";
   if (isAllowlisted === undefined || !isAllowlisted(callback)) return false;
   return !(NEVER_ALLOWLISTABLE.has(callback) || NAMING_BUILTINS.has(callback) || COMPLETION_BUILTINS.has(callback) || callback === "wait" || callback === "hash" || callback === "builtin" || callback === "command"
-    || Object.hasOwn(COMMAND_WRAPPERS, callback) || GENERIC_LAUNCHERS.has(callback) || SHELL_PROGRAMS.has(callback) || ["find", "git", "xargs", "mapfile", "readarray"].includes(callback));
+    || Object.hasOwn(COMMAND_WRAPPERS, callback) || GENERIC_LAUNCHERS.has(callback) || isShellProgram(callback) || ["find", "git", "xargs", "mapfile", "readarray"].includes(callback));
 }
 
 /** `${X@P}`: prompt expansion runs the command substitutions in X's value. */

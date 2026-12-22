@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/benchmarks.md": {
       "packages/bench/src/memory-eval-run.ts:714-736": [{ "text": "// The LoCoMo token-F1 port is labelled a substitute.", "sha": "45553ceef658" }],
-      "packages/core/src/contexts.ts:5353-5359": [{ "text": "/**", "sha": "de49bb03216d" }, { "text": "/**", "sha": "de49bb03216d" }],
-      "packages/core/src/contexts.ts:6613-6618": [{ "text": "/**", "sha": "d3367432c5f1" }, { "text": "/**", "sha": "d3367432c5f1" }],
+      "packages/core/src/contexts.ts:5398-5404": [{ "text": "/**", "sha": "de49bb03216d" }, { "text": "/**", "sha": "de49bb03216d" }],
+      "packages/core/src/contexts.ts:6659-6664": [{ "text": "/**", "sha": "d3367432c5f1" }, { "text": "/**", "sha": "d3367432c5f1" }],
       "packages/memory/src/barmem/posting-index.ts:1-7": [{ "text": "/**", "sha": "49279c761079" }],
       "packages/memory/src/barmem/reconstructive-loop.ts:1-27": [{ "text": "/**", "sha": "f960056b4b2b" }],
       "packages/memory/src/barmem/types.ts:251-253": [{ "text": "/** Options controlling BAR-Mem active reconstructive assembly. */", "sha": "5d19dd136bc1" }]
