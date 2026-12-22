@@ -339,6 +339,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       rememberRef.current = !rememberRef.current;
       setRemember(rememberRef.current);
       setRefusal(undefined);
+      // "p value is wrong": this Space may be the one after a first word "p", so letters that follow bring both back.
+      if (heldText !== "") previewKeysRef.current = { text: heldText + input, at: now() };
     } else if (action.kind === "disarm") {
       // T4b · rule 6 — spend this key on handing the keyboard back; the highlight does NOT move.
       typedRef.current = false; onKeyState?.("unlocked");

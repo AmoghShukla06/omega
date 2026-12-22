@@ -383,6 +383,63 @@ describe("TrustPrompt render", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it.each(["p value is wrong", "P  value is wrong", "pp value"])("a sentence whose first word is p is kept whole and saves nothing: %s", async (sentence) => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10); // armed, so the Space after "p" is also the remember key
+    for (const ch of sentence) {
+      stdin.write(ch);
+      await sleep(5);
+      clock.advance(120);
+    }
+    await sleep(SETTLE);
+    expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe(sentence);
+    expect(flatten(lastFrame() ?? "")).not.toContain("would load if trusted");
+    stdin.write(UP); // unlocks
+    await sleep(SETTLE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    for (const call of onDecide.mock.calls) {
+      expect((call[0] as TrustPromptChoice & { remember?: boolean }).remember).not.toBe(true);
+    }
+  });
+
+  it("p and Space still work as keys: p, Space, Enter saves the choice, and text typed later leaves them out", async () => {
+    for (const later of [false, true]) {
+      const clock = testClock();
+      const onDecide = vi.fn();
+      const onStrayInput = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+      );
+      await sleep(SETTLE);
+      clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+      stdin.write("p");
+      await sleep(SETTLE);
+      stdin.write(" ");
+      await sleep(SETTLE);
+      expect(flatten(lastFrame() ?? "")).toContain("would load if trusted");
+      if (later) {
+        clock.advance(PREVIEW_KEY_PROSE_MS);
+        await type(stdin, "ok");
+        await sleep(SETTLE);
+        expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe("ok");
+        expect(onDecide).not.toHaveBeenCalled();
+      } else {
+        stdin.write("\r");
+        await sleep(SETTLE);
+        expect(onStrayInput).not.toHaveBeenCalled();
+        expect(onDecide.mock.calls).toEqual([[expect.objectContaining({ kind: "decide", remember: true })]]);
+      }
+      unmount();
+    }
+  });
+
   it("a p pressed to read the preview is not kept: text typed later leaves it out and the preview open", async () => {
     const clock = testClock();
     const onStrayInput = vi.fn();
