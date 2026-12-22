@@ -904,7 +904,12 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       const entries = targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId);
       const status = applyControl(
         id,
-        { ...input, ...(note === undefined ? {} : { note }), ...(labels === undefined ? {} : { labels }) },
+        {
+          ...input,
+          ...(targetId === undefined ? {} : { targetId }),
+          ...(note === undefined ? {} : { note }),
+          ...(labels === undefined ? {} : { labels }),
+        },
         entries,
       );
       wake(id);
