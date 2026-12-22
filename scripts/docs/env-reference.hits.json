@@ -5097,7 +5097,7 @@
         "@omega/memory"
       ],
       "reads": [
-        "packages/memory/src/dreaming/engine.ts:625",
+        "packages/memory/src/dreaming/engine.ts:630",
         "packages/memory/src/stores/memory-file-encryption.ts:145",
         "packages/memory/src/stores/memory-file-encryption.ts:258",
         "packages/memory/src/stores/memory-file-encryption.ts:298"

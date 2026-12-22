@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  DreamingEngine,
   FileMemoryStore,
   InMemoryTraceSink,
   NoopSandbox,
@@ -14,6 +15,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { CHAT_AGENT_ID, chatAgent, chatMemoryPolicy } from "./agent-runtime.js";
 import { CHAT_MEMORY_STORE_OPTIONS } from "./chat-memory-policy.js";
+import { createDreamSlashCommand } from "./dream-slash-command.js";
 import { createLivingMemoryCoordinator } from "./living-memory-bridge.js";
 import { rememberVerifiedUserFact } from "./memory-operator.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
@@ -131,6 +133,23 @@ describe("chat memory growth", { timeout: 60_000 }, () => {
     },
     30_000,
   );
+
+  it("takes the text of a removed record out of what /dream saved for its undo", async () => {
+    const memory = await chatStore(LIMIT);
+    await writers["a task episode"]!(memory, 5);
+    const dream = createDreamSlashCommand({
+      memory,
+      json: true,
+      io: { stdout: { write: () => true } as never },
+    });
+    await dream.run("/dream", undefined as never);
+    const saved = async () =>
+      JSON.stringify(await new DreamingEngine({ store: memory }).history({ includeUndo: true }));
+    expect(await saved()).toContain("Refactor parser module number 1");
+    await writers["a turn the TUI accepted"]!(memory, TURNS);
+    expect((await memory.list()).some((record) => record.tags.includes("episode"))).toBe(false);
+    expect(await saved()).not.toContain("Refactor parser module");
+  });
 
   it("is on for the chat's own store", () => {
     expect(CHAT_MEMORY_STORE_OPTIONS.automaticRecordLimit).toBe(600);
