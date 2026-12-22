@@ -359,7 +359,7 @@ With the keys also in the environment, the same run is traced twice: once by the
 
 <details><summary>Source</summary>
 
-`FutureAgiTraceSink` (`packages/core/src/futureagi-tracing.ts:160-259`); `FutureAgiTraceExporter` and its request (`packages/core/src/futureagi-exporter.ts:49-113`).
+`FutureAgiTraceSink` (`packages/core/src/futureagi-tracing.ts:160-259`); `FutureAgiTraceExporter` and its request (`packages/core/src/futureagi-exporter.ts:49-114`).
 
 </details>
 

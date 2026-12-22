@@ -24,7 +24,7 @@
       "packages/cli/src/chat/delegate-society-wiring.ts:264-281": [{ "text": "return createDelegateSocietyTool({", "sha": "f2deca8e5dcd" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:335-352": [{ "text": "const binding = wiring?.memberBinding();", "sha": "cf70ef8dc1ad" }],
       "packages/cli/src/chat/delegate-society-wiring.ts:363-364": [{ "text": "const engineTool = buildEngineTool(options, {", "sha": "b15bec941077" }],
-      "packages/cli/src/chat/forge-sandbox.ts:18-66": [{ "text": "export const CHAT_FORGE_IN_PROCESS_FLAG = \"--forge-tools-in-process\";", "sha": "c8e6ac9bca3c" }],
+      "packages/cli/src/chat/forge-sandbox.ts:22-74": [{ "text": "export const CHAT_FORGE_IN_PROCESS_FLAG = \"--forge-tools-in-process\";", "sha": "67ed3ac6ffb7" }],
       "packages/cli/src/chat/omega-runtime.ts:195": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/chat/omega-runtime.ts:313-351": [{ "text": "}", "sha": "f65c6bab00cf" }],
       "packages/cli/src/chat/omega-runtime.ts:339-351": [{ "text": "* `OMEGA_AGENT_LOOP_ORGANS=lean|flagship` now do what they say instead of nothing.", "sha": "495523f0fad7" }],

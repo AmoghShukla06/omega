@@ -20,7 +20,7 @@
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/default-trace-sink.ts:57": [{ "text": "export const DEFAULT_TRACE_SINK_MAX_EVENTS = 100_000;", "sha": "f77702c013e5" }],
       "packages/core/src/eval-judge-checks.ts:10-38": [{ "text": "/**", "sha": "eb11e45ca84c" }],
-      "packages/core/src/futureagi-exporter.ts:49-113": [{ "text": "export class FutureAgiTraceExporter {", "sha": "401ca70fac30" }],
+      "packages/core/src/futureagi-exporter.ts:49-114": [{ "text": "export class FutureAgiTraceExporter {", "sha": "45f866943778" }],
       "packages/core/src/futureagi-tracing.ts:171-215": [{ "text": "constructor(options: FutureAgiTraceSinkOptions) {", "sha": "5c87c305d0e8" }],
       "packages/core/src/futureagi-tracing.ts:326-333": [{ "text": "export function attachFutureAgiTracing(sink: TraceSink, env: Env = process.env): TraceSink {", "sha": "e117da906d54" }],
       "packages/core/src/models.ts:8776-8805": [{ "text": "* is added to `replay.loaded`, so it is sent without `defer_loading` and a rebuilt call to it still has its tool.", "sha": "95bfdafe68b9" }],

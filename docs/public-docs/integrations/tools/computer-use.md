@@ -201,7 +201,7 @@ For per-action approval hooks, watching the desktop live and vendor-native compu
 
 <details><summary>Source</summary>
 
-The event kinds and the record (`packages/computer-use-provider/src/session-record.ts:23-31`, `packages/computer-use-provider/src/session-record.ts:131-212`); refusals recorded by the gates (`packages/computer-use-provider/src/controller.ts:213-222`, `packages/computer-use-provider/src/governance.ts:29-36`).
+The event kinds and the record (`packages/computer-use-provider/src/session-record.ts:23-31`, `packages/computer-use-provider/src/session-record.ts:136-217`); refusals recorded by the gates (`packages/computer-use-provider/src/controller.ts:213-222`, `packages/computer-use-provider/src/governance.ts:29-36`).
 
 </details>
 

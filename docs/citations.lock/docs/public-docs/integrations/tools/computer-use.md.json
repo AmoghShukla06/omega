@@ -14,7 +14,7 @@
       "packages/computer-use-provider/src/docker-desktop.ts:29-66": [{ "text": "export interface DockerDesktopOptions {", "sha": "106a78b726c1" }],
       "packages/computer-use-provider/src/docker-desktop.ts:79-107": [{ "text": "export function dockerRunArguments(options: {", "sha": "a33845919f78" }],
       "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],
-      "packages/computer-use-provider/src/session-record.ts:131-212": [{ "text": "export class ComputerUseSessionRecord {", "sha": "f901819d24c0" }],
+      "packages/computer-use-provider/src/session-record.ts:136-217": [{ "text": "export class ComputerUseSessionRecord {", "sha": "f901819d24c0" }],
       "packages/computer-use-provider/src/session-record.ts:23-31": [{ "text": "export type ComputerUseEventKind =", "sha": "9df7108af981" }],
       "packages/computer-use-provider/src/tools.ts:286-287": [{ "text": "// Each screenshot replaces the last as the screen's state; old ones leave the model's context first.", "sha": "52cc95e7c5cf" }],
       "packages/core/src/anthropic-media-token-bound.ts:7-9": [{ "text": "* Anthropic docs (read 2026-10-03):", "sha": "417ec845d71d" }],
