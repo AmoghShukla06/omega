@@ -5,7 +5,7 @@
     "docs/public-docs/chat/mcp-plugins-and-skills.md": {
       "packages/cli/src/chat-command.ts:1342": [{ "text": "...toolingStatusTools,", "sha": "07125aea679d" }],
       "packages/cli/src/chat/approval-gate.ts:1245-1344": [{ "text": "async function approveNonShellTool(", "sha": "a35c3e657d92" }],
-      "packages/cli/src/chat/approval-gate.ts:2312-2355": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
+      "packages/cli/src/chat/approval-gate.ts:2310-2353": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "e8f19aff316c" }],
       "packages/cli/src/chat/auth-actions.ts:85-115": [{ "text": "export const CLAUDE_CODE_REUSE_HINT =", "sha": "da6e3ea2aee9" }],
       "packages/cli/src/chat/capability-surface.ts:1394-1468": [{ "text": "function parseMcpReviewArgs(", "sha": "e3ffde5b632f" }],
       "packages/cli/src/chat/capability-surface.ts:337-344": [{ "text": "run: (line) => {", "sha": "aaac7a3720c1" }],
