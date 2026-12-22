@@ -6,7 +6,7 @@
       "packages/cli/src/chat/approval-gate.ts:1299-1305": [{ "text": "const canonicalRuleKey = typeof ownField(baseRuleFields, \"ruleKey\") === \"string\"", "sha": "7f776ec78520" }],
       "packages/cli/src/chat/approval-gate.ts:1442-1497": [{ "text": "* that short-circuit from the same rule rather than a second copy of the regex.", "sha": "7ec2a393bd35" }],
       "packages/cli/src/chat/approval-gate.ts:1512-1522": [{ "text": "*", "sha": "5cc22cf14961" }],
-      "packages/cli/src/chat/approval-gate.ts:2425": [{ "text": "const hidden = request.hasHiddenControlCharacters === true || hasHiddenApprovalText([", "sha": "81c15c9de710" }],
+      "packages/cli/src/chat/approval-gate.ts:2427": [{ "text": "const hidden = request.hasHiddenControlCharacters === true || hasHiddenApprovalText([", "sha": "81c15c9de710" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:406-408": [{ "text": "const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === \"once\"", "sha": "75b81594f426" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:743-752": [{ "text": "if (action.kind === \"expand\") {", "sha": "6ce74e0a6f18" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:89": [{ "text": "const PREVIEW_LINES = 12;", "sha": "79e94ad325ed" }],

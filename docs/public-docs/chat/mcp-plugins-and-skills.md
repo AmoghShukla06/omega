@@ -226,7 +226,7 @@ On Gemini 3.5 Flash the researcher named the two open blockers from the tracker,
 
 <details><summary>Source</summary>
 
-`/delegate` runs a sub-agent with its own tool set: `packages/cli/src/chat/subagents.ts:32-115`. A request with no way to ask is declined: `requestChatConfirmationOutcome`, `packages/cli/src/chat/approval-gate.ts:2303-2346`.
+`/delegate` runs a sub-agent with its own tool set: `packages/cli/src/chat/subagents.ts:32-115`. A request with no way to ask is declined: `requestChatConfirmationOutcome`, `packages/cli/src/chat/approval-gate.ts:2305-2348`.
 
 </details>
 

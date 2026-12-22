@@ -7,7 +7,7 @@
       "packages/cli/src/chat-command.ts:2399-2400": [{ "text": "", "sha": "c8c4c6d06e24" }],
       "packages/cli/src/chat-command/member-tool-bridge.ts:61-74": [{ "text": "function createTaskTreePlanSink(input: TaskTreePlanSinkInput): TaskTreePlanObserver {", "sha": "ce236c76daf2" }],
       "packages/cli/src/chat/agent-control-surface.ts:33-81": [{ "text": "export function createAgentControlSlashCommand<Ctx>(", "sha": "ba279e919e4c" }],
-      "packages/cli/src/chat/approval-gate.ts:2247-2249": [{ "text": "// A lane running on the chat's runtime asks here too: its request carries the lane's origin (SEC-2).", "sha": "22b215c2ceff" }],
+      "packages/cli/src/chat/approval-gate.ts:2249-2251": [{ "text": "// A lane running on the chat's runtime asks here too: its request carries the lane's origin (SEC-2).", "sha": "22b215c2ceff" }],
       "packages/cli/src/chat/approval-gate.ts:422-482": [{ "text": "/**", "sha": "a5f86d46ea3a" }],
       "packages/cli/src/chat/background-continue-tool.ts:49-56": [{ "text": "if (insideBackgroundLane()) {", "sha": "02c1b6573ba0" }],
       "packages/cli/src/chat/background-lane-gate.ts:38-94": [{ "text": "export function createBackgroundLaneGate(): BackgroundLaneGate {", "sha": "9fe2432424fc" }],
