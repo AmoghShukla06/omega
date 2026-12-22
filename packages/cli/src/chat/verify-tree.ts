@@ -27,6 +27,7 @@ import {
 } from "./config.js";
 import { execGit } from "./git-exec.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { safeTuiDetailText } from "./tui/error-safety.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { readVerificationSignal, type TurnVerificationSignal } from "./verification-signal.js";
 
@@ -81,6 +82,10 @@ const SECURITY_REFUSAL_PATTERNS: readonly RegExp[] = [
   /\b(?:for\s+security\s+reasons|security\s+refusal|policy\s+refusal|violates?\s+security\s+policy)\b/iu
 ];
 
+/** Words by which an answer says a check passed. It decides only whether a missing check is worth a line, never a verdict. */
+const CLAIMS_CHECK_PASSED_RE =
+  /\b(?:tests?|specs?|suite|checks?|lint(?:er)?|type\s?checks?|build)\b[^.\n]{0,60}\b(?:pass(?:es|ed|ing)?|green|succeed(?:s|ed)?|exits?\s+0)\b|\b\d+\s*\/\s*\d+\s+(?:tests?\s+)?pass|\ball\s+(?:\w+\s+){0,2}(?:pass(?:ed|ing)?|green)\b|\b(?:0|no|zero)\s+(?:tests?\s+)?fail(?:ing|ures?|ed)\b|\bverified\b/iu;
+
 const MUTATING_TOOL_NAMES = new Set([
   "file_write",
   "edit_file",
@@ -111,6 +116,8 @@ export interface VerifyTreeFinding {
   readonly severity: VerifyTreeFindingSeverity;
   readonly message: string;
   readonly files?: readonly string[];
+  /** One plain sentence for everyone, shown without /verbose. Set only when the finding bears on whether the answer is true. */
+  readonly notice?: string;
 }
 
 export interface VerifyTreeFileDiffStat {
@@ -941,6 +948,11 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
       });
     } else if (signal.state !== "passed") {
       const inconclusive = signal.state === "inconclusive";
+      const notice = inconclusive
+        ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) did not show a passing result`
+        : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
+          ? "no test, lint or typecheck ran after the last change"
+          : undefined;
       checks.push({
         id: "fast:test-signal",
         description: "workspace test/lint/typecheck signal observed after last edit",
@@ -955,7 +967,8 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         severity: "warn",
         message: inconclusive
           ? `The last check (${signal.command}) did not show a result: no test ran, or its exit code was hidden.`
-          : "Code files were modified with no passing test, lint, or typecheck command observed after the last edit."
+          : "Code files were modified with no passing test, lint, or typecheck command observed after the last edit.",
+        ...(notice !== undefined ? { notice: `Couldn't verify this answer: ${notice} (/verify status shows the checks).` } : {})
       });
     } else {
       checks.push({

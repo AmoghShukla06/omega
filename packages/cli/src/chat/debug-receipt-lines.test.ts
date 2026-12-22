@@ -159,6 +159,17 @@ describe("verify-tree and full-screen helpers", () => {
     });
   });
 
+  it("shows a warning about the answer to everyone in both modes, but not beside the independent check's caveat", () => {
+    const notice = "Couldn't verify this answer: no test, lint or typecheck ran after the last change.";
+    const unbacked = { ...warn, findings: [{}, { notice }] };
+    expect(verifyTreeReceiptLineForChat(unbacked, false)).toBe(notice);
+    expect(verifyTreeReceiptLineForChat(unbacked, true)).toBe(warn.summaryLine);
+    expect(verifyTreeReceiptMessage(unbacked, {})).toEqual({ text: notice });
+    expect(verifyTreeReceiptLineForChat(unbacked, false, true)).toBeUndefined();
+    expect(verifyTreeReceiptMessage(unbacked, {}, true)).toEqual({ text: warn.summaryLine, verboseOnly: true });
+    expect(verifyTreeReceiptMessage(fail, {}, true)).toEqual({ text: "Couldn't verify this answer: no check ran." });
+  });
+
   it("full-screen slash output drops the cockpit line unless /verbose or OMEGA_DEBUG", () => {
     const text = `cost: $0.01\n\n${COCKPIT}`;
     expect(stripDebugReceiptLinesUnless(text, { verbose: false, env: {} })).toBe("cost: $0.01");

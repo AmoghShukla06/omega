@@ -127,17 +127,33 @@ export function formatVerificationFailureSentence(receipt: {
   return `Couldn't verify this answer: ${failed} of ${receipt.checksTotal} checks failed (/verify status shows the checks).`;
 }
 
-/** Line mode: the verify-tree one-liner under /verbose or OMEGA_DEBUG; otherwise only a failure, as one sentence. */
+/** What the verify-tree receipt lines read. */
+interface VerifyTreeReceiptView {
+  readonly verdict: string;
+  readonly checksTotal: number;
+  readonly checksPassed: number;
+  readonly summaryLine: string;
+  readonly findings?: readonly { readonly notice?: string }[];
+}
+
+/**
+ * The one sentence default output gets: a failure, else a warning that bears on whether the answer is true. A
+ * warning adds nothing beside the independent check's own caveat, which already says the answer is unconfirmed.
+ */
+function verificationSentence(receipt: VerifyTreeReceiptView, besideCaveat: boolean): string | undefined {
+  return (
+    formatVerificationFailureSentence(receipt) ??
+    (besideCaveat ? undefined : receipt.findings?.find((finding) => finding.notice !== undefined)?.notice)
+  );
+}
+
+/** Line mode: the verify-tree one-liner under /verbose or OMEGA_DEBUG; otherwise a failure or a warning about the answer, as one sentence. */
 export function verifyTreeReceiptLineForChat(
-  receipt: {
-    readonly verdict: string;
-    readonly checksTotal: number;
-    readonly checksPassed: number;
-    readonly summaryLine: string;
-  },
+  receipt: VerifyTreeReceiptView,
   showDebug: boolean,
+  besideCaveat = false,
 ): string | undefined {
-  return showDebug ? receipt.summaryLine : formatVerificationFailureSentence(receipt);
+  return showDebug ? receipt.summaryLine : verificationSentence(receipt, besideCaveat);
 }
 
 /** Full screen: drop receipt lines from a slash command's transcript text unless /verbose or OMEGA_DEBUG is on. */
@@ -151,21 +167,17 @@ export function stripDebugReceiptLinesUnless(
 }
 
 /**
- * Full screen: the verify-tree message. A failure is one plain sentence everyone sees; any other verdict is
- * the one-liner, shown only under /verbose (or always with OMEGA_DEBUG).
+ * Full screen: the verify-tree message. A failure, or a warning about the answer, is one plain sentence everyone
+ * sees; any other verdict is the one-liner, shown only under /verbose (or always with OMEGA_DEBUG).
  */
 export function verifyTreeReceiptMessage(
-  receipt: {
-    readonly verdict: string;
-    readonly checksTotal: number;
-    readonly checksPassed: number;
-    readonly summaryLine: string;
-  },
+  receipt: VerifyTreeReceiptView,
   env: Parameters<typeof omegaDebugEnabled>[0],
+  besideCaveat = false,
 ): { readonly text: string; readonly verboseOnly?: true } {
   if (omegaDebugEnabled(env)) return { text: receipt.summaryLine };
-  const failure = formatVerificationFailureSentence(receipt);
-  return failure !== undefined
-    ? { text: failure }
+  const sentence = verificationSentence(receipt, besideCaveat);
+  return sentence !== undefined
+    ? { text: sentence }
     : { text: receipt.summaryLine, verboseOnly: true };
 }

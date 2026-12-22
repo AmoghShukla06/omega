@@ -90,3 +90,38 @@ describe("what counts as a passing check after the last edit", () => {
     expect(await verdictAfterEdit(started)).toBe(WARN);
   });
 });
+
+describe("which warnings everyone sees", () => {
+  const edit: ToolResult = { id: "e", name: "edit_file", ok: true, content: { path: "cart.py" } };
+  async function notices(assistantText: string, ...results: ToolResult[]): Promise<(string | undefined)[]> {
+    workspace ??= mkdtempSync(path.join(tmpdir(), "omega-signal-"));
+    writeFileSync(path.join(workspace, "cart.py"), "x = 1\n");
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: workspace, goal: "fix cart.py", assistantText,
+      diffStats: [{ path: "cart.py", added: 1, removed: 1 }], toolResults: [edit, ...results]
+    });
+    return receipt.findings.map((finding) => finding.notice);
+  }
+
+  it("names a missing check only when the answer claims one, and always names one without a result", async () => {
+    const missing = "Couldn't verify this answer: no test, lint or typecheck ran after the last change (/verify status shows the checks).";
+    for (const claim of ["The suite is green now (2/2 passing).", "All 5 tests are passing.", "npm test exits 0, 0 failing.", "Fixed and verified."]) {
+      expect([claim, await notices(claim)]).toEqual([claim, [missing]]);
+    }
+    expect(await notices("Renamed the variable.")).toEqual([undefined]);
+    expect(await notices("Done.", shell("pytest -q || true", 0, NO_TESTS))).toEqual([
+      "Couldn't verify this answer: the last check (pytest -q || true) did not show a passing result (/verify status shows the checks)."
+    ]);
+  });
+
+  it("does not turn a diff-size warning into a line for everyone", async () => {
+    workspace ??= mkdtempSync(path.join(tmpdir(), "omega-signal-"));
+    writeFileSync(path.join(workspace, "notes.md"), "x\n");
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: workspace, goal: "write notes", assistantText: "All tests pass.",
+      diffStats: [{ path: "notes.md", added: 5000, removed: 0 }], toolResults: [edit]
+    });
+    expect(receipt.verdict).toBe("warn");
+    expect(receipt.findings.map((finding) => finding.notice)).toEqual([undefined, undefined]);
+  });
+});
