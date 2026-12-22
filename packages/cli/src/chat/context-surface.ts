@@ -793,8 +793,8 @@ function buildImportStatusNext(rows: readonly ChatImportStatusRow[], autoMemory?
     .filter((command): command is string => command !== undefined);
   return [...new Set([
     ...importCommands,
-    ...(autoMemory?.claude.fileCount !== 0 ? ["/import claude memory"] : []),
-    ...(autoMemory?.codex.fileCount !== 0 ? ["/import codex memory"] : []),
+    ...((autoMemory?.claude.fileCount ?? 0) > 0 ? ["/import claude memory"] : []),
+    ...((autoMemory?.codex.fileCount ?? 0) > 0 ? ["/import codex memory"] : []),
     "/import <path>",
     "/load <path>",
     "/context --json",

@@ -6,6 +6,7 @@ import path from "node:path";
 import type { JsonObject, MemoryRecord, MemoryStore } from "@omega/core";
 import { createMemoryWriteGate, screenMemoryRecordFactWrite } from "@omega/memory";
 import { ownField } from "../own-fields.js";
+import { splitMemoryRules, type MemoryRuleBlock } from "./memory-import-rules.js";
 
 export type AutoMemoryPlatform = "claude" | "codex";
 type AutoMemorySourceStatus = "present" | "missing" | "unreadable";
@@ -37,8 +38,8 @@ export interface AutoMemoryImportSkip {
   readonly sourceFile: string;
   readonly entry: number;
   readonly reason:
+    | Extract<MemoryRuleBlock, { dropped: string }>["dropped"]
     | "duplicate"
-    | "empty"
     | "too_large"
     | "unreadable"
     | "write_blocked"
@@ -126,14 +127,15 @@ export async function importAutoMemory(
       skipped.push({ sourceFile: file.displayPath, entry: 0, reason: "unreadable" });
       continue;
     }
-    const entries = extractEntries(text);
+    const entries = splitMemoryRules(text);
     scannedEntries += entries.length;
     const sourceDate = dateForMemory(text, file.modifiedAt);
-    for (const [index, content] of entries.entries()) {
-      if (content.length === 0) {
-        skipped.push({ sourceFile: file.displayPath, entry: index + 1, reason: "empty" });
+    for (const [index, block] of entries.entries()) {
+      if ("dropped" in block) {
+        skipped.push({ sourceFile: file.displayPath, entry: index + 1, reason: block.dropped });
         continue;
       }
+      const content = block.text;
       if (content.length > MAX_ENTRY_CHARS) {
         skipped.push({ sourceFile: file.displayPath, entry: index + 1, reason: "too_large" });
         continue;
@@ -283,33 +285,28 @@ async function scanSource(
       ...(status === "unreadable" ? { error: "directory could not be read" } : {}),
     };
   }
-  const filesOnDisk = (
-    await Promise.all(
-      entries
-        .filter((entry) => entry.isFile() && path.extname(entry.name).toLowerCase() === ".md")
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map(async (entry) => {
-          const absolutePath = path.join(root, entry.name);
-          try {
-            const fileStat = await stat(absolutePath);
-            return {
-              absolutePath,
-              displayPath: `${displayRoot}/${entry.name}`,
-              modifiedAt: fileStat.mtime.toISOString(),
-            };
-          } catch {
-            return undefined;
-          }
-        }),
-    )
-  ).filter(
-    (
-      file,
-    ): file is {
-      readonly absolutePath: string;
-      readonly displayPath: string;
-      readonly modifiedAt: string;
-    } => file !== undefined,
+  const filesOnDisk = await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && path.extname(entry.name).toLowerCase() === ".md")
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(async (entry) => {
+        const absolutePath = path.join(root, entry.name);
+        try {
+          const fileStat = await stat(absolutePath);
+          return {
+            absolutePath,
+            displayPath: `${displayRoot}/${entry.name}`,
+            modifiedAt: fileStat.mtime.toISOString(),
+          };
+        } catch {
+          // Kept, so the import reports the file as unreadable instead of leaving it out.
+          return {
+            absolutePath,
+            displayPath: `${displayRoot}/${entry.name}`,
+            modifiedAt: new Date(0).toISOString(),
+          };
+        }
+      }),
   );
   return {
     platform,
@@ -343,28 +340,6 @@ function publicSource(source: ScannedSource): AutoMemorySourceStatusRow {
     fileCount: source.fileCount,
     ...(source.error !== undefined ? { error: source.error } : {}),
   };
-}
-
-function extractEntries(text: string): string[] {
-  const lines = text.split(/\r?\n/);
-  const bullets = lines
-    .map((line) => /^\s*[-*+]\s+(.+?)\s*$/.exec(line)?.[1])
-    .filter((line): line is string => line !== undefined)
-    .map(cleanEntry)
-    .filter(Boolean);
-  if (bullets.length > 0) return bullets;
-  return text
-    .split(/\r?\n\s*\r?\n/)
-    .map((block) => cleanEntry(block))
-    .filter(Boolean);
-}
-
-function cleanEntry(value: string): string {
-  return value
-    .replace(/^#+\s*/, "")
-    .replace(/\s+\[[^\]]+\]\([^)]*\)\s*$/, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function normalizeEntry(value: string): string {

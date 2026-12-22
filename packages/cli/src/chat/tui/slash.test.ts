@@ -156,6 +156,9 @@ describe("resolveTuiSlash", () => {
   it("routes `/import [tool]` to the import preview", () => {
     expect(resolveTuiSlash("/import hermes")).toEqual({ kind: "import", tool: "hermes" });
     expect(resolveTuiSlash("/import")).toEqual({ kind: "import" });
+    for (const line of ["/import claude memory", "/import codex memory --json"]) {
+      expect(resolveTuiSlash(line)).toEqual({ kind: "passthrough", text: line }); // the auto-memory import, not a tool
+    }
   });
 
   it("routes `/diff [args]` to the working-tree diff view (UI-G4)", () => {
