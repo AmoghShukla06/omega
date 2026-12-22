@@ -42,12 +42,14 @@ test("vscode release asset: both release jobs smoke the packaged .vsix before it
   const smokes = [...workflow.matchAll(/node scripts\/release\/vscode-extension-smoke\.mjs --vsix/g)];
   assert.equal(smokes.length, 2);
   assert.ok(smokes[1].index < workflow.indexOf("@vscode/vsce@3.2.2 publish"));
+  assert.match(workflow, /@vscode\/vsce@3\.2\.2 publish .* --skip-duplicate\n/, "a rerun still reaches Open VSX");
 });
 
 // Runs the workflow's own Open VSX script with a stand-in `npx` that prints its arguments.
 function runOpenVsxStep(env) {
   const step = workflow.split("- name: Publish the same .vsix to Open VSX\n")[1].split("\n\n")[0];
   assert.ok(step.includes("if: vars.OVSX_PUBLISH_ENABLED == 'true'"), "the owner's switch guards the step");
+  assert.ok(step.includes("OVSX_PAT: ${{ secrets.OVSX_PAT }}"), "the token is set on this step");
   const bin = mkdtempSync(join(tmpdir(), "omega-ovsx-step-"));
   try {
     writeFileSync(join(bin, "npx"), '#!/bin/sh\necho "npx $*"\n');
