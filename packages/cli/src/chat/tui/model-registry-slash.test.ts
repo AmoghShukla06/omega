@@ -96,6 +96,22 @@ describe("inline prompts", () => {
     expect(lines.at(-1)).toBe("receipt");
   });
 
+  it.each([
+    ["a backslash", "https://llm.example.net\\v1"],
+    ["a space", "https://llm.example.net/v1 beta"],
+    ["an invisible character", "https://llm\u200b.example.net/v1"],
+  ])("/provider add asks for the base URL again when it has %s", (_what, baseUrl) => {
+    const { slash, lines, runs } = harness();
+    slash.start(["providers", "add"], "/provider add");
+    expect(lines.at(-1)).toContain("Base URL?");
+    slash.answer(baseUrl);
+    expect(lines.join("\n")).toContain("must not contain spaces, invisible characters or a backslash");
+    expect(lines.at(-1)).toContain("Base URL?");
+    slash.answer("https://llm.example.net/v1");
+    expect(lines.at(-1)).toContain("Provider id?");
+    expect(runs).toEqual([]);
+  });
+
   it("re-asks on a bad answer and treats Enter as the default for optional questions", async () => {
     const { slash, lines, runs } = harness();
     slash.start(["models", "add", "my-model"]);

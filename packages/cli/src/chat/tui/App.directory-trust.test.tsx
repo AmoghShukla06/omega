@@ -761,7 +761,7 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     await answer(ui, true);
     expect(unconfirmedProjectProviders(ui.ws, ui.env)).toEqual([]);
     await submitLine(ui.stdin, ui.lastFrame, "/trust reset");
-    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Your answers about its .omega/models.json providers were forgotten (team)."));
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("Your answers about its .omega/models.json providers were forgotten (team). A chat that is using one goes on using it until you close it or switch models."));
     expect(unconfirmedProjectProviders(ui.ws, ui.env).map((entry) => entry.id)).toEqual(["team"]);
   });
 });

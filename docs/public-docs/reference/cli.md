@@ -261,7 +261,7 @@ omega provider check <vendor>/<model> [--live]   the key a route binds; --live a
 omega provider add --openai-compatible <base-url> [--id <id>] [--auth-env NAME|--key-stdin|--keyless] [--header Name=Value|Name=env:VAR] [--discover]
     [--project] [--json]  a custom endpoint in ~/.omega/models.json
 omega provider discover <id> [--json]   list a custom provider's /models into ~/.omega/models.json
-omega provider remove <custom id> [--project] [--json]   remove a custom provider, its models and the key --key-stdin stored
+omega provider remove <custom id> [--project] [--json]   remove a custom provider and its models, and without --project the key --key-stdin stored
 ```
 
 Source: `omega help --all`.

@@ -1024,7 +1024,7 @@ describe("/trust reset asks about the folder's providers again", () => {
     const said = await reset();
     expect(said).toContain("Forgot the saved trust decision for this directory (it was trusted).");
     expect(said).toContain(
-      "Your answers about its .omega/models.json providers were forgotten (team).",
+      "Your answers about its .omega/models.json providers were forgotten (team). A chat that is using one goes on using it until you close it or switch models.",
     );
     applyDirectoryTrustArgv({
       args: ["--trust-directory", "trusted"],
