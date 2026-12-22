@@ -71,12 +71,40 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     [
       "a key inside a shell line",
       ["-c", `srv --verbose --key pwFAKE; echo ${KEY}`],
-      ["-c", "srv --verbose --key ${MY_SRV_KEY} echo ${MY_SRV_ARG}"],
+      ["-c", "srv --verbose --key ${MY_SRV_KEY}; echo ${MY_SRV_ARG}"],
     ],
     [
       "two different values for one flag",
       ["--token", "pwFAKE", "--token", "pwFAKE2"],
       ["--token", "${MY_SRV_TOKEN}", "--token", "${MY_SRV_TOKEN_2}"],
+    ],
+    [
+      "a variable in front of a command, and keeps the command",
+      ["-c", "API_TOKEN=pwFAKE exec node server.js --port 80"],
+      ["-c", "API_TOKEN=${MY_SRV_API_TOKEN} exec node server.js --port 80"],
+    ],
+    [
+      "quoted values in a shell line",
+      ["-lc", `DEBUG=1 API_TOKEN="pwFAKE two" srv --key='pwFAKE' -H "X-Auth: pwFAKE" | tee log`],
+      [
+        "-lc",
+        `DEBUG=1 API_TOKEN="\${MY_SRV_API_TOKEN}" srv --key='\${MY_SRV_KEY}' -H "X-Auth: \${MY_SRV_X_AUTH}" | tee log`,
+      ],
+    ],
+    [
+      "a command line that is not after -c",
+      ["--stdio", "API_TOKEN=pwFAKE npx -y srv --password pwFAKE;date"],
+      ["--stdio", "API_TOKEN=${MY_SRV_API_TOKEN} npx -y srv --password ${MY_SRV_PASSWORD};date"],
+    ],
+    [
+      "a value with spaces that is not in a command line",
+      ["-e", "PASSWORD=pwFAKE exec two", "--password=pwFAKE -x two", "DB_PASS=pwFAKE two"],
+      [
+        "-e",
+        "PASSWORD=${MY_SRV_PASSWORD}",
+        "--password=${MY_SRV_PASSWORD_2}",
+        "DB_PASS=${MY_SRV_DB_PASS}",
+      ],
     ],
     [
       "a number that is a password, and a long value of a key",
@@ -171,6 +199,9 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       "/etc/tls/server.key",
       "--token",
       "-v",
+      // unchanged, whatever is in them
+      `MAX_TOKENS=16000 KEY="$KEY" 'a b'  "c \\"d\\"" --token $(cat /run/token) $HOME\\x; true`,
+      `it's {not json} "open`,
     ];
     servers({
       plain: { command: "/usr/local/bin/My Server/run", args },
@@ -180,6 +211,12 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
     await migrate("apply");
     expect(written().plain).toMatchObject({ command: "/usr/local/bin/My Server/run", args });
     expect(written().web!.url).toBe("https://mcp.test:8443/v1/mcp?team=7");
+  });
+
+  it("keeps a command that is a shell line whole", async () => {
+    servers({ s: { command: "API_TOKEN=pwFAKE srv --port 80" } });
+    await migrate("apply");
+    expect(written().s!.command).toBe("API_TOKEN=${S_API_TOKEN} srv --port 80");
   });
 
   it("replaces credentials in environment values and in hook commands", async () => {

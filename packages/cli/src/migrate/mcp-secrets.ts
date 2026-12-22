@@ -1,14 +1,17 @@
 /**
  * Replaces credentials in a detected MCP server's command, arguments and URL with `${NAME}`, so a migration
  * neither prints them nor writes them to the workspace. The values stay where they were, in the source file.
+ * Only the credential is replaced: put back by hand, it gives the entry that was migrated.
  */
 import { isSensitiveSecretFieldName, redactSecretsInText } from "@omega/core";
 import { isCredentialKeyName, looksLikeSecretValue } from "../chat/credential-value.js";
-import { regExpReplace, regExpTest } from "../own-fields.js";
+import { regExpMatch, regExpReplace, regExpTest } from "../own-fields.js";
 
 export interface McpSecretPlaceholders {
   /** `text` with every credential in it replaced, or `text` itself. */
   text(text: string): string;
+  /** A command, which may be a whole shell line. */
+  command(command: string): string;
   /** A server's arguments: also a value that follows a flag such as `--api-key`. */
   args(args: readonly string[]): string[];
   url(url: string): string;
@@ -160,14 +163,27 @@ export function createMcpSecretPlaceholders(
   /** `name` is the flag, variable or field that `value` belongs to, if there is one. */
   const text = (value: string, name = ""): string => {
     if (REFERENCE.test(value)) return value;
+    const [, substituted] = /^\$\(([\s\S]*)\)$/u.exec(value) ?? [];
+    if (substituted !== undefined) return `$(${text(substituted, "-c")})`;
+    const [quoted, double = "", single = ""] =
+      /^(?:"((?:[^"\\]|\\[\s\S])*)"|'([^']*)')$/u.exec(value) ?? [];
+    if (quoted !== undefined) {
+      if (!/^(?:[^\\]|\\["\\])+$/u.test(double))
+        return `${value[0]!}${text(double || single, name)}${value[0]!}`;
+      const plain = regExpReplace(double, /\\(["\\])/gu, "$1");
+      const kept = text(plain, name);
+      return kept === plain ? value : `"${regExpReplace(kept, /["\\]/gu, "\\$&")}"`;
+    }
     if (URL_START.test(value) && !/\s/u.test(value)) return url(value);
-    const words = value.split(/(\s+)/u);
-    const assigned = /^(-{0,2}[A-Za-z][\w.-]*)=([\s\S]*)$/u.exec(value);
-    if (assigned !== null)
-      return `${assigned[1]}=${isSecretName(assigned[1]!) ? credential(assigned[1]!, assigned[2]!) : text(assigned[2]!, assigned[1])}`;
-    const headed = /^([A-Za-z][\w-]*)(:\s*)(?!\/\/)([\s\S]*)$/u.exec(value);
-    if (headed !== null && isSecretName(headed[1]!))
-      return headed[1]! + headed[2]! + credential(headed[1]!, headed[3]!);
+    const words = shellWords(value);
+    if (words.length === 1 || !isShellLine(value, name)) {
+      const assigned = /^(-{0,2}[A-Za-z][\w.-]*)=([\s\S]*)$/u.exec(value);
+      if (assigned !== null)
+        return `${assigned[1]}=${isSecretName(assigned[1]!) ? credential(assigned[1]!, assigned[2]!) : text(assigned[2]!, assigned[1])}`;
+      const headed = /^([A-Za-z][\w-]*)(:\s*)(?!\/\/)([\s\S]*)$/u.exec(value);
+      if (headed !== null && isSecretName(headed[1]!))
+        return headed[1]! + headed[2]! + credential(headed[1]!, headed[3]!);
+    }
     if (isKeyMaterial(value, name)) return placeholder("arg", value);
     const line = words.length > 1 ? args(words).join("") : value;
     // What is left is a credential in the middle of a longer text. References are not read as one.
@@ -186,7 +202,10 @@ export function createMcpSecretPlaceholders(
   const args = (list: readonly string[]): string[] => {
     let flag = "";
     return list.map((arg) => {
-      if (/^\s*$/u.test(arg)) return arg;
+      if (SEPARATOR.test(arg)) {
+        if (/\S/u.test(arg)) flag = "";
+        return arg;
+      }
       const name = flag;
       flag = "";
       if (isSecretName(name) && !isOption(arg)) return credential(name, arg);
@@ -195,7 +214,31 @@ export function createMcpSecretPlaceholders(
     });
   };
 
-  return { text, args, url, names };
+  return { text, command: (command) => text(command, "-c"), args, url, names };
+}
+
+const SEPARATOR = /^[\s;|&<>()]*$/u;
+/** Runs of separators, and the words between them with their quotes; joined, they are the text again. */
+const SHELL_WORDS =
+  /[\s;|&<>()]+|(?:[^\s;|&<>()"'\\$]|\\[\s\S]|\$\((?:[^()]|\([^()]*\))*\)|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|["'\\$])+/gu;
+
+function shellWords(text: string): readonly string[] {
+  return regExpMatch(text, SHELL_WORDS) ?? [text];
+}
+
+/**
+ * Whether `text` is a command line, in which a value ends at the next space. It is after `sh -c`; elsewhere a
+ * program or an option after the first word says so. `PASSWORD=two words` is one value.
+ */
+function isShellLine(text: string, flag: string): boolean {
+  if (/^(?:-[a-z]*c|-command)$/iu.test(flag)) return true;
+  return (
+    !text.startsWith("-") &&
+    !/^(?:-e|--env)$/u.test(flag) &&
+    /\s(?:-{1,2}[A-Za-z]|(?:exec|node|npx|bunx?|deno|pnpm|yarn|uvx?|python[\d.]*|pipx|docker|podman|bash|cmd|pwsh)(?:\s|$))/u.test(
+      text,
+    )
+  );
 }
 
 /** Whether an argument is an option of its own, and not the value of the flag before it. */

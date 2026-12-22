@@ -161,7 +161,7 @@ function extractMcpServersFromRecord(
       : "stdio";
     const rawEnv = rawEntry["env"] ?? rawEntry["environment"];
     const secrets = createMcpSecretPlaceholders(name, isRecord(rawEnv) ? Object.keys(rawEnv) : []);
-    const safeCommand = command !== undefined ? secrets.text(command) : undefined;
+    const safeCommand = command !== undefined ? secrets.command(command) : undefined;
     const safeArgs = args !== undefined ? secrets.args(args) : undefined;
     const safeUrl = url !== undefined ? secrets.url(url) : undefined;
     const { envKeys, safeEnv } = sanitizeEnvMap(rawEnv, secrets);
