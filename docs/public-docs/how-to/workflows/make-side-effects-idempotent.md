@@ -181,7 +181,7 @@ export function undo(order: Order, journal: OmegaDurableTaskJournalStore) {
 
 <details><summary>Source</summary>
 
-Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:447-454`.
+Compensation: `packages/core/src/durable-task.ts:2208-2290`. The journal's legal transitions: `packages/core/src/durable-task-journal-store.ts:775-782`.
 
 </details>
 

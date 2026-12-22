@@ -193,7 +193,7 @@ class GitHubAppProviderImpl implements GitHubAppProvider {
         repositories: [connected.repo],
         ...(connected.repositoryId !== undefined ? { repository_ids: [connected.repositoryId] } : {})
       };
-      const res = await this.fetchImpl(`${this.apiBaseUrl}/app/installations/${encodeURIComponent(connected.installationId)}/access_tokens`, {
+      const res = await this.fetchImpl(`${this.apiBaseUrl}/app/installations/${pathSegment(connected.installationId, "installationId")}/access_tokens`, {
         method: "POST",
         headers: {
           authorization: `Bearer ${jwt}`,
@@ -347,7 +347,7 @@ export function createGitHubPullRequestPort(
   return {
     openDraftPullRequest: async (input: OpenDraftPullRequestInput): Promise<OpenPullRequestResult> => {
       const target = resolveRepoTarget(input);
-      if (target === undefined) {
+      if (target === undefined || !isPathSegment(target.owner) || !isPathSegment(target.repo)) {
         return { ok: false, reason: "invalid_target" };
       }
       const minted = await provider.mintScopedToken(target);
@@ -440,3 +440,6 @@ export function parseGitHubRemote(remoteUrl: string): GitHubRepoTarget | undefin
   }
   return { owner: match[1], repo: match[2] };
 }
+
+// At the end so that no line above it moves (the docs cite this file by line number).
+import { isPathSegment, pathSegment } from "../../path-segment.js";

@@ -63,6 +63,7 @@ import {
   OmegaSocietiesResource,
   COORDINATION_CLIENT_SURFACE
 } from "./coordination.js";
+import { seg } from "./path-segment.js";
 
 /** The HTTP methods the client emits — the same closed set `ApiPeek` documents. */
 export type OmegaHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -1917,11 +1918,6 @@ function buildQuery(query: OmegaRequestInit["query"]): string {
     parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
   }
   return parts.length > 0 ? `?${parts.join("&")}` : "";
-}
-
-/** Percent-encode a single path segment (an id/name) so it is safe to interpolate into a route. */
-function seg(value: string): string {
-  return encodeURIComponent(value);
 }
 
 function conversationBrowserPath(conversationId: string, suffix: string): string {

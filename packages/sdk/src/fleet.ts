@@ -2113,7 +2113,11 @@ function hasHeaderCaseInsensitive(headers: Record<string, string>, name: string)
   return Object.keys(headers).some((k) => k.toLowerCase() === lower);
 }
 
+/** One URL path segment. "", "." and ".." are refused: the URL parser drops them, so the request would go to a parent route. */
 function seg(value: string): string {
+  if (value === "" || value === "." || value === "..") {
+    throw new FleetClientError(null, "invalid_request", 'An id must not be empty, "." or "..".');
+  }
   return encodeURIComponent(value);
 }
 

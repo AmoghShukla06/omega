@@ -2605,11 +2605,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       controller.applyDirectoryTrust?.();
       return;
     }
-    const { decision } = choice;
+    const { decision } = choice; const noteUnconfirmedProviders = (made: string): void => { const text = made === "trusted" ? unconfirmedProvidersNotice(workspaceRoot, env) : undefined; if (text !== undefined) dispatch({ type: "system", text }); }; const startAfterAnswer = (): void => { if (fromCommand) void startAfterTrustAnswer(controller, decision, (text) => dispatch({ type: "system", text })); };
     if (!choice.remember) {
-      holdDirectoryTrustForSession({ workspaceRoot, decision, ...(env !== undefined ? { env } : {}) });
-      dispatch({ type: "system", text: directoryTrustSessionNote(decision, savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) });
-      controller.applyDirectoryTrust?.();
+      holdDirectoryTrustForSession({ workspaceRoot, decision, ...(env !== undefined ? { env } : {}) }); confirmProjectProviders({ workspaceRoot, entries: choice.providers ?? [], save: false, ...(env !== undefined ? { env } : {}) });
+      dispatch({ type: "system", text: directoryTrustSessionNote(decision, savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) + sessionProvidersNote(choice.providers ?? [], savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) }); noteUnconfirmedProviders(decision);
+      controller.applyDirectoryTrust?.(); startAfterAnswer();
       return;
     }
     let sessionId = "tui";
@@ -2625,16 +2625,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ...(trustCeremony.escalation.gitRoot !== undefined ? { gitRoot: trustCeremony.escalation.gitRoot } : {}),
       ...(env !== undefined ? { env } : {}),
     });
-    if (!adopted.recorded) {
+    confirmProjectProviders({ workspaceRoot, entries: choice.providers ?? [], save: adopted.recorded, ...(env !== undefined ? { env } : {}) }); if (!adopted.recorded) {
       dispatch({ type: "system", text: directoryTrustUnsavedNote(decision, adopted.error) });
-      controller.applyDirectoryTrust?.();
+      controller.applyDirectoryTrust?.(); startAfterAnswer();
       return;
     }
     const base = decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE;
     dispatch({ type: "system", text: adopted.receipt.quarantinedTo !== undefined
       ? `${base} (a tampered trust log was moved aside to ${adopted.receipt.quarantinedTo})`
-      : base });
-    controller.applyDirectoryTrust?.();
+      : base }); noteUnconfirmedProviders(decision);
+    controller.applyDirectoryTrust?.(); startAfterAnswer();
   };
   // TUI-B08 (X15) — `/trust` opens the card for this directory, saying what applies now; `/trust reset` forgets a saved
   // trust so the next launch asks again (keeps a saved `reduced`, ruling 307), and this session keeps its posture.
@@ -2645,12 +2645,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     const trustEnv = env !== undefined ? { env } : {};
     if (reset) {
-      const result = forgetDirectoryTrustDecision({ workspaceRoot, ...trustEnv });
-      dispatch({ type: "system", text: result.outcome === "forgotten"
+      const result = forgetDirectoryTrustDecision({ workspaceRoot, ...trustEnv }); const forgotten = forgetProjectProviders(workspaceRoot, env); // asked about again with the folder
+      dispatch({ type: "system", text: (result.outcome === "forgotten"
         ? `Forgot the saved trust decision for this directory (it was ${result.decision}). This session stays ${result.session}; the next launch here asks again.`
         : result.outcome === "nothing-saved"
-          ? "Nothing is saved for this directory, so there is nothing to forget; the next launch here asks."
-          : `Not changed: ${result.reason}.` });
+          ? forgotten.ids.length > 0 ? "No trust decision is saved for this directory; the next launch here asks." : "Nothing is saved for this directory, so there is nothing to forget; the next launch here asks."
+          : `Not changed: ${result.reason}.`) + forgottenProvidersNote(forgotten) });
       return;
     }
     const gitRoot = resolveGitRoot(workspaceRoot);
@@ -2689,7 +2689,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (!result.ok) {
           // Surface the REAL reason ("… is not configured; log in before switching to it.") — the
           // generic "couldn't complete" alone left the operator guessing why the switch refused.
-          dispatch({ type: "system", text: safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
+          dispatch({ type: "system", text: /^provider \S+ is not in use: /u.test(result.reason) ? `${result.reason}.` : safeTuiError("TUI-PROVIDER-001", "Model switch", result.reason) });
         } else {
           dispatch({ type: "system", text: `✓ model → ${result.model}${result.savedForProject === true ? " (saved for this project)" : ""}` });
         }
@@ -2715,7 +2715,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
    * that provider (FR-03): it used to refuse with "not configured; log in before switching to it", a dead end
    * for every provider the API-key field did not list. Everything else switches as before.
    */
-  const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => {
+  const pickModelOrAskForKey = (vendor: string, modelId?: string, requestedName?: string): void => { const waiting = state.modelOptions.find((o) => o.vendor === vendor)?.waiting === true ? overlayBackendUnavailable(vendor, env) : undefined; if (waiting !== undefined) { dispatch({ type: "system", text: `${waiting}.` }); return; }
     if (controller.signInRefusal === undefined && controller.loginApiKey !== undefined && modelPickNeedsApiKey(state.modelOptions.find((o) => o.vendor === vendor))) {
       setApiKeyPick({ vendor, ...(modelId !== undefined ? { modelId } : {}), ...(requestedName !== undefined ? { requestedName } : {}) });
       setApiKeyOverlayOpen(true);
@@ -3592,7 +3592,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // `/model <vendor>`, `/model <vendor> <id>`, `/model <known-id>` and a shorthand of the active vendor
         // switch; anything else opens the picker with a note saying why (model-query.ts). A typed id used to reopen
         // the picker every time, so the picker's own "type a custom model id" row was a loop.
-        const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor);
+        const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor, (vendor) => overlayBackendUnavailable(vendor, env));
         if (target.kind === "switch") {
           dispatch({ type: "localEcho", text: line });
           pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
@@ -3600,7 +3600,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         if (target.note !== undefined) {
           dispatch({ type: "localEcho", text: line });
-          dispatch({ type: "system", text: target.note });
+          dispatch({ type: "system", text: target.note }); if (target.kind === "not-in-use") return; // the note names the step, and the picker would cover it
         }
         if (state.status.busy) {
           // The controller refuses a switch mid-turn; say so BEFORE two picker levels of navigation.
@@ -6274,7 +6274,7 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
   return safeTuiError(code, action);
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
+import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js"; import { overlayBackendUnavailable } from "../../connect/model-registry-providers.js"; import { sessionProvidersNote, startAfterTrustAnswer } from "./trust-restart.js"; import { confirmProjectProviders, forgetProjectProviders, forgottenProvidersNote, unconfirmedProvidersNotice } from "../../connect/project-provider-boundary.js";
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
 import { FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
 import { NO_PENDING_LOGIN_LINE, isLoginCancelRequest } from "./pending-login.js";

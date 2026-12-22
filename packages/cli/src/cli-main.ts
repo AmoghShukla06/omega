@@ -3518,7 +3518,7 @@ async function delegatedWorkTeamOptimizationMemoryRemote(args: string[], serverU
   const promotionComparisonMetadata = await delegatedWorkTeamOptimizationPromotionComparisonMetadata(args);
   const response = await postServerJson(
     serverUrl,
-    `/delegated-work-artifacts/${encodeURIComponent(recordId)}/memory`,
+    `/delegated-work-artifacts/${pathSegment(recordId)}/memory`,
     cleanCliJson({
       scope: valueAfter(args, "--scope") ?? valueAfter(args, "--memory-scope"),
       ownerId: valueAfter(args, "--owner-id") ?? valueAfter(args, "--user-id"),
@@ -3598,7 +3598,7 @@ async function delegatedWorkResponderPolicyOptimizationMemoryRemote(args: string
   }
   const response = await postServerJson(
     serverUrl,
-    `/delegated-work-artifacts/${encodeURIComponent(recordId)}/memory`,
+    `/delegated-work-artifacts/${pathSegment(recordId)}/memory`,
     cleanCliJson({
       scope: valueAfter(args, "--scope") ?? valueAfter(args, "--memory-scope"),
       ownerId: valueAfter(args, "--owner-id") ?? valueAfter(args, "--user-id"),
@@ -12258,3 +12258,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
 import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import { pathSegment } from "./path-segment.js";

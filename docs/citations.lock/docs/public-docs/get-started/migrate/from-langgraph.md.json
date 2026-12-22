@@ -80,7 +80,7 @@
       "packages/memory/src/stores/memory.ts:12937-12979": [{ "text": "export function memoryAdmissionVerdict(record: MemoryRecord, query: MemoryQuery): MemoryAdmissionVerdict {", "sha": "000f25ebd0c4" }],
       "packages/memory/src/stores/memory.ts:13207-13229": [{ "text": "function matchesScopedIdentity(record: MemoryRecord, query: MemoryQuery, administratorAcrossTenants = false): boolean {", "sha": "02e30037aa65" }],
       "packages/memory/src/stores/memory.ts:15345-15387": [{ "text": "/**", "sha": "4a5dba255880" }],
-      "packages/sdk/src/remote/client.ts:1053-1072": [{ "text": "ownField(options, \"signal\") as AbortSignal | undefined);", "sha": "fa48de4f86d1" }],
+      "packages/sdk/src/remote/client.ts:1053-1072": [{ "text": "ownField(options, \"signal\") as AbortSignal | undefined);", "sha": "d0615b5029e2" }],
       "packages/sdk/src/remote/graph.ts:176-177": [{ "text": "/** Writes `values` as `asNode`'s output at the thread's newest (or `checkpoint_id`) checkpoint, as a new paused run; resolves to its config. */", "sha": "3d90927ad843" }],
       "packages/sdk/src/remote/graph.ts:493-507": [{ "text": "async updateState(config, values, asNode, options) {", "sha": "b2a143629410" }]
     }

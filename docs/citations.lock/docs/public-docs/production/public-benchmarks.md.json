@@ -89,7 +89,7 @@
       "packages/cli/src/cli-main.ts:10274": [{ "text": "omega trace export --trace-id <id>|--run <runId> [--format jsonl|otlp|tree] [--out <new file>] [--server <url> --token-file <path>]", "sha": "608e383f80f6" }],
       "packages/cli/src/cli-main.ts:10281": [{ "text": "omega worker-runtime eval session.json [--minimum-score 0.9] [--out session.eval.json] [--check] [--json]", "sha": "9edd49f39c43" }],
       "packages/cli/src/gaia-command.ts:276-279": [{ "text": "if (tiers.length === 0) {", "sha": "6cfca926817d" }],
-      "packages/cli/src/model-resolver.ts:68-107": [{ "text": "export function resolveModelTiers(options: ResolveModelTiersOptions = {}): ModelTier[] {", "sha": "e78c4327cd41" }, { "text": "export function resolveModelTiers(options: ResolveModelTiersOptions = {}): ModelTier[] {", "sha": "e78c4327cd41" }],
+      "packages/cli/src/model-resolver.ts:68-107": [{ "text": "export function resolveModelTiers(options: ResolveModelTiersOptions = {}): ModelTier[] {", "sha": "8cc48afd6b7c" }, { "text": "export function resolveModelTiers(options: ResolveModelTiersOptions = {}): ModelTier[] {", "sha": "8cc48afd6b7c" }],
       "packages/core/src/held-out-answer-verifier.ts:115-131": [{ "text": "/**", "sha": "da01a39fddad" }],
       "packages/core/src/held-out-eval.ts:76-110": [{ "text": "export async function runHeldOutEval<TTask extends HeldOutTask>(", "sha": "cff98349045e" }],
       "packages/core/src/sandbox.ts:34-41": [{ "text": "*   **This is NOT OS-level process isolation** — the spawned command runs as the same", "sha": "db706a745473" }],

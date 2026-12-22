@@ -18,7 +18,7 @@
       "packages/gateway/src/adapters/whatsapp.ts:278-293": [{ "text": "export interface WhatsAppAdapterOptions {", "sha": "22d6e42044cd" }],
       "packages/gateway/src/adapters/whatsapp.ts:35-45": [{ "text": "export function whatsAppChallenge(verifyToken: string): (query: HeaderAccessor) => GatewayWebhookResult | undefined {", "sha": "6486950842ca" }, { "text": "export function whatsAppChallenge(verifyToken: string): (query: HeaderAccessor) => GatewayWebhookResult | undefined {", "sha": "6486950842ca" }],
       "packages/gateway/src/adapters/whatsapp.ts:63-105": [{ "text": "/**", "sha": "5d7c9df6cdf8" }, { "text": "/**", "sha": "5d7c9df6cdf8" }],
-      "packages/gateway/src/runner.ts:175-222": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "40f23bd89354" }],
+      "packages/gateway/src/runner.ts:198-245": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "40f23bd89354" }],
       "packages/gateway/src/webhook-registry.ts:274-330": [{ "text": "if (result.delivered === false) {", "sha": "db13c851d769" }]
     }
   }

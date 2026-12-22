@@ -133,7 +133,7 @@ async function osProcesses(rest: readonly string[], io: OsCommandIo): Promise<nu
   const id = positionalId(rest, 1);
   if (verb === "inspect" || verb === "get" || verb === "show") {
     if (!id) return usageError(io, "omega os processes inspect <id>");
-    const result = await osGet(requestContext(rest.slice(2), io), `/os/processes/${encodeURIComponent(id)}`);
+    const result = await osGet(requestContext(rest.slice(2), io), `/os/processes/${pathSegment(id)}`);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/processes/${id}`);
     return emit(io, rest, result.value, renderProcessInspect(result.value));
   }
@@ -146,7 +146,7 @@ async function osProcesses(rest: readonly string[], io: OsCommandIo): Promise<nu
     if (since !== undefined) query.set("since", since);
     if (limit !== undefined) query.set("limit", limit);
     const suffix = query.toString() ? `?${query.toString()}` : "";
-    const result = await osGet(evCtx, `/os/processes/${encodeURIComponent(id)}/events${suffix}`);
+    const result = await osGet(evCtx, `/os/processes/${pathSegment(id)}/events${suffix}`);
     if (!result.ok) return renderHttpError(evCtx, result, `GET /os/processes/${id}/events`);
     return emit(io, rest, result.value, renderProcessEvents(result.value));
   }
@@ -158,7 +158,7 @@ async function osProcesses(rest: readonly string[], io: OsCommandIo): Promise<nu
       category: valueAfter(rest, "--category"),
       actor: valueAfter(rest, "--actor")
     });
-    const result = await osPost(verbCtx, `/os/processes/${encodeURIComponent(id)}/${verb}`, body);
+    const result = await osPost(verbCtx, `/os/processes/${pathSegment(id)}/${verb}`, body);
     if (!result.ok) return renderHttpError(verbCtx, result, `POST /os/processes/${id}/${verb}`);
     return emit(io, rest, result.value, renderProcessControl(verb, result.value));
   }
@@ -195,7 +195,7 @@ async function osPromotions(rest: readonly string[], io: OsCommandIo): Promise<n
   if (verb === "inspect" || verb === "get" || verb === "show") {
     if (!id) return usageError(io, "omega os promotions inspect <id>");
     const ctx = requestContext(rest.slice(2), io);
-    const result = await osGet(ctx, `/os/promotions/${encodeURIComponent(id)}`);
+    const result = await osGet(ctx, `/os/promotions/${pathSegment(id)}`);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/promotions/${id}`);
     return emit(io, rest, result.value, renderPromotionInspect(result.value));
   }
@@ -205,7 +205,7 @@ async function osPromotions(rest: readonly string[], io: OsCommandIo): Promise<n
     if (reason === undefined) return usageError(io, "omega os promotions rollback <id> --reason <text> [--actor <who>]");
     const ctx = requestContext(rest.slice(2), io);
     const body = cleanRecord({ reason, actor: valueAfter(rest, "--actor") });
-    const result = await osPost(ctx, `/os/promotions/${encodeURIComponent(id)}/rollback`, body);
+    const result = await osPost(ctx, `/os/promotions/${pathSegment(id)}/rollback`, body);
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/promotions/${id}/rollback`);
     return emit(io, rest, result.value, [`Rolled back promotion ${inlineText(id)}${reason ? ` (${inlineText(reason)})` : ""}.`]);
   }
@@ -238,7 +238,7 @@ async function osConnectors(rest: readonly string[], io: OsCommandIo): Promise<n
     if (id === undefined) return usageError(io, "omega os connectors show <id> [--limit <n>]");
     const limit = managedOutputLimit(rest);
     const ctx = requestContext(rest.slice(2), io);
-    const route = `/os/connectors/${encodeURIComponent(id)}`;
+    const route = `/os/connectors/${pathSegment(id)}`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/connectors/${id}`);
     return emit(io, rest, result.value, renderConnectorDetail(result.value, ctx.url, id, limit));
@@ -247,7 +247,7 @@ async function osConnectors(rest: readonly string[], io: OsCommandIo): Promise<n
     if (id === undefined) return usageError(io, "omega os connectors tools <id> [--limit <n>]");
     const limit = managedOutputLimit(rest);
     const ctx = requestContext(rest.slice(2), io);
-    const route = `/os/connectors/${encodeURIComponent(id)}/tools`;
+    const route = `/os/connectors/${pathSegment(id)}/tools`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/connectors/${id}/tools`);
     return emit(io, rest, result.value, renderConnectorTools(result.value, ctx.url, id, limit));
@@ -258,7 +258,7 @@ async function osConnectors(rest: readonly string[], io: OsCommandIo): Promise<n
     if (agent === undefined) return usageError(io, "omega os connectors connect <id> --agent <agent> [--tool <name> ...]");
     const tools = repeatedNonEmptyValuesAfter(rest, "--tool");
     const ctx = requestContext(rest.slice(2), io);
-    const route = `/os/connectors/${encodeURIComponent(id)}/connect`;
+    const route = `/os/connectors/${pathSegment(id)}/connect`;
     const result = await osPost(ctx, route, { agent, ...(tools.length > 0 ? { tools } : {}) });
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/connectors/${id}/connect`);
     return emit(io, rest, result.value, renderConnectorAction("Connected", id, agent, result.value));
@@ -266,7 +266,7 @@ async function osConnectors(rest: readonly string[], io: OsCommandIo): Promise<n
   if (verb === "test") {
     if (id === undefined) return usageError(io, "omega os connectors test <id>");
     const ctx = requestContext(rest.slice(2), io);
-    const route = `/os/connectors/${encodeURIComponent(id)}/test`;
+    const route = `/os/connectors/${pathSegment(id)}/test`;
     const result = await osPost(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/connectors/${id}/test`);
     return emit(io, rest, result.value, renderConnectorTest(id, result.value));
@@ -278,7 +278,7 @@ async function osConnectors(rest: readonly string[], io: OsCommandIo): Promise<n
     const agent = nonEmptyValueAfter(rest, "--agent")!;
     const ctx = requestContext(rest.slice(2), io);
     const query = new URLSearchParams({ agent });
-    const route = `/os/connectors/${encodeURIComponent(id)}?${query.toString()}`;
+    const route = `/os/connectors/${pathSegment(id)}?${query.toString()}`;
     const result = await osDelete(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `DELETE /os/connectors/${id}`);
     return emit(io, rest, result.value, renderConnectorAction("Disconnected", id, agent, result.value));
@@ -300,7 +300,7 @@ async function osConnectorOAuth(rest: readonly string[], io: OsCommandIo): Promi
   const id = positionalId(rest, 1);
   if (id === undefined) return usageError(io, `omega os connectors oauth ${verb} <id>${verb === "status" ? "" : " --agent <agent>"}`);
   const ctx = requestContext(rest.slice(2), io);
-  const base = `/os/connectors/${encodeURIComponent(id)}/oauth`;
+  const base = `/os/connectors/${pathSegment(id)}/oauth`;
   if (verb === "status") {
     const limit = managedOutputLimit(rest);
     const result = await osGet(ctx, base);
@@ -343,7 +343,7 @@ async function osConnectorApiKey(rest: readonly string[], io: OsCommandIo): Prom
   const id = positionalId(rest, 1);
   if (id === undefined) return usageError(io, `omega os connectors api-key ${verb} <id>`);
   const ctx = requestContext(rest.slice(2), io);
-  const base = `/os/connectors/${encodeURIComponent(id)}/api-key`;
+  const base = `/os/connectors/${pathSegment(id)}/api-key`;
   const agent = nonEmptyValueAfter(rest, "--agent");
   if (verb === "status") {
     const limit = managedOutputLimit(rest);
@@ -412,7 +412,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     if (agent !== undefined) query.set("agentId", agent);
     const suffix = query.toString().length > 0 ? `?${query.toString()}` : "";
     const ctx = requestContext(rest.slice(2), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/events${suffix}`;
+    const route = `/os/channels/${pathSegment(channel)}/events${suffix}`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/events`);
     return emit(io, rest, result.value, renderChannelEvents(channel, result.value, ctx.url, limit));
@@ -421,7 +421,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     const event = positionalId(rest, 2);
     if (channel === undefined || event === undefined) return usageError(io, "omega os channels event <channel> <event>");
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/events/${encodeURIComponent(event)}`;
+    const route = `/os/channels/${pathSegment(channel)}/events/${pathSegment(event)}`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/events/${event}`);
     return emit(io, rest, result.value, renderChannelEvent(channel, event, result.value));
@@ -430,7 +430,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     if (channel === undefined) return usageError(io, "omega os channels subscriptions <channel> [--limit <n>]");
     const limit = managedOutputLimit(rest);
     const ctx = requestContext(rest.slice(2), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/subscriptions`;
+    const route = `/os/channels/${pathSegment(channel)}/subscriptions`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/subscriptions`);
     return emit(io, rest, result.value, renderChannelSubscriptions(channel, result.value, ctx.url, limit));
@@ -439,7 +439,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     const subscription = positionalId(rest, 2);
     if (channel === undefined || subscription === undefined) return usageError(io, "omega os channels subscription <channel> <subscription>");
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/subscriptions/${encodeURIComponent(subscription)}`;
+    const route = `/os/channels/${pathSegment(channel)}/subscriptions/${pathSegment(subscription)}`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/subscriptions/${subscription}`);
     return emit(io, rest, result.value, renderChannelSubscription(channel, subscription, result.value));
@@ -449,7 +449,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     if (channel === undefined || event === undefined) return usageError(io, "omega os channels deliveries <channel> <event> [--limit <n>]");
     const limit = managedOutputLimit(rest);
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/events/${encodeURIComponent(event)}/deliveries`;
+    const route = `/os/channels/${pathSegment(channel)}/events/${pathSegment(event)}/deliveries`;
     const result = await osGet(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/events/${event}/deliveries`);
     return emit(io, rest, result.value, renderChannelDeliveries(channel, event, result.value, ctx.url, limit));
@@ -462,10 +462,10 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
       return usageError(io, "omega os channels schemas <channel> [<event-type> <version>] [--limit <n>]");
     }
     const ctx = requestContext(rest.slice(eventType === undefined ? 2 : 4), io);
-    const base = `/os/channels/${encodeURIComponent(channel)}/schemas`;
+    const base = `/os/channels/${pathSegment(channel)}/schemas`;
     if (eventType !== undefined && version !== undefined) {
       if (!isPositiveInteger(version)) return usageError(io, "omega os channels schemas <channel> <event-type> <version>");
-      const route = `${base}/${encodeURIComponent(eventType)}/${encodeURIComponent(version)}`;
+      const route = `${base}/${pathSegment(eventType)}/${pathSegment(version)}`;
       const result = await osGet(ctx, route);
       if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/schemas/${eventType}/${version}`);
       return emit(io, rest, result.value, renderChannelSchema(channel, eventType, version, result.value));
@@ -479,9 +479,9 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     if (channel === undefined) return usageError(io, "omega os channels replays <channel> [<replay>] [--limit <n>]");
     const replay = positionalId(rest, 2);
     const ctx = requestContext(rest.slice(replay === undefined ? 2 : 3), io);
-    const base = `/os/channels/${encodeURIComponent(channel)}/replays`;
+    const base = `/os/channels/${pathSegment(channel)}/replays`;
     if (replay !== undefined) {
-      const result = await osGet(ctx, `${base}/${encodeURIComponent(replay)}`);
+      const result = await osGet(ctx, `${base}/${pathSegment(replay)}`);
       if (!result.ok) return renderHttpError(ctx, result, `GET /os/channels/${channel}/replays/${replay}`);
       return emit(io, rest, result.value, renderChannelReplay(channel, replay, result.value));
     }
@@ -508,7 +508,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
       signingSecret
     });
     const ctx = requestContext(withoutOption(rest.slice(2), "--url"), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/subscriptions`;
+    const route = `/os/channels/${pathSegment(channel)}/subscriptions`;
     const result = await osPost(ctx, route, body, { redact: signingSecret !== undefined ? [signingSecret] : [] });
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/channels/${channel}/subscriptions`);
     return emit(io, rest, result.value, renderChannelSubscriptionMutation("Subscribed", channel, result.value));
@@ -520,7 +520,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     }
     const signingSecret = secretFromEnv(rest, "--signing-secret-env", io, MAX_CREDENTIAL_BYTES);
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/subscriptions/${encodeURIComponent(subscription)}/signing-secret`;
+    const route = `/os/channels/${pathSegment(channel)}/subscriptions/${pathSegment(subscription)}/signing-secret`;
     const result = await osPost(ctx, route, { signingSecret }, { redact: [signingSecret] });
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/channels/${channel}/subscriptions/${subscription}/signing-secret`);
     return emit(io, rest, result.value, [`Rotated the signing secret for subscription ${inlineText(subscription)} on channel ${inlineText(channel)}.`]);
@@ -529,7 +529,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     const subscription = positionalId(rest, 2);
     if (channel === undefined || subscription === undefined) return usageError(io, "omega os channels test <channel> <subscription>");
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/subscriptions/${encodeURIComponent(subscription)}/test`;
+    const route = `/os/channels/${pathSegment(channel)}/subscriptions/${pathSegment(subscription)}/test`;
     const result = await osPost(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/channels/${channel}/subscriptions/${subscription}/test`);
     return emit(io, rest, result.value, renderChannelEndpointTest(channel, subscription, result.value));
@@ -541,7 +541,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
     }
     const subscriptionId = nonEmptyValueAfter(rest, "--subscription") ?? nonEmptyValueAfter(rest, "--subscription-id");
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/events/${encodeURIComponent(event)}/emit`;
+    const route = `/os/channels/${pathSegment(channel)}/events/${pathSegment(event)}/emit`;
     const result = await osPost(ctx, route, subscriptionId !== undefined ? { subscriptionId } : {});
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/channels/${channel}/events/${event}/emit`);
     return emit(io, rest, result.value, renderChannelEmit(channel, event, result.value));
@@ -553,7 +553,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
       return usageError(io, "omega os channels redrive <channel> <event> <delivery> --confirm");
     }
     const ctx = requestContext(rest.slice(4), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/events/${encodeURIComponent(event)}/deliveries/${encodeURIComponent(delivery)}/redrive`;
+    const route = `/os/channels/${pathSegment(channel)}/events/${pathSegment(event)}/deliveries/${pathSegment(delivery)}/redrive`;
     const result = await osPost(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `POST /os/channels/${channel}/events/${event}/deliveries/${delivery}/redrive`);
     return emit(io, rest, result.value, renderChannelRedrive(channel, delivery, result.value));
@@ -564,7 +564,7 @@ async function osChannels(rest: readonly string[], io: OsCommandIo): Promise<num
       return usageError(io, "omega os channels disable <channel> <subscription> --confirm");
     }
     const ctx = requestContext(rest.slice(3), io);
-    const route = `/os/channels/${encodeURIComponent(channel)}/subscriptions/${encodeURIComponent(subscription)}`;
+    const route = `/os/channels/${pathSegment(channel)}/subscriptions/${pathSegment(subscription)}`;
     const result = await osDelete(ctx, route);
     if (!result.ok) return renderHttpError(ctx, result, `DELETE /os/channels/${channel}/subscriptions/${subscription}`);
     return emit(io, rest, result.value, [`Disabled subscription ${inlineText(subscription)} on channel ${inlineText(channel)}.`]);
@@ -1563,3 +1563,4 @@ import { environmentVariableNameForMessage, maskCaughtErrorText, maskEchoedSpan,
 import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "./omega-server-client.js";
 import { displayText, maskForDisplay } from "./display-cut.js";
+import { pathSegment } from "./path-segment.js";

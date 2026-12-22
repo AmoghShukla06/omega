@@ -2619,7 +2619,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const active = (status: unknown): boolean => status === "queued" || status === "in_progress";
     if (!active(ownField(first, "status"))) return this.backgroundOutcome(first);
     if (id === undefined) throw new Error(`Model provider ${this.id} background response carries no id to poll.`);
-    const url = `${this.options.baseUrl.replace(/\/$/, "")}/responses/${encodeURIComponent(id)}`;
+    const url = `${this.options.baseUrl.replace(/\/$/, "")}/responses/${pathSegment(id, `Model provider ${this.id} background response id`)}`;
     const deadline = this.bodyOptions.pollTimeoutMs;
     const started = performance.now();
     const cancel = async (): Promise<void> => {
@@ -10435,6 +10435,7 @@ function withAnthropicStableBreakpoint(messages: readonly JsonValue[], cachingOn
 // Known issue #80: the conformance receipt is redacted after it is created, so its sha256 digest is recorded again
 // over what is kept. Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
 import { withOmegaEvidenceIntegrity } from "./evidence-integrity.js";
+import { pathSegment } from "./path-segment.js";
 
 /** A function tool's wire definition; with `strict`, the schema is shaped and the tool carries `strict: true` when the API can enforce it. */
 function anthropicFunctionTool(tool: ModelRequest["tools"][number], name: string, strict: boolean): JsonObject {

@@ -64,6 +64,7 @@ import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
+  fileWriteResult,
   quotedCommandLineFromArgs,
   stringField,
   writeOut
@@ -169,12 +170,6 @@ async function approveFileWrite(
   } finally {
     resumeActivity();
   }
-}
-
-/** The file's content after a `file_write`: the content, or for `mode: "append"` the current text plus it. */
-function fileWriteResult(args: ToolApprovalRequest["arguments"], current: string | null): string {
-  const content = stringField(args, "content") ?? "";
-  return stringField(args, "mode") === "append" ? (current ?? "") + content : content;
 }
 
 /** A declined write, with WHY when the surface said (the operator's deny, or no answer at all). */
@@ -605,7 +600,7 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  recordForegroundEdit?: (path: string, before: string | null, after: string) => void,
+  recordForegroundEdit?: (path: string, before: string | null, after: string, callId?: string) => void,
   addForegroundPrefix?: (prefix: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
@@ -810,7 +805,7 @@ function makeChatApproveToolBase(
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before));
+        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before), request.callId);
       }
       return decision;
     }

@@ -9,7 +9,7 @@ When the full-screen interface opens in a directory with no saved decision, it a
 
 The card has three rows: **trust this directory**, **run reduced**, and **preview what would load**. The preview lists, by name only, the instruction files, `.omega/agents` files, stored skill files and project setup fields that trust would load, with any control characters in a name escaped; it shows none of their text, runs nothing and decides nothing. A launch with no terminal, or in CI (`CI` set), shows no card: the directory stays undecided, which runs reduced.
 
-The card also lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, such as `instruction files (2): AGENTS.md, CLAUDE.md` and `skills (1): deploy-check`. Each line wraps at the card's width. At 60 columns or fewer the empty groups are left out and each group keeps to one row. On a short screen the list is cut, and its last row says how many rows it left out and names `omega permissions trust-directory status`. It shows no file contents and no env values. `/trust` shows the same list, and so does the question of `omega permissions trust-directory trusted`. `omega permissions trust-directory status` prints the directory's decision, the log it is recorded in and the list, without asking anything ([trust-directory status](../reference/cli/permissions.md#trust-directory-status)).
+The card also lists what the folder brings, grouped and counted: its instruction files, skills, MCP servers, hooks, approval settings and tools, by name, such as `instruction files (2): AGENTS.md, CLAUDE.md` and `skills (1): deploy-check`. When the folder has a `.omega/models.json`, `models and providers` comes first, with each provider's address and the variables it sends; trusting confirms the providers the card shows in full ([what a project may set](../reference/configuration.md#what-a-project-may-set)). Each line wraps at the card's width. At 60 columns or fewer the empty groups are left out and each group keeps to one row. On a short screen the list is cut, and its last row says how many rows it left out and names `omega permissions trust-directory status`. It shows no file contents and no env values. `/trust` shows the same list, and so does the question of `omega permissions trust-directory trusted`. `omega permissions trust-directory status` prints the directory's decision, the log it is recorded in and the list, without asking anything ([trust-directory status](../reference/cli/permissions.md#trust-directory-status)).
 
 A directory with no decision runs reduced, so the card opens on **run reduced**: one Enter keeps the session reduced, and ↑ then Enter trusts the directory for this session. Either answer is for this session only; nothing is saved, so the next launch asks again. It opens there when the trust log fails verification too.
 
@@ -68,7 +68,7 @@ Every other call the gate refuses in such a run is a refusal, not a stop: a `fil
 | `omega code-worker` | Its run record lists each one in `refused`, in any directory, since nobody can answer it anywhere, and its status is `completed_with_refusals` instead of `succeeded`. Its text output names them. It exits 0 |
 | A background lane | Not named: the lane settles `done`, and each refusal is in its tool result |
 
-To trust a directory you ran reduced, run `omega permissions trust-directory trusted` in it yourself, at a terminal. It names the two risks and asks you to confirm. `omega permissions trust-directory reduced` takes the trust back. Either one replaces the recorded decision, and a running session reads it on its next tool call.
+To trust a directory you ran reduced, run `omega permissions trust-directory trusted` in it yourself, at a terminal. It names the two risks and asks you to confirm. `omega permissions trust-directory reduced` takes the trust back. Either one replaces the recorded decision, and a running session reads it on its next tool call. The launch flag `--trust-directory trusted` asks nothing, so a provider in the folder's `.omega/models.json` that sends an environment variable stays out of use until you confirm it with this command or with `/trust`.
 
 The command refuses to run under an Omega tool call, whichever decision you ask for, and a `script` pseudo-terminal does not get around that. It counts as one when any of these holds:
 
@@ -88,7 +88,7 @@ It opens on **run reduced** whenever the session runs reduced or the directory i
 
 A choice applies from your next message, in the session that made it. A decision recorded elsewhere, by another session or `omega permissions trust-directory`, applies to a running session's instruction files and project setup text from its next message.
 
-`/trust reset` forgets a saved **trust** for this directory, so the next launch asks again; the running session keeps what it has.
+`/trust reset` forgets a saved **trust** for this directory, so the next launch asks again; the running session keeps what it has. Your answers about the providers in its `.omega/models.json` are forgotten too.
 
 It keeps a saved **reduced** and says why: an older Omega build sharing your Omega home reads a directory with no decision as trusted, so forgetting it would hand that build its saved approvals and instruction files.
 

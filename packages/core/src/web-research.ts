@@ -522,7 +522,7 @@ export function htmlToText(html: string): string {
 
 const WEB_FETCH_CONSENT_MARKER = /(?:cookie\s+(?:consent|policy|settings?)|privacy\s+(?:preferences?|choices?)|accept\s+(?:all|cookies?)|reject\s+(?:all|non[- ]essential)|manage\s+(?:cookies?|consent)|onetrust|cookiebot|didomi|quantcast|usercentrics|trustarc|iubenda)/iu;
 const WEB_FETCH_CHALLENGE_MARKER = /(?:captcha|recaptcha|hcaptcha|verify\s+(?:you(?:'re| are)\s+)?human|checking\s+your\s+browser|unusual\s+traffic|access\s+denied|enable\s+(?:javascript|cookies)\s+to\s+continue|cf[-_]?challenge|challenge[-_]?platform)/iu;
-const WEB_FETCH_APP_SHELL_MARKER = /<(?:div|main|body)[^>]*(?:id|class)=["'][^"']*(?:app|root|next|svelte)[^"']*["'][^>]*>/iu;
+const WEB_FETCH_APP_SHELL_NAME = /app|root|next|svelte/iu;
 
 function webFetchHint(
   kind: WebFetchHintKind,
@@ -569,8 +569,8 @@ export function diagnoseWebFetchPage(page: Pick<WebPage, "contentType" | "rawBod
   }
 
   const scriptShell = html && rawBody.length > 0 &&
-    /<script\b[^>]*\bsrc\s*=/iu.test(rawBody) &&
-    (text.length <= 160 || WEB_FETCH_APP_SHELL_MARKER.test(rawBody) && text.length <= 500);
+    (text.length <= 160 || text.length <= 500 && hasAppShellElement(rawBody)) &&
+    hasScriptSource(rawBody);
   if (scriptShell) {
     return webFetchHint(
       "javascript-shell",
@@ -1758,3 +1758,35 @@ export function isSuccessfulForage(result: unknown): result is { ok: true } {
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";
+
+/** The attributes of each tag that `open` finds: from its name to the next `>`. Each part of the page is read once. */
+function* webFetchTagAttributes(html: string, open: RegExp): Generator<{ readonly start: number; readonly text: string }> {
+  for (let match = open.exec(html); match !== null; match = open.exec(html)) {
+    const start = open.lastIndex;
+    const end = html.indexOf(">", start);
+    yield { start, text: html.slice(start, end < 0 ? html.length : end) };
+    if (end < 0) return;
+    open.lastIndex = end;
+  }
+}
+
+/** Whether a script tag has a `src`. */
+function hasScriptSource(html: string): boolean {
+  for (const { text } of webFetchTagAttributes(html, /<script\b/giu)) if (/\bsrc\s*=/iu.test(text)) return true;
+  return false;
+}
+
+/** Whether a div, main or body tag has a quoted id or class that names an app container. */
+function hasAppShellElement(html: string): boolean {
+  const lastClose = html.lastIndexOf(">");
+  if (lastClose < 0) return false;
+  for (const { start, text } of webFetchTagAttributes(html, /<(?:div|main|body)/giu)) {
+    for (const attribute of text.matchAll(/(?:id|class)=["']/giu)) {
+      const value = start + attribute.index + attribute[0].length;
+      const length = html.slice(value, lastClose).search(/["']/u);
+      if (length < 0) return false; // no closed value from here on
+      if (WEB_FETCH_APP_SHELL_NAME.test(html.slice(value, value + length))) return true;
+    }
+  }
+  return false;
+}

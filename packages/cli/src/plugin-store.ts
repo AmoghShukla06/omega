@@ -468,7 +468,7 @@ export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginI
     return { status: "unreadable", detail: maskCaughtErrorText(err, err instanceof Error ? err.message : String(err)) };
   }
   if (!recomputed.ok) return { status: "unreadable", detail: recomputed.errors.join("; ") };
-  if (recomputed.integrity.fingerprint !== plugin.integrity.fingerprint) {
+  if (recomputed.integrity.fingerprint !== plugin.integrity.fingerprint && !matchesEarlierManifestForm(plugin, recomputed)) {
     return { status: "drifted", recorded: plugin.integrity.fingerprint, actual: recomputed.integrity.fingerprint };
   }
   return { status: "ok" };
@@ -622,3 +622,24 @@ export function sessionPluginRecords(roots: readonly string[]): {
 }
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+
+/**
+ * Whether the record was made from this same tree by a build that wrote the manifest's `commands` another way: an
+ * empty list was hashed, or the key was only noted as declared and not loaded. Every form is hashed together with the
+ * digest of `omega.plugin.json` itself, so a changed manifest or file matches none of them. Prompt commands start from
+ * the recorded manifest, so commands that were not loaded at approval stay unloaded until the plugin is added again.
+ */
+function matchesEarlierManifestForm(plugin: InstalledOmegaPlugin, current: Extract<PluginLoadResult, { ok: true }>): boolean {
+  const { manifest, integrity } = current;
+  const dependencies = Object.hasOwn(integrity, "dependencies") ? integrity.dependencies : undefined;
+  const options = { legacyDigest: isLegacyManifestDigest(plugin), ...(dependencies === undefined ? {} : { dependencies }) };
+  const notLoaded: OmegaPluginManifest = {
+    ...manifest,
+    contributes: { ...manifest.contributes, commands: [] },
+    unsupportedContributions: [...new Set([...manifest.unsupportedContributions, "commands"])].sort()
+  };
+  return [
+    omegaPluginIntegrity(manifest, integrity.files, { ...options, emptyCommands: true }),
+    omegaPluginIntegrity(notLoaded, integrity.files, options)
+  ].some((form) => form.fingerprint === plugin.integrity.fingerprint);
+}
