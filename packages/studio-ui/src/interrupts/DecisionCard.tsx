@@ -110,13 +110,15 @@ const CREDENTIAL_SHAPES: readonly RegExp[] = [
 /**
  * Whether a field name holds a credential, by the rule the core's secret redaction uses (packages/core/src/secret-redaction.ts
  * isSensitiveSecretFieldName, with the header names of sensitive-field-names.ts): its letters and digits contain secret,
- * password, passphrase, token, apikey or credentialvalue, or are credentials, authorization or cookie; a name ending in ref
- * or refs points at a secret and stays. studio-ui does not import @omega/core, so the rule is repeated here.
+ * password, passphrase, token, apikey or credentialvalue, or are credentials, authorization or cookie, or end in a key
+ * material name (privatekey, signingkey, encryptionkey, accesskey and the like); a name ending in ref or refs points at a
+ * secret and stays. studio-ui does not import @omega/core, so the rule is repeated here.
  */
 function isSensitiveKey(key: string): boolean {
   const name = key.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (name.endsWith("ref") || name.endsWith("refs")) return false;
-  return /secret|password|passphrase|passwd|token|apikey|credentialvalue|authorization|cookie/.test(name) || name === "credentials";
+  return /secret|password|passphrase|passwd|token|apikey|credentialvalue|authorization|cookie/.test(name) || name === "credentials"
+    || /(?:private|signing|encryption|decryption|access|session|master|hmac)keys?(?:pem|der|hex|b64|base64|bytes|jwk|value|data|material)?$/.test(name);
 }
 
 /** A JSON answer with the scalar value of every sensitive key, at any depth, as [redacted]; containers are walked. */

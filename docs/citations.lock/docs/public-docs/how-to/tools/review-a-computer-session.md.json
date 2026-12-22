@@ -8,16 +8,16 @@
       "packages/computer-use-provider/src/controller.ts:348-363": [{ "text": "const event = this.record.append({ kind: \"action\", tool, action, risk: decision.risk,", "sha": "79f5863a27d1" }],
       "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],
       "packages/computer-use-provider/src/governance.ts:62-73": [{ "text": "export function createComputerUseAuthorizer(controller: ComputerUseController): OmegaPreActionAuthorizer {", "sha": "cf613ab09a3c" }],
-      "packages/computer-use-provider/src/session-record.ts:109": [{ "text": "if (!/^\\d{4,}\\.png$/.test(id)) return undefined;", "sha": "e8129a0c611e" }],
-      "packages/computer-use-provider/src/session-record.ts:116-128": [{ "text": "export interface ComputerUseSessionRecordOptions {", "sha": "add3e99db016" }],
-      "packages/computer-use-provider/src/session-record.ts:149-176": [{ "text": "/** Appends an event with the next sequence number and tells every subscriber. */", "sha": "f7845a1b72d1" }],
-      "packages/computer-use-provider/src/session-record.ts:179-195": [{ "text": "async appendScreenshot(png: Uint8Array, fields: { readonly tool?: string; readonly activeWindow?: string } = {}): Promise<ComputerUseEvent> {", "sha": "86ae6688b64d" }],
-      "packages/computer-use-provider/src/session-record.ts:197-211": [{ "text": "/** Every event so far, oldest first. */", "sha": "c260a1fc413f" }],
+      "packages/computer-use-provider/src/session-record.ts:102-118": [{ "text": "export function createDirectoryScreenshotStore(dir: string): ComputerUseScreenshotStore {", "sha": "253dd80c489c" }],
+      "packages/computer-use-provider/src/session-record.ts:114": [{ "text": "if (!/^\\d{4,}\\.png$/.test(id)) return undefined;", "sha": "e8129a0c611e" }],
+      "packages/computer-use-provider/src/session-record.ts:121-133": [{ "text": "export interface ComputerUseSessionRecordOptions {", "sha": "add3e99db016" }],
+      "packages/computer-use-provider/src/session-record.ts:154-181": [{ "text": "/** Appends an event with the next sequence number and tells every subscriber. */", "sha": "f7845a1b72d1" }],
+      "packages/computer-use-provider/src/session-record.ts:184-200": [{ "text": "async appendScreenshot(png: Uint8Array, fields: { readonly tool?: string; readonly activeWindow?: string } = {}): Promise<ComputerUseEvent> {", "sha": "86ae6688b64d" }],
       "packages/computer-use-provider/src/session-record.ts:20": [{ "text": "export const OMEGA_COMPUTER_USE_EVENT_PROTOCOL = \"omega-computer-use-event/v1\" as const;", "sha": "2418799702d2" }],
-      "packages/computer-use-provider/src/session-record.ts:218-230": [{ "text": "export function formatComputerUseEvent(event: ComputerUseEvent): string {", "sha": "15a8fa7629c4" }],
+      "packages/computer-use-provider/src/session-record.ts:202-216": [{ "text": "/** Every event so far, oldest first. */", "sha": "c260a1fc413f" }],
+      "packages/computer-use-provider/src/session-record.ts:223-235": [{ "text": "export function formatComputerUseEvent(event: ComputerUseEvent): string {", "sha": "15a8fa7629c4" }],
       "packages/computer-use-provider/src/session-record.ts:23-31": [{ "text": "export type ComputerUseEventKind =", "sha": "9df7108af981" }],
-      "packages/computer-use-provider/src/session-record.ts:34-46": [{ "text": "export interface ComputerUseScreenshotRef {", "sha": "cacc07942fa1" }],
-      "packages/computer-use-provider/src/session-record.ts:99-113": [{ "text": "export function createDirectoryScreenshotStore(dir: string): ComputerUseScreenshotStore {", "sha": "8ce93d3d2556" }]
+      "packages/computer-use-provider/src/session-record.ts:34-46": [{ "text": "export interface ComputerUseScreenshotRef {", "sha": "cacc07942fa1" }]
     }
   }
 }

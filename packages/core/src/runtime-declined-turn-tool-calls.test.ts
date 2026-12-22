@@ -5,6 +5,7 @@ import { ProviderRegistry } from "./models.js";
 import { OmegaRuntime } from "./runtime.js";
 import { defineTool, ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
+import { CONTROL_PROTOCOL_ARGUMENTS_ERROR } from "./tool-call-arguments.js";
 import type { AgentSpec, ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent, ToolCall } from "./types.js";
 
 /**
@@ -192,6 +193,25 @@ describe.each(["generate", "stream"] as const)("a decline beside tool calls (%s)
     expect(result.toolResults.map((toolResult) => [toolResult.id, toolResult.ok, toolResult.error])).toEqual([
       ["call_write", false, DECLINED]
     ]);
+  });
+});
+
+describe("protocol marker argument denials", () => {
+  it("marks the finished trace when the runtime refuses a guarded tool call", async () => {
+    const denied: ToolCall = {
+      ...writeCall,
+      arguments: {},
+      argumentsError: CONTROL_PROTOCOL_ARGUMENTS_ERROR
+    };
+    const scriptedRun = scripted([{ content: "No.", toolCalls: [denied] }, { content: "Done." }], "generate");
+    const { runtime, trace, executed } = harness(scriptedRun.provider);
+    const result = await runtime.run(agent, { input: "Write the note.", sessionId: "protocol-marker-denial" });
+
+    expect(executed).toEqual([]);
+    expect(result.toolResults).toMatchObject([{ id: "call_write", ok: false }]);
+    expect(trace.events.find((event) => event.kind === "tool.finished")?.data).toMatchObject({
+      callId: "call_write", ok: false, protocolMarkerDenied: true
+    });
   });
 });
 

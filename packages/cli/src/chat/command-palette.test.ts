@@ -792,13 +792,13 @@ describe("command palette release-phase discovery", () => {
       "/home",
       "/now",
       "/quickstart",
+      "/voice",
       "/help",
       "/actions",
       "/setup",
       "/components",
       "/activity",
-      "/release",
-      "/dogfood"
+      "/release"
     ]);
     expect(curatedNames).toEqual(expect.arrayContaining([
       "/terminal-setup",

@@ -10,6 +10,7 @@
  *   `--backend <backend> --model <model>`, so a missing key fails with that backend's own message.
  */
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
+import type { ChatAttachmentRef } from "../chat/attachment-input.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
 
@@ -18,6 +19,34 @@ export interface ChatPromptArgument {
   readonly text: string;
   /** The launch arguments without the prompt tokens. */
   readonly rest: readonly string[];
+}
+
+export interface ChatAttachmentArguments {
+  /** The launch arguments without attachment flags or their values. */
+  readonly rest: readonly string[];
+  /** Attachment paths in the order they appeared on the command line. */
+  readonly attachments: readonly ChatAttachmentRef[];
+}
+
+/** Extract repeatable launch-level --image and --attach flags without changing their order. */
+export function chatAttachmentArguments(args: readonly string[]): ChatAttachmentArguments {
+  const rest: string[] = [];
+  const attachments: ChatAttachmentRef[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]!;
+    const equals = token.indexOf("=");
+    const flag = equals < 0 ? token : token.slice(0, equals);
+    if (flag !== "--image" && flag !== "--attach") {
+      rest.push(token);
+      continue;
+    }
+    const value = equals < 0 ? args[index + 1] : token.slice(equals + 1);
+    if (value !== undefined && value.length > 0 && (equals >= 0 || !value.startsWith("--"))) {
+      attachments.push({ kind: flag === "--image" ? "image" : "file", path: value });
+      if (equals < 0) index += 1;
+    }
+  }
+  return { rest, attachments };
 }
 
 /**

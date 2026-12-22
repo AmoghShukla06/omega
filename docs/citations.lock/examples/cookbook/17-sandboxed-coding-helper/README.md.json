@@ -15,8 +15,8 @@
       "packages/core/src/sandbox.ts:6566": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/sandbox.ts:6749-6775": [{ "text": "* against the PATH the guard fixed. A name with a directory in it is not matched by its base name (a", "sha": "7825df90d851" }],
       "packages/core/src/sandbox.ts:685": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "65421bd0ef04" }],
-      "packages/core/src/sandbox.ts:830-844": [{ "text": "/**", "sha": "797fb48fc487" }],
-      "packages/core/src/sandbox.ts:925": [{ "text": "if (this.shellConfinement.requested === \"required\" && !this.shellConfinement.active) {", "sha": "db5692e72289" }],
+      "packages/core/src/sandbox.ts:830-844": [{ "text": "/**", "sha": "fb73d72b8b7a" }],
+      "packages/core/src/sandbox.ts:925": [{ "text": "const unconfined = this.shellConfinement.requested !== \"required\" ? undefined", "sha": "dc1e348d1639" }],
       "packages/core/src/sandbox.ts:936": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],
       "packages/core/src/types.ts:1350": [{ "text": "export interface SandboxPolicy {", "sha": "a94add566a53" }],
       "packages/core/src/worker-command-approval.ts:511": [{ "text": "", "sha": "e3b0c44298fc" }]
