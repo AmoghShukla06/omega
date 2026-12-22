@@ -216,7 +216,9 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   await exercisePresets(call, entries, options.run);
   const datasetBodyLimit = typeof bodyLimit === "number" && Number.isSafeInteger(bodyLimit) && bodyLimit > 0 && bodyLimit <= 16 * 1024 * 1024 ? bodyLimit : undefined;
   if (datasetBodyLimit === undefined) notApplicable.push("addDatasetRows 413");
-  await exerciseDatasets(call, entries, options.run, datasetBodyLimit);
+  // A 500 write failure requires fault injection and is not triggered on a healthy server.
+  notApplicable.push("addDatasetRows 500");
+  notApplicable.push(...await exerciseDatasets(call, entries, options.run, datasetBodyLimit));
   await exerciseEvaluators(call);
   notApplicable.push(...await exerciseRunEvaluations(call, samples?.runId));
   notApplicable.push(...await exerciseProjects(call));
@@ -249,7 +251,7 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push("putRunBreakpoints 422");
   // A bridge thread's namespace read the graph cannot answer (502) needs a LangGraph bridge entry; the bridge namespace-read tests exercise it.
   notApplicable.push("getThreadState 502", "getThreadHistory 502"); notApplicable.push(...await exerciseChatSessionTranscript(call)); // The chat session transcript route (shape-runs.ts).
-  if (runnable !== undefined) await exerciseFork(call, runnable);
+  if (runnable !== undefined) notApplicable.push(...await exerciseFork(call, runnable, typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 && limit <= 16 * 1024 * 1024 ? limit : undefined));
   await exerciseThreadImport(call, runnable);
   // The dev loop: the worker event stream (replayed, then open), and a run's drift (and a missing run's 404).
   await get("/studio/v1/dev/stream");

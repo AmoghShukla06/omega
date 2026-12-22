@@ -4,8 +4,9 @@
   "docs": {
     "examples/cookbook/27-website-and-database-knowledge/README.md": {
       "packages/core/src/contexts.ts:215-255": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
-      "packages/core/src/runtime.ts:10391-10394": [{ "text": "/**", "sha": "97b3cba5c54a" }],
-      "packages/core/src/runtime.ts:9364-9417": [{ "text": "} else if (review.decision.action === \"escalate\") {", "sha": "da574492f8c9" }],
+      "packages/core/src/runtime.ts:10109-10111": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
+      "packages/core/src/runtime.ts:10145": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
+      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/ingest/connector-crawl.ts:105-109": [{ "text": "/**", "sha": "c8aff34b8b3c" }],
       "packages/memory/src/ingest/connector-crawl.ts:117-119": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1c9480fe82a4" }],
       "packages/memory/src/ingest/connector-crawl.ts:17-22": [{ "text": "* ## What it does NOT do, said plainly", "sha": "a7f9a4cba783" }],
@@ -20,8 +21,8 @@
       "packages/memory/src/ingest/crawl-boilerplate.ts:80-82": [{ "text": "export const DEFAULT_BOILERPLATE_MIN_PAGES = 3;", "sha": "ddb06eff8262" }],
       "packages/memory/src/ingest/crawl-policy.ts:244-262": [{ "text": "export function inCrawlScope(url: string, scope: CrawlScope, seedHosts: readonly string[]): boolean {", "sha": "429380cd80b9" }],
       "packages/memory/src/ingest/html-sanitize.ts:40": [{ "text": "const CHROME_ELEMENTS = new Set([\"nav\", \"footer\", \"aside\", \"form\", \"menu\", \"dialog\", \"select\", \"datalist\"]);", "sha": "6d5833e4c51b" }],
-      "packages/memory/src/ingest/pipeline.ts:313-320": [{ "text": "if (value === null || typeof value !== \"object\") continue;", "sha": "0c61275beb29" }],
-      "packages/memory/src/ingest/pipeline.ts:451-490": [{ "text": "await previous;", "sha": "047e73f7564a" }],
+      "packages/memory/src/ingest/pipeline.ts:314-321": [{ "text": "if (value === null || typeof value !== \"object\") continue;", "sha": "0c61275beb29" }],
+      "packages/memory/src/ingest/pipeline.ts:452-491": [{ "text": "await previous;", "sha": "047e73f7564a" }],
       "packages/memory/src/ingest/puller-database.ts:105": [{ "text": "export function nodeSqliteClient(db: NodeSqliteLike, database = \"sqlite\"): MemoryDatabaseClient {", "sha": "44a366fa8a42" }],
       "packages/memory/src/ingest/puller-database.ts:47-82": [{ "text": "export function databasePuller(options: MemoryDatabasePullOptions): MemorySourcePuller {", "sha": "1e887f344bfc" }],
       "packages/memory/src/ingest/source-pull.ts:128": [{ "text": "export const DEFAULT_FEED_MAX_DOCUMENTS = 500;", "sha": "41e31bc7b12e" }],
@@ -30,7 +31,7 @@
       "packages/memory/src/ingest/source-pull.ts:218-278": [{ "text": "for await (const pulled of puller.pull()) {", "sha": "16487dea1aae" }],
       "packages/memory/src/ingest/source-pull.ts:273-283": [{ "text": "} catch (error) {", "sha": "d89518af5f78" }],
       "packages/memory/src/ingest/source-pull.ts:280-292": [{ "text": "if (truncated) {", "sha": "d032fb4f6a7b" }],
-      "packages/memory/src/stores/memory.ts:4804-4813": [{ "text": "// multi-tenant: the entry also names the global records restored (S4b, ruling 58(a))", "sha": "87821242b724" }]
+      "packages/memory/src/stores/memory.ts:6247-6264": [{ "text": "function renderLabelledContextMemory({ citation, record }: Pick<ContextPackEntry, \"citation\" | \"record\">, label = \"\", times = false, forms: ContextPackForms = {}, showSeq = false): string {", "sha": "a7e4ba78564e" }]
     }
   }
 }

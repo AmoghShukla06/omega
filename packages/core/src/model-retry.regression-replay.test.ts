@@ -42,7 +42,8 @@ describe("T0 R4 bounded transport replay", () => {
   });
 
   it("R4 explicitly pre-dispatch TLS failure retries once and completes", async () => {
-    const tls = Object.assign(new Error("fixture pre-dispatch TLS"), { code: "ERR_TLS_CERT_ALTNAME_INVALID", replaySafe: true });
+    // A handshake alert can clear on a new connection, so a replay-safe one is sent again.
+    const tls = Object.assign(new Error("fixture pre-dispatch TLS"), { code: "ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR", replaySafe: true });
     let calls = 0;
     const waits: number[] = [];
     const provider = createRetryingModelProvider(physical(async () => { if (++calls === 1) throw tls; return completed(); }), {
@@ -51,6 +52,19 @@ describe("T0 R4 bounded transport replay", () => {
     await expect(provider.generate(REQUEST)).resolves.toMatchObject({ content: "done" });
     expect(calls).toBe(2);
     expect(waits).toEqual([25]);
+  });
+
+  it("R4 a replay-safe certificate verification failure is not sent again", async () => {
+    // Waiting cannot repair a certificate that does not match the host: even marked replay-safe, it ends the call.
+    const tls = Object.assign(new Error("fixture pre-dispatch certificate"), { code: "ERR_TLS_CERT_ALTNAME_INVALID", replaySafe: true });
+    let calls = 0;
+    const waits: number[] = [];
+    const provider = createRetryingModelProvider(physical(async () => { calls++; throw tls; }), {
+      maxRetries: 3, baseDelayMs: 25, jitter: "none", sleep: async (ms) => { waits.push(ms); }
+    });
+    await expect(provider.generate(REQUEST)).rejects.toBe(tls);
+    expect(calls).toBe(1);
+    expect(waits).toEqual([]);
   });
 
   it("R4 429 Retry-After advances the injected clock and releases the refused hold", async () => {

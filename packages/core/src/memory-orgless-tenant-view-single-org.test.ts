@@ -23,7 +23,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 function scratchDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "omega-ome1045-view-"));
+  const dir = mkdtempSync(join(tmpdir(), "omega-ref1045-view-"));
   dirs.push(dir);
   return dir;
 }
@@ -38,7 +38,7 @@ const OPENERS: ReadonlyArray<readonly [string, () => Promise<Store>]> = [
 ];
 
 const note = (scope: MemoryScope, identity: MemoryScopeIdentity, content: string) =>
-  ({ scope, ...identity, content, tags: ["ome1045-view"], importance: 0.5 }) as Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
+  ({ scope, ...identity, content, tags: ["ref1045-view"], importance: 0.5 }) as Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
 const ARI_USER = "Synthetic ari user note";
 const ARI_WORKSPACE = "Synthetic ari workspace note";
 const ARI_SESSION = "Synthetic ari session note";

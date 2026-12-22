@@ -40,20 +40,20 @@ async function runShellOnce(profile: HarnessProfile, command: string) {
 
 describe("profile toolOutputChars", () => {
   it("decides how much of a command's output the model sees inline; unset keeps core's default", async () => {
-    // `seq 1 3000` prints 13,893 characters: within core's 25,000 default, over a 2,000 budget.
-    const unset = await runShellOnce(leanProfile(), "seq 1 3000");
+    // `seq 1 2000` prints 8,893 characters: within core's 10,000 default, over a 2,000 budget.
+    const unset = await runShellOnce(leanProfile(), "seq 1 2000");
     expect(unset.result.status).toBe("completed");
-    expect(unset.toolMessage).toMatch(/2999\\+n3000\\+n\\*"/u);
+    expect(unset.toolMessage).toMatch(/1999\\+n2000\\+n\\*"/u);
     expect(unset.toolMessage).not.toContain("chars omitted");
     expect(existsSync(join(unset.workdir, COMMAND_OUTPUT_SPILL_DIR))).toBe(false);
 
-    const small = await runShellOnce(leanProfile({ toolOutputChars: 2_000 }), "seq 1 3000");
+    const small = await runShellOnce(leanProfile({ toolOutputChars: 2_000 }), "seq 1 2000");
     expect(small.result.status).toBe("completed");
     expect(small.toolMessage).toContain("chars omitted (lines");
     expect(small.toolMessage).toContain("Continue with file_read");
     const saved = readdirSync(join(small.workdir, COMMAND_OUTPUT_SPILL_DIR)).filter((name) => name.endsWith(".txt"));
     expect(saved).toHaveLength(1);
-    expect(readFileSync(join(small.workdir, COMMAND_OUTPUT_SPILL_DIR, saved[0]!), "utf8")).toBe(seq(3_000));
+    expect(readFileSync(join(small.workdir, COMMAND_OUTPUT_SPILL_DIR, saved[0]!), "utf8")).toBe(seq(2_000));
   });
 
   it("does not list the output the tools saved as the agent's artifacts", async () => {

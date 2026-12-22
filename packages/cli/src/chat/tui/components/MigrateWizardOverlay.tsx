@@ -2,6 +2,7 @@ import { Box, Text, useInput } from "ink";
 import type { MigrationPlan } from "../../../migrate/types.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface MigrateWizardOverlayProps extends WithTheme {
   readonly plan: MigrationPlan;
@@ -58,7 +59,7 @@ export function MigrateWizardOverlay({
     { isActive: onApply !== undefined || onDryRun !== undefined || onRollback !== undefined || onClose !== undefined }
   );
 
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
 
   return (
     <Box

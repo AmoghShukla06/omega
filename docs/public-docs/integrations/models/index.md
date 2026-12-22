@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6859-7033`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9907-9962`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6945-7123`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10031-10086`.
 
 </details>
 
@@ -240,7 +240,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 | `openai/api` | OpenAI | responses | `https://api.openai.com/v1` | api-key | `OPENAI_API_KEY` | `gpt-4o` | yes |
 | `openai/codex` | OpenAI | responses | `https://chatgpt.com/backend-api/codex` | oauth | — | `gpt-5.6-terra` | no |
 | `google/vertex` | Google (Gemini) | vertex-gemini-stream | `https://{region}-aiplatform.googleapis.com` | service-account | — | `gemini-3.5-flash` | no |
-| `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-2.5-flash` | yes |
+| `google/api` | Google (Gemini) | chat-completions | `https://generativelanguage.googleapis.com/v1beta/openai` | api-key, oauth | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | yes |
 | `groq/api` | Groq | chat-completions | `https://api.groq.com/openai/v1` | api-key | `GROQ_API_KEY` | `openai/gpt-oss-120b` | yes |
 | `openrouter/api` | OpenRouter | chat-completions | `https://openrouter.ai/api/v1` | api-key, oauth | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | yes |
 | `xai/api` | xAI (Grok) | chat-completions | `https://api.x.ai/v1` | api-key, oauth | `XAI_API_KEY` | `grok-4.3` | yes |
@@ -278,7 +278,7 @@ A dash means the registry has no fact for that model, and a route treats it as u
 
 <details><summary>Source</summary>
 
-`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-530`.
+`BUILTIN_PROVIDERS` and `BUILTIN_ENDPOINTS`: `packages/core/src/model-registry/builtin-providers.ts:36-572`.
 
 </details>
 
@@ -374,6 +374,8 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 | `gemini:gemini-4` | $2.00 | $12.00 |
 | `google:gemini-4-pro` | $2.00 | $12.00 |
 | `gemini:gemini-4-pro` | $2.00 | $12.00 |
+| `google:gemini-3.5-flash-lite` | $0.30 | $2.50 |
+| `gemini:gemini-3.5-flash-lite` | $0.30 | $2.50 |
 | `deepseek:deepseek-flash` | $0.30 | $1.20 |
 | `deepseek:deepseek-chat` | $0.28 | $0.42 |
 | `deepseek:deepseek-reasoner` | $0.28 | $0.42 |
@@ -487,6 +489,7 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 | `google:gemini-3.1-flash-lite`, `gemini:gemini-3.1-flash-lite`, `google:gemini-3.1-flash-lite-preview`, `gemini:gemini-3.1-flash-lite-preview` | $0.25 | $0.025 | — | $1.50 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
 | `google:gemini-3.1-pro-preview`, `gemini:gemini-3.1-pro-preview` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
 | `google:gemini-4`, `gemini:gemini-4`, `google:gemini-4-pro`, `gemini:gemini-4-pro` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-3.5-flash-lite`, `gemini:gemini-3.5-flash-lite` | $0.30 | $0.03 | — | $2.50 | [Google AI for Developers](https://aistudio.google.com/docs/pricing.md), read 2026-12-18 | yes |
 | `deepseek:deepseek-flash` | $0.30 | $0.006 | — | $1.20 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing.md), read 2026-12-15 | yes |
 | `deepseek:deepseek-chat` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
 | `deepseek:deepseek-reasoner` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
@@ -531,7 +534,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-256`, `packages/core/src/model-list-prices.ts:260-279`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:117-133`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-260`, `packages/core/src/model-list-prices.ts:264-283`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-209`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:118-134`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 
@@ -550,7 +553,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6859-6869`, `packages/core/src/models.ts:7079-7107`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1056-1058`. What each provider accepts: `packages/core/src/models.ts:1072-1073`, `packages/core/src/models.ts:1111`, `packages/core/src/models.ts:2280`, `packages/core/src/models.ts:4392`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5188-5197`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
+The routes: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7169-7197`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1061-1063`. What each provider accepts: `packages/core/src/models.ts:1121-1122`, `packages/core/src/models.ts:1160`, `packages/core/src/models.ts:2347`, `packages/core/src/models.ts:4466`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5262-5271`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`.
 
 </details>
 

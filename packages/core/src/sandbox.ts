@@ -1018,7 +1018,7 @@ export class LocalSandbox implements Sandbox {
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
     const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
-    if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
       if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, targetCmd.command, ...targetCmd.args] };

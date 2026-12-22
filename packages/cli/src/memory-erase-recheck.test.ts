@@ -17,7 +17,7 @@ const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function scratch(): Promise<{ readonly file: string; readonly receipts: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-recheck-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-recheck-")); dirs.push(dir);
   return { file: path.join(dir, "memory.json"), receipts: path.join(dir, "receipts") };
 }
 

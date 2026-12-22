@@ -221,7 +221,7 @@ Release 2.4.0
 
 <details><summary>Source</summary>
 
-An approval step with no decision returns a `waiting` state with its reason and input; with one, it outputs `approved` and `reason`: `packages/core/src/workflow.ts:3977-4040`. An agent step whose spec lists `tools: []` runs with no tools: `packages/core/src/workflow.ts:2648-2656`.
+An approval step with no decision returns a `waiting` state with its reason and input; with one, it outputs `approved` and `reason`: `packages/core/src/workflow.ts:3987-4050`. An agent step whose spec lists `tools: []` runs with no tools: `packages/core/src/workflow.ts:2650-2658`.
 
 </details>
 
@@ -402,7 +402,7 @@ The same holds for every step: one that was running when the process died runs a
 
 <details><summary>Source</summary>
 
-The runner awaits `onEvent`, and emits each round's checkpoint before it schedules the next round: `packages/core/src/workflow.ts:1938-1951`, `packages/core/src/workflow.ts:3319-3328`.
+The runner awaits `onEvent`, and emits each round's checkpoint before it schedules the next round: `packages/core/src/workflow.ts:1938-1951`, `packages/core/src/workflow.ts:3329-3338`.
 
 </details>
 

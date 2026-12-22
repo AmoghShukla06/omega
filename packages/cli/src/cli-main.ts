@@ -914,6 +914,16 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "project") {
+    const { projectArchiveCommand, projectArchiveHelp } = await import("./project-archive.js");
+    if (requestsHelp(args.slice(1))) {
+      process.stdout.write(`${projectArchiveHelp()}\n`);
+      return;
+    }
+    process.exitCode = await projectArchiveCommand(args.slice(1));
+    return;
+  }
+
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
@@ -925,7 +935,6 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     command === "mcp" ||
     command === "first-run" ||
     command === "firstrun" ||
-    (command !== undefined && !/^[a-z]/.test(command)) ||
     (command === "memory" && (args[1] === "key" || args[1] === "keys"));
   if (!skipAutoMigration) {
     const [{ ensureOmegaUserDataMigrated }, { resolveChatWorkspaceFlag }] = await Promise.all([import("./user-data-migration.js"), import("./user-data-migration-probe.js")]);
@@ -1622,8 +1631,12 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
   };
-  const mcpRefusals = (await import("./run-mcp.js")).runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
-    (line) => { process.stdout.write(line); }, { recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
+  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate } = await import("./chat/directory-trust.js");
+  let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
+  try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
+  catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
+  const mcpRefusals = runMcpMod.runMcpRefusalTap(hasFlag(args, "--json")), events = eventMode ? (await import("./event-stream.js")).createEventStream( // mcpRefusals: one stderr line for the first refused call per gated MCP server
+    (line) => { process.stdout.write(line); }, { approvals: mcpApproval !== undefined, recordArguments: process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0", refusalReason: (name) => mcpRefusals.reason(name) }
   ) : undefined;
   let eventRunId: string | undefined;
   const localTrace: Pick<InMemoryTraceSink, "record" | "list"> = events === undefined ? mcpRefusals.tee(trace) : {
@@ -1659,6 +1672,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     memory: runMemory,
     trace: teeWithDefaultTraceEgress(localTrace),
     ...capabilities,
+    ...(mcpApproval !== undefined ? { approveTool: runMcpMod.createRunMcpApprovalHandler({ ...mcpApproval, json: hasFlag(args, "--json"), trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({ workspaceRoot: process.cwd(), env: process.env }) }) } : {}), // standing grants only in a trusted cwd
     ...(contextStorePath !== undefined ? { contextVersions: new FileContextVersionRegistry(contextStorePath) } : {}), ...runContextRepairPolicyOptions(repairPolicies),
     ...(contractPolicy !== undefined ? { contractPolicy } : {}),
     ...(routePolicy !== undefined ? { routePolicyStore: routePolicy.store } : {})
@@ -2010,7 +2024,7 @@ async function contractSpec(args: string[]): Promise<number> {
   // merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? args[0] ?? "omega.agent.json";
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
+  const agent = parseAgentSpec(await (await import("./run-spec-file.js")).readRunSpecJson(specPath, "omega contract"));
   // `--backend` resolves the provider the way `omega run` does and stands in for the spec's model; `--provider` keeps its own.
   let provider: ProviderSetup;
   let contractAgent = agent;
@@ -10006,6 +10020,8 @@ First-run chat path:
   omega chat
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
+  omega project export <archive> [--json]            export local chat state as a portable snapshot
+  omega project import <archive> [--json]            import a snapshot into the current workspace
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
 ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
@@ -10015,6 +10031,7 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators apply <suite.json> --evaluator <name>[,<name>...] --out <new-suite.json> [--store <dir>]
   omega evaluators push <name> [--description <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json] [--store <dir>]
   omega evaluators pull <name>[@<version>] [--force] [--server <url> --token-file <path>] [--timeout <s>] [--json] [--store <dir>]
+  omega experiment import <result.json> --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json]
   omega experiment list [--server <url> --token-file <path>] [--timeout <s>] [--json]
   omega experiment get <id> [--server <url> --token-file <path>] [--timeout <s>] [--json]
   omega experiment compare <id> --baseline <id> [--server <url> --token-file <path>] [--timeout <s>] [--fail-on-regression] [--json]
@@ -10036,6 +10053,9 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
   omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega assistants count [--entry <id>] [--name <text>] [--metadata <json>] [--json] [--server <url> --token-file <path>]
+  omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] [--server <url> --token-file <path>]
+  omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] [--server <url> --token-file <path>]
+  omega assistants delete <id> [--delete-threads] [--json] [--server <url> --token-file <path>]
   omega team add <agentId> --entry <id> [--json] [--server <url> --token-file <path>]
   omega team list --entry <id> [--json] [--server <url> --token-file <path>]
   omega prices list [--json] [--server <url> --token-file <path>]
@@ -10043,13 +10063,15 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega prices rm <model> --yes [--json] [--server <url> --token-file <path>]
   omega store namespaces [--prefix <json array>] [--suffix <json array>] [--max-depth <n>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega store get <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
+  omega store put <key> --namespace <json array> --value <json object> [--ttl-seconds <n>] [--json] [--server <url> --token-file <path>]
+  omega store delete <key> --namespace <json array> [--json] [--server <url> --token-file <path>]
   omega store search --namespace-prefix <json array> [--query <text>] [--filter <json object>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega interrupts list [--status pending|resolved|withdrawn|all] [--thread <id>] [--run <id>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega interrupts get <interruptId> [--json] [--server <url> --token-file <path>]
   omega interrupts resolve <interruptId> (--approve [--edit <name>=<json>]... [--edits-file <path>] | --reject | --continue | --answer <json> | --answer-file <path>) [--reason <text>] [--json] [--server <url> --token-file <path>]\n  omega approvals list [--status pending|resolved|withdrawn|expired|all] [--run <id>] [--thread <id>] [--kind tool|interrupt|orchestration-script|studio-decision] [--limit <n>] [--cursor <c>] [--json] [--server <url> --token-file <path>]\n  omega approvals get <approvalId> [--json] [--server <url> --token-file <path>]\n  omega approvals decide <approvalId> (--approve | --deny --reason <text> | --edit <key=value> ... | --edits-file <path> | --respond <text> | --answer <json> | --continue) [--reason <text>] [--subject-sha256 <hex>] [--json] [--server <url> --token-file <path>]\n  omega team stop-reply <teamId> <messageId> [--reason <text>]
   omega profiles list [--json]
   omega profiles show [name] [--json]
-  omega profiles create <name> [--label <text>]
+  omega profiles create|new <name> [--label <text>]
   omega profiles use <name>
   omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]
   omega profiles connection show [name] [--json]
@@ -10238,7 +10260,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega completions install [shell]   per-shell instructions for loading that script
   omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-  omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
+  omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
@@ -10264,7 +10286,11 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
 ${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
-  omega evolve [--dry-run] [--apply] [status] [--json]
+  omega evolve [--dry-run] [--apply] [--json]
+  omega evolve status [--state <evolution-state.json>] [--json]
+  omega fleet approvals list
+  omega fleet approvals approve <id>
+  omega fleet approvals reject <id>
   omega telemetry [status|on|off] [--json]
   omega setup
   ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
@@ -11208,6 +11234,9 @@ export function writeStderrUnmasked(text: string): void {
   (originalStderrWrite ?? process.stderr.write).call(process.stderr, text);
 }
 
+/** The bin prints a Studio boundary refusal's refused file and admitted directories under its message (boundary-refusal-details.ts). */
+export { boundaryRefusalDetailLines } from "./boundary-refusal-details.js";
+
 let outputMaskedUntilExit = false;
 let originalStderrWrite: typeof process.stderr.write | undefined;
 
@@ -12079,7 +12108,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
     await fn();
   } catch (error) {
     threw = true;
-    if (telemetry.isEnabled()) {
+    if (telemetry.isEnabled() && !telemetryMod.isExpectedCliUserError(error)) {
       telemetry.captureCrash("cli_crash", error, {
         subcommand: safeSubcommand,
         surface,

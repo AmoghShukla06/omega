@@ -215,7 +215,7 @@ describe("omega web: a tool that is not Omega's own is refused unless its source
     for (const name of ["shell", "terminal_exec"]) {
       for (const provenance of [mcp, undefined]) {
         const decision = await createWebApprovalHandler({ trustAllowsAutoApprovals: () => true })(request(name, { command: "rm -rf /tmp/x" }, highRisk(provenance)));
-        expect(decision, `${name} ${provenance?.kind ?? "none"}`).toEqual({ approved: false, reason: "Denied: high-risk command requires interactive approval (web is non-interactive)." });
+        expect(decision, `${name} ${provenance?.kind ?? "none"}`).toEqual({ approved: false, reason: "Denied: command requires interactive approval (outside_workspace_path); web is non-interactive." });
       }
     }
   });

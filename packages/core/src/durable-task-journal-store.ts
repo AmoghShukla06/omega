@@ -234,8 +234,8 @@ function parseFastJournalRecord(item: unknown): OmegaDurableTaskJournalRecord | 
 
 export interface FileOmegaDurableTaskJournalStoreOptions {
   /**
-   * Opt-in cap on completed-epoch (`succeeded`/`compensated`) records before a save prunes older ones. Default: `Infinity`
-   * (disabled). Under a finite cap, epochs paused at a step boundary or waiting on approval without a pending record can be evicted.
+   * Cap on completed-epoch (`succeeded`/`compensated`) records before a save prunes older ones. Default: `4096`
+   * (pass `Infinity` to disable). Under a finite cap, epochs paused at a step boundary or waiting on approval without a pending record can be evicted once older than `minTerminalRecordAgeMs`.
    */
   readonly maxTerminalRecords?: number;
   /**
@@ -247,15 +247,15 @@ export interface FileOmegaDurableTaskJournalStoreOptions {
   readonly autoCompactDeadLines?: number;
 }
 
-const DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS = Number.POSITIVE_INFINITY;
+const DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS = 4096;
 const DEFAULT_AUTO_COMPACT_DEAD_LINES = 1024;
 const DEFAULT_MIN_TERMINAL_JOURNAL_RECORD_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Append-only JSONL journal store with an in-memory index and incremental tail sync.
  * Transparently reads and migrates legacy v1 JSON (`{ version: 1, records: [...] }`) files on first write.
- * When `maxTerminalRecords` is a finite cap and more terminal records are held, a save prunes the oldest completed-epoch
- * records older than `minTerminalRecordAgeMs`; every `autoCompactDeadLines` superseded lines, a save rewrites the file whole.
+ * By default (`maxTerminalRecords = 4096`), a save prunes the oldest completed-epoch records older than
+ * `minTerminalRecordAgeMs` once over the cap; every `autoCompactDeadLines` superseded lines, a save rewrites the file whole.
  */
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
   private readonly records = new Map<string, OmegaDurableTaskJournalRecord>();
@@ -309,8 +309,8 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
       let prunedExcess = false;
       if (this.records.size > this.maxTerminalRecords && this.records.size >= this.nextEvictionCheckSize) {
         prunedExcess = this.evictExcessTerminalUnlocked() > 0;
-        // Records too young to prune stay; look again only after the index grows by a quarter of the cap.
-        this.nextEvictionCheckSize = this.records.size + Math.max(1, Math.floor(this.maxTerminalRecords / 4));
+        // nextEvictionCheckSize is updated inside evictExcessTerminalUnlocked to avoid skipping the cap boundary
+        // when active records pushed records.size past maxTerminalRecords before completedCount exceeded it.
       }
       if (this.legacyFormat || this.hasTornTail || prunedExcess || this.deadLinesSinceCompact >= this.autoCompactDeadLines) {
         await this.compactUnlocked();
@@ -549,14 +549,14 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
       const updated = Date.parse(record.updatedAt);
       if (Number.isFinite(updated) && updated <= cutoff) eligible.push(record);
     }
-    if (completedCount <= this.maxTerminalRecords || eligible.length === 0) return 0;
+    const quarterCap = Math.max(1, Math.floor(this.maxTerminalRecords / 4));
+    if (completedCount <= this.maxTerminalRecords) { this.nextEvictionCheckSize = this.records.size + (this.maxTerminalRecords + 1 - completedCount); return 0; }
+    if (eligible.length === 0) { this.nextEvictionCheckSize = this.records.size + quarterCap; return 0; }
     eligible.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.idempotencyKey.localeCompare(b.idempotencyKey));
-    const targetKeep = Math.max(1, Math.floor(this.maxTerminalRecords * 0.75));
-    const toRemove = Math.min(eligible.length, completedCount - targetKeep);
-    for (let index = 0; index < toRemove; index += 1) {
-      this.records.delete(eligible[index]!.idempotencyKey);
-    }
-    return toRemove;
+    const toRemove = Math.min(eligible.length, completedCount - Math.max(1, Math.floor(this.maxTerminalRecords * 0.75)));
+    for (let index = 0; index < toRemove; index += 1) this.records.delete(eligible[index]!.idempotencyKey);
+    const remaining = completedCount - toRemove;
+    this.nextEvictionCheckSize = this.records.size + (remaining <= this.maxTerminalRecords ? this.maxTerminalRecords + 1 - remaining : quarterCap); return toRemove;
   }
 }
 
@@ -699,7 +699,20 @@ export function mergeOmegaDurableTaskJournalRecord(
       );
     }
   }
-  if (isLegalJournalTransition(current.status, next.status) || retryingPreExecutionMediaDenial || isStepClaimTakeover(current, next) || reclaimingToolNodePause) {
+  if (retryingPreExecutionMediaDenial && typeof current.metadata?.journalClaimId === "string" &&
+      next.metadata !== undefined && Object.hasOwn(next.metadata, "journalReclaimOf") &&
+      next.metadata.journalReclaimOf !== current.metadata.journalClaimId) {
+    throw new Error(
+      `Omega durable-task journal transition conflict for ${next.idempotencyKey}: reclaim claim does not match current journalClaimId.`
+    );
+  }
+  const reclaimingJournalClaim =
+    current.status === "started" &&
+    next.status === "started" &&
+    typeof current.metadata?.journalClaimId === "string" &&
+    typeof next.metadata?.journalReclaimOf === "string" &&
+    next.metadata.journalReclaimOf === current.metadata.journalClaimId;
+  if (isLegalJournalTransition(current.status, next.status) || retryingPreExecutionMediaDenial || isStepClaimTakeover(current, next) || reclaimingToolNodePause || reclaimingJournalClaim) {
     return {
       ...next,
       recordId: current.recordId,
@@ -733,7 +746,24 @@ function isStepClaimTakeover(current: OmegaDurableTaskJournalRecord, next: Omega
   const nextClaim = omegaDurableTaskStepClaimOf(next.metadata);
   if (nextClaim === undefined) return false;
   const currentClaim = omegaDurableTaskStepClaimOf(current.metadata);
-  return currentClaim === undefined ? nextClaim.takesOver === undefined : nextClaim.takesOver === currentClaim.id;
+  if (currentClaim !== undefined) {
+    return nextClaim.takesOver === currentClaim.id;
+  }
+  // If the current started record already holds a driver journalClaimId (e.g. a resumed call),
+  // a claim naming nothing (`takesOver === undefined`) cannot overwrite it unless it explicitly
+  // matches `journalReclaimOf` against the record it read.
+  const currentJournalClaimId =
+    current.metadata !== undefined && Object.hasOwn(current.metadata, "journalClaimId")
+      ? current.metadata.journalClaimId
+      : undefined;
+  if (typeof currentJournalClaimId === "string") {
+    const reclaimOf =
+      next.metadata !== undefined && Object.hasOwn(next.metadata, "journalReclaimOf")
+        ? next.metadata.journalReclaimOf
+        : undefined;
+    return typeof reclaimOf === "string" && reclaimOf === currentJournalClaimId;
+  }
+  return nextClaim.takesOver === undefined;
 }
 
 /** A call that paused the run with a ToolSuspension (tool-suspension.ts): its resumed run may claim the step again. */

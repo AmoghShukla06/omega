@@ -9,7 +9,7 @@ import { createBaselineBashTools } from "./baseline-bash-tools.js";
 const dirs: string[] = [];
 
 function makeNoRgBinDir(): string {
-  const binDir = mkdtempSync(path.join(tmpdir(), "omega-ome1581-norg-bin-"));
+  const binDir = mkdtempSync(path.join(tmpdir(), "omega-ref1581-norg-bin-"));
   dirs.push(binDir);
   for (const bin of ["bash", "sh", "find", "head", "sort"]) {
     try {
@@ -23,7 +23,7 @@ function makeNoRgBinDir(): string {
 }
 
 function makeGitRepo(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1581-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1581-"));
   dirs.push(dir);
   execFileSync("git", ["init", "-q"], { cwd: dir });
   mkdirSync(path.join(dir, "src"), { recursive: true });

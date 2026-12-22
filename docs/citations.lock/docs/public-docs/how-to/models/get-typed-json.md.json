@@ -3,16 +3,16 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/get-typed-json.md": {
-      "packages/core/src/framework.ts:2188-2254": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "1e80bd4858fd" }],
-      "packages/core/src/framework.ts:2283-2312": [{ "text": "// A refused or pending handoff is not an answer, and a repair turn cannot route it: report it, with no repair.", "sha": "3033fa736b99" }],
-      "packages/core/src/framework.ts:3452-3479": [{ "text": "", "sha": "f58a5067f38e" }],
-      "packages/core/src/framework.ts:3508-3521": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
-      "packages/core/src/framework.ts:5244-5278": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
-      "packages/core/src/framework.ts:5280-5330": [{ "text": "}", "sha": "25d81d598383" }],
-      "packages/core/src/framework.ts:5410-5447": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
-      "packages/core/src/framework.ts:7808-7839": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
-      "packages/core/src/framework.ts:7897-7910": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
-      "packages/core/src/runtime.ts:906-941": [{ "text": "return undefined;", "sha": "85d9dba17875" }]
+      "packages/core/src/framework.ts:2216-2282": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "1e80bd4858fd" }],
+      "packages/core/src/framework.ts:2311-2340": [{ "text": "// A refused or pending handoff is not an answer, and a repair turn cannot route it: report it, with no repair.", "sha": "3033fa736b99" }],
+      "packages/core/src/framework.ts:3480-3507": [{ "text": "", "sha": "f58a5067f38e" }],
+      "packages/core/src/framework.ts:3536-3549": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
+      "packages/core/src/framework.ts:5272-5306": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
+      "packages/core/src/framework.ts:5308-5358": [{ "text": "}", "sha": "25d81d598383" }],
+      "packages/core/src/framework.ts:5438-5475": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
+      "packages/core/src/framework.ts:7836-7867": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
+      "packages/core/src/framework.ts:7925-7938": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
+      "packages/core/src/runtime.ts:907-942": [{ "text": "return undefined;", "sha": "85d9dba17875" }]
     }
   }
 }

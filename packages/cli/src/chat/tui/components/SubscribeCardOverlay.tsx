@@ -9,6 +9,7 @@ import {
 import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface SubscribeCardOverlayProps extends WithTheme {
   readonly data: SubscribeViewData;
@@ -47,7 +48,7 @@ export function SubscribeCardOverlay({
 
   const safeSubUrl = sanitizeLinkUrl(data.subscribeUrl);
   const safeTopUpUrl = sanitizeLinkUrl(data.topUpUrl);
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const activeLc = normalizeFutureAgiPlanId(data.activePlan);
 
   return (

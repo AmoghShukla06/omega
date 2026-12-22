@@ -48,7 +48,7 @@ async function seeded(kind: Kind, ids: Ids, tenancy: "single-org" | "multi-tenan
     await store.restoreSnapshot(await writer.exportSnapshot());
     return store;
   }
-  const directory = await mkdtemp(join(tmpdir(), "omega-ome989-")); directories.push(directory);
+  const directory = await mkdtemp(join(tmpdir(), "omega-ref989-")); directories.push(directory);
   const path = join(directory, "memory.json");
   const writer = new FileMemoryStore(path, { embedder: null });
   for (const row of turns(ids)) await writer.put(row);

@@ -1,0 +1,8 @@
+{
+  "name": "vercel-ai-starter",
+  "entries": [],
+  "bridge": {
+    "command": ["node", "server.mjs"],
+    "env": ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL"]
+  }
+}

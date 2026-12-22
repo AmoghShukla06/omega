@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1200-1212`, `packages/core/src/runtime.ts:11138-11210`, `packages/memory/src/stores/memory.ts:13683-13785`. The three write sites: `packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:7887-7919`, `packages/core/src/runtime.ts:9316-9334`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1200-1212`, `packages/core/src/runtime.ts:11940-12046`, `packages/memory/src/stores/memory.ts:13863-13965`. The three write sites: `packages/core/src/runtime.ts:3839-3860`, `packages/core/src/runtime.ts:8129-8161`, `packages/core/src/runtime.ts:9666-9684`.
 
 </details>
 
@@ -684,7 +684,7 @@ ordinary prose: []
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/poison-heuristics.ts:35-135`.
+`packages/memory/src/guards/poison-heuristics.ts:35-162`.
 
 </details>
 
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12766-12777`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12915-12926`.
 
 </details>
 
@@ -945,7 +945,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11275-11292`.
+`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11642-11659`.
 
 </details>
 
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8592`, `packages/core/src/runtime.ts:8616`.
+`packages/memory/src/ingest/pipeline.ts:1387-1443`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8925`, `packages/core/src/runtime.ts:8951`.
 
 </details>
 

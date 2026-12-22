@@ -6,7 +6,7 @@ import { layoutDecisionProjection, projectRedactedDecisionField } from "./decisi
 import { buildK1Display, k1OriginalRedactions, type K1DisplayEnvelope, type K1SemanticIdentity,
   type K1FieldInput, type K1SourceSpan, type K1Part, type K1ByteDomain, type K1Line,
   type K1Requirement, type K1Problem } from "./decision-surface-envelope.js";
-import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { countAddedRedactionSpans, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 
 /**
  * F4 — what a person approves when Omega wants to change a file: the CHANGE, as a diff.
@@ -136,6 +136,57 @@ export function editApprovalPreview(
   return diff.length > 0 ? diff : capLines(literalEditLines(edits), maxLines);
 }
 
+export interface WriteApprovalPreviewResult {
+  readonly text: string;
+  readonly maskedSpanCount: number;
+}
+
+/**
+ * The reviewable body for a `file_write` approval together with the number of sensitive spans
+ * masked while building it: a unified diff against the current file, or — for a new file — its
+ * lines, headed by the line count so a long file is never mistaken for a short one.
+ */
+export function writeApprovalPreviewWithCount(
+  path: string,
+  current: string | undefined,
+  proposed: string,
+  maxLines = APPROVAL_PREVIEW_MAX_LINES
+): WriteApprovalPreviewResult {
+  if (current === undefined) {
+    // K1-M1 compatibility display: project the entire original before any split.
+    // This string remains non-authoritative; K1 grants use the mapped builder.
+    const redactions = k1OriginalRedactions(k1Field("f0", proposed, ["proposed"]));
+    const maskedSpanCount = redactions.reduce(
+      (sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(proposed, redaction.replacement)),
+      0
+    );
+    const projection = projectRedactedDecisionField("f0", proposed, () => redactions);
+    const shown = layoutDecisionProjection(projection, "preview").text;
+    const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
+    const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
+    const header = `@@ new file · ${count} line${count === 1 ? "" : "s"} @@`;
+    return {
+      text: capLines([header, ...lines.map((line) => `+${line}`)], maxLines),
+      maskedSpanCount
+    };
+  }
+  if (current === proposed) {
+    return {
+      text: "@@ no change — the content is identical to the file @@",
+      maskedSpanCount: 0
+    };
+  }
+  const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
+  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file. That line is
+  // not a review, so the card never unlocks a grant for it (REG2-001), whatever maxLines asked for.
+  return {
+    text: diff.length > 0
+      ? diff
+      : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`,
+    maskedSpanCount: 0
+  };
+}
+
 /**
  * The reviewable body for a `file_write` approval: a unified diff against the current file, or — for a
  * new file — its lines, headed by the line count so a long file is never mistaken for a short one.
@@ -146,26 +197,7 @@ export function writeApprovalPreview(
   proposed: string,
   maxLines = APPROVAL_PREVIEW_MAX_LINES
 ): string {
-  if (current === undefined) {
-    // K1-M1 compatibility display: project the entire original before any split.
-    // This string remains non-authoritative; K1 grants use the mapped builder.
-    const projection = projectRedactedDecisionField("f0", proposed, () =>
-      k1OriginalRedactions(k1Field("f0", proposed, ["proposed"])));
-    const shown = layoutDecisionProjection(projection, "preview").text;
-    const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
-    const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
-    const header = `@@ new file · ${count} line${count === 1 ? "" : "s"} @@`;
-    return capLines([header, ...lines.map((line) => `+${line}`)], maxLines);
-  }
-  if (current === proposed) {
-    return "@@ no change — the content is identical to the file @@";
-  }
-  const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
-  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file. That line is
-  // not a review, so the card never unlocks a grant for it (REG2-001), whatever maxLines asked for.
-  return diff.length > 0
-    ? diff
-    : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
+  return writeApprovalPreviewWithCount(path, current, proposed, maxLines).text;
 }
 
 // K1 producers use an identity whose raw snapshot contains { path, current,

@@ -5,6 +5,7 @@ import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface GatewayModelPickerProps extends WithTheme {
   readonly models: readonly GatewayCatalogModel[];
@@ -95,7 +96,7 @@ export function GatewayModelPicker({
     }
   }, { isActive: true });
 
-  const maxWidth = columns !== undefined && columns > 20 ? Math.min(columns, 118) : undefined;
+  const maxWidth = boundedOverlayWidth(columns, 118);
 
   return (
     <Box

@@ -7,12 +7,13 @@
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:72-74": [{ "text": "const body = await readJson(req);", "sha": "5e00ed8ff8cc" }],
       "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:97": [{ "text": "res.on(\"close\", () => caller.abort());", "sha": "6f80a83393af" }],
       "packages/core/src/approval-arguments.ts:55-88": [{ "text": "export function settleApprovalDecision(", "sha": "95023c093f29" }],
-      "packages/core/src/permissions.ts:1136-1141": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "80c764f71d6e" }],
+      "packages/core/src/permissions.ts:1232-1237": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "80c764f71d6e" }],
       "packages/core/src/permissions.ts:210": [{ "text": "listRequests(filter?: PermissionRequestFilter): Promise<PermissionRequestRecord[]>;", "sha": "6f08a0137b96" }],
-      "packages/core/src/permissions.ts:615-622": [{ "text": "approve(id: string, input: Omit<PermissionDecisionInput, \"approved\"> = {}): Promise<PermissionDecisionResult> {", "sha": "7b53272a9d94" }],
-      "packages/core/src/runtime.ts:10146-10241": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "440a04262c7d" }],
-      "packages/core/src/runtime.ts:10237-10240": [{ "text": "if (raw === undefined || raw === null) return undefined;", "sha": "ceaaad896bc0" }],
-      "packages/core/src/runtime.ts:11092-11124": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }]
+      "packages/core/src/permissions.ts:711-718": [{ "text": "approve(id: string, input: Omit<PermissionDecisionInput, \"approved\"> = {}): Promise<PermissionDecisionResult> {", "sha": "7b53272a9d94" }],
+      "packages/core/src/runtime.ts:10885-10894": [{ "text": "const request: ToolApprovalRequest = {", "sha": "cb8423b76220" }],
+      "packages/core/src/runtime.ts:10963-10980": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "98b18df9af64" }],
+      "packages/core/src/runtime.ts:10976-10979": [{ "text": ": {", "sha": "3bf089d7b0cf" }],
+      "packages/core/src/runtime.ts:11459-11491": [{ "text": "const result: JsonObject = Object.create(null);", "sha": "3f82be937f15" }]
     }
   }
 }

@@ -28,7 +28,7 @@ export function workflowResumeCommand(runId: string, resumeKey: string, runStore
 }
 
 /** Single quotes suppress expansion; only the portable literal token alphabet can go unquoted. */
-function quoteApprovalArgument(value: string): string {
+export function quoteApprovalArgument(value: string): string {
   return regExpTest(/^[A-Za-z0-9_@%+=:,./-]+$/u, value) ? value : `'${regExpReplace(value, /'/g, `'"'"'`)}'`;
 }
 

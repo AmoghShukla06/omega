@@ -106,6 +106,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   let outputTruncation: JsonObject | undefined;
   let unregister: (() => void) | undefined;
   const starts = new Map<string, number>();
+  const callPermissions = new Map<string, { readonly requestId?: string; readonly grantId?: string }>();
   let secrets: ReturnType<typeof printedErrorSecrets> | undefined;
   let masker: OutputMaskStream | undefined, pending = "", sawAwsId = false, overflow = false;
 
@@ -212,6 +213,13 @@ export function createEventStream(write: (line: string) => void, options: { appr
           } else {
             const d = traceEventDetail(event), ok = field("ok"), ms = field("durationMs");
             if (typeof ok === "boolean") fields.ok = ok; const reason = approvalRefusalReason(data, options.refusalReason); if (reason !== undefined) fields.reason = screen(reason);
+            const resolvedPerm = typeof call === "string" ? callPermissions.get(call) : undefined;
+            const permMeta = approvalPermissionFields(data);
+            const permReqId = permMeta.requestId ?? resolvedPerm?.requestId;
+            const permGrantId = permMeta.grantId ?? resolvedPerm?.grantId;
+            if (permReqId !== undefined) fields.permission_request_id = screen(permReqId);
+            if (permGrantId !== undefined) fields.permission_grant_id = screen(permGrantId);
+            if (typeof call === "string") callPermissions.delete(call);
             const start = typeof call === "string" ? starts.get(call) : undefined;
             const duration = typeof ms === "number" ? ms : start !== undefined ? Date.parse(timestamp) - start : undefined;
             if (duration !== undefined && Number.isFinite(duration)) fields.duration_ms = screen(Math.max(0, duration));
@@ -226,11 +234,23 @@ export function createEventStream(write: (line: string) => void, options: { appr
           emit(kind, fields, timestamp); break;
         }
         case "tool.approval.requested": case "tool.approval.resolved": {
+          const rawCall = field("callId"), meta = field("metadata");
+          let reqId: string | undefined, grantId: string | undefined;
+          if (kind === "tool.approval.resolved" && meta !== null && typeof meta === "object" && !Array.isArray(meta)) {
+            const rec = meta as Record<string, unknown>;
+            if (Object.hasOwn(rec, "permissionRequestId") && typeof rec.permissionRequestId === "string") reqId = rec.permissionRequestId;
+            if (Object.hasOwn(rec, "permissionGrantId") && typeof rec.permissionGrantId === "string") grantId = rec.permissionGrantId;
+            if (typeof rawCall === "string" && (reqId !== undefined || grantId !== undefined)) {
+              callPermissions.set(rawCall, { ...(reqId !== undefined ? { requestId: reqId } : {}), ...(grantId !== undefined ? { grantId } : {}) });
+            }
+          }
           if (!options.approvals) break;
           const approval = label("approvalId"), name = label("toolName"), call = label("callId"), approved = field("approved");
           emit(kind === "tool.approval.requested" ? "approval.pending" : "approval.decided", {
             ...(approval !== undefined ? { approval_id: approval } : {}), ...(name !== undefined ? { name } : {}),
-            ...(call !== undefined ? { call_id: call } : {}), ...(typeof approved === "boolean" ? { approved } : {})
+            ...(call !== undefined ? { call_id: call } : {}), ...(typeof approved === "boolean" ? { approved } : {}),
+            ...(reqId !== undefined ? { permission_request_id: screen(reqId) } : {}),
+            ...(grantId !== undefined ? { permission_grant_id: screen(grantId) } : {})
           }, timestamp); break;
         }
         case "run.finished": {
@@ -318,8 +338,25 @@ function withheldWhereKnown(value: JsonValue): JsonValue {
 type RefusalReason = (toolName: string) => string | undefined;
 
 /** `refusalReason` of the tool, for a `tool.finished` event with `ok: false` and `approval.approved: false`; otherwise `undefined`. */
+function approvalPermissionFields(data: JsonObject): { readonly requestId?: string; readonly grantId?: string; readonly status?: string } {
+  const approval = Object.hasOwn(data, "approval") ? data.approval : undefined;
+  if (approval === null || typeof approval !== "object" || Array.isArray(approval)) return {};
+  const meta = Object.hasOwn(approval, "metadata") ? approval.metadata : undefined;
+  if (meta === null || typeof meta !== "object" || Array.isArray(meta)) return {};
+  const requestId = Object.hasOwn(meta, "permissionRequestId") && typeof meta.permissionRequestId === "string" ? meta.permissionRequestId : undefined;
+  const grantId = Object.hasOwn(meta, "permissionGrantId") && typeof meta.permissionGrantId === "string" ? meta.permissionGrantId : undefined;
+  const status = Object.hasOwn(meta, "permissionStatus") && typeof meta.permissionStatus === "string" ? meta.permissionStatus : undefined;
+  return { ...(requestId !== undefined ? { requestId } : {}), ...(grantId !== undefined ? { grantId } : {}), ...(status !== undefined ? { status } : {}) };
+}
+
 function approvalRefusalReason(data: JsonObject, refusalReason: RefusalReason | undefined): string | undefined {
   const approval = Object.hasOwn(data, "approval") ? data.approval : undefined, name = Object.hasOwn(data, "name") ? data.name : undefined;
   const refused = data.ok === false && approval !== null && typeof approval === "object" && !Array.isArray(approval) && approval.approved === false;
-  return refused && typeof name === "string" ? refusalReason?.(name) : undefined;
+  if (!refused || typeof name !== "string") return undefined;
+  const perm = approvalPermissionFields(data);
+  if (perm.requestId !== undefined) {
+    const status = Object.hasOwn(perm, "status") ? perm.status : undefined;
+    return status === "rejected" || status === "expired" ? "MCP_APPROVAL_REJECTED" : "MCP_APPROVAL_REQUESTED";
+  }
+  return refusalReason?.(name);
 }

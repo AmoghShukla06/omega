@@ -17,6 +17,7 @@ vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: (
 vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({ generation: fixture.generation }) }));
 vi.mock("../add-model/useEntryModel.js", () => ({ useEntryModel: () => undefined }));
 vi.mock("../add-model/useModelGate.js", () => ({ useModelGateContext: () => ({}) }));
+vi.mock("../breakpoints/breakpoints-context.js", () => ({ useOptionalBreakpoints: () => undefined }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
   return {

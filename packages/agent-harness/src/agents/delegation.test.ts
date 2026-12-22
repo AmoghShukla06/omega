@@ -403,7 +403,7 @@ describe("delegation usage v1", () => {
   const cases = [
     { stop: "final_answer", status: "completed", modelCalls: 1, toolCalls: 0 },
     { stop: "turn_limit", status: "completed", modelCalls: 2, toolCalls: 1 },
-    { stop: "output_truncated", status: "completed", modelCalls: 1, toolCalls: 0 },
+    { stop: "output_truncated", status: "completed", modelCalls: 3, toolCalls: 0 },
     { stop: "declined", status: "completed", modelCalls: 1, toolCalls: 0 },
     { stop: "error", status: "failed", modelCalls: 1, toolCalls: 1 },
     { stop: "canceled", status: "canceled", modelCalls: 0, toolCalls: 0 },

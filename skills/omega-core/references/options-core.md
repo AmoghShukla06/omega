@@ -7148,7 +7148,7 @@ Fields: `store`, `runId`, `epochId`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/runtime-middleware.ts`; reached from `moderationMiddleware() (@future-agi/omega-core API imported by a docs example) result (documented by a fields region)`.
 
-Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`.
+Fields: `name`, `beforeAgent`, `afterAgent`, `beforeModel`, `afterModel`, `wrapModelCall`, `externalToolExecution`, `wrapToolCall`, `wrapToolExecution`, `beforeTool`, `afterTool`.
 
 ## RuntimeModelRetryOptions
 

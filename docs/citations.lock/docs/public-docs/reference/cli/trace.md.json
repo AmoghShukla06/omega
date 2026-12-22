@@ -5,7 +5,7 @@
     "docs/public-docs/reference/cli/trace.md": {
       "packages/cli/src/run-trace-words.ts:176-182": [{ "text": "export function missingRunMessage(runId: string, workflowRunId?: string): string {", "sha": "36a590495cb4" }],
       "packages/cli/src/run-trace-words.ts:44-98": [{ "text": "export function askedByLine(view: unknown): string | undefined {", "sha": "d8d9d9987c1d" }],
-      "packages/cli/src/studio-read-remote.ts:120": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/studio-read-remote.ts:122": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/cli/src/trace-command.ts:163-176": [{ "text": "async function readTraceEvents(traceFilePath: string): Promise<TraceEvent[]> {", "sha": "08ff0aec95c9" }],
       "packages/cli/src/trace-command.ts:30-69": [{ "text": "", "sha": "3287dea8bb97" }],
       "packages/cli/src/trace-command.ts:40-44": [{ "text": "const mode = traceMode(commandArgs);", "sha": "cb2bd3cbd978" }],

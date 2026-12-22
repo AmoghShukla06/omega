@@ -31,9 +31,9 @@ const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, strin
     "gpt-4o": "gpt-4o",
   },
   google: {
-    gemini: "gemini-2.5-flash",
+    gemini: "gemini-3.5-flash-lite",
     "gemini-pro": "gemini-2.5-pro",
-    "gemini-flash": "gemini-2.5-flash",
+    "gemini-flash": "gemini-3.5-flash-lite",
   },
   qwen: {
     qwen: "qwen-max",

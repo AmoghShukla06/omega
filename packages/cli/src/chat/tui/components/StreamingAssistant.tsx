@@ -81,6 +81,11 @@ function earlierNote(count: number, noun: string): string {
   return `↑ ${count} earlier ${noun}${count === 1 ? "" : "s"}`;
 }
 
+function sharedExecutionTarget(tools: readonly { readonly executionTarget?: string }[]): string | undefined {
+  const targets = [...new Set(tools.map((tool) => tool.executionTarget).filter((target): target is string => target !== undefined))];
+  return targets.length === 1 ? targets[0] : undefined;
+}
+
 /** Open-table pending is pipe-paragraph flicker if painted; hold a cursor until the block closes. */
 function isTablePending(pending: string): boolean {
   if (pending.length === 0) return false;
@@ -102,12 +107,14 @@ const MemoSettledProgressGroup = memo(function MemoSettledProgressGroup({
 }: WithTheme & { readonly tools: readonly TuiToolCard[] }) {
   const grp = summarizeToolProgressGroup(tools);
   const elapsed = grp.totalMs > 0 ? (grp.totalMs / 1000 < 10 ? `(${(grp.totalMs / 1000).toFixed(1)}s)` : `(${Math.round(grp.totalMs / 1000)}s)`) : undefined;
+  const executionTarget = sharedExecutionTarget(tools);
   return (
     <Text wrap="truncate-end">
       <Text color={theme.success}>{"✓ "}</Text>
       <Text color={theme.accent}>{grp.title}</Text>
       <Text color={theme.muted}>{` ${grp.summary}`}</Text>
       {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
+      {executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${executionTarget}`}</Text> : null}
     </Text>
   );
 });
@@ -123,6 +130,7 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
       <Text color={theme.accent}>{toolDisplayName(tool.name)}</Text>
       {detail.length > 0 ? <Text color={theme.muted}>{` ${detail}`}</Text> : null}
       {tool.summary !== undefined ? <Text color={theme.dim} dimColor>{` · ${tool.summary}`}</Text> : null}
+      {tool.executionTarget !== undefined ? <Text color={theme.dim}>{` · on remote workspace ${tool.executionTarget}`}</Text> : null}
     </Text>
   );
 });

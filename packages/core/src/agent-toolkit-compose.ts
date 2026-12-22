@@ -147,26 +147,28 @@ export function makeComposeTool(
     },
     annotations,
     async execute(input): Promise<JsonValue> {
-      // Each field counts only as the input's own property: a value inherited from a prototype is not the caller's.
-      const ownName = ownField(input, "name");
+      // Each field counts only as the input's own property: a value inherited from any prototype is not the caller's.
+      const strictOwn = (value: unknown, key: PropertyKey): unknown =>
+        value !== null && typeof value === "object" && Object.hasOwn(value, key) ? ownField(value, key) : undefined;
+      const ownName = strictOwn(input, "name");
       const name = typeof ownName === "string" ? ownName : "";
       const reserved = reservedCompositeNameReason(name);
       if (reserved !== undefined) return { ok: false, error: reserved };
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return { ok: false, error: "name must be a valid identifier" };
       if (registry.get(name) !== undefined) return { ok: false, error: `a tool named '${name}' already exists` };
-      const rawSteps = ownField(input, "steps");
+      const rawSteps = strictOwn(input, "steps");
       if (!Array.isArray(rawSteps) || rawSteps.length === 0) return { ok: false, error: "steps must be a non-empty array" };
       const steps: CompositeStep[] = [];
       for (let i = 0; i < rawSteps.length; i += 1) {
-        const step = ownField(rawSteps, String(i));
-        const tool = step !== null && typeof step === "object" && !Array.isArray(step) ? ownField(step, "tool") : undefined;
+        const step = strictOwn(rawSteps, String(i));
+        const tool = step !== null && typeof step === "object" && !Array.isArray(step) ? strictOwn(step, "tool") : undefined;
         if (typeof tool !== "string" || tool.length === 0) return { ok: false, error: `step ${i + 1} must be an object with a tool name ({ tool, argsFrom? })` };
-        steps.push({ tool, argsFrom: i === 0 || ownField(step as object, "argsFrom") === "input" ? "input" : "previous" });
+        steps.push({ tool, argsFrom: i === 0 || strictOwn(step, "argsFrom") === "input" ? "input" : "previous" });
       }
       const missing = steps.map((s) => s.tool).filter((t) => registry.get(t) === undefined);
       if (missing.length > 0) return { ok: false, error: `unknown component tool(s): ${[...new Set(missing)].join(", ")}` };
 
-      const ownDescription = ownField(input, "description");
+      const ownDescription = strictOwn(input, "description");
       const description = typeof ownDescription === "string" ? ownDescription : `composite of ${steps.map((s) => s.tool).join(" → ")}`;
       registry.register(makeCompositeTool(registry, name, description, steps)); // ATTACH the merged tool to self.
       let persisted = false;

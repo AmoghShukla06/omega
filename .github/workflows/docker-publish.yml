@@ -47,10 +47,28 @@ jobs:
           node scripts/check-docker-compose-versions.mjs
           VERSION=$(node scripts/check-docker-compose-versions.mjs --print-version)
           for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use; do
-            image=$(OMEGA_VERSION="$VERSION" OMEGA_SANDBOX_IMAGE="" docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
+            image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
             case "$image" in
               *:"$VERSION") ;;
               *) echo "::error::$service resolved to $image, expected tag :$VERSION"; exit 1 ;;
+            esac
+            env_image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose --env-file .env.example --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$env_image" in
+              *:"$VERSION") ;;
+              *) echo "::error::$service with .env.example resolved to $env_image, expected tag :$VERSION"; exit 1 ;;
+            esac
+            override_image=$(env -u OMEGA_SANDBOX_IMAGE OMEGA_VERSION=latest docker compose --env-file .env.example --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$override_image" in
+              *:latest) ;;
+              *) echo "::error::$service with .env.example and OMEGA_VERSION=latest resolved to $override_image, expected tag :latest"; exit 1 ;;
+            esac
+          done
+          for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use omega-browser-takeover; do
+            build_image=$(env -u OMEGA_VERSION -u OMEGA_SANDBOX_IMAGE docker compose -f docker-compose.yml -f docker-compose.build.yml --env-file .env.example --profile cli --profile sandbox --profile computer-use config --images "$service")
+            case "$build_image" in
+              ghcr.io/*) echo "::error::$service local build resolved to GHCR image $build_image"; exit 1 ;;
+              *:dev) ;;
+              *) echo "::error::$service local build resolved to $build_image, expected :dev tag"; exit 1 ;;
             esac
           done
 

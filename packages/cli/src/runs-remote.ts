@@ -410,7 +410,12 @@ export async function request(url: URL, token: string, options: {
     message === undefined ? undefined : options.errorMessage === true ? cutForDisplay(redactBearer(maskProjectAuth(message), token), 500) : maskProjectAuth(message), decision, refusal,
       options.errorRunHint === true ? workflowRunId : undefined);
   }
-  onStatus?.(response.status); const reader = response.body?.getReader(), chunks: Uint8Array[] = []; let size = 0;
+  onStatus?.(response.status);
+  if (response.status === 204) {
+    await response.body?.cancel().catch(() => undefined);
+    return undefined;
+  }
+  const reader = response.body?.getReader(), chunks: Uint8Array[] = []; let size = 0;
   if (reader) try {
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;

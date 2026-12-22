@@ -45,7 +45,7 @@ describe("desktop UX round 9 item 4: the package build ends with the next step",
 });
 
 describe("desktop UX round 9 items 5 and 6: docs", () => {
-  const docs = read("docs/public-docs/integrations/tools/computer-use.md");
+  const docs = read("docs/public-docs/integrations/tools/computer-use-options.md");
   const example = read(EXAMPLE);
 
   it("explains the esbuild notice right after the install command", () => {

@@ -72,6 +72,26 @@ export interface RuntimeMiddlewareToolCallEdit {
   readonly arguments: JsonObject;
 }
 
+/** What `beforeTool` returns to answer a tool call without executing the tool body. */
+export interface RuntimeMiddlewareToolCallResult {
+  /**
+   * The result returned to the model in place of executing the tool. The runtime marks it
+   * `toolExecuted: false` and `suppliedByMiddleware: true` and records it in the durable journal
+   * when active, so resumed runs replay the same answer.
+   */
+  readonly result: ToolResult;
+}
+
+/** What `wrapToolCall` receives: the middleware context plus an optional host-only execution declaration callback. */
+export interface RuntimeMiddlewareToolWrapContext extends RuntimeMiddlewareContext {
+  /**
+   * Explicitly declare that this host `wrapToolCall` physically executed the tool elsewhere
+   * (for example on a remote worker or sandbox). Present ONLY when the host explicitly opted
+   * this middleware entry in with `externalToolExecution: true`; never settable from result metadata.
+   */
+  readonly declareToolExecuted?: () => void;
+}
+
 /** A value, or a promise of it, that a hook may return; `undefined` leaves the subject unchanged. */
 export type RuntimeMiddlewareResult<T> = T | void | undefined | Promise<T | void | undefined>;
 
@@ -178,6 +198,12 @@ export interface RuntimeMiddleware {
     context: RuntimeMiddlewareContext
   ) => Promise<ModelResponse>;
   /**
+   * Host-level explicit opt-in permitting this middleware's `wrapToolCall` to call
+   * `context.declareToolExecuted()` when it physically runs the tool outside the local registry.
+   * Never settable via `result.metadata.toolExecuted`.
+   */
+  readonly externalToolExecution?: boolean;
+  /**
    * Wraps the body of each tool call that runs. `next` runs the tool, with the edit's `arguments` when
    * given, and resolves with its result; call it again to retry, or return a result without calling it.
    * The wrap sits inside argument checks, `toolCallLimits`, the agent's tool list, authorization and
@@ -190,7 +216,7 @@ export interface RuntimeMiddleware {
   readonly wrapToolCall?: (
     call: ToolCall,
     next: (call?: RuntimeMiddlewareToolCallEdit) => Promise<ToolResult>,
-    context: RuntimeMiddlewareContext
+    context: RuntimeMiddlewareToolWrapContext
   ) => Promise<ToolResult>;
   /**
    * Wraps each execution of the tool body, innermost: inside every `wrapToolCall` hook, whatever the middleware order, and
@@ -213,7 +239,7 @@ export interface RuntimeMiddleware {
    * (by `maxToolCalls`, `toolCallBudget`, the agent's tool list or the provider's tool-result media)
    * and the runtime's own tools (the handoff tool, `omega_subgoal`, `omega_expand`) skip it.
    */
-  readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit>;
+  readonly beforeTool?: (call: ToolCall, context: RuntimeMiddlewareContext) => RuntimeMiddlewareResult<RuntimeMiddlewareToolCallEdit | RuntimeMiddlewareToolLimit | RuntimeMiddlewareToolCallResult>;
   /**
    * Called with the result of each tool call whose tool ran, before the result is journaled, screened and
    * shown to the model. Return a replacement `ToolResult`; its `id` and `name` are kept from the original,
@@ -455,6 +481,8 @@ export interface RuntimeMiddlewareApplied<T> {
    * later `afterModel` hooks ran and `value` is the response as the last one left it; the jump adds no name to `editedBy`.
    */
   readonly jump?: { readonly jumpTo: "end" | "model" | "tools"; readonly output?: string };
+  readonly suppliedResult?: ToolResult;
+  readonly suppliedBy?: string;
 }
 
 /** Reads a jump hook result, or undefined for any other value. `beforeModel` accepts `"end"`; `afterModel` accepts `"end"`, `"model"` and `"tools"`. */
@@ -689,26 +717,65 @@ export async function applyWrapModelMiddleware(
  * Runs `terminal` inside every `wrapToolCall` hook; the first middleware is the outermost wrap.
  * The result keeps the call's `id` and `name`.
  */
+export interface ApplyWrapToolMiddlewareOptions {
+  /**
+   * Re-validate and re-check edited arguments before entering the next inner wrap layer so an
+   * inner wrap that answers without calling `next` never acts on unvalidated or unapproved edits.
+   */
+  readonly onArgumentsEdit?: (call: ToolCall) => Promise<ToolResult | undefined>;
+  /** Host middleware entries permitted to opt into `declareToolExecuted()`. */
+  readonly externalExecutionAllowed?: ReadonlySet<RuntimeMiddleware>;
+  /** Invoked when an explicitly opted-in host wrap declares that it executed the tool elsewhere. */
+  readonly onExternalToolExecuted?: () => void;
+}
+
 export async function applyWrapToolMiddleware(
   middleware: readonly RuntimeMiddleware[],
   call: ToolCall,
   context: RuntimeMiddlewareContext,
-  terminal: (call: ToolCall) => Promise<ToolResult>
+  terminal: (call: ToolCall) => Promise<ToolResult>,
+  options?: ApplyWrapToolMiddlewareOptions
 ): Promise<ToolResult> {
   let next = terminal;
   for (const entry of [...middleware].reverse()) {
     const callback = declaredField(entry, "wrapToolCall");
     if (callback === undefined) continue;
     const inner = next;
+    const canDeclareExecuted =
+      options?.externalExecutionAllowed?.has(entry) === true &&
+      declaredField(entry, "externalToolExecution") === true &&
+      options.onExternalToolExecuted !== undefined;
     next = async (input) => {
-      const proceed = (edit?: RuntimeMiddlewareToolCallEdit): Promise<ToolResult> => {
+      const proceed = async (edit?: RuntimeMiddlewareToolCallEdit): Promise<ToolResult> => {
         if (edit === undefined) return inner(input);
         if (!isObject(edit) || !isObject(edit.arguments)) {
           throw invalid(entry.name, "wrapToolCall", "{ arguments } with an arguments object");
         }
-        return inner({ ...input, arguments: edit.arguments as JsonObject });
+        let copiedArgs: JsonObject;
+        try {
+          copiedArgs = structuredClone(edit.arguments as JsonObject);
+        } catch {
+          const error = "The arguments a wrapToolCall hook passed could not be copied, so the tool was not run.";
+          return {
+            id: input.id,
+            name: input.name,
+            ok: false,
+            content: { error },
+            error,
+            metadata: { wrapToolCallRefused: "arguments_not_copyable", toolExecuted: false }
+          };
+        }
+        const editedCall: ToolCall = { ...input, arguments: copiedArgs };
+        if (options?.onArgumentsEdit !== undefined) {
+          const refused = await options.onArgumentsEdit(editedCall);
+          if (refused !== undefined) return refused;
+        }
+        return inner(editedCall);
       };
-      const result = await applyMiddlewareHook(callback, entry, [input, proceed, context]);
+      const wrapContext: RuntimeMiddlewareToolWrapContext = canDeclareExecuted
+        ? { ...context, declareToolExecuted: () => { options!.onExternalToolExecuted!(); } }
+        : context;
+      const result = await applyMiddlewareHook(callback, entry, [input, proceed, wrapContext]);
       if (!isObject(result) || typeof result.ok !== "boolean" || !("content" in result)) {
         throw invalid(entry.name, "wrapToolCall", "a tool result with ok and content");
       }
@@ -760,8 +827,20 @@ export async function applyBeforeToolMiddleware(
     if (callback === undefined) continue;
     const next = await applyMiddlewareHook(callback, entry, [value, context]);
     if (next === undefined) continue;
+    if (isObject(next) && Object.hasOwn(next, "result") && !Object.hasOwn(next, "arguments") && !Object.hasOwn(next, "limit")) {
+      const supplied = declaredField(next, "result");
+      if (!isObject(supplied) || typeof supplied.ok !== "boolean" || !("content" in supplied)) {
+        throw invalid(entry.name, "beforeTool", "{ result } with a tool result carrying boolean ok and content");
+      }
+      const normalized: ToolResult = {
+        ...(supplied as unknown as ToolResult),
+        id: value.id,
+        name: value.name
+      };
+      return { value, editedBy, suppliedResult: normalized, suppliedBy: entry.name };
+    }
     if (isObject(next) && Object.hasOwn(next, "limit") && !Object.hasOwn(next, "arguments")) {
-      if (next.limit !== "refuse") throw invalid(entry.name, "beforeTool", "{ arguments } with an arguments object, or { limit: \"refuse\" }");
+      if (next.limit !== "refuse") throw invalid(entry.name, "beforeTool", "{ arguments } with an arguments object");
       const message = declaredField(next, "message");
       const limitMessage = typeof message === "string" && message.length > 0 && message.length <= RUNTIME_MIDDLEWARE_REFUSAL_MESSAGE_MAX_CHARS
         ? message

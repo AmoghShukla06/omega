@@ -211,7 +211,12 @@ test("the install has install.sh's layout, both receipts and the recorded server
       const install = path.join(real, "share", "omega");
       const target = path.join(install, "node_modules", ".bin", "omega");
       const command = path.join(real, "bin", "omega");
-      assert.equal(await readlink(target), "../@omega/cli/omega-launch.cjs");
+      const targetStat = await stat(target);
+      assert.equal(targetStat.isFile(), true, "staged .bin/omega should be a POSIX launcher script");
+      assert.equal(targetStat.mode & 0o111, 0o111, "staged .bin/omega should be executable");
+      const targetBody = await readFile(target, "utf8");
+      assert.ok(targetBody.startsWith("#!/bin/sh\n"), targetBody);
+      assert.ok(targetBody.includes('exec node -- "${_omega_dir}/../@omega/cli/omega-launch.cjs" "$@"'), targetBody);
       const owner = await readFile(path.join(install, ".omega-install-owner"), "utf8");
       const [version, id, ...rest] = owner.trimEnd().split("\n");
       assert.equal(version, "omega-cli-install-owner-v1");
@@ -221,6 +226,9 @@ test("the install has install.sh's layout, both receipts and the recorded server
       assert.equal(await readFile(path.join(install, ".omega-release-source"), "utf8"), `omega-release-source-v1\nbase=${server.url}\nchannel=stable\n`);
       const ran = await run(command, ["--version"], { cwd: dir, env: isolated(dir) });
       assert.equal(ran.stdout, "0.0.7\n");
+      const envFileRan = await run(command, ["deploy", "--env-file", "/nonexistent.omega-remote-test.env"], { cwd: dir, env: isolated(dir) });
+      assert.equal(envFileRan.code, 0, `expected node -- to pass --env-file to launcher, got stderr=${envFileRan.stderr}`);
+      assert.equal(envFileRan.stdout, "0.0.7\n");
       assert.ok(result.stdout.includes(`omega update     # check ${server.url} for a newer build; omega update --yes installs it`), result.stdout);
       const again = await run("sh", [INSTALLER, "--base-url", server.url], { cwd: dir, env: isolated(dir) });
       assert.equal(again.code, 0, again.stderr);

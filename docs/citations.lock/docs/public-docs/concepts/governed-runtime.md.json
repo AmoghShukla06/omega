@@ -6,7 +6,7 @@
       "examples/cookbook/44-crash-recovering-governed-process/index.test.mjs:55-67": [{ "text": "test(\"after a SIGKILL the next boot finds the process still running, with its spend and its draft\", async () => {", "sha": "b84bc41b7411" }],
       "packages/agent-harness/src/agent/governance.ts:95-108": [{ "text": "let syscallTable: SyscallTable | undefined;", "sha": "d59072de57b4" }],
       "packages/core/src/harness-os/artifact/hashing-paths.ts:1-8": [{ "text": "/**", "sha": "bc6dfc615c98" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:2289-2296": [{ "text": "const syscallTable = cfg.syscall", "sha": "8436b08410ea" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:2295-2302": [{ "text": "const syscallTable = cfg.syscall", "sha": "8436b08410ea" }],
       "packages/core/src/harness-os/process/lifecycle.ts:11-36": [{ "text": "export const TERMINAL_STATUSES: readonly AgentProcessStatus[] = [\"stopped\", \"failed\", \"killed\"];", "sha": "eeba81a93cde" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:1-13": [{ "text": "// Omega Agent Harness OS - the composition root (Phase 8A).", "sha": "fb09bae0c031" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:418": [{ "text": "? { snapshotPath: path.join(rootDir, \"process\", \"kernel.snapshot.json\") }", "sha": "0caa2df2e0a9" }],
@@ -26,8 +26,8 @@
       "packages/core/src/harness-os/sdk/types.ts:656-673": [{ "text": "* Define a one-file agent process bound to this runtime.", "sha": "d179ed3dae66" }],
       "packages/core/src/harness-os/syscall/table.ts:1-27": [{ "text": "/**", "sha": "e93f7734971e" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
-      "packages/core/src/runtime.ts:1933-1945": [{ "text": "* consecutive inline audio parts with the same media type as one recording, one request: raw PCM", "sha": "bb00e2c651fd" }],
-      "packages/core/src/runtime.ts:7730-7740": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
+      "packages/core/src/runtime.ts:1936-1948": [{ "text": "* consecutive inline audio parts with the same media type as one recording, one request: raw PCM", "sha": "bb00e2c651fd" }],
+      "packages/core/src/runtime.ts:7848-7858": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "053bc045d2c2" }],
       "packages/core/src/task-tree-lifecycle.ts:4-18": [{ "text": "export const ORGAN_HOOK_CONTRACT_VERSION = \"omega-organ-hook/v1\" as const;", "sha": "06bea192e3fb" }],
       "packages/memory/src/event-log/event-log.ts:1-4": [{ "text": "/**", "sha": "21a1b2e5dd07" }]
     }

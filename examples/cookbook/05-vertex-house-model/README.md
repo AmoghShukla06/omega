@@ -123,7 +123,7 @@ Thinking tokens count against the output limit and the bill. On this endpoint no
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider`: the credential check, host, base URL, model name and thinking options (`packages/core/src/vertex-auth.ts:189-212`). The provider id adds `@<location>` outside `global` (`packages/core/src/vertex-auth.ts:30-44`). The token source: the JWT claims, the one-hour lifetime, the token URL and the 60-second refresh margin (`packages/core/src/vertex-auth.ts:74-107`).
+`createVertexGeminiProvider`: the credential check, host, base URL, model name and thinking options (`packages/core/src/vertex-auth.ts:249-272`). The provider id adds `@<location>` outside `global` (`packages/core/src/vertex-auth.ts:30-44`). The token source: the JWT claims, the one-hour lifetime, the token URL and the 60-second refresh margin (`packages/core/src/vertex-auth.ts:89-167`).
 
 </details>
 
@@ -179,7 +179,7 @@ Gemini signs only the first call of a parallel set. The provider fills each unsi
 
 <details><summary>Source</summary>
 
-The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1272-1274`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:8038-8047`, `packages/core/src/models.ts:8070-8081`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:225`).
+The signature is captured from `extra_content` onto the tool call (`packages/core/src/models.ts:1325-1327`) and replayed, or replaced by the skip value when missing (`packages/core/src/models.ts:8128-8137`, `packages/core/src/models.ts:8160-8171`). The Vertex provider turns the fallback on (`packages/core/src/vertex-auth.ts:285`).
 
 </details>
 
@@ -239,7 +239,7 @@ The fake Google lives in [`fake-vertex.mjs`](fake-vertex.mjs). It answers the to
 
 <details><summary>Source</summary>
 
-The buffering of the OpenAI-compatible endpoint is described in the streaming provider's header (`packages/core/src/vertex-gemini-stream.ts:1-8`). The zero-config vendors: `packages/core/src/models.ts:6854-6869`. The built-in prices: `packages/core/src/model-list-prices.ts:119-126`.
+The buffering of the OpenAI-compatible endpoint is described in the streaming provider's header (`packages/core/src/vertex-gemini-stream.ts:1-8`). The zero-config vendors: `packages/core/src/models.ts:6940-6955`. The built-in prices: `packages/core/src/model-list-prices.ts:119-126`.
 
 </details>
 

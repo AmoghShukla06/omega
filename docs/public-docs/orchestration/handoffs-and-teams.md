@@ -132,7 +132,7 @@ Billing got its own instructions, not triage's tools. Both agents got the [ask t
 
 <details><summary>Source</summary>
 
-The tool schema and the conversion of its call (`packages/core/src/runtime.ts:10451-10492`, `:6217-6254`), where the tool is offered (`packages/core/src/runtime.ts:4803-4812`), and where the run ends on a request (`packages/core/src/runtime.ts:8789-8803`). The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1945-2044`), the request a hop repeats is at `packages/core/src/framework.ts:5179-5190`, and the payload and `handoffFrom` are passed on at `packages/core/src/framework.ts:2015-2017`. A caller's own `handoffFrom` is dropped at `packages/core/src/framework.ts:5467-5471`, and the target reads it at `packages/core/src/contexts.ts:631-635`. `HandoffRequest` (`packages/core/src/types.ts:963-968`).
+The tool schema and the conversion of its call (`packages/core/src/runtime.ts:11188-11229`, `packages/core/src/runtime.ts:11407-11427`, `:6217-6254`), where the tool is offered (`packages/core/src/runtime.ts:4831-4840`), and where the run ends on a request (`packages/core/src/runtime.ts:9124-9138`). The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1956-2055`), the request a hop repeats is at `packages/core/src/framework.ts:5207-5218`, and the payload and `handoffFrom` are passed on at `packages/core/src/framework.ts:2026-2028`. A caller's own `handoffFrom` is dropped at `packages/core/src/framework.ts:5495-5499`, and the target reads it at `packages/core/src/contexts.ts:631-635`. `HandoffRequest` (`packages/core/src/types.ts:963-968`).
 
 </details>
 

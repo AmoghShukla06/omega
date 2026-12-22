@@ -18,6 +18,8 @@ import {
 import type { StudioProject } from "../project/types.js";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
 import { openStudioControls } from "../interrupts/controls.js";
+import { setupInterruptSchema, StudioInterruptStore, type StudioInterruptProjection, type StudioInterruptRow } from "../interrupts/interrupt-store.js";
+import type { PostgresStudioInterruptStore } from "../runs/postgres-interrupts.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { studioRuntimeHooks } from "./attempt-scope.js";
 
@@ -194,7 +196,7 @@ describe("tool approvals and tool call events (function model, deterministic)", 
     });
     expect(interrupt.tool!.inputSchema).toMatchObject({ properties: { path: { type: "string" }, content: { type: "string" } } });
     expect((await call(server, "GET", "/studio/v1/interrupts")).body.pending).toBe(1);
-    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("running");
+    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("waiting");
     // Nothing is written while the call waits.
     expect(existsSync(path.join(outbox, NOTE.file))).toBe(false);
     expect(writes(outbox)).toEqual([]);
@@ -273,7 +275,7 @@ describe("tool approvals and tool call events (function model, deterministic)", 
     expect(pending.body.interrupts.map((row: StudioInterrupt) => row.status)).toEqual(["pending"]);
     expect((await call<StudioReceiptList>(server, "GET", `/studio/v1/receipts?runId=${encodeURIComponent(runId)}`)).body.receipts
       .map((receipt) => receipt.action)).toEqual(["run.start"]);
-    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("running");
+    expect((await call(server, "GET", `/studio/v1/runs/${runId}`)).body.status).toBe("waiting");
     expect(writes(outbox)).toEqual([]);
     const fits = { path: NOTE.file, content: "y".repeat(CONTENT_MAX) };
     const decided = await resolve(server, interrupt.id, { decision: "approve", edits: fits });
@@ -372,5 +374,198 @@ describe("tool approvals and tool call events (function model, deterministic)", 
     const late = await resolve(server, interrupt.id, { decision: "approve" });
     expect(late.status).toBe(409);
     expect(writes(outbox)).toEqual([]);
+  });
+
+  it("reports waiting on GET /studio/v1/runs/{id} while a tool interrupt is resolving, matching totals, trace, and thread views", async () => {
+    const { server, outbox, store } = await start();
+    const createdThread = await call(server, "POST", "/studio/v1/threads", { entryId: "support-tools" });
+    expect(createdThread.status).toBe(201);
+    const threadId = createdThread.body.id as string;
+    const started = await call(server, "POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/runs`, { entry: "support-tools", input: NOTE }, { prefer: "respond-async" });
+    expect(started.status).toBe(202);
+    const runId = started.body.id as string;
+    const waiting = await poll(() => call(server, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`),
+      (answer) => answer.body.interrupts.length > 0, "the write_file approval");
+    const interrupt = waiting.body.interrupts[0] as StudioInterrupt;
+    // Simulate the decision claim race: the interrupt row transitions to `resolving` while the run is still `running`.
+    const db = new DatabaseSync(store);
+    try {
+      const claimed = db.prepare(
+        "UPDATE studio_interrupts SET status = 'resolving', claim_id = 'receipt_decision_race' WHERE id = ? AND status = 'pending'"
+      ).run(interrupt.id);
+      expect(claimed.changes).toBe(1);
+      const raw = db.prepare("SELECT status FROM studio_interrupts WHERE id = ?").get(interrupt.id) as { status: string };
+      expect(raw.status).toBe("resolving");
+    } finally { db.close(); }
+
+    const runView = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}`);
+    expect(runView.status).toBe(200);
+    expect(runView.body.status).toBe("waiting");
+    expect(runView.body.runRecord?.status).toBe("waiting_approval");
+
+    const totals = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}/totals`);
+    expect(totals.status).toBe(200);
+    expect(totals.body.status).toBe("waiting");
+
+    const trace = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}/trace`);
+    expect(trace.status).toBe(200);
+    const runSpan = (trace.body.spans as Array<{ kind: string; status: string }>).find((span) => span.kind === "run");
+    expect(runSpan?.status).toBe("waiting");
+
+    expect(runView.body.threadId).toBe(threadId);
+    const thread = await call(server, "GET", `/studio/v1/threads/${encodeURIComponent(threadId)}`);
+    expect(thread.status).toBe(200);
+    expect(thread.body.status).toBe("waiting");
+
+    const listedInterrupts = await call(server, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`);
+    expect(listedInterrupts.body.interrupts.map((row: StudioInterrupt) => row.status)).toEqual(["pending"]);
+
+    // Release the simulated claim and finish cleanly so the live attempt settles.
+    const releaseDb = new DatabaseSync(store);
+    try {
+      releaseDb.prepare(
+        "UPDATE studio_interrupts SET status = 'pending', claim_id = NULL WHERE id = ? AND status = 'resolving'"
+      ).run(interrupt.id);
+    } finally { releaseDb.close(); }
+
+    const decided = await resolve(server, interrupt.id, { decision: "approve" });
+    expect(decided.status).toBe(200);
+    expect(decided.body.run.status).toBe("succeeded");
+    expect(writes(outbox)).toEqual([NOTE.file]);
+  });
+
+  it("aligns GET /runs/{id}, runRecord, /totals, /trace, and /threads/{id} across pending and resolving states on a shared/external interrupt store with 0 local SQLite rows", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-studio-w7-ext-"));
+    const outbox = path.join(dir, "outbox");
+    const previous = process.env[OUTBOX_ENV];
+    process.env[OUTBOX_ENV] = outbox;
+    const app = supportApp(studioRuntimeHooks());
+    const project: StudioProject = {
+      name: "w7-external-unit", root: process.cwd(), source: "manifest", secretValues: [],
+      entries: [{
+        id: "support-tools", kind: "workflow", label: "Support tools", source: { module: "./entries/support-tools.ts", export: "workflow" },
+        body: { workflow: supportTools.workflow, agents: [], tools: [], fixture: { workflow: supportTools.workflow, app, definition: supportTools } }
+      }]
+    };
+    const backing = await StudioDevStore.open({ location: path.join(dir, "backing.sqlite") });
+    const externalDb = new DatabaseSync(":memory:");
+    setupInterruptSchema(externalDb);
+    const externalBacking = new StudioInterruptStore(externalDb);
+    const deliveries = new Map<string, { readonly receiptId: string; readonly answer: unknown }>();
+    const externalInterrupts = {
+      get: async (id: string) => externalBacking.get(id),
+      forRun: async (runId: string) => externalBacking.forRun(runId),
+      list: async (statuses?: readonly StudioInterruptRow["status"][]) => externalBacking.list(statuses),
+      changeSignature: async () => externalBacking.changeSignature(),
+      runsWithOpenRows: async () => externalBacking.runsWithOpenRows(),
+      waitingRuns: async () => [],
+      lastEventSeq: async () => externalBacking.lastEventSeq(),
+      eventsAfter: async () => [],
+      upsert: async (projection: StudioInterruptProjection, at: string) => externalBacking.upsert(projection, at),
+      claim: async (id: string, receiptId: string, at: string, delivery?: { readonly receiptId: string; readonly answer: unknown }) => {
+        const claimed = externalBacking.claim(id, receiptId, at);
+        if (claimed && delivery !== undefined) deliveries.set(id, delivery);
+        return claimed;
+      },
+      claimMany: async (claims: readonly { id: string; receiptId: string; checkpointId: string }[], at: string) => externalBacking.claimMany(claims, at),
+      release: async (id: string, receiptId: string, at: string) => {
+        deliveries.delete(id);
+        externalBacking.release(id, receiptId, at);
+      },
+      resolve: async (id: string, resolution: Parameters<StudioInterruptStore["resolve"]>[1]) => externalBacking.resolve(id, resolution),
+      withdraw: async (runId: string, keepIds: ReadonlySet<string>, at: string) => externalBacking.withdraw(runId, keepIds, at),
+      withdrawOnly: async (runId: string, ids: readonly string[], at: string) => {
+        const keep = new Set(externalBacking.forRun(runId).filter((row) => !ids.includes(row.id)).map((row) => row.id));
+        return externalBacking.withdraw(runId, keep, at);
+      },
+      deliveries: async (ids: readonly string[]) => ids.flatMap((id) => {
+        const row = externalBacking.get(id);
+        return row === undefined ? [] : [{ id: row.id, status: row.status, delivery: deliveries.get(id) }];
+      })
+    } as unknown as PostgresStudioInterruptStore;
+
+    const localStorePath = path.join(dir, "studio.sqlite");
+    const devStore = await StudioDevStore.open({
+      location: localStorePath,
+      runs: backing.runs,
+      runStore: { ...backing.records, runProjects: backing.runProjects, interrupts: externalInterrupts }
+    });
+    const server = await startStudioServer({ token: TOKEN, project, devStore });
+    cleanups.push(async () => {
+      await server.close();
+      devStore.close();
+      backing.close();
+      externalDb.close();
+      rmSync(dir, { recursive: true, force: true });
+      if (previous === undefined) delete process.env[OUTBOX_ENV]; else process.env[OUTBOX_ENV] = previous;
+    });
+
+    const createdThread = await call(server, "POST", "/studio/v1/threads", { entryId: "support-tools" });
+    expect(createdThread.status).toBe(201);
+    const threadId = createdThread.body.id as string;
+    const started = await call(server, "POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/runs`, { entry: "support-tools", input: NOTE }, { prefer: "respond-async" });
+    expect(started.status).toBe(202);
+    const runId = started.body.id as string;
+
+    const waiting = await poll(() => call(server, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`),
+      (answer) => answer.body.interrupts.length > 0, "the external write_file approval");
+    const interrupt = waiting.body.interrupts[0] as StudioInterrupt;
+
+    const assertLocalSqliteHasZeroInterruptRows = () => {
+      const localDb = new DatabaseSync(localStorePath);
+      try {
+        const count = localDb.prepare("SELECT COUNT(*) AS count FROM studio_interrupts").get() as { count: number };
+        expect(count.count).toBe(0);
+      } finally { localDb.close(); }
+    };
+
+    const assertAllViewsWaiting = async () => {
+      assertLocalSqliteHasZeroInterruptRows();
+
+      const runView = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}`);
+      expect(runView.status).toBe(200);
+      expect(runView.body.status).toBe("waiting");
+      expect(runView.body.recordStatus).toBe("waiting_approval");
+      expect(runView.body.runRecord?.status).toBe("waiting_approval");
+      expect(runView.body.runRecord?.approvals).toMatchObject({ waiting: 1 });
+
+      const totals = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}/totals`);
+      expect(totals.status).toBe(200);
+      expect(totals.body.status).toBe("waiting");
+
+      const trace = await call(server, "GET", `/studio/v1/runs/${encodeURIComponent(runId)}/trace`);
+      expect(trace.status).toBe(200);
+      const spans = trace.body.spans as Array<{ kind: string; status: string }>;
+      expect(spans.find((span) => span.kind === "run")?.status).toBe("waiting");
+      expect(spans.some((span) => span.kind === "tool" && span.status === "waiting")).toBe(true);
+
+      const thread = await call(server, "GET", `/studio/v1/threads/${encodeURIComponent(threadId)}`);
+      expect(thread.status).toBe(200);
+      expect(thread.body.status).toBe("waiting");
+
+      const listedInterrupts = await call(server, "GET", `/studio/v1/interrupts?runId=${encodeURIComponent(runId)}`);
+      expect(listedInterrupts.body.interrupts.map((row: StudioInterrupt) => row.status)).toEqual(["pending"]);
+    };
+
+    // 1) External row is `pending` (local SQLite has 0 rows).
+    expect((externalDb.prepare("SELECT status FROM studio_interrupts WHERE id = ?").get(interrupt.id) as { status: string }).status).toBe("pending");
+    await assertAllViewsWaiting();
+
+    // 2) External row transitions to `resolving` (local SQLite still has 0 rows).
+    const claimed = externalDb.prepare(
+      "UPDATE studio_interrupts SET status = 'resolving', claim_id = 'receipt_decision_race' WHERE id = ? AND status = 'pending'"
+    ).run(interrupt.id);
+    expect(claimed.changes).toBe(1);
+    expect((externalDb.prepare("SELECT status FROM studio_interrupts WHERE id = ?").get(interrupt.id) as { status: string }).status).toBe("resolving");
+    await assertAllViewsWaiting();
+
+    // Release the simulated claim and approve so the live attempt settles cleanly.
+    externalDb.prepare(
+      "UPDATE studio_interrupts SET status = 'pending', claim_id = NULL WHERE id = ? AND status = 'resolving'"
+    ).run(interrupt.id);
+    const decided = await resolve(server, interrupt.id, { decision: "approve" });
+    expect(decided.status).toBe(200);
+    expect(decided.body.run.status).toBe("succeeded");
+    expect(writes(outbox)).toEqual([NOTE.file]);
   });
 });

@@ -40,6 +40,7 @@ interface ControlPlaneDeployOptions {
     // (undocumented)
     readonly secretRefs?: readonly string[];
     readonly secrets?: Readonly<Record<string, string>>;
+    readonly size?: string;
     // (undocumented)
     readonly studio?: boolean;
     readonly timeoutMs?: number;
@@ -58,6 +59,9 @@ class ControlPlaneError extends Error {
     readonly timedOut: boolean;
 }
 
+// @public
+export const DEFAULT_DEPLOYMENT_SIZE_OPTIONS: readonly DeploymentSizeOption[];
+
 // @public (undocumented)
 type DeployFetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -71,7 +75,13 @@ export const DEPLOYMENT_ALERT_STATES: readonly ["ok", "firing", "insufficient_da
 export const DEPLOYMENT_ALERT_WINDOWS: readonly [5, 15, 60];
 
 // @public
+export const DEPLOYMENT_CPU_SIZES: readonly ["small", "medium", "large"];
+
+// @public
 export const DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES: readonly ["none", "pending", "active", "failed"];
+
+// @public
+export const DEPLOYMENT_GPU_SIZES: readonly ["gpu-t4", "gpu-l4", "gpu-a10g", "gpu-a100"];
 
 // @public
 export const DEPLOYMENT_HEALTH_STATUSES: readonly ["ok", "starting", "draining", "unavailable", "unreachable"];
@@ -86,7 +96,7 @@ export const DEPLOYMENT_REVISION_STATUSES: readonly ["queued", "building", "depl
 const DEPLOYMENT_RUN_STATUSES: readonly ["succeeded", "failed", "cancelled", "interrupted"];
 
 // @public
-export const DEPLOYMENT_SIZES: readonly ["small", "medium", "large"];
+export const DEPLOYMENT_SIZES: readonly ["small", "medium", "large", "gpu-t4", "gpu-l4", "gpu-a10g", "gpu-a100"];
 
 // @public (undocumented)
 const DEPLOYMENT_STATUSES: readonly ["queued", "building", "deploying", "live", "failed"];
@@ -262,7 +272,7 @@ export class DeploymentClient implements DeploymentControlPlane {
     // (undocumented)
     scalingEvents(id: string): Promise<DeploymentScalingEvents>;
     // (undocumented)
-    sizes(): Promise<readonly DeploymentSizeOption[]>;
+    sizes(options?: DeploymentSizesOptions): Promise<readonly DeploymentSizeOption[]>;
     verifyDomain(id: string, hostname: string): Promise<DeploymentDomain>;
 }
 
@@ -336,7 +346,6 @@ export interface DeploymentControlPlane {
     deleteAlert?(id: string, alertId: string): Promise<string>;
     domains?(id: string): Promise<readonly DeploymentDomain[]>;
     envNames?(id: string): Promise<DeploymentEnvNames>;
-    // (undocumented)
     envSettings?(id: string): Promise<DeploymentEnvSettings>;
     events?(id: string): Promise<DeploymentEvents>;
     find(name: string): Promise<DeploymentSummary>;
@@ -378,10 +387,13 @@ export interface DeploymentControlPlane {
     // (undocumented)
     scalingEvents?(id: string): Promise<DeploymentScalingEvents>;
     // (undocumented)
-    sizes?(): Promise<readonly DeploymentSizeOption[]>;
+    sizes?(options?: DeploymentSizesOptions): Promise<readonly DeploymentSizeOption[]>;
     // (undocumented)
     verifyDomain?(id: string, hostname: string): Promise<DeploymentDomain>;
 }
+
+// @public
+export type DeploymentCpuSizeName = (typeof DEPLOYMENT_CPU_SIZES)[number];
 
 // @public
 export type DeploymentCreateInput = Omit<ControlPlaneDeployOptions, "baseUrl" | "token" | "fetch">;
@@ -591,6 +603,9 @@ export interface DeploymentGithubSecretRotation {
     readonly secret?: string;
     readonly url: string;
 }
+
+// @public
+export type DeploymentGpuSizeName = (typeof DEPLOYMENT_GPU_SIZES)[number];
 
 // @public
 export interface DeploymentHealth {
@@ -963,6 +978,18 @@ export interface DeploymentSizeChange {
 }
 
 // @public
+export interface DeploymentSizeGpuSpec {
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly tier: string;
+    // (undocumented)
+    readonly vramMiB: number;
+}
+
+// @public
 export type DeploymentSizeName = (typeof DEPLOYMENT_SIZES)[number];
 
 // @public
@@ -972,15 +999,24 @@ export interface DeploymentSizeOption {
     // (undocumented)
     readonly cpus: string;
     // (undocumented)
+    readonly gpu?: DeploymentSizeGpuSpec;
+    // (undocumented)
     readonly id: string;
     // (undocumented)
     readonly memoryMiB: number;
+    // (undocumented)
+    readonly unavailableReason?: string;
 }
 
 // @public
 export interface DeploymentSizeOptions extends DeploymentChangeOptions {
     // (undocumented)
     readonly size: DeploymentSizeName;
+}
+
+// @public
+export interface DeploymentSizesOptions {
+    readonly includeGpu?: boolean;
 }
 
 // @public (undocumented)
@@ -1054,6 +1090,15 @@ export interface DeploymentVulnerabilityFinding {
 
 // @public
 export type DeploymentVulnerabilitySeverity = (typeof DEPLOYMENT_VULNERABILITY_SEVERITIES)[number];
+
+// @public
+export function isGpuDeploymentSize(size: string): size is DeploymentGpuSizeName;
+
+// @public
+export function listDeploymentSizesWithFallback(client: Partial<Pick<DeploymentClient, "sizes">> | undefined, options?: DeploymentSizesOptions): Promise<{
+    readonly sizes: readonly DeploymentSizeOption[];
+    readonly source: "live" | "fallback";
+}>;
 
 // @public
 export function normalizeDeploymentHostname(value: string): string;

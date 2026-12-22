@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/models/openai-mcp-responses.md": {
-      "packages/core/src/models.ts:10013-10059": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
-      "packages/core/src/models.ts:1621-1905": [{ "text": "? {", "sha": "e1c070001891" }],
-      "packages/core/src/models.ts:2952-2959": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
-      "packages/core/src/models.ts:7065-7083": [{ "text": "}", "sha": "8e64ec36665c" }],
+      "packages/core/src/models.ts:10137-10183": [{ "text": "if (entry === undefined) {", "sha": "6e93365763f1" }],
+      "packages/core/src/models.ts:1684-1972": [{ "text": "? {", "sha": "b392e019de24" }],
+      "packages/core/src/models.ts:3022-3029": [{ "text": "const turnOutput = state.providerTurnOutput();", "sha": "5b47d8cd8051" }],
+      "packages/core/src/models.ts:7155-7173": [{ "text": "}", "sha": "8e64ec36665c" }],
+      "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
       "packages/core/src/structured-output-native.ts:188-202": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "12fb85f5557b" }],
       "packages/core/src/structured-output-native.ts:372-384": [{ "text": "/**", "sha": "d452eef304f4" }]
     }

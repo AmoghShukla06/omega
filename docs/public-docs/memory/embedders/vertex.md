@@ -81,7 +81,7 @@ Not run by CI. With a key file, run `node --import tsx examples/docs/memory/embe
 
 <details><summary>Source</summary>
 
-The service-account token source stops using the cached token at `expiresAt - 60s` (`packages/core/src/vertex-auth.ts:78-83`).
+The service-account token source stops using the cached token at `expiresAt - 60s` (`packages/core/src/vertex-auth.ts:93-98`).
 
 </details>
 

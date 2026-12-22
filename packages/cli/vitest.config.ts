@@ -30,7 +30,7 @@ export default withQuarantine(import.meta.url, defineConfig({
     // asks the pnpm on its PATH, so WDB-008 puts a stub pnpm first there.
     setupFiles: ["../core/vitest.setup.ts", "../core/vitest.home-guard.ts", "./vitest.setup.ts"],
     projects: [
-      { extends: true, test: { name: "cli", exclude: [...configDefaults.exclude, "**/*.live.test.ts", ...SERIAL] } },
+      { extends: true, test: { name: "cli", exclude: [...configDefaults.exclude, "**/*.live.test.ts", "**/bin/**/*.test.mjs", ...SERIAL] } },
       // Runs after the "cli" project, in one fork, one file at a time.
       { extends: true, test: { name: "cli-serial", include: SERIAL, poolOptions: { forks: { singleFork: true } }, sequence: { groupOrder: 1 } } }
     ]

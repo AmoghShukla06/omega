@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { WithTheme } from "../types.js";
 import { apiKeyOverlayAction } from "./ApiKeyOverlay.js";
 import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 export interface McpSecretOverlayProps extends WithTheme {
   /** The env var the value is stored under (e.g. NOTION_TOKEN). Shown; the VALUE is never echoed. */
@@ -35,7 +36,7 @@ export function McpSecretOverlay({ theme, envVarName, onSubmit, onCancel, column
   });
 
   const masked = value.length > 0 ? "•".repeat(Math.min(value.length, 40)) : "";
-  const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
+  const width = boundedOverlayWidth(columns, 114);
   const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
   const clip = (text: string): string => contentWidth === undefined ? text : truncateText(text, contentWidth);
   return (

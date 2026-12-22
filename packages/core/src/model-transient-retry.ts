@@ -12,7 +12,7 @@
 
 import { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
-import { isModelTransportRetriesExhausted, modelRetryDelayMs, modelRetryEnabled } from "./model-retry.js";
+import { isModelTransportFinal, isModelTransportRetriesExhausted, modelRetryDelayMs, modelRetryEnabled } from "./model-retry.js";
 import { isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 import { errorForbidsModelResend } from "./openai-responses-mcp.js";
 import { ownField } from "./own-fields.js";
@@ -97,6 +97,44 @@ function errorChain(root: unknown): unknown[] {
   return chain;
 }
 
+const UNREADABLE_PROP = Symbol("unreadable-retry-prop");
+
+/** Reads a data property without invoking getters; returns UNREADABLE_PROP if an accessor is encountered. */
+function readRetryDataProp(value: unknown, key: string): unknown {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
+  let holder: object | null = value;
+  for (let depth = 0; holder !== null && depth < 32; depth += 1) {
+    const desc = Object.getOwnPropertyDescriptor(holder, key);
+    if (desc !== undefined) return Object.hasOwn(desc, "value") ? desc.value : UNREADABLE_PROP;
+    holder = Object.getPrototypeOf(holder);
+  }
+  return undefined;
+}
+
+/** Fail closed when any error in the chain carries an explicit retry veto or an unreadable retry-control field. */
+function hasRetryVetoOrUnreadableField(error: unknown): boolean {
+  for (const entry of errorChain(error)) {
+    const replaySafe = readRetryDataProp(entry, "replaySafe");
+    const retryable = readRetryDataProp(entry, "retryable");
+    const phase = readRetryDataProp(entry, "phase");
+    const name = readRetryDataProp(entry, "name");
+    const code = readRetryDataProp(entry, "code");
+    if (
+      replaySafe === UNREADABLE_PROP
+      || retryable === UNREADABLE_PROP
+      || phase === UNREADABLE_PROP
+      || name === UNREADABLE_PROP
+      || code === UNREADABLE_PROP
+      || replaySafe === false
+      || retryable === false
+      || (typeof phase === "string" && phase !== "request")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Reads a data property without invoking getters on potentially hostile error objects. */
 function readProp(value: unknown, key: string): unknown {
   if (value === null || (typeof value !== "object" && typeof value !== "function")) return undefined;
@@ -112,6 +150,11 @@ function readProp(value: unknown, key: string): unknown {
 function isStreamInterruptedEntry(entry: unknown): boolean {
   return entry instanceof ModelStreamInterruptedError
     || (entry instanceof Error && readProp(entry, "code") === MODEL_STREAM_INTERRUPTED_ERROR_CODE);
+}
+
+/** A typed mid-stream cut of the transport (`transportCut: true`), the only failure resendStreamCutAfterOutput resends. */
+function isTransportCutInterruption(error: unknown): boolean {
+  return error instanceof ModelStreamInterruptedError && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
 }
 
 function safeHttpStatus(chain: readonly unknown[]): number | undefined {
@@ -158,6 +201,7 @@ export function transientModelErrorClass(error: unknown): TransientModelErrorCla
   const chain = errorChain(error);
   for (const entry of chain) {
     if (isAbortEntry(entry)) return undefined;
+    if (readProp(entry, "admissionRefusal") !== undefined) return undefined;
     const name = readProp(entry, "name");
     if (
       name === "OmegaModelRefusalError"
@@ -334,13 +378,22 @@ export async function retryTransientModelCall<T>(
     } catch (error) {
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
-      if (isOneKeyReplayForbidden(error)) throw error;
-      if (errorForbidsModelResend(error) || (typeof error === "object" && error !== null && ownField(error, "replaySafe") === false)) throw error;
-      const dispatched = modelRequestDispatchState(error);
-      if (dispatched === true || dispatched === "unknown") throw error;
-      if (isModelTransportRetriesExhausted(error)) throw error;
-      if (canRetryError !== undefined && !canRetryError(error)) throw error;
-      const errorClass = transientModelErrorClass(error);
+      let errorClass: TransientModelErrorClass | undefined;
+      try {
+        if (isOneKeyReplayForbidden(error)) throw error;
+        if (errorForbidsModelResend(error) || hasRetryVetoOrUnreadableField(error)) throw error;
+        const dispatched = modelRequestDispatchState(error);
+        if (dispatched === true || dispatched === "unknown") throw error;
+        if (isModelTransportRetriesExhausted(error)) throw error;
+        // An inner retry wrapper rules a mid-stream transport cut after output final without spending a retry when its own
+        // policy does not resend after output. resendStreamCutAfterOutput here opts in to that resend, so this layer may still
+        // resend it within its own maxRetries; canRetryError applies the opt-in and the resend vetoes, and spent inner retries are never stacked.
+        if (isModelTransportFinal(error) && !(policy.resendStreamCutAfterOutput && isTransportCutInterruption(error))) throw error;
+        if (canRetryError !== undefined && !canRetryError(error)) throw error;
+        errorClass = transientModelErrorClass(error);
+      } catch {
+        throw error;
+      }
       if (errorClass === undefined) throw error;
       const cap = modelRetryDelayMs(retries, policy.baseDelayMs, policy.maxDelayMs);
       const delayMs = policy.jitter === "full" ? Math.floor(policy.random() * cap) : cap;

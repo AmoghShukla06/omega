@@ -12,9 +12,9 @@
       "packages/core/src/workflow-scheduling.ts:90-104": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "54db11b02660" }],
       "packages/core/src/workflow-scheduling.ts:90-112": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "b9aec077a65f" }],
       "packages/core/src/workflow.ts:2551-2553": [{ "text": "if (node.kind === \"input\" || node.kind === \"decision\") {", "sha": "d889e106d0be" }],
-      "packages/core/src/workflow.ts:2648-2656": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
-      "packages/core/src/workflow.ts:3642-3674": [{ "text": "function resolveNodeInput(", "sha": "adfb45092191" }],
-      "packages/core/src/workflow.ts:4904-4912": [{ "text": "function renderTemplate(value: string, root: JsonObject): JsonValue {", "sha": "a24d8dc32e58" }]
+      "packages/core/src/workflow.ts:2650-2658": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
+      "packages/core/src/workflow.ts:3652-3684": [{ "text": "function resolveNodeInput(", "sha": "adfb45092191" }],
+      "packages/core/src/workflow.ts:4914-4922": [{ "text": "function renderTemplate(value: string, root: JsonObject): JsonValue {", "sha": "a24d8dc32e58" }]
     }
   }
 }

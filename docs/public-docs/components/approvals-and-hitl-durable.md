@@ -95,7 +95,7 @@ The controller finds a grant by tool name, so one tool's grant also covers a sam
 
 <details><summary>Source</summary>
 
-The controller approves a covered call and queues the rest (`packages/core/src/permissions.ts:659-692`), and `FilePermissionStore` rewrites its file on each change (`packages/core/src/permissions.ts:510-519`). The CLI's default store is `packages/cli/src/permissions-command.ts:63`, and `grants` lists only active grants (`packages/cli/src/permissions-command.ts:83-92`). The controller looks up a call's grants by `toolName` (`activeGrantForToolApproval`, `packages/core/src/permissions.ts:641-653`); no file under `packages/cli/src` calls it or `createPermissionApprovalHandler`.
+The controller approves a covered call and queues the rest (`packages/core/src/permissions.ts:755-788`), and `FilePermissionStore` rewrites its file on each change (`packages/core/src/permissions.ts:606-615`). The CLI's default store is `packages/cli/src/permissions-command.ts:63`, and `grants` lists only active grants (`packages/cli/src/permissions-command.ts:83-92`). The controller looks up a call's grants by `toolName` (`activeGrantForToolApproval`, `packages/core/src/permissions.ts:737-749`); no file under `packages/cli/src` calls it or `createPermissionApprovalHandler`.
 
 </details>
 
@@ -178,7 +178,7 @@ A refused call's result is `ok: false` with `content: { error: "pre-action autho
 
 <details><summary>Source</summary>
 
-The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:6922-6963`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
+The runtime asks the authorizer after approval and before the syscall table (`packages/core/src/runtime.ts:7023-7064`). The default-deny and composition rules are in `packages/core/src/pre-action-authorization.ts:80-166`.
 
 </details>
 

@@ -89,6 +89,7 @@ import { globalModelFetch } from "./model-http-fetch.js";
 import { singlePostModelFetch } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, trackOneKeyGatewayResponse, maskOneKeyGatewayDiagnostic, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
+import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
 import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
@@ -803,6 +804,10 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds; local endpoints default to 300 seconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds; local endpoints default to 300 seconds. */
+  readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/chat/completions`. */
@@ -1064,6 +1069,50 @@ function chatCompletionsPostUrl(baseUrl: string): string {
 }
 
 /**
+ * Recursively ensures every JSON Schema `type: "array"` node declares `items` before sending
+ * function tool definitions to OpenAI-compatible Chat Completions endpoints (many providers either
+ * reject missing `items` with HTTP 400 or constrain array arguments to `[]`).
+ */
+export function normalizeChatToolParameterSchema(schema: JsonObject): JsonObject {
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit);
+    if (node === null || typeof node !== "object") return node;
+    const obj = node as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === "properties" && v !== null && typeof v === "object" && !Array.isArray(v)) {
+        const props: Record<string, unknown> = {};
+        for (const [pk, pv] of Object.entries(v as Record<string, unknown>)) {
+          props[pk] = visit(pv);
+        }
+        out[k] = props;
+      } else if (k === "$defs" || k === "definitions") {
+        if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+          const defs: Record<string, unknown> = {};
+          for (const [dk, dv] of Object.entries(v as Record<string, unknown>)) {
+            defs[dk] = visit(dv);
+          }
+          out[k] = defs;
+        } else {
+          out[k] = v;
+        }
+      } else if (k === "items" || k === "prefixItems" || k === "anyOf" || k === "oneOf" || k === "allOf" || k === "additionalProperties") {
+        out[k] = visit(v);
+      } else {
+        out[k] = v;
+      }
+    }
+    const t = out.type;
+    const isArrayType = t === "array" || (Array.isArray(t) && t.includes("array"));
+    if (isArrayType && out.items === undefined && out.prefixItems === undefined) {
+      out.items = {};
+    }
+    return out;
+  };
+  return visit(schema) as JsonObject;
+}
+
+/**
  * A provider for any OpenAI-compatible `/chat/completions` endpoint (OpenAI, Groq, OpenRouter, xAI,
  * DeepSeek, Mistral, local servers). Supports text and images, tool calls and streaming.
  * `chatCompletionsModel` and `createProviderFromModel` build one.
@@ -1217,7 +1266,11 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
     const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostGenerate), () => { this.promptCacheKeyRefused = true; }));
-    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, firstByteOnly: true });
+    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl),
+      firstByteOnly: true
+    });
     try {
     namedToolChoiceName(providerRequest, this.id);
     const postUrl = chatCompletionsPostUrl(this.options.baseUrl);
@@ -1292,10 +1345,14 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
           ...(isObject(message) && typeof ownField(message, "reasoning_content") === "string" ? { reasoningContent: ownField(message, "reasoning_content") as string } : {})
         }), this.reasoningOrigin())
         : toolCalls,
-      ...((reasoningText: unknown) => typedContentFields(
-        typeof reasoningText === "string" && reasoningText.length > 0 ? [{ text: reasoningText }] : [],
+      ...((reasoningText: string) => typedContentFields(
+        reasoningText.length > 0 ? [{ text: reasoningText }] : [],
         []
-      ))(isObject(message) ? ownField(message, "reasoning_content") : undefined),
+      ))(isObject(message) ? extractChatCompletionsReasoningText(
+        ownField(message, "reasoning_content"),
+        ownField(message, "reasoning"),
+        ownField(message, "reasoning_details")
+      ) : ""),
       ...(logprobs !== undefined ? { logprobs } : {}),
       ...(usage !== undefined ? { usage } : {}),
       ...(decline !== undefined ? { decline } : {}),
@@ -1313,7 +1370,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const toolNames = this.chatToolNames(providerRequest, true);
     const gateway = trackOneKeyGatewayResponse(promptCacheKeyFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), () => { this.promptCacheKeyRefused = true; }));
-    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl)
+    });
     const signal = call.signal;
     try {
     namedToolChoiceName(providerRequest, this.id);
@@ -1429,7 +1489,10 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       response: {
         content: this.withImageOutput(state.content, state.images),
         ...(toolCalls.length ? { toolCalls } : {}),
-        ...typedContentFields(state.reasoning.length > 0 ? [{ text: state.reasoning }] : [], []),
+        ...((reasoningText: string) => typedContentFields(
+          reasoningText.length > 0 ? [{ text: reasoningText }] : [],
+          []
+        ))(extractChatCompletionsReasoningText(state.reasoning, state.reasoningText, state.sawReasoningDetails ? state.reasoningDetails : undefined)),
         ...(state.logprobs !== undefined ? { logprobs: state.logprobs } : {}),
         ...(usage !== undefined ? { usage } : {}),
         ...(decline !== undefined ? { decline } : {}),
@@ -1595,7 +1658,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
                 // and map back on the response so the runtime still resolves the real tool.
                 name: toolNameForward?.get(tool.name) ?? sanitizeChatToolName(tool.name),
                 description: tool.description,
-                parameters: tool.inputSchema,
+                parameters: normalizeChatToolParameterSchema(tool.inputSchema),
                 ...(this.options.strictTools === undefined || this.options.strictTools === null ? {} : { strict: this.options.strictTools })
               }
             })), ...serverTools]
@@ -1660,6 +1723,10 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds. */
+  readonly streamIdleTimeoutMs?: number;
   /** The model name sent as the request's `model` field. */
   readonly model: string;
   /** The API base URL; requests go to `<baseUrl>/responses`. */
@@ -2877,7 +2944,10 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);
     const request = this.prepareRequest(unmaskedRequest);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
+      providerId: this.id,
+      local: isLocalModelBaseUrl(this.options.baseUrl)
+    });
     const signal = call.signal;
     namedToolChoiceName(providerRequest, this.id);
     const headers = await this.headers(true, providerRequest);
@@ -3368,6 +3438,10 @@ export interface AnthropicMessagesOptions extends OmegaNativeStructuredOutputOpt
    * run this long. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds. */
+  readonly streamIdleTimeoutMs?: number;
   /** The Claude model name sent as the request's `model` field. */
   readonly model: string;
   /**
@@ -4459,8 +4533,8 @@ function anthropicServerToolsSwitchedOff(env: Readonly<Record<string, string | u
  *
  * Two auth branches, and neither adds a client identity header or any system text:
  *  - `apiKey`  → header `x-api-key`.
- *  - `oauth`   → header `Authorization: Bearer`, NO `x-api-key`. No `anthropic-beta` OAuth header,
- *                no `claude-code/` user-agent and no Claude Code system block, in either branch.
+ *  - `oauth`   → header `Authorization: Bearer`, NO `x-api-key`. OAuth callers may provide the
+ *                provider-required `anthropic-beta` header; no `claude-code/` user-agent or system block is added.
  *
  * Refresh-on-401: on a 401 the provider invokes `onUnauthorized` (which rotates + re-resolves) and
  * retries the request exactly once; a second 401 fails closed. Error text is captured but the token
@@ -5133,8 +5207,8 @@ export class AnthropicMessagesProvider implements ModelProvider {
         headers: {
           ...base,
           ...(token.trim().length > 0 ? { authorization: `Bearer ${token}` } : {}),
-          // No `anthropic-beta` OAuth header and no `claude-code/` user-agent: the provider never
-          // presents itself as Claude Code.
+          // Any provider-required beta header is supplied through `betas`; no Claude Code
+          // user-agent or system block is added.
           ...this.extraHeaders()
         }
       };
@@ -5260,9 +5334,6 @@ export class AnthropicMessagesProvider implements ModelProvider {
     // decision D1). No Claude Code system block is ever added: the `oauth` mode used to lead
     // with one, and Anthropic does not permit third-party applications to route requests
     // through Claude plan credentials, so no mode here needs it.
-    if (system) {
-      systemBlocks.push({ type: "text", text: system });
-    }
     // An explicit breakpoint list replaces (rather than extends) the provider default; [] disables it.
     // The default marks a conversation's first request that offers tools (an agent loop) or any later request.
     const requestedBreakpoints = promptCacheBreakpoints(request);
@@ -5271,9 +5342,24 @@ export class AnthropicMessagesProvider implements ModelProvider {
         ? ["system", "tools", "lastMessage"] : []
     );
     const cacheTtl = this.cacheTtl();
-    if (breakpoints.includes("system") && systemBlocks.length > 0) {
-      const lastIdx = systemBlocks.length - 1;
-      systemBlocks[lastIdx] = { ...(systemBlocks[lastIdx] as JsonObject), cache_control: anthropicCacheControl(cacheTtl) };
+    if (system) {
+      const stablePrefixLen = stableSystemPrefixLengthOf(request.messages, system);
+      if (breakpoints.includes("system") && stablePrefixLen !== undefined) {
+        systemBlocks.push({
+          type: "text",
+          text: system.slice(0, stablePrefixLen),
+          cache_control: anthropicCacheControl(cacheTtl)
+        });
+        // Preserve the exact system prompt bytes when blocks are joined with "\n":
+        // stableSystemPrefixLengthOf requires a "\n" at stablePrefixLen and non-empty text after it.
+        systemBlocks.push({ type: "text", text: system.slice(stablePrefixLen + 1) });
+      } else {
+        systemBlocks.push({
+          type: "text",
+          text: system,
+          ...(breakpoints.includes("system") ? { cache_control: anthropicCacheControl(cacheTtl) } : {})
+        });
+      }
     }
     if (request.toolChoice === "required" && anthropicToolList.length === 0) {
       throw new Error(`Model provider ${this.id} cannot honor toolChoice "required" without a declared tool.`);
@@ -7016,6 +7102,10 @@ export interface CreateProviderFromModelOptions {
    * builds. When absent, or 0 or less, there is none.
    */
   readonly totalTimeoutMs?: number;
+  /** The first streamed answer byte limit, in milliseconds; local routes default to 300 seconds. */
+  readonly firstByteTimeoutMs?: number;
+  /** The silence limit between streamed answer bytes, in milliseconds; local routes default to 300 seconds. */
+  readonly streamIdleTimeoutMs?: number;
   /**
    * Whether to send the agent's output schema as the vendor's own structured-output field, passed to the
    * provider this builds (see `OmegaNativeStructuredOutputOptions`). When absent, it is on for every
@@ -7205,7 +7295,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
       ...(apiKey !== undefined ? { apiKey } : {}),
       ...native,
-      ...deadlines,
+      ...deadlines, keepsTurnHints: true, // A turn hint stays in `input` where it was shown, so the cached `instructions` prefix holds.
       ...responsesOnlyOptionsSet(options),
       ...reasoning,
       ...providerDefaultsFor(options, ["serviceTier", "reasoningSummary"]),
@@ -8839,7 +8929,41 @@ interface PartialToolCall {
   custom?: boolean;
 }
 
-/** True when a Chat Completions message or delta carries non-empty reasoning in any of the three vendor fields. */
+/**
+ * Extract display/telemetry reasoning text from any OpenAI-compatible Chat Completions reasoning
+ * payload (`reasoning_content`, `reasoning`, or `reasoning_details` blocks) without mutating the
+ * raw replay structure.
+ */
+function extractChatCompletionsReasoningText(
+  reasoningContent: unknown,
+  reasoningText: unknown,
+  reasoningDetails: unknown
+): string {
+  if (typeof reasoningContent === "string" && reasoningContent.trim().length > 0) {
+    return reasoningContent;
+  }
+  if (typeof reasoningText === "string" && reasoningText.trim().length > 0) {
+    return reasoningText;
+  }
+  if (Array.isArray(reasoningDetails)) {
+    const parts: string[] = [];
+    for (const item of reasoningDetails) {
+      if (!isObject(item)) continue;
+      const text = ownField(item, "text");
+      if (typeof text === "string" && text.trim().length > 0) {
+        parts.push(text.trim());
+        continue;
+      }
+      const summary = ownField(item, "summary");
+      if (typeof summary === "string" && summary.trim().length > 0) {
+        parts.push(summary.trim());
+      }
+    }
+    if (parts.length > 0) return parts.join("\n");
+  }
+  return "";
+}
+
 function chatCompletionsHasReasoning(message: JsonObject | undefined): boolean {
   if (message === undefined) return false;
   return (typeof message.reasoning_content === "string" && message.reasoning_content.trim().length > 0)
@@ -10398,6 +10522,27 @@ function withoutTrailingSlashes(text: string): string {
   let end = text.length;
   while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
   return text.slice(0, end);
+}
+
+/**
+ * When the runtime attaches recalled memory after a static instructions/skills prefix, it records
+ * `stableSystemPrefixLength` on the system message metadata so Anthropic prompt caching marks the
+ * stable prefix block while leaving per-input recalled memory uncached in a following block.
+ */
+function stableSystemPrefixLengthOf(messages: readonly Message[], system: string): number | undefined {
+  const firstSystem = messages.find((msg) => msg.role === "system" || msg.role === "developer");
+  if (firstSystem === undefined || firstSystem.metadata === undefined) return undefined;
+  const len = ownField(firstSystem.metadata, "stableSystemPrefixLength");
+  if (
+    typeof len !== "number" ||
+    !Number.isSafeInteger(len) ||
+    len <= 0 ||
+    len + 1 >= system.length ||
+    system.charCodeAt(len) !== 10
+  ) {
+    return undefined;
+  }
+  return len;
 }
 
 async function* readChatCompletionsSseData(

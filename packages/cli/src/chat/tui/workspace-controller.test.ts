@@ -331,6 +331,42 @@ describe("workspace TUI controller", () => {
     expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "ready", settledTurn: true });
   });
 
+  it("stamps the controller origin onto remote approval and tool handlers", async () => {
+    const settled = deferred<void>();
+    const fetchMock = vi.fn(async () => sseResponse([
+      event({
+        seq: 1,
+        type: "approval_request",
+        approval: { id: "ap-origin", title: "Approve command", risk: "high" }
+      }),
+      event({
+        seq: 2,
+        type: "activity",
+        step: { id: "step-origin", kind: "sandbox", title: "pwd", status: "start" }
+      }),
+      event({
+        seq: 3,
+        type: "activity",
+        step: { id: "step-origin", kind: "sandbox", title: "pwd", status: "ok", detail: { exitCode: 0 } }
+      }),
+      event({ seq: 4, type: "status", status: "done" }),
+      event({ seq: 5, type: "done" })
+    ]));
+    const seen = collectHandlers({ onSettled: () => settled.resolve() });
+    const controller = createWorkspaceTuiController({
+      baseUrl: "https://api.omega.test/root/",
+      fetch: fetchMock as unknown as typeof fetch,
+      conversationId: "conv/1"
+    });
+
+    controller.start(seen.handlers);
+    await settled.promise;
+
+    expect(seen.approvals[0]).toMatchObject({ executionTarget: "https://api.omega.test/root" });
+    expect(seen.tools.at(-1)).toMatchObject({ executionTarget: "https://api.omega.test/root" });
+    controller.stop();
+  });
+
   it("sanitizes daemon SSE messages, deltas, and tool metadata before TUI handlers", async () => {
     const settled = deferred<void>();
     const fetchMock = vi.fn(async () => sseResponse([
@@ -1414,6 +1450,7 @@ function collectHandlers(callbacks: { readonly onSettled?: () => void; readonly 
   const messages: TuiMessage[] = [];
   const deltas: string[] = [];
   const tools: TuiTool[] = [];
+  const approvals: TuiApprovalRequest[] = [];
   const status: Partial<TuiStatus>[] = [];
   let streamEnds = 0;
   const resolvedApprovalIds: string[] = [];
@@ -1429,7 +1466,7 @@ function collectHandlers(callbacks: { readonly onSettled?: () => void; readonly 
         callbacks.onSettled?.();
       }
     },
-    onApproval: () => {},
+    onApproval: (request) => approvals.push(request),
     onApprovalResolved: (id) => {
       resolvedApprovalIds.push(id);
       callbacks.onApprovalResolved?.(id);
@@ -1442,6 +1479,7 @@ function collectHandlers(callbacks: { readonly onSettled?: () => void; readonly 
     messages,
     deltas,
     tools,
+    approvals,
     status,
     get streamEnds() { return streamEnds; },
     resolvedApprovalIds

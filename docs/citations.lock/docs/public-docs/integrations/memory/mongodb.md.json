@@ -4,12 +4,13 @@
   "docs": {
     "docs/public-docs/integrations/memory/mongodb.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10374-10377": [{ "text": "throw error;", "sha": "bc12c7bfe88e" }],
-      "packages/core/src/runtime.ts:9289-9364": [{ "text": "fok: review.fok,", "sha": "9aa7a3fe3396" }],
+      "packages/core/src/runtime.ts:10061-10124": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
+      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/runtime.ts:12288-12300": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:221": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/memory/src/backends/memory-mongodb-client.ts:283-291": [{ "text": "parseBooleanQueryParam(parsed.searchParams.get(\"tlsAllowInvalidCertificates\")) === true", "sha": "8f27698aed86" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:283-300": [{ "text": "parseBooleanQueryParam(parsed.searchParams.get(\"tlsAllowInvalidCertificates\")) === true", "sha": "c5eeae7df40f" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:32-38": [{ "text": "*", "sha": "3432f6dbc48c" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:438-445": [{ "text": "const probeHello = async (conn: ActiveMongoConnection): Promise<BsonDocument> => {", "sha": "a4303a7ada23" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:50-56": [{ "text": "/** The injectable transport: one command document in, one reply document out. The transport owns", "sha": "81ba744ed4c5" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:59-98": [{ "text": "export interface MongoClientOptions {", "sha": "4d95c032b327" }],
       "packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17": [{ "text": "*   docker run -d --name omega-integrations-mongo -p 57017:27017 \\", "sha": "66c0687043e7" }],
@@ -28,10 +29,10 @@
       "packages/memory/src/backends/memory-mongodb.ts:472-474": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-mongodb.ts:53-59": [{ "text": "* ## Collection shape (all under one injectable prefix, default `omega_memory`)", "sha": "d52ed73991af" }],
       "packages/memory/src/backends/memory-mongodb.ts:74-95": [{ "text": "export interface MongoStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "19c6171e7567" }],
-      "packages/memory/src/stores/memory.ts:10362-10370": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5657-5683": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:6308-6315": [{ "text": "/** Renders cited blocks and records, selecting evidence rendering for the opt-in flag or an own string answer policy. */", "sha": "2fc36eb04f86" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

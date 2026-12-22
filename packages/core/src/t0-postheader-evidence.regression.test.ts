@@ -140,7 +140,7 @@ describe("T0-F1 post-header evidence paired controls", () => {
             if (route === "direct") expect(error).toBe(original);
             else {
               expect(error).not.toBe(original);
-              expect(error).toMatchObject({ cause: original });
+              expect(error).toMatchObject({ cause: original instanceof Error ? { name: original.name, message: original.message, code: (original as NodeJS.ErrnoException).code } : original });
               expect(Object.isFrozen(oneKeyGatewayEvidenceOf(error))).toBe(true);
             }
           }
@@ -257,7 +257,7 @@ describe("T0-F2 cancellation before permitted resend", () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error).not.toBe(reason);
-        expect(result.error).toMatchObject({ cause: reason, gatewayEvidence: { dispatched: false } });
+        expect(result.error).toMatchObject({ cause: reason instanceof Error ? { name: reason.name, message: reason.message, code: (reason as NodeJS.ErrnoException).code } : reason, gatewayEvidence: { dispatched: false } });
         expect(modelRequestDispatchState(result.error)).toBe(false);
       }
       expect(wait).toHaveBeenCalledExactlyOnceWith(1_000);

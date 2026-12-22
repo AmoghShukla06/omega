@@ -666,10 +666,13 @@ npm install --offline --prefix "${STAGE_DIR}/install" --ignore-scripts --no-audi
 BIN="${STAGE_DIR}/install/node_modules/.bin/omega"
 [ -x "${BIN}" ] || die "Packed install did not produce an omega executable"
 INSTALLED_PACKAGE=""
+INSTALLED_PACKAGE_REL=""
 if [ -e "${STAGE_DIR}/install/node_modules/@future-agi/omega" ] || [ -L "${STAGE_DIR}/install/node_modules/@future-agi/omega" ]; then
   INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@future-agi/omega"
+  INSTALLED_PACKAGE_REL="../@future-agi/omega"
 elif [ -e "${STAGE_DIR}/install/node_modules/@omega/cli" ] || [ -L "${STAGE_DIR}/install/node_modules/@omega/cli" ]; then
   INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@omega/cli"
+  INSTALLED_PACKAGE_REL="../@omega/cli"
 else
   die "Packed install did not contain @future-agi/omega or @omega/cli under ${STAGE_DIR}/install/node_modules"
 fi
@@ -682,6 +685,27 @@ if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ] && [ -z "${VERIFIED_TARBALL}" ]; 
   [ -f "${INSTALLED_PACKAGE}/python-bridge/runtimes.js" ] || die "Packed install did not include python-bridge/runtimes.js"
   [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/bootstrap.py" ] || die "Packed install did not include python-bridge/omega_bridge/bootstrap.py"
   [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/adapters/langgraph.py" ] || die "Packed install did not include python-bridge/omega_bridge/adapters/langgraph.py"
+fi
+# Replace npm's symlink with a POSIX `exec node --` launcher so Node stops parsing
+# `--env-file` before script arguments on Linux/Alpine/macOS while keeping `omega-launch.cjs`
+# Windows-launchable (`#!/usr/bin/env node`).
+if [ -f "${INSTALLED_PACKAGE}/omega-launch.cjs" ]; then
+  rm -f "${BIN}"
+  cat > "${BIN}" <<EOF
+#!/bin/sh
+set -eu
+_omega_self="\$0"
+while [ -L "\$_omega_self" ]; do
+  _omega_link="\$(readlink "\$_omega_self")"
+  case "\$_omega_link" in
+    /*) _omega_self="\$_omega_link" ;;
+    *) _omega_self="\$(dirname "\$_omega_self")/\$_omega_link" ;;
+  esac
+done
+_omega_dir="\$(CDPATH= cd -- "\$(dirname "\$_omega_self")" && pwd -P)"
+exec node -- "\${_omega_dir}/${INSTALLED_PACKAGE_REL}/omega-launch.cjs" "\$@"
+EOF
+  chmod 0755 "${BIN}"
 fi
 # Prove the staged executable before it can affect a working install or PATH
 # command. This also catches packed chunks missing from the artifact.

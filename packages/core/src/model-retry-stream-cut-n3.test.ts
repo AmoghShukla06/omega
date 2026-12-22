@@ -239,7 +239,7 @@ describe("stream-cut resend: a per-run budget across every call of one run", () 
     const trace = new InMemoryTraceSink();
     try {
       await runAgent({ name: "budget", instructions: "Call step, then answer.", model: provider.id, tools: [step] }, "go",
-        { providers: [provider], trace, autoTracing: false, journal: false, streaming: "required" } as Parameters<typeof runAgent>[2]);
+        { providers: [provider], trace, autoTracing: false, journal: false, streaming: "required", modelRetry: false } as Parameters<typeof runAgent>[2]);
       return { trace, error: undefined };
     } catch (error) {
       return { trace, error };

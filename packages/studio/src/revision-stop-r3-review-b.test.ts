@@ -130,7 +130,7 @@ it("(B3) skips a peer-lifted stop when a later stop is queued, with admission cl
     await proceed.wait;
     return read(id);
   });
-  const queuedResume = a.stop.resume({ by: "operator", version: 1 });
+  const queuedResume = a.stop.resume({ by: "operator" });
   const queuedStop = a.stop.stop({ by: "operator", reason: "new maintenance" });
   try {
     expect(() => a.stop.admit()).toThrow();
