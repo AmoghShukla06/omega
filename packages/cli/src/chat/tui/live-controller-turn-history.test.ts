@@ -128,7 +128,11 @@ class ScriptedProvider implements ModelProvider {
     // The runtime may restate the request after its guard (a fresh start, anchored to the goal).
     if (/^(?:\[ANCHOR:GOAL\] )?loop/u.test(user)) {
       this.loops += 1;
-      const toolCall = { id: `loop-${this.loops}`, name: "file_read", arguments: { path: "missing-file.txt" } };
+      const toolCall = {
+        id: `loop-${this.loops}`,
+        name: "file_read",
+        arguments: { path: "missing-file.txt" },
+      };
       yield { kind: "model.stream.tool_call", toolCall };
       yield { kind: "model.stream.completed", response: { content: "", toolCalls: [toolCall] } };
       return;
@@ -282,7 +286,9 @@ describe("model history after a turn with no accepted reply", () => {
       const saved = async (): Promise<string[]> => {
         const records = await sessionStore.list();
         // The saved steering rows (the tool guard's nudge) are left out of the next request by design.
-        const history = withoutSettledSteeringRows(records.flatMap((record) => restoreModelHistory(record)));
+        const history = withoutSettledSteeringRows(
+          records.flatMap((record) => restoreModelHistory(record)),
+        );
         return turnRows(
           history.map((message) => `${message.role}: ${text(message)}`),
           request,
@@ -308,14 +314,21 @@ describe("model history after a turn with no accepted reply", () => {
       expect(sent.at(-1)).toMatch(/^assistant: Turn failed: /u);
       expect(sent.join("\n")).not.toContain("got no reply");
       if (disposition === "no reply") {
-        expect(sent).toEqual([`user: ${request}`, "assistant: Turn failed: upstream rejected the request"]);
+        expect(sent).toEqual([
+          `user: ${request}`,
+          "assistant: Turn failed: upstream rejected the request",
+        ]);
       } else if (disposition === "cut off") {
-        expect(sent.slice(1, 3)).toEqual([`assistant: ${DRAFT}`, `system: ${TURN_FAILED_CUT_OFF_MARKER}`]);
+        expect(sent.slice(1, 3)).toEqual([
+          `assistant: ${DRAFT}`,
+          `system: ${TURN_FAILED_CUT_OFF_MARKER}`,
+        ]);
         expect(sent.at(-1)).not.toContain("Partial answer:");
       } else {
-        expect(c.messages.map((message) => message.text), JSON.stringify(sent)).toContainEqual(
-          expect.stringContaining(TOOL_LOOP_NO_ANSWER_HEADLINE),
-        );
+        expect(
+          c.messages.map((message) => message.text),
+          JSON.stringify(sent),
+        ).toContainEqual(expect.stringContaining(TOOL_LOOP_NO_ANSWER_HEADLINE));
         expect(sent).toEqual([
           `user: ${request}`,
           "assistant: Turn failed: Omega stopped the turn's tool calls and the model returned no answer.",

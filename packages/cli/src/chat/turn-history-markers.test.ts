@@ -7,7 +7,9 @@ describe("isTurnHistoryMarker", () => {
     expect(isTurnHistoryMarker({ role: "system", content: TURN_INTERRUPTED_NO_REPLY_MARKER })).toBe(
       true,
     );
-    expect(isTurnHistoryMarker({ role: "user", content: TURN_INTERRUPTED_NO_REPLY_MARKER })).toBe(false);
+    expect(isTurnHistoryMarker({ role: "user", content: TURN_INTERRUPTED_NO_REPLY_MARKER })).toBe(
+      false,
+    );
     expect(
       isTurnHistoryMarker({
         role: "system",
