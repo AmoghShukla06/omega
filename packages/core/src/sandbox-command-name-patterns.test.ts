@@ -32,20 +32,20 @@ const refusal = async (text: string) =>
 
 describe("a protected name that a quoted pattern reaches", () => {
   it.each([
-    ["find . -name '.env*'", ".env"],
+    ["find . -name '.env*' | xargs cat", ".env"],
     ["find . -name '.env.*' -exec cat {} +", ".env"],
-    ["find . -name '.env.local*'", ".env.local"],
-    ['find . -type f -iname ".env?*" -print0', ".env"],
-    ["find . -path './pkg/.env*'", "pkg/.env"],
-    ["cd pkg && find . -name '.env*'", ".env"],
-    ["find . -name '.ssh*'", ".ssh"],
+    ["find . -name '.env.local*' | xargs cat", ".env.local"],
+    ['find . -type f -iname ".env?*" -print0 | xargs cat', ".env"],
+    ["find . -path './pkg/.env*' | xargs cat", "pkg/.env"],
+    ["cd pkg && find . -name '.env*' | xargs cat", ".env"],
+    ["find . -name '.ssh*' | xargs cat", ".ssh"],
     ["rg KEY -g '.env*'", ".env"],
     ["rg KEY --glob='.env.*'", ".env"],
     ["find . -name '.env.l*' -exec cat {} +", ".env.local"],
-    ["find . -path '*/.env.[lp]*'", ".env.local"],
-    ["find . -path './pkg/.env.p*'", "pkg/.env.pr"],
+    ["find . -path '*/.env.[lp]*' | xargs cat", ".env.local"],
+    ["find . -path './pkg/.env.p*' | xargs cat", "pkg/.env.pr"],
     ["find . -path '*/.env.local' -exec cat {} +", ".env.local"],
-    ["find . -path '*/.ssh/*'", ".ssh"],
+    ["find . -path '*/.ssh/*' | xargs cat", ".ssh"],
     ["find . -path '*/.git/config' -exec cat {} +", ".git"],
     ["find . -type d -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
     ["find . -depth -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
@@ -76,7 +76,7 @@ describe("a protected name that a quoted pattern reaches", () => {
     ["find . -name '.env*' -prune -o -name '*.js' | xargs cat", ".env"],
     ["find . -name '.env*' -o -name dist -prune -o -exec cat {} +", ".env"],
     ["find . -type f -o ! -name '.env*' | xargs cat", ".env"],
-    ["find . -type f -o -not -name '.env*'", ".env"],
+    ["find . -type f -o -not -name '.env*' | xargs cat", ".env"],
     ["find . ! -not -name '.env*' -exec cat {} +", ".env"],
     ["find . ! '(' ! -name '.env*' ')' -exec cat {} +", ".env"],
   ])("is refused: %s", async (text, matched) => {
@@ -133,6 +133,43 @@ const outcome = async (text: string) => {
   });
   return refusal !== undefined ? "refused" : unresolved.length > 0 ? "asked" : "runs";
 };
+
+it.each([
+  "find . -name '.env*'",
+  "find . -name '.env*' | head -20",
+  "find . -name '.env*' -not -path '*/node_modules/*' 2>/dev/null",
+  "find . -type f -o -not -name '.env*'",
+  "git ls-files '.env*'",
+  "git status --short -- '.env*'",
+  "rg --files -g '.env*'",
+])("a pattern in a command that only lists names is asked about: %s", async (text) =>
+  expect(await outcome(text)).toBe("asked"),
+);
+
+it.each([
+  "echo '.env*' >> .gitignore",
+  "printf '%s\\n' '.env.*' >> .gitignore",
+  "echo '.env*' | tee -a .gitignore",
+  "grep -E '.env.*' app.js",
+  "grep -n 'sec[a-z]*' app.js",
+  "grep -rn 'sec[a-z]*' pkg",
+  "rg '.env.*' .",
+  "git grep -n 'sec[a-z]*'",
+])("a pattern that is printed or searched for runs: %s", async (text) =>
+  expect(await outcome(text)).toBe("runs"),
+);
+
+it.each([
+  "echo .env*",
+  "echo '.env*' | xargs cat",
+  "ls -d .env* | xargs cat",
+  "git ls-files '.env*' | xargs cat",
+  "grep -E 'KEY.*' -- '.env' pkg/.env.local",
+  "grep -rn 'KEY.*' --include='.env*' .",
+  "rg 'KEY.*' -g '.env*'",
+])("a pattern that names files to read is refused: %s", async (text) =>
+  expect(await outcome(text)).toBe("refused"),
+);
 
 it.each(["find . -name '*.env.local'", "rg KEY -g '*env*'", "find . -name '[.]env'"])(
   "a pattern that starts with a wildcard and can match a protected name is asked about: %s",
@@ -282,7 +319,7 @@ it("a pattern reaches a folder protected by its path only when it is there", asy
     antiLeak: { forbiddenPaths: ["secrets"] },
   });
   const check = async () =>
-    (await other.inspectCommand({ command: "bash", args: ["-c", "grep -ri 'secret*' ."] })).refusal;
+    (await other.inspectCommand({ command: "bash", args: ["-c", "rg KEY -g 'secret*'"] })).refusal;
   expect(await check()).toBeUndefined();
   mkdirSync(path.join(empty, "secrets"));
   expect(await check()).toContain("protected path: secrets");
