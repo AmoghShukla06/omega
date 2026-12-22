@@ -23,6 +23,10 @@ beforeEach(() => {
   const api = { send: (method: string, path: string, body: unknown) => {
     sent.push({ method, path, body });
     const ids = (body as { resolutions?: { interruptId: string }[] }).resolutions?.map((item) => item.interruptId) ?? [];
+    if (path.includes("/interrupts/") && path.endsWith("/resolve")) {
+      const interruptId = decodeURIComponent(path.split("/").at(-2)!);
+      return Promise.resolve({ interrupt: { id: interruptId, status: "resolved" }, receipt: { id: `rc-${interruptId}`, actor: "local", at: "2026-10-17T10:05:00.000Z" } });
+    }
     return Promise.resolve({ receipts: ids.map((interruptId) => ({ id: `rc-${interruptId}`, actor: "local", at: "2026-10-17T10:05:00.000Z", interruptId, runId: "run-a" })) });
   } } as unknown as StudioClient;
   connection = { api, epoch: 0, gate: { kind: "ready" }, call: (request) => request(connection.api) };
@@ -154,6 +158,50 @@ describe("U3: Approve all approves only rows that take a plain approve", () => {
     await host.settle();
     expect(sent).toHaveLength(1);
     expect((sent[0]!.body as { resolutions: { interruptId: string }[] }).resolutions.map((item) => item.interruptId)).toEqual(["a", "b"]);
+  });
+
+  it("groups across runs only identical requests: a different command or path never joins", () => {
+    const bash = (risk: string) => ({ toolName: "bash", risk });
+    const member = (id: string, runId: string, input: unknown, risk = "high") => row(id, { runId, input, tool: bash(risk) });
+    const items = [
+      member("a", "member-run-a", { command: "ls" }),
+      member("b", "member-run-b", { command: "rm -rf ~" }),
+      member("c", "member-run-c", { command: "ls" }),
+      member("d", "member-run-d", { path: "/workspace/a" }),
+      member("e", "member-run-e", { command: "ls" }, "low"),
+    ];
+    expect(approvable(items).map((item) => item.id)).toEqual(["a", "c"]);
+    const unknown = [member("u1", "member-run-a", { command: "ls" }, "unknown"), member("u2", "member-run-b", { command: "ls" }, "unknown")];
+    expect(approvable(unknown).map((item) => item.id)).toEqual(["u1"]);
+    // The step it asks for is part of the request: the same arguments under another reason or workflow never join.
+    const steps = [
+      member("s1", "member-run-a", { command: "ls" }),
+      { ...member("s2", "member-run-b", { command: "ls" }), reason: "Deploy to production" },
+      { ...member("s3", "member-run-c", { command: "ls" }), workflowId: "another-workflow" },
+      member("s4", "member-run-d", { command: "ls" }),
+    ];
+    expect(approvable(steps).map((item) => item.id)).toEqual(["s1", "s4"]);
+  });
+
+  it("approves identical requests across member runs without touching a different one", async () => {
+    const Page = ({ items }: { items: readonly StudioInterrupt[] }) => {
+      const all = useDecideAll();
+      return createElement("button", { "data-testid": "all", onClick: () => all.approveAll(items, () => undefined) });
+    };
+    const writeFile = { toolName: "write_file", risk: "high" };
+    const items = [
+      row("a", { runId: "member-run-a", tool: writeFile, input: { path: "/workspace/a" } }),
+      row("b", { runId: "member-run-b", tool: writeFile, input: { path: "/workspace/a" } }),
+      row("different", { runId: "member-run-c", tool: writeFile, input: { path: "/workspace/b" } }),
+    ];
+    host = new ActionHost(() => createElement(Page, { items }));
+    click(host, "all");
+    await host.settle();
+    expect(sent.map((item) => item.path)).toEqual([
+      "/studio/v1/interrupts/a/resolve",
+      "/studio/v1/interrupts/b/resolve",
+    ]);
+    expect(sent.map((item) => (item.body as { decision: string }).decision)).toEqual(["approve", "approve"]);
   });
 });
 

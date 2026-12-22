@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
@@ -124,7 +124,7 @@ describe("durable approval rules store", () => {
     expect(snapshot.chainOk).toBe(true);
     expect(snapshot.rules.map((rule) => rule.pattern)).toEqual(["pnpm test", "git push --force origin main"]);
     expect(snapshot.rules[1]!.prevHash).toBe(snapshot.rules[0]!.hash);
-    expect(verifyApprovalRuleChain(snapshot.rules)).toBe(true);
+    expect(verifyApprovalRuleChain(snapshot.rules, dir)).toBe(true);
     expect(snapshot.rules[0]).toMatchObject({ kind: "exact-command", sessionId: "chat-ab12", createdAt: NOW().toISOString() });
   });
 
@@ -257,6 +257,33 @@ describe("durable approval rules store", () => {
     // Deleting the quarantined file clears the warning.
     rmSync(quarantineFile);
     expect(loadApprovalRules(dir).quarantined).toBeUndefined();
+  });
+});
+
+describe("durable approval rules belong to their workspace", () => {
+  let dirs: string[] = [];
+  const fresh = (): string => { const made = mkdtempSync(path.join(tmpdir(), "omega-approval-rules-ws-")); dirs.push(made); return made; };
+  afterEach(() => { for (const made of dirs) rmSync(made, { recursive: true, force: true }); dirs = []; });
+
+  it("a store copied into another workspace never verifies there, with the same machine key", () => {
+    const first = fresh();
+    const second = fresh();
+    saveApprovalRule({ workspaceRoot: first, pattern: "npm run deploy", sessionId: "s1", now: NOW });
+    mkdirSync(path.join(second, ".omega"), { recursive: true });
+    writeFileSync(approvalRulesPath(second), readFileSync(approvalRulesPath(first)));
+    expect(loadApprovalRules(first).chainOk).toBe(true);
+    const copied = loadApprovalRules(second);
+    expect(copied.chainOk).toBe(false);
+    expect(verifyApprovalRuleChain(copied.rules, second)).toBe(false);
+    expect(verifyApprovalRuleChain(copied.rules, first)).toBe(true);
+  });
+
+  it("the same workspace reached through a symlink is still the same workspace", () => {
+    const real = fresh();
+    const link = path.join(fresh(), "link");
+    symlinkSync(real, link);
+    saveApprovalRule({ workspaceRoot: real, pattern: "pnpm test", sessionId: "s1", now: NOW });
+    expect(loadApprovalRules(link).chainOk).toBe(true);
   });
 });
 

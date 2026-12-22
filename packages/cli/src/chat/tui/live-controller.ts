@@ -67,6 +67,9 @@ import {
   type ToolRepetitionNotice,
   type TraceEvent,
   type TraceSink,
+  createSocietyTreeControl,
+  type SocietyTreeControl,
+  type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
 } from "@omega/core";
 import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
@@ -146,6 +149,7 @@ import {
   toolRepetitionVisibleReceipt,
 } from "./tool-repetition-guard.js";
 import { createDelegateSocietyWiring } from "../delegate-society-wiring.js";
+import { elasticStreamEvents } from "../../society/elastic-stream-events.js";
 import { delegatedToolCallBudget } from "../delegated-tool-call-budget.js";
 import { createSocietyLaneTree, createSocietyLaneTreeHooks } from "../society-lane-tree.js";
 import {
@@ -478,7 +482,7 @@ import { createChatOperatorState, describePermissionMode, operatorSnapshot, appl
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
+import { checkManagedModePolicy, loadManagedSettings, managedModelRefusal } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -531,6 +535,8 @@ import {
   type SocietyMemberToolEvent,
 } from "../../society/tool-member-runner.js";
 import type { SocietyTree, SocietyEvent } from "../../society/contract.js";
+import type { SocietyBoardEvent } from "@omega/studio-protocol";
+import type { SocietyTreeFold } from "../../society/fold-tree.js";
 import {
   createSocietyNarrator,
   createSocietyRunObserver,
@@ -539,6 +545,7 @@ import {
   type SocietyNarratorOptions,
 } from "./society-narration.js";
 import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
+import type { TuiSocietyControl } from "./society-control.js";
 import { summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
 import { guardTaskTreeTurnFinalAnswer, presentSocietyFinalAnswer } from "../../society/final-answer.js";
@@ -548,7 +555,7 @@ import { forgedToolRefusalFeedback, forgedToolsNotAttachedNotice, forgedToolsRef
 import { forgedToolTestApproval } from "../forged-tool-test-approval.js";
 import { ForgedToolStore, resolveForgedToolStorePath } from "../forged-tools-store.js"; import { LOAD_SKILL_TOOL_NAME, emptyLearnedSkillSet, fixedLiveLearnedSkillSet, learnedSkillRows, loadLiveLearnedSkillSet, type LearnedSkillSet } from "../learned-skills-loader.js";
 import { sanitizeSkillToken } from "../skills-registry.js";
-import { resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
+import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
 import { createTuiTurnQueue, formatTuiTurnQueueAddRefusal, type TuiTurnQueue } from "./turn-queue.js";
@@ -3082,6 +3089,11 @@ function memoryResultId(r: unknown): string | undefined {
   return undefined;
 }
 
+interface TurnRecalledPlaybook {
+  readonly recordId: string;
+  readonly name: string;
+}
+
 /** True only for DELIBERATE facts (the `remember` tool tags "user-fact") — filters out accumulated conversation
  *  noise (old prompts) so the recalled soft-prior block stays clean + short, not a dump of unrelated history. */
 function memoryResultIsUserFact(r: unknown): boolean {
@@ -5291,6 +5303,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // split that was already a shipped bug for `onSocietyTree`. The hooks FAIL OPEN (see
   // `society-lane-tree`), so attaching them cannot change whether a delegation succeeds.
   const societyLaneTree = createSocietyLaneTree();
+  let activeSocietyControl: SocietyTreeControl | undefined;
   let foregroundSocietyEpoch: number | undefined;
   // The turn identity lanes are stamped with. Mutable + read lazily per hook call because `/resume`
   // switches the session under a run that is still going.
@@ -5434,7 +5447,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let memoryStore: MemoryStore | undefined;
   // The last recalled fact-set signature — so the "💭 recalled …" chip fires only when what's applied CHANGES,
   // not every turn (a stable fact like your name would otherwise re-announce on every message).
-  let lastRecallSig = ""; let turnRecalledFactCount = 0; // active route chat S6: facts this turn's recall put in front of the model, for the turn-end recall line
+  let lastRecallSig = "";
+  let turnRecalledFactCount = 0;
+  let turnRecalledPlaybooks: TurnRecalledPlaybook[] = [];
+  // active route chat S6: facts and playbooks this turn's recall put in front of the model, for the turn-end recall line
   // Builds a live process snapshot (Phase U) from background tasks + society + MCP — set at startup.
   let buildProcessSnapshot: (() => ProcessSnapshot) | undefined;
   // R23 — per-process kill: set during start (the background runtime is start-scoped), so `/processes` can cancel a
@@ -5643,26 +5659,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const observedProvider = releaseRuntimeObservation === undefined
       ? provider
       : instrumentTuiReleaseProviderOperations(provider, releaseRuntimeObservation);
+    const prepared = guardLiveProvider(decorateReasoningProvider(observedProvider));
+    retryingProviders.set(provider, prepared);
+    return prepared;
+  };
+  /**
+   * The held-secret admission gate, transport retry and operation deadline every physical model call of the session
+   * takes. `fresh` must be a wrapper this session owns: the gate is installed on it in place, so its existing
+   * metadata/capability projection is unchanged.
+   */
+  const guardLiveProvider = (fresh: ModelProvider): ModelProvider => {
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
-    // Modify only the fresh reasoning wrapper; its existing metadata/capability projection is unchanged.
-    const reasoningProvider = decorateReasoningProvider(observedProvider);
-    const generate = reasoningProvider.generate;
-    reasoningProvider.generate = async (request) => {
+    const generate = fresh.generate;
+    fresh.generate = async (request) => {
       assertControllerHeldAdmission();
-      return heldAdmissionApply(generate, reasoningProvider, [request]);
+      return heldAdmissionApply(generate, fresh, [request]);
     };
-    const stream = reasoningProvider.stream;
+    const stream = fresh.stream;
     if (stream !== undefined) {
-      reasoningProvider.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
+      fresh.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        yield* heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>;
+        yield* heldAdmissionApply(stream, fresh, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
     const retrying =
       providerRetryMaxRetries === 0
-        ? reasoningProvider
+        ? fresh
         : createRetryingModelProvider(
-            reasoningProvider,
+            fresh,
             {
               ...providerTransportRetryPolicy, resendStreamCutBeforeOutput: true, resendGatewayErrorStatus: true, connectionBackoff: {},
               // A transport retry (a 429 backoff, a refused connection) used to be silent: the HUD showed
@@ -5672,11 +5696,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               onRetryResume: transportRetryHud.onRetryResume,
             },
           );
-    const prepared = providerDeadlinePolicy.providerOperationDeadlineMs === undefined
+    return providerDeadlinePolicy.providerOperationDeadlineMs === undefined
       ? retrying
       : withModelProviderOperationDeadline(retrying, providerDeadlinePolicy.providerOperationDeadlineMs);
-    retryingProviders.set(provider, prepared);
-    return prepared;
   };
   const applyLiveProviderRebind = (
     rebind: TuiResolvedProviderRebind,
@@ -5812,12 +5834,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
     // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
     // prevents any persistence callback from observing a refused switch.
-    const managed = loadManagedSettings(options.io.env ?? process.env);
-    const managedModelCheck = managed.failClosed === true
-      ? { allowed: false as const, reason: "Model switching is blocked because managed settings failed closed." }
-      : checkManagedModelPolicy(managed.settings, resolved.rebind.model, resolved.rebind.vendor);
-    if (!managedModelCheck.allowed) {
-      return { ok: false, reason: managedModelCheck.reason };
+    const refusal = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
+    if (refusal !== undefined) {
+      return { ok: false, reason: refusal };
     }
     // Provider resolution may await credential/network work. Re-check ownership at the exact
     // mutation boundary so a superseding submit, Esc, stop, or binding revision wins the race.
@@ -6042,7 +6061,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
-          resolvedModel: rt.model,
+          resolvedModel: rt.model, started: rt,
           ...(rt.chatVendor !== undefined && rt.chatVendor.length > 0 ? { resolvedVendor: rt.chatVendor } : {})
         });
         if (!tuiLaunchPolicy.ok) {
@@ -6137,6 +6156,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         const delegateSocietyWiring = createDelegateSocietyWiring();
         delegateSocietyWiring.attachSocietyTreeSink(emitTaskTreeSocietyTree);
+        // Society Watch's board for the societies a model turn starts through a tool (delegate_to_society, run_task_tree).
+        const emitToolSocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
+          if (modelTurnActive && abort?.signal.aborted !== true) h.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
+        };
+        delegateSocietyWiring.attachSocietyStreamSink(emitToolSocietyStreamEvent);
         delegateSocietyWiring.attachMemberToolResultSink((event) => emitSocietyMemberToolResult(h, event));
         // Esc/Ctrl-C on the foreground turn must abort a delegated society run too (all member lanes),
         // not just detach the UI. Gated on modelTurnActive: `abort` outlives its turn, so an idle or
@@ -6167,6 +6191,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Route parity: the routed fan-out records into the SAME lane store the delegate tool uses.
           getSocietyTaskTreeHooks: () => societyLaneTreeHooks,
           onSocietyTree: emitTaskTreeSocietyTree,
+          onSocietyStreamEvent: emitToolSocietyStreamEvent,
           getElasticBrain: () => brain,
           getElasticSessionId: () => currentSessionId(),
           getElasticVerifyNode: () => mentionSandbox !== undefined ? createExecutionVerifier(mentionSandbox, { env: options.io.env ?? process.env }) : undefined,
@@ -7278,6 +7303,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(activeTurnToolCallBudget !== undefined
                 ? { toolCallBudget: activeTurnToolCallBudget }
                 : {}),
+              // A society depth set above the default lets members of a delegated society delegate in turn.
+              ...(societyDepth !== undefined && societyDepth > DEFAULT_MAX_DEPTH ? { nestingDepth: societyDepth } : {}),
             });
 
         // MCP.4 hot-reconnect: re-bridge a configured-but-not-yet-loaded MCP server's tools INTO this running
@@ -7795,7 +7822,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 lifecycle: life.state,
                 ...(life.retryAfterSeconds !== undefined ? { retryAfterSeconds: life.retryAfterSeconds } : {}),
                 ...(life.toolCount !== undefined ? { toolCount: life.toolCount } : {}),
-                ...(life.lastError !== undefined && row.error === undefined ? { error: safeTuiError("TUI-MCP-001", `MCP server ${name}`) } : {}),
+                ...(life.lastError !== undefined && row.error === undefined ? { error: safeTuiError("TUI-MCP-001", `MCP server ${row.name}`) } : {}),
               };
             };
             const rows = new Map<string, SnapshotMcpServer>();
@@ -8019,6 +8046,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             },
           },
           getActiveProviderId: () => activeProviderId, setActiveProviderId: (next) => { activeProviderId = next; },
+          resolveCompactionProvider: async (target) => {
+            // Compaction stays on the active route where a second route could escape a session guarantee: the
+            // Terminal-Bench release route, and the --max-budget-usd cap, which prices the active route's calls.
+            if (providerDeadlinePolicy.providerOperationDeadline === "none" || tuiHardBudgetFlag.budgetUsd !== undefined) return undefined;
+            const resolved = await resolveTuiProviderRebind({
+              vendor: activeProvider,
+              model: target,
+              workspaceRoot: options.workspaceRoot,
+              env: options.io.env ?? process.env,
+              cwd: options.workspaceRoot,
+              ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+            });
+            if (!resolved.ok) return { refused: resolved.reason };
+            // models.json (a user's or a trusted project's) names this model, so the managed policy decides as for /model.
+            const refused = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor);
+            if (refused !== undefined) return { refused };
+            // A fresh provider for this summary only: gated and retried like every live call, but never the session's
+            // route (no /effort or /fast bookkeeping, and no reasoning level chosen for the active model).
+            return { model: resolved.rebind.model, provider: guardLiveProvider(resolved.rebind.provider) };
+          },
           // /status, /config and /doctor read the route a live /model switch committed, not the startup --backend.
           getActiveRoute: () => ({ backend: activeBackend, provider: activeProvider }),
           prepareProvider: prepareLiveProvider,
@@ -9552,7 +9599,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
+          turnRecalledFactCount = 0;
+          turnRecalledPlaybooks = [];
+          if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
             try {
               emitLifecycle("memory.recall.start");
               // Best-effort by design, so it is also BOUNDED: a slow memory backend costs this turn
@@ -9585,8 +9634,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   h.onMessage({ id: `mem-${turn}`, role: "system", text: `◇ recalled ${facts.length} thing${facts.length === 1 ? "" : "s"} I remember about you${via}` });
                 }
               }
+              const recalledPlaybooks = selectRecalledPlaybooks(hits as unknown[]);
+              if (recalledPlaybooks.length > 0) {
+                turnRecalledPlaybooks = recalledPlaybooks.map(({ recordId, playbook }) => ({
+                  recordId,
+                  name: playbook.slug
+                }));
+                const playbookHints = recalledPlaybooks.map(({ playbook }) => {
+                  const title = redactSensitiveText(playbook.title).replace(/\s+/gu, " ").trim();
+                  const description = redactSensitiveText(playbook.description).replace(/\s+/gu, " ").trim();
+                  return `- ${title}: ${description}`;
+                });
+                modelInput = `Relevant procedural playbooks (guidance only — verify before trusting):\n${playbookHints.join("\n")}\n\n${modelInput}`;
+              }
               if (caution.length > 0) modelInput = caution + modelInput;
-              if (turnRecalledFactCount > 0) liveLivingMemory?.recordRecall(turnRecalledFactCount);
+              const recalledCount = turnRecalledFactCount + turnRecalledPlaybooks.length;
+              if (recalledCount > 0) {
+                liveLivingMemory?.recordRecall(recalledCount, turnRecalledPlaybooks.map(({ recordId }) => recordId));
+              }
             } catch { /* recall is best-effort */ }
           }
           // Closed-loop pre-turn trajectory recall (TrajectDB / local JSONL store, bounded <= 1,500 chars).
@@ -9781,6 +9846,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               })
             );
             foregroundSocietyEpoch = epoch;
+            const societyControl = createSocietyTreeControl({ actor: "user" });
+            activeSocietyControl = societyRoute === "fixed" ? societyControl : undefined;
+            const onSocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
+              if (signal.aborted || !ownsTurn()) return;
+              h.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
+            };
+            const onElasticStreamEvent = elasticStreamEvents(onSocietyStreamEvent);
             const depthForRun = societyDepth ?? 2;
             // Honest expectation-setting in plain words (no ELASTIC/fork–join/depth-N router-speak):
             // a multi-call wait before the live tree appears must not read as "stuck".
@@ -9810,9 +9882,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const progress = societyLiveProgressLabel(tree);
               if (progress !== undefined) { h.onStatus({ statusLabel: progress }); }
             });
-            const onSocietyTreeThrottled = (tree: SocietyTree): void => {
+            const onSocietyTreeThrottled = (fold: SocietyTreeFold): void => {
               if (signal.aborted) { societyTreeThrottle.cancel(); return; }
-              societyTreeThrottle.push(tree);
+              societyTreeThrottle.push(fold);
             };
             // D16 — conversational narration of the run alongside the live tree (a real-time "watch the
             // team work" feed). Guarded by ownsTurn/abort so a stale run can't write into a newer turn.
@@ -9946,8 +10018,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   minimumIndependentMembers: 1,
                   ...(elasticMemberRunner !== undefined ? { memberRunner: elasticMemberRunner } : {}),
                   ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
-                  onTree: onSocietyTreeThrottled,
-                  onEvent: onSocietyEvent,
+                  onTreeModel: onSocietyTreeThrottled,
+                  onEvent: (event) => { onElasticStreamEvent(event); onSocietyEvent(event); },
                 }).finally(() => {
                   if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
                   // The run settled (or threw): a held tree must never land after the settled one below.
@@ -9969,6 +10041,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(societyMemberRunner !== undefined ? { workerExecutor: societyMemberRunner } : {}),
               ...(societyBudget !== undefined ? { budget: societyBudget } : {}), ...(societyMemberCopies ? { memberCopies: true, workspaceRoot: options.workspaceRoot, ...(scheduleMonitorConfirm !== undefined ? { confirmMemberCopies: scheduleMonitorConfirm } : {}) } : {}),
               ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
+              control: societyControl,
+              onStreamEvent: onSocietyStreamEvent,
               // v2/L2 cost opt-out — `OMEGA_SOCIETY_ROSTER_SEED=0` or `--no-society-roster-seed` disables the roster
               // recall/derive+persist (engine default staffing; skips the +1 derive call on first-of-a-kind turns).
               ...(((options.io.env ?? process.env)["OMEGA_SOCIETY_ROSTER_SEED"] === "0" || options.args.includes("--no-society-roster-seed")) ? { rosterSeed: false } : {}),
@@ -9976,10 +10050,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // L3 verified-preference can re-select over runs (breaks the recall-first lock-in). Verified rosters are
               // always reused. Rate tunable via OMEGA_SOCIETY_ROSTER_EXPLORE (default 0.2; 0 = pure exploit).
               exploreRoster: () => Math.random() < societyRosterExploreRate,
-              onTree: onSocietyTreeThrottled,
+              onTreeModel: onSocietyTreeThrottled,
               onEvent: onSocietyEvent,
             }).finally(() => {
               if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
+              // The settled run's controls must not answer for it: Society Watch then says controls are not available.
+              if (activeSocietyControl === societyControl) activeSocietyControl = undefined;
               // The run settled (or threw): a held tree must never land after the settled one below.
               societyTreeThrottle.cancel();
             });
@@ -12108,7 +12184,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const memoryMaskedNotice = formatMemoryMaskedNotice(out?.memoriesMasked);
           if (memoryMaskedNotice !== undefined) {
             h.onMessage({ id: `memory-masked-${turn}-${createIdentifierSuffix()}`, role: "system", text: memoryMaskedNotice });
-          } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
+          }
+          const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []);
+          if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice });
+          const searchedSessions = sessionSearchRecall(out?.toolResults ?? []);
+          // The recall line is emitted after verification below so a playbook can report whether it helped or failed.
+          // A remember fact that held masked spans still gets its own notice above.
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
@@ -12261,6 +12342,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 lessons: verifyReceipt !== undefined && verifyReceipt.findings.length > 0
                   ? verifyReceipt.findings.slice(0, 2).map((f) => f.message)
                   : [],
+                ...(turnRecalledPlaybooks.length > 0
+                  ? { recalledPlaybookIds: turnRecalledPlaybooks.map(({ recordId }) => recordId) }
+                  : {}),
                 ...(recordedTraj !== undefined ? { trajectoryId: recordedTraj.id } : {}),
                 sessionId: currentSessionId(),
                 runId: settledRun.id
@@ -12272,6 +12356,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   text: episodeResult.dreamNotice
                 });
               }
+            }
+            // Facts alone never add this line: they are recalled on every turn, and the chip above already names a changed set.
+            if ((searchedSessions !== undefined || turnRecalledPlaybooks.length > 0) && !signal.aborted && ownsTurn()) {
+              const outcome = verifyReceipt?.verdict === "pass"
+                ? "helped" as const
+                : verifyReceipt?.verdict === "fail"
+                  ? "failed" as const
+                  : undefined;
+              h.onMessage({
+                id: `mem-search-${turn}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: formatTuiRecallSourcesLine(
+                  turnRecalledFactCount,
+                  searchedSessions,
+                  turnRecalledPlaybooks.map((playbook) => ({
+                    ...playbook,
+                    ...(outcome !== undefined ? { outcome } : {})
+                  }))
+                )
+              });
             }
           }
           finalizeReleaseRuntimeWitness?.();
@@ -13479,6 +13583,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (!resolved.ok) {
           return { ok: false, reason: safeTuiError("TUI-PROVIDER-002", "Provider setup") };
         }
+        // Setup saves and binds a model, so it takes the policy check `switchLiveModel` makes, before either.
+        const refusal = managedModelRefusal(options.io.env ?? process.env, resolved.rebind.model, resolved.rebind.vendor, "Provider setup");
+        if (refusal !== undefined) return { ok: false, reason: refusal };
         const persisted = persistOnboardingProviderChoice({
           workspaceRoot: options.workspaceRoot,
           backend: resolved.rebind.vendor,
@@ -14039,8 +14146,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     setSocietyDepth(n: number) {
-      // Clamp to the engine's supported range (0–4, mirroring resolveSocietyDepth's cap).
-      const clamped = Math.max(0, Math.min(4, Math.floor(n)));
+      // Any depth of at least 0 (Infinity for unlimited): the run's member limit and budgets bound a deep tree.
+      const clamped = Math.max(0, Math.floor(n));
       societyDepth = clamped;
       return clamped;
     },
@@ -14661,13 +14768,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     canSteerNow: () => modelTurnActive,
   };
 
+  // Each verb says whether a live society run took it: only the fixed route binds a control, and only while it runs.
+  const withSocietyControl = (act: (control: SocietyTreeControl) => boolean | void): boolean =>
+    activeSocietyControl !== undefined && act(activeSocietyControl) !== false;
+  const societyControlSurface: TuiSocietyControl = {
+    available: () => activeSocietyControl !== undefined,
+    pause: (taskId) => withSocietyControl((control) => control.pause(taskId, "paused from Society Watch")),
+    resume: (taskId) => withSocietyControl((control) => control.resume(taskId, "resumed from Society Watch")),
+    stop: (taskId) => withSocietyControl((control) => control.stop(taskId, "stopped from Society Watch")),
+    hold: () => withSocietyControl((control) => control.hold("held from Society Watch")),
+    release: () => withSocietyControl((control) => control.release("released from Society Watch")),
+    steer: (taskId, note) => activeSocietyControl?.steer(taskId, note) ?? Promise.resolve({ status: "unavailable" }),
+  };
+
   // W1-03 — expose the turn queue on the controller instance so the App renders/drains the SAME
   // queue `/queue` manages (`tuiTurnQueueOf` narrows it back out; the interface stays unchanged).
   // W3-02 — `elicitation` is attached the same way (`tuiElicitationOf` narrows it back out): the App
   // registers its form surface + resolves answers; the MCP client seam calls `requestElicitation`.
   const { answer, cancel, onChange, pending } = slashQuestions;
   return Object.assign(controller, { turnQueue, goalLoop, setMcpServerEnabled, elicitation: elicitationController,
-    slashQuestions: { answer, cancel, onChange, pending }, ...steerController });
+    slashQuestions: { answer, cancel, onChange, pending }, societyControl: societyControlSurface, ...steerController });
 }
 
 // SOC-S2: the per-member token line of a society recap. Imported at the end so the lines the docs cite keep their numbers.
@@ -14694,7 +14814,7 @@ import { withChatTurnAuthor } from "../session-controls.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
-import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
+import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";

@@ -110,7 +110,8 @@ test("the tool validates its input and its own options", async () => {
   });
   const worker = scriptedModel({ id: "unused", turns: ["unused"] });
   assert.throws(() => createDelegateSocietyTool({ workerProvider: worker, defaultDepth: 4 }), /defaultDepth must be an integer from 0 to 3/);
-  assert.throws(() => createDelegateSocietyTool({ workerProvider: worker, maxConcurrentSubtasks: 33 }), /maxConcurrentSubtasks must be an integer from 1 to 32/);
+  assert.throws(() => createDelegateSocietyTool({ workerProvider: worker, maxConcurrentSubtasks: 0 }), /maxConcurrentSubtasks must be a whole number of at least 1/);
+  assert.doesNotThrow(() => createDelegateSocietyTool({ workerProvider: worker, maxConcurrentSubtasks: 33 }));
 });
 
 test("an out-of-range depth is refused by the input schema in an agent loop, and only clamped when execute() is called directly", async () => {

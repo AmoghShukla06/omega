@@ -150,10 +150,11 @@ describe("runSociety adapter (Phase B)", () => {
     expect(capture.seen.join(" ")).toContain("agent-3-aux"); // used purely as a free-text directive
   });
 
-  it("resolveSocietyDepth parses --society-depth (perf knob), caps at 4, ignores invalid/absent", () => {
+  it("resolveSocietyDepth parses --society-depth (perf knob), takes any depth or unlimited, ignores invalid/absent", () => {
     expect(resolveSocietyDepth(["--society-depth", "0"])).toBe(0);
     expect(resolveSocietyDepth(["--society-depth", "1"])).toBe(1);
-    expect(resolveSocietyDepth(["--society-depth", "9"])).toBe(4); // capped
+    expect(resolveSocietyDepth(["--society-depth", "9"])).toBe(9); // no ceiling: the run's member limit and budgets bound it
+    expect(resolveSocietyDepth(["--society-depth", "unlimited"])).toBe(Number.POSITIVE_INFINITY);
     expect(resolveSocietyDepth(["--society-depth", "-2"])).toBeUndefined();
     expect(resolveSocietyDepth(["--society-depth", "abc"])).toBeUndefined();
     expect(resolveSocietyDepth(["--model", "x"])).toBeUndefined(); // absent

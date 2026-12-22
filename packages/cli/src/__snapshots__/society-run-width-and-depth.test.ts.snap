@@ -1,0 +1,121 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a plain run with no flags is unchanged > omega society run --goal <text> --json: the same plan, events and report as before 1`] = `
+{
+  "code": 0,
+  "events": [
+    "plan Check every package of the monorepo",
+    "agent.start manager",
+    "agent.start researcher",
+    "agent.start implementer",
+    "agent.start critic",
+    "agent.delta",
+    "agent.end",
+    "agent.start manager",
+    "agent.delta",
+    "agent.end",
+    "agent.start researcher",
+    "agent.delta",
+    "agent.end",
+    "agent.start implementer",
+    "agent.delta",
+    "agent.end",
+    "agent.start critic",
+    "agent.delta",
+    "agent.end",
+    "agent.start manager",
+    "agent.delta",
+    "agent.end",
+    "agent.start researcher",
+    "agent.delta",
+    "agent.end",
+    "agent.start implementer",
+    "agent.delta",
+    "agent.end",
+    "agent.start critic",
+    "agent.delta",
+    "agent.end",
+    "agent.delta",
+    "agent.end",
+    "agent.delta",
+    "agent.end",
+    "agent.delta",
+    "agent.end",
+    "rollup",
+    "final",
+  ],
+  "report": "{"route":"fixed","goal":"Check every package of the monorepo","model":"scripted-parts","members":[{"id":"agent-0-checker-one","role":"checker-one","nodeId":"node_<id>","status":"ok"},{"id":"agent-1-checker-two","role":"checker-two","nodeId":"node_<id>","status":"ok"}],"roles":["checker-one","checker-two"],"result":"Checked: README, tests and changelog are present.\\n\\n\`\`\`bash\\nexit 0\\n\`\`\`","deliverable":true,"terminatedBy":null}",
+  "stoppedEarly": null,
+  "text": "Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`
+---
+Checked: README, tests and changelog are present.
+
+\`\`\`bash
+exit 0
+\`\`\`",
+}
+`;
