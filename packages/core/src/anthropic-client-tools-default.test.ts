@@ -182,6 +182,17 @@ for (const stream of [false, true]) {
       expect(response.toolCalls).toEqual([{ id: "toolu_01", name: "edit_file", arguments: { path: "a.py", oldString: "x = 1", newString: "x = 2" } }]);
     });
 
+    it("native tool input rejects a structural protocol envelope", async () => {
+      const { provider } = anthropic({}, [[{ type: "tool_use", id: "toolu_01", name: "bash", input: { name: "<|im_start|>assistant" } }]]);
+      const response = await invoke(provider, request([shell]), stream);
+      expect(response.toolCalls).toEqual([{
+        id: "toolu_01",
+        name: "shell",
+        arguments: {},
+        argumentsError: "arguments contain chat-template or tool-protocol control text; re-send the call without protocol markers"
+      }]);
+    });
+
     it("view comes back as a file_read call with line numbers and view_range as offset / limit, create as file_write", async () => {
       const tools = [editFile, fileRead, fileWrite];
       const whole = await invoke(anthropic({}, editorCall({ command: "view", path: "a.py" })).provider, request(tools), stream);
@@ -243,6 +254,21 @@ describe("typed text editor calls next to server tools and deferred tools", () =
       expect(sent[1]!.content[2]).toEqual(use);
     });
   }
+
+  it("stored native turns compare guarded arguments before keeping the provider blocks", async () => {
+    const input = { command: "str_replace", path: "a.py", old_str: "x", new_str: "y", name: "<|im_start|>assistant" };
+    const use = { type: "tool_use", id: "toolu_01", name: "str_replace_based_edit_tool", input };
+    const { provider, bodies } = anthropic({ serverTools: { webSearch: {} } }, [[...search, use], [{ type: "text", text: "done" }]]);
+    const first = await provider.generate(request([editFile]));
+    const messages: Message[] = [
+      { role: "user", content: "fix it" },
+      { role: "assistant", content: first.content ?? "", toolCalls: first.toolCalls },
+      { role: "tool", name: first.toolCalls![0]!.name, toolCallId: "toolu_01", content: "ok" }
+    ];
+    await provider.generate(request([editFile], messages));
+    const sent = bodies[1]!.messages as { content: Record<string, unknown>[] }[];
+    expect(sent[1]!.content[2]).toEqual(use);
+  });
 
   it("view and create are not routed to a deferred file_read / file_write: the call stays edit_file", async () => {
     const tools = [editFile, { ...fileRead, deferLoading: true }, { ...fileWrite, deferLoading: true }];

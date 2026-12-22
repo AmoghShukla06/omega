@@ -3,7 +3,7 @@
  * `list` and `inspect` read it back.
  *
  * Measured before (GATE-RW-201, re-walk at f58c8374): `add --json` returned
- * `"unsupportedContributions":["commands","hooks"]` and `plugins.json` kept it, but `list --json` and
+ * `"unsupportedContributions":["hooks","providers"]` and `plugins.json` kept it, but `list --json` and
  * `inspect --json` both returned `[]` and the human `inspect` printed no "Declared, NOT loaded" line
  * — an affirmative "this plugin claimed nothing we refused" for a plugin that claimed two.
  *
@@ -47,7 +47,7 @@ function writeDeclaringPlugin(): string {
       engines: { omega: "*" },
       contributes: {
         mcpServers: [{ name: "probe", command: "node", args: ["./server.mjs"] }],
-        commands: [{ name: "hello" }],
+        providers: [{ name: "hello" }],
         hooks: { preToolUse: "./hook.mjs" }
       }
     }, null, 2)
@@ -73,7 +73,7 @@ async function installDeclaringPlugin(): Promise<NodeJS.ProcessEnv> {
   const add = capture(env);
   expect(await pluginCommand(["add", writeDeclaringPlugin(), "--yes", "--json"], add.io)).toBe(0);
   // The claim `add` makes, which the rest of this suite holds the read paths to.
-  expect((JSON.parse(add.text()) as Record<string, unknown>)["unsupportedContributions"]).toEqual(["commands", "hooks"]);
+  expect((JSON.parse(add.text()) as Record<string, unknown>)["unsupportedContributions"]).toEqual(["hooks", "providers"]);
   return env;
 }
 
@@ -83,7 +83,7 @@ describe("omega plugins — declared-but-unloaded contribution points survive th
     const stored = JSON.parse(readFileSync(pluginRegistryPath(env), "utf8")) as {
       plugins: { manifest: { unsupportedContributions: string[] } }[];
     };
-    expect(stored.plugins[0]?.manifest.unsupportedContributions).toEqual(["commands", "hooks"]);
+    expect(stored.plugins[0]?.manifest.unsupportedContributions).toEqual(["hooks", "providers"]);
   });
 
   it("reports them in list --json instead of an empty list", async () => {
@@ -91,7 +91,7 @@ describe("omega plugins — declared-but-unloaded contribution points survive th
     const list = capture(env);
     expect(await pluginCommand(["list", "--json"], list.io)).toBe(0);
     const payload = JSON.parse(list.text()) as { plugins: { unsupportedContributions: string[] }[] };
-    expect(payload.plugins[0]?.unsupportedContributions).toEqual(["commands", "hooks"]);
+    expect(payload.plugins[0]?.unsupportedContributions).toEqual(["hooks", "providers"]);
   });
 
   it("reports them in inspect --json instead of an empty list", async () => {
@@ -99,21 +99,21 @@ describe("omega plugins — declared-but-unloaded contribution points survive th
     const inspect = capture(env);
     expect(await pluginCommand(["inspect", "qa.probe2", "--json"], inspect.io)).toBe(0);
     const payload = JSON.parse(inspect.text()) as { unsupportedContributions: string[] };
-    expect(payload.unsupportedContributions).toEqual(["commands", "hooks"]);
+    expect(payload.unsupportedContributions).toEqual(["hooks", "providers"]);
   });
 
   it("prints the 'Declared, NOT loaded' line in the human inspect output", async () => {
     const env = await installDeclaringPlugin();
     const inspect = capture(env);
     expect(await pluginCommand(["inspect", "qa.probe2"], inspect.io)).toBe(0);
-    expect(inspect.text()).toContain("Declared, NOT loaded: commands, hooks");
+    expect(inspect.text()).toContain("Declared, NOT loaded: hooks, providers");
   });
 
   it("prints the 'declared, NOT loaded' line in the human list output", async () => {
     const env = await installDeclaringPlugin();
     const list = capture(env);
     expect(await pluginCommand(["list"], list.io)).toBe(0);
-    expect(list.text()).toContain("declared, NOT loaded: commands, hooks");
+    expect(list.text()).toContain("declared, NOT loaded: hooks, providers");
   });
 
   it("still says nothing for a plugin that declares only supported contributions", async () => {

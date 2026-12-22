@@ -9,6 +9,7 @@ import {
 } from "./turn-failure-disposition.js";
 import { approvalDeclineReason } from "../approval-decline-copy.js";
 import { turnFailureHeadline } from "./notify-policy.js";
+import { TurnRetryWindowExpiredError } from "./turn-retry.js";
 
 describe("turnFailureDisposition", () => {
   const base = { answerCommitted: false, streamHidden: false } as const;
@@ -81,6 +82,14 @@ describe("formatTuiTurnFailure", () => {
     for (const turn of [noAnswer, otherTool, {}]) {
       expect(formatTuiTurnFailure(exactAnswerWithheldError(turn)).split("\n")[0]).toContain("withheld");
     }
+  });
+
+  it("reports the elapsed bounded retry window instead of hiding it as generic provider detail", () => {
+    const card = formatTuiTurnFailure(new TurnRetryWindowExpiredError(12_500, new Error("503")));
+    expect(card).toContain("provider stayed unavailable");
+    expect(card).toContain("Waited 12.5s in the bounded retry window");
+    expect(card).toContain("switch models with /model");
+    expect(card).toContain("[TUI-TURN-001]");
   });
 
   it("any other failure keeps the classified turn-error copy", () => {

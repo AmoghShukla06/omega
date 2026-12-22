@@ -1,5 +1,7 @@
+import type { Stats } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
+import { withPinnedParent } from "./confined-file-io.js";
 import { loadDocuments, type LoadedDocument } from "./document-loaders.js";
 import { matchGlob } from "./glob-match.js";
 
@@ -102,6 +104,8 @@ interface Resolved {
   maxFiles: number;
   maxFileBytes: number | undefined;
   loaders: ReadonlyMap<string, DirectoryFileLoader>;
+  /** The default loader, which opens files without following links and so may be handed a pinned path. */
+  builtIn: DirectoryFileLoader;
   fileMetadata: ((path: string) => Record<string, unknown>) | undefined;
   onError: "skip" | "throw";
   concurrency: number;
@@ -161,7 +165,8 @@ function resolveOptions(options: DirectoryLoaderOptions, factory: string): Resol
   if (fileMetadata !== undefined && typeof fileMetadata !== "function") throw new TypeError("fileMetadata must be a function");
   const signal = own(options, "signal");
   if (signal !== undefined && !(signal instanceof AbortSignal)) throw new TypeError("signal must be an AbortSignal");
-  const loaders = new Map<string, DirectoryFileLoader>(Object.keys(DEFAULT_LOADERS).map(extension => [extension, (path: string) => loadDocuments(path, maxFileBytes === undefined ? {} : { maxBytes: maxFileBytes })] as const));
+  const builtIn = (path: string): Promise<LoadedDocument[]> => loadDocuments(path, maxFileBytes === undefined ? {} : { maxBytes: maxFileBytes });
+  const loaders = new Map<string, DirectoryFileLoader>(Object.keys(DEFAULT_LOADERS).map(extension => [extension, builtIn] as const));
   const custom = own(options, "loaders");
   if (custom !== undefined) {
     if (custom === null || typeof custom !== "object" || Array.isArray(custom)) throw new TypeError("loaders must be an object");
@@ -174,7 +179,7 @@ function resolveOptions(options: DirectoryLoaderOptions, factory: string): Resol
     }
   }
   return {
-    recursive, includeHidden, followSymlinks, maxFiles, maxFileBytes, concurrency, onError, loaders,
+    recursive, includeHidden, followSymlinks, maxFiles, maxFileBytes, concurrency, onError, loaders, builtIn,
     extensions: extensions === undefined ? undefined : new Set(extensions),
     exclude: exclude ?? [],
     fileMetadata: fileMetadata as Resolved["fileMetadata"],
@@ -182,8 +187,9 @@ function resolveOptions(options: DirectoryLoaderOptions, factory: string): Resol
   };
 }
 
-interface Candidate { relative: string; absolute: string; load: string; extension: string }
-type Plan = { files: Candidate[]; skipped: DirectorySkip[]; overflow: boolean };
+/** A planned file: `load` is its real path, and `dev`/`ino` the node it named, so a later swap is caught before and after loading. */
+interface Candidate { relative: string; absolute: string; load: string; extension: string; dev: number; ino: number }
+type Plan = { root: string; files: Candidate[]; skipped: DirectorySkip[]; overflow: boolean };
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new DirectoryLoaderError("aborted");
@@ -211,10 +217,14 @@ async function plan(dir: string, options: Resolved, stopAtOverflow: boolean): Pr
   // Real paths of folders already entered through a symlink, so sibling links to one folder are walked once.
   const linked = new Set<string>();
 
-  async function walk(absoluteDir: string, relativeDir: string, ancestors: readonly string[]): Promise<void> {
+  // `absoluteDir` is the caller's spelling; `realDir` the real path it had when planned, which every read goes through.
+  async function walk(absoluteDir: string, realDir: string, relativeDir: string, ancestors: readonly string[]): Promise<void> {
     throwIfAborted(options.signal);
     let names: string[];
-    try { names = await readdir(absoluteDir); } catch {
+    try {
+      if (await realpath(realDir) !== realDir) throw new Error("moved");
+      names = await readdir(realDir);
+    } catch {
       if (relativeDir === "" || options.onError === "throw") throw new DirectoryLoaderError("unreadable", relativeDir === "" ? "." : relativeDir);
       skip(relativeDir, "load_failed");
       return;
@@ -229,54 +239,67 @@ async function plan(dir: string, options: Resolved, stopAtOverflow: boolean): Pr
       if (name.startsWith(".") && !options.includeHidden) { skip(relative, "hidden"); continue; }
       if (excluded(relative)) { skip(relative, "excluded"); continue; }
       let info;
-      try { info = await lstat(absolute); } catch { skip(relative, "load_failed"); continue; }
-      let real = absolute;
-      let isDirectory = info.isDirectory();
-      let isFile = info.isFile();
+      try { info = await lstat(join(realDir, name)); } catch { skip(relative, "load_failed"); continue; }
+      let real = join(realDir, name);
+      let target = info;
       if (info.isSymbolicLink()) {
         if (!options.followSymlinks) { skip(relative, "symlink"); continue; }
         try {
-          real = await realpath(absolute);
-          const target = await stat(real);
-          isDirectory = target.isDirectory();
-          isFile = target.isFile();
+          real = await realpath(real);
+          target = await stat(real);
         } catch { skip(relative, "symlink"); continue; }
         if (!within(rootReal, real)) { skip(relative, "outside_root"); continue; }
       }
-      if (isDirectory) {
+      if (target.isDirectory()) {
         if (!options.recursive) continue;
-        const key = info.isSymbolicLink() ? real : await realpath(absolute).catch(() => absolute);
-        if (ancestors.includes(key) || (info.isSymbolicLink() && linked.has(key))) { skip(relative, "symlink"); continue; }
-        if (info.isSymbolicLink()) linked.add(key);
-        await walk(absolute, relative, [...ancestors, key]);
+        if (ancestors.includes(real) || (info.isSymbolicLink() && linked.has(real))) { skip(relative, "symlink"); continue; }
+        if (info.isSymbolicLink()) linked.add(real);
+        await walk(absolute, real, relative, [...ancestors, real]);
         continue;
       }
-      if (!isFile) continue;
+      if (!target.isFile()) continue;
       const extension = extname(name).toLowerCase();
       if (!options.loaders.has(extension) || (options.extensions !== undefined && !options.extensions.has(extension))) { skip(relative, "unsupported_extension"); continue; }
-      const size = (info.isSymbolicLink() ? await stat(real).catch(() => info) : info).size;
-      if (options.maxFileBytes !== undefined && size > options.maxFileBytes) { skip(relative, "too_large"); continue; }
-      files.push({ relative, absolute: resolve(absolute), load: real, extension });
+      if (options.maxFileBytes !== undefined && target.size > options.maxFileBytes) { skip(relative, "too_large"); continue; }
+      files.push({ relative, absolute: resolve(absolute), load: real, extension, dev: target.dev, ino: target.ino });
       if (stopAtOverflow && files.length > options.maxFiles) { overflow = true; return; }
     }
   }
-  await walk(dir, "", [rootReal]);
+  await walk(dir, rootReal, "", [rootReal]);
   const byPath = (a: { relative: string }, b: { relative: string }): number => (a.relative < b.relative ? -1 : a.relative > b.relative ? 1 : 0);
   files.sort(byPath);
-  return { files, skipped, overflow: overflow || files.length > options.maxFiles };
+  return { root: rootReal, files, skipped, overflow: overflow || files.length > options.maxFiles };
 }
 
 type Event = { kind: "file"; path: string; documents: LoadedDocument[] } | { kind: "skip"; skip: DirectorySkip };
 
-async function loadOne(candidate: Candidate, options: Resolved): Promise<Event> {
+/** The planned file is still the same node at the same real path under the root; throws when anything moved. */
+async function assertUnmoved(candidate: Candidate): Promise<Stats> {
+  const info = await lstat(candidate.load);
+  if (!info.isFile() || info.dev !== candidate.dev || info.ino !== candidate.ino || (await realpath(candidate.load)) !== candidate.load) {
+    throw new Error("moved");
+  }
+  return info;
+}
+
+async function loadOne(candidate: Candidate, root: string, options: Resolved): Promise<Event> {
   throwIfAborted(options.signal);
   let documents: LoadedDocument[];
   let info;
   try {
-    info = await stat(candidate.load);
+    // Checked before and after the loader runs: a folder swapped for a link in between is not loaded from.
+    info = await assertUnmoved(candidate);
     const loader = options.loaders.get(candidate.extension)!;
-    const result: unknown = await loader(candidate.load);
+    // A built-in loader reads through the planned folder, held open (by descriptor on Linux), so a folder flipped to a
+    // link and back while it reads is never walked. A custom loader is handed the real path, as documented.
+    const result: unknown = loader === options.builtIn
+      ? await withPinnedParent(root, candidate.load, async ({ at, real }, name) => {
+        if (real !== dirname(candidate.load)) throw new Error("moved");
+        return loader(at(name));
+      })
+      : await loader(candidate.load);
     if (!Array.isArray(result)) throw new Error("loader result");
+    await assertUnmoved(candidate);
     documents = result as LoadedDocument[];
   } catch (error) {
     if (options.signal?.aborted) throw new DirectoryLoaderError("aborted");
@@ -306,13 +329,13 @@ async function* run(dir: string, input: DirectoryLoaderOptions, yieldSkips: bool
   const options = resolveOptions(input, factory);
   throwIfAborted(options.signal);
   // loadDirectory rejects on overflow before loading, so its walk stops at the first file past maxFiles.
-  const { files, skipped, overflow } = await plan(dir, options, yieldSkips);
+  const { root, files, skipped, overflow } = await plan(dir, options, yieldSkips);
   const batch = options.concurrency;
   const allowed = files.slice(0, options.maxFiles);
   if (yieldSkips && overflow) throw new DirectoryLoaderError("too_many_files");
   const late: DirectorySkip[] = [];
   for (let start = 0; start < allowed.length; start += batch) {
-    const events = await Promise.all(allowed.slice(start, start + batch).map(candidate => loadOne(candidate, options)));
+    const events = await Promise.all(allowed.slice(start, start + batch).map(candidate => loadOne(candidate, root, options)));
     for (const event of events) {
       if (event.kind === "skip") late.push(event.skip);
       else yield event;

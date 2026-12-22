@@ -86,7 +86,7 @@ export function reportWriter(harness: HarnessHandle, recoveredDraft?: string) {
 
 <details><summary>Source</summary>
 
-With a `rootDir`, the runtime persists each plane as it changes and rehydrates it at the next boot (`packages/core/src/harness-os/runtime/create-harness-os.ts:10-13`). The workspace base defaults to the system temp directory and must not be a symlink (`packages/core/src/harness-os/sandbox/local-provider.ts:139-149`). `start()` adds a running process, then `memory.append` and `recordSpend` go through the harness (`packages/core/src/harness-os/sdk/define-agent-process.ts:156-198`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-359`). The memory log writes each event to its file before `append` returns (`packages/memory/src/event-log/event-log.ts:293-315`, `packages/memory/src/event-log/persistence.ts:259-269`).
+With a `rootDir`, the runtime persists each plane as it changes and rehydrates it at the next boot (`packages/core/src/harness-os/runtime/create-harness-os.ts:10-13`). The workspace base defaults to the system temp directory and must not be a symlink (`packages/core/src/harness-os/sandbox/local-provider.ts:140-150`). `start()` adds a running process, then `memory.append` and `recordSpend` go through the harness (`packages/core/src/harness-os/sdk/define-agent-process.ts:156-198`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-359`). The memory log writes each event to its file before `append` returns (`packages/memory/src/event-log/event-log.ts:293-315`, `packages/memory/src/event-log/persistence.ts:259-269`).
 
 </details>
 
@@ -185,7 +185,7 @@ The next boot found the killed writer still `running`, with the 204 tokens it ha
 
 <details><summary>Source</summary>
 
-A symlinked base is refused with `invalid_workspace`: `packages/core/src/harness-os/sandbox/local-provider.ts:145-147`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`.
+A symlinked base is refused with `invalid_workspace`: `packages/core/src/harness-os/sandbox/local-provider.ts:146-148`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`.
 
 </details>
 

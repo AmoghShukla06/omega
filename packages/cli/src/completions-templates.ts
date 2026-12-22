@@ -207,11 +207,11 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "watch", summary: "watch and approve interactively" },
       { name: "approve", summary: "approve one request" }
     ] },
-    // `personal start|supervise|service` are not included in the public CLI (they print a refusal).
     { name: "personal", summary: "personal service health and recovery", subcommands: [
       { name: "health", summary: "report health" },
       { name: "recover", summary: "recover interrupted runs" },
-      { name: "status", summary: "show status" }
+      { name: "status", summary: "show status" },
+      { name: "service", summary: "manage the generated service artifact" }
     ] },
     { name: "society", summary: "run a society of agents" },
     { name: "subagent", summary: "run and replay subagent sessions" },
