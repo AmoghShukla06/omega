@@ -376,7 +376,7 @@ The subcommands and their usage text, which names the server that reads `gateway
 | `resolveAccount` | `(event) => …` | No | — | Resolve the Omega account a turn meters to. Default: undefined (system). Ignored when `gate` is set. |
 | `onEvent` | `(event: GatewayLogEvent) => void` | No | — | Optional telemetry sink; never affects control flow. |
 | `dedupeCap` | `number` | No | `DEFAULT_DEDUPE_CAP` | Dedupe ring capacity (default `DEFAULT_DEDUPE_CAP`). |
-| `dedupeStore` | `GatewayDedupeStore` | No | — | A durable record checked as each turn starts, besides the in-memory ring, so a message redelivered after a restart or to another process does not run twice. `createFsGatewayDedupeStore` keeps one in a file. |
+| `dedupeStore` | `GatewayDedupeStore` | No | — | A durable record checked as each turn starts, besides the in-memory ring, so a message redelivered after a restart or to another process does not run twice. Default: none. See `createFsGatewayDedupeStore`. |
 
 <!-- /fields -->
 
