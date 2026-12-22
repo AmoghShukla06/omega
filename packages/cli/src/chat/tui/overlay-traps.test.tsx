@@ -185,6 +185,7 @@ describe("onboarding wizard", () => {
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start"));
     stdin.write("2"); // guided → welcome
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("step 1/"));
     for (const next of ["step 2/", "step 3/", "step 4/", "step 5/"]) {
       stdin.write("S");

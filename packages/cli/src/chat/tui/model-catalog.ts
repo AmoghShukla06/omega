@@ -14,6 +14,7 @@ import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelIdsForVendor, catalogRatesForVendor, isNewCatalogModel } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
+import { loadCustomProviders } from "../custom-providers/load.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import {
   isModelHidden,
@@ -58,8 +59,9 @@ export function catalogModelsForVendor(
       : ids.filter((id) => !isModelHidden(vendor, id, registry));
   }
   if (!isConnectVendor(vendor)) {
-    // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
-    return overlayModelsForVendor(vendor, registry).map((model) => model.id);
+    // An added provider lists the models filed under it in the overlay (~/.omega/models.json) or in providers.json.
+    const added = loadCustomProviders().find((provider) => provider.id.toLowerCase() === vendor.toLowerCase());
+    return [...new Set([...overlayModelsForVendor(vendor, registry).map((model) => model.id), ...(added?.models ?? [])])];
   }
   // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
   // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there

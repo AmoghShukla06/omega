@@ -78,6 +78,46 @@ describe("resolveTypedModelTarget", () => {
       .toEqual({ kind: "switch", vendor: "openrouter", modelId: "gpt-4o" });
   });
 
+  // A custom provider's list can be incomplete, and it is the one a person means by a bare name. The name used to
+  // resolve to any vendor whose catalog listed it, and that vendor's key field opened over the chat.
+  const CUSTOM: readonly TuiModelOption[] = [
+    { vendor: "openai", label: "OpenAI", defaultModel: "gpt-5.5", configured: false, via: "none" },
+    { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.5", configured: false, via: "none" },
+    { vendor: "ollama", label: "Ollama (local)", defaultModel: "llama3.3", configured: false, via: "local" },
+    { vendor: "acme", label: "Acme proxy", defaultModel: "acme-large", configured: true, via: "connect" },
+  ];
+  const customModels = (option: TuiModelOption): readonly string[] => ({
+    openai: ["gpt-5.5", "gpt-5.5-mini"], openrouter: ["openai/gpt-5.5", "openai/gpt-5.5-mini"], ollama: ["llama3.3"], acme: ["acme-large"],
+  } as Record<string, readonly string[]>)[option.vendor] ?? [];
+
+  it("`openai/<model>` means the provider openai, although OpenRouter lists the same id", () => {
+    const both: readonly TuiModelOption[] = [
+      { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.6-terra", configured: false, via: "none" },
+      { vendor: "openai", label: "OpenAI", defaultModel: "gpt-4o", configured: false, via: "none" },
+    ];
+    const lists = (option: TuiModelOption): readonly string[] => [option.defaultModel];
+    expect(resolveTypedModelTarget("openai/gpt-5.6-terra", both, lists)).toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.6-terra" });
+    const connected = both.map((option) => (option.vendor === "openrouter" ? { ...option, configured: true } : option));
+    expect(resolveTypedModelTarget("openai/gpt-5.6-terra", connected, lists)).toEqual({ kind: "switch", vendor: "openrouter", modelId: "openai/gpt-5.6-terra" });
+  });
+
+  it.each([["acme"], [undefined]])("a bare id only a vendor with no key lists asks which provider is meant (active: %s)", (active) => {
+    const target = resolveTypedModelTarget("gpt-5.5-mini", CUSTOM, customModels, active);
+    expect(target.kind).toBe("picker");
+    const note = target.kind === "picker" ? target.note ?? "" : "";
+    expect(note).toContain("Acme proxy does not list \"gpt-5.5-mini\"");
+    expect(note).toContain("/model acme gpt-5.5-mini");
+    expect(note).toContain("/model openai gpt-5.5-mini");
+    expect(note).toContain("OpenAI lists it but is not connected");
+  });
+
+  it("a bare id still finds the provider in use, a running or keyless local server, and, with nothing connected, the vendor to connect", () => {
+    expect(resolveTypedModelTarget("acme-large", CUSTOM, customModels, "acme")).toEqual({ kind: "switch", vendor: "acme", modelId: "acme-large" });
+    expect(resolveTypedModelTarget("llama3.3", CUSTOM, customModels, "acme")).toEqual({ kind: "switch", vendor: "ollama", modelId: "llama3.3" });
+    const none = CUSTOM.filter((option) => option.vendor !== "acme");
+    expect(resolveTypedModelTarget("gpt-5.5-mini", none, customModels)).toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.5-mini" });
+  });
+
   it("BUG-015: supports <vendor>/<model> and <vendor>:<model> syntax", () => {
     expect(resolveTypedModelTarget("anthropic/claude-sonnet-5-5", OPTIONS, models))
       .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-5-5" });

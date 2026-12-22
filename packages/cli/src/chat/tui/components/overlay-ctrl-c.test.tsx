@@ -70,6 +70,7 @@ describe("Ctrl-C closes every overlay", () => {
     await settle();
     // gemini-2.5-pro → the expensive-pick confirm (its row read from the list the picker renders)
     stdin.write(String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1));
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     await settle();
     stdin.write(CTRL_C);

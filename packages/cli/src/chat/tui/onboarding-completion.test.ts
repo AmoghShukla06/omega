@@ -4,6 +4,7 @@ import {
   completeTuiOnboardingSelection,
   modelRecommendationRank,
   pickQuickStartModelOption,
+  resolveQuickStartPick,
 } from "./onboarding-completion.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -44,6 +45,46 @@ describe("TUI onboarding completion", () => {
   it("quick-start falls to a local server only when nothing better is configured", () => {
     expect(pickQuickStartModelOption([opt("ollama", true), opt("openai", false)])?.vendor).toBe("ollama");
     expect(pickQuickStartModelOption([opt("ollama", true), opt("mistral", true)])?.vendor).toBe("mistral");
+  });
+
+  describe("resolveQuickStartPick", () => {
+    const local: TuiModelOption = { vendor: "alpha", label: "alpha", defaultModel: "zeta-large", configured: true, via: "local" };
+    const beta: TuiModelOption = { ...opt("beta", true), defaultModel: "first-found" };
+    const slow: TuiModelOption = { ...opt("slow", true), defaultModel: "fx-model" };
+
+    it("keeps the model the session names when its provider is connected", () => {
+      const pick = resolveQuickStartPick([local, beta], { model: "chosen-model", vendor: "beta" });
+      expect([pick?.option.vendor, pick?.modelId]).toEqual(["beta", "chosen-model"]);
+      const saved = resolveQuickStartPick([local, beta], { model: "chosen-model", providerId: "beta" });
+      expect([saved?.option.vendor, saved?.modelId]).toEqual(["beta", "chosen-model"]);
+    });
+
+    it("finds the provider of a model named without one", () => {
+      const named = resolveQuickStartPick([beta, slow], { model: "slow/fx-model" });
+      expect([named?.option.vendor, named?.modelId]).toEqual(["slow", "fx-model"]);
+      const bare = resolveQuickStartPick([beta, slow], { model: "fx-model" });
+      expect([bare?.option.vendor, bare?.modelId]).toEqual(["slow", "fx-model"]);
+    });
+
+    it("recommends a provider when the session names no model a connected one serves", () => {
+      for (const session of [{}, { model: "echo" }, { model: "gpt-4o", providerId: "openai" }]) {
+        const pick = resolveQuickStartPick([local, beta, opt("openai", false)], session);
+        expect([pick?.option.vendor, pick?.modelId]).toEqual(["beta", "first-found"]);
+      }
+      expect(resolveQuickStartPick([opt("openai", false)], { model: "gpt-4o" })).toBeUndefined();
+    });
+
+    it("leaves out a local server that answered late, unless the session already runs on it", () => {
+      expect(resolveQuickStartPick([local], {}, false)).toBeUndefined();
+      expect(resolveQuickStartPick([local], { model: "zeta-large" }, false)).toBeUndefined();
+      expect(resolveQuickStartPick([local], { model: "zeta-small", vendor: "alpha" }, false)?.modelId).toBe("zeta-small");
+    });
+  });
+
+  it("hands a named model to the controller", async () => {
+    const completeOnboarding = vi.fn(() => ({ ok: false as const, reason: "no" }));
+    await completeTuiOnboardingSelection({ completeOnboarding }, "openai", "gpt-5.6-terra");
+    expect(completeOnboarding).toHaveBeenCalledWith("openai", "gpt-5.6-terra");
   });
 
   it("uses the durable onboarding completion controller action when available", async () => {

@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5090,
+    "filesScanned": 5091,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -1858,7 +1858,7 @@
         "packages/agent-harness/src/agent/provider.ts:40",
         "packages/bench/src/memory-eval-embedder.ts:123",
         "packages/cli/src/chat/connector-recipes.generated.ts:558",
-        "packages/cli/src/chat/onboarding-wizard.ts:92",
+        "packages/cli/src/chat/onboarding-wizard.ts:94",
         "packages/cli/src/chat/provider-catalog-data.ts:10",
         "packages/cli/src/chat/vertex-backend.ts:43",
         "packages/cli/src/connect/vendor-metadata.ts:361",

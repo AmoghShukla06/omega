@@ -42,7 +42,7 @@ describe("ModelPicker model-list filter", () => {
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toMatch(/pick a model · \d+ models/);
-      expect(f).toContain("/ filter");
+      expect(f).toContain("type to filter");
     });
     stdin.write("/");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
@@ -135,7 +135,7 @@ describe("ModelPicker model-list filter with cost-aware picking", () => {
       />
     );
     stdin.write("\r"); // open Google's model list
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/ filter"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type to filter"));
     const paint = stdout.write;
     let typed = false;
     stdout.write = (frame: string) => {

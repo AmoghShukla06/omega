@@ -84,6 +84,7 @@ describe("G3 real Ink input journeys", () => {
     const f = fixture();
     const ui = render(<ChatApp controller={f.controller} initialStatus={STATUS} columns={columns} onboarding detectReusableLogins={() => []} />);
     await settle(); ui.stdin.write("2"); await settle();
+    ui.stdin.write("\r"); await settle(); // a digit only highlights; Enter opens the setup
     ui.stdin.write("\r"); await settle();
     expect(ui.lastFrame()).toContain("step 2/6");
     ui.stdin.write("\r"); await settle();

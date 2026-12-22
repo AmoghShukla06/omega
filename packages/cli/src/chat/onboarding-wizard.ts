@@ -7,6 +7,8 @@ import { resolveVertexServiceAccount } from "../connect/vertex-service-account.j
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { connectorExampleLabels, joinExampleLabels } from "./connector-examples.js";
 import { CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, claudeCodeBinaryPresent } from "./claude-code-backend.js";
+import { customProviderOptions } from "./custom-providers/custom-options.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import {
   persistOnboardingProviderChoice,
@@ -164,6 +166,20 @@ export function detectProviders(
   return [houseProviderStatus(env), ...connectProviderStatuses(env, connectVendors, connectAuthModes)];
 }
 
+/** A row of the text wizard: a built-in provider, or one the user added (whose id is any string). */
+type WizardProvider = Omit<ProviderStatus, "vendor"> & { readonly vendor: string };
+
+/** Every provider the text wizard lists: the built-in ones, then the ones the user added. */
+function wizardProviders(env: NodeJS.ProcessEnv): readonly WizardProvider[] {
+  const builtIn = detectProviders(env);
+  const taken = new Set(builtIn.map((provider) => provider.vendor.toLowerCase()));
+  const keyEnv = new Map(loadCustomProviders(env).map((provider) => [provider.id, provider.apiKeyEnv]));
+  const added = customProviderOptions(env)
+    .filter((option) => !taken.has(option.vendor.toLowerCase()))
+    .map(({ vendor, label, defaultModel, configured, via = "none" }) => ({ vendor, label, defaultModel, configured, via, apiKeyEnv: keyEnv.get(vendor) ?? "" }));
+  return [...builtIn, ...added];
+}
+
 /** The `CONNECT_VENDORS` half of {@link detectProviders} — every vendor with an API key or a login. */
 function connectProviderStatuses(
   env: NodeJS.ProcessEnv,
@@ -279,10 +295,33 @@ function stepRelativeTo(input: OnboardingWizardInput, direction: 1 | -1): Step {
   return STEPS[idx] ?? "welcome";
 }
 
+/** Wizards the user has talked past: their next message was for the model, so `next` or Enter is no longer for setup. */
+const pausedWizards = new WeakSet<OnboardingWizardInput>();
+/** The words a step takes on their own. Not `use …` (it starts sentences) or `exit`/`quit` (they end the chat). */
+const BARE_WIZARD_WORD = /^(next|continue|back|prev|previous|skip|done)$/iu;
+
+/**
+ * The command a line typed in line mode means while a wizard step is on screen: a bare Enter or `next` advances,
+ * `back` goes back and `skip` leaves. Undefined when the line is not for the wizard. A message for the model
+ * pauses the wizard, so a later "continue" reaches the model; any `/getstarted` command resumes it.
+ */
+export function onboardingWizardLine(input: OnboardingWizardInput, line: string): string | undefined {
+  const text = line.trim();
+  if (onboardingWizardActiveStep(input) === undefined || pausedWizards.has(input)) return undefined;
+  if (text.length === 0) return "/getstarted next";
+  if (BARE_WIZARD_WORD.test(text)) return `/getstarted ${text.toLowerCase()}`;
+  if (!text.startsWith("/")) pausedWizards.add(input);
+  return undefined;
+}
+
+/** Whether a line-mode launch opens the wizard: `--onboarding` (also `--getstarted`), as in the full-screen chat. */
+export function lineModeOpensWizard(args: readonly string[]): boolean {
+  return args.includes("--onboarding") || args.includes("--getstarted");
+}
+
 /**
  * The step a /getstarted wizard is currently sitting on, or undefined when no wizard is mid-flight
- * (never started, skipped, or already on the final "done" step). The chat input loop uses this so a
- * bare Enter advances the wizard instead of doing nothing.
+ * (never started, skipped, or already on the final "done" step). {@link onboardingWizardLine} reads it.
  */
 export function onboardingWizardActiveStep(input: OnboardingWizardInput): Step | undefined {
   const step = lastStepByInput.get(input);
@@ -290,15 +329,25 @@ export function onboardingWizardActiveStep(input: OnboardingWizardInput): Step |
 }
 
 export async function runOnboarding(input: OnboardingWizardInput, line: string): Promise<void> {
+  pausedWizards.delete(input);
   const env = input.env ?? process.env;
   const rest = line.replace(/^\/getstarted/, "").trim();
   const json = input.json || /(^|\s)--json(\s|$)/.test(rest);
   const body = rest.replace(/(^|\s)--json(\s|$)/, " ").trim();
 
-  // Action: /getstarted use <vendor> — apply + persist the provider choice.
-  const useMatch = /^use\s+(\S+)/i.exec(body);
+  // Action: /getstarted use <vendor> [model] — apply + persist the choice. Words it cannot place are refused,
+  // so nothing the user named is dropped without a word.
+  const useMatch = /^use\s+(\S+)(?:\s+(\S+))?(?:\s+(\S.*))?$/i.exec(body);
+  if (useMatch?.[3] !== undefined) {
+    const usage = "/getstarted use <provider> [model]";
+    const s = chatStyle(resolveChatColor(input.io));
+    writeOut(input.io, json
+      ? `${JSON.stringify({ onboarding: { protocol: CHAT_ONBOARDING_PROTOCOL, status: "usage", usage, unexpected: useMatch[3], modelTurn: false } })}\n`
+      : `\n  ${s.danger(`nothing was saved: "${useMatch[3]}" is not part of the command`)} — ${usage}\n\n`);
+    return;
+  }
   if (useMatch) {
-    await applyProvider(input, useMatch[1]!.toLowerCase(), json);
+    await applyProvider(input, useMatch[1]!.toLowerCase(), useMatch[2], json);
     return;
   }
   if (/^(skip|done|exit|q|quit)$/i.test(body)) {
@@ -325,7 +374,7 @@ export async function runOnboarding(input: OnboardingWizardInput, line: string):
     return;
   }
 
-  const providers = detectProviders(env);
+  const providers = wizardProviders(env);
   const step = /^(next|continue)$/i.test(body)
     ? stepRelativeTo(input, 1)
     : /^(back|prev|previous)$/i.test(body)
@@ -375,12 +424,16 @@ function resolveSelectableProvider(vendor: string): ProviderVendorId | undefined
   return CONNECT_VENDORS.find((v) => v === vendor);
 }
 
-async function applyProvider(input: OnboardingWizardInput, vendor: string, json: boolean): Promise<void> {
+async function applyProvider(input: OnboardingWizardInput, vendor: string, requestedModel: string | undefined, json: boolean): Promise<void> {
   const s = chatStyle(resolveChatColor(input.io));
   const workflow = onboardingWorkflow(input);
-  const match = resolveSelectableProvider(vendor);
+  const builtIn = resolveSelectableProvider(vendor);
+  const listed = wizardProviders(input.env ?? process.env);
+  const added = builtIn === undefined ? listed.find((provider) => provider.vendor.toLowerCase() === vendor) : undefined;
+  const match = builtIn ?? added?.vendor;
   if (match === undefined) {
-    const choices = selectableProviderIds();
+    const known = new Set<string>(selectableProviderIds());
+    const choices = [...known, ...listed.map((provider) => provider.vendor).filter((id) => !known.has(id))];
     const valid = choices.join(", ");
     writeOut(input.io, json
       ? `${JSON.stringify({
@@ -403,10 +456,10 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
   const isClaudeCode = match === CLAUDE_CODE_BACKEND;
   const profile = isClaudeCode
     ? { label: "Claude Code (local CLI)", apiKeyEnv: "", defaultModel: CLAUDE_CODE_DEFAULT_MODEL }
-    : house ?? VENDOR_PROFILES[match as ConnectVendor];
+    : house ?? added ?? VENDOR_PROFILES[match as ConnectVendor];
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
-  const model = profile.defaultModel;
+  const model = requestedModel ?? profile.defaultModel;
   // Checked before anything is saved or switched. Claude Code answers to both names: its own backend and Anthropic.
   const refusal = [match, ...(isClaudeCode ? ["anthropic"] : [])]
     .map((provider) => checkCurrentModelPolicy(input.env ?? process.env, model, provider))
@@ -436,7 +489,7 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
   // Detect the credential BEFORE persisting so a keyless choice is recorded as pending, never "complete".
   const configured = isClaudeCode
     ? claudeCodeBinaryPresent(input.env ?? process.env)
-    : detectProviders(input.env ?? process.env).find((p) => p.vendor === match)?.configured === true;
+    : listed.find((p) => p.vendor === match)?.configured === true;
   const persist = input.persist ?? ((workspaceRoot: string, backend: string, selectedModel: string) =>
     persistOnboardingProviderChoice({
       workspaceRoot,
@@ -489,7 +542,11 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
             `  ${s.muted("No key yet? gcloud iam service-accounts keys create sa.json --iam-account <name>@<project>.iam.gserviceaccount.com")}`,
             `  ${s.muted("Set GOOGLE_CLOUD_PROJECT too, but only if the key file has no project_id.")}`
           ]
-        : [
+        : added !== undefined
+          ? [profileKeyEnv.length > 0
+              ? `  ${s.bold("One thing left:")} set ${s.accent(profileKeyEnv)} to your ${profileLabel} API key, then start omega again.`
+              : `  ${s.bold("One thing left:")} save its key again: ${s.accent(`omega providers add --openai-compatible <base-url> --id ${match} --key-stdin`)}`]
+          : [
             `  ${s.bold("One thing left:")} add your ${profileLabel} API key.`,
             `    ${s.accent(`omega login ${match} --api-key`)} ${s.muted(`(or set ${profileKeyEnv})`)}`
           ];
@@ -506,14 +563,14 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
     "",
     `  ${s.success("✓")} ${s.bold(profileLabel)} set as your provider (model ${s.accent(model)}) — ready to use.`,
     `  ${s.muted("Saved to this project — your next `omega chat` starts on it.")}`,
-    `  ${s.muted("Next: /getstarted next (connect tools) · or just type a task.")}`,
+    `  ${s.muted("Next: type next (connect tools) · or just type a task.")}`,
     ""
   ].join("\n"));
 }
 
 function renderStep(
   step: Step,
-  providers: readonly ProviderStatus[],
+  providers: readonly WizardProvider[],
   currentModel: string,
   s: ChatStyle,
   width: number
@@ -522,7 +579,7 @@ function renderStep(
   const anyConfigured = providers.some((p) => p.configured);
   const head = `  ${sectionRule(`setup ${stepNo}/${STEPS.length} · ${STEP_LABELS[step]}`, width, s)}`;
   const nav = stepNo < STEPS.length
-    ? `continue: /getstarted next   ·   exit: /getstarted skip`
+    ? "type next (or press Enter) · back · skip to leave setup"
     : anyConfigured
       ? "you're set — just type a task"
       : "connect a model, then just type a task";
@@ -581,7 +638,7 @@ function renderStep(
         lines.push(`   ${dot} ${name} ${detail}${star}`);
       }
     }
-    lines.push("", `  ${s.muted("set one:")} ${s.accent("/getstarted use <provider>")} ${s.muted("e.g. /getstarted use anthropic")}`);
+    lines.push("", `  ${s.muted("set one:")} ${s.accent("/getstarted use <provider> [model]")} ${s.muted("e.g. /getstarted use anthropic")}`);
   } else if (step === "project") {
     lines.push(
       `  ${s.bold("Scan your project")}`,

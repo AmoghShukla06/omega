@@ -217,7 +217,7 @@ import { formatChatConfigDiagnostics, loadChatConfig, loadChatConfigWithDiagnost
 import {
   createChatSlashComposition,
   type ChatSlashContext
-} from "./chat/slash-command-composition.js";
+} from "./chat/slash-command-composition.js"; import { lineModeOpensWizard } from "./chat/onboarding-wizard.js";
 import {
   resolveMaxRetries, resolveRetryWindowMs,
 } from "./chat/retry-policy.js";
@@ -1918,7 +1918,7 @@ async function runChatCommand(
     context: slashCtx,
     registry: slashRegistry,
     completionNames,
-    emptyLineWizardCommand
+    wizardLineCommand
   } = createChatSlashComposition({
     getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
     getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
@@ -2263,6 +2263,7 @@ async function runChatCommand(
   };
   const overlayVendor = overlaySessionVendor(chatVendor ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor)), () => autoCompactionThresholdsFor(model, overlayVendor)); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
   let pendingLaunchAttachments: readonly ChatAttachmentRef[] = launchAttachments;
+  if (inputFormatFlag.format !== "jsonl" && eventsOutput === undefined && lineModeOpensWizard(args)) await dispatchLineCommand("/getstarted");
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.
     if (stopping) break;
@@ -2311,15 +2312,14 @@ async function runChatCommand(
     if (stopping) break;
     let slashTurnInput: string | undefined;
     if (operatorInput && !jsonlTypedMessage) {
-      if (line.length === 0) {
-        // A bare Enter advances an in-flight /getstarted wizard instead of doing nothing.
-        const wizardAdvance = emptyLineWizardCommand();
-        if (wizardAdvance !== undefined) {
-          slashCtx.pendingTurnInput = undefined;
-          await dispatchHoldingReducedRunStop(() => dispatchLineCommand(wizardAdvance), reducedRunStop); if (endsOnReducedStop(wizardAdvance)) break;
-        }
-        continue;
+      // While a /getstarted step is on screen, a bare Enter, `next`, `back` and `skip` are its keys.
+      const wizardCommand = wizardLineCommand(line);
+      if (wizardCommand !== undefined) {
+        slashCtx.pendingTurnInput = undefined;
+        await dispatchHoldingReducedRunStop(() => dispatchLineCommand(wizardCommand), reducedRunStop);
+        if (endsOnReducedStop(wizardCommand)) break;
       }
+      if (wizardCommand !== undefined || line.length === 0) continue;
       if (CHAT_COMMAND_STOP_COMMANDS.has(line.toLowerCase())) {
         if (!json) {
           writeOut(io, "\n  stopped by operator. Transcript and project memory are preserved.\n");

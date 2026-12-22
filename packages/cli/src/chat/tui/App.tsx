@@ -175,7 +175,7 @@ import { detectImportSources, describeImportSource } from "../import-config.js";
 import {
   completeTuiOnboardingAfterProviderAuth,
   completeTuiOnboardingSelection,
-  pickQuickStartModelOption,
+  type QuickStartPick,
 } from "./onboarding-completion.js";
 import { persistOnboardingDismissal } from "../onboarding-persistence.js";
 import { setupRecapModelLine } from "../onboarding-wizard.js";
@@ -2419,8 +2419,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     });
     setTrustCeremonyOpen(true);
   };
-  const completeOnboardingModel = async (vendor: string): Promise<boolean> => {
-    const completed = await completeTuiOnboardingSelection(controller, vendor);
+  const completeOnboardingModel = async (vendor: string, modelId?: string): Promise<boolean> => {
+    const completed = await completeTuiOnboardingSelection(controller, vendor, modelId);
     if (!completed.ok) {
       // Not a failure — the user just doesn't have a connected model yet (e.g. they skipped login).
       // Shown inside the wizard as a transient note, cleared on the next step, never in scrollback.
@@ -5016,15 +5016,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : "no AI model connected yet — /login connects one (about a minute)." });
             }
           }}
-          onQuickStart={() => {
-            // Express path: adopt the best already-configured model and drop straight into chat.
-            // (The wizard only offers this when a configured model exists; this guard is a fallback.)
-            const pick = pickQuickStartModelOption(state.modelOptions);
-            if (pick === undefined) {
-              dispatch({ type: "system", text: "no AI model is connected yet — press L to log in (about a minute)." });
-              return;
-            }
-            void completeOnboardingModel(pick.vendor).then((ok) => {
+          session={state.status}
+          onQuickStart={(pick: QuickStartPick) => {
+            // Express path: use exactly the provider and model the card named, and drop straight into chat.
+            void completeOnboardingModel(pick.option.vendor, pick.modelId).then((ok) => {
               if (ok) {
                 setOnboardingNotice(undefined);
                 dispatch({ type: "onboarding", show: false });
@@ -5698,7 +5693,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 if (state.onboarding) setAuthOverlayOpen(true); // keep wizard progress — back to the method menu
                 return;
               }
-              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+              const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding, pick?.modelId);
               if (completed?.ok) {
                 dispatch({ type: "onboarding", show: false });
                 dispatch({ type: "system", text: `✓ setup complete — saved your ${completed.vendor} API key.` });
@@ -5725,7 +5720,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
                 try {
-                  const restarted = await controller.retryStart?.(vendor);
+                  const restarted = await controller.retryStart?.(vendor, pick?.modelId);
                   if (restarted?.ok) {
                     dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
                   } else if (restarted !== undefined) {

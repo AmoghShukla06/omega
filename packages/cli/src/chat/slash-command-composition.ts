@@ -68,7 +68,7 @@ import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surfac
 import { createTourSlashCommands } from "./tour-surface.js";
 import {
   createOnboardingSlashCommands,
-  onboardingWizardActiveStep,
+  onboardingWizardLine,
   type OnboardingWizardInput
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
@@ -779,7 +779,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   // Held by reference (not inlined) so the composition can report whether the /getstarted wizard
-  // is mid-flight — the chat input loop turns a bare Enter into "/getstarted next" while it is.
+  // is mid-flight — the chat input loop reads a bare Enter, `next`, `back` or `skip` as its keys while it is.
   const onboardingWizardInput: OnboardingWizardInput = {
     io: io,
     json: input.json,
@@ -2135,15 +2135,15 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
-    emptyLineWizardCommand: () =>
-      onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
+    wizardLineCommand: (line) =>
+      onboardingWizardLine(onboardingWizardInput, line)
   };
 }
 
 /** The composed slash runtime plus loop affordances the plain registry cannot express. */
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
-  /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
-  readonly emptyLineWizardCommand: () => string | undefined;
+  /** The command a typed line means to a /getstarted wizard that is mid-flight, or undefined when it is not for it. */
+  readonly wizardLineCommand: (line: string) => string | undefined;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;

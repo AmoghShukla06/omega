@@ -186,6 +186,18 @@ describe("provider setup in the TUI applies the managed model policy", () => {
     60_000,
   );
 
+  it("refuses the model quick setup named when only the provider's default is allowed", async () => {
+    const denied = "corp-other";
+    const session = await runningSession(JSON.stringify({ models: { denylist: [denied] } }));
+    const before = session.savedConfig();
+    expect(await session.controller.completeOnboarding?.("corp", denied)).toEqual({
+      ok: false,
+      reason: `Model "${denied}" is blocked by managed policy (models.denylist).`,
+    });
+    expect(session.savedConfig()).toBe(before);
+    expect(await session.send()).toEqual([RUNNING_MODEL]);
+  }, 60_000);
+
   it.each(["corp", "ollama"])(
     "refuses %s when the managed settings file cannot be read",
     async (vendor) => {

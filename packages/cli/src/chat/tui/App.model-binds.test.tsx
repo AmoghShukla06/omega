@@ -173,7 +173,8 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
     expect(controller.refreshModelOptions).toHaveBeenCalledTimes(1); // asks local servers as the picker opens
     await settle();
-    stdin.write("2");
+    stdin.write("2"); // a digit only highlights the row; Enter opens it
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Together AI — pick a model"));
     await settle();
     stdin.write("\r");
@@ -183,6 +184,116 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("no key saved — the model is unchanged."));
     expect(controller.loginApiKey).not.toHaveBeenCalled();
     expect(controller.switchModel).not.toHaveBeenCalled();
+  });
+
+  it("a message typed while the picker is open changes no model setting and is not split into the composer", async () => {
+    const setAutoModel = vi.fn();
+    const controller = Object.assign(scriptedController(), { setAutoModel });
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await submitSlashLine(stdin, lastFrame, "/model");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+    await settle();
+    for (const ch of "add a test") {
+      stdin.write(ch);
+      await settle();
+    }
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: add a test▏"));
+    stdin.write("\r");
+    await pause();
+    expect(lastFrame() ?? "").toContain("select model");
+    expect(setAutoModel).not.toHaveBeenCalled();
+    expect(controller.submit).not.toHaveBeenCalled();
+    expect(controller.switchModel).not.toHaveBeenCalled();
+    expect(controller.loginApiKey).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/model", "the picker opened on purpose"],
+    ["/model fx-modle", "the picker a mistyped model name opened"],
+  ])("%s: messages that start with a digit never reach a provider, a key field or a saved model (%s)", async (command) => {
+    const { env, root } = authTestEnv();
+    rmSync(path.join(env.OMEGA_HOME!, "auth.json")); // nothing is signed in: `/model` opens the provider list
+    try {
+      const setAutoModel = vi.fn();
+      const controller = Object.assign(
+        scriptedController([
+          { vendor: "corp", label: "Corp", defaultModel: "fx-model", configured: true, via: "connect" },
+          { vendor: "anthropic", label: "Anthropic (Claude)", defaultModel: "claude-opus-4-8", configured: false, via: "none" },
+          ...OPTIONS,
+        ]),
+        { setAutoModel },
+      );
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} initialStatus={{ ...STATUS, model: "fx-model", vendor: "corp", keylessFallback: false }} columns={100} env={env} detectReusableLogins={NO_SAVED_LOGIN} />,
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, command);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
+      await settle();
+      for (const message of ["2 tests fail in the cart", "please look at them", "they are in cart.ts"]) {
+        for (const ch of message) {
+          stdin.write(ch);
+          await settle();
+        }
+        await pause(COMPOSER_ALT_ENTER_MS + 10);
+        stdin.write("\r");
+        await pause();
+      }
+      expect(controller.switchModel).not.toHaveBeenCalled();
+      expect(controller.loginApiKey).not.toHaveBeenCalled();
+      expect(setAutoModel).not.toHaveBeenCalled();
+      expect(lastFrame() ?? "").toContain("no provider matches");
+      expect(flat(lastFrame())).toContain("filter: 2 tests fail in the cart");
+      expect(lastFrame() ?? "").not.toContain("needs an API key");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  describe("`/model openai/<model>` when OpenRouter lists that id too", () => {
+    const listedTwice: readonly TuiModelOption[] = [
+      { vendor: "openrouter", label: "OpenRouter", defaultModel: "openai/gpt-5.6-terra", configured: false, via: "none" },
+      ...OPTIONS,
+    ];
+    const saveKey = async (stdin: { write: (s: string) => void }, lastFrame: () => string | undefined): Promise<void> => {
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("OpenAI needs an API key"));
+      expect(lastFrame() ?? "").not.toContain("OpenRouter needs an API key");
+      await settle();
+      stdin.write(TEST_KEY);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•"));
+      stdin.write("\r");
+    };
+
+    it("asks for the key of the provider it names and saves it there", async () => {
+      const controller = scriptedController(listedTwice);
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/model openai/gpt-5.6-terra");
+      await saveKey(stdin, lastFrame);
+      await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenCalledWith("openai", TEST_KEY));
+      await vi.waitFor(() => expect(controller.switchModel.mock.calls[0]?.slice(0, 2)).toEqual(["openai", "gpt-5.6-terra"]));
+    });
+
+    it("typed on the start card, completes setup on the model it names", async () => {
+      const controller = scriptedController(listedTwice);
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} onboarding columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("how do you want to start?"));
+      stdin.write("/model openai/gpt-5.6-terra");
+      await settle();
+      stdin.write("\r");
+      await saveKey(stdin, lastFrame);
+      await vi.waitFor(() => expect(controller.completeOnboarding).toHaveBeenCalledWith("openai", "gpt-5.6-terra"));
+    });
+
+    it("starts a refused session on the model it names", async () => {
+      const retryStart = vi.fn(async () => ({ ok: true }));
+      const controller = Object.assign(scriptedController(listedTwice), { hasStartupFailure: () => true, retryStart });
+      const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+      await submitSlashLine(stdin, lastFrame, "/model openai/gpt-5.6-terra");
+      await saveKey(stdin, lastFrame);
+      await vi.waitFor(() => expect(retryStart).toHaveBeenCalledWith("openai", "gpt-5.6-terra"));
+    });
   });
 
   it("typed `/model openai gpt-4o` (p21): the OpenAI key field, not the refusal", async () => {
@@ -214,6 +325,7 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
     expect(controller.refreshModelOptions).toHaveBeenCalledTimes(1); // the chooser can offer a running local server
     await settle();
     stdin.write("2"); // guided setup
+    stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/welcome/i));
     await settle();
     stdin.write("\r"); // → sign in
