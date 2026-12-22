@@ -85,10 +85,11 @@ export function isQuotaError(message: string): boolean {
 
 /**
  * True when the provider says the account cannot use this model (`model_not_found`, "the X model is not supported",
- * `auth_unavailable`, a missing entitlement). Waiting does not fix it, even when it comes back as a 503.
+ * "not entitled"). Waiting does not fix it, even when it comes back as a 503. A bare `auth_unavailable` is not one:
+ * a proxy says that while its whole credential pool cools down, and waiting does fix that.
  */
 export function isModelUnavailableError(message: string): boolean {
-  return /\bmodel_not_found\b|\bauth_unavailable\b|\bentitlement|\bmodel (?:is )?not supported\b/iu.test(message);
+  return /\bmodel_not_found\b|\bmodel (?:is )?not supported\b|\bnot entitled\b|\bentitlement (?:required|missing|denied)\b/iu.test(message);
 }
 
 /** True when the provider is rate-limiting or overloaded (transient — waiting helps). */

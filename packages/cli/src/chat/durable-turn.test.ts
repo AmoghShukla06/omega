@@ -248,6 +248,12 @@ describe("decideTurnRecovery", () => {
     expect(decideTurnRecovery(input({ error }))).toEqual({ kind: "fail" });
   });
 
+  it("re-requests when a proxy's whole credential pool is cooling down (auth_unavailable alone)", () => {
+    const error = new Error('Model provider proxy failed: 503 {"error":{"message":"auth_unavailable: no auth available","type":"server_error"}}');
+    expect(decideTurnRecovery(input({ error }))).toEqual({ kind: "rerequest" });
+    expect(decideTurnRecovery(input({ error, isTransient: isVendorBrownout }))).toEqual({ kind: "rerequest" });
+  });
+
   it("re-requests (does NOT fail over) on a local network fault even with an alternate configured", () => {
     expect(decideTurnRecovery(input({ error: new Error("fetch failed: ECONNRESET"), failoverProvider: anthropic })))
       .toEqual({ kind: "rerequest" });
