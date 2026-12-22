@@ -1181,3 +1181,20 @@ export function checkManagedModePolicy(
   }
   return { allowed: true };
 }
+
+/**
+ * Why the managed policy refuses this resolved model/vendor pair, or undefined when it may be used. Reads the policy
+ * afresh and refuses every model when it failed closed. Every path that binds or calls another model asks this.
+ */
+export function managedModelRefusal(
+  env: NodeJS.ProcessEnv,
+  modelId: string,
+  providerId: string,
+): string | undefined {
+  const managed = loadManagedSettings(env);
+  if (managed.failClosed === true) {
+    return "Model switching is blocked because managed settings failed closed.";
+  }
+  const check = checkManagedModelPolicy(managed.settings, modelId, providerId);
+  return check.allowed ? undefined : check.reason;
+}
