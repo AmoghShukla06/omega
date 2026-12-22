@@ -13,7 +13,7 @@
       "packages/core/src/runtime.ts:2361": [{ "text": "readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;", "sha": "1709e6860b2c" }],
       "packages/core/src/runtime.ts:6960-6993": [{ "text": "}", "sha": "0a7e97af909f" }],
       "packages/core/src/runtime.ts:7228-7271": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
-      "packages/core/src/runtime.ts:7678-7682": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7686-7690": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
       "packages/core/src/tool-contract.ts:104-438": [{ "text": "function validateNode(value: unknown, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {", "sha": "7cfb1acd2d93" }],
       "packages/core/src/tool-contract.ts:61-68": [{ "text": "/**", "sha": "454599cc0579" }],
       "packages/core/src/tools.ts:515-519": [{ "text": "/**", "sha": "f6bbc831eabd" }],

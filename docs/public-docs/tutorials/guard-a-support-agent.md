@@ -351,7 +351,7 @@ A blocked answer is still a model call you paid for, and here the password reach
 
 <details><summary>Source</summary>
 
-The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9611-9647`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5276-5279`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
+The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9644-9680`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5276-5279`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
 
 </details>
 

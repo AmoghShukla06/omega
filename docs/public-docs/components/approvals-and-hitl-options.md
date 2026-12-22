@@ -116,7 +116,7 @@ The agent has three tools: `read_file` is `readOnly`, `save_note` has the policy
 
 <details><summary>Source</summary>
 
-The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10845-10980`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7603-7690`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2454`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8686-8707`, `packages/core/src/runtime.ts:8704`).
+The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10879-11014`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7611-7698`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2454`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8713-8735`, `packages/core/src/runtime.ts:8732`).
 
 </details>
 
@@ -215,7 +215,7 @@ Here the refund is `medium` risk with an `on-risk` policy, so it reaches the han
 
 <details><summary>Source</summary>
 
-The runtime builds the request from the call and the tool (`packages/core/src/runtime.ts:10885-10893`), and the `tool.approval.requested` event records the argument keys, not their values (`packages/core/src/runtime.ts:11779-11789`).
+The runtime builds the request from the call and the tool (`packages/core/src/runtime.ts:10919-10927`), and the `tool.approval.requested` event records the argument keys, not their values (`packages/core/src/runtime.ts:11813-11823`).
 
 </details>
 
@@ -242,7 +242,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2165-2171`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7694-7731`.
+`packages/core/src/types.ts:2181-2187`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7702-7739`.
 
 </details>
 
@@ -250,7 +250,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2141-2150`, `packages/core/src/runtime.ts:10924-10940`, `packages/core/src/models.ts:2745-2755`.
+`packages/core/src/types.ts:2157-2166`, `packages/core/src/runtime.ts:10958-10974`, `packages/core/src/models.ts:2745-2755`.
 
 </details>
 
@@ -294,7 +294,7 @@ A reviewer `response` or `result` requires `approved: false` and no `arguments`,
 
 <details><summary>Source</summary>
 
-The runtime keeps `approved`, `reason`, `reviewerId`, `metadata` and an approval's `arguments`, and nothing else (`packages/core/src/approval-arguments.ts:54-78`, `packages/core/src/runtime.ts:10995-10997`). A refusal's result and the attribution are built in `packages/core/src/runtime.ts:11829-11861`.
+The runtime keeps `approved`, `reason`, `reviewerId`, `metadata` and an approval's `arguments`, and nothing else (`packages/core/src/approval-arguments.ts:54-78`, `packages/core/src/runtime.ts:11029-11031`). A refusal's result and the attribution are built in `packages/core/src/runtime.ts:11863-11896`.
 
 </details>
 

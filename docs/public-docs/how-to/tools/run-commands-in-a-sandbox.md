@@ -198,7 +198,7 @@ The default image, `ghcr.io/future-agi/omega-sandbox:latest`, includes `uv` and 
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:310-329`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2391-2395`, `packages/core/src/sandbox.ts:514-516`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:314-333`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2391-2395`, `packages/core/src/sandbox.ts:534-536`).
 
 </details>
 

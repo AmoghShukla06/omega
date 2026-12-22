@@ -60,7 +60,7 @@
       "packages/core/src/open-router-options.ts:33-57": [{ "text": "const SORT_BY = [\"price\", \"throughput\", \"latency\"] as const;", "sha": "2426c7a303a9" }],
       "packages/core/src/open-router-options.ts:7-57": [{ "text": "function object(value: unknown, path: string): Record<string, unknown> {", "sha": "7f1be74750a9" }],
       "packages/core/src/open-router-presets-variants.test.ts:1-245": [{ "text": "import { describe, expect, it } from \"vitest\";", "sha": "beb3ce1a291d" }],
-      "packages/core/src/runtime.ts:10492-10495": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
+      "packages/core/src/runtime.ts:10525-10528": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
       "packages/core/src/runtime.ts:5402-5409": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
       "packages/core/src/runtime.ts:5402-5447": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "a4359bf26bc2" }],
       "packages/core/src/runtime.ts:5426-5428": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],

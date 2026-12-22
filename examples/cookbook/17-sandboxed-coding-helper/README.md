@@ -253,7 +253,7 @@ The order matters. The approver is asked first, with the model's arguments, so i
 
 <details><summary>Source</summary>
 
-The default factory: `packages/core/src/runtime.ts:2391-2395`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
+The default factory: `packages/core/src/runtime.ts:2391-2395`. `SandboxPolicy`: `packages/core/src/types.ts:1366`.
 
 </details>
 
