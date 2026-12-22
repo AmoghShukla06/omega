@@ -87,8 +87,6 @@ In the full-screen chat, running lanes also show in a tray above the status line
 
 ### Foreground and lane contract
 
-How the two differ:
-
 | Concern | Foreground chat | Background lane |
 | --- | --- | --- |
 | Trust | Uses the current workspace trust decision. | The same decision; it cannot widen it or inherit later foreground grants. |
@@ -173,7 +171,7 @@ Read the notice or `/tasks`, then inspect the task ID and decide:
 
 ### Lane tools and permissions
 
-Lanes use a strict tool allowlist. `/config background-verify=on` (default off; `OMEGA_BACKGROUND_LANE_VERIFY=1` when headless) opts later lanes into the [completion-claim check](index.md#answer-display-and-check-calls) if a verifier is available; objections can trigger repair and recheck calls.
+Lanes use a strict tool allowlist. `/config background-verify=on` (default off; `OMEGA_BACKGROUND_LANE_VERIFY=1` when headless) opts lanes launched or continued later into the [completion-claim check](index.md#answer-display-and-check-calls) if a verifier is available; objections can trigger repair and recheck calls.
 
 | Lane rule | Detail |
 | --- | --- |
@@ -233,7 +231,7 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 `/merge-task all` does the same for every finished coder lane that applies cleanly. After either merge, chat removes a lane's checkout and branch only when your workspace holds all of that lane's changes, compared by content. Otherwise both stay, and chat prints `kept <id>` with the `/merge-task <id>` to run next.
 
-When only some files were applied, the receipt says `applied in part` and names the rest. Dependent nodes wait until `/merge-task <id>` applies them. A file you both changed counts once a merge turn edits it.
+When only some files were applied, the receipt says `applied in part` and names the rest. The lane is not merged: dependents wait until `/merge-task <id>` applies them. A file both sides changed counts once a merge turn edits it.
 
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
