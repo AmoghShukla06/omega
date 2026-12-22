@@ -71,6 +71,9 @@ function rowsOf(lines: readonly string[]): Row[] {
   });
 }
 
+const uneven = (row: Row): OverlayYamlEditError =>
+  new OverlayYamlEditError(`line ${row.line + 1} does not line up with the entries around it`);
+
 /** Reads the block at `rows[next]`; `next` moves past it. The empty place before it is where its value would stand. */
 function readBlock(rows: readonly Row[], cursor: { next: number }, empty: Place): Node {
   const { at } = rows[cursor.next]!;
@@ -100,8 +103,7 @@ function readBlock(rows: readonly Row[], cursor: { next: number }, empty: Place)
       const place = { line: row.line, from: column, to: column, last: row.line };
       const innerCursor = { next: 0 };
       items.push({ first: row, value: readBlock(own, innerCursor, place) });
-      if (innerCursor.next !== own.length)
-        throw new OverlayYamlEditError("its indentation is uneven");
+      if (innerCursor.next !== own.length) throw uneven(own[innerCursor.next]!);
     }
     return { kind: "list", ...empty, at, items, last: items.at(-1)!.value.last };
   }
@@ -278,11 +280,15 @@ export function editOverlayYaml(
       const ids = was.map(format.identity);
       const wanted = now.map(format.identity);
       const kept = ids.filter((id) => wanted.includes(id));
-      if (
-        new Set(ids).size !== ids.length ||
-        !isDeepStrictEqual(kept, wanted.slice(0, kept.length))
-      )
-        throw new OverlayYamlEditError("its list items would have to change places");
+      const twice = node.items.find((_, i) => ids.indexOf(ids[i]!) < i);
+      if (twice !== undefined)
+        throw new OverlayYamlEditError(
+          `line ${twice.first.line + 1} repeats an item of the list above it`,
+        );
+      if (!isDeepStrictEqual(kept, wanted.slice(0, kept.length)))
+        throw new OverlayYamlEditError(
+          `the list at line ${node.items[0]!.first.line + 1} would have to change its order`,
+        );
       if (now.length === 0) replace(node, "[]");
       node.items.forEach((item, i) => {
         const at = wanted.indexOf(ids[i]!);
@@ -310,7 +316,7 @@ export function editOverlayYaml(
     rows.length === 0
       ? { kind: "map", ...start, at: 0, entries: [] }
       : readBlock(rows, cursor, start);
-  if (cursor.next !== rows.length) throw new OverlayYamlEditError("its indentation is uneven");
+  if (cursor.next !== rows.length) throw uneven(rows[cursor.next]!);
   // The writer leaves an empty section out. Here its key stays, with the comments around it.
   const target: Record<string, unknown> = { ...after };
   for (const [key, value] of Object.entries(before)) target[key] ??= Array.isArray(value) ? [] : {};

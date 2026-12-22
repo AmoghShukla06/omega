@@ -349,3 +349,81 @@ describe("a models.yaml that starts with a byte order mark", () => {
     },
   );
 });
+
+describe("a change that is refused", () => {
+  const model = (...lines: string[]) =>
+    ["version: 1", "models:", "  - id: tiny", "    provider: openai", ...lines, ""].join("\n");
+  const edit = "models edit tiny --provider openai";
+  it.each([
+    [
+      "a line that belongs to nothing",
+      model("    name: |", "      tiny"),
+      "models hide x",
+      "line 6 does not line up with the entries around it",
+    ],
+    [
+      "a repeated section",
+      "version: 1\nhide: [a]\nhide: [b]\n",
+      "models hide x",
+      "line 3 repeats a key of the lines above it",
+    ],
+    [
+      "a repeated list item",
+      "version: 1\nhide:\n  - a\n  - b\n  - a\n",
+      "models hide x",
+      "line 5 repeats an item of the list above it",
+    ],
+    [
+      "a list in another order",
+      model("    capabilities:", "      reasoning:", "        - low", "        - high"),
+      `${edit} --reasoning low,medium,high`,
+      "the list at line 7 would have to change its order",
+    ],
+    [
+      "a list that becomes one value",
+      model("    capabilities:", "      reasoning:", "        - low", "        - high"),
+      `${edit} --reasoning on`,
+      "the value at line 6 would change its kind",
+    ],
+    [
+      "the first value of a list item",
+      "models:\n  - pricing: { input: 1, output: 2 }\n    id: tiny\n    provider: openai\n",
+      `${edit} --price-unknown`,
+      "line 2 starts a list item with the value to remove",
+    ],
+    [
+      "a number YAML would read as text",
+      model(),
+      `${edit} --input-price 0.0000001 --output-price 1`,
+      "the change at line 5 would not be read back as asked: models[0].pricing.input: ",
+    ],
+    [
+      "a name that would leave a quote open",
+      model(),
+      `${edit} --name a"b~#c`,
+      "the change at line 5 would not be read back as asked: not valid YAML (line 5): ",
+    ],
+    [
+      "a name that would be cut off",
+      model(),
+      `${edit} --name a"~#c`,
+      "the change at line 5 would not be read back as asked: models[0].name would have another value",
+    ],
+  ])("says what is wrong and in which line: %s", async (_, text, command, why) => {
+    const written: string[] = [];
+    writeFileSync(file, text);
+    const stream = { write: (value: string) => written.push(value) > 0 };
+    const [, ...args] = command.split(" ").map((arg) => arg.replace("~", " "));
+    const code = await modelsRegistryCommand([...args, "--project"], {
+      env: { OMEGA_HOME: path.join(root, "home") },
+      cwd: root,
+      stdout: stream,
+      stderr: stream,
+    });
+    expect(written.join("")).toContain(
+      `Not saved, so nothing changed:\n  ${file} cannot be changed in place without losing text in it: ${why}`,
+    );
+    expect(code).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe(text);
+  });
+});

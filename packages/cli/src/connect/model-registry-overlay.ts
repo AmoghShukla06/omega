@@ -1400,6 +1400,19 @@ export function toOverlayYaml(value: unknown, indent = 0): string {
   return `${pad}${yamlScalar(value)}\n`;
 }
 
+/** Where two documents first differ, such as `models[2].name`. */
+function firstDifference(left: unknown, right: unknown, at = ""): string {
+  const lists = Array.isArray(left) && Array.isArray(right);
+  if (!lists && !(isPlainObject(left) && isPlainObject(right))) return at;
+  const [a, b] = [left, right] as Record<string, unknown>[];
+  const key = [...new Set([...Object.keys(a!), ...Object.keys(b!)])].find(
+    (each) => !isDeepStrictEqual(own(a!, each), own(b!, each)),
+  );
+  if (key === undefined) return at;
+  const name = lists ? `${at}[${key}]` : at === "" ? key : `${at}.${key}`;
+  return firstDifference(own(a!, key), own(b!, key), printable(name));
+}
+
 /**
  * The text of a `models.yaml` people edit by hand, changed in place: comments, order and layout stay. The result is
  * read back, and anything but exactly the asked-for document is refused.
@@ -1413,10 +1426,11 @@ function editedOverlayText(
   const plain = (doc: ModelRegistryOverlayDocument) => JSON.parse(JSON.stringify(documentForDisk(doc))) as Record<string, unknown>;
   // As it is read back: levels in order, labels trimmed.
   const body = plain(wanted);
-  const read = (text: string): Record<string, unknown> | undefined => {
+  const read = (text: string): { readonly doc?: Record<string, unknown>; readonly error?: string } => {
     const parsed = parseOverlayText(text, "yaml");
-    const checked = parsed.ok ? validateModelRegistryOverlay(parsed.value) : undefined;
-    return checked?.ok === true ? plain(checked.doc) : undefined;
+    if (!parsed.ok) return { error: parsed.error };
+    const checked = validateModelRegistryOverlay(parsed.value);
+    return checked.ok ? { doc: plain(checked.doc) } : { error: checked.errors[0] ?? "not valid" };
   };
   let raw: string;
   try {
@@ -1428,7 +1442,7 @@ function editedOverlayText(
   const mark = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
   const text = raw.slice(mark.length);
   if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
-  const before = read(text);
+  const before = read(text).doc;
   if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
     return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
   try {
@@ -1441,7 +1455,13 @@ function editedOverlayText(
           ? modelKey(item.provider, item.id)
           : JSON.stringify(item),
     });
-    return isDeepStrictEqual(read(edited), body) ? { ok: true, text: mark + edited } : refuse("its layout is not one Omega can edit");
+    const back = read(edited);
+    if (isDeepStrictEqual(back.doc, body)) return { ok: true, text: mark + edited };
+    const lines = text.split("\n");
+    const changed = edited.split("\n").findIndex((line, i) => line !== lines[i]) + 1;
+    return refuse(
+      `the change at line ${changed} would not be read back as asked: ${back.error ?? `${firstDifference(back.doc, body)} would have another value`}`,
+    );
   } catch (error) {
     return refuse(error instanceof OverlayYamlEditError ? error.message : "its layout is not one Omega can edit");
   }
