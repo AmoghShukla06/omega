@@ -143,7 +143,7 @@ function isNameChar(code: number): boolean {
 /** A bucket, region, account or container name: 1-63 characters of a-z 0-9 - . */
 function nameOption(options: object, key: string, provider: ObjectStorageProvider): string {
   const value = field(options, key);
-  if (typeof value !== "string" || value.length < 1 || value.length > 63) invalid(provider);
+  if (typeof value !== "string" || !isPathSegment(value) || value.length > 63) invalid(provider);
   for (let i = 0; i < value.length; i++) if (!isNameChar(value.charCodeAt(i))) invalid(provider);
   return value;
 }

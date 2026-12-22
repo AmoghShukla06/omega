@@ -15,7 +15,7 @@
       "packages/core/src/spend-budget.ts:128-138": [{ "text": "/** The built-in price of a provider id, or `undefined`: its list price ({@link modelListPrice}) when that is a", "sha": "702fd90831de" }],
       "packages/core/src/vertex-auth.ts:125-156": [{ "text": "if (!res.ok) {", "sha": "6295649c87be" }],
       "packages/core/src/vertex-auth.ts:225-255": [{ "text": "/**", "sha": "ff43e3053f49" }],
-      "packages/core/src/vertex-auth.ts:257-259": [{ "text": "const host = options.location === \"global\" ? \"aiplatform.googleapis.com\" : `${options.location}-aiplatform.googleapis.com`;", "sha": "22865633efe3" }],
+      "packages/core/src/vertex-auth.ts:257-259": [{ "text": "const host = options.location === \"global\" ? \"aiplatform.googleapis.com\" : `${options.location}-aiplatform.googleapis.com`;", "sha": "c1a120a885da" }],
       "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],
       "packages/core/src/vertex-auth.ts:30-44": [{ "text": "export function vertexGeminiProviderId(model: string, location: string, alias?: string): string {", "sha": "13712990dfd8" }],
       "packages/core/src/vertex-auth.ts:319-326": [{ "text": "function vertexTokenExchangeFix(status: number, body: string): string {", "sha": "2be2a6389eac" }],

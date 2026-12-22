@@ -289,7 +289,18 @@ describe("request paths in the source", () => {
   };
   const QUERY = /[?&][A-Za-z]+=\$\{encodeURIComponent\(/g;
 
-  /** Every line that encodes a value outside the segment helpers and query strings. */
+  /** Values that may follow a "/" in a template without a helper: parts of a file path, never of a request path. */
+  const FILES: Readonly<Record<string, readonly string[]>> = {
+    "chunked-transfer.ts": ["shq(basename)", "basename", "remoteSha", "localSha"],
+    "client.ts": ["name"],
+    "files.ts": ["shq(basename)", "basename"],
+    "provider.ts": ["prefix"],
+    "shell.ts": ["input", 'segments.join("/")'],
+  };
+  /**
+   * Every line that puts a value after a "/" in a template, joins one to a string that ends in "/", or encodes one, outside
+   * the segment helpers and query strings.
+   */
   function unguarded(file: string, source: string): string[] {
     return source
       .split("\n")
@@ -298,7 +309,13 @@ describe("request paths in the source", () => {
         (line) =>
           !line.startsWith("//") &&
           !line.startsWith("*") &&
-          line.replace(QUERY, "").includes("encodeURIComponent"),
+          (line.replace(QUERY, "").includes("encodeURIComponent") ||
+            /["'`]\/[^"'`]*\/["'`]\s*\+/.test(line) ||
+            [...line.matchAll(/(?<!:\/)\/\$\{([^}]*)\}/g)].some(
+              ([, value]) =>
+                !/^(?:pathSegment|filePathSegments)\(/.test(value!) &&
+                !FILES[file]?.includes(value!),
+            )),
       )
       .filter((line) => !(ENCODERS[file] ?? []).some((pattern) => pattern.test(line)))
       .map((line) => `${file}: ${line}`);
@@ -316,9 +333,18 @@ describe("request paths in the source", () => {
   });
 
   it("reports a path that skips the helper", () => {
-    const line =
-      'await jsonCall("DELETE", `/v1/sandboxes/${encodeURIComponent(sandboxId)}`, "delete");';
-    expect(unguarded("new.ts", line)).toEqual([`new.ts: ${line}`]);
+    for (const line of [
+      'await jsonCall("DELETE", `/v1/sandboxes/${encodeURIComponent(sandboxId)}`, "delete");',
+      "const encoded = encodeURIComponent(sandboxId);",
+      "const url = `${apiUrl}/v1/sandboxes/${encoded}`;",
+      'const url = apiUrl + "/v1/sandboxes/" + encodeURIComponent(sandboxId);',
+      'const url = apiUrl + "/v1/sandboxes/" + sandboxId;',
+      "const url = `${apiUrl}/v1/sandboxes/${sandboxId}/exec`;",
+    ])
+      expect(unguarded("new.ts", line), line).toEqual([`new.ts: ${line}`]);
+    expect(
+      unguarded("new.ts", 'const url = `${apiUrl}/v1/sandboxes/${pathSegment("omega", id)}`;'),
+    ).toEqual([]);
     expect(
       unguarded("new.ts", "const url = `${apiUrl}/files?path=${encodeURIComponent(path)}`;"),
     ).toEqual([]);

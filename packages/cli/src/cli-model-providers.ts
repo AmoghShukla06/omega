@@ -120,7 +120,7 @@ function vertexProvider(args: readonly string[], env: Readonly<Record<string, st
   if (project === undefined || project === "") {
     throw new Error("Missing a Google Cloud project for the vertex provider: pass --project or set GOOGLE_CLOUD_PROJECT (the key has no project_id).");
   }
-  const location = valueAfter(args, "--location") ?? env.GOOGLE_CLOUD_LOCATION ?? "global";
+  const location = valueAfter(args, "--location") ?? (env.GOOGLE_CLOUD_LOCATION || "global");
   const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL ?? DEFAULT_CLI_VERTEX_MODEL;
   return withProviderId(createVertexGeminiProvider({ serviceAccount: key.serviceAccount, project, location, model, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env) }), valueAfter(args, "--provider-id"));
 }

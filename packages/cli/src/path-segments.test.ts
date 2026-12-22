@@ -31,6 +31,7 @@ import {
 import { osCommand } from "./os-command.js";
 import { pathSegment } from "./path-segment.js";
 import { realtimeCommand } from "./realtime-command.js";
+import { runsSearchRemote } from "./runs-search-remote.js";
 import { runsWatchCommand } from "./runs-watch.js";
 import { runtimeSessionCommand } from "./runtime-session-command.js";
 import { sandboxCommand } from "./sandbox-command.js";
@@ -483,6 +484,33 @@ describe("ids that arrive in an answer or a file", () => {
     for (const bad of BAD) expect(await register(bad)).toBeUndefined();
   });
 
+  it('omega runs search reads no detail of a listed run "." or ".."', async () => {
+    const search = async (listed: string) => {
+      const sent: string[] = [];
+      const server = createServer((request, response) => {
+        const path = new URL(request.url ?? "", "http://localhost").pathname;
+        sent.push(path);
+        response.setHeader("content-type", "application/json");
+        const at = "2026-11-02T09:00:00Z";
+        const run = { id: listed, workflowId: "w", status: "failed", createdAt: at, updatedAt: at };
+        const list = {
+          runs: [{ ...run, threadId: null, entryId: null }],
+          total: 1,
+          nextOffset: null,
+        };
+        response.end(JSON.stringify(path === "/studio/v1/runs" ? list : {}));
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      onTestFinished(() => void server.close());
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const io = { stdout: () => undefined, stderr: () => undefined };
+      const args = ["tokens>1", "--server", url, "--token-file", tokenFile, "--json"];
+      await runsSearchRemote(args, io as never).catch(() => undefined);
+      return sent;
+    };
+    expect(await search("id-1")).toEqual(["/studio/v1/runs", "/studio/v1/runs/id-1/trace-tree"]);
+    for (const bad of [".", ".."]) expect(await search(bad)).toEqual(["/studio/v1/runs"]);
+  });
   it('omega runs watch refuses a list that names a run "." or ".."', async () => {
     const row = (id: string) => ({
       id,
@@ -593,53 +621,330 @@ describe("omega sandbox", () => {
 });
 
 describe("request paths in the source", () => {
+  type Listed = Readonly<Record<string, readonly string[]>>;
+  /** A path as written in a template: its text and `${...}` values, up to a space, quote, bracket, comma or "?". */
+  const PATH = /(?:[^\s`"'${}<>()|,;?]|\$\{[^{}`]*\})+/g;
+  /** It starts with an http(s) address or a base-like variable, or has a route word before a value. */
+  const REQUEST =
+    /^https?:|\/[\w.:-]+\/\$\{|^\$\{(?:[^}]*(?:base|url|origin|server|endpoint)[^}]*|\w*(?:collection|route|path|api))\}\//i;
+  const LOCAL = /^(?!\$\{|\/|https?:)|^\/(?:proc|tmp|run|mnt)\//;
+  const HELPER = /^(?:pathSegment|segment|seg)\(/;
   /**
-   * The most path segments each file may build with `encodeURIComponent` itself, because it checks the id first (a
-   * pattern, or a refusal of "." and ".."). Any other path segment uses `pathSegment` from path-segment.ts.
+   * What builds a path without the helper: a template path with a value after "/", a string that ends in "/" joined with
+   * "+", and any other `encodeURIComponent` that is not a `name=` query value. An `omega://` style reference and a
+   * "GET /path" message are not requests. A plain value after some other variable (`${prefix}/${id}`) is not seen.
    */
-  const CHECKED: Readonly<Record<string, number>> = {
-    "channels-check.ts": 2,
-    "chat/orchestration-script-remote-approval.ts": 1,
-    "chat/tui/managed-controller.ts": 1,
-    "datasets-command.ts": 4,
-    "datasets-import.ts": 2,
-    "deploy-control-plane.ts": 1,
-    "deploy-data.ts": 2,
-    "deploy-remote.ts": 1,
-    "evaluators-command.ts": 1,
-    "experiment-remote.ts": 2,
-    "export-archive.ts": 1,
-    "prompt-remote.ts": 1,
-    "runs-compare.ts": 2,
-    "runs-cost.ts": 1,
-    "runs-diff.ts": 1,
-    "runs-evaluate.ts": 4,
-    "runs-feedback.ts": 1,
-    "runs-memory.ts": 1,
-    "runs-remote.ts": 8,
-    "runs-search-remote.ts": 2,
-    "runs-state.ts": 2,
-    "runs-watch.ts": 3,
-    "sandbox-command.ts": 41,
-    "sandbox-shell.ts": 2,
-    "serve-command.ts": 1,
-    "trace-ship.ts": 1,
-    "update/package-manager-update.ts": 1,
-  };
-
-  it("builds a path segment with `pathSegment`, or in a file that checks the id first", () => {
-    const root = fileURLToPath(new URL(".", import.meta.url));
-    const found: Record<string, number> = {};
-    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" })) {
-      const file = name.replaceAll("\\", "/");
-      if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
-      const lines = readFileSync(join(root, name), "utf8")
-        .split("\n")
-        .filter(
-          (line) => /\/\$\{\s*encodeURIComponent\(/.test(line) && !/^\s*(?:\/\/|\*)/.test(line),
-        );
-      if (lines.length > (CHECKED[file] ?? 0)) found[file] = lines.length;
+  function unguarded(source: string): string[] {
+    const code = source
+      .split("\n")
+      .map((line) => line.replace(/\/\*.*?\*\//g, "").trim())
+      .filter((line) => !/^(?:\/\/|\/?\*)/.test(line))
+      .join("\n")
+      .replace(/[\w.-]+=\$\{encodeURIComponent\(/g, "${query(")
+      .replace(/\b(?:GET|POST|PUT|PATCH|DELETE) \/[^`"'\n]*/g, "");
+    const found = new Set<string>();
+    let rest = code;
+    for (const [path] of code.matchAll(PATH)) {
+      const values = [...path.matchAll(/(?<!:\/)\/\$\{([^{}]*)\}/g)].map(([, value]) =>
+        value!.trim(),
+      );
+      if (values.every((value) => HELPER.test(value))) continue;
+      const reference = /^(?!https?:)[\w+.-]+:\/\//.test(path);
+      if (
+        !reference &&
+        !path.includes("encodeURIComponent(") &&
+        (LOCAL.test(path) || !REQUEST.test(path))
+      )
+        continue;
+      if (!reference) found.add(path);
+      rest = rest.replace(path, "");
     }
-    expect(found).toEqual({});
+    for (const [call] of rest.matchAll(/encodeURIComponent(?:\([^()]*\)?)?/g)) found.add(call);
+    for (const [joined] of code.matchAll(/["'`](?:\/|https?:)[^"'`\n]*\/["'`]\s*\+\s*[\w.]+/g))
+      found.add(joined);
+    return [...found];
+  }
+  /** Test support that ships in src. */
+  const TEST_SUPPORT = new Set([
+    "chat/orchestration-script-studio-recorder.test-helper.ts",
+    "hub/registry/registry-test-server.ts",
+  ]);
+  /** A path whose id is checked first (a pattern, or a refusal of "." and ".."), or whose value is a fixed word or a number. */
+  const CHECKED: Listed = {
+    "approvals-command.ts": [
+      "/approvals/${id}",
+      "/approvals/${id}/decide",
+      "encodeURIComponent(value)",
+    ],
+    "channels-check.ts": [
+      "${TELEGRAM_API}/bot${token}/${method}",
+      "https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}",
+      "https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token",
+    ],
+    "channels-command.ts": ["${base}/bot${token}/${method}"],
+    "chat/mcp-oauth-discovery.ts": [
+      "${base.origin}/.well-known/${suffix}",
+      "${base.origin}/.well-known/${suffix}${path}",
+    ],
+    "chat/orchestration-script-remote-approval.ts": ["/${encodeURIComponent(id)}"],
+    "chat/orchestration-script-studio-recorder.ts": [
+      "${server}/studio/v1/script-runs/${path}",
+      "encodeURIComponent(runId)",
+    ],
+    "chat/tui/managed-controller.ts": [
+      "${baseUrl}/workspace/artifacts/${encodeURIComponent(artifact.id)}",
+    ],
+    "chat/tui/workspace-controller.ts": [
+      "/os/connectors/${segment(command.connectorId)}/${command.auth}",
+    ],
+    "datasets-command.ts": [
+      "${api}/datasets/${encodeURIComponent(target)}/rows",
+      "${api}/runs/${encodeURIComponent(second)}/test-row",
+      "${collection}/${encodeURIComponent(target!)}",
+      "${rowsPath}/${encodeURIComponent(second)}",
+    ],
+    "datasets-import.ts": [
+      "${api}/datasets/${encodeURIComponent(dataset)}",
+      "${api}/datasets/${encodeURIComponent(target)}/rows",
+    ],
+    "deploy-data.ts": [
+      '/${encodeURIComponent(id)}${verb === "history" ? "/history" : ""}',
+      "/studio/v1/${resource}",
+      "/studio/v1/threads/${encodeURIComponent(thread)}/runs",
+    ],
+    "deploy-remote.ts": ["${collection}/${encodeURIComponent(selected.id)}"],
+    "doctor/server-checks.ts": [
+      "/studio/v1/entries/${SERVER_PROBE_ID}/presets",
+      "/studio/v1/runs/${SERVER_PROBE_ID}/shares",
+    ],
+    "evaluators-command.ts": ["/${encodeURIComponent(name)}", "/versions/${requested}"],
+    "experiment-remote.ts": [
+      '${collection}/${encodeURIComponent(target!)}${isCompareRequest ? "/compare" : ""}',
+      '${regExpReplace(collection, /\\/experiments$/, "")}/datasets/${encodeURIComponent(dataset)}',
+    ],
+    "export-archive.ts": ["/workspace/workforce/agents/${encodeURIComponent(id)}/export"],
+    "fleet-command.ts": [
+      "/os/agents/${seg(target)}/${action}",
+      "/os/processes/${seg(target)}/${action}",
+      "/studio/v1/runs/${seg(target)}/${action}",
+      "/workspace/conversations/${seg(target)}/${action}",
+    ],
+    "hub/registry/submissions.ts": [
+      "/submissions/${(mine[0] as Submission).id}",
+      "/submissions/${id}",
+    ],
+    "interrupts-command.ts": [
+      "/interrupts/${encodedId}",
+      "/interrupts/${encodedId}/resolve",
+      "encodeURIComponent(value)",
+    ],
+    "os-command.ts": ["${base}/${verb}", "/os/processes/${pathSegment(id)}/${verb}"],
+    "path-segment.ts": ["encodeURIComponent(value)"],
+    "prices-command.ts": ["/prices/${model(id)}"],
+    "prompt-remote.ts": ["/${encodeURIComponent(segment)}", "encodeURIComponent(value)"],
+    "realtime-command.ts": [
+      "/realtime/sessions/${encodedSessionId}",
+      "/realtime/sessions/${encodedSessionId}/close",
+      "/realtime/sessions/${encodedSessionId}/events",
+      "/realtime/sessions/${encodedSessionId}/input",
+      "/realtime/sessions/${encodedSessionId}/interrupt",
+      "/realtime/sessions/${encodedSessionId}/media-frame-speech-input",
+      "/realtime/sessions/${encodedSessionId}/replay",
+      "/realtime/sessions/${encodedSessionId}/signal",
+      "/realtime/sessions/${encodedSessionId}/transport-stats",
+      "/realtime/sessions/${encodedSessionId}/turn",
+    ],
+    "runs-compare.ts": [
+      "/runs/${encodeURIComponent(id)}${tail}",
+      "/runs/${encodeURIComponent(id)}/join",
+    ],
+    "runs-cost.ts": [
+      "${connection.path}/studio/v1/runs/${encodeURIComponent(id)}/totals",
+      "encodeURIComponent(model)",
+    ],
+    "runs-diff.ts": ["${path}/studio/v1/runs/${encodeURIComponent(id)}${tail}"],
+    "runs-evaluate.ts": [
+      "/datasets/${encodeURIComponent(dataset)}/rows",
+      "/runs/${encodeURIComponent(runId)}",
+      "/runs/${encodeURIComponent(targetRunId)}/evaluations",
+      "encodeURIComponent(id)",
+    ],
+    "runs-feedback.ts": [
+      "${path}/studio/v1/runs/${encodeURIComponent(runId)}/feedback",
+      "/${encodeURIComponent(itemId)}",
+      "encodeURIComponent(value)",
+    ],
+    "runs-memory.ts": [
+      "${path}/studio/v1/runs/${encodeURIComponent(runId)}/memory",
+      "/${encodeURIComponent(recordId)}",
+      "encodeURIComponent(value)",
+    ],
+    "runs-remote.ts": [
+      "${path}/studio/v1/runs/${encodeURIComponent(id)}",
+      "${path}/studio/v1/runs/${encodeURIComponent(runId)}",
+      "${path}/studio/v1/runs/${encodeURIComponent(runId)}/join",
+      "${path}/studio/v1/threads/${encodeURIComponent(create.thread)}/runs",
+      "${runPath}/${action}",
+      "/${encodeURIComponent(id!)}",
+      "/${encodeURIComponent(runId)}",
+      "/${encodeURIComponent(runId)}/totals",
+      "encodeURIComponent(thread)",
+    ],
+    "runs-search-remote.ts": ["${base}/studio/v1/${path}"],
+    "runs-state.ts": [
+      "${base}/studio/v1/runs/${encodeURIComponent(runId)}",
+      "${runPath}/checkpoints/${encodeURIComponent(checkpointId)}",
+      "encodeURIComponent(value)",
+    ],
+    "runs-watch.ts": [
+      "/${encodeURIComponent(id)}",
+      "/${encodeURIComponent(id)}/totals",
+      "/${encodeURIComponent(run.id)}",
+    ],
+    "runtime-session-command.ts": [
+      "/runtime-sessions/${encodedSessionId}",
+      "/runtime-sessions/${encodedSessionId}/communication-eval",
+      "/runtime-sessions/${encodedSessionId}/orchestration-plan",
+      "/runtime-sessions/${encodedSessionId}/orchestration-receipt",
+    ],
+    "sandbox-command.ts": [
+      '${config.provider === "e2b" ? "/sandboxes" : "/sandbox"}/${encodeURIComponent(id)}',
+      "${path}/ports/${port}/preview-url",
+      "/sandbox/${encodeURIComponent(idPos)}",
+      "/sandboxes/${encodeURIComponent(idPos)}",
+      "/v1/sandboxes/${encodeURIComponent(id)}",
+      "/v1/sandboxes/${encodeURIComponent(id)}/tunnels/${port}",
+      "/v1/sandboxes/${encodeURIComponent(idPos)}",
+      "/v1/sandboxes/${encodeURIComponent(idPos)}/exec",
+      "/v1/sandboxes/${encodeURIComponent(idPos)}/snapshot",
+      "/workspace/sandboxes/${encodeURIComponent(id)}",
+      "/workspace/sandboxes/${encodeURIComponent(id)}/services",
+      "/workspace/sandboxes/${encodeURIComponent(id)}/services/${encodeURIComponent(serviceTarget)}/preview-token",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/${action}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/activity${q}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/auth-proxy",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/code",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/exec",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/files",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/files/${encodedRel}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/files/${encodedRel}${rec}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/files/${encodedRemote}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/fork",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/metrics",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/processes",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/processes/${encodeURIComponent(procId)}/logs",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/processes/${encodeURIComponent(procId)}/signal",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/resize",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/services",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/snapshots",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/snapshots/${encodeURIComponent(snapId)}",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/snapshots/${encodeURIComponent(snapId)}/restore",
+      "/workspace/sandboxes/${encodeURIComponent(idPos)}/snapshots/${encodeURIComponent(snapshotId)}/restore",
+      "/workspace/sandboxes/images/${encodeURIComponent(imageId)}",
+      "/workspace/sandboxes/images/${encodeURIComponent(imageId)}/tag",
+      "/workspace/sandboxes/images/${encodeURIComponent(imageId)}/warm",
+      "encodeURIComponent",
+    ],
+    "sandbox-shell.ts": [
+      "${cleanBase}/workspace/sandboxes/${encodeURIComponent(options.id)}/channel/token",
+      '${regExpReplace(baseUrl.pathname, /\\/+$/, "")}/workspace/sandboxes/${encodeURIComponent(id)}/channel',
+    ],
+    "studio-read-remote.ts": ["encodeURIComponent(id)"],
+    "threads-admin.ts": [
+      "/threads/${encoded}",
+      "/threads/${encoded}/copy",
+      "/threads/${encoded}/history",
+      "/threads/${encoded}/state",
+      "encodeURIComponent(id)",
+    ],
+    "threads-command.ts": ["${collection}/${encodedTarget}", "encodeURIComponent(target!)"],
+    "trace-ship.ts": ["${path}/studio/v1/${suffix}", "runs/${encodeURIComponent(run.id)}/trace"],
+    "update/github-release-source.ts": ["${cleanBase}/${rawFile}"],
+    "update/package-manager-update.ts": [
+      "https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest",
+    ],
+    "update/release-source.ts": ['${baseUrl.replace(/\\/+$/, "")}/${channel}/latest.json'],
+  };
+  /** Not a request path: a query or masked value, a file, a link or a message. */
+  const NOT_A_REQUEST_PATH: Listed = {
+    "channels-check.ts": [
+      '/channels/telegram/${String(field(entry, "entryId"))}',
+      '/channels/telegram/${shown(field(entry, "entryId"))}',
+    ],
+    "chat/forged-tools.ts": ["encodeURIComponent(FORGE_TEST_NETWORK_DENY)"],
+    "chat/share-surface.ts": ["http://127.0.0.1:${port}/s/${token}"],
+    "chat/tui/red-green-shell.ts": ["${base}/${target}"],
+    "connect/token-error-body.ts": ["encodeURIComponent(value)"],
+    "deploy-control-plane-token.ts": ["encodeURIComponent(id)"],
+    "deploy-control-plane.ts": [
+      "${base}/workspace/deployments/${encodeURIComponent(id)}/access-token",
+    ],
+    "deploy-legacy-token.ts": ["encodeURIComponent(id)"],
+    "docs-urls.ts": ["${OMEGA_DOCS_BASE_URL}/${cleanPath}${hash}"],
+    "fleet-command.ts": ["encodeURIComponent(s)"],
+    "gaia-dataset.ts": ["https://huggingface.co/datasets/${GAIA_DATASET_ID}"],
+    "gateway/gateway-manage.ts": ["/gateway/${platform}/webhook"],
+    "hub/hub-check.ts": [
+      "${path.basename(checkout.hubDir)}/${id}/omega.hub.json.\\n",
+      "${path.basename(path.dirname(entryDir))}/${id}",
+    ],
+    "hub/hub-run.ts": ["${path.basename(checkout.hubDir)}/${id}"],
+    "living-agents-command.ts": ["encodeURIComponent(agentId)", "encodeURIComponent(tenant)"],
+    "serve-command.ts": ["/a2a/${encodeURIComponent(id)}"],
+    "update/package-manager-update.ts": ["${cellar}/omega/${kegVersion}/INSTALL_RECEIPT.json"],
+  };
+  /** Unchecked: the public GitHub repository and ref a user passes to `--from`, the package's own Homebrew formula name, and a pinned update version. */
+  const FROM_CONFIGURATION: Listed = {
+    "hub/hub-source.ts": [
+      "https://codeload.github.com/${github.owner}/${github.repo}/tar.gz/${github.ref}",
+    ],
+    "update/homebrew-formula.ts": [
+      "https://formulae.brew.sh/api/formula/${trimmed}.json",
+      "https://raw.githubusercontent.com/${owner}/${repo}/main/Formula/${name}.rb",
+    ],
+    "update/release-source.ts": [
+      '${baseUrl.replace(/\\/+$/, "")}/${channel}/versions/${version}.json',
+    ],
+  };
+  it("puts every id in a path through the helper, or lists the path", () => {
+    const directory = fileURLToPath(new URL(".", import.meta.url));
+    const found: Record<string, string[]> = {};
+    for (const name of readdirSync(directory, { recursive: true, encoding: "utf8" })) {
+      const file = name.replaceAll("\\", "/");
+      if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file) || TEST_SUPPORT.has(file)) continue;
+      const paths = unguarded(readFileSync(join(directory, name), "utf8"));
+      if (paths.length > 0) found[file] = paths.sort();
+    }
+    const listed: Record<string, string[]> = {};
+    for (const [file, paths] of [CHECKED, NOT_A_REQUEST_PATH, FROM_CONFIGURATION].flatMap((list) =>
+      Object.entries(list),
+    ))
+      listed[file] = [...(listed[file] ?? []), ...paths].sort();
+    expect(found).toEqual(listed);
+  });
+  it.each([
+    ["an encoded id", "await fetch(`${b}/things/${encodeURIComponent(id)}/members`);"],
+    [
+      "an encoded id in a variable",
+      "const e = encodeURIComponent(id);\nawait fetch(`${b}/things/${e}`);",
+    ],
+    ["an encoded id joined with +", 'await fetch(b + "/things/" + encodeURIComponent(id));'],
+    ["a plain id", "await fetch(`${b}/things/${id}`);"],
+    ["a plain id joined with +", 'await fetch(b + "/things/" + id);'],
+    ["a plain id after a base URL", "await fetch(`${baseUrl}/${id}`);"],
+    [
+      "a plain id next to a checked one",
+      "await fetch(`${b}/things/${pathSegment(id)}/parts/${part}`);",
+    ],
+  ])("reports %s", (_name, source) => {
+    expect(unguarded(source).length).toBeGreaterThan(0);
+  });
+  it("reports nothing for the helper, a query value or a message", () => {
+    expect(
+      unguarded(
+        "await fetch(`${b}/things/${pathSegment(id)}?q=${encodeURIComponent(q)}`);\nthrow new Error(`GET /things/${id} failed`);",
+      ),
+    ).toEqual([]);
   });
 });

@@ -79,6 +79,14 @@ describe("resolveModelTiers — Gemini Flash → GPT-5.5 → Opus", () => {
     expect(built?.project).toBe("proj");
   });
 
+  it("an empty GOOGLE_CLOUD_LOCATION keeps the Vertex tier at global", () => {
+    const tiers = resolveModelTiers({
+      env: { GOOGLE_CLOUD_PROJECT: "proj", GOOGLE_CLOUD_LOCATION: "", OPENAI_API_KEY: "o" },
+      vertexSaPath: writeSa(),
+      providerFactory: factory,
+    });
+    expect(tiers.map((t) => t.name)).toEqual(["gemini-flash", "gpt-5.5"]);
+  });
   it("reads OMEGA_VERTEX_CREDS for the Vertex tier, ahead of OMEGA_VERTEX_SA", () => {
     const creds = writeSa({ client_email: "creds@y.iam.gserviceaccount.com" });
     const sa = writeSa({ client_email: "sa@y.iam.gserviceaccount.com" });

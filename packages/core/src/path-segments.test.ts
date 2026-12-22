@@ -31,6 +31,7 @@ import {
 } from "./harness-os/forge/github-app.js";
 import { routedFetch } from "./harness-os/tenant-lease/routed-fetch.js";
 import { StructuredResponsesProvider } from "./models.js";
+import { createVertexMultimodalEmbedder } from "./multimodal-retrieval.js";
 import {
   azureBlobObjectStorageClient,
   gcsObjectStorageClient,
@@ -41,6 +42,13 @@ import { pollOmegaRuntimeAdapterInvocationStatus } from "./runtime-adapters.js";
 import { createSapAiCoreChatProvider } from "./sap-ai-core-chat.js";
 import { createOmegaSdkCodegenPlan, renderOmegaSdkCodegenFiles } from "./sdk-codegen.js";
 import { OpenAiFineTuneTrainer } from "./trainer.js";
+import { createVertexAnthropicProvider } from "./vertex-anthropic-chat.js";
+import { createVertexGeminiProvider } from "./vertex-auth.js";
+import { createVertexEmbedder } from "./vertex-embedder.js";
+import { createVertexGeminiStreamingProvider } from "./vertex-gemini-stream.js";
+import { createVertexImagenProvider } from "./vertex-imagen.js";
+import { createVertexTtsProvider } from "./vertex-tts.js";
+import { createVertexVeoProvider } from "./vertex-veo.js";
 
 // A URL parser drops a "." or ".." path segment, so an id with that value would send the request to a parent route.
 // Each row makes one real call with a recording fetch: a usable id keeps its URL, and "", "." and ".." send nothing.
@@ -461,6 +469,112 @@ describe("ids in request paths", () => {
   });
 });
 
+describe("Vertex AI project and location", () => {
+  type Place = { project: string; location: string; model: string; fetch: typeof fetch };
+  const token = { tokenSource: async () => "t", getToken: async () => "t" };
+  const at = "https://us-east1-aiplatform.googleapis.com/v1/projects/P/locations/us-east1";
+  const calls: readonly (readonly [string, string, (place: Place) => unknown])[] = [
+    [
+      "embedder",
+      `${at}/publishers/google/models/m:predict`,
+      (p) => createVertexEmbedder({ ...p, ...token }).embed("x"),
+    ],
+    [
+      "multimodal embedder",
+      `${at}/publishers/google/models/m:predict`,
+      (p) => createVertexMultimodalEmbedder({ ...p, ...token } as never).embedTexts(["x"]),
+    ],
+    [
+      "Imagen",
+      `${at}/publishers/google/models/m:predict`,
+      (p) => createVertexImagenProvider({ ...p, ...token } as never).generateImages("x"),
+    ],
+    [
+      "Veo",
+      `${at}/publishers/google/models/m:predictLongRunning`,
+      (p) => createVertexVeoProvider({ ...p, ...token } as never).generateVideo("x"),
+    ],
+    [
+      "music",
+      `${at}/publishers/google/models/m:predict`,
+      (p) =>
+        createVertexTtsProvider({ ...p, ...token, musicModel: p.model } as never).generateAudio(
+          "x",
+          { kind: "music" },
+        ),
+    ],
+    [
+      "Gemini",
+      `${at}/endpoints/openapi/chat/completions`,
+      (p) => createVertexGeminiProvider({ ...p, ...token } as never).generate(modelRequest),
+    ],
+    [
+      "Gemini streaming",
+      `${at}/publishers/google/models/m:generateContent`,
+      (p) =>
+        createVertexGeminiStreamingProvider({ ...p, ...token } as never).generate(modelRequest),
+    ],
+    [
+      "Anthropic",
+      `${at}/publishers/anthropic/models/m:rawPredict`,
+      (p) => createVertexAnthropicProvider({ ...p, ...token } as never).generate(modelRequest),
+    ],
+    [
+      "Anthropic token count",
+      `${at}/publishers/anthropic/models/count-tokens:rawPredict`,
+      (p) => createVertexAnthropicProvider({ ...p, ...token } as never).countTokens(modelRequest),
+    ],
+  ];
+  const sentBy = async (call: (place: Place) => unknown, project: string, location: string) => {
+    const sent: string[] = [];
+    const fake = async (input: string | URL | Request): Promise<Response> => {
+      sent.push(input instanceof Request ? input.url : String(input));
+      return Response.json({}, { status: 400 });
+    };
+    let error: unknown;
+    try {
+      await call({ project, location, model: "m", fetch: fake as typeof fetch });
+    } catch (caught) {
+      error = caught;
+    }
+    return { sent, error };
+  };
+  it.each(calls)("%s: a usual project keeps its URL", async (_name, url, call) => {
+    for (const project of ["my-project-1", "example.com:my-project"])
+      expect((await sentBy(call, project, "us-east1")).sent[0]).toBe(url.replace("P", project));
+  });
+  it.each(calls)(
+    "%s: refuses a project or location that is no segment",
+    async (_name, _url, call) => {
+      for (const bad of ["", ".", ".."])
+        for (const [project, location] of [
+          [bad, "us-east1"],
+          ["my-project-1", bad],
+        ] as const) {
+          const { sent, error } = await sentBy(call, project, location);
+          expect(sent).toEqual([]);
+          expect(error).toBeInstanceOf(Error);
+        }
+    },
+  );
+});
+describe("object storage bucket", () => {
+  it('refuses "", "." and ".." when the client is made', () => {
+    const options = {
+      region: "us-east-1",
+      credentials: awsKeys,
+      account: "acct",
+      accessToken: "t",
+    };
+    const make = (name: string) => [
+      () => s3ObjectStorageClient({ ...options, bucket: name } as never),
+      () => gcsObjectStorageClient({ ...options, bucket: name } as never),
+      () => azureBlobObjectStorageClient({ ...options, container: name } as never),
+    ];
+    for (const build of make("a.b")) expect(build).not.toThrow();
+    for (const bad of ["", ".", ".."]) for (const build of make(bad)) expect(build).toThrow();
+  });
+});
 describe("requests toolkit pathParams", () => {
   const send = async (url: string, x: string) => {
     const { sent, fetch } = wire(() => ({}));
@@ -630,70 +744,273 @@ describe("generated SDK clients", () => {
 });
 
 describe("request paths in the source", () => {
+  type Listed = Readonly<Record<string, readonly string[]>>;
+  /** A path as written in a template: its text and `${...}` values, up to a space, quote, bracket, comma or "?". */
+  const PATH = /(?:[^\s`"'${}<>()|,;?]|\$\{[^{}`]*\})+/g;
+  /** It starts with an http(s) address or a base-like variable, or has a route word before a value. */
+  const REQUEST =
+    /^https?:|\/[\w.:-]+\/\$\{|^\$\{(?:[^}]*(?:base|url|origin|server|endpoint)[^}]*|\w*(?:collection|route|path|api))\}\//i;
+  const LOCAL = /^(?!\$\{|\/|https?:)|^\/(?:proc|tmp|run|mnt)\//;
+  const HELPER = /^(?:pathSegment|vertexPath)\(/;
   /**
-   * Whole path segments encoded without the helper, each after its own check. `connectors/` is not scanned: every connector checks
-   * its ids with its own patterns. A new request path uses `pathSegment`.
+   * What builds a path without the helper: a template path with a value after "/", a string that ends in "/" joined with
+   * "+", and any other `encodeURIComponent` that is not a `name=` query value. An `omega://` style reference and a
+   * "GET /path" message are not requests. A plain value after some other variable (`${prefix}/${id}`) is not seen.
    */
-  const CHECKED: Readonly<Record<string, readonly string[]>> = {
-    "document-parsers.ts": [
-      "const url = `${base}/api/v2/parse/${encodeURIComponent(id)}?expand=markdown`;",
-    ], // isPathSegment above it
-    "gateway-client.ts": [
-      // validateBatchId
-      'const response = await requestJson("GET", `${apiV1Base}/batches/${encodeURIComponent(id)}`, undefined, callOptions);',
-      'const response = await requestJson("POST", `${apiV1Base}/batches/${encodeURIComponent(id)}/cancel`, undefined, callOptions);',
-    ],
-    "harness-os/forge/github-app.ts": [
-      "const res = await fetchImpl(`${apiBaseUrl}/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/pulls`, {",
-    ], // isPathSegment above it
-    "object-storage-loaders.ts": [
-      'return call("get", `${base}/${encodeURIComponent(key)}?alt=media`, signal, maxBytes, "too_large");',
-    ], // isPathSegment above it
-    "qdrant-vector-store.ts": [
-      'this.base = `${parsed.origin}${parsed.pathname.replace(/\\/+$/, "")}/collections/${encodeURIComponent(name)}`;',
-    ], // not only dots
-    "web-site-loaders.ts": ["return `${root}/crawl/${encodeURIComponent(target)}`;"], // isJobId
-    "workflow-nested.ts": [
-      "return `${sessionId}#${encodeURIComponent(workflowId)}/${encodeURIComponent(scope)}`;",
-    ], // a store key, not a URL
-  };
-
-  /** Lines that put a whole `encodeURIComponent` value between slashes; an `omega://` style reference is never requested. */
-  const raw = (source: string): string[] =>
-    source
+  function unguarded(source: string): string[] {
+    const code = source
       .split("\n")
-      .map((line) => line.trim())
-      .filter(
-        (line) =>
-          /\/\$\{encodeURIComponent\([^`]*?\)\}(?=[/?`]|$)/.test(line) &&
-          !/`(?!https?:)[a-z-]+:\/\//.test(line) &&
-          !line.startsWith("//") &&
-          !line.startsWith("*"),
+      .map((line) => line.replace(/\/\*.*?\*\//g, "").trim())
+      .filter((line) => !/^(?:\/\/|\/?\*)/.test(line))
+      .join("\n")
+      .replace(/[\w.-]+=\$\{encodeURIComponent\(/g, "${query(")
+      .replace(/\b(?:GET|POST|PUT|PATCH|DELETE) \/[^`"'\n]*/g, "");
+    const found = new Set<string>();
+    let rest = code;
+    for (const [path] of code.matchAll(PATH)) {
+      const values = [...path.matchAll(/(?<!:\/)\/\$\{([^{}]*)\}/g)].map(([, value]) =>
+        value!.trim(),
       );
-
-  it("puts every id in a path through the helper or a check", () => {
-    const directory = fileURLToPath(new URL(".", import.meta.url));
-    const found: Record<string, string[]> = {};
-    for (const file of readdirSync(directory, { recursive: true, encoding: "utf8" })
-      .map((name) => name.replaceAll("\\", "/"))
-      .sort()) {
+      if (values.every((value) => HELPER.test(value))) continue;
+      const reference = /^(?!https?:)[\w+.-]+:\/\//.test(path);
       if (
-        !file.endsWith(".ts") ||
-        file.endsWith(".test.ts") ||
-        file.startsWith("connectors/") ||
-        file.startsWith("testing/")
+        !reference &&
+        !path.includes("encodeURIComponent(") &&
+        (LOCAL.test(path) || !REQUEST.test(path))
       )
         continue;
-      const lines = raw(readFileSync(join(directory, file), "utf8"));
-      if (lines.length > 0) found[file] = lines;
+      if (!reference) found.add(path);
+      rest = rest.replace(path, "");
     }
-    expect(found).toEqual(CHECKED);
+    for (const [call] of rest.matchAll(/encodeURIComponent(?:\([^()]*\)?)?/g)) found.add(call);
+    for (const [joined] of code.matchAll(/["'`](?:\/|https?:)[^"'`\n]*\/["'`]\s*\+\s*[\w.]+/g))
+      found.add(joined);
+    return [...found];
+  }
+  /** Test support that ships in src. */
+  const TEST_SUPPORT = new Set([
+    "memory-hosted-live-conformance.ts",
+    "memory-vertex-vector-search-fake.ts",
+    "model-list-prices.fixture.ts",
+    "office-package.fixture.ts",
+  ]);
+  /** A path whose own check or encoder refuses "." and "..", or whose value is a fixed word or a number. */
+  const CHECKED: Listed = {
+    "a2a-client.ts": [
+      '/tasks/${segment("id")}',
+      '/tasks/${segment("id")}:cancel',
+      '/tasks/${segment("id")}:subscribe',
+      '/tasks/${segment("taskId")}/pushNotificationConfigs',
+      '/tasks/${segment("taskId")}/pushNotificationConfigs/${segment("id")}',
+      "encodeURIComponent(value)",
+    ],
+    "anthropic-files.ts": [
+      "/v1/files/${fileIdOf(fileId)}",
+      "/v1/files/${fileIdOf(meta.id)}/content",
+    ],
+    "anthropic-message-batches.ts": [
+      "${this.route.baseUrl}/v1/messages/batches/${id}/results",
+      "/v1/messages/batches/${encodeBatchId(batchId)}",
+      "/v1/messages/batches/${encodeBatchId(batchId)}/cancel",
+    ],
+    "bedrock-embedder.ts": ["${base}/model/${modelSegment}/invoke"],
+    "bedrock-provider.ts": [
+      '${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}',
+    ],
+    "cloudflare-embedder.ts": [
+      '${base}/accounts/${pathSegment(accountId, "createCloudflareEmbedder: accountId")}/ai/run/${model}',
+    ],
+    "connector-catalog/index.ts": ["encodeURIComponent(val)"],
+    "document-parsers.ts": [
+      "${base}/api/v2/parse/${encodeURIComponent(id)}",
+      "${root}/documentintelligence/documentModels/${encodeURIComponent(modelId)}:analyze",
+    ],
+    "firestore-stores.ts": [
+      '${head}/messages/${position(nonNegativeInteger(docField(row, "seq"), "clear"))}',
+      "${head}/messages/${position(seen + index + 1)}",
+    ],
+    "gateway-client.ts": [
+      "${apiV1Base}/batches/${encodeURIComponent(id)}",
+      "${apiV1Base}/batches/${encodeURIComponent(id)}/cancel",
+    ],
+    "harness-os/forge/github-app.ts": [
+      "${apiBaseUrl}/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/pulls",
+    ],
+    "huggingface-embedder.ts": [
+      "${base}/${path}/pipeline/feature-extraction",
+      "encodeURIComponent(segment)",
+    ],
+    "object-storage-loaders.ts": [
+      "${base}/${encodePath(key, awsUriEncode)}",
+      "${base}/${encodePath(key, encodeURIComponent)}",
+      "${base}/${encodeURIComponent(key)}",
+      "${endpoint}/${bucket}",
+      "https://s3.${region}.amazonaws.com/${bucket}",
+      "https://storage.googleapis.com/storage/v1/b/${bucket}/o",
+    ],
+    "openapi.ts": ["encodeURIComponent(value)"],
+    "path-segment.ts": ["encodeURIComponent(value)"],
+    "qdrant-vector-store.ts": [
+      '${parsed.origin}${parsed.pathname.replace(/\\/+$/, "")}/collections/${encodeURIComponent(name)}',
+    ],
+    "requests-toolkit.ts": ["encodeURIComponent(value)"],
+    "sdk-codegen.ts": [
+      '${options.baseUrl.replace(/\\\\/+$/, \\"\\")}/${request.path.replace(/^\\\\/+/, \\"\\")}',
+      "encodeURIComponent(segment)",
+    ],
+    "vertex-anthropic-chat.ts": [
+      "${target.root}/projects/${project}${tail}",
+      "${target.root}/projects/${project}/locations/${target.location}/publishers/anthropic/models/count-tokens:${action}",
+      '/locations/${checked("location", target.location)}/publishers/anthropic/models/${checked("model", target.model)}',
+    ],
+    "web-site-loaders.ts": ["${root}/crawl/${encodeURIComponent(target)}"],
+  };
+  /** Not a request path: a query, cookie, header or masked value, a file, a store key, a JSON pointer, a link or a message. */
+  const NOT_A_REQUEST_PATH: Listed = {
+    "anthropic-mcp-deny.ts": ["${server}/${name}"],
+    "aws-sigv4.ts": ["encodeURIComponent(value)"],
+    "capability-pack-url.ts": ["${url.protocol}//${url.hostname}:"],
+    "chat-completions-reasoning.ts": ["${url.protocol}//${url.host}${path}"],
+    "code-interpreter-tool.ts": ["${trimTrailingSlashes(base)}/${child}"],
+    "gateway-client.ts": ["encodeURIComponent(secret)"],
+    "harness-os/deliverables/viz/render.ts": ["encodeURIComponent(txt)"],
+    "harness-os/sandbox/session-task-script.ts": ["'/proc/'+str"],
+    "harness-os/sdk/workspace-ledger.ts": ["encodeURIComponent(processId)"],
+    "heavy-swarm.ts": [
+      "${callerSession}/heavy-swarm/${derived}",
+      "${callerSession}/heavy-swarm/${session}",
+    ],
+    "malt-swarm.ts": ["${callerSession}/malt-swarm/${session}"],
+    "mcp.ts": ["encodeURIComponent(secret)"],
+    "memory-files-tool.ts": ['${path}/${parts.slice(0, depth).join("/")}'],
+    "mongodb-workflow-run-store.ts": ["encodeURIComponent(id)"],
+    "openai-responses-mcp.ts": ["${request.server}/${request.tool}", "${server}/${tool}"],
+    "openapi.ts": [
+      "encodeURIComponent(String",
+      "encodeURIComponent(credential)",
+      "encodeURIComponent(key)",
+      "encodeURIComponent(parameterName)",
+    ],
+    "protected-subgoal-sanitizer.ts": ["/app/_omega_work/${name}"],
+    "provider-file-reference.ts": [
+      '${path}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}',
+      "${path}/${key}",
+    ],
+    "provider-secret-mask.ts": ["encodeURIComponent(value)"],
+    "runs.ts": ['${ownField(journal, "epochId") ?? "runtime"}/durable/${claimed.id}/${generation}'],
+    "runtime-tool-journal-checkpoint.ts": ['${journal.epochId ?? "runtime"}/run/${scope}'],
+    "runtime.ts": ["${server}/${tool}"],
+    "saas-document-loaders.ts": [
+      "encodeURIComponent",
+      'https://github.com/${encoded(owner)}/${encoded(repo)}/blob/${encoded(ref ?? "HEAD")}/${encoded(path)}',
+    ],
+    "sdk-codegen.ts": [
+      "${model.pointer}/properties/${escapeJsonPointer(fieldName)}",
+      "encodeURIComponent(String",
+      "encodeURIComponent(key)",
+    ],
+    "shell-line-paths.ts": ["${base}/${candidate}", "${base}/${text}"],
+    "society-durable-queue-file.ts": ["encodeURIComponent(societyId)"],
+    "society-runtime.ts": [
+      "encodeURIComponent(culled.entityId)",
+      "encodeURIComponent(dependencyId)",
+    ],
+    "society-work-directory.ts": ["encodeURIComponent(subtaskId)"],
+    "spec-grounded-verify.ts": ['/app/${t.replace(/^\\.?\\//, "")}'],
+    "store-encryption.ts": ["encodeURIComponent(context.label)"],
+    "subagents.ts": ["${baseline.profile.id}/${baseline.profile.runtime}"],
+    "token-endpoint-error-body.ts": ["encodeURIComponent(value)"],
+    "tool-contract.ts": ["${path}/${index}", "${path}/${i}", "${path}/${key}", "${path}/${other}"],
+    "watsonx-embedder.ts": [
+      "encodeURIComponent(options.apiVersion ?? WATSONX_EMBEDDING_DEFAULT_API_VERSION)",
+    ],
+    "workflow-nested.ts": [
+      "${sessionId}#${encodeURIComponent(workflowId)}/${encodeURIComponent(scope)}",
+    ],
+    "workflow-node-cache.ts": ["encodeURIComponent(text)"],
+    "workflow.ts": ['${stepJournal.journal.epochId ?? "runtime"}/workflow/${scope}'],
+  };
+  /**
+   * Request paths with an unchecked value that the program itself sets: an API version, a full resource name, the rest of a
+   * tenant path, an S3 bucket or prefix, an account id from the environment. Vertex model names are followed by ":method".
+   */
+  const FROM_CONFIGURATION: Listed = {
+    "harness-os/artifact/s3-store.ts": ["${base}/${encoded}", "encodeURIComponent(value)"],
+    "harness-os/tenant-lease/routed-fetch.ts": [
+      '${base.href.replace(/\\/+$/u, "")}/tenants/${tenantSegment}/${init.path ?? "work"}',
+    ],
+    "memory-vertex-vector-search.ts": [
+      "${control}/v1/${options.indexName}:${verb}",
+      "${query}/v1/${options.endpointName}:${verb}",
+    ],
+    "model-registry/models-dev-providers.ts": [
+      "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+      "https://api.infomaniak.com/2/ai/${INFOMANIAK_PRODUCT_ID}/openai/v1",
+    ],
+    "model-registry/registry-vendor-routes.ts": [
+      "https://api.runpod.ai/v2/${RUNPOD_ENDPOINT_ID}/openai/v1",
+    ],
+    "multimodal-retrieval.ts": [
+      "https://${host}/${apiVersion}/${vertexPath(project, location)}/publishers/google/models/${model}:predict",
+    ],
+    "vertex-auth.ts": [
+      "https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/endpoints/openapi",
+    ],
+    "vertex-embedder.ts": [
+      "https://${host}/${apiVersion}/${vertexPath(options.project, location)}/publishers/google/models/${model}:predict",
+    ],
+    "vertex-gemini-stream.ts": [
+      "https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${options.model}",
+    ],
+    "vertex-imagen.ts": [
+      "https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${options.model}:predict",
+    ],
+    "vertex-tts.ts": [
+      "https://${musicHost}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${musicModel}:predict",
+    ],
+    "vertex-veo.ts": [
+      "https://${host}/${apiVersion}/${vertexPath(options.project, options.location)}/publishers/google/models/${options.model}",
+    ],
+  };
+  it("puts every id in a path through the helper, or lists the path", () => {
+    const directory = fileURLToPath(new URL(".", import.meta.url));
+    const found: Record<string, string[]> = {};
+    for (const name of readdirSync(directory, { recursive: true, encoding: "utf8" })) {
+      const file = name.replaceAll("\\", "/");
+      if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file) || TEST_SUPPORT.has(file)) continue;
+      if (/^(?:connectors|testing)\//.test(file)) continue; // every connector checks its ids with its own patterns
+      const paths = unguarded(readFileSync(join(directory, name), "utf8"));
+      if (paths.length > 0) found[file] = paths.sort();
+    }
+    const listed: Record<string, string[]> = {};
+    for (const [file, paths] of [CHECKED, NOT_A_REQUEST_PATH, FROM_CONFIGURATION].flatMap((list) =>
+      Object.entries(list),
+    ))
+      listed[file] = [...(listed[file] ?? []), ...paths].sort();
+    expect(found).toEqual(listed);
   });
-
-  it("reports a path that skips the helper", () => {
-    expect(raw("await fetch(`${base}/things/${encodeURIComponent(id)}/members`);")).toHaveLength(1);
+  it.each([
+    ["an encoded id", "await fetch(`${b}/things/${encodeURIComponent(id)}/members`);"],
+    [
+      "an encoded id in a variable",
+      "const e = encodeURIComponent(id);\nawait fetch(`${b}/things/${e}`);",
+    ],
+    ["an encoded id joined with +", 'await fetch(b + "/things/" + encodeURIComponent(id));'],
+    ["a plain id", "await fetch(`${b}/things/${id}`);"],
+    ["a plain id joined with +", 'await fetch(b + "/things/" + id);'],
+    ["a plain id after a base URL", "await fetch(`${baseUrl}/${id}`);"],
+    [
+      "a plain id next to a checked one",
+      "await fetch(`${b}/things/${pathSegment(id)}/parts/${part}`);",
+    ],
+  ])("reports %s", (_name, source) => {
+    expect(unguarded(source).length).toBeGreaterThan(0);
+  });
+  it("reports nothing for the helper, a query value or a message", () => {
     expect(
-      raw('await fetch(`${base}/things/${pathSegment(id, "id")}?q=${encodeURIComponent(q)}`);'),
+      unguarded(
+        "await fetch(`${b}/things/${pathSegment(id)}?q=${encodeURIComponent(q)}`);\nthrow new Error(`GET /things/${id} failed`);",
+      ),
     ).toEqual([]);
   });
 });

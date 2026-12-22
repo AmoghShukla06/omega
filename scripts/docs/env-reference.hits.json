@@ -6436,7 +6436,7 @@
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
         "packages/cli/src/runs-remote.ts:581",
-        "packages/cli/src/runs-search-remote.ts:269",
+        "packages/cli/src/runs-search-remote.ts:270",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:153",
         "packages/cli/src/trace-ship.ts:295"
@@ -6463,7 +6463,7 @@
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
         "packages/cli/src/runs-remote.ts:581",
-        "packages/cli/src/runs-search-remote.ts:269",
+        "packages/cli/src/runs-search-remote.ts:270",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:153",
         "packages/cli/src/trace-ship.ts:295"
@@ -6477,7 +6477,7 @@
         "packages/cli/src/runs-feedback.ts:210",
         "packages/cli/src/runs-memory.ts:163",
         "packages/cli/src/runs-remote.ts:650",
-        "packages/cli/src/runs-search-remote.ts:285",
+        "packages/cli/src/runs-search-remote.ts:286",
         "packages/cli/src/runs-state.ts:169",
         "packages/cli/src/runs-watch.ts:167",
         "packages/cli/src/trace-ship.ts:317"

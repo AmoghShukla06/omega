@@ -79,7 +79,7 @@ export function resolveModelTiers(options: ResolveModelTiersOptions = {}): Model
   const project = env.GOOGLE_CLOUD_PROJECT;
   const sa = loadServiceAccount(options.vertexSaPath ?? resolveVertexCredentialsPath(env));
   if (sa !== undefined && project !== undefined && project.length > 0) {
-    const location = options.vertexLocation ?? env.GOOGLE_CLOUD_LOCATION ?? "global";
+    const location = options.vertexLocation ?? (env.GOOGLE_CLOUD_LOCATION || "global");
     const make = options.vertexProviderFactory ?? ((o) => createVertexGeminiProvider(o));
     const provider = make({ serviceAccount: sa, project, location, model: geminiModel });
     tiers.push({ name: "gemini-flash", spec: provider.id, provider });

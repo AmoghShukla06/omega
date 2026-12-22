@@ -15,3 +15,11 @@ export function pathSegment(value: string, label: string): string {
     );
   return encodeURIComponent(value);
 }
+
+/**
+ * `projects/<project>/locations/<location>` for a Vertex AI URL, each one path segment. A domain-scoped project id
+ * keeps its ":" (`example.com:my-project`).
+ */
+export function vertexPath(project: string, location: string): string {
+  return `projects/${pathSegment(project, "project").replaceAll("%3A", ":")}/locations/${pathSegment(location, "location")}`;
+}
