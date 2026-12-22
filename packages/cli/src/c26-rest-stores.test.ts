@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import "@omega/core"; // the store loads it on its first write: loaded here, that wait is not counted against a test
 import { OmegaAccountStore } from "./account/session-store.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
