@@ -46,4 +46,55 @@ describe("what the request says about changing tests", () => {
       "the total was renamed without updating the tests, fix the total",
     ]);
   });
+
+  it("knows a request to change the tests, whatever verb it uses", () => {
+    expectAll("asked", [
+      "change the expected total in cart.test.js to 1",
+      "change the total in `test/cart.test.js` to 1",
+      "correct the expected value in @cart.test.js",
+      "skip the flaky cart test",
+      "replace the jest mocks with vi.fn in the tests",
+      "clean up the tests",
+      "format the test files",
+      "port the cart test to vitest",
+      "bump the timeout in cart.test.js to 10 seconds",
+      "make the cart test stricter",
+      "make cart.test.js use vitest",
+      "update the failing test to expect 1",
+    ]);
+  });
+
+  it("knows a request to fix the test itself", () => {
+    expectAll("asked", [
+      "fix the flaky test in cart.test.js",
+      "fix the typo in test/cart.test.js",
+      "fix the outdated snapshot",
+      "fix the wrong expected value in the cart test",
+      "fix the test expectation, the total is 1",
+      "fix cart.test.js",
+    ]);
+  });
+
+  it("does not take a request for working code for a request to change the tests", () => {
+    expectAll("none", [
+      "npm test fails, get the suite green",
+      "fix the failing tests",
+      "fix the tests",
+      "fix the cart test",
+      "fix the failing test in cart.test.js",
+      "cart.test.js fails, fix it",
+      "make the tests pass",
+      "make the test suite green again",
+      "make sure cart.test.js passes",
+      "make test fails, find out why",
+      "change cart.js so the tests pass",
+      "change the total in cart.js for the cart test",
+      "change the code for the failing tests",
+      "change the total the tests expect",
+      "fix the wrong total in cart.js for the cart test",
+      "this change broke the tests, find out why",
+      "bump total to 2 and run npm test",
+      "return the correct total, the tests check it",
+    ]);
+  });
 });
