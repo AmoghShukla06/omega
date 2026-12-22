@@ -1,6 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
+  createArtifactFs,
+  type ArtifactFS,
   createTenantLeaseManager,
   createTenantLeaseSqliteStore,
   createWorkQueue,
@@ -19,6 +24,16 @@ export const SWARM_PROTOCOL = "omega-swarm/v1" as const;
 export const SWARM_PREFIX = "/swarm/v1";
 export const SWARM_LEASE_WAIT_MS = 25_000;
 const MAX_BODY_BYTES = 1 << 20;
+/** A worker's transcript upload is the one larger body: up to 8 Mi characters, JSON-escaped. */
+const MAX_TRANSCRIPT_BODY_BYTES = 32 << 20;
+const PROGRESS_LINE_CHARS = 200;
+/**
+ * A worker sends a member's progress at most once a second; the hub stores at most two a second, so network jitter
+ * never drops an update while a faster sender is still answered but not stored.
+ */
+const PROGRESS_MIN_GAP_MS = 500;
+/** The latest progress is kept for this many members across all swarms, oldest dropped first. */
+const MAX_PROGRESS_MEMBERS = 50_000;
 const SWARM_META = "__omegaSwarm";
 const SWARM_AUTH_KIND = "swarm-auth";
 const SHARD_PREFIX = "swarm:";
@@ -83,6 +98,28 @@ export interface SwarmHubOptions {
   readonly leaseStore?: TenantLeaseStore;
   readonly now?: () => number;
   readonly operatorToken?: string;
+  /** Where worker transcripts are stored. Default: next to `databasePath`, else a temporary directory removed on close. */
+  readonly artifacts?: ArtifactFS;
+}
+
+/** The latest coalesced progress a worker reported for one leased member. */
+export interface SwarmProgress {
+  readonly swarmId: string;
+  readonly taskId: string;
+  readonly workerId: string;
+  readonly status: "running" | "completed" | "failed";
+  readonly lastLine?: string;
+  readonly toolName?: string;
+  readonly tokens?: { readonly input: number; readonly output: number };
+  readonly at: number;
+}
+
+/** Fields a worker sends for the lease it holds; the hub refuses them once the lease is gone. */
+export interface SwarmHeldLease {
+  readonly swarmId: string;
+  readonly workerId: string;
+  readonly leaseId: string;
+  readonly fence: number;
 }
 
 export interface SwarmHub {
@@ -125,6 +162,18 @@ export interface SwarmHub {
   results(swarmId: string, after?: number): readonly SwarmResult[];
   authorize(swarmId: string, token: string | undefined): boolean;
   owns(swarmId: string, shard: number, fence?: number): boolean;
+  /** Record a worker's progress for a member it holds; returns the stored latest progress. */
+  progress(
+    input: SwarmHeldLease & Omit<SwarmProgress, "swarmId" | "taskId" | "workerId" | "at">,
+  ): SwarmProgress;
+  /** The latest progress of every member of a swarm that reported any. */
+  progressOf(swarmId: string): readonly SwarmProgress[];
+  /** Store a member's transcript for the worker that holds it; returns the artifact id. */
+  storeTranscript(
+    input: SwarmHeldLease & { readonly content: string },
+  ): Promise<{ readonly artifactId: string; readonly sha256: string; readonly sizeBytes: number }>;
+  /** A stored transcript of this swarm, or undefined when the swarm stored none under that id. */
+  readTranscript(swarmId: string, artifactId: string): Promise<string | undefined>;
   close(): void;
 }
 
@@ -313,13 +362,13 @@ function bearer(req: IncomingMessage): string | undefined {
   return match?.[1];
 }
 
-async function readJson(req: IncomingMessage): Promise<JsonObject> {
+async function readJson(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<JsonObject> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > MAX_BODY_BYTES)
+    if (size > maxBytes)
       throw new SwarmHubError("body_too_large", 413, "Request body is too large.");
     chunks.push(bytes);
   }
@@ -382,6 +431,35 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const resultWaiters = new Map<string, Set<() => void>>();
   const resultSequences = new Map<string, number>();
   let nextResultSequence = 0;
+  const progressByItem = new Map<string, SwarmProgress>();
+  let artifactDir: string | undefined;
+  let artifactStore = options.artifacts;
+  const transcripts = new Map<string, Map<string, Awaited<ReturnType<ArtifactFS["put"]>>>>();
+  const artifacts = (): ArtifactFS => {
+    if (artifactStore !== undefined) return artifactStore;
+    const root =
+      databasePath !== undefined && databasePath !== ":memory:"
+        ? `${databasePath}.artifacts`
+        : (artifactDir = mkdtempSync(path.join(tmpdir(), "omega-swarm-artifacts-")));
+    return (artifactStore = createArtifactFs({ root }));
+  };
+  // The lease a worker names must still be live, in its swarm, under the shard fence it was issued with.
+  const heldLease = (
+    input: SwarmHeldLease,
+  ): { readonly item: WorkQueueItem; readonly meta: SwarmMeta } => {
+    const id = swarmId(input.swarmId);
+    const leaseId = text(input.leaseId, "leaseId");
+    if (!Number.isInteger(input.fence))
+      throw new SwarmHubError("invalid_request", 400, "fence must be an integer.");
+    const item = queue.list({ state: "leased" }).find((candidate) => candidate.leaseId === leaseId);
+    if (item === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+    const { meta } = decodeItem(item);
+    if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+    if (item.leaseExpiresAt !== undefined && now() > item.leaseExpiresAt)
+      throw new SwarmHubError("lease_expired", 409, "The swarm lease has expired.");
+    assertOwned(id, shardForKey(meta.nodeId, shardCount), input.fence);
+    return { item, meta };
+  };
 
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
     const current = leaseStore.read(shardKey(swarm, shard));
@@ -576,6 +654,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           Math.max(0, Math.floor(request.waitMs ?? SWARM_LEASE_WAIT_MS)),
         );
       while (true) {
+        // A lease whose worker stopped heartbeating goes back to the queue here, so it is leased again.
+        queue.expireLeases({ now: now() });
         const candidate = findCandidate({ ...request, swarmId: id, workerId }, wantedShards);
         if (candidate !== undefined) {
           const lease = queue.lease(workerId, {
@@ -723,10 +803,90 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return shard >= 0 && shard < shardCount && owned(id, shard, fence);
     },
 
+    progress(input): SwarmProgress {
+      const { item, meta } = heldLease(input);
+      if (!["running", "completed", "failed"].includes(input.status))
+        throw new SwarmHubError("invalid_request", 400, "Invalid progress status.");
+      const previous = progressByItem.get(item.id);
+      const at = now();
+      if (
+        previous !== undefined &&
+        input.status === "running" &&
+        previous.status === "running" &&
+        at - previous.at < PROGRESS_MIN_GAP_MS
+      )
+        return previous;
+      const lastLine =
+        typeof input.lastLine === "string"
+          ? input.lastLine
+              .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+              .trim()
+              .slice(0, PROGRESS_LINE_CHARS)
+          : undefined;
+      const tokens = input.tokens;
+      if (
+        tokens !== undefined &&
+        (tokens === null ||
+          typeof tokens !== "object" ||
+          !Number.isSafeInteger(tokens.input) ||
+          !Number.isSafeInteger(tokens.output) ||
+          tokens.input < 0 ||
+          tokens.output < 0)
+      )
+        throw new SwarmHubError("invalid_request", 400, "Invalid progress tokens.");
+      const progress: SwarmProgress = {
+        swarmId: meta.swarmId,
+        taskId: item.idempotencyKey,
+        workerId: text(input.workerId, "workerId"),
+        status: input.status,
+        ...(lastLine === undefined || lastLine.length === 0 ? {} : { lastLine }),
+        ...(input.toolName === undefined
+          ? {}
+          : { toolName: text(input.toolName, "toolName", 128) }),
+        ...(tokens === undefined ? {} : { tokens: { input: tokens.input, output: tokens.output } }),
+        at,
+      };
+      progressByItem.delete(item.id);
+      progressByItem.set(item.id, progress);
+      if (progressByItem.size > MAX_PROGRESS_MEMBERS)
+        progressByItem.delete(progressByItem.keys().next().value!);
+      return progress;
+    },
+
+    progressOf(inputSwarmId): readonly SwarmProgress[] {
+      const id = swarmId(inputSwarmId);
+      return [...progressByItem.values()].filter((progress) => progress.swarmId === id);
+    },
+
+    async storeTranscript(input) {
+      const { meta } = heldLease(input);
+      if (typeof input.content !== "string")
+        throw new SwarmHubError("invalid_request", 400, "content must be a string.");
+      const ref = await artifacts().put(input.content, {
+        kind: "text",
+        mediaType: "text/plain; charset=utf-8",
+        label: "worker-transcript",
+      });
+      const owned = transcripts.get(meta.swarmId) ?? new Map();
+      owned.set(ref.id, ref);
+      transcripts.set(meta.swarmId, owned);
+      return {
+        artifactId: ref.id,
+        sha256: ref.sha256 ?? "",
+        sizeBytes: ref.sizeBytes ?? Buffer.byteLength(input.content),
+      };
+    },
+
+    async readTranscript(inputSwarmId, artifactId) {
+      const ref = transcripts.get(swarmId(inputSwarmId))?.get(artifactId);
+      return ref === undefined ? undefined : artifacts().getText(ref);
+    },
+
     close(): void {
       manager.close();
       if (options.queue === undefined) queue.close?.();
       if (options.leaseStore === undefined) leaseStore.close();
+      if (artifactDir !== undefined) rmSync(artifactDir, { recursive: true, force: true });
     },
   };
 }
@@ -809,7 +969,10 @@ async function handleSwarm(
       jsonResponse(context, 200, { record: claimed === undefined ? null : claimed.item.payload });
       return;
     }
-    const body = await readJson(context.req);
+    const body = await readJson(
+      context.req,
+      context.pathname === "/swarm/v1/artifacts" ? MAX_TRANSCRIPT_BODY_BYTES : MAX_BODY_BYTES,
+    );
     const inputSwarm = body.swarmId;
     if (typeof inputSwarm !== "string" || !hub.authorize(inputSwarm, bearer(context.req)))
       throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
@@ -866,6 +1029,36 @@ async function handleSwarm(
         leases: leases as { readonly leaseId: string; readonly fence: number }[],
       });
       jsonResponse(context, 200, heartbeat);
+      return;
+    }
+    if (
+      (context.pathname === "/swarm/v1/progress" || context.pathname === "/swarm/v1/artifacts") &&
+      context.method === "POST"
+    ) {
+      const held: SwarmHeldLease = {
+        swarmId: inputSwarm,
+        workerId: body.workerId as string,
+        leaseId: body.leaseId as string,
+        fence: body.fence as number,
+      };
+      if (context.pathname === "/swarm/v1/artifacts") {
+        jsonResponse(
+          context,
+          201,
+          await hub.storeTranscript({ ...held, content: body.content as string }),
+        );
+        return;
+      }
+      const progress = hub.progress({
+        ...held,
+        status: body.status as SwarmProgress["status"],
+        ...(body.lastLine === undefined ? {} : { lastLine: body.lastLine as string }),
+        ...(body.toolName === undefined ? {} : { toolName: body.toolName as string }),
+        ...(body.tokens === undefined
+          ? {}
+          : { tokens: body.tokens as unknown as NonNullable<SwarmProgress["tokens"]> }),
+      });
+      jsonResponse(context, 200, { progress });
       return;
     }
     throw new SwarmHubError("not_found", 404, "Swarm route not found.");
