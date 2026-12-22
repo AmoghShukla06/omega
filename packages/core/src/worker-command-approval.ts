@@ -39,27 +39,27 @@ interface RiskRule {
 }
 
 /**
- * Built-in heuristic risk patterns, most severe first. Deterministic and conservative:
- * it flags well-known destructive / remote-exec / privilege / system-mutating shapes.
- * A command's risk is the max severity matched; all matched factors are reported.
+ * Built-in heuristic risk patterns, most severe first. Deterministic and conservative: it flags well-known destructive /
+ * remote-exec / privilege / system-mutating shapes. A command's risk is the max severity matched; all factors are reported.
+ * Each runs in linear time: a gap or option run stops where its own start recurs, and an option splits only at its first r/f.
  */
 const BUILTIN_RISK_RULES: readonly RiskRule[] = [
-  { pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*r[a-z]*f[a-z]*\s+\/(?:\s|$|\*)/i, level: "critical", factor: "recursive_force_remove_root" },
+  { pattern: /\brm\s+((?!-rm\s)-[a-z]*\s+)*-[a-qs-z]*r[a-eg-z]*f[a-z]*\s+\/(?:\s|$|\*)/i, level: "critical", factor: "recursive_force_remove_root" },
   { pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, level: "critical", factor: "fork_bomb" },
   { pattern: /\bmkfs(\.\w+)?\b/i, level: "critical", factor: "format_filesystem" },
-  { pattern: /\bdd\b[^\n]*\bof=\/dev\//i, level: "critical", factor: "raw_disk_write" },
+  { pattern: /\bdd\b(?:(?!\bdd\b)[^\n])*\bof=\/dev\//i, level: "critical", factor: "raw_disk_write" },
   { pattern: />\s*\/dev\/(sd|nvme|hd|disk)/i, level: "critical", factor: "write_to_block_device" },
   { pattern: /\b(shutdown|reboot|halt|poweroff)\b/i, level: "critical", factor: "host_power_control" },
-  { pattern: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba)?sh\b/i, level: "critical", factor: "remote_pipe_to_shell" },
-  { pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*r[a-z]*f/i, level: "high", factor: "recursive_force_remove" },
-  { pattern: /(?<!git\s)\brm\s+(?:-[a-z]+\s+)*-[a-z]*r[a-z]*\b/i, level: "high", factor: "recursive_remove" },
-  { pattern: /\bfind\b[^\n|;&]*(?:-delete\b|-exec(?:dir)?\s+(?:\S*\/)?rm\b)/i, level: "high", factor: "find_delete" },
+  { pattern: /\b(curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n|])*\|\s*(sudo\s+)?(ba)?sh\b/i, level: "critical", factor: "remote_pipe_to_shell" },
+  { pattern: /\brm\s+((?!-rm\s)-[a-z]*\s+)*-[a-qs-z]*r[a-eg-z]*f/i, level: "high", factor: "recursive_force_remove" },
+  { pattern: /(?<!git\s)\brm\s+(?:(?!-rm\s)-[a-z]+\s+)*-[a-qs-z]*r[a-z]*\b/i, level: "high", factor: "recursive_remove" },
+  { pattern: /\bfind\b(?:(?!\bfind\b)[^\n|;&])*(?:-delete\b|-exec(?:dir)?\s+(?:\S*\/)?rm\b)/i, level: "high", factor: "find_delete" },
   { pattern: /\bsudo\b/i, level: "high", factor: "privilege_escalation" },
   { pattern: /\bchmod\s+(-R\s+)?[0-7]*7{3}\b/i, level: "high", factor: "world_writable_chmod" },
-  { pattern: /\bgit\s+push\b[^\n]*(--force\b|--force-with-lease\b|\+)/i, level: "high", factor: "git_force_push" },
-  { pattern: /\bgit\b[^\n]*(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, level: "high", factor: "git_command_hook" },
-  { pattern: /\bgit\s+(?:-[cC]\s+\S+\s+)*push\b/i, level: "moderate", factor: "git_push" },
-  { pattern: /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:ls-remote|clone|fetch)\b/i, level: "moderate", factor: "git_network" },
+  { pattern: /\bgit\s+push\b(?:(?!\bgit\s+push\b)[^\n])*(--force\b|--force-with-lease\b|\+)/i, level: "high", factor: "git_force_push" },
+  { pattern: /\bgit\b(?:(?!\bgit\b)[^\n])*(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, level: "high", factor: "git_command_hook" },
+  { pattern: /\bgit\s+(?:-[cC]\s+(?!\S*\bgit\s)\S+\s+)*push\b/i, level: "moderate", factor: "git_push" },
+  { pattern: /\bgit\s+(?:-[cC]\s+(?!\S*\bgit\s)\S+\s+)*(?:ls-remote|clone|fetch)\b/i, level: "moderate", factor: "git_network" },
   { pattern: /\b(curl|wget)\b/i, level: "moderate", factor: "network_fetch" },
   { pattern: /\b(apt-get|apt|yum|apk|pip3?|npm|pnpm|yarn|brew)\s+(install|add|i)\b/i, level: "moderate", factor: "package_install" },
   { pattern: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, level: "moderate", factor: "git_destructive_local" }
@@ -181,7 +181,7 @@ export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAs
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
   for (const rule of BUILTIN_RISK_RULES) {
-    if (rule.pattern.test(command)) {
+    if (rule.pattern.test(command) || removeShapeMatches(rule.factor, command)) {
       factors.push(rule.factor);
       if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
     }
@@ -294,16 +294,16 @@ export function createOmegaWorkerCommandApproval(
 ): OmegaWorkerCommandApproval {
   const policy = ownField(input, "policy") ?? {};
   const command = input.command;
-  const segments = splitOmegaShellCommandSegments(command);
-  const candidates = [...new Set([command, ...segments.all])];
-  const risk = classifyCandidates(candidates);
+  const graded = gradeLineRules(command, policy); // every reading of the line spends from one budget; past it, it asks
+  const risk = graded.risk;
+  const tooLarge = graded.tooLarge;
   const reasons: string[] = [];
   let decision: OmegaWorkerCommandDecision;
   let matchedRule: OmegaWorkerCommandApproval["matchedRule"];
 
-  const denyRule = firstRuleMatchingAny(ownField(policy, "deny"), candidates);
-  const approvalRule = firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), candidates);
-  const allowRule = allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves);
+  const denyRule = graded.denyRule;
+  const approvalRule = graded.approvalRule;
+  const allowRule = graded.allowRule;
   const maxRisk = ownField(policy, "autoApproveMaxRisk") ?? "moderate";
   const configuredDefaultDecision = ownDefaultDecision(policy);
   const defaultDecision = configuredDefaultDecision ?? "denied"; // the policy's own; inherited, none or only a Proxy's get trap's: denied, never approved
@@ -316,9 +316,9 @@ export function createOmegaWorkerCommandApproval(
     decision = "requires_approval";
     matchedRule = { kind: "require_approval", rule: approvalRule };
     reasons.push(`matched require-approval rule "${approvalRule}"`);
-  } else if (RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
-    decision = "requires_approval";
-    reasons.push(`risk ${risk.level} exceeds auto-approve max ${maxRisk}`);
+  } else if (tooLarge || RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
+    decision = tooLarge && graded.denies ? "denied" : "requires_approval"; // a deny rule may match a command never read
+    reasons.push(tooLarge ? TOO_LARGE_TO_GRADE_REASON : `risk ${risk.level} exceeds auto-approve max ${maxRisk}`);
   } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
     if (allowRule !== undefined) {
       decision = "allowed";
@@ -492,8 +492,8 @@ function allowRuleCoveringLine(rules: readonly string[] | undefined, command: st
   if (!rules) return undefined;
   const exact = rules.find((rule) => rule.trim() !== "" && rule.trim() === command.trim());
   if (exact !== undefined) return exact;
-  const covered = leaves.length > 0 ? leaves : [command];
-  const matched = covered.map((leaf) => firstMatchingRule(rules, leaf));
+  const covered = lineOpensUnreviewedTargets(command) ? [] : leaves.length > 0 ? leaves : [command]; // a redirect is not a reviewed word
+  const matched = covered.length === 0 ? [undefined] : covered.map((leaf) => rules.find((rule) => matchesCommandRule(rule, leaf, true)));
   return matched.every((rule) => rule !== undefined) ? matched[0] : undefined;
 }
 
@@ -506,10 +506,10 @@ function classifyCandidates(candidates: readonly string[]): OmegaCommandRiskAsse
     for (const factor of assessed.factors) if (!factors.includes(factor)) factors.push(factor);
     if (RISK_ORDER[assessed.level] > RISK_ORDER[level]) level = assessed.level;
   }
-  return { level, factors };
+  return withNestingTooDeep(candidates, { level, factors });
 }
 
-function matchesCommandRule(rule: string, command: string): boolean {
+function matchesCommandRule(rule: string, command: string, wholeWords = false): boolean {
   const trimmed = rule.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("re:")) {
@@ -521,11 +521,11 @@ function matchesCommandRule(rule: string, command: string): boolean {
   }
   if (trimmed === command) return true;
   if (!trimmed.includes("*")) {
-    // substring match on the leading token (e.g. "git push" matches "git push origin main")
-    return command.trim().startsWith(trimmed);
+    // the leading words (e.g. "git push" matches "git push origin main"); an allow rule ends at a word ("git" is not "gitx")
+    return command.trim().startsWith(trimmed) && (!wholeWords || /^(?:\s|$)/u.test(command.trim().slice(trimmed.length)));
   }
-  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`);
-  return pattern.test(command.trim());
+  // `*` is any run of characters within one line, read in one pass (a `.*` regex retries from every split)
+  return globMatches(trimmed, command.trim());
 }
 
 function escapeRegExp(value: string): string {
@@ -608,3 +608,176 @@ const DEFAULT_NOT_OWN_REASON =
 function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: OmegaWorkerCommandDecision): string {
   return answeredOnlyFromOutside(policy, "defaultDecision") ? DEFAULT_NOT_OWN_REASON : `no allow rule matched; default ${decision}`;
 }
+
+// Command-approval hardening, kept at the end of the file so the lines above, which the docs cite, do not move.
+import { ShellReadBudget, ShellReadingTooLarge, TOO_LARGE_TO_GRADE, readShellLineAtAnyDepth, spendShellReading, withinShellReadBudget } from "./worker-command-segments.js";
+
+/** What one judgement read of a line: every part of it was read within one {@link ShellReadBudget}. */
+interface LineRules {
+  readonly risk: OmegaCommandRiskAssessment;
+  readonly denyRule: string | undefined;
+  readonly approvalRule: string | undefined;
+  readonly allowRule: string | undefined;
+  /** The line asked for more reading than its budget: it was not graded, and it is asked about. */
+  readonly tooLarge: boolean;
+  /** The policy holds a deny rule: a line too large to grade is refused rather than asked about. */
+  readonly denies: boolean;
+}
+
+/** The reason given for a line too large, or too deeply chained, to grade within its budget. */
+const TOO_LARGE_TO_GRADE_REASON = "the command is too large or too deeply chained to grade against the rules";
+
+/**
+ * Grade the line's rules and risk, spending every reading from ONE budget ({@link ShellReadBudget}): the line's simple
+ * commands, each one's risk, and each rule matched against them. A judgement made inside another one (a sandbox grading
+ * each program of a line) spends from the outer budget. Past the budget nothing more is read and the line fails closed:
+ * a deny rule over the whole line still names itself, a policy with any deny rule refuses the line (a command nobody
+ * read may match one), and any other policy asks about it.
+ */
+function gradeLineRules(command: string, policy: OmegaWorkerCommandApprovalPolicy): LineRules {
+  const deny = ownField(policy, "deny");
+  const denies = deny?.some((rule) => rule.trim() !== "") === true;
+  try {
+    return withinShellReadBudget(new ShellReadBudget(command.length), () => {
+      const segments = splitOmegaShellCommandSegments(command);
+      const candidates = [...new Set([command, ...segments.all])];
+      // Each pass below is linear in the text it reads; the candidates can hold far more text than the line.
+      spendShellReading(candidates.reduce((sum, candidate) => sum + candidate.length, 0));
+      return {
+        risk: classifyCandidates(candidates),
+        denyRule: firstRuleMatchingAny(deny, candidates),
+        approvalRule: firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), candidates),
+        allowRule: allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves),
+        tooLarge: false,
+        denies
+      };
+    });
+  } catch (error) {
+    if (!(error instanceof ShellReadingTooLarge)) throw error;
+    return { risk: { level: "high", factors: [TOO_LARGE_TO_GRADE] }, denyRule: firstMatchingRule(deny, command), approvalRule: undefined, allowRule: undefined, tooLarge: true, denies };
+  }
+}
+
+/**
+ * Whether a line opens a file through a redirect an allow rule never saw: an allow rule names words (`cat`), and
+ * `cat a > ~/.bashrc` or `cat < /dev/tcp/host/port` adds a write or a socket no word shows, at any depth the rules are
+ * matched at (`bash -lc 'cat a > out.txt'`, the spelling a sandbox grades, included). Only a standard sink
+ * (`2>/dev/null`) and descriptor copies (`2>&1`) stay covered; the whole line written as an exact rule still is.
+ */
+function lineOpensUnreviewedTargets(command: string): boolean {
+  return readShellLineAtAnyDepth(command).redirects.some(({ op, target }) => {
+    if (op === "<<<" || ((op === ">&" || op === "<&") && /^(?:\d+-?|-)$/u.test(target))) return false;
+    if (/^\/dev\/(?:tcp|udp)\//u.test(target)) return true;
+    return op.includes(">") && !["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/fd/1", "/dev/fd/2"].includes(target);
+  });
+}
+
+/** Long `rm` options by name; GNU rm also takes any unique abbreviation (`--rec`, `--fo`). */
+const RM_LONG_OPTIONS = ["force", "interactive", "one-file-system", "no-preserve-root", "preserve-root", "recursive", "dir", "verbose", "help", "version"];
+
+/**
+ * The removal factors of the risk table read from `rm`'s own grammar rather than its spelling: `-r -f`, `-fR`,
+ * `--recursive --force`, `--rec --fo` and `-rf -- /` are the same command, and options after an operand count
+ * (`rm $(echo victim) -rf`). Each `rm` (or `/bin/rm`) word is read up to the end of its simple command, in the words the
+ * shell-line lexer reads at every depth (`$(rm`, `` `rm ``, `(rm`, `bash -c 'rm`), so a substitution's `)` or a quoted
+ * `;` inside an operand never ends it. The line's whitespace-split words are read too, for text the lexer does not read
+ * as commands (`eval 'rm -r -f x'`). The approval also grades each simple command of the line on its own
+ * (`worker-command-segments.ts`).
+ */
+function removeShapeMatches(factor: string, command: string): boolean {
+  if (factor !== "recursive_remove" && factor !== "recursive_force_remove" && factor !== "recursive_force_remove_root") return false;
+  if (lastRemoval?.command !== command) lastRemoval = { command, factors: removalFactors(command) };
+  return lastRemoval.factors.has(factor);
+}
+
+/** The last line {@link removeShapeMatches} read: the risk table asks about it once per removal factor. */
+let lastRemoval: { command: string; factors: ReadonlySet<string> } | undefined;
+
+/**
+ * Each command's words are read once, from the end: what the words after a position tell an `rm` there (its options up
+ * to the first `--`, and a `/` operand anywhere) is carried back to the position before, so a line of many `rm` words
+ * is read in one pass rather than once per `rm`.
+ */
+function removalFactors(command: string): ReadonlySet<string> {
+  const factors = new Set<string>();
+  const program = (word: string | undefined): string => (word ?? "").slice((word ?? "").lastIndexOf("/") + 1);
+  for (const words of [...readShellLineAtAnyDepth(command).commands, ...whitespaceCommands(command)]) {
+    let recursive = false, force = false, root = false;
+    for (let at = words.length - 1; at >= 0; at -= 1) {
+      const word = words[at]!;
+      if (program(word) === "rm" && program(words[at - 1]) !== "git") { // `git rm -r` only unstages
+        if (recursive) factors.add("recursive_remove");
+        if (recursive && force) factors.add("recursive_force_remove");
+        if (recursive && force && root) factors.add("recursive_force_remove_root");
+      }
+      if (word === "--") {
+        recursive = false; // everything after the first `--` is an operand
+        force = false;
+      } else if (word.startsWith("--")) {
+        const name = word.slice(2).split("=")[0]!;
+        const matches = RM_LONG_OPTIONS.filter((option) => option.startsWith(name));
+        const option = RM_LONG_OPTIONS.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
+        recursive ||= option === "recursive";
+        force ||= option === "force";
+      } else if (/^-[A-Za-z]+$/u.test(word)) {
+        recursive ||= /[rR]/u.test(word);
+        force ||= word.includes("f");
+      } else root ||= /^\/\*?$/u.test(word);
+    }
+  }
+  return factors;
+}
+
+/**
+ * The line's whitespace-split words, cut into commands only where a word ends in `;`, `&` or `|`: a trailing `)` or
+ * backquote may close a substitution inside an operand, so it never ends a command here, it is only dropped to read
+ * the option it follows (`$(rm --force)`). Openers and quotes are dropped from the front of a word (`$(rm`, `'rm`).
+ */
+function whitespaceCommands(command: string): string[][] {
+  const commands: string[][] = [[]];
+  for (const written of command.split(/\s+/u)) {
+    const word = withoutTrailing(written.replace(/^(?:\$\(|[<>]\(|[`({'"\\])+/u, ""), ";&|)`'\"");
+    if (word !== "") commands.at(-1)!.push(word);
+    if (";&|".includes(written.at(-1) ?? "\n")) commands.push([]);
+  }
+  return commands;
+}
+
+/** `text` without the run of `characters` it ends with, read back from its end once. */
+function withoutTrailing(text: string, characters: string): string {
+  let end = text.length;
+  while (end > 0 && characters.includes(text[end - 1]!)) end -= 1;
+  return text.slice(0, end);
+}
+
+/**
+ * A line part of which nests deeper than its commands are read (`worker-command-segments.ts`) is rated high
+ * (`nested_too_deep`): the deny and require-approval rules never saw the commands in that part.
+ */
+function withNestingTooDeep(candidates: readonly string[], risk: OmegaCommandRiskAssessment): OmegaCommandRiskAssessment {
+  if (!candidates.some((candidate) => readShellLineAtAnyDepth(candidate).tooDeep)) return risk;
+  return { level: RISK_ORDER[risk.level] > RISK_ORDER.high ? risk.level : "high", factors: [...risk.factors, "nested_too_deep"] };
+}
+
+/**
+ * Whether a rule with `*` matches the whole text, `*` standing for any run of characters other than a line break (as
+ * the `.*` it was read as before). The fixed pieces are found left to right, each at its first place after the one
+ * before: no piece holds a line break, so an earlier place never loses a match a later one would make. Linear in the
+ * text, where a regex of several `.*` retries every split of it. A rule whose pieces hold a line break keeps the regex.
+ */
+function globMatches(glob: string, text: string): boolean {
+  if (/[\n\r\u2028\u2029]/u.test(glob)) return new RegExp(`^${escapeRegExp(glob).replace(/\\\*/g, ".*")}$`).test(text);
+  const pieces = glob.split("*");
+  const first = pieces[0]!, last = pieces.at(-1)!;
+  if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
+  const end = text.length - last.length;
+  let at = first.length;
+  for (const piece of pieces.slice(1, -1)) {
+    const found = text.indexOf(piece, at);
+    if (found < 0 || found + piece.length > end || LINE_BREAK.test(text.slice(at, found))) return false;
+    at = found + piece.length;
+  }
+  return !LINE_BREAK.test(text.slice(at, end));
+}
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/u;

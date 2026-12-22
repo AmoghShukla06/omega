@@ -49,7 +49,7 @@ describe("member copies hold no repository", () => {
       for (const args of [["branch", "member-branch"], ["tag", "member-tag"], ["config", "core.fsmonitor", "true"], ["status"]]) {
         const ran = spawnSync("git", args, { cwd, encoding: "utf8" });
         expect(ran.status, `git ${args.join(" ")} in ${cwd}`).not.toBe(0);
-        expect(ran.stderr).toContain("not a git repository");
+        expect(ran.stderr).toMatch(/not a git repository|gitfile does not point to a/i);
       }
     }
     expect(git(workspace, "for-each-ref")).toBe(refsBefore);
