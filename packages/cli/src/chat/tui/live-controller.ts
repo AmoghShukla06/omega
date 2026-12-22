@@ -92,7 +92,7 @@ import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
 import { addChatTurnCost, priceChatTurn } from "../turn-cost.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
-import type { ChatToolSurface } from "../tool-surface.js";
+import { updateMcpToolDeferral, type ChatToolSurface } from "../tool-surface.js";
 import { chatOrganAwarenessFromManifest } from "../organ-awareness.js";
 import {
   inspectTuiSelfAwarenessHooks,
@@ -7359,7 +7359,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         runtimePreactionDeny = omega.preactionDeny;
         liveRsiEnabled = !omega.preactionDeny && options.args.includes("--rsi");
         runtimeCapabilityManifest = omega.capabilityManifest;
-        liveToolSurface = omega.toolSurface;
+        liveToolSurface = omega.toolSurface; updateMcpToolDeferral(omega.toolSurface, toolRuntime.mcpToolNames, toolRuntime.mcpSmartRouting);
         // `runtimeTools` includes a dormant read-only viewer on normal TUI sessions. The manifest
         // therefore remains an honest, stable inventory of registered executors across rebinds;
         // `liveTools` and tool_search are the narrower provider-visible inventory.
@@ -7630,6 +7630,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           return { servers: [...rows.values()], toolCount: toolRuntime.mcpToolNames.size };
         };
+        // MCP tools came or went: plan again, over all that are loaded now, which of them wait behind `tool_search`.
+        const replanMcpRouting = (): void => {
+          const plan = computeMcpSmartRoutingPlan({
+            mcpTools: tools.filter((tool) => toolRuntime.mcpToolNames.has(tool.name)),
+            servers: liveMcpServerConfig(),
+            ...(rt.config.mcpDeferLoading !== undefined ? { configDeferLoading: rt.config.mcpDeferLoading } : {}),
+          });
+          updateMcpToolDeferral(omega.toolSurface, toolRuntime.mcpToolNames, plan);
+          const notes = toolRuntime.mcpNotes as string[];
+          const noteOf = (of: McpSmartRoutingPlan | undefined): string[] => of?.active === true ? [`  · ${of.receipt}`] : [];
+          const [before] = noteOf(toolRuntime.mcpSmartRouting);
+          const at = before === undefined ? -1 : notes.indexOf(before);
+          notes.splice(at < 0 ? notes.length : at, at < 0 ? 0 : 1, ...noteOf(plan));
+          (toolRuntime as { mcpSmartRouting?: McpSmartRoutingPlan }).mcpSmartRouting = plan;
+        };
         // Put freshly bridged tools into this running session: the live tool array, the `tool_search` index and the agent spec.
         const attachBridgedMcpTools = async (
           bridged: Pick<ChatMcpBridgeResult, "tools" | "diagnostics">
@@ -7660,6 +7675,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           for (const d of bridged.diagnostics) {
             if (d.status === "imported") loadedMcpServers.add(d.name.toLowerCase());
           }
+          replanMcpRouting();
           // Rebuild + re-register so the new tools are in the agent spec + the app registry.
           agent = buildComposedLiveAgent();
           omega.app.registerAgent(agent);
@@ -7809,7 +7825,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 mcpDiagnosticsByName.delete(key);
               }
             }
-            rebuildToolSearchIndex(tools);
+            rebuildToolSearchIndex(tools); replanMcpRouting();
             agent = buildComposedLiveAgent();
             omega.app.registerAgent(agent);
             return { ok: true, note: formatMcpDisabledNote(server.name, removed.length) };
@@ -15270,7 +15286,7 @@ import { withChatTurnAuthor } from "../session-controls.js";
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
 import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
-import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
+import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {

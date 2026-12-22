@@ -10,7 +10,7 @@ import {
   toolSearchResultNames,
 } from "./deferred-tools-provider.js";
 import { decideOrganismWorkflowChoice } from "./organism-workflow-choice.js";
-import { resolveChatToolSurface, CHAT_ORGANISM_FAMILY_TOOL_NAMES } from "./tool-surface.js";
+import { resolveChatToolSurface, CHAT_ORGANISM_FAMILY_TOOL_NAMES, updateMcpToolDeferral } from "./tool-surface.js";
 import { chatWorkflowStatusInspectionControlMessage } from "./workflow-status-inspection-control.js";
 import {
   chatWorkflowTurnRouteControlMessage,
@@ -307,6 +307,63 @@ describe("chat tool surface: pass-through", () => {
   it("leaves a pass the host narrowed on purpose alone", () => {
     const narrowed = request(plain, { agent: { id: CHAT_AGENT_ID, name: "c", instructions: "", model: "f", tools: ["browser_open", "file_read"] } });
     expect(shapeChatToolSurfaceRequest(narrowed, surface)).toBe(narrowed);
+  });
+
+  it("follows MCP servers that join and leave, also in a turn that began before", () => {
+    const late = ["late_a", "late_b"];
+    const live = resolveChatToolSurface({
+      env: {},
+      tools: INVENTORY.map((name) => ({ name })),
+      alwaysVisibleToolNames: MCP,
+    });
+    const shown = (inventory: readonly string[], messages: ModelRequest["messages"] = plain) =>
+      shapeChatToolSurfaceRequest(
+        request(messages, {
+          agent: { id: CHAT_AGENT_ID, name: "c", instructions: "", model: "f", tools: [...inventory] },
+          tools: inventory.map(schema),
+        }),
+        live,
+      ).tools.map((tool) => tool.name);
+    const list = [{ role: "user" as const, content: "list the files" }];
+    const usual = shown(INVENTORY, list);
+    expect(usual).not.toContain("browser_open");
+
+    updateMcpToolDeferral(live, late, { active: true, deferredToolNames: late });
+    expect(shown([...INVENTORY, ...late], list)).toEqual(usual);
+    expect(shown(INVENTORY, list), "a turn that began before they joined").toEqual(usual);
+    const searched = [
+      ...list,
+      { role: "assistant" as const, content: "", toolCalls: [{ id: "s", name: "tool_search", arguments: {} }] },
+      { role: "tool" as const, toolCallId: "s", name: "tool_search", content: JSON.stringify({ results: [{ name: "late_b" }] }) },
+    ];
+    expect(shown([...INVENTORY, ...late], searched)).toEqual([...usual, "late_b"]);
+
+    updateMcpToolDeferral(live, [], undefined);
+    expect(shown(INVENTORY, list), "after they left").toEqual(usual);
+    updateMcpToolDeferral(live, late, { active: false, deferredToolNames: [] });
+    expect(shown([...INVENTORY, ...late], list)).toEqual([...usual, ...late]);
+  });
+
+  it("withholds late tools when nothing was withheld at the start", async () => {
+    let seen: readonly string[] = [];
+    const provider: ModelProvider = {
+      id: "p",
+      supports: ["text"],
+      generate: async (sent) => {
+        seen = sent.tools.map((tool) => tool.name);
+        return { content: "" };
+      },
+    };
+    const live = resolveChatToolSurface({ env: {}, tools: [{ name: "file_read" }] });
+    expect(live.deferred.size).toBe(0);
+    const wrapped = createDeferredToolsProvider(provider, live);
+    updateMcpToolDeferral(live, ["late_a"], { active: true, deferredToolNames: ["late_a"] });
+    const tools = ["file_read", "late_a"];
+    await wrapped.generate(request([{ role: "user", content: "read it" }], {
+      agent: { id: CHAT_AGENT_ID, name: "c", instructions: "", model: "f", tools },
+      tools: tools.map(schema),
+    }));
+    expect(seen).toEqual(["file_read"]);
   });
 
   it("returns the provider unchanged on the full surface", () => {
