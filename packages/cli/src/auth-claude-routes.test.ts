@@ -575,6 +575,40 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
     expect(savedDefault()).toEqual({ backend: "openai", model: defaultModelForVendor("openai", "apiKey") });
   });
 
+  it("switches the default to a vendor stored only in providers.json", async () => {
+    const provStore = new OmegaProviderStore({ dir: home });
+    await provStore.addAccount({
+      providerId: "mistral",
+      label: "Mistral",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(["mistral", "kept", "provider", "key", "5151"].join("-"), "mistral-api-key")
+      },
+      makeDefault: true
+    });
+    const r = io();
+    expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(savedDefault()).toEqual({ backend: "mistral", model: defaultModelForVendor("mistral", "apiKey") });
+  });
+
+  it("switches the default to a vendor stored only in auth.json", async () => {
+    const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
+    saveProviderCredential(
+      {
+        provider: "openai",
+        authMethod: "api_key",
+        accessToken: ["openai", "kept", "keyring", "key", "6262"].join("-")
+      },
+      env
+    );
+    const r = io();
+    expect(await authCommand(["logout", "--claude-token", "--yes"], r.io)).toBe(0);
+    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(savedDefault()).toEqual({ backend: "openai", model: defaultModelForVendor("openai", "apiKey") });
+  });
+
   it("clears the default when no other vendor is stored", async () => {
     expect(await authCommand(["logout", "--claude-token", "--yes"], io().io)).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
@@ -613,3 +647,5 @@ describe("omega auth logout --claude-token and the saved default backend", () =>
 });
 
 import { defaultModelForVendor } from "./connect/backend.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
+import { saveProviderCredential } from "./auth/keyring.js";

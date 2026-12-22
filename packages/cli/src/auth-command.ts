@@ -6,7 +6,7 @@ import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import {
   OmegaConnectStore,
-  isTosAcknowledgedForVendor,
+  connectHomeDir, isTosAcknowledgedForVendor,
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
@@ -755,8 +755,8 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
     if (code === 0 && repairStaleDefault) {
       const remaining = await store.load().catch(() => undefined);
       if (remaining !== undefined && remaining.credentials.anthropic === undefined && !(await anthropicStillResolves(store, env))) {
-        const fallbackVendor = VENDORS.find(
-          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined
+        const fallbackVendor = await findFallbackLogoutVendor(
+          "anthropic", remaining, logoutProviderStore(store, env), env
         );
         repairDefaultUserChatBackendOnLogout(
           store.dir,
@@ -818,23 +818,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   }
   // Repair global default backend in config.json if it pointed at the removed vendor so other projects stay usable.
   const remaining = await store.load();
-  let fallbackVendor: ConnectVendor | undefined = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined);
-  if (fallbackVendor === undefined) {
-    for (const candidate of VENDORS) {
-      if (candidate === vendor) continue;
-      const acctList = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
-      if (acctList.length > 0) {
-        fallbackVendor = candidate;
-        break;
-      }
-      const candidateAuthId = normalizeProviderId(candidate);
-      const keyringCred = candidateAuthId !== undefined ? getProviderCredential(candidateAuthId, env) : undefined;
-      if (keyringCred !== undefined) {
-        fallbackVendor = candidate;
-        break;
-      }
-    }
-  }
+  const fallbackVendor = await findFallbackLogoutVendor(vendor, remaining, providerStore, env);
   repairDefaultUserChatBackendOnLogout(
     store.dir,
     vendor,
@@ -848,6 +832,22 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (removedFromKeyring) removedLocations.push("auth.json");
   writeOut(io, `Removed ${vendor} credential from ${removedLocations.join(", ")}.\n`);
   return 0;
+}
+
+async function findFallbackLogoutVendor(
+  removedVendor: ConnectVendor,
+  remaining: Awaited<ReturnType<OmegaConnectStore["load"]>>,
+  providerStore: OmegaProviderStore, env: NodeJS.ProcessEnv
+): Promise<ConnectVendor | undefined> {
+  const fromConnect = VENDORS.find((v) => v !== removedVendor && remaining.credentials[v] !== undefined);
+  if (fromConnect !== undefined) return fromConnect;
+  for (const candidate of VENDORS) {
+    if (candidate === removedVendor) continue;
+    if ((await providerStore.accountsFor(candidate).catch(() => [])).some((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1")) return candidate;
+    const candidateAuthId = normalizeProviderId(candidate);
+    if (candidateAuthId !== undefined && getProviderCredential(candidateAuthId, env) !== undefined) return candidate;
+  }
+  return undefined;
 }
 
 async function authLogin(
@@ -1723,4 +1723,10 @@ import { verifyVendorApiKey } from "./providers/live-key-check.js";
 async function anthropicStillResolves(store: OmegaConnectStore, env: NodeJS.ProcessEnv): Promise<boolean> {
   const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => "threw" as const);
   return resolved === "threw" || resolved.ok === true;
+}
+
+function logoutProviderStore(store: OmegaConnectStore, env: NodeJS.ProcessEnv): OmegaProviderStore {
+  const fromEnv = new OmegaProviderStore({ env });
+  const defaultFromEnv = new OmegaProviderStore({ env, dir: connectHomeDir(env) });
+  return fromEnv.file !== defaultFromEnv.file ? fromEnv : new OmegaProviderStore({ env, dir: store.dir });
 }
