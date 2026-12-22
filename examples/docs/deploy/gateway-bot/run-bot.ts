@@ -35,6 +35,8 @@ function readLog(file: string): LogEntry[] {
   return readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as LogEntry);
 }
 
+let runs = 0;
+
 /**
  * Start `omega gateway <args>` in `cwd`, deliver `updates`, wait until each is replied to or ignored,
  * then stop it with `signal`. `logFile` must be new for each run.
@@ -65,6 +67,7 @@ export function runBot(options: {
       TELEGRAM_BOT_TOKEN: "123456:FAKE-TOKEN",
       FAKE_TELEGRAM_LOG: logFile,
       FAKE_TELEGRAM_UPDATES: JSON.stringify(updates),
+      FAKE_TELEGRAM_FIRST_MESSAGE_ID: String((runs += 1) * 100), // as in Telegram, no id repeats after a restart
       ...env
     }
   });
