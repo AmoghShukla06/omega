@@ -2736,7 +2736,7 @@ What each Omega surface shows for a long command is in [Approvals and human in t
 
 A command's environment holds the caller's `env` entries, each one the map holds itself, and what the policy and the defaults add.
 
-For `LocalSandbox` and `DockerSandbox` that is the policy's own `env`, its `secretEnv` names and, when the policy sets `inheritEnv: true`, every host variable.
+For `LocalSandbox` and `DockerSandbox` that is the policy's own `env`, its `secretEnv` names and, when the policy sets `inheritEnv: true`, the host variables that [`inheritEnv` passes](#env-inheritenv-and-secretenv).
 
 Without `inheritEnv`, `LocalSandbox` adds the minimal host variables `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `SystemRoot` and `WINDIR` (and its private temp directory's variables with `tempDirectory: "private"`), and `DockerSandbox` sets `HOME=/tmp` in the container.
 

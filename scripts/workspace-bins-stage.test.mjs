@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { loadDistribution } from "./release/coordinates.mjs";
+import { REVIEWED_COMPUTED_IMPORTS } from "./release/runtime-imports.mjs";
 import { stageLibrary, stagedRuntimeLoads } from "./release/stage-npm.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -23,11 +24,21 @@ for (const name of readdirSync(path.join(root, "packages"))) {
     mkdirSync(path.join(pkg, "dist"), { recursive: true });
     cpSync(path.join(dir, "bin"), path.join(pkg, "bin"), { recursive: true });
     writeFileSync(path.join(scratch, "LICENSE"), "Apache-2.0\n");
+    // Staging builds the registry page from the package's own README and refuses a package without one.
+    cpSync(path.join(dir, "README.md"), path.join(pkg, "README.md"));
     writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
     for (const bin of Object.values(manifest.bin)) {
       const target = readFileSync(path.join(dir, bin), "utf8").match(/await import\("(\.\.\/dist\/[^"/]+\.js)"\)/)?.[1];
       assert.ok(target);
-      writeFileSync(path.resolve(pkg, "bin", target), 'console.log("staged command executed");\n');
+      const command = path.resolve(pkg, "bin", target);
+      // The runtime-load check requires each reviewed computed import to be present at its line, so the stand-in has it too.
+      const lines = [];
+      for (const entry of REVIEWED_COMPUTED_IMPORTS) {
+        if (entry.artifact !== manifest.name || path.join(pkg, entry.file ?? "") !== command) continue;
+        while (lines.length < entry.line - 1) lines.push("");
+        lines.push(`export const reviewed${entry.line} = (${entry.argument}) => ${entry.call}(${entry.argument});`);
+      }
+      writeFileSync(command, [...lines, 'console.log("staged command executed");', ""].join("\n"));
     }
     const staged = await stageLibrary(distribution, { repoRoot: scratch, workspaceName: manifest.name, version: "0.0.1", outDir: path.join(scratch, "stage") });
     const shipped = JSON.parse(readFileSync(path.join(staged.stageDir, "package.json"), "utf8"));
