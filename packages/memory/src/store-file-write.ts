@@ -731,3 +731,15 @@ export function holdStoreRootForReadSync(target: string): HeldStoreDirectory | u
   if (pin === undefined) return undefined;
   try { return HeldStoreDirectory.openSync(directory, pin); } catch (error) { throw error instanceof StoreFileRefusedError ? new StoreFileRefusedError(error.reason, "read") : error; }
 }
+
+// ---- a write in the directory an object other than a record store pinned (`pinned-store-file.ts`) ----
+/** The pin that goes with an options object of `writeFileExclusively`. Kept beside the object, so the public options stay as they are. */
+const WRITE_PINS = new WeakMap<object, StoreDirectoryPin>();
+/** Options that make `writeFileExclusively` write only in the directory `pin` names, as `pinnedRoot` does for a record store's root. */
+export function pinnedWriteOptions(pin: StoreDirectoryPin): { readonly pinnedRoot: true } {
+  const options = Object.freeze({ pinnedRoot: true as const });
+  WRITE_PINS.set(options, pin);
+  return options;
+}
+/** The pin {@link pinnedWriteOptions} put with `options`, if any. */
+export function writePinOf(options: object): StoreDirectoryPin | undefined { return WRITE_PINS.get(options); }

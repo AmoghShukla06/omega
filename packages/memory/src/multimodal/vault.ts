@@ -18,13 +18,13 @@ import {
   chmodSync,
   closeSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
   renameSync,
-  statSync,
   unlinkSync,
   writeSync
 } from "node:fs";
@@ -33,6 +33,8 @@ import type { MemorySourceModality } from "../ingest/connector-types.js";
 import type { MemoryDocumentBinding } from "../ingest/types.js";
 import { ownField, regExpTester } from "../internal/own-fields.js";
 import { verifiablyDeleteMemory, type MemoryDeletionReceipt, type VerifiableDeleteOptions } from "../memory-deletion.js";
+import { PinnedStoreDirectory } from "../pinned-store-file.js";
+import { HeldStoreDirectory, StoreFileRefusedError } from "../store-file-write.js";
 import type { MemoryStore } from "../stores/memory.js";
 import type { MemoryScope } from "../types.js";
 import {
@@ -220,11 +222,7 @@ function assertRefMatchesTenant(artifactRef: string, tenant: MediaVaultTenant): 
   const normalized = normalizeMediaVaultTenant(tenant);
   const parsed = parseMediaArtifactRef(artifactRef);
   if (parsed.tenantHash !== normalized.tenantHash) {
-    throw new MultimodalMediaError(
-      "MM_TENANT_FORBIDDEN",
-      `Cross-tenant media artifact access denied for "${artifactRef}" (403 Forbidden).`,
-      { httpStatus: 403, details: { artifactRef } }
-    );
+    throw crossTenant(artifactRef);
   }
   return { ...normalized, sha256: parsed.sha256 };
 }
@@ -423,18 +421,36 @@ export class InMemoryMediaVault implements MediaVault {
   }
 }
 
-function writeFileAtomically0600(targetPath: string, data: Uint8Array): void {
-  const dir = path.dirname(targetPath);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmpPath = `${targetPath}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+/** The bytes of `name` in the partition `held`; undefined when there is no such file. */
+function readHeldFile(held: HeldStoreDirectory, name: string): Buffer | undefined {
+  let fd: number;
+  try {
+    fd = openSync(held.entry(name), "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  try {
+    held.refuseMovedReadSync();
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Replace `name` in the partition `held` in one step. A partition that moved meanwhile is refused, and no file of the one that took its place changes. */
+function writeFileAtomically0600(held: HeldStoreDirectory, name: string, data: Uint8Array): void {
+  const tmpName = `${name}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+  const tmpPath = held.entry(tmpName);
   let fd: number | undefined;
   try {
     fd = openSync(tmpPath, "wx", 0o600);
+    held.verifyOpenedSync(fd, tmpName);
     let offset = 0;
     while (offset < data.byteLength) {
       const written = writeSync(fd, data, offset, data.byteLength - offset);
       if (written <= 0) {
-        throw new Error(`Short write while persisting "${targetPath}".`);
+        throw new Error(`Short write while persisting "${name}".`);
       }
       offset += written;
     }
@@ -442,8 +458,10 @@ function writeFileAtomically0600(targetPath: string, data: Uint8Array): void {
     closeSync(fd);
     fd = undefined;
     chmodSync(tmpPath, 0o600);
-    renameSync(tmpPath, targetPath);
-    chmodSync(targetPath, 0o600);
+    const before = held.identityOfSync(name);
+    renameSync(tmpPath, held.entry(name));
+    held.refuseUnlandedSync(name, before);
+    chmodSync(held.entry(name), 0o600);
   } catch (error) {
     if (fd !== undefined) {
       try { closeSync(fd); } catch { /* ignore cleanup close error */ }
@@ -455,15 +473,19 @@ function writeFileAtomically0600(targetPath: string, data: Uint8Array): void {
   }
 }
 
-function cryptographicOverwriteAndUnlink(filePath: string): boolean {
-  if (!existsSync(filePath)) {
-    return false;
+/** Overwrite and remove `name` in the partition `held`. The opened file is checked to be that entry before a byte of it changes. */
+function cryptographicOverwriteAndUnlink(held: HeldStoreDirectory, name: string): boolean {
+  let fd: number;
+  try {
+    fd = openSync(held.entry(name), "r+");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
   }
-  const size = statSync(filePath).size;
-  if (size > 0) {
-    let fd: number | undefined;
-    try {
-      fd = openSync(filePath, "r+");
+  try {
+    const opened = held.verifyOpenedSync(fd, name);
+    const size = fstatSync(fd).size;
+    if (size > 0) {
       const chunkSize = Math.min(size, 64 * 1024);
       const randomPass = randomBytes(chunkSize);
       const zeroPass = new Uint8Array(chunkSize);
@@ -476,15 +498,12 @@ function cryptographicOverwriteAndUnlink(filePath: string): boolean {
         }
         fsyncSync(fd);
       }
-      closeSync(fd);
-      fd = undefined;
-    } finally {
-      if (fd !== undefined) {
-        try { closeSync(fd); } catch { /* ignore */ }
-      }
     }
+    if (!held.holdsSync(name, opened)) throw new StoreFileRefusedError("outside_store_root");
+  } finally {
+    closeSync(fd);
   }
-  unlinkSync(filePath);
+  unlinkSync(held.entry(name));
   return true;
 }
 
@@ -494,9 +513,13 @@ function cryptographicOverwriteAndUnlink(filePath: string): boolean {
  * Partition layout: `<rootDir>/<orgPartition>/<workspacePartition>/<tenantHash>/<sha256>.blob`
  * and `<sha256>.meta.json`, all written atomically with `openSync(0o600) + fsyncSync + renameSync`.
  * Cryptographic erasure overwrites blobs with random + zero bytes + fsync before unlinking.
+ *
+ * The vault keeps to the root directory it was opened on: once another directory is at that path, every operation is refused
+ * (`MEM_STORE_FILE_REFUSED`) until a new vault is opened there. An artifact whose metadata names another tenant is not served, changed or erased.
  */
 export class FileSystemMediaVault implements MediaVault {
   readonly rootDir: string;
+  private readonly root: PinnedStoreDirectory;
 
   constructor(rootDir: string) {
     if (typeof rootDir !== "string" || rootDir.trim().length === 0) {
@@ -504,33 +527,65 @@ export class FileSystemMediaVault implements MediaVault {
     }
     this.rootDir = path.resolve(rootDir);
     mkdirSync(this.rootDir, { recursive: true, mode: 0o700 });
+    this.root = new PinnedStoreDirectory(this.rootDir);
   }
 
-  private tenantDir(normalized: { readonly orgPartition: string; readonly workspacePartition: string; readonly tenantHash: string }): string {
-    return path.join(this.rootDir, normalized.orgPartition, normalized.workspacePartition, normalized.tenantHash);
+  /**
+   * Run `use` on the tenant's partition with the vault's root and the partition held, so every file of the operation is in that one partition whatever
+   * their paths name meanwhile. `put` creates a missing partition; otherwise `absent` answers for it. An operation that saved a file ends with a check
+   * that the root is still at its path, so a success is an artifact a reader finds.
+   */
+  private inPartition<T>(
+    tenant: NormalizedTenant,
+    operation: "read" | "put" | "update" | "erase",
+    absent: () => T,
+    use: (held: HeldStoreDirectory) => T
+  ): T {
+    const isMissing = (error: unknown): boolean => operation !== "put" && (error as NodeJS.ErrnoException).code === "ENOENT";
+    if (operation === "put") mkdirSync(this.rootDir, { recursive: true, mode: 0o700 });
+    let root: HeldStoreDirectory;
+    try {
+      root = this.root.hold(operation === "read" ? "read" : "write");
+    } catch (error) {
+      if (isMissing(error)) return absent();
+      throw error;
+    }
+    let held: HeldStoreDirectory | undefined;
+    try {
+      const directory = root.entry(path.join(tenant.orgPartition, tenant.workspacePartition, tenant.tenantHash));
+      if (operation === "put") mkdirSync(directory, { recursive: true, mode: 0o700 });
+      try {
+        held = HeldStoreDirectory.openSync(`${directory}/.`, null); // `/.`: a partition an operator keeps behind a link stays usable
+      } catch (error) {
+        if (isMissing(error)) return absent();
+        throw error;
+      }
+      root.refuseMovedReadSync(); // by path: the partition was opened under the pinned root
+      const result = use(held);
+      if (operation === "put" || operation === "update") root.refuseMovedSync("confirm");
+      return result;
+    } catch (error) {
+      throw root.namedByPath(held === undefined ? error : held.namedByPath(error));
+    } finally {
+      held?.closeSync();
+      root.closeSync();
+    }
   }
 
-  private pathsFor(
-    normalized: { readonly orgPartition: string; readonly workspacePartition: string; readonly tenantHash: string },
-    sha256: string
-  ): { readonly blobPath: string; readonly metaPath: string } {
-    const dir = this.tenantDir(normalized);
-    return {
-      blobPath: path.join(dir, `${sha256}.blob`),
-      metaPath: path.join(dir, `${sha256}.meta.json`)
-    };
+  private readMeta(held: HeldStoreDirectory, name: string): MediaArtifactMeta | undefined {
+    const raw = readHeldFile(held, name);
+    return raw === undefined ? undefined : cloneMeta(JSON.parse(raw.toString("utf8")) as MediaArtifactMeta);
   }
 
-  private readMeta(metaPath: string): MediaArtifactMeta | undefined {
-    if (!existsSync(metaPath)) return undefined;
-    const raw = readFileSync(metaPath, "utf8");
-    const parsed = JSON.parse(raw) as MediaArtifactMeta;
-    return cloneMeta(parsed);
+  /** The metadata of one artifact the caller named; refused when it was written for another tenant. */
+  private readOwnMeta(held: HeldStoreDirectory, sha256: string, tenant: NormalizedTenant): MediaArtifactMeta | undefined {
+    const meta = this.readMeta(held, `${sha256}.meta.json`);
+    if (meta !== undefined && meta.tenantKey !== tenant.tenantKey) throw crossTenant(buildArtifactRef(tenant.tenantHash, sha256));
+    return meta;
   }
 
-  private writeMeta(metaPath: string, meta: MediaArtifactMeta): void {
-    const encoded = new TextEncoder().encode(JSON.stringify(meta, null, 2));
-    writeFileAtomically0600(metaPath, encoded);
+  private writeMeta(held: HeldStoreDirectory, sha256: string, meta: MediaArtifactMeta): void {
+    writeFileAtomically0600(held, `${sha256}.meta.json`, new TextEncoder().encode(JSON.stringify(meta, null, 2)));
   }
 
   async put(input: MediaVaultPutInput): Promise<MediaArtifactMeta> {
@@ -544,77 +599,71 @@ export class FileSystemMediaVault implements MediaVault {
 
     const sha256 = createHash("sha256").update(input.bytes).digest("hex");
     const artifactRef = buildArtifactRef(normalized.tenantHash, sha256);
-    const { blobPath, metaPath } = this.pathsFor(normalized, sha256);
+    const notFound = (): MediaArtifactMeta => { throw artifactNotFound(artifactRef); };
+    return this.inPartition(normalized, "put", notFound, (held) => {
+      const existing = this.readOwnMeta(held, sha256, normalized);
+      if (existing !== undefined && existsSync(held.entry(`${sha256}.blob`))) {
+        const mergedIds = mergeRecordIds(existing.recordIds, input.recordIds);
+        const updated: MediaArtifactMeta = {
+          ...existing,
+          recordIds: mergedIds,
+          refCount: mergedIds.length
+        };
+        this.writeMeta(held, sha256, updated);
+        return cloneMeta(updated);
+      }
 
-    const existing = this.readMeta(metaPath);
-    if (existing !== undefined && existsSync(blobPath)) {
-      const mergedIds = mergeRecordIds(existing.recordIds, input.recordIds);
-      const updated: MediaArtifactMeta = {
-        ...existing,
-        recordIds: mergedIds,
-        refCount: mergedIds.length
+      const recordIds = uniqueNonEmptyStrings(input.recordIds);
+      const meta: MediaArtifactMeta = {
+        artifactRef,
+        sha256,
+        tenantKey: normalized.tenantKey,
+        format: detected.format,
+        mediaType: detected.mediaType,
+        modality: detected.modality,
+        byteLength: input.bytes.byteLength,
+        ...(input.filename !== undefined ? { filename: input.filename } : {}),
+        createdAt: (input.now ?? (() => new Date().toISOString()))(),
+        recordIds,
+        refCount: recordIds.length
       };
-      this.writeMeta(metaPath, updated);
-      return cloneMeta(updated);
-    }
-
-    const recordIds = uniqueNonEmptyStrings(input.recordIds);
-    const meta: MediaArtifactMeta = {
-      artifactRef,
-      sha256,
-      tenantKey: normalized.tenantKey,
-      format: detected.format,
-      mediaType: detected.mediaType,
-      modality: detected.modality,
-      byteLength: input.bytes.byteLength,
-      ...(input.filename !== undefined ? { filename: input.filename } : {}),
-      createdAt: (input.now ?? (() => new Date().toISOString()))(),
-      recordIds,
-      refCount: recordIds.length
-    };
-    writeFileAtomically0600(blobPath, input.bytes);
-    this.writeMeta(metaPath, meta);
-    return cloneMeta(meta);
+      writeFileAtomically0600(held, `${sha256}.blob`, input.bytes);
+      this.writeMeta(held, sha256, meta);
+      return cloneMeta(meta);
+    });
   }
 
   async get(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaVaultReadResult> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    const { blobPath, metaPath } = this.pathsFor(resolved, resolved.sha256);
-    const meta = this.readMeta(metaPath);
-    if (meta === undefined || !existsSync(blobPath)) {
-      throw new MultimodalMediaError("MM_ARTIFACT_NOT_FOUND", `Media artifact "${artifactRef}" not found.`, {
-        httpStatus: 404,
-        details: { artifactRef }
-      });
-    }
-    const buf = readFileSync(blobPath);
-    return {
-      meta,
-      bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-    };
+    const notFound = (): MediaVaultReadResult => { throw artifactNotFound(artifactRef); };
+    return this.inPartition(resolved, "read", notFound, (held) => {
+      const meta = this.readOwnMeta(held, resolved.sha256, resolved);
+      const buf = meta === undefined ? undefined : readHeldFile(held, `${resolved.sha256}.blob`);
+      if (meta === undefined || buf === undefined) return notFound();
+      return {
+        meta,
+        bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+      };
+    });
   }
 
   async head(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaArtifactMeta | undefined> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    const { blobPath, metaPath } = this.pathsFor(resolved, resolved.sha256);
-    if (!existsSync(blobPath)) return undefined;
-    return this.readMeta(metaPath);
+    return this.inPartition(resolved, "read", (): MediaArtifactMeta | undefined => undefined, (held) =>
+      existsSync(held.entry(`${resolved.sha256}.blob`)) ? this.readOwnMeta(held, resolved.sha256, resolved) : undefined);
   }
 
   async attachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<MediaArtifactMeta> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    const { blobPath, metaPath } = this.pathsFor(resolved, resolved.sha256);
-    const existing = this.readMeta(metaPath);
-    if (existing === undefined || !existsSync(blobPath)) {
-      throw new MultimodalMediaError("MM_ARTIFACT_NOT_FOUND", `Media artifact "${artifactRef}" not found.`, {
-        httpStatus: 404,
-        details: { artifactRef }
-      });
-    }
-    const merged = mergeRecordIds(existing.recordIds, recordIds);
-    const updated: MediaArtifactMeta = { ...existing, recordIds: merged, refCount: merged.length };
-    this.writeMeta(metaPath, updated);
-    return cloneMeta(updated);
+    const notFound = (): MediaArtifactMeta => { throw artifactNotFound(artifactRef); };
+    return this.inPartition(resolved, "update", notFound, (held) => {
+      const existing = this.readOwnMeta(held, resolved.sha256, resolved);
+      if (existing === undefined || !existsSync(held.entry(`${resolved.sha256}.blob`))) return notFound();
+      const merged = mergeRecordIds(existing.recordIds, recordIds);
+      const updated: MediaArtifactMeta = { ...existing, recordIds: merged, refCount: merged.length };
+      this.writeMeta(held, resolved.sha256, updated);
+      return cloneMeta(updated);
+    });
   }
 
   async detachRecords(
@@ -623,55 +672,46 @@ export class FileSystemMediaVault implements MediaVault {
     recordIds: readonly string[]
   ): Promise<{ readonly remainingRefs: number; readonly erased: boolean }> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    const { blobPath, metaPath } = this.pathsFor(resolved, resolved.sha256);
-    const existing = this.readMeta(metaPath);
-    if (existing === undefined) {
-      return { remainingRefs: 0, erased: false };
-    }
-    const removeSet = new Set(uniqueNonEmptyStrings(recordIds));
-    const remaining = existing.recordIds.filter((id) => !removeSet.has(id));
-    if (remaining.length === 0) {
-      cryptographicOverwriteAndUnlink(blobPath);
-      cryptographicOverwriteAndUnlink(metaPath);
-      return { remainingRefs: 0, erased: true };
-    }
-    const updated: MediaArtifactMeta = { ...existing, recordIds: remaining, refCount: remaining.length };
-    this.writeMeta(metaPath, updated);
-    return { remainingRefs: remaining.length, erased: false };
+    const nothing = (): { readonly remainingRefs: number; readonly erased: boolean } => ({ remainingRefs: 0, erased: false });
+    return this.inPartition(resolved, "erase", nothing, (held) => {
+      const existing = this.readOwnMeta(held, resolved.sha256, resolved);
+      if (existing === undefined) return nothing();
+      const removeSet = new Set(uniqueNonEmptyStrings(recordIds));
+      const remaining = existing.recordIds.filter((id) => !removeSet.has(id));
+      if (remaining.length === 0) {
+        cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
+        cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.meta.json`);
+        return { remainingRefs: 0, erased: true };
+      }
+      this.writeMeta(held, resolved.sha256, { ...existing, recordIds: remaining, refCount: remaining.length });
+      return { remainingRefs: remaining.length, erased: false };
+    });
   }
 
   async eraseForRecords(recordIds: readonly string[], tenant: MediaVaultTenant): Promise<MediaVaultCascadeEraseResult> {
     const normalized = normalizeMediaVaultTenant(tenant);
-    const dir = this.tenantDir(normalized);
     const removeSet = new Set(uniqueNonEmptyStrings(recordIds));
     const erasedArtifactRefs: string[] = [];
     const retainedArtifactRefs: string[] = [];
 
-    if (!existsSync(dir)) {
-      return {
-        detachedRecordIds: [...removeSet].sort(),
-        erasedArtifactRefs,
-        retainedArtifactRefs
-      };
-    }
-
-    for (const file of readdirSync(dir)) {
-      if (!file.endsWith(".meta.json")) continue;
-      const metaPath = path.join(dir, file);
-      const info = this.readMeta(metaPath);
-      if (info === undefined) continue;
-      if (!info.recordIds.some((id) => removeSet.has(id))) continue;
-      const remaining = info.recordIds.filter((id) => !removeSet.has(id));
-      const { blobPath } = this.pathsFor(normalized, info.sha256);
-      if (remaining.length === 0) {
-        cryptographicOverwriteAndUnlink(blobPath);
-        cryptographicOverwriteAndUnlink(metaPath);
-        erasedArtifactRefs.push(info.artifactRef);
-      } else {
-        this.writeMeta(metaPath, { ...info, recordIds: remaining, refCount: remaining.length });
-        retainedArtifactRefs.push(info.artifactRef);
+    this.inPartition(normalized, "erase", () => undefined, (held) => {
+      for (const file of readdirSync(held.entry("."))) {
+        if (!file.endsWith(".meta.json")) continue;
+        const info = this.readMeta(held, file);
+        if (info === undefined || info.tenantKey !== normalized.tenantKey) continue;
+        if (!info.recordIds.some((id) => removeSet.has(id))) continue;
+        const remaining = info.recordIds.filter((id) => !removeSet.has(id));
+        const sha256 = file.slice(0, -".meta.json".length);
+        if (remaining.length === 0) {
+          cryptographicOverwriteAndUnlink(held, `${sha256}.blob`);
+          cryptographicOverwriteAndUnlink(held, file);
+          erasedArtifactRefs.push(info.artifactRef);
+        } else {
+          this.writeMeta(held, sha256, { ...info, recordIds: remaining, refCount: remaining.length });
+          retainedArtifactRefs.push(info.artifactRef);
+        }
       }
-    }
+    });
 
     return {
       detachedRecordIds: [...removeSet].sort(),
@@ -682,28 +722,44 @@ export class FileSystemMediaVault implements MediaVault {
 
   async eraseArtifact(artifactRef: string, tenant: MediaVaultTenant): Promise<boolean> {
     const resolved = assertRefMatchesTenant(artifactRef, tenant);
-    const { blobPath, metaPath } = this.pathsFor(resolved, resolved.sha256);
-    const blobRemoved = cryptographicOverwriteAndUnlink(blobPath);
-    const metaRemoved = cryptographicOverwriteAndUnlink(metaPath);
-    return blobRemoved || metaRemoved;
+    return this.inPartition(resolved, "erase", () => false, (held) => {
+      try {
+        this.readOwnMeta(held, resolved.sha256, resolved);
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error; // unreadable metadata does not keep an artifact from being erased
+      }
+      const blobRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.blob`);
+      const metaRemoved = cryptographicOverwriteAndUnlink(held, `${resolved.sha256}.meta.json`);
+      return blobRemoved || metaRemoved;
+    });
   }
 
   async list(tenant: MediaVaultTenant): Promise<readonly MediaArtifactMeta[]> {
     const normalized = normalizeMediaVaultTenant(tenant);
-    const dir = this.tenantDir(normalized);
-    if (!existsSync(dir)) {
-      return [];
-    }
-    const out: MediaArtifactMeta[] = [];
-    for (const file of readdirSync(dir)) {
-      if (!file.endsWith(".meta.json")) continue;
-      const meta = this.readMeta(path.join(dir, file));
-      if (meta !== undefined) {
-        out.push(meta);
-      }
-    }
+    const out = this.inPartition(normalized, "read", (): MediaArtifactMeta[] => [], (held) =>
+      readdirSync(held.entry("."))
+        .filter((file) => file.endsWith(".meta.json"))
+        .map((file) => this.readMeta(held, file))
+        .filter((meta): meta is MediaArtifactMeta => meta?.tenantKey === normalized.tenantKey));
     return out.sort((a, b) => a.artifactRef.localeCompare(b.artifactRef));
   }
+}
+
+type NormalizedTenant = ReturnType<typeof normalizeMediaVaultTenant>;
+
+function artifactNotFound(artifactRef: string): MultimodalMediaError {
+  return new MultimodalMediaError("MM_ARTIFACT_NOT_FOUND", `Media artifact "${artifactRef}" not found.`, {
+    httpStatus: 404,
+    details: { artifactRef }
+  });
+}
+
+function crossTenant(artifactRef: string): MultimodalMediaError {
+  return new MultimodalMediaError(
+    "MM_TENANT_FORBIDDEN",
+    `Cross-tenant media artifact access denied for "${artifactRef}" (403 Forbidden).`,
+    { httpStatus: 403, details: { artifactRef } }
+  );
 }
 
 /** Combined proof receipt for cascading memory + media-vault cryptographic erasure. */
