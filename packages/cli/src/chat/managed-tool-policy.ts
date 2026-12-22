@@ -75,13 +75,15 @@ export function managedPathArguments(value: unknown): string[] {
 
 /**
  * Every one-word string an argument carries at any depth, whatever its key (`{ input: "x/y" }`), and
- * every nested object key (`{ changes: { "x/y": "…" } }`). The call's own parameter names are not read.
+ * every nested object key (`{ changes: { "x/y": "…" } }`). A `file:` URL counts whatever spaces it
+ * holds (`file:///x#a b`, `file:///a b/../x`): a URL parser still reads its path. The call's own
+ * parameter names are not read.
  */
 export function managedArgumentMentions(value: unknown): string[] {
   const found: string[] = [];
   eachArgumentText(value, (text) => {
     const input = urlInput(text);
-    if (!regExpTest(/\s/u, input) || regExpTest(CONTROL, input))
+    if (!regExpTest(/\s/u, input) || regExpTest(CONTROL, input) || regExpTest(FILE_URL, input))
       found.push(...pathOfArgument(input));
   });
   return found;

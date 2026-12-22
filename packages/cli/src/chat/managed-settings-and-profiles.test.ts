@@ -676,6 +676,25 @@ describe("Managed settings layer and named permission profiles", () => {
         expect(viaArgs(fileTools, toolName, args), JSON.stringify(args)).toBe("deny");
       }
       expect(viaArgs({ allow: ["fetch"] }, "fetch", { input: "src/a\u0000.ts" })).toBe("allow");
+      // A `file:` URL is read whatever spaces it holds: the URL parser still finds its path.
+      for (const uri of [
+        `file://${root}/build/secrets/token.txt#a b`,
+        `file://${root}/build/secrets/token.txt?x y`,
+        `file://${root}/a b/../build/secrets/token.txt`,
+        `FILE://${root}/a b/%2E%2E/build/secrets/token.txt`,
+        `file://${root}/build/secrets/token.txt#a\u00a0b`,
+        `file://${root}/build/secrets/token.txt?x\u2028y`,
+        "file:build/secrets/token.txt#a b",
+        "file://build/secrets/token.txt?x y",
+      ]) {
+        for (const args of [{ input: uri }, { url: uri }, { uri }, { options: { body: [uri] } }]) {
+          expect(viaArgs(fileTools, "fetch", args), JSON.stringify(args)).toBe("deny");
+        }
+      }
+      // Prose with spaces is still not read as a path.
+      const prose = { input: "summarise build/secrets/token.txt for me" };
+      expect(managedArgumentMentions(prose)).toEqual([]);
+      expect(viaArgs(fileTools, "fetch", prose)).toBe("allow");
       expect(managedArgumentMentions({ input: `fi\tle://${root}/src/a.ts` })).toEqual([
         `${root}/src/a.ts`,
       ]);
