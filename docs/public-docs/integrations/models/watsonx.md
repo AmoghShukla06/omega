@@ -248,7 +248,7 @@ The options: `packages/core/src/watsonx-chat.ts:42-99`. The checks when the prov
 > **Limits.**
 > - CI replays scripted IBM Cloud and watsonx.ai responses, so a change in either API is not caught by these tests.
 > - Only IBM Cloud's API-key exchange is built in. IBM Cloud Pak for Data and other self-managed installs need the `token` option.
-> - Without a spend budget no `max_tokens` is sent from the prefix, so the length of an answer is the model's default.
+> - Without a spend budget or a run's `modelSettings.maxOutputTokens` or `pidBudgetController`, no `max_tokens` is sent from the prefix, so the length of an answer is the model's default.
 > - Omega has no price for watsonx.ai models: a spend budget needs your price for each model id.
 > - The `reasoning_content` a reasoning model returns is not read.
 > - `top_p`, stop sequences, `time_limit` and watsonx.ai's guardrails are not sent.

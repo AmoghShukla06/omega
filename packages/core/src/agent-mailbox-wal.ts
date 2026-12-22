@@ -91,6 +91,13 @@ export interface MailboxStoreSnapshotPayload {
   readonly supersededIds?: readonly string[];
 }
 
+export type MailboxClaimAuthorizer = (
+  session: AgentMailboxSession,
+  recipientId: string | undefined,
+  claimerId: string,
+  caller: AgentReference | AgentEndpoint | undefined,
+) => void;
+
 export interface MailboxCodec {
   readonly isSession: (value: unknown) => value is AgentMailboxSession;
   readonly isDelivery: (value: unknown) => value is AgentMailboxDelivery;
@@ -299,6 +306,25 @@ function upsertSessionInState(state: MailboxFileState, session: AgentMailboxSess
   state.sessions.set(session.id, session);
 }
 
+function recoverySupersededId(
+  deliveries: ReadonlyMap<string, AgentMailboxDelivery>,
+  delivery: AgentMailboxDelivery,
+): string | undefined {
+  const from = delivery.metadata !== undefined ? ownField(delivery.metadata, "recoveryRedeliveredFrom") : undefined;
+  if (typeof from !== "string" || delivery.parentDeliveryId !== from) return undefined;
+  const original = deliveries.get(from);
+  if (
+    original === undefined ||
+    original.id === delivery.id ||
+    delivery.sessionId !== original.sessionId ||
+    delivery.message.from.id !== original.message.from.id ||
+    delivery.message.to.id !== original.message.to.id
+  ) {
+    return undefined;
+  }
+  return from;
+}
+
 function upsertDeliveryInState(state: MailboxFileState, delivery: AgentMailboxDelivery): void {
   state.deliveries.set(delivery.id, delivery);
   let bySession = state.sessionDeliveries.get(delivery.sessionId);
@@ -326,12 +352,9 @@ function upsertDeliveryInState(state: MailboxFileState, delivery: AgentMailboxDe
     sessionActive?.delete(delivery.id);
   }
 
-  const from =
-    delivery.metadata !== undefined
-      ? ownField(delivery.metadata, "recoveryRedeliveredFrom")
-      : undefined;
-  if (typeof from === "string" && delivery.parentDeliveryId === from) {
-    state.supersededIds.add(from);
+  const supersededId = recoverySupersededId(state.deliveries, delivery);
+  if (supersededId !== undefined) {
+    state.supersededIds.add(supersededId);
   }
 }
 
@@ -1060,12 +1083,9 @@ export async function persistMailboxMutations(
         if (delivery.sequence > prevSeq) {
           nextSessionMaxSeq.set(delivery.sessionId, delivery.sequence);
         }
-        const from =
-          delivery.metadata !== undefined
-            ? ownField(delivery.metadata, "recoveryRedeliveredFrom")
-            : undefined;
-        if (typeof from === "string" && delivery.parentDeliveryId === from) {
-          allSuperseded.add(from);
+        const supersededId = recoverySupersededId(mergedDeliveries, delivery);
+        if (supersededId !== undefined) {
+          allSuperseded.add(supersededId);
         }
         if (isActiveDeliveryStatus(delivery.status)) {
           activeDeliveries.push(delivery);
@@ -1328,6 +1348,7 @@ export function claimNextFromMailboxState(
   claimer: AgentReference | AgentEndpoint,
   options: AgentMailboxClaimOptions,
   codec: MailboxCodec,
+  authorizeClaim: MailboxClaimAuthorizer,
 ): {
   readonly claimed: AgentMailboxDelivery | undefined;
   readonly changed: readonly AgentMailboxDelivery[];
@@ -1398,6 +1419,9 @@ export function claimNextFromMailboxState(
   // Fast path: avoid O(N log N) sorting and filter copies when the earliest matching delivery can be claimed directly.
   if (best !== undefined && limitFilter === undefined && statusList === undefined) {
     const bestSession = state.sessions.get(best.sessionId);
+    if (bestSession !== undefined) {
+      authorizeClaim(bestSession, best.message.to.id, claimer.id, options.caller);
+    }
     if (!codec.isAttemptsExhausted(bestSession, best)) {
       const claimed = codec.claimDelivery(
         best,
@@ -1412,6 +1436,9 @@ export function claimNextFromMailboxState(
   const changed: AgentMailboxDelivery[] = [];
   for (const candidate of candidates) {
     const session = state.sessions.get(candidate.sessionId);
+    if (session !== undefined) {
+      authorizeClaim(session, candidate.message.to.id, claimer.id, options.caller);
+    }
     if (codec.isAttemptsExhausted(session, candidate)) {
       changed.push(codec.deadLetterDelivery(candidate, session!.policy!.maxDeliveryAttempts!, now));
       continue;

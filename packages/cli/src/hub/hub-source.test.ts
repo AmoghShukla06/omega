@@ -134,7 +134,7 @@ describe("hub sources", () => {
     expect(archive.length).toBeGreaterThan(32 * 1024 * 1024);
 
     const fakeFetch = (async () =>
-      new Response(archive, {
+      new Response(new Uint8Array(archive), {
         status: 200,
         headers: { "content-length": String(archive.length) }
       })) as typeof fetch;

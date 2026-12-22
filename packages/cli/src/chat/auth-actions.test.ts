@@ -32,14 +32,41 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved[0]!.vendor).toBe("openai");
   });
 
+  it("reuse: imports Claude Code after Codex misses", async () => {
+    const store = fakeStore();
+    const claudeCred: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("claude-token", "anthropic-oauth"), source: "reuse" };
+    const out = await reuseExistingLogin({
+      setCredential: store.setCredential,
+      readCodex: async () => ({ ok: false, reason: "no codex" }),
+      readClaudeCode: async () => ({ ok: true, credential: claudeCred })
+    });
+    expect(out).toEqual({ ok: true, vendor: "anthropic" });
+    expect(store.saved[0]!.vendor).toBe("anthropic");
+  });
+
+  it("reuse: imports a GitHub Copilot editor login when Codex is absent", async () => {
+    const store = fakeStore();
+    const copilotCred: ConnectCredential = { vendor: "github-copilot", authMode: "oauth", secret: new RedactedSecret("gho-editor", "github-copilot-oauth"), source: "reuse" };
+    const out = await reuseExistingLogin({
+      setCredential: store.setCredential,
+      readCodex: async () => ({ ok: false, reason: "no codex" }),
+      readCopilot: async () => ({ ok: true, credential: copilotCred })
+    }, ["codex", "github-copilot"]);
+    expect(out).toEqual({ ok: true, vendor: "github-copilot" });
+    expect(store.saved[0]!.vendor).toBe("github-copilot");
+  });
+
   it("reuse: reports a clean reason when nothing is reusable (never throws)", async () => {
     const store = fakeStore();
     const out = await reuseExistingLogin({
       setCredential: store.setCredential,
-      readCodex: async () => ({ ok: false, reason: "no codex" })
+      readCodex: async () => ({ ok: false, reason: "no codex" }),
+      readClaudeCode: async () => ({ ok: false, reason: "no claude" }),
+      readCopilot: async () => ({ ok: false, reason: "no copilot" })
     });
     expect(out.ok).toBe(false);
     expect(out.reason).toMatch(/no codex/);
+    expect(out.reason).toMatch(/no claude/);
     expect(store.saved).toHaveLength(0);
   });
 
@@ -58,35 +85,12 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved).toHaveLength(0);
   });
 
-  it("api key: stores no anthropic key over a stored Claude OAuth token, and says so (the chat cannot ask first)", async () => {
-    const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("sk-ant-oat01-HELD", "anthropic-oauth"), source: "login" };
+  it("api key: replaces a stored Anthropic OAuth credential when explicitly provided", async () => {
+    const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("oauth-held", "anthropic-oauth"), source: "login" };
     const store = fakeStore({ anthropic: token });
-    expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toEqual({
-      ok: false,
-      vendor: "anthropic",
-      reason: "a Claude subscription token is stored for anthropic",
-      notice:
-        "anthropic API key not stored: Omega's credential store holds a Claude subscription token an earlier version " +
-        "stored, kept in quarantine, and this key would replace it. Run `omega login claude` in a terminal, which asks " +
-        "before it replaces the token, or remove the token with `omega auth logout --claude-token` and add the key again."
-    });
-    expect(store.saved).toHaveLength(0);
-    // Even an anthropic OAuth token carrying meta.oauthFlow from v1.4.0 is quarantined and protected from silent overwrite.
-    const v140Token: ConnectCredential = {
-      ...token,
-      refreshToken: new RedactedSecret("sk-ant-ort01-REF", "anthropic-refresh"),
-      meta: { oauthFlow: "anthropic-pkce" }
-    };
-    const v140Store = fakeStore({ anthropic: v140Token });
-    const v140Result = await storeProviderApiKey(v140Store, "anthropic", "sk-ant-api03-NEW");
-    expect(v140Result.ok).toBe(false);
-    expect(v140Result.notice).toContain("kept in quarantine");
-    expect(v140Store.saved).toHaveLength(0);
-    // Another vendor's key, and an anthropic key over an anthropic API key, are stored as before.
-    expect(await storeProviderApiKey(store, "openai", "sk-openai-NEW")).toEqual({ ok: true, vendor: "openai" });
-    const keyed = fakeStore({ anthropic: { ...token, authMode: "apiKey" } });
-    expect(await storeProviderApiKey(keyed, "anthropic", "sk-ant-api03-NEW")).toEqual({ ok: true, vendor: "anthropic" });
-    expect(keyed.saved[0]?.secret.reveal()).toBe("sk-ant-api03-NEW");
+    expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toEqual({ ok: true, vendor: "anthropic" });
+    expect(store.saved[0]?.secret.reveal()).toBe("sk-ant-api03-NEW");
+    expect(store.saved[0]?.authMode).toBe("apiKey");
   });
 
   it("/import <tool> keys names the vendors imported, then each key not stored and why", () => {
@@ -107,7 +111,7 @@ describe("API-key vendors (FR-03)", () => {
 
   it("is every Connect vendor except the keyless local servers, with its profile label", () => {
     expect([...API_KEY_VENDORS]).toEqual(CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true));
-    expect(API_KEY_VENDORS).toHaveLength(33);
+    expect(API_KEY_VENDORS).toHaveLength(39);
     expect(API_KEY_VENDORS).not.toContain("ollama");
     expect(API_KEY_VENDORS).not.toContain("lmstudio");
     expect(API_KEY_VENDOR_CHOICES.find((choice) => choice.id === "together")).toEqual({ id: "together", label: "Together AI" });

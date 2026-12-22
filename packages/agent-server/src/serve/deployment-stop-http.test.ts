@@ -60,7 +60,7 @@ it("stops new thread work, preserves reads and health, attributes the actor, and
   const stopped = await f.request("/deployment/stop", { reason: "maintenance", cancelInFlight: true, by: "body-actor" }, undefined, { "x-omega-actor": "header-actor" });
   expect(stopped.status).toBe(200);
   const state = await stopped.json();
-  const operator = { kind: "operator", display: "Deployment token" };
+  const operator = { kind: "operator", display: "operator key" };
   const control = { schema: "omega.run-control/v1", scope: "deployment", target: "local", actor: operator };
   expect(state).toEqual({ stopped: { at: expect.any(String), by: "token", reason: "maintenance", cancelInFlight: true },
     control: { ...control, action: "emergency_stop", reason: "maintenance", at: state.stopped.at, result: { status: "applied" }, version: 1 } });
@@ -185,7 +185,7 @@ it("preserves the full state across restart and keeps stop/resume available whil
   expect((await health.json()).stopped).toEqual({ at: state.stopped.at, reason: "durable" });
   expect((await second.request("/deployment/stop", {})).status).toBe(200);
   expect(await (await second.request("/deployment/resume", {})).json()).toEqual({ stopped: null, control: { schema: "omega.run-control/v1", scope: "deployment",
-    target: "local", action: "resume", actor: { kind: "operator", display: "Deployment token" }, at: expect.any(String), result: { status: "applied" }, version: 1 } });
+    target: "local", action: "resume", actor: { kind: "operator", display: "operator key" }, at: expect.any(String), result: { status: "applied" }, version: 1 } });
   await second.server.close();
   const third = await fixtureState.start();
   expect(await (await third.request("/deployment/stop")).json()).toEqual({ stopped: null });

@@ -73,8 +73,8 @@
       "packages/core/src/harness-os/society/scheduler.ts:426-436": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "b49a6c7b50f6" }],
       "packages/core/src/harness-os/society/scheduler.ts:684-711": [{ "text": "events.push(", "sha": "7c26eee8dc27" }],
       "packages/core/src/harness-os/society/types.ts:150-230": [{ "text": "/**", "sha": "338b481bf884" }],
-      "packages/core/src/model-retry.ts:323-341": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "11611eebf169" }],
-      "packages/core/src/model-retry.ts:692-694": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }]
+      "packages/core/src/model-retry.ts:334-356": [{ "text": "export function isTransientModelError(err: unknown): boolean {", "sha": "9f26668138fc" }],
+      "packages/core/src/model-retry.ts:707-709": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }]
     }
   }
 }

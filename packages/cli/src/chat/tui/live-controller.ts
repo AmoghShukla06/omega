@@ -14,7 +14,6 @@ import {
   type CompactedGovernedProcessBaseline,
 } from "./governed-process-baseline.js";
 import {
-  FileMemoryStore,
   InMemoryTraceSink,
   computedResultFidelityGate,
   computedResultFidelityGateReceipt,
@@ -130,8 +129,7 @@ import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
   CHAT_DENIED_COMMANDS,
   CHAT_FORBIDDEN_PATHS,
-  chatNetworkNoneHost,
-  chatOwnShell, chatSessionSandboxStartLine,
+  chatOwnShell, chatSandboxNetworkHost, chatSessionSandboxStartLine,
   resolveChatShellConfinement,
 } from "../sandbox-policy.js";
 import { assembleTuiTurnSurface } from "./tui-surface-binding.js";
@@ -154,6 +152,7 @@ import {
 } from "../turn-tool-call-budget.js";
 import { loadTuiSimFixtureTools } from "../tui-sim-fixture-tools.js";
 import { createChatMemoryTools } from "../memory-tools.js";
+import { createChatMemoryStore, withChatMemoryWritePolicy } from "../chat-memory-policy.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
@@ -210,6 +209,9 @@ import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
+import { readAzureCliCredential } from "../../connect/azure-cli.js";
+import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
+import { defaultModelForVendor } from "../../connect/backend.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
 import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
@@ -218,7 +220,7 @@ import { listConnectors, connectorById, addConnectorWithPrompt } from "../connec
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
 import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelRetryEnabled, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
 import { formatMcpReauthNote } from "../mcp-oauth.js";
@@ -405,7 +407,13 @@ import {
   TURN_FAILED_CUT_OFF_MARKER,
   turnFailureDisposition,
 } from "./turn-failure-disposition.js";
-import { createProvisionalStreamDraft, streamRetractionReason } from "./live-controller-stream-draft.js";
+import {
+  createProvisionalStreamDraft,
+  createReplaceableStreamDraft,
+  STREAM_CUT_AFTER_OUTPUT_REASON,
+  streamRetractionReason,
+  type ProvisionalStreamWithdrawal,
+} from "./live-controller-stream-draft.js";
 import { BENCHMARK_ROUTE_CHANGED_FAILURE, hostOriginatedTurnFailureCard } from "./live-controller-host-failure.js";
 import {
   formatQuickShellSilentReceipt,
@@ -466,7 +474,7 @@ import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy } from "../managed-settings.js";
+import { checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -503,6 +511,7 @@ import { createChatBackgroundRuntime, permissionModeForChatRun } from "../backgr
 import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
+import { liveHistoryContext } from "./history-window.js";
 import { refreshInstructionSpec, restoreInstructionSpec, trackMemberInstructionFiles } from "../instruction-prompt-refresh.js";
 import { InstructionFileEvents, instructionFileCwd } from "../instruction-file-events.js";
 import { collectProjectInstructions, projectInstructionSystemText } from "../project-instructions.js";
@@ -637,10 +646,12 @@ import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
   toChatSentinelRecord,
+  toToolCallRecord,
   turnActionSignature,
   turnMadeProgress,
   usageTokenCount,
 } from "../stream-records.js";
+import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
@@ -2135,6 +2146,14 @@ function dispatchMemoryForTurn(
   return next;
 }
 
+/** A write gate can refuse automatic promotion without making an already-presented turn fail. */
+function isSkippableAcceptedMemoryWriteError(error: unknown): boolean {
+  return error instanceof KnownCredentialMemoryWriteRefusedError
+    || (error !== null
+      && (typeof error === "object" || typeof error === "function")
+      && (error as { readonly code?: unknown }).code === "MEMORY_WRITE_BLOCKED");
+}
+
 /** Promote only the host-accepted presentation after provisional high-risk passes have settled. */
 export async function persistAcceptedConversationMemory(options: {
   readonly memory: MemoryStore;
@@ -3183,7 +3202,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let activeProviderSource: TuiParityProviderSource = "other";
   let activeOpenAiAuthRoute: TuiOpenAiAuthRoute = { authMode: "unknown" };
   // True only for the IMPLICIT keyless echo fallback (nothing requested a backend) — the HUD's
-  // "no model — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
+  // "offline echo — /login" case. An explicit `--backend echo` run keeps this false ("echo" shows as-is).
   // Set at start(); any successful provider rebind (login/model switch/onboarding) clears it.
   let keylessFallback = false;
   // Tasks typed while no model was connected (`keylessFallback === true`): held unsent (never routed to Echo)
@@ -4523,7 +4542,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * X-8 — A RESUMED SESSION MUST LOOK RESUMED.
    *
    * `omega chat --session <id>` restores the record: `createChatSessionRuntime` returns the prior turns
-   * and they go straight into `history`, so the MODEL has the whole conversation. The TUI painted none of
+   * and they go straight into the complete shared `history`; each model request may use a bounded view. The TUI painted none of
    * it. Measured against the built CLI in a PTY: a session whose `/history` printed
    * `1. user (turn 1): what is 17 plus 25?` / `2. assistant (turn 1): 42` came back to a transcript that
    * was visually EMPTY — welcome banner, blank chat, idle composer. The operator has no way to tell a
@@ -4895,29 +4914,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // The foreground run opts into provisional read-only verifier streaming (live-controller-stream-draft.ts). A
   // retracted provisional draft leaves `turnAcc` and the live region; text already settled as its own block, a
   // failed run's partial (settled below with its cut-off marker) and a held draft that never published are kept.
+  // A mid-answer stream cut the runtime resends (STREAM_CUT_AFTER_OUTPUT_REASON) withdraws the same way, with its
+  // own notice: the half-shown reply is replaced by the resend's, never shown twice.
   const withdrawRetractedStreamDraft = (
-    draft: ReturnType<typeof createProvisionalStreamDraft>,
+    draft: { withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number): ProvisionalStreamWithdrawal | undefined },
     event: ModelStreamEvent,
     h: TuiEventHandlers,
-  ): void => {
+    notice?: string,
+  ): ProvisionalStreamWithdrawal | undefined => {
     const reason = streamRetractionReason(event.metadata);
     const withdrawal = draft.withdraw(reason, turnAcc.length, uiSettledLen);
-    if (withdrawal === undefined) return;
+    if (withdrawal === undefined) return undefined;
     // A held candidate-resolution tail belonged to the withdrawn draft too; the next draft is screened afresh.
     candidateResolutionStreamTail = "";
     candidateResolutionStreamHidden = false;
-    if (withdrawal.keepLength >= turnAcc.length) return;
+    if (withdrawal.keepLength >= turnAcc.length) return withdrawal;
     const retainedUnsettled = turnAcc.slice(uiSettledLen, withdrawal.keepLength);
     turnAcc = turnAcc.slice(0, withdrawal.keepLength);
-    if (!withdrawal.painted) return;
+    if (progressLabelledLen > turnAcc.length) progressLabelledLen = turnAcc.length;
+    if (!withdrawal.painted) return withdrawal;
     h.onMessage({
       id: `stream-withdrawn-${createIdentifierSuffix()}`,
       role: "system",
-      text: `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
+      text: notice ?? `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
       // Discard is a stream-control effect, not an optional verbose receipt.
       liveStream: "discard",
     });
     if (retainedUnsettled.length > 0 && !candidateResolutionStreamBoundaryActive) h.onStreamDelta(retainedUnsettled);
+    return withdrawal;
   };
   // Keep streamed reasoning isolated to its owning turn; this feeds the live thinking panel and a
   // short status phrase without allowing an unbounded provider stream to grow in memory.
@@ -5364,6 +5388,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const history: Message[] = [];
   const historyCharCount = createHistoryCharCount();
   const appendHistory = (...messages: Message[]): void => {
+    // Keep this array complete. It is the durable transcript as well as the model's source history;
+    // only the per-request model view is bounded below.
     history.push(...messages);
     historyCharCount.appendMany(messages);
   };
@@ -5715,6 +5741,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason };
+    }
+    // Resolve first, then enforce policy on the canonical model/provider pair. This is the single
+    // mutation boundary shared by picker, /model, auto-model, and failover; keeping it here also
+    // prevents any persistence callback from observing a refused switch.
+    const managed = loadManagedSettings(options.io.env ?? process.env);
+    const managedModelCheck = managed.failClosed === true
+      ? { allowed: false as const, reason: "Model switching is blocked because managed settings failed closed." }
+      : checkManagedModelPolicy(managed.settings, resolved.rebind.model, resolved.rebind.vendor);
+    if (!managedModelCheck.allowed) {
+      return { ok: false, reason: managedModelCheck.reason };
     }
     // Provider resolution may await credential/network work. Re-check ownership at the exact
     // mutation boundary so a superseding submit, Esc, stop, or binding revision wins the race.
@@ -6194,7 +6230,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // relations, so a question whose answer is split across two remembered facts can be answered by
         // connecting them. Additive — it can only re-rank records the scope filter already admitted.
         const rawMemory: MemoryStore = withKnownCredentialMemoryWrites(
-          options.io.memory ?? new FileMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot), { graph: true }),
+          options.io.memory === undefined
+            ? createChatMemoryStore(resolveMemoryStorePath(options.args, options.workspaceRoot))
+            : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
         const memory: MemoryStore = createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID });
@@ -8047,6 +8085,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Per invocation, not controller-scoped: a cancelled predecessor may resume after
           // persistence or runtime awaits, but can never reset its successor's draft custody.
           const provisionalStreamDraft = createProvisionalStreamDraft();
+          const replaceableStreamDraft = createReplaceableStreamDraft();
           writeTuiRuntimeRouteWitness({
             env: options.io.env ?? process.env,
             backend: routeWitnessBackend,
@@ -8253,6 +8292,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             input,
             {
             signal,
+            // A reply cut mid-stream by the connection is sent once more and replaces the half-shown text
+            // (core's opt-in post-output resend; replaceableStreamDraft below withdraws the cut text). Core still
+            // refuses the resend for provider-side tools, approval grants and non-idempotent requests. Off when
+            // the user turned retries off (`--max-retries 0`, OMEGA_MODEL_RETRY=off): the runtime default stands.
+            ...(providerRetryMaxRetries !== 0 && modelRetryEnabled((options.io.env ?? process.env).OMEGA_MODEL_RETRY, true)
+              ? {
+                  modelRetry: {
+                    enabled: true,
+                    maxRetries: 1,
+                    baseDelayMs: providerTransportRetryPolicy.baseDelayMs,
+                    maxDelayMs: providerTransportRetryPolicy.maxDelayMs,
+                    resendStreamCutAfterOutput: true,
+                  },
+                }
+              : {}),
             ...(priorToolOffers.length > 0 ? { priorToolOffers } : {}),
             // Own field (core reads it with ownField): this host honors `provisional` deltas and
             // `model.stream.retracted` below, so read-only verifier turns stream live instead of being held
@@ -8313,7 +8367,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 releaseRuntimeObservation!.recordToolPlan(runtimeRunIndex, calls, context.turn);
               }
             },
-            onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean }) => {
+            onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean; readonly turn?: number }) => {
               if (signal.aborted || ownerId !== turnEpoch) { return; }
               if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
@@ -8323,11 +8377,40 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     streamContext?.provisional === true,
                     !candidateResolutionStreamBoundaryActive,
                   );
+                  replaceableStreamDraft.noteDelta(
+                    streamContext?.turn,
+                    turnAcc.length,
+                    !candidateResolutionStreamBoundaryActive,
+                  );
                   appendCandidateResolutionAwareDelta(delta, h);
                 }
               } else if (event.kind === "model.stream.retracted") {
-                withdrawRetractedStreamDraft(provisionalStreamDraft, event, h);
-                provisionalStreamDraft.noteRetraction(streamRetractionReason(event.metadata), turnAcc.length);
+                const retractionReason = streamRetractionReason(event.metadata);
+                if (retractionReason === STREAM_CUT_AFTER_OUTPUT_REASON) {
+                  // The runtime sends the cut call once more: the cut attempt's text (provisional or not) leaves the
+                  // live region and the accumulator, so the resend replaces it instead of following it.
+                  const withdrawal = withdrawRetractedStreamDraft(
+                    replaceableStreamDraft, event, h, "Connection dropped mid-reply; the partial reply was withdrawn and is being sent again.",
+                  );
+                  // Any provisional draft of the cut attempt went with it; the resend anchors a new one.
+                  provisionalStreamDraft.withdraw(retractionReason, turnAcc.length, uiSettledLen);
+                  // A tool call the cut attempt streamed never ran (the runtime runs tools only after a complete
+                  // response): its queued card says so now instead of waiting for the turn to end. Narration already
+                  // settled above it stays; the resend may repeat it.
+                  if (outstandingForegroundToolCalls.size > 0) {
+                    settleOutstandingForegroundToolCalls(
+                      "Not run: the connection dropped before the reply finished, so the reply was sent again.",
+                    );
+                  }
+                  if (withdrawal !== undefined) {
+                    const retry = typeof event.metadata?.retry === "number" ? event.metadata.retry : 1;
+                    const maxRetries = typeof event.metadata?.maxRetries === "number" ? event.metadata.maxRetries : 1;
+                    h.onStatus?.({ statusLabel: `↻ reconnecting ${retry}/${maxRetries} — replacing the cut-off reply` });
+                  }
+                } else {
+                  withdrawRetractedStreamDraft(provisionalStreamDraft, event, h);
+                }
+                provisionalStreamDraft.noteRetraction(retractionReason, turnAcc.length);
                 // A stalled model stream sent once more (the stream-idle guard) names the retry in the working row.
                 const stallStatus = modelStreamStallStatusOf(event);
                 if (stallStatus !== undefined) { stallRetries += 1; h.onStatus?.({ statusLabel: stallStatus }); }
@@ -8755,6 +8838,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // high-risk candidate boundary keeps its own presentation rule and is never published from here.
           const withheldAnswer = provisionalStreamDraft.withheldAnswer(turnAcc.length, textOf(output.content));
           provisionalStreamDraft.reset();
+          replaceableStreamDraft.reset();
           if (
             withheldAnswer !== undefined
             // Only the interactive live region needs repainting; headless answers arrive via onMessage.
@@ -8859,11 +8943,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        // First run (nothing resumed, project setup not completed), before any held input drains below: the same one
+        // Fresh startup (nothing resumed), before any held input drains below: the same one
         // Sandbox: line the line-mode first run prints, only where chat's own shell runs here without a mount namespace or
         // the workspace's project asks for a network-none sandbox this host cannot confine (chatSandboxStartLine).
-        if (resumedTranscript.length === 0 && rt.config.setup?.completedAt === undefined) {
-          const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, () => chatNetworkNoneHost(options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
+        if (resumedTranscript.length === 0) {
+          const networkNoneNotice = await chatSessionSandboxStartLine(options.workspaceRoot, (project) => chatSandboxNetworkHost(project, options.io.sandboxNetworkHost), chatOwnShell(options.workspaceRoot, toolRuntime, options.io), chatOrchestrationScriptsRequested(options.args, options.io.env ?? process.env));
           if (networkNoneNotice !== undefined) {
             h.onMessage({ id: "sys-network-none", role: "system", text: networkNoneNotice });
           }
@@ -8979,9 +9063,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         h.onMessage({
           id: `sys-keyless-${createIdentifierSuffix()}`,
           role: "system",
-          text: "No model connected yet — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
+          text: "Offline echo only — held your task (not sent to Echo). Connect a provider with /login or /getstarted, or switch with /model, then run /continue (or /send-held) to send it."
         });
-        h.onStatus({ busy: false, statusLabel: "no model — /login" });
+        h.onStatus({ busy: false, statusLabel: "offline echo — /login" });
         return;
       }
       // Settle lane — the 90% "compact now?" prompt no longer captures this input: its answer is
@@ -9217,6 +9301,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let failedTurnRecordPromise: Promise<Awaited<ReturnType<typeof createFailedTurnRecord>> | undefined> | undefined;
+      let failedTurnDispositionResult: ReturnType<typeof turnFailureDisposition> | undefined;
+      let failedTurnHistoryMessage: Message | undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
@@ -9585,7 +9672,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             // Thread prior turns in (same as the normal path's `history.slice(0,-1)`) so a society follow-up
             // has the conversation context — it returns "like a normal chat", not a fresh amnesiac run.
-            const priorTurns = history.slice(0, -1).map((m) => ({ role: m.role, content: textOf(m.content) }));
+            const priorTurns = liveHistoryContext(history.slice(0, -1)).map((m) => ({ role: m.role, content: textOf(m.content) }));
             // THROTTLE live-tree updates: Phase M streams a tree per member TOKEN (hundreds/sec) — re-rendering the
             // live region that fast floods the terminal (Ink can't clear in time). Cap to ~8/sec. The cap
             // keeps the LATEST tree (trailing flush): a leading-edge-only cap dropped the burst's
@@ -10051,7 +10138,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             parts.push(...imageParts);
             turnInput = parts;
           }
-          const priorHistory = directContinuationHistory ?? history.slice(0, -1);
+          const priorHistory = directContinuationHistory ?? liveHistoryContext(history.slice(0, -1));
           const routeControl = resolveTuiWorkflowRouteControl({
             route: workflowTurnRoute,
             choice: workflowChoice,
@@ -11856,9 +11943,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 isCurrent: () => !signal.aborted && ownsTurn(),
               });
             } catch (error) {
-              // A held credential is never promoted to memory; the answer was already delivered, so the
-              // turn stays successful and only the automatic memory write is skipped.
-              if (!(error instanceof KnownCredentialMemoryWriteRefusedError)) throw error;
+              // A held credential or refused memory-gate write is never promoted to memory; the answer
+              // was already delivered, so the turn stays successful and only the automatic write is skipped.
+              if (!isSkippableAcceptedMemoryWriteError(error)) throw error;
               acceptedMemories = [];
             }
             if (signal.aborted || !ownsTurn()) {
@@ -12052,6 +12139,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           finalizeReleaseRuntimeWitness?.();
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
+          const disposition = turnFailureDisposition({
+            error: err,
+            streamedText: turnAcc,
+            answerCommitted: turnAnswerCommitted,
+            streamHidden: candidateResolutionStreamBoundaryActive,
+          });
+          failedTurnDispositionResult = disposition;
+          failedTurnRecordPromise = createFailedTurnRecord({
+            assistantContent: disposition.salvagedReply,
+            error: err,
+            toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map((call) => toToolCallRecord(call)),
+            toolResults: [...turnToolTraceResults],
+          }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -12124,12 +12224,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // joins model history with a cut-off marker, so UI and model context agree (the finally
             // below persists `history`). A draft the HOST refused is `discard`ed: it never settles as
             // an answer anywhere. See turn-failure-disposition.ts.
-            const disposition = turnFailureDisposition({
-              error: err,
-              streamedText: turnAcc,
-              answerCommitted: turnAnswerCommitted,
-              streamHidden: candidateResolutionStreamBoundaryActive,
-            });
             if (disposition.salvagedReply.length > 0) {
               appendHistory({ role: "assistant", content: disposition.salvagedReply }, { role: "system", content: TURN_FAILED_CUT_OFF_MARKER });
               lastAssistantMessage = disposition.salvagedReply;
@@ -12138,7 +12232,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            h.onMessage({ id: `sys-${history.length}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
+            const failureCardText = controllerHeldAdmissionRefusal()?.message
+              ?? hostOriginatedTurnFailureCard(err)
+              ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries });
+            h.onMessage({ id: `sys-${history.length}`, role: "system", text: failureCardText, liveStream: disposition.liveStream });
+            // Reserve this turn's position before the async redaction finishes. The same object is
+            // later upgraded to the bounded failure card, so a successor cannot checkpoint a
+            // transcript that silently drops the failure while its evidence is still being built.
+            failedTurnHistoryMessage = { role: "assistant", content: failureCardText };
+            appendHistory(failedTurnHistoryMessage);
           }
         } finally {
           // Turn ownership (finding 3): a stale finally — the turn was interrupted, or a successor
@@ -12229,9 +12331,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
+              const checkpointFailedTurnRecord = failedTurnRecordPromise;
+              const checkpointFailedTurnMessage = failedTurnHistoryMessage;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+                run: async () => {
+                  if (checkpointFailedTurnRecord !== undefined) {
+                    const failedTurn = await checkpointFailedTurnRecord;
+                    if (failedTurn !== undefined && checkpointFailedTurnMessage !== undefined) {
+                      // A folded transport failure already has its partial reply and cut-off marker
+                      // in history. Keep the partial text in the card metadata for evidence, but do
+                      // not print it a second time in the assistant row.
+                      Object.assign(checkpointFailedTurnMessage, failedTurnMessage(failedTurn, {
+                        includePartialText: failedTurnDispositionResult?.salvagedReply.length === 0,
+                      }));
+                      historyCharCount.replace(history);
+                    }
+                  }
+                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  assertControllerHeldAdmission();
+                },
               });
             }
             if (
@@ -12529,7 +12648,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             id: `sys-no-held-${createIdentifierSuffix()}`,
             role: "system",
             text: keylessFallback
-              ? "No model connected yet — connect a provider with /login or /model before sending held tasks."
+              ? "Offline echo only — connect a provider with /login or /model before sending held tasks."
               : "No held task is waiting to be sent."
           });
         }
@@ -13572,6 +13691,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // `cancelOAuthLogin` (Esc or `/login cancel`) aborts the flow, which closes its callback listener (or stops
     // polling) and stores nothing. A cancelled or timed-out login gives one line of its own; the flow's generic
     // "OAuth login failed" line is not relayed after it.
+    async loginAzureCli() {
+      const env = options.io.env ?? process.env;
+      const result = await readAzureCliCredential({ env });
+      if (!result.ok || result.credential === undefined) {
+        return { ok: false, reason: result.reason ?? "Azure CLI sign-in did not complete." };
+      }
+      const store = new OmegaConnectStore({ env });
+      await store.setCredential(result.credential);
+      persistDefaultUserChatBackend(store.dir, "azure", defaultModelForVendor("azure", "oauth"), { onlyIfUnset: true });
+      handlers?.onModelOptions(modelOptions());
+      return { ok: true, vendor: "azure" };
+    },
+
     async loginOAuth(vendor: string, hooks?: TuiOAuthLoginWaitHooks) {
       const v = vendor.trim().toLowerCase() as ConnectVendor;
       const refusal = oauthLoginGate.begin(v);
@@ -13613,6 +13745,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           { ...login.io, env, openBrowser: defaultOpenBrowser },
           {
             ...(signal !== undefined ? { signal } : {}),
+            ...(v === "vertex" ? { forceAdc: true } : {}),
             ...(waiting.flow === "browser" ? { timeoutMs: OAUTH_BROWSER_LOGIN_TIMEOUT_MS } : {}),
             onFailure: (reported) => { failure = reported; },
           }

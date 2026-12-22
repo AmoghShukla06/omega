@@ -44,6 +44,21 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
       };
     }
   }
+  // Node reports invalid JSON as a SyntaxError whose message starts with the file's absolute path and quotes the start of
+  // its content. This message can reach crash telemetry, so name the file relative to the project and leave the content out.
+  if (error instanceof Error && error.name === "SyntaxError") {
+    const file = message.match(/^(.+\.json): /)?.[1];
+    if (file !== undefined) {
+      const relative = path.relative(entry.root, file);
+      const inside = path.isAbsolute(file) && relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+      const shown = inside ? `./${relative.split(path.sep).join("/")}` : path.basename(file);
+      return {
+        code: "module_failed",
+        message: `Entry "${entry.id}": ${entry.module} loads ${shown}, which is not valid JSON.`,
+        hint: `Fix the JSON in ${shown}, then save or restart omega dev.`
+      };
+    }
+  }
   const firstLine = message.split("\n")[0] ?? message;
   return {
     code: "module_failed",

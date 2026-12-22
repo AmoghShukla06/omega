@@ -166,7 +166,7 @@ describe("/model opens on the current vendor and model; Enter → Enter keeps it
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("select model"));
     await new Promise((r) => setTimeout(r, 60));
     stdin.write(String.fromCharCode(27)); // close
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("no model connected"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("offline echo"));
     expect(lastFrame() ?? "").not.toContain("kept echo");
     expect(controller.switchModel).not.toHaveBeenCalled();
   });

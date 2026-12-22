@@ -227,8 +227,26 @@ a.brand:hover { background: var(--ds-bg-hover); }
 }
 .header .header-nav:is(:disabled, [aria-disabled="true"]) { background: none; color: var(--muted); cursor: not-allowed; }
 .header-side { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
-/* Deploy and Schedules are Home's: inside an agent they leave the header (calm rule 14). The theme stays in view on every page. */
+/* Deploy and Schedules are Home's: inside an agent they leave the header (calm rule 14), and from 900 px the one Deploy menu stands in
+   for them (DeployMenu.tsx: Deploy, Schedules and Stop or resume in a list under it; below 900 px the ☰ menu lists them). The theme
+   stays in view on every page. */
 .header[data-workspace="true"] .header-deploy, .header[data-workspace="true"] .header-schedules { display: none; }
+.header-deploy-menu { display: none; }
+.header[data-workspace="true"] .header-deploy-menu { display: inline-flex; position: relative; align-items: center; }
+.header-deploy-menu-button { gap: 4px; }
+.header-deploy-menu-chevron { transform: rotate(90deg); }
+.header-deploy-menu[data-open="true"] .header-deploy-menu-chevron { transform: rotate(-90deg); }
+.header .header-deploy-menu-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.header-deploy-menu-list {
+  display: flex; flex-direction: column; position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; min-width: 200px; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+}
+.header-deploy-menu-group { display: flex; flex-direction: column; }
+.header-deploy-menu-group .header-place { min-height: 32px; padding: 0 12px; justify-content: flex-start; text-decoration: none; color: var(--text); }
+.header-deploy-menu-group .header-place:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ds-bg-hover); }
+.header-deploy-menu-group .header-place:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.header-deploy-menu-group .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.header-deploy-menu-group .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }
 /* Why Deploy is off leaves the header with it. */
 .header[data-workspace="true"] .header-deploy-why { display: none; }
 /* A refused Deploy or Stop or resume and its reason stack in one column (DeployAction.tsx): the reason in words is the line under the
@@ -238,12 +256,64 @@ a.brand:hover { background: var(--ds-bg-hover); }
 .header-act > .header-nav:disabled { cursor: not-allowed; }
 .header-act > .refused-note { white-space: nowrap; }
 .header[data-workspace="true"] .header-act { display: none; }
-/* Projects, Runs and Review stand in the row; on a phone they are one menu button's list (below). */
+/* Projects, Runs and Review stand in the row; below 900 px they are one menu button's list (below). */
 .header-places .header-menu { display: none; }
 .header-places .header-menu-home { display: none; }
 .header-places-list { display: contents; }
-/* The menu's Deployment items stand in for the header's own buttons only where those leave the row on a phone (below). */
+/* The menu's Deployment items stand in for the header's own buttons only where those leave the row, below 900 px (below). */
 .header-places-deployment { display: none; }
+/* Below 1024 px the row has no room to spare: the Studio mark goes Home without its word (it keeps "Home" as its name), and the waiting
+   pill is its icon and count (its name and its list say each item in full), as on a phone, so the controls never push the theme past the
+   window's edge (a conversation with a waiting step needs 897 px with both). */
+@media (min-width: 600px) and (max-width: 1023px) {
+  .brand-name { display: none; }
+  .header-side .waiting-badge .waiting-words { display: none; }
+  .header-side .waiting-badge .waiting-icon { display: inline-block; }
+}
+/* From 600 to 899 px the row cannot hold Projects, Runs and Review beside Deploy and Schedules (Home) or the Deploy menu (inside an
+   agent): they are the phone's one menu button, its list under the header (32 px rows here), ending with the Deployment items, and the
+   header's own Deploy, Schedules and Stop or resume leave the row, as on a phone. The Deploy menu is drawn from 900 px. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .header-places .header-menu { display: inline-flex; align-items: center; justify-content: center; }
+  .header-places-list { display: none; }
+  .header-places[data-open="true"] .header-places-list {
+    display: flex; flex-direction: column; position: absolute; top: calc(100% + 4px); right: 8px; z-index: 30; min-width: 200px; padding: 4px;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+  }
+  .header-places .header-place { min-height: 32px; padding: 0 12px; justify-content: flex-start; text-decoration: none; }
+  .header-places .header-place:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .header .header-deploy, .header .header-schedules, .header .header-act { display: none; }
+  .header[data-workspace="true"] .header-deploy-menu { display: none; }
+  .header .header-places-deployment { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .header-places .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }
+}
+/* Behind omega serve the caller chip is the one control of the row that gives way once the crumbs have none left (as on a phone,
+   below): its name is cut further, never below its icon, so a conversation with a step waiting stays inside the window. */
+@media (min-width: 600px) {
+  .header:has(.caller) .crumbs { flex-shrink: 1000; }
+  .header:has(.caller) .header-side { flex: 0 1 auto; min-width: 0; }
+  .header:has(.caller) .header-side > * { flex-shrink: 0; }
+  .header:has(.caller) .header-side > .caller { flex: 0 1 auto; min-width: 44px; }
+  .header:has(.caller) .caller-chip { min-width: 0; max-width: 100%; }
+  .header:has(.caller) .caller-chip-icon { flex: none; }
+}
+/* Home with a refused Deploy or Stop or resume (behind omega serve, as a viewer) carries each reason in words beside it, and that row
+   needs about 1160 px: up to 1199 px its places and deployment controls are the same one menu button as above. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-menu { display: inline-flex; align-items: center; justify-content: center; }
+  .header[data-workspace="false"]:has(.header-act) .header-places-list { display: none; }
+  .header[data-workspace="false"]:has(.header-act) .header-places[data-open="true"] .header-places-list {
+    display: flex; flex-direction: column; position: absolute; top: calc(100% + 4px); right: 8px; z-index: 30; min-width: 200px; padding: 4px;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+  }
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-place { min-height: 32px; padding: 0 12px; justify-content: flex-start; text-decoration: none; }
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-place:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .header[data-workspace="false"]:has(.header-act) :is(.header-deploy, .header-schedules, .header-act) { display: none; }
+  .header[data-workspace="false"]:has(.header-act) .header-places-deployment { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .header[data-workspace="false"]:has(.header-act) .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }
+}
 /* A view's own header control (app/header-slot.ts): the Story / Map toggle below 1280 px. */
 .header-slot { display: flex; align-items: center; }
 .header-slot:empty { display: none; }
@@ -491,6 +561,8 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
   /* On a phone the header's Deploy, Schedules and Stop or resume leave its row, so it stays one row: the menu's last items are the way
      to them, under their own heading. A refused one keeps its reason on a line under it. */
   .header .header-deploy, .header .header-schedules, .header .header-act { display: none; }
+  /* The ☰ menu's Deployment items are the way there on a phone, so the Deploy menu an agent's header has from 900 px is not drawn. */
+  .header[data-workspace="true"] .header-deploy-menu { display: none; }
   .header .header-places-deployment { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
   .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
   .header-places .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }

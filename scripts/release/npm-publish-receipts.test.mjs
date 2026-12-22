@@ -26,17 +26,18 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(expectedPackages.length, 32);
 
   const summary = validateNpmPublishReceipts(raw, { distribution, versionPolicy });
-  assert.equal(summary.publishedPackages, 25);
-  assert.equal(summary.unpublishedPackages, 7);
+  assert.equal(summary.publishedPackages, 32);
+  assert.equal(summary.unpublishedPackages, 0);
   assert.equal(summary.publishedPackages + summary.unpublishedPackages, expectedPackages.length);
-  assert.equal(summary.latestRelease, "1.5.0");
+  assert.equal(summary.latestRelease, "1.8.2");
 
   // Top-level receipts remain 1-per-published-package for docs generators & publicationSummary
   assert.equal(raw.version, 1);
   assert.equal(raw.receipts.length, receipts.length);
-  assert.equal(receipts.length, 25);
+  assert.equal(receipts.length, 32);
 
-  // Every published release on registry.npmjs.org is receipted (8 releases x 25 packages = 200)
+  // Every published release on registry.npmjs.org is receipted: 8 releases x 25 packages, then 1.7.0,
+  // where the 7 packages added to the release set first published, 1.8.0, 1.8.1 and 1.8.2, x 32 (200 + 128 = 328)
   const recordedPublishedVersions = raw.releases.map((r) => r.version);
   assert.deepEqual(recordedPublishedVersions, [
     "1.0.0",
@@ -47,8 +48,15 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
     "1.4.1",
     "1.4.2",
     "1.5.0",
+    "1.7.0",
+    "1.8.0",
+    "1.8.1",
+    "1.8.2",
   ]);
-  assert.equal(summary.totalReceipts, 25 * recordedPublishedVersions.length);
+  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 4);
+  for (const rel of raw.releases) {
+    assert.equal(rel.receipts.length, rel.version === "1.7.0" || rel.version === "1.8.0" || rel.version === "1.8.1" || rel.version === "1.8.2" ? 32 : 25, rel.version);
+  }
 
   // 1.1.0 was never published to npm, and 1.6.0 published GHCR and PyPI but not npm; both are explicitly distinguished
   assert.deepEqual(
@@ -82,7 +90,22 @@ test("validateNpmPublishReceipts fails closed when a release omits a published p
   mutated.releases[2].receipts.pop();
   assert.throws(
     () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
-    /expected 25 package receipts, got 24/,
+    /is in an earlier published release but has no receipt here/,
+  );
+});
+
+test("validateNpmPublishReceipts fails closed when the latest release omits a published package", () => {
+  const { distribution, raw, versionPolicy } = loadInputs();
+  const mutated = structuredClone(raw);
+  // A package that joined the release set after the first release: dropped from every release, the
+  // later-release rule has nothing to compare, so only the latest-release rule can catch it.
+  const first = new Set(raw.releases[0].receipts.map((r) => r.package));
+  const joined = raw.releases.at(-1).receipts.map((r) => r.package).find((pkg) => !first.has(pkg));
+  assert.ok(joined, "a package joined the release set after the first release");
+  for (const rel of mutated.releases) rel.receipts = rel.receipts.filter((r) => r.package !== joined);
+  assert.throws(
+    () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
+    /top-level receipts must match|expected 32 package receipts, got 31/,
   );
 });
 
@@ -139,7 +162,7 @@ test("validateNpmPublishReceipts fails closed when top-level receipts drift from
 test("validateNpmPublishReceipts fails closed when a shipped package is neither published nor unpublished", () => {
   const { distribution, raw, versionPolicy } = loadInputs();
   const mutated = structuredClone(raw);
-  mutated.unpublishedPackages.pop();
+  mutated.receipts.pop();
   assert.throws(
     () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
     /missing from both receipts and unpublishedPackages/,

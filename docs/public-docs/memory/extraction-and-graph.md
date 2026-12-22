@@ -226,7 +226,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The input and the stage port are declared at `packages/memory/src/extract/types.ts:186-205`. The cascade builds the input from frozen copies of the surface entities, before typing, and awaits `propose` with no catch (`packages/memory/src/extract/cascade.ts:127-128` and `packages/memory/src/extract/cascade.ts:317-340`). Ingestion extracts every chunk before it deletes the old ones (`packages/memory/src/ingest/pipeline.ts:933-948`). Proposed names are admitted by `admitProposedEntities` (`packages/memory/src/extract/admit.ts:73-127`) and proposed types by `admitProposedTypes` (`packages/memory/src/extract/admit.ts:136-166`); the model ceiling is `STAGE_BASE_CONFIDENCE` (`packages/memory/src/extract/types.ts:363-371`).
+The input and the stage port are declared at `packages/memory/src/extract/types.ts:186-205`. The cascade builds the input from frozen copies of the surface entities, before typing, and awaits `propose` with no catch (`packages/memory/src/extract/cascade.ts:127-128` and `packages/memory/src/extract/cascade.ts:317-340`). Ingestion extracts every chunk before it deletes the old ones (`packages/memory/src/ingest/pipeline.ts:934-949`). Proposed names are admitted by `admitProposedEntities` (`packages/memory/src/extract/admit.ts:73-127`) and proposed types by `admitProposedTypes` (`packages/memory/src/extract/admit.ts:136-166`); the model ceiling is `STAGE_BASE_CONFIDENCE` (`packages/memory/src/extract/types.ts:363-371`).
 
 </details>
 
@@ -1025,7 +1025,7 @@ A model's own `confidence` on an entity or relation is ignored; model facts get 
 
 <details><summary>Source</summary>
 
-The passes and their parsers are `packages/memory/src/extract/model-passes.ts:61-267`; the fallback law is `runPass` (`packages/memory/src/extract/passes.ts:130-161`). The gates are `admitProposedEntities` and `admitProposedTypes` (`packages/memory/src/extract/admit.ts:70-178`), and model relations are claimed at the model confidence (`packages/memory/src/extract/cascade.ts:277-287`). Ingestion forwards `ontology`, `tags`, `modelStage`, `passes`, `passTimeoutMs` and `signal` (`packages/memory/src/ingest/pipeline.ts:937-944`).
+The passes and their parsers are `packages/memory/src/extract/model-passes.ts:61-267`; the fallback law is `runPass` (`packages/memory/src/extract/passes.ts:130-161`). The gates are `admitProposedEntities` and `admitProposedTypes` (`packages/memory/src/extract/admit.ts:70-178`), and model relations are claimed at the model confidence (`packages/memory/src/extract/cascade.ts:277-287`). Ingestion forwards `ontology`, `tags`, `modelStage`, `passes`, `passTimeoutMs` and `signal` (`packages/memory/src/ingest/pipeline.ts:938-945`).
 
 </details>
 

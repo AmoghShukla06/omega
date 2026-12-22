@@ -130,6 +130,8 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
   readonly totalTimeoutMs?: number;
+  readonly firstByteTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
   readonly apiMode?: OpenAIApiMode;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Deterministic sticky `prompt_cache_key` (e.g., `omega-sess-<sessionId>`). */
@@ -218,6 +220,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(outputCap !== undefined ? { maxOutputTokens: outputCap } : {}),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
@@ -243,6 +247,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
+      ...(options.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
       ...(options.defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens: options.defaultMaxOutputTokens } : {}),
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns: options.replayReasoningRecentTurns } : {}),

@@ -1,5 +1,5 @@
 import { Box, Text } from "ink";
-import { Component, type ReactNode } from "react";
+import { Component, Fragment, type ReactNode } from "react";
 import { formatTuiRenderCrash } from "../turn-error-copy.js";
 import { safeTuiErrorDetail } from "../error-safety.js";
 import { fileTuiPreferencesStore, seedTuiAppearance, tuiPreferencesFilePath } from "../preferences.js";
@@ -9,9 +9,12 @@ export interface TuiCrashBoundaryProps {
   readonly children?: ReactNode;
   /**
    * Fires once per crash with the redacted one-line cause, after the card has been committed. The
-   * entry uses it to exit non-zero; tests use it to observe the catch. Never throws itself.
+   * third argument is true when this boundary will perform its one allowed presentation reset;
+   * callers can capture telemetry without exiting on that first attempt. Never throws itself.
    */
-  readonly onCrash?: (detail: string, error?: unknown) => void;
+  readonly onCrash?: (detail: string, error?: unknown, recoverable?: boolean) => void;
+  /** Reset the children once after the first crash, without remounting this boundary. */
+  readonly recoverOnce?: boolean;
   /**
    * The palette to draw the card in. Omitted (as entry.tsx does), the card reads the palette the chat
    * opens on: see {@link crashCardTheme}. `NO_COLOR` wins over it either way.
@@ -22,7 +25,9 @@ export interface TuiCrashBoundaryProps {
 }
 
 interface TuiCrashBoundaryState {
-  readonly detail?: string;
+  readonly detail: string | undefined;
+  readonly resetKey: number;
+  readonly recoveryNotice?: string;
 }
 
 /**
@@ -63,24 +68,38 @@ export function crashCardTheme(options: { readonly theme?: TuiTheme; readonly en
  * `NO_COLOR` or the plain theme.
  */
 export class TuiCrashBoundary extends Component<TuiCrashBoundaryProps, TuiCrashBoundaryState> {
-  override state: TuiCrashBoundaryState = {};
+  override state: TuiCrashBoundaryState = { detail: undefined, resetKey: 0 };
+  private recoveryAttempted = false;
 
   static getDerivedStateFromError(error: unknown): TuiCrashBoundaryState {
-    return { detail: safeTuiErrorDetail(error) };
+    return { detail: safeTuiErrorDetail(error), resetKey: 0 };
   }
 
   override componentDidCatch(error: unknown): void {
+    const detail = safeTuiErrorDetail(error);
+    const recoverable = this.props.recoverOnce === true && !this.recoveryAttempted;
     try {
-      this.props.onCrash?.(safeTuiErrorDetail(error), error);
+      this.props.onCrash?.(detail, error, recoverable);
     } catch {
       // A crash reporter must never crash the crash card.
+    }
+    if (recoverable) {
+      this.recoveryAttempted = true;
+      this.setState((state) => ({
+        detail: undefined,
+        resetKey: state.resetKey + 1,
+        recoveryNotice: "↻ reloaded after render error",
+      }));
     }
   }
 
   override render(): ReactNode {
-    const { detail } = this.state;
+    const { detail, recoveryNotice, resetKey } = this.state;
     if (detail === undefined) {
-      return this.props.children;
+      const children = <Fragment key={resetKey}>{this.props.children}</Fragment>;
+      return recoveryNotice === undefined
+        ? children
+        : <Box flexDirection="column"><Text>{recoveryNotice}</Text>{children}</Box>;
     }
     const theme = crashCardTheme({
       ...(this.props.theme !== undefined ? { theme: this.props.theme } : {}),

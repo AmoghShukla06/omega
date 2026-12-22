@@ -3,7 +3,7 @@
 // becomes a RunControlActor, how a Studio run status reads as a run-record status, and the record-bearing answers of the
 // control routes. Browser-safe: no Node imports.
 
-import type { RunControlActor, RunControlRecord, RunRecordControl as CoreRunRecordControl } from "@omega/core";
+import type { RunControlActor, RunControlRecord, RunRecordControl as CoreRunRecordControl } from "@omega/core/leaf-utilities";
 import { STUDIO_LOCAL_ACTOR } from "./receipt.js";
 import type { StudioRunStatus } from "./run.js";
 import type { RunRecordStatus } from "./run-record.js";
@@ -17,7 +17,7 @@ export {
   type RunControlRecordInput, type RunControlRefusal, type RunControlRefusalCode, type RunControlRefusalKind, type RunControlRequest,
   type RunControlResult, type RunControlScope, type RunControlSkipped, type RunControlTextOptions,
   type RunRecordStopReason
-} from "@omega/core";
+} from "@omega/core/leaf-utilities";
 
 /** What an actor with no display of its own is called. */
 const KNOWN_ACTORS: Readonly<Record<string, RunControlActor>> = {
