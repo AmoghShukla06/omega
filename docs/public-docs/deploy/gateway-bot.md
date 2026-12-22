@@ -49,7 +49,7 @@ Pass `--backend` explicitly. Without it the bot picks a backend the way `omega c
 
 ### Run it under a supervisor
 
-Keep the start script, which holds the token, readable only by you and outside the directory where the agent's tools act:
+Keep the start script, which holds the token, readable only by you and outside the agent's working directory:
 
 <!-- verified-by: examples/docs/deploy/gateway-bot/supervisor.test.ts -->
 ```bash
@@ -70,7 +70,7 @@ cd "$HOME/omega-bot" || exit 1
 exec omega gateway --platform telegram --allow <your user id> --backend gateway
 ```
 
-Save the definition for your system:
+Save your system's definition:
 
 | | Linux (systemd) | macOS (launchd) |
 | --- | --- | --- |
