@@ -738,7 +738,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-orchestration-scheduler.ts:241-264` (the receipt and the gate), `packages/core/src/agent-orchestration-scheduler.ts:311-368` (dispatch), `packages/core/src/agent-orchestration-scheduler.ts:380-412` (collection), `packages/core/src/agent-orchestration-scheduler.ts:417-434` (the decision), `packages/core/src/agent-mailbox.ts:327-329` and `packages/core/src/agent-mailbox.ts:384-390` (a session the store does not hold).
+`packages/core/src/agent-orchestration-scheduler.ts:241-264` (the receipt and the gate), `packages/core/src/agent-orchestration-scheduler.ts:311-368` (dispatch), `packages/core/src/agent-orchestration-scheduler.ts:380-412` (collection), `packages/core/src/agent-orchestration-scheduler.ts:417-434` (the decision), `packages/core/src/agent-mailbox.ts:352-353` and `packages/core/src/agent-mailbox.ts:420-426` (a session the store does not hold).
 
 </details>
 

@@ -114,7 +114,7 @@ Ingestion stores every new chunk before deleting the chunks of an earlier ingest
 
 <details><summary>Source</summary>
 
-The binding and provenance checks: `packages/memory/src/ingest/pipeline.ts:134-168`, `packages/memory/src/ingest/pipeline.ts:170-193`. The default connectors: `packages/memory/src/ingest/connector-registry.ts:40-42`, used by `ingestMemorySource`: `packages/memory/src/ingest/connector-registry.ts:114-118`. Selecting earlier chunks: `packages/memory/src/ingest/pipeline.ts:313-320`; deleting them after the new chunks are stored: `packages/memory/src/ingest/pipeline.ts:375`. The chunk record and its metadata: `packages/memory/src/ingest/pipeline.ts:347-370`, `packages/memory/src/ingest/pipeline.ts:451-490`, with the default importance at `packages/memory/src/ingest/types.ts:203`.
+The binding and provenance checks: `packages/memory/src/ingest/pipeline.ts:135-169`, `packages/memory/src/ingest/pipeline.ts:171-194`. The default connectors: `packages/memory/src/ingest/connector-registry.ts:40-42`, used by `ingestMemorySource`: `packages/memory/src/ingest/connector-registry.ts:114-118`. Selecting earlier chunks: `packages/memory/src/ingest/pipeline.ts:314-321`; deleting them after the new chunks are stored: `packages/memory/src/ingest/pipeline.ts:376`. The chunk record and its metadata: `packages/memory/src/ingest/pipeline.ts:348-371`, `packages/memory/src/ingest/pipeline.ts:452-491`, with the default importance at `packages/memory/src/ingest/types.ts:203`.
 
 </details>
 
@@ -145,7 +145,7 @@ The policy recalls `org` scope only and sets neither write flag, so employees' q
 
 <details><summary>Source</summary>
 
-The org-scope rule: `packages/memory/src/stores/memory.ts:11553-11558`.
+The org-scope rule: `packages/memory/src/stores/memory.ts:11560-11565`.
 
 </details>
 
@@ -218,7 +218,7 @@ For a connector source, the offsets index the text the connector assembled, not 
 
 <details><summary>Source</summary>
 
-The source-unit metadata a connector adds: `packages/memory/src/ingest/pipeline.ts:436-456`.
+The source-unit metadata a connector adds: `packages/memory/src/ingest/pipeline.ts:437-457`.
 
 </details>
 
@@ -258,7 +258,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-`buildContextPack`: `packages/memory/src/stores/memory.ts:4936-4953`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:334-345`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
+`buildContextPack`: `packages/memory/src/stores/memory.ts:4943-4960`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:335-346`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
 
 </details>
 
