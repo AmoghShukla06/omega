@@ -109,7 +109,6 @@ async function approveFileWrite(
   if (io.confirm === undefined && !hasInteractiveApprovalInput(io, isTty)) {
     return fileWriteDeclined(pathArg, "no_interactive_channel");
   }
-  const proposed = stringField(request.arguments, "content") ?? "";
   let current = "";
   let isNew = false;
   try {
@@ -117,6 +116,8 @@ async function approveFileWrite(
   } catch {
     isNew = true; // a new file (or unreadable) → treat as all-added
   }
+  // The card shows the file as it will be: an append keeps what is there and adds the chunk at the end.
+  const proposed = fileWriteResult(request.arguments, isNew ? null : current);
   const diff = computeLineDiff(current, proposed);
   const renderDiff = (origin?: string) => {
     if (!json) {
@@ -167,6 +168,12 @@ async function approveFileWrite(
   } finally {
     resumeActivity();
   }
+}
+
+/** The file's content after a `file_write`: the content, or for `mode: "append"` the current text plus it. */
+function fileWriteResult(args: ToolApprovalRequest["arguments"], current: string | null): string {
+  const content = stringField(args, "content") ?? "";
+  return stringField(args, "mode") === "append" ? (current ?? "") + content : content;
 }
 
 /** A declined write, with WHY when the surface said (the operator's deny, or no answer at all). */
@@ -802,7 +809,7 @@ function makeChatApproveToolBase(
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
+        onEditApplied(pathArg, before, fileWriteResult(request.arguments, before));
       }
       return decision;
     }

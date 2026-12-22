@@ -9,6 +9,7 @@
  */
 import type { JsonObject, Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
+import { isChatPlanContextMessage } from "./plan-file.js";
 import { ownField } from "../own-fields.js";
 import { isRuntimeSteeringText, resumedConversationMessages } from "./tui/resumed-transcript.js";
 
@@ -41,7 +42,7 @@ const RUNTIME_GENERATED_ORIGINS = new Set(["runtime", "system", "gate", "steerin
  */
 export function isRuntimeGeneratedUserMessage(message: Message): boolean {
   if (message.role !== "user") return false;
-  if (isCompactionSummaryMessage(message) || isTaggedSyntheticTurn(message)) return true;
+  if (isCompactionSummaryMessage(message) || isChatPlanContextMessage(message) || isTaggedSyntheticTurn(message)) return true;
   if (message.metadata !== undefined) {
     if (ownField(message.metadata, "runtimeContinuation") === true || ownField(message.metadata, "steering") === true) {
       return true;

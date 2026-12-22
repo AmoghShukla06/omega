@@ -22,7 +22,7 @@ const DETAIL_MAX_CHARS = 140;
 
 /** Strip the loader's own `could not read image file "<path>": ` lead — the notice names the file itself. */
 function causeWithoutPathLead(message: string): string {
-  return message.replace(/^could not read image file "(?:\\.|[^"\\])*":\s*/u, "").trim();
+  return message.replace(/^could not read (?:image|attachment) file "(?:\\.|[^"\\])*":\s*/u, "").trim();
 }
 
 function reasonOf(message: string): string {
@@ -36,12 +36,22 @@ function reasonOf(message: string): string {
   return `could not be attached: ${safeTuiDetailText(cause, DETAIL_MAX_CHARS)}`;
 }
 
-/** The one-line system notice for a failed image attachment. */
+/** The one-line system notice for a failed attachment. */
+export function formatAttachmentFailure(failure: ImageAttachmentFailure): string {
+  if (failure.ref === AGGREGATE_REF) {
+    return `⚠ attachments not attached — ${safeTuiDetailText(failure.message, DETAIL_MAX_CHARS)}. Your message was sent without them.`;
+  }
+  // A long path keeps its TAIL: the file name is the part the user needs to recognise.
+  const redacted = safeTuiDetailText(failure.ref, Number.MAX_SAFE_INTEGER);
+  const ref = redacted.length <= REF_MAX_CHARS ? redacted : `…${redacted.slice(-(REF_MAX_CHARS - 1))}`;
+  return `⚠ attachment not attached — "${ref}" ${reasonOf(failure.message)}. Your message was sent without it.`;
+}
+
+/** Backwards-compatible image-specific copy for callers that only accept images. */
 export function formatImageAttachmentFailure(failure: ImageAttachmentFailure): string {
   if (failure.ref === AGGREGATE_REF) {
     return `⚠ images not attached — ${safeTuiDetailText(failure.message, DETAIL_MAX_CHARS)}. Your message was sent without them.`;
   }
-  // A long path keeps its TAIL: the file name is the part the user needs to recognise.
   const redacted = safeTuiDetailText(failure.ref, Number.MAX_SAFE_INTEGER);
   const ref = redacted.length <= REF_MAX_CHARS ? redacted : `…${redacted.slice(-(REF_MAX_CHARS - 1))}`;
   return `⚠ image not attached — "${ref}" ${reasonOf(failure.message)}. Your message was sent without it.`;

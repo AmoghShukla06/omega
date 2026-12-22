@@ -253,6 +253,13 @@ export interface ChatTurnRecord {
   readonly input: string;
   readonly events: readonly JsonObject[];
   readonly content: string;
+  readonly completionFileCheck?: {
+    readonly protocol: "omega-chat-completion-file-check/v1";
+    readonly written: readonly string[];
+    readonly missing: readonly string[];
+    readonly unchecked: readonly string[];
+    readonly notice?: string;
+  };
   readonly runId: string;
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];

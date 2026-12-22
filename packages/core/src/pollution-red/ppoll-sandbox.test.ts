@@ -144,6 +144,7 @@ function antiLeakCases(): Record<string, FieldCase> {
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"], setup: empty },
     forbiddenPaths: { poison: () => [PROBE_NAME], setup: empty },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { forbiddenCommandTokens: ["ppoll-probe"] } } },
+    protectIgnoredPaths: { poison: () => true, setup: empty },
     readOnlyPaths: { poison: () => [INHERITED_CWD], setup: empty }
   };
 }
@@ -819,6 +820,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [DOCKER_WRITE_TARGET] } } },
+    protectIgnoredPaths: { poison: () => true },
     readOnlyPaths: { poison: () => [DOCKER_WRITE_TARGET] }
   },
   staging: {
@@ -827,6 +829,7 @@ const DOCKER_BEYOND_RUN: Record<DockerSandboxScenario, Record<string, FieldCase>
     forbiddenCommandTokens: { poison: () => ["ppoll-probe"] },
     forbiddenPaths: { poison: () => [PROBE_NAME] },
     onViolation: { poison: () => recorder("inherited onViolation"), setup: { antiLeak: { readOnlyPaths: [PROBE_NAME] } } },
+    protectIgnoredPaths: { poison: () => true },
     readOnlyPaths: { poison: () => [PROBE_NAME] }
   }
 };

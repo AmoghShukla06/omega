@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
+import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, withFileLockSync } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
@@ -95,18 +95,32 @@ export interface ChatWorktreeConfig {
 
 /** Which sites the interactive chat's browser may reach; see `browser-origin-policy.ts`. */
 export interface ChatBrowserConfig {
+  /** Existing Chromium DevTools endpoint; user-scope only because it can grant access to a running browser profile. */
+  readonly cdpEndpoint?: string;
   /** Exact http(s) origins the browser is limited to. Absent: any http(s) origin, private and loopback hosts included. */
   readonly allowedOrigins?: readonly string[];
   /** Exact http(s) origins and `*.host` patterns the browser may not reach, even when allowed. */
   readonly deniedOrigins?: readonly string[];
   /** Refuse every request whose host is an IP literal. */
   readonly blockIpLiterals?: boolean;
+  /** Persist browser cookies and local storage under Omega's private data directory. `workspace` is workspace-scoped; other names are shared named profiles. */
+  readonly profile?: string;
+}
+
+/** Scoped private/fake-IP ranges permitted by `web_fetch`; public destinations stay allowed by default. */
+export interface ChatWebFetchConfig {
+  readonly allowCidrs?: readonly string[];
 }
 
 /** Gateway-specific chat configuration (`~/.omega/config.json` `chat.gateway` or `.omega/chat.config.json` `gateway`). */
 export interface ChatGatewayConfig {
   /** Context window size in tokens for models served behind `--backend gateway`. */
   readonly contextWindow?: number;
+}
+
+export interface ChatSandboxConfig {
+  /** Protect paths Git currently ignores from file-tool and shell writes. */
+  readonly protectIgnoredPaths?: boolean;
 }
 
 export interface ChatConfig {
@@ -141,7 +155,11 @@ export interface ChatConfig {
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
+  /** Independent `web_fetch` provider (`native` or `firecrawl`); defaults to OMEGA_FETCH_PROVIDER. */
+  readonly fetchProvider?: string;
+  readonly webFetch?: ChatWebFetchConfig;
   readonly gateway?: ChatGatewayConfig;
+  readonly sandbox?: ChatSandboxConfig;
   readonly instructions?: {
     readonly maxFileChars?: number;
     readonly maxTotalChars?: number;
@@ -310,6 +328,22 @@ function pickChatWorktreeConfig(raw: unknown): ChatWorktreeConfig | undefined {
   };
 }
 
+function pickChatSandboxConfig(raw: unknown): ChatSandboxConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.protectIgnoredPaths !== "boolean") return undefined;
+  return { protectIgnoredPaths: record.protectIgnoredPaths };
+}
+
+function pickChatWebFetchConfig(raw: unknown): ChatWebFetchConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.allowCidrs)) return undefined;
+  const allowCidrs = record.allowCidrs.filter((cidr): cidr is string => typeof cidr === "string" && cidr.trim().length > 0)
+    .map((cidr) => cidr.trim());
+  return allowCidrs.length > 0 ? { allowCidrs } : undefined;
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -322,6 +356,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (instructions !== undefined) out.instructions = instructions;
   if (typeof chat.model === "string") out.model = chat.model;
   if (typeof chat.backend === "string") out.backend = chat.backend;
+  if (typeof chat.fetchProvider === "string") out.fetchProvider = chat.fetchProvider;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }
@@ -384,9 +419,17 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (browser !== undefined) {
     out.browser = browser;
   }
+  const webFetch = Object.hasOwn(chat, "webFetch") ? pickChatWebFetchConfig(chat.webFetch) : undefined;
+  if (webFetch !== undefined) {
+    out.webFetch = webFetch;
+  }
   const gateway = Object.hasOwn(chat, "gateway") ? pickChatGatewayConfig(chat.gateway) : undefined;
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const sandbox = Object.hasOwn(chat, "sandbox") ? pickChatSandboxConfig(chat.sandbox) : undefined;
+  if (sandbox !== undefined) {
+    out.sandbox = sandbox;
   }
   if (Array.isArray(chat.mcpServers)) {
     const servers: ChatMcpServerConfig[] = [];
@@ -468,40 +511,42 @@ export function persistDefaultUserChatBackend(
 ): boolean {
   const file = path.join(storeDir, "config.json");
   try {
-    let raw: Record<string, unknown> = {};
-    if (existsSync(file)) {
-      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return withChatConfigFileLock(file, () => {
+      let raw: Record<string, unknown> = {};
+      if (existsSync(file)) {
+        const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return false;
+        }
+        raw = parsed as Record<string, unknown>;
+      }
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
+      const existingBackend =
+        Object.hasOwn(target, "backend") && typeof target.backend === "string"
+          ? target.backend.trim()
+          : "";
+      const sameBackend = existingBackend.toLowerCase() === backend.toLowerCase();
+      const replaceableBackend =
+        options.replaceIfBackend !== undefined &&
+        existingBackend.toLowerCase() === options.replaceIfBackend.trim().toLowerCase();
+      // Do not silently hijack an already-configured global default backend when saving an additional key,
+      // unless the caller explicitly allows replacing a broken/quarantined backend.
+      if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend && !replaceableBackend) {
         return false;
       }
-      raw = parsed as Record<string, unknown>;
-    }
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? (raw.chat as Record<string, unknown>)
-      : raw;
-    const existingBackend =
-      Object.hasOwn(target, "backend") && typeof target.backend === "string"
-        ? target.backend.trim()
-        : "";
-    const sameBackend = existingBackend.toLowerCase() === backend.toLowerCase();
-    const replaceableBackend =
-      options.replaceIfBackend !== undefined &&
-      existingBackend.toLowerCase() === options.replaceIfBackend.trim().toLowerCase();
-    // Do not silently hijack an already-configured global default backend when saving an additional key,
-    // unless the caller explicitly allows replacing a broken/quarantined backend.
-    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend && !replaceableBackend) {
-      return false;
-    }
-    const hasModel =
-      Object.hasOwn(target, "model") &&
-      typeof target.model === "string" &&
-      target.model.trim().length > 0;
-    target.backend = backend;
-    if (!sameBackend || !hasModel) {
-      target.model = defaultModel;
-    }
-    writeChatConfigFileAtomically(file, raw);
-    return true;
+      const hasModel =
+        Object.hasOwn(target, "model") &&
+        typeof target.model === "string" &&
+        target.model.trim().length > 0;
+      target.backend = backend;
+      if (!sameBackend || !hasModel) {
+        target.model = defaultModel;
+      }
+      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      return true;
+    });
   } catch {
     return false;
   }
@@ -520,30 +565,32 @@ export function repairDefaultUserChatBackendOnLogout(
   const file = path.join(storeDir, "config.json");
   if (!existsSync(file)) return false;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return false;
-    }
-    const raw = parsed as Record<string, unknown>;
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? (raw.chat as Record<string, unknown>)
-      : raw;
-    const existingBackend =
-      Object.hasOwn(target, "backend") && typeof target.backend === "string"
-        ? target.backend.trim().toLowerCase()
-        : "";
-    if (existingBackend !== removedBackend.trim().toLowerCase()) {
-      return false;
-    }
-    if (fallback !== undefined) {
-      target.backend = fallback.backend;
-      target.model = fallback.model;
-    } else {
-      delete target.backend;
-      delete target.model;
-    }
-    writeChatConfigFileAtomically(file, raw);
-    return true;
+    return withChatConfigFileLock(file, () => {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return false;
+      }
+      const raw = parsed as Record<string, unknown>;
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? (raw.chat as Record<string, unknown>)
+        : raw;
+      const existingBackend =
+        Object.hasOwn(target, "backend") && typeof target.backend === "string"
+          ? target.backend.trim().toLowerCase()
+          : "";
+      if (existingBackend !== removedBackend.trim().toLowerCase()) {
+        return false;
+      }
+      if (fallback !== undefined) {
+        target.backend = fallback.backend;
+        target.model = fallback.model;
+      } else {
+        delete target.backend;
+        delete target.model;
+      }
+      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      return true;
+    });
   } catch {
     return false;
   }
@@ -573,7 +620,7 @@ export function loadChatConfigWithDiagnostics(
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.worktree === undefined && projectAsRead.webFetch === undefined) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
@@ -622,31 +669,35 @@ export function migrateProjectChatConfigFile(
   options: { readonly now?: () => Date } = {}
 ): { readonly migrated: boolean } {
   const file = projectChatConfigPath(workspaceRoot);
-  const raw = readJsonFileSafely(file);
-  if (raw === undefined || Array.isArray(raw)) {
-    return { migrated: false };
-  }
-  const nested = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat);
-  const target = nested ? (raw.chat as Record<string, unknown>) : raw;
-  const outcome = applyConfigMigrations(target);
-  if (!outcome.changed) {
-    return { migrated: false };
-  }
-  const nextRaw = nested ? { ...raw, chat: outcome.target } : outcome.target;
-  writeChatConfigFileAtomically(file, nextRaw);
-  appendConfigHistory(
-    workspaceRoot,
-    {
-      actor: "migration",
-      summary: outcome.applied.map((migration) => migration.summary).join("; ")
-        || `schema v${outcome.fromVersion} → v${outcome.toVersion}`,
-      keys: [...new Set(outcome.applied.flatMap((migration) => migration.keys))],
-      fromVersion: outcome.fromVersion,
-      toVersion: outcome.toVersion
-    },
-    options.now
-  );
-  return { migrated: true };
+  // Loading a workspace with no project config must not create `.omega/` in it.
+  if (!existsSync(file)) return { migrated: false };
+  return withChatConfigFileLock(file, () => {
+    const raw = readJsonFileSafely(file);
+    if (raw === undefined || Array.isArray(raw)) {
+      return { migrated: false };
+    }
+    const nested = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat);
+    const target = nested ? (raw.chat as Record<string, unknown>) : raw;
+    const outcome = applyConfigMigrations(target);
+    if (!outcome.changed) {
+      return { migrated: false };
+    }
+    const nextRaw = nested ? { ...raw, chat: outcome.target } : outcome.target;
+    writeChatConfigFileAtomicallyWhileLocked(file, nextRaw);
+    appendConfigHistory(
+      workspaceRoot,
+      {
+        actor: "migration",
+        summary: outcome.applied.map((migration) => migration.summary).join("; ")
+          || `schema v${outcome.fromVersion} → v${outcome.toVersion}`,
+        keys: [...new Set(outcome.applied.flatMap((migration) => migration.keys))],
+        fromVersion: outcome.fromVersion,
+        toVersion: outcome.toVersion
+      },
+      options.now
+    );
+    return { migrated: true };
+  });
 }
 
 export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatConfigLoadResult {
@@ -665,6 +716,15 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       message: "Project chat config requested preactionDeny=false, but user config keeps preactionDeny=true."
     });
     config.preactionDeny = true;
+  }
+  if (user.sandbox?.protectIgnoredPaths === true && project.sandbox?.protectIgnoredPaths === false) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "sandbox.protectIgnoredPaths",
+      message: "Project chat config requested sandbox.protectIgnoredPaths=false, but user config keeps protectIgnoredPaths=true."
+    });
+    config.sandbox = { ...config.sandbox, protectIgnoredPaths: true };
   }
   if (user.learning === false && project.learning === true) {
     diagnostics.push({
@@ -708,10 +768,32 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
   }
 
   // The project file can narrow the user's browser policy and cannot widen it: its allow list is cut to the user's,
-  // its denials are added to the user's, and the user's IP-literal block stays.
+  // its denials are added to the user's, and the user's IP-literal block stays. A CDP endpoint is different: it
+  // grants access to a running browser profile, so only the user's config may select one.
+  if (user.browser !== undefined && project.browser?.cdpEndpoint !== undefined) {
+    diagnostics.push({
+      code: "safety-floor",
+      source: "project",
+      path: "browser.cdpEndpoint",
+      message: "Project chat config requested browser.cdpEndpoint, but only the user config may select a running browser."
+    });
+  }
   if (user.browser !== undefined && project.browser !== undefined) {
     const merged = mergeBrowserConfig(user.browser, project.browser, diagnostics);
     config.browser = merged;
+  } else if (user.browser === undefined && project.browser !== undefined) {
+    // A checked-in project may narrow browsing policy, but it must not select a user's saved cookies or
+    // an already-running Chrome. Those are explicit user-scope choices.
+    const { profile: _projectProfile, cdpEndpoint: _projectCdpEndpoint, ...projectPolicy } = project.browser;
+    if (_projectProfile !== undefined || _projectCdpEndpoint !== undefined) {
+      diagnostics.push({
+        code: "safety-floor",
+        source: "project",
+        path: "browser.profile/cdpEndpoint",
+        message: "Project chat config cannot select a persistent browser profile or attach to Chrome; set it in the user chat config instead."
+      });
+    }
+    if (Object.keys(projectPolicy).length > 0) config.browser = projectPolicy;
   }
 
   // SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat
@@ -877,58 +959,76 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
 }
 
 /**
+ * Run a chat-config read-modify-write under the same cross-process lock used by other stores.
+ * Callers must keep the read, mutation, backup, and rename inside this callback.
+ */
+export function withChatConfigFileLock<T>(file: string, operation: () => T): T {
+  ensurePrivateOmegaDir(path.dirname(file));
+  ensureOmegaDirGitignoreFor(file);
+  return withFileLockSync(`${file}.lock`, operation);
+}
+
+/**
  * Write a chat config document atomically (owner-only temp file + rename), so an interrupted write
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
- * corrupt-file guard above then refuses to clobber.
+ * corrupt-file guard above then refuses to clobber. The previous valid settings are retained in a
+ * single rolling `.bak` snapshot for recovery after an accidental overwrite.
  */
-
-
-export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
+export function writeChatConfigFileAtomicallyWhileLocked(file: string, raw: Record<string, unknown>): void {
   ensurePrivateOmegaDir(path.dirname(file));
   // Onboarding / `/model` can write this before any session store opens: keep `.omega/` out of git.
   ensureOmegaDirGitignoreFor(file);
+  if (existsSync(file)) {
+    copyFileSync(file, `${file}.bak`);
+  }
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
   writeFileSync(tmp, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
   renameSync(tmp, file);
 }
 
+export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
+  withChatConfigFileLock(file, () => writeChatConfigFileAtomicallyWhileLocked(file, raw));
+}
+
 export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig): void {
   const file = projectChatConfigPath(workspaceRoot);
-  const raw = readChatConfigFileForWrite(file);
-  // W3-09 — snapshot the prior effective config BEFORE mutating `raw`, so the history receipt names
-  // exactly the keys this write changes (readChatConfigFileForWrite already refused a corrupt file).
-  const before = pickChatConfig(raw);
-  const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-    ? raw.chat as Record<string, unknown>
-    : raw;
-  target.backend = config.backend;
-  target.model = config.model;
-  target.maxRetries = config.maxRetries;
-  target.plain = config.plain;
-  target.learning = config.learning;
-  target.preactionDeny = config.preactionDeny;
-  if (config.tokenBudget !== undefined) {
-    target.tokenBudget = config.tokenBudget;
-  } else {
-    delete target.tokenBudget;
-  }
-  if (config.costBudgetUsd !== undefined) {
-    target.costBudgetUsd = config.costBudgetUsd;
-  } else {
-    delete target.costBudgetUsd;
-  }
-  if (config.terminalPreferences !== undefined) {
-    target.terminalPreferences = config.terminalPreferences;
-  } else {
-    delete target.terminalPreferences;
-  }
-  // Setup does not edit caps. Leave the project block alone unless caps were explicitly supplied;
-  // reconstructing it from the effective config would copy user-scope defaults into the project.
-  if (config.instructions !== undefined) target.instructions = pickInstructionCaps(config.instructions);
-  target.setup = config.setup;
-  writeChatConfigFileAtomically(file, raw);
-  // Record the change (fail-soft; only appended when a tracked key actually changed).
-  recordConfigWrite(workspaceRoot, { before, after: pickChatConfig(raw), actor: "config-write" });
+  withChatConfigFileLock(file, () => {
+    const raw = readChatConfigFileForWrite(file);
+    // W3-09 — snapshot the prior effective config BEFORE mutating `raw`, so the history receipt names
+    // exactly the keys this write changes (readChatConfigFileForWrite already refused a corrupt file).
+    const before = pickChatConfig(raw);
+    const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? raw.chat as Record<string, unknown>
+      : raw;
+    target.backend = config.backend;
+    target.model = config.model;
+    target.maxRetries = config.maxRetries;
+    target.plain = config.plain;
+    target.learning = config.learning;
+    target.preactionDeny = config.preactionDeny;
+    if (config.tokenBudget !== undefined) {
+      target.tokenBudget = config.tokenBudget;
+    } else {
+      delete target.tokenBudget;
+    }
+    if (config.costBudgetUsd !== undefined) {
+      target.costBudgetUsd = config.costBudgetUsd;
+    } else {
+      delete target.costBudgetUsd;
+    }
+    if (config.terminalPreferences !== undefined) {
+      target.terminalPreferences = config.terminalPreferences;
+    } else {
+      delete target.terminalPreferences;
+    }
+    // Setup does not edit caps. Leave the project block alone unless caps were explicitly supplied;
+    // reconstructing it from the effective config would copy user-scope defaults into the project.
+    if (config.instructions !== undefined) target.instructions = pickInstructionCaps(config.instructions);
+    target.setup = config.setup;
+    writeChatConfigFileAtomicallyWhileLocked(file, raw);
+    // Record the change (fail-soft; only appended when a tracked key actually changed).
+    recordConfigWrite(workspaceRoot, { before, after: pickChatConfig(raw), actor: "config-write" });
+  });
 }
 
 /**
@@ -939,16 +1039,18 @@ export function writeProjectChatConfig(workspaceRoot: string, config: ChatConfig
  */
 export function setProjectChatModelChoice(workspaceRoot: string, backend: string, model: string): void {
   const file = projectChatConfigPath(workspaceRoot);
-  const raw = readChatConfigFileForWrite(file);
-  const before = pickChatConfig(raw);
-  const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-    ? raw.chat as Record<string, unknown>
-    : raw;
-  target.backend = backend;
-  target.model = model;
-  writeChatConfigFileAtomically(file, raw);
-  // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
-  recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });
+  withChatConfigFileLock(file, () => {
+    const raw = readChatConfigFileForWrite(file);
+    const before = pickChatConfig(raw);
+    const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? raw.chat as Record<string, unknown>
+      : raw;
+    target.backend = backend;
+    target.model = model;
+    writeChatConfigFileAtomicallyWhileLocked(file, raw);
+    // W3-09 — attribute the provider/model pick in the config history (fail-soft, only if changed).
+    recordConfigWrite(workspaceRoot, { before, after: { ...before, backend, model }, actor: "model-pick" });
+  });
 }
 
 /** The allow list a browser config sets, read as an own property. */
@@ -986,14 +1088,16 @@ function mergeBrowserConfig(
   }
   const blockSet = user.blockIpLiterals !== undefined || project.blockIpLiterals !== undefined;
   return {
+    ...(user.cdpEndpoint !== undefined ? { cdpEndpoint: user.cdpEndpoint } : {}),
     ...(allowed !== undefined ? { allowedOrigins: allowed } : {}),
     ...(user.deniedOrigins !== undefined || project.deniedOrigins !== undefined ? { deniedOrigins: denied } : {}),
-    ...(blockSet ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true } : {})
+    ...(blockSet ? { blockIpLiterals: user.blockIpLiterals === true || project.blockIpLiterals === true } : {}),
+    ...(user.profile !== undefined ? { profile: user.profile } : {})
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "worktree" | "setup" | "instructions" | "gateway"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "worktree" | "setup" | "instructions" | "gateway"> = {};
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "worktree" | "setup" | "instructions" | "gateway" | "sandbox" | "webFetch"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "worktree" | "setup" | "instructions" | "gateway" | "sandbox" | "webFetch"> = {};
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
   if (instructions !== undefined) out.instructions = instructions;
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
@@ -1007,6 +1111,14 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   const gateway = mergeOptionalRecord(user.gateway, project.gateway);
   if (gateway !== undefined) {
     out.gateway = gateway;
+  }
+  const sandbox = mergeOptionalRecord(user.sandbox, project.sandbox);
+  if (sandbox !== undefined) {
+    out.sandbox = sandbox;
+  }
+  const webFetch = mergeOptionalRecord(user.webFetch, project.webFetch);
+  if (webFetch !== undefined) {
+    out.webFetch = webFetch;
   }
   const setup = mergeSetupConfig(user.setup, project.setup);
   if (setup !== undefined) {
@@ -1049,6 +1161,17 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
       file,
       path: "worktree",
       message: "Project chat config worktree location not used: this directory is not trusted."
+    });
+  }
+  if (sanitizedProject.webFetch !== undefined) {
+    const { webFetch: _withheldWebFetch, ...rest } = sanitizedProject;
+    sanitizedProject = rest;
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "webFetch",
+      message: "Project chat config webFetch.allowCidrs not used: this directory is not trusted (trust it with /trust, or configure it in the user chat config)."
     });
   }
   const setup = sanitizedProject.setup;
@@ -1109,10 +1232,14 @@ function pickChatBrowserConfig(raw: unknown): ChatBrowserConfig | undefined {
   const origins = (value: unknown): string[] =>
     Array.isArray(value) ? value.map((entry) => (typeof entry === "string" ? entry : "")) : [""];
   const present = (key: string): boolean => Object.hasOwn(record, key) && record[key] !== undefined && record[key] !== null;
+  const profile = typeof record.profile === "string" ? record.profile.trim().slice(0, 80) : "";
+  const cdpEndpoint = typeof record.cdpEndpoint === "string" ? record.cdpEndpoint.trim().slice(0, 2_000) : "";
   const out: ChatBrowserConfig = {
     ...(Object.hasOwn(record, "allowedOrigins") && present("allowedOrigins") ? { allowedOrigins: origins(record.allowedOrigins) } : {}),
     ...(present("deniedOrigins") ? { deniedOrigins: origins(record.deniedOrigins) } : {}),
-    ...(present("blockIpLiterals") ? { blockIpLiterals: typeof record.blockIpLiterals === "boolean" ? record.blockIpLiterals : true } : {})
+    ...(present("blockIpLiterals") ? { blockIpLiterals: typeof record.blockIpLiterals === "boolean" ? record.blockIpLiterals : true } : {}),
+    ...(profile.length > 0 ? { profile } : {}),
+    ...(cdpEndpoint.length > 0 ? { cdpEndpoint } : {})
   };
   return Object.keys(out).length === 0 ? undefined : out;
 }
@@ -1331,13 +1458,15 @@ export function persistUserChatVerifyMode(
 ): { readonly saved: boolean; readonly error?: string } {
   try {
     const file = userChatConfigPath(env);
-    const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
-    target.verifyMode = mode;
-    writeChatConfigFileAtomically(file, raw);
-    return { saved: true };
+    return withChatConfigFileLock(file, () => {
+      const raw = readChatConfigFileForWrite(file);
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? raw.chat as Record<string, unknown>
+        : raw;
+      target.verifyMode = mode;
+      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      return { saved: true };
+    });
   } catch (error) {
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
@@ -1350,23 +1479,25 @@ export function persistUserChatTrajectDbConfig(
 ): { readonly saved: boolean; readonly error?: string } {
   try {
     const file = userChatConfigPath(env);
-    const raw = readChatConfigFileForWrite(file);
-    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
-      ? raw.chat as Record<string, unknown>
-      : raw;
-    const existing = Object.hasOwn(target, "trajectdb") && target.trajectdb !== null && typeof target.trajectdb === "object" && !Array.isArray(target.trajectdb)
-      ? (target.trajectdb as Record<string, unknown>)
-      : {};
-    const nextTrajectDb: Record<string, unknown> = {
-      ...existing,
-      ...(Object.hasOwn(patch, "url") && patch.url !== undefined ? { url: patch.url } : {}),
-      ...(Object.hasOwn(patch, "autoDetect") && patch.autoDetect !== undefined ? { autoDetect: patch.autoDetect } : {}),
-      ...(Object.hasOwn(patch, "recall") && patch.recall !== undefined ? { recall: patch.recall } : {}),
-      ...(Object.hasOwn(patch, "storePath") && patch.storePath !== undefined ? { storePath: patch.storePath } : {})
-    };
-    target.trajectdb = nextTrajectDb;
-    writeChatConfigFileAtomically(file, raw);
-    return { saved: true };
+    return withChatConfigFileLock(file, () => {
+      const raw = readChatConfigFileForWrite(file);
+      const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+        ? raw.chat as Record<string, unknown>
+        : raw;
+      const existing = Object.hasOwn(target, "trajectdb") && target.trajectdb !== null && typeof target.trajectdb === "object" && !Array.isArray(target.trajectdb)
+        ? (target.trajectdb as Record<string, unknown>)
+        : {};
+      const nextTrajectDb: Record<string, unknown> = {
+        ...existing,
+        ...(Object.hasOwn(patch, "url") && patch.url !== undefined ? { url: patch.url } : {}),
+        ...(Object.hasOwn(patch, "autoDetect") && patch.autoDetect !== undefined ? { autoDetect: patch.autoDetect } : {}),
+        ...(Object.hasOwn(patch, "recall") && patch.recall !== undefined ? { recall: patch.recall } : {}),
+        ...(Object.hasOwn(patch, "storePath") && patch.storePath !== undefined ? { storePath: patch.storePath } : {})
+      };
+      target.trajectdb = nextTrajectDb;
+      writeChatConfigFileAtomicallyWhileLocked(file, raw);
+      return { saved: true };
+    });
   } catch (error) {
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }

@@ -60,7 +60,7 @@ The first two change the display: `plain` turns off rich rendering, and the stat
 
 <details><summary>Source</summary>
 
-The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:312-314`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).
+The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:319-321`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).
 
 </details>
 
@@ -259,7 +259,7 @@ tui-keymap.json             {"palette":"ctrl+o"}
   The commands `/clear` (and `/cls`), `/new`, `/resume`, `/rewind` and `/delete confirm`, and coming back from the ⌃G editor, still clear the screen and the scrollback on purpose, so the transcript is drawn again from its start.
 - `/terminal-setup`, in either mode, reports what the chat detected: whether the terminal is interactive, rich rendering, the theme, the status line and the keymap. It lists setup commands and changes nothing.
 - `/vim on|off`, `/keymap vim|default` and `/config vim=` or `keymap=` turn vim keys on or off in the composer and save the choice in `tui-preferences.json`. With no saved choice, the composer starts from `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the chat config. Line mode has no vim editing: there `/vim` and `/keymap` show the preference, and every value, `/config vim=` and `/config keymap=` are refused and change nothing.
-- `/keymap set <action> <key>` rebinds one of seven actions (`palette`, `sessions`, `editor`, `history-search`, `clipboard-paste`, `effort-down`, `effort-up`) to a `ctrl+` or `meta+` chord and saves it to `~/.omega/tui-keymap.json`. Chords the terminal needs for itself are refused, and so is a chord another action holds. `/keymap reset` restores the defaults, and `/keys` shows the keys in force.
+- `/keymap set <action> <key>` rebinds one of nine actions (`palette`, `sessions`, `editor`, `history-search`, `clipboard-paste`, `effort-down`, `effort-up`, `newline`, `submit`) to a `ctrl+` or `meta+` chord, or to `enter` with or without a modifier, and saves it to `~/.omega/tui-keymap.json`. Chords the terminal needs for itself are refused, and so is a chord another action holds. `/keymap reset` restores the defaults, and `/keys` shows the keys in force.
 
 The keys, as `/keys` lists them:
 
@@ -350,6 +350,8 @@ The keys of `~/.omega/config.json` and `.omega/chat.config.json`. Either file ma
 | `browser.allowedOrigins` | list of origins | any http(s) origin, private and loopback hosts included | The exact origins the chat's browser may reach; every other request is refused. A project file can narrow your list and cannot widen it |
 | `browser.deniedOrigins` | list of origins | none | Origins the browser may not reach, even when allowed: exact origins such as `https://ads.example.com` and `*.tracker.example` patterns for every subdomain. A project file adds to your list |
 | `browser.blockIpLiterals` | boolean | `false` | Refuse every request whose host is an IP literal, IPv4 or IPv6, in any spelling; a project cannot turn it off. See [Browser options](../integrations/tools/browser-options.md#network-boundary) |
+| `browser.profile` | string | none | Persist cookies and local storage under `~/.omega/browser-profiles/` with owner-only permissions. `workspace` creates a workspace-scoped profile; `/browser profile save` and `/browser profile clear` manage it. A profile is loaded at startup and saved when the session ends. Project config cannot set it |
+| `browser.cdpEndpoint` | string | none | Explicitly attach to an already-running Chrome/Chromium DevTools endpoint. This shares that browser's tabs, cookies and actions; `/browser` shows a warning, and `/browser close` disconnects Omega without closing Chrome. Keep the endpoint private; project config cannot set it |
 
 To keep named worktrees beside a repository, configure both the destination and its boundary in `~/.omega/config.json`:
 
@@ -445,9 +447,9 @@ Parse failures become warnings at `packages/cli/src/chat/config.ts:193-226`; a c
 >
 >   Personality, output style, goal and side notes have no config key.
 >
-> - Notifications are delivered only by the full-screen terminal.
+> - Notification hooks run in the full-screen terminal, line mode, and headless runs.
 >
->   Line mode saves the settings but sends nothing.
+>   Line mode and headless runs do not render terminal chrome, but configured Notification hooks still run.
 >
 > - `/color`, `/focus`, `/scroll-speed`, `/tui` and `/profile` change nothing, in either mode: colours are `/theme`, the full-screen layout is `omega chat --fullscreen`, and profiles are `/profiles`.
 >

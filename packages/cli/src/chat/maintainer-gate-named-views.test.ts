@@ -604,7 +604,8 @@ const PINNED_WITH_MAINTAINER: Readonly<Record<string, string>> = {
   "line fresh /workflow m1": "452dbc2ac496605415f18f6a3451cddadfdd8067ad4a81bb8d55bf0462f6c801 11564",
   "line fresh /acceptance": "452dbc2ac496605415f18f6a3451cddadfdd8067ad4a81bb8d55bf0462f6c801 11564",
   "line fresh /first-task": "6a415740ccc31395f392d6b25b47bac80193752461ed49c85f5f201c4b96f56c 3199",
-  "line edited /diff": "520bb6d00663373a141756a77be77a06d508c135873732ad175064bb6963f7ea 566",
+  // + the "Focus a file with: /diff <path>" hint line (34 bytes).
+  "line edited /diff": "745b051486120ee51716ff580781b7e5da2aa1132a8fa4e37085dee288f9d591 600",
   "line fresh /setup wizard": "c6136c46588cb468726859ab198f81f14d6bc851f2cce92e3e809fa00ca260a6 5569",
   "tui fresh /help release": "2818c53b91d5885c5fc9112872188be662c55365b702d4422a6526b009c5109a 4976",
   "tui fresh /now --debug": "34d11aa56e091ab64b541b65954c6934712ab89461e58efd36efc2ae80b654d8 4848",

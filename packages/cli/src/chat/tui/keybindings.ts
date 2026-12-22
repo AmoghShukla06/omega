@@ -23,10 +23,10 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   {
     title: "composer",
     bindings: [
-      { keys: "⏎", action: "send (queues while a turn is running)" },
+      { keys: "⏎", action: "send (queues while a turn is running)", rebind: "submit" },
       { keys: "⌃S", action: "steer now while a turn is running" },
       // ⇧⏎ only where the terminal reports it (kitty/CSI-u); elsewhere it is a plain ⏎ and SENDS.
-      { keys: "⌃J · ⌥⏎ · \\⏎", action: "newline (⇧⏎ too, on terminals that report it)" },
+      { keys: "⌃J · ⌥⏎ · \\⏎", action: "newline (⇧⏎ too, on terminals that report it)", rebind: "newline" },
       { keys: "⇥", action: "complete / apply slash item" },
       { keys: "↑ ↓", action: "history (or move in the slash menu)" },
       // W1-03 pop-to-edit (finding 34): the App's global handler claims alt+↑ while items are queued.
@@ -82,9 +82,10 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
   }
 ];
 
-/** A chord in the card's glyph style: `ctrl+o` → `⌃O`, `meta+h` → `⌥H`. */
+/** A chord in the card's glyph style: `ctrl+o` → `⌃O`, `meta+h` → `⌥H`, `enter` → `⏎`. */
 export function keyBindingGlyph(binding: KeyBindingSpec): string {
-  return `${binding.ctrl ? "⌃" : ""}${binding.meta ? "⌥" : ""}${binding.input.toUpperCase()}`;
+  const input = binding.input === "enter" ? "⏎" : binding.input.toUpperCase();
+  return `${binding.shift ? "⇧" : ""}${binding.ctrl ? "⌃" : ""}${binding.meta ? "⌥" : ""}${input}`;
 }
 
 /**
@@ -95,7 +96,14 @@ export function keyBindingGlyph(binding: KeyBindingSpec): string {
 export function renderKeybindings(keymap?: TuiKeymap): string {
   const keysOf = (b: KeyBinding): string => {
     const active = b.rebind !== undefined ? keymap?.get(b.rebind) : undefined;
-    return active !== undefined ? keyBindingGlyph(active) : b.keys;
+    if (active === undefined) return b.keys;
+    const activeGlyph = keyBindingGlyph(active);
+    // Newline has several deliberately retained terminal-safe aliases. Keep those visible while
+    // showing a custom primary chord; the other rebindable rows have one chord and stay compact.
+    if (b.rebind === "newline" || b.rebind === "submit") {
+      return b.keys.includes(activeGlyph) ? b.keys : `${activeGlyph} · ${b.keys}`;
+    }
+    return activeGlyph;
   };
   const width = Math.max(
     ...KEYBINDINGS.flatMap((g) => g.bindings.map((b) => keysOf(b).length))

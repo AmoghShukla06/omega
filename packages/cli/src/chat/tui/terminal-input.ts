@@ -585,6 +585,18 @@ export function isKittyKeyReleaseSequence(chunk: string): boolean {
   return chunk.length > 0 && regExpTest(KITTY_KEY_RELEASE_CSI, chunk);
 }
 
+/**
+ * Ctrl+Enter as a CSI report (kitty `13;5u`, xterm modifyOtherKeys `27;5;13~`, legacy `13;5~`), with or
+ * without the ESC Ink strips. Lock keys are ignored; any other modifier makes it a different chord.
+ */
+export function isComposerCtrlEnterSequence(chunk: string): boolean {
+  const match = KITTY_ENTER_CSI.exec(chunk) ?? XTERM_ENTER_CSI.exec(chunk) ?? LEGACY_ENTER_CSI.exec(chunk);
+  if (match === null) return false;
+  const mod = Number(match[1]);
+  const eventType = match[2] !== undefined ? Number(match[2]) : 1;
+  return eventType !== 3 && Number.isInteger(mod) && mod >= 1 && ((mod - 1) & ~KITTY_LOCK_MODIFIER_MASK) === 4;
+}
+
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { writeSync } from "node:fs";
 import { isatty } from "node:tty";

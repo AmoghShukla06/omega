@@ -3275,6 +3275,11 @@ export class OmegaRuntime {
       }
       return existingLedger;
     };
+    // Shared by the verification closure and the tool loop below. Interactive chat supplies this
+    // capability just like one-shot runs, so verifier repairs can recover their workspace state.
+    const workspaceTransactions = ownField(options, "workspaceTransactions");
+    let lastAdversarialPreRepairCheckpointId: string | undefined;
+    let lastAdversarialPreRepairMutationCount = 0;
     // Adversarial-verify run state (DEFAULT-OFF): how many times a refuted "done" was bounced back.
     let adversarialVerifyRetries = 0;
     // How many exhausted refutations went back to work under `continueOnRefutation` (on by default).
@@ -3449,6 +3454,32 @@ export class OmegaRuntime {
             verdict.repair !== "none" &&
             adversarialVerifyContinuations < (activeAdversarialVerify.continueOnRefutation?.maxContinuations ?? 0);
           const exhausted = repairsSpent && !continuesOnRefutation;
+          // Keep a checkpoint immediately before each verifier-driven repair. If that repair is
+          // refuted too, restore the last known state instead of leaving the workspace at a failed
+          // speculative edit. Unjudged verifier outages do not roll back: they are not evidence that
+          // the repair failed.
+          let rolledBackAdversarialCheckpointId: string | undefined;
+          if (workspaceTransactions !== undefined && mutatingToolCalls > 0) {
+            if (exhausted && !evidenceUnobtainable && adversarialVerifyRetries > 0 && lastAdversarialPreRepairCheckpointId !== undefined && mutatingToolCalls > lastAdversarialPreRepairMutationCount) {
+              try {
+                const rollback = workspaceTransactions.rollback(lastAdversarialPreRepairCheckpointId);
+                if (rollback.ok) {
+                  rolledBackAdversarialCheckpointId = rollback.checkpointId;
+                  lastAdversarialPreRepairCheckpointId = undefined;
+                }
+              } catch {
+                // A failed recovery must not hide the verifier's actual result.
+              }
+            } else if (!exhausted && adversarialVerifyRetries === 0) {
+              try {
+                const checkpoint = workspaceTransactions.save(`adversarial-pre-repair-${adversarialVerifyRetries + 1}`);
+                lastAdversarialPreRepairCheckpointId = checkpoint.truncated ? undefined : checkpoint.id;
+                lastAdversarialPreRepairMutationCount = mutatingToolCalls;
+              } catch {
+                lastAdversarialPreRepairCheckpointId = undefined;
+              }
+            }
+          }
           // Value-free diagnostic: with the option set, an exhausted refutation that does not continue
           // says which condition stopped it (the first that holds, in this order). Trace only.
           if (exhausted && activeAdversarialVerify.continueOnRefutation !== undefined) {
@@ -3520,6 +3551,7 @@ export class OmegaRuntime {
                 ...(deliversRefutedOnExhaustion && !deliversAbstentionOnExhaustion
                   ? { delivery: "delivered_refuted" }
                   : {}),
+                ...(rolledBackAdversarialCheckpointId !== undefined ? { rolledBackCheckpointId: rolledBackAdversarialCheckpointId } : {}),
                 ...adversarialVerificationTraceData(
                   activeAdversarialVerify.mode,
                   verdict.requirementToCheckEvidence
@@ -4684,7 +4716,6 @@ export class OmegaRuntime {
           ? rawPromptCacheKey.trim()
           : undefined;
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
-      const workspaceTransactions = ownField(options, "workspaceTransactions");
       const contractVerifier = ownField(options, "contractVerifier");
       let contractVerifyCycles = 0;
       let bestContractCounterexampleCount: number | undefined;
@@ -7554,6 +7585,9 @@ export class OmegaRuntime {
           // appear to have started when no tool body can execute. Arguments the provider could not
           // parse are refused first, with the real reason, so the model re-sends them instead of
           // reading a schema error about fields it did send.
+          const fileWriteChunkGuidance = call.name === "file_write"
+            ? ` For a large text write, split the content into smaller file_write calls: send the first without mode (or with mode "overwrite"), then send each later chunk with mode "append".`
+            : "";
           const preflightFailure: ToolResult | undefined = toolLimitRefusal
             ? { id: call.id, name: call.name, ok: false, content: null, error: toolLimitMessage ?? "Tool call limit reached; this call was not run." }
             : call.argumentsError !== undefined
@@ -7562,13 +7596,16 @@ export class OmegaRuntime {
                 name: call.name,
                 ok: false,
                 content: null,
-                error: `Invalid input for ${call.name}: ${call.argumentsError}. Re-send the call with its arguments as one JSON object.`
+                error: `Invalid input for ${call.name}: ${call.argumentsError}. Re-send the call with its arguments as one JSON object.${fileWriteChunkGuidance}`
               }
             : this.tools.validateExecution(
                 call.name,
                 { ...call.arguments, callId: call.id },
               );
           if (preflightFailure !== undefined) {
+            const failure = fileWriteChunkGuidance !== "" && !preflightFailure.error?.includes("split the content into smaller file_write calls")
+              ? { ...preflightFailure, error: `${preflightFailure.error ?? "tool preflight failed"}${fileWriteChunkGuidance}` }
+              : preflightFailure;
             await this.trace.record(
               traceEvent(traceId, runId, "tool.finished", {
                 name: call.name,
@@ -7586,12 +7623,12 @@ export class OmegaRuntime {
                 toolCallId: call.id,
                 content: JSON.stringify({
                   ok: false,
-                  error: preflightFailure.error ?? "tool preflight failed",
+                  error: failure.error ?? "tool preflight failed",
                 }),
               },
               toolResult: argumentsEditedBy.length > 0
-                ? { ...preflightFailure, metadata: { ...(preflightFailure.metadata ?? {}), ...middlewareEditMetadata() } }
-                : preflightFailure,
+                ? { ...failure, metadata: { ...(failure.metadata ?? {}), ...middlewareEditMetadata() } }
+                : failure,
             };
           }
           const repeatGuardEnabled =

@@ -48,7 +48,7 @@ export function shouldRouteToChatTui(
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue", "--image", "--attach",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
-  "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
+  "--worktree", "--from", "--branch", // chat/chat-worktree.ts consumes these together and turns the worktree into --workspace
   "--learning", "--max-retries", "--retry-window", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
@@ -76,7 +76,7 @@ const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts"
 
 /** Boolean flags the chat launch accepts; `chat/help-text.test.ts` checks each is in `omega chat --help`. */
 export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
-  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen",
+  "--tui", "--classic", "--no-tui", "--json", "--events", "--demo", "--fullscreen", "--shared",
   "--onboarding", "--getstarted", "--no-onboarding", "--local", "--in-process",
   "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,

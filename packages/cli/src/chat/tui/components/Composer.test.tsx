@@ -138,6 +138,31 @@ describe("applyComposerKey (pure reducer)", () => {
     expect(r.submit).toBeUndefined();
   });
 
+  it("honors re-bound newline and submit chords, including Enter versus Ctrl-Enter", () => {
+    const newline = { ctrl: false, meta: false, input: "enter" } as const;
+    const submit = { ctrl: true, meta: false, input: "enter" } as const;
+    const options = { newlineBinding: newline, submitBinding: submit };
+    const lineBreak = applyComposerKey({ value: "first", historyIndex: 0 }, "", k({ return: true }), [], [], options);
+    expect(lineBreak.value).toBe("first\n");
+    expect(lineBreak.submit).toBeUndefined();
+    const sent = applyComposerKey({ value: "second", historyIndex: 0 }, "", k({ return: true, ctrl: true }), [], [], options);
+    expect(sent.value).toBe("");
+    expect(sent.submit).toBe("second");
+  });
+
+  it("uses a custom control chord for newline", () => {
+    const r = applyComposerKey(
+      { value: "line one", historyIndex: 0 },
+      "o",
+      k({ ctrl: true }),
+      [],
+      [],
+      { newlineBinding: { ctrl: true, meta: false, input: "o" } }
+    );
+    expect(r.value).toBe("line one\n");
+    expect(r.submit).toBeUndefined();
+  });
+
   it("inserts a newline on Return when the value ends with a backslash", () => {
     const r = applyComposerKey({ value: "keep going\\", historyIndex: 0 }, "", k({ return: true }), []);
     expect(r.value).toBe("keep going\\\n");
@@ -424,6 +449,51 @@ describe("Composer Home / End (rendered, every common terminal encoding)", () =>
     await new Promise((r) => setTimeout(r, 60));
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toEqual(["XabcY"]));
+  });
+});
+
+describe("Composer with newline=enter and submit=ctrl+enter (rendered)", () => {
+  const newline = { ctrl: false, meta: false, input: "enter" } as const;
+  const submit = { ctrl: true, meta: false, input: "enter" } as const;
+  function Rebound(props: { onSubmit: (v: string) => void }) {
+    const [value, setValue] = useState("");
+    return (
+      <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={props.onSubmit} newlineBinding={newline} submitBinding={submit} />
+    );
+  }
+
+  it.each([["kitty CSI-u", "\x1b[13;5u"], ["xterm modifyOtherKeys", "\x1b[27;5;13~"]])("%s Ctrl+Enter sends the draft", async (_name, chord) => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Rebound onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    stdin.write(chord);
+    await vi.waitFor(() => expect(submitted).toEqual(["hello"]));
+    expect(lastFrame() ?? "").not.toContain("27;5;13");
+  });
+
+  it("plain Enter breaks the line, but a /command still runs so the keymap can always be reset", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Rebound onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    stdin.write("\r");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(submitted).toEqual([]);
+    const draft = render(<Rebound onSubmit={(v) => submitted.push(v)} />);
+    draft.stdin.write("/keymap reset");
+    await vi.waitFor(() => expect(draft.lastFrame() ?? "").toContain("/keymap reset"));
+    draft.stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual(["/keymap reset"]));
+  });
+
+  it("with the default keymap a Kitty Ctrl+Enter still sends and never clears the draft", async () => {
+    const submitted: string[] = [];
+    const { stdin, lastFrame } = render(<Harness onSubmit={(v) => submitted.push(v)} />);
+    stdin.write("hello");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
+    stdin.write("\x1b[13;5u");
+    await vi.waitFor(() => expect(submitted).toEqual(["hello"]));
   });
 });
 

@@ -4342,6 +4342,8 @@ interface LiveToolSource {
 // @public
 interface LoadedArtifact {
     readonly bytes: Uint8Array;
+    readonly declaredMimeType?: string;
+    readonly detectedMimeType?: string;
     readonly mimeType: string;
     readonly ref: ArtifactRef;
     readonly version: number;
@@ -5130,6 +5132,9 @@ const OMEGA_TOOL_FORGE_PROTOCOL: "omega-tool-forge/v0";
 
 // @public
 const OMEGA_WAR_PRESSURE_PROTOCOL: "omega-war-pressure/v1";
+
+// @public
+const OMEGA_WEB_FETCH_HINT_PROTOCOL: "omega-web-fetch-hint/v1";
 
 // @public (undocumented)
 const OMEGA_WORKFLOW_ROOM_PROOF_LINK_PROTOCOL: "omega-workflow-room-proof-link/v0";
@@ -9701,6 +9706,23 @@ interface VerifyGateReport {
 export function waitStep(id: string, options?: OmegaWaitWorkflowStepOptions): OmegaWorkflowStep;
 
 // @public
+interface WebFetchHint extends JsonObject {
+    // (undocumented)
+    readonly browserRecommended: true;
+    // (undocumented)
+    readonly kind: WebFetchHintKind;
+    // (undocumented)
+    readonly nextAction: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_WEB_FETCH_HINT_PROTOCOL;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+type WebFetchHintKind = "javascript-shell" | "consent-wall" | "anti-bot-challenge";
+
+// @public
 interface WebFetchPort {
     // (undocumented)
     fetchPage(url: string, opts?: {
@@ -9715,9 +9737,11 @@ interface WebPage {
     readonly contentType?: string;
     // (undocumented)
     readonly droppedPageCount?: number;
+    readonly hint?: WebFetchHint;
     readonly pageCount?: number;
     readonly rawBody?: string;
     readonly rawBytes?: Uint8Array;
+    readonly retrievalPath?: "programmatic" | "browser";
     // (undocumented)
     readonly text: string;
     // (undocumented)

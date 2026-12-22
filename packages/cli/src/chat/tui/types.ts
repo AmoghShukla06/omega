@@ -138,7 +138,11 @@ export interface TuiStatus {
    * `ChatBackendResolution.keylessFallback` (backend-resolution.ts).
    */
   readonly keylessFallback?: boolean;
+  /** Absolute directory the foreground agent writes in; rendered compactly in the always-on HUD. */
+  readonly workspacePath?: string;
   readonly branch?: string;
+  /** Number of running background lanes with isolated worktrees, which are editing somewhere else. */
+  readonly backgroundWorktrees?: number;
   /** Approval/patch posture: "on-request" (asks per action) · "auto-edit" (pre-approved prefixes) · "read-only". */
   readonly mode?: string;
   /** An operator-requested task-only posture (`/mode full-access --task`), restored when that task settles, fails, or is canceled. */
