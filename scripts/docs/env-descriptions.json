@@ -29,7 +29,7 @@
     "Chat and the terminal CLI": "Behaviour switches for `omega chat` and the other interactive CLI surfaces. Several are opt-in experiments that default to off. The full-screen chat itself is not documented here.",
     "Code worker": "Model and credential settings for `omega code-worker` and the local code-worker chat runtime (`packages/cli/src/code-worker-provider-setup.ts`). The matching command-line flag wins over each variable.",
     "Benchmarks and Terminal-Bench (internal)": "Used by Omega's own benchmark tooling: the Terminal-Bench official-run bridge, the Harbor runtime and a few live proof scripts. You do not need any of them to build, run or evaluate agents. The `OMEGA_TB_*` names that are \"named only\" are keys you put in an official run's agent environment (`--agent-env NAME=value`); the CLI passes each value to the bridge agent as the matching `omega_*` agent argument unless that argument is already set (`packages/cli/src/bench-official-command.ts:1790-1801`).\n\nHarbor exits 2 if a route switch has an invalid value or if inputs for the same switch disagree. See [Harbor route switches](./exit-codes.md#harbor-route-switches) for the error codes.",
-    "Terminal-UI benchmark isolation (internal)": "Set by the terminal-UI benchmark harness, not by hand. `OMEGA_TUI_SIM_HARD_ISOLATION=1` makes chat run its tools inside a pinned Docker container; the other variables pin that container and are checked against it (`packages/cli/src/chat/tool-runtime.ts:321-333`).",
+    "Terminal-UI benchmark isolation (internal)": "Set by the terminal-UI benchmark harness, not by hand. `OMEGA_TUI_SIM_HARD_ISOLATION=1` makes chat run its tools inside a pinned Docker container; the other variables pin that container and are checked against it (`packages/cli/src/chat/tool-runtime.ts:330-342`).",
     "Internal names (not settings)": "The scan finds these names, but they are not configuration. Omega sets them itself for a child process, or uses them as fixture values in its conformance suites. Setting them yourself has no useful effect.",
     "Live test runs": "Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unless `OMEGA_LIVE_MODEL` (or `OMEGA_LIVE_VERTEX=1`) names a real one, which it builds with `createLiveModel` behind `withCallBudget`. Most cookbook recipes get their model this way. Delete the names in `LIVE_ENV_VARS` and a run is keyless. `liveModelMatrix` reads `OMEGA_LIVE_VENDORS`, `OMEGA_LIVE_MATRIX`, `OMEGA_TEST_OLLAMA_URL` and `OMEGA_LIVE_MODEL_<VENDOR>`, such as `OMEGA_LIVE_MODEL_OPENAI=gpt-4.1-nano` or `OMEGA_LIVE_MODEL_SAP_AI_CORE` (the vendor upper-cased, `-` as `_`), which names the model one vendor of the matrix runs on.",
     "Process hardening": "Omega's own entry points freeze the core JavaScript built-in prototypes once their modules have loaded ([Process hardening](../production/security.md#process-hardening) lists them): the `omega` CLI and every command it runs, the other package bins, the reference machine provisioner, the docs MCP server, the self-improvement runners in `rsi/runtime/`, and the source-contract check and canary monitor those runners start. Importing an Omega package as a library freezes nothing."
@@ -813,7 +813,7 @@
     },
     "OMEGA_BROWSER_UPLOADS": {
       "group": "Chat and the terminal CLI",
-      "description": "`0`, `false`, `no` or `off` turns off chat's browser file uploads: `browser_upload_file` then fails as unavailable. Unset, an image you attach to a turn of the full-screen terminal chat can be uploaded by its attachment id during that turn (`packages/cli/src/agent-platform-tools.ts:213-227`), after an approval card that names the file (`packages/cli/src/chat/browser-upload-attachments.ts:161-182`)."
+      "description": "`0`, `false`, `no` or `off` turns off chat's browser file uploads: `browser_upload_file` then fails as unavailable. Unset, an image you attach to a turn of the full-screen terminal chat can be uploaded by its attachment id during that turn (`packages/cli/src/agent-platform-tools.ts:218-232`), after an approval card that names the file (`packages/cli/src/chat/browser-upload-attachments.ts:161-182`)."
     },
     "OMEGA_CANDIDATE_VERIFY": {
       "group": "Chat and the terminal CLI",
@@ -1229,7 +1229,7 @@
     },
     "OMEGA_TUI_SIM_SANDBOX_DOCKERFILE_SHA256": {
       "group": "Terminal-UI benchmark isolation (internal)",
-      "description": "SHA-256 that the Dockerfile of the `model-sandbox` image must match. Leave it unset for the `terminal-bench-task-runtime` runtime, which refuses it (`packages/cli/src/chat/tool-runtime.ts:731-738`, `:390-391`)."
+      "description": "SHA-256 that the Dockerfile of the `model-sandbox` image must match. Leave it unset for the `terminal-bench-task-runtime` runtime, which refuses it (`packages/cli/src/chat/tool-runtime.ts:740-747`, `:399-400`)."
     },
     "OMEGA_TUI_SIM_SANDBOX_RUNTIME_KIND": {
       "group": "Terminal-UI benchmark isolation (internal)",
@@ -2025,7 +2025,7 @@
     },
     "OMEGA_CHAT_MEMORY_PROFILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Selects the chat recall profile when the caller supplies neither a memory policy nor a profile: `conversational-fixed50` reranks a pool of up to 50 records deterministically, and `conversational-model100` enables model selection from up to 100. An unset or unrecognized value selects `off`, which keeps ordinary chat memory enabled (`packages/cli/src/chat/agent-runtime.ts:846`, `packages/cli/src/chat/agent-runtime.ts:982-984`)."
+      "description": "Selects the chat recall profile when the caller supplies neither a memory policy nor a profile: `conversational-fixed50` reranks a pool of up to 50 records deterministically, and `conversational-model100` enables model selection from up to 100. An unset or unrecognized value selects `off`, which keeps ordinary chat memory enabled (`packages/cli/src/chat/agent-runtime.ts:850`, `packages/cli/src/chat/agent-runtime.ts:986-988`)."
     },
     "OMEGA_CONTROL_PLANE_TOKEN": {
       "group": "Stores and paths",
@@ -2065,7 +2065,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:999`, `packages/cli/src/cli-main.ts:1639`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1011`, `packages/cli/src/cli-main.ts:1644`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
@@ -2093,7 +2093,7 @@
     },
     "OMEGA_SANDBOX_COMMAND_ENV": {
       "group": "Internal names (not settings)",
-      "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:1436-1452`)."
+      "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:1445-1461`)."
     },
     "OMEGA_MEMORY_FILE_KEY": {
       "group": "Stores and paths",
