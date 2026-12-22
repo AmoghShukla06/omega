@@ -178,7 +178,7 @@ export interface GlobBudget {
 /**
  * Expand the pattern against the filesystem, from `base` (`/` for an absolute pattern), the way bash
  * would. Literal segments (including `..`) are joined without checking they exist. Returns the
- * matching paths (unnormalised) or `overflow` once the budget of directory entries is spent.
+ * matching paths (unnormalised) or `overflow` once the budget of directories and their entries is spent.
  */
 export async function expandGlobOnDisk(base: string, segments: readonly GlobSegment[], leadingDot: boolean, budget: GlobBudget): Promise<string[] | "overflow"> {
   let current = [base];
@@ -191,11 +191,12 @@ export async function expandGlobOnDisk(base: string, segments: readonly GlobSegm
     const next: string[] = [];
     for (const dir of current) {
       if (budget.signal?.aborted === true) return "overflow";
+      budget.entries += 1; // a directory that cannot be read costs a step too
       let names: string[];
       try {
         names = await readdir(dir);
       } catch {
-        continue;
+        names = [];
       }
       budget.entries += names.length;
       if (budget.entries > budget.maxEntries) return "overflow";

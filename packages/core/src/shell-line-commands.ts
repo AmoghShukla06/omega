@@ -66,6 +66,9 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
   let loopName = "";
   // Structure, for `certain`/`inLoop`: open compound commands, and what the current command follows.
   const blocks: ("loop" | "other")[] = [];
+  let loops = 0; // the `loop` entries of `blocks`
+  const openLoop = (): void => { blocks.push("loop"); loops += 1; };
+  const closeBlock = (): void => { if (blocks.pop() === "loop") loops -= 1; };
   let afterAndOr = false;
   let pipedIn = false;
   let coprocNext = false;
@@ -76,7 +79,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       ended = {
         kind: "command", assignments, words, redirects,
         certain: blocks.length === 0 && !afterAndOr && !pipedIn && !coprocNext,
-        inLoop: blocks.includes("loop"),
+        inLoop: loops > 0,
         array: false
       };
       events.push(ended);
@@ -92,7 +95,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
     if (data.length > 0) events.push(cond ? { kind: "data", words: data, cond: true } : { kind, words: data });
     data = [];
   };
-  const nestedLoop = (): boolean => blocks.filter((block) => block === "loop").length > 1;
+  const nestedLoop = (): boolean => loops > 1;
   const flushLoop = (): void => {
     events.push({ kind: "for", name: loopName, words: data, inLoop: nestedLoop() });
     data = [];
@@ -111,7 +114,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       continue;
     }
     if (mode === "case-pattern") {
-      if (token.kind === "word" && plainText(token) === "esac") { flushData("pattern"); caseDepth -= 1; blocks.pop(); mode = "command"; continue; }
+      if (token.kind === "word" && plainText(token) === "esac") { flushData("pattern"); caseDepth -= 1; closeBlock(); mode = "command"; continue; }
       if (token.kind === "word") { data.push(token); continue; }
       if (token.kind === "op" && token.op === ")") { flushData("pattern"); mode = "command"; continue; }
       continue; // `(`, `|` and newlines between patterns
@@ -134,7 +137,7 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
       if (token.op === "|" || token.op === "|&") pipedIn = true;
       else if (token.op === "&&" || token.op === "||") afterAndOr = true;
       else if (token.op === "(") blocks.push("other");
-      else if (token.op === ")") blocks.pop();
+      else if (token.op === ")") closeBlock();
       else afterAndOr = false; // `;` `&` newline and the case terminators end the list
       if (mode === "case-in") {
         // `case x` followed by a newline before `in`: keep waiting for `in`.
@@ -185,17 +188,17 @@ export function parseShellEvents(tokens: readonly ShellToken[]): ShellEvent[] {
     if (text !== undefined && assignments.length === 0 && redirects.length === 0) {
       if (RESETTING_RESERVED.has(text)) {
         if (text === "time") timeOptions = ["-p", "--"];
-        if (text === "while" || text === "until") blocks.push("loop");
+        if (text === "while" || text === "until") openLoop();
         else if (text === "if" || text === "{") blocks.push("other");
-        else if (text === "fi" || text === "done" || text === "}") blocks.pop();
+        else if (text === "fi" || text === "done" || text === "}") closeBlock();
         else if (text === "coproc") coprocNext = true;
         continue;
       }
-      if (text === "for" || text === "select") { blocks.push("loop"); mode = "for-name"; continue; }
+      if (text === "for" || text === "select") { openLoop(); mode = "for-name"; continue; }
       if (text === "case") { blocks.push("other"); mode = "case-subject"; continue; }
       if (text === "function") { mode = "function-name"; continue; }
       if (text === "[[") { mode = "cond"; continue; }
-      if (text === "esac" && caseDepth > 0) { caseDepth -= 1; blocks.pop(); continue; }
+      if (text === "esac" && caseDepth > 0) { caseDepth -= 1; closeBlock(); continue; }
     }
     words.push(token);
   }

@@ -58,8 +58,8 @@ const BUILTIN_RISK_RULES: readonly RiskRule[] = [
   { pattern: /\bchmod\s+(-R\s+)?[0-7]*7{3}\b/i, level: "high", factor: "world_writable_chmod" },
   { pattern: /\bgit\s+push\b(?:(?!\bgit\s+push\b)[^\n])*(--force\b|--force-with-lease\b|\+)/i, level: "high", factor: "git_force_push" },
   { pattern: /\bgit\b(?:(?!\bgit\b)[^\n])*(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, level: "high", factor: "git_command_hook" },
-  { pattern: /\bgit\s+(?:-[cC]\s+(?!git\s)\S+\s+)*push\b/i, level: "moderate", factor: "git_push" },
-  { pattern: /\bgit\s+(?:-[cC]\s+(?!git\s)\S+\s+)*(?:ls-remote|clone|fetch)\b/i, level: "moderate", factor: "git_network" },
+  { pattern: /\bgit\s+(?:-[cC]\s+(?!\S*\bgit\s)\S+\s+)*push\b/i, level: "moderate", factor: "git_push" },
+  { pattern: /\bgit\s+(?:-[cC]\s+(?!\S*\bgit\s)\S+\s+)*(?:ls-remote|clone|fetch)\b/i, level: "moderate", factor: "git_network" },
   { pattern: /\b(curl|wget)\b/i, level: "moderate", factor: "network_fetch" },
   { pattern: /\b(apt-get|apt|yum|apk|pip3?|npm|pnpm|yarn|brew)\s+(install|add|i)\b/i, level: "moderate", factor: "package_install" },
   { pattern: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, level: "moderate", factor: "git_destructive_local" }

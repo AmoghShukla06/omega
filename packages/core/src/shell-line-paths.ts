@@ -18,13 +18,15 @@
  *   rather than refused — and not at all when the word is an EXCLUSION (`find -not -path P`, `-path P
  *   -prune`, `--exclude=P`, `zip -x P`), which only keeps the program away from the protected path.
  *   A redirect target is opened by bash itself as written, so it is always checked as a plain path.
- * - A word whose value is unknown, a glob too large to expand, a relative path after a `cd` whose
- *   target is not static: reported as `unresolvable_path_shape` for the approval gate.
+ * - A word whose value is unknown, or a relative path after a `cd` whose target is not static: reported
+ *   as `unresolvable_path_shape` for the approval gate.
+ * - The guard looks at a bounded number of paths and directories per line. Past that, the rest of the
+ *   line was never checked, so with protected paths set it counts as naming one: the line is refused.
  */
 import { access, constants, lstat, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ShellField } from "./shell-line-expand.js";
-import { expandGlobOnDisk, fieldGlobSegments, normalizeGlobSegments, patternCouldReference, type GlobBudget } from "./shell-line-glob.js";
+import { expandGlobOnDisk, fieldGlobSegments, normalizeGlobSegments, patternCouldReference, type GlobBudget, type GlobSegment } from "./shell-line-glob.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 export interface ShellFieldInfo {
@@ -64,9 +66,11 @@ const CHDIR_LONG = ["directory", "chdir", "dir"];
 const SHELL_STATE_PROGRAMS = new Set(["cd", "pushd", "popd", "builtin", "command", "source", ".", "eval", "exec", "trap", "mapfile", "readarray", "enable"]);
 /**
  * The most directories the guard follows at once, for the line (`cd`) or for one command (`-C` hops). Each hop is
- * followed from every directory before it, so the set can double per hop; past this the line is asked about.
+ * followed from every directory before it, so the set can double per hop; past this the guard gives up on the line.
  */
-const MAX_DIRECTORIES = 64;
+const MAX_DIRECTORIES = 1_024;
+/** What a refusal names when the guard gave up: the part of the line it did not check may name any protected path. */
+const UNCHECKED = "unknown, because the line names more paths or directories than can be checked (split it into shorter commands)";
 
 export class ShellPathTracker {
   private readonly cwds = new Set<string>();
@@ -78,11 +82,13 @@ export class ShellPathTracker {
   private walked = false;
   /** bash's leading-dot rule is off (`shopt -s dotglob`, `GLOBIGNORE`): `*` may match `.env`. */
   globRelaxed = false;
-  /** The first protected path found. */
+  /** The literal words already checked from the directories the line may be in: a loop's repeated words cost one check. */
+  private readonly checked = new Set<string>();
+  /** The first protected path found, or {@link UNCHECKED} once the guard gave up on a line that has paths to protect. */
   hit: { readonly matched: string } | undefined;
   /**
    * The line's ONE budget of filesystem work: directory entries a glob lists, and every path resolved or checked. Past
-   * it nothing more is looked at and the line is asked about (`unresolvable_path_shape`).
+   * it nothing more is looked at, and the guard gives up on the line ({@link giveUp}).
    */
   private readonly budget: GlobBudget;
 
@@ -90,16 +96,35 @@ export class ShellPathTracker {
     this.budget = { entries: 0, maxEntries: 20_000, ...(policy.signal !== undefined ? { signal: policy.signal } : {}) };
   }
 
-  /** Spend `count` steps of the budget; false, and the line is reported, once it is spent. */
+  /** The rest of the line goes unchecked: report it, and refuse it when there are paths to protect (fail closed). */
+  private giveUp(detail: string): void {
+    this.report("unresolvable_path_shape", detail);
+    if (this.policy.protectedPathOf !== undefined) this.hit ??= { matched: UNCHECKED };
+  }
+
+  /** Spend `count` steps of the budget; false, and the guard gives up, once it is spent. */
   private spend(count: number): boolean {
     this.budget.entries += count;
     if (this.budget.entries <= this.budget.maxEntries) return true;
-    this.report("unresolvable_path_shape", "more paths than the guard reads for one line");
+    this.giveUp("more paths than the guard reads for one line");
     return false;
   }
 
+  /** {@link expandGlobOnDisk} within the line's budget. A cancelled command is not refused: it never runs. */
+  private async expand(base: string, segments: readonly GlobSegment[]): Promise<string[] | "overflow"> {
+    const matches = await expandGlobOnDisk(base, segments, !this.globRelaxed, this.budget);
+    if (matches === "overflow") {
+      const detail = "a glob too large to expand in advance";
+      if (this.policy.signal?.aborted === true) this.report("unresolvable_path_shape", detail);
+      else this.giveUp(detail);
+    }
+    return matches;
+  }
+
   async addCwd(directory: string): Promise<void> {
-    if (!this.spend(1) || this.cwds.size >= MAX_DIRECTORIES) { this.cwdUnknown = true; return; } // not followed: relative paths are asked about
+    if (this.cwds.has(directory)) return;
+    if (this.cwds.size >= MAX_DIRECTORIES) { this.giveUp("more directory changes than the guard follows"); return; }
+    if (!this.spend(1)) return;
     this.cwds.add(directory);
     const real = await realpath(directory).catch(() => undefined);
     if (real !== undefined) this.cwds.add(real);
@@ -111,9 +136,11 @@ export class ShellPathTracker {
    */
   async check(field: ShellFieldInfo, options: { readonly opened?: boolean; readonly excluded?: boolean } = {}): Promise<void> {
     const protectedPathOf = this.policy.protectedPathOf;
-    if (protectedPathOf === undefined || this.hit !== undefined || !this.spend(0)) return;
+    if (protectedPathOf === undefined || this.hit !== undefined) return;
     if (field.unknown) { this.report("unresolvable_path_shape", "a word whose value is known only when the line runs"); return; }
     if (field.literal !== undefined) {
+      const seen = `${options.opened === true}:${options.excluded === true}:${field.literal}`;
+      if (this.commandCwds.length === 0 && this.checked.has(seen)) return;
       const equals = field.literal.indexOf("=");
       const glued = /^-[^-]/.test(field.literal) ? field.literal.slice(2) : "";
       const candidates = [field.literal.startsWith("-") ? "" : field.literal, equals > 0 ? field.literal.slice(equals + 1) : "", glued];
@@ -131,22 +158,22 @@ export class ShellPathTracker {
           return;
         }
       }
+      if (this.commandCwds.length === 0) this.checked.add(seen);
       return;
     }
     const glob = fieldGlobSegments(field.field.pieces);
     if (glob === undefined) return;
     if (!glob.absolute && this.cwdUnknown) this.report("unresolvable_path_shape", "a relative path after a cd the guard cannot follow");
     for (const base of glob.absolute ? ["/"] : [...this.cwds, ...this.commandCwds]) {
-      const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
-      if (matches === "overflow") this.report("unresolvable_path_shape", "a glob too large to expand in advance");
-      else for (const match of matches) {
-        if (!this.spend(1)) return;
+      const matches = await this.expand(base, glob.segments); // a match costs no more than the entry it was read from
+      if (matches !== "overflow") for (const match of matches) {
         const matched = await protectedPathOf(path.resolve(match));
         if (matched !== undefined) { this.hit = { matched }; return; }
       }
       const pattern = normalizeGlobSegments(base, glob.segments);
       const target = (this.policy.protectedTargets ?? []).find((entry) => patternCouldReference(pattern, entry.path, !this.globRelaxed));
-      if (target !== undefined) { this.hit = { matched: target.matched }; return; }
+      if (target !== undefined) this.hit = { matched: target.matched };
+      if (target !== undefined || matches === "overflow") return;
     }
   }
 
@@ -156,48 +183,52 @@ export class ShellPathTracker {
     const glob = field.unknown ? undefined : fieldGlobSegments(field.field.pieces);
     if (glob === undefined || field.field.pieces.some((piece) => piece.kind === "digits")) return undefined;
     const base = glob.absolute ? "/" : [...this.cwds][0]!;
-    const matches = await expandGlobOnDisk(base, glob.segments, !this.globRelaxed, this.budget);
+    const matches = await this.expand(base, glob.segments);
     if (matches === "overflow") return undefined;
     if (matches.length === 0) return [field.field.pieces.map((piece) => (piece.kind === "lit" ? piece.text : "")).join("")];
     return matches.map((match) => (glob.absolute ? match : path.relative(base, match)));
   }
 
   /**
-   * Every directory the line may be in at this point, or undefined after a `cd` the guard cannot follow. `command`: asked
-   * for a program that is itself a top-level command of the line (`cd nested && git commit`), which starts where the shell
-   * is: after a plain first `cd DIR`, only there.
+   * Every directory the line may be in at this point (the caller looks at each, so each costs a step), or undefined after
+   * a `cd` the guard cannot follow. `command`: asked for a program that is itself a top-level command of the line
+   * (`cd nested && git commit`), which starts where the shell is: after a plain first `cd DIR`, only there.
    */
   possibleCwds(command = false): readonly string[] | undefined {
     if (this.cwdUnknown) return undefined;
-    return command && this.only !== undefined ? this.only : [...this.cwds];
+    if (command && this.only !== undefined) return this.only;
+    return this.spend(this.cwds.size) ? [...this.cwds] : undefined;
   }
 
   /**
    * Before one command's words are checked: the directories its program moves to (`env -C config cat master.key`
    * reads `config/master.key`). Each `-C` hop is followed from every directory the line may be in, and from the hops
-   * before it (`git -C a -C b`, `tar -C a … -C b`). Past {@link MAX_DIRECTORIES}, or the budget, the rest is not
-   * followed and the line is asked about. True when the command has one.
+   * before it (`git -C a -C b`, `tar -C a … -C b`). Past {@link MAX_DIRECTORIES}, or the budget, the guard gives up on
+   * the line. True when the command has one.
    */
   async enterCommand(fields: readonly ShellFieldInfo[]): Promise<boolean> {
     this.commandCwds = [];
+    if (this.policy.protectedPathOf === undefined || this.hit !== undefined) return false;
     const at = fields.findIndex((field) => field.literal !== undefined && CHDIR_PROGRAMS.has(path.basename(field.literal)));
     if (at < 0) return false;
+    const sudo = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "sudo");
     let bases = [...this.cwds];
     for (let i = at + 1; i < fields.length; i += 1) {
       const word = fields[i]!.literal ?? "";
       const long = /^--([a-z-]+)(?:=(.*))?$/su.exec(word);
-      const short = /^-[A-Za-z]*?[CD](.*)$/su.exec(word);
+      const short = /^-[A-Za-z]*?([CD])(.*)$/su.exec(word); // `-D` moves only sudo; elsewhere it defines (`cmake -DNAME=1`)
       let value: ShellFieldInfo | undefined;
       if (long !== null && long[1]!.length >= 2 && CHDIR_LONG.some((name) => name.startsWith(long[1]!))) {
         value = long[2] !== undefined ? literalShellField(long[2]) : fields[++i];
-      } else if (short !== null && !word.startsWith("--")) {
-        value = short[1]!.length > 0 ? literalShellField(short[1]!) : fields[++i];
+      } else if (short !== null && (short[1] === "C" || sudo)) {
+        value = short[2]!.length > 0 ? literalShellField(short[2]!) : fields[++i];
       } else continue;
       if (value?.literal === undefined) continue; // a word known only when the line runs is reported when it is checked
-      if (bases.length * 3 > MAX_DIRECTORIES || !this.spend(bases.length)) { // a hop can add two directories per base
-        this.report("unresolvable_path_shape", "more directory changes in one command than the guard follows");
-        break;
+      if (bases.length * 3 > MAX_DIRECTORIES) { // a hop can add two directories per base
+        this.giveUp("more directory changes in one command than the guard follows");
+        return false;
       }
+      if (!this.spend(bases.length)) return false;
       const next = new Set(bases);
       for (const base of bases) {
         const directory = path.resolve(base, value.literal);
@@ -228,7 +259,8 @@ export class ShellPathTracker {
     if (fields.length > 0 && (program === undefined || SHELL_STATE_PROGRAMS.has(program))) this.only = undefined;
     let i = program === "builtin" || program === "command" ? 1 : 0;
     const name = fields[i]?.literal;
-    if (name !== "cd" && name !== "pushd") return;
+    if ((name !== "cd" && name !== "pushd") || this.policy.protectedPathOf === undefined || this.hit !== undefined) return;
+    this.checked.clear(); // a word may name another file from the new directory
     i += 1;
     while (fields[i]?.literal?.startsWith("-") === true && fields[i]!.literal !== "-") i += 1;
     const target = fields[i];

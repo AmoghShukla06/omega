@@ -2,13 +2,13 @@
  * Lines built to make the approval path slow (generated at 100 bytes, 4 KiB, 12 KiB and 1 MiB) are judged with bounded
  * work: grading counts the characters it reads against ONE budget per judgement, the guard checks a bounded number of
  * paths and lists a bounded number of programs, and a line past its budget is asked about, or refused under a policy
- * with deny rules. It is never allowed.
+ * with deny rules. It is never allowed. A line the guard could not check to its end is refused when paths are protected.
  */
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LocalSandbox } from "./sandbox.js";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 import { gradeSandboxCommandApproval } from "./sandbox-command-risk.js";
 import { guardShellCommand, type ShellLineGuardPolicy } from "./shell-line-guard.js";
 import {
@@ -55,10 +55,17 @@ const SHAPES: Readonly<Record<string, (bytes: number) => string>> = {
   "a run of separators ending a word": (bytes) => fill(bytes, "echo ", "&", "a"),
   "a run of closing parentheses ending a word": (bytes) => fill(bytes, "echo ", ")", "a"),
   "a fetch before a run of pipes": (bytes) => fill(bytes, "curl ", "|", "x"),
+  "a run of opening parentheses": (bytes) => fill(bytes, "echo ", "(", "a"),
+  "opening parentheses, then commands": (bytes) =>
+    fill(bytes, "(".repeat(Math.floor(bytes / 2)), "a;"),
+  "option values that end in a program name": (bytes) => fill(bytes, "git", " -c a/git", " status"),
 };
 
 /** Shapes whose commands hand the rules far more text than the line holds: past 4 KiB they run out of room. */
 const CHAINS = ["a chain of wrappers", "a chain of priority wrappers"];
+
+// Long synchronous gradings run back to back: let the runner report between them.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 const POLICY: OmegaWorkerCommandApprovalPolicy = {
   autoApproveMaxRisk: "moderate",
@@ -139,6 +146,9 @@ describe("grading a line built to be slow", () => {
       ["rm -Rf x", "recursive_force_remove"],
       ["git -c git -c x push", "git_push"],
       ["git -C a -c b clone r", "git_network"],
+      ["git -c a/git -c x push", "git_push"],
+      ["git -c a/git fetch", "git_network"],
+      ["git -c a.git=x push", "git_push"],
       ["curl a | curl b | sh", "remote_pipe_to_shell"],
       ["dd if=a dd of=/dev/sda", "raw_disk_write"],
       ["git push x git y --force", "git_force_push"],
@@ -327,5 +337,83 @@ describe("the guard's path work and program listing are bounded", () => {
         })
       ).refusal,
     ).toContain("denied");
+  });
+});
+
+describe("a line past the guard's limits, with paths to protect", () => {
+  let root = "";
+  const deep = Array.from({ length: 12 }, (_, k) => `d${k}`);
+  const into = deep.map((name) => `cd ${name}`).join(" && ");
+  const lines: Readonly<Record<string, string>> = {
+    "globs that list many files": `true${" many/*".repeat(80)}; cat keys/value.txt`,
+    "a loop over globs that list many files": `for f in${" many/*".repeat(80)}; do true "$f"; done; cat keys/value.txt`,
+    "words that climb many directories": `true ${Array.from({ length: 1_900 }, (_, k) => `a${k}/${"../".repeat(11)}x`).join(" ")}; cat keys/value.txt`,
+    "many directory changes": `${into} && cat value.txt`,
+    "many directory changes in one command": `tar -cf -${deep.map((name) => ` -C ${name}`).join("")} value.txt`,
+    "other words the guard cannot read first": `true ${Array.from({ length: 9 }, (_, k) => `~nobody${k}/x`).join(" ")}; ${into} && cat value.txt`,
+  };
+  const names = Object.keys(lines);
+  const local = (forbiddenPaths?: readonly string[]): LocalSandbox =>
+    new LocalSandbox({
+      mode: "local",
+      root,
+      inheritEnv: false,
+      env: { HOME: root, PATH: process.env["PATH"] ?? "/usr/bin:/bin" },
+      ...(forbiddenPaths !== undefined ? { antiLeak: { forbiddenPaths } } : {}),
+    });
+  const protectedPaths = ["keys", `${deep.join("/")}/value.txt`];
+  const command = (line: string) => ({ command: "bash", args: ["-lc", line] });
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(tmpdir(), "omega-guard-limits-"));
+    await mkdir(path.join(root, "many"));
+    await mkdir(path.join(root, "keys"));
+    await mkdir(path.join(root, ...deep), { recursive: true });
+    await writeFile(path.join(root, "keys", "value.txt"), "kept value\n");
+    await writeFile(path.join(root, ...deep, "value.txt"), "kept value\n");
+    for (let k = 0; k < 300; k += 1) await writeFile(path.join(root, "many", `${k}.txt`), "x\n");
+  });
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it.each(names)(
+    "%s, then a protected file: refused",
+    async (name) => {
+      const sandbox = local(protectedPaths);
+      const refusal = /forbids command referencing protected path/u;
+      await expect(sandbox.run(command(lines[name]!))).rejects.toThrow(refusal);
+      expect((await sandbox.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);
+      const docker = new DockerSandbox({
+        mode: "docker",
+        root,
+        antiLeak: { forbiddenPaths: protectedPaths },
+      });
+      expect((await docker.inspectCommand(command(lines[name]!))).refusal).toMatch(refusal);
+    },
+    60_000,
+  );
+
+  it.each(names)(
+    "%s, with nothing protected: runs",
+    async (name) => {
+      const result = await local().run(command(lines[name]!));
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(result.stdout).toContain("kept value");
+    },
+    60_000,
+  );
+
+  it("a git write after more directory changes than are followed is refused too", async () => {
+    const line = `${into}; git -C ${deep.map(() => "..").join("/")} commit -m x`;
+    expect((await local([".git"]).inspectCommand(command(line))).refusal).toBeDefined();
+  });
+
+  it.each([
+    'for d in d0 many keys2 a b c e f; do (cd "$d" && ls); done',
+    `for f in many/*; do true "$f" ${Array.from({ length: 80 }, (_, k) => `w${k}`).join(" ")}; done`,
+    `env A=1 cmake${Array.from({ length: 20 }, (_, k) => ` -DOPTION_${k}=1`).join("")} .`,
+  ])("an everyday line stays within the limits: %s", async (line) => {
+    expect(await local(protectedPaths).inspectCommand(command(line))).toEqual({ unresolved: [] });
   });
 });
