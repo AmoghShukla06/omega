@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   DEFAULT_GATEWAY_URL,
@@ -200,84 +200,102 @@ function parseCredentialRecord(provider: AuthProviderId, raw: unknown): StoredPr
 }
 
 /**
- * Load the multi-provider keyring from `~/.omega/auth.json`.
- * Automatically upgrades v1 Future AGI Gateway records in memory without losing any field.
+ * Strictly load the multi-provider keyring from `~/.omega/auth.json`.
+ * Returns an empty keyring when the file does not exist, and throws on read or parse errors
+ * so logout paths never report a damaged or unreadable store as "nothing stored".
  */
-export function loadAuthKeyring(env: NodeJS.ProcessEnv = process.env): MultiProviderKeyring {
+export function loadAuthKeyringStrict(env: NodeJS.ProcessEnv = process.env): MultiProviderKeyring {
   const filePath = resolveGatewayAuthPath(env);
   if (!existsSync(filePath)) {
     return { schemaVersion: 2, activeProvider: "future-agi", providers: {} };
   }
+  const raw = readFileSync(filePath, "utf8");
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
-    if (!isRecord(parsed)) {
-      return { schemaVersion: 2, activeProvider: "future-agi", providers: {} };
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error("not valid JSON");
     }
-    const providers: Partial<Record<AuthProviderId, StoredProviderCredential>> = {};
+    throw error;
+  }
+  if (!isRecord(parsed)) {
+    throw new Error("Expected a JSON object in auth store.");
+  }
+  const providers: Partial<Record<AuthProviderId, StoredProviderCredential>> = {};
 
-    // Read multi-provider entries if present.
-    if (isRecord(parsed["providers"])) {
-      for (const pid of ALL_AUTH_PROVIDERS) {
-        const entry = parseCredentialRecord(pid, parsed["providers"][pid]);
-        if (entry) providers[pid] = entry;
-      }
+  // Read multi-provider entries if present.
+  if (isRecord(parsed["providers"])) {
+    for (const pid of ALL_AUTH_PROVIDERS) {
+      const entry = parseCredentialRecord(pid, parsed["providers"][pid]);
+      if (entry) providers[pid] = entry;
     }
+  }
 
-    // Back-compat: lift v1 top-level Gateway credentials into `providers["future-agi"]` if absent.
-    let legacyGateway: StoredGatewayAuth | undefined;
-    if (parsed["version"] === 1 && typeof parsed["accessToken"] === "string" && parsed["accessToken"].trim().length > 0) {
-      const userObj = isRecord(parsed["user"]) ? parsed["user"] : {};
-      const orgObj = isRecord(parsed["org"]) ? parsed["org"] : {};
-      const gwUrl = typeof parsed["gatewayUrl"] === "string" ? parsed["gatewayUrl"] : DEFAULT_GATEWAY_URL;
-      legacyGateway = {
-        version: 1,
-        gatewayUrl: gwUrl,
-        authMode: parsed["authMode"] === "api_key" ? "api_key" : "device",
-        accessToken: parsed["accessToken"].trim(),
-        user: {
-          id: typeof userObj["id"] === "string" ? userObj["id"] : "usr_default",
-          email: typeof userObj["email"] === "string" ? userObj["email"] : "user@example.com",
-          name: typeof userObj["name"] === "string" ? userObj["name"] : "Future AGI User"
-        },
-        org: {
-          id: typeof orgObj["id"] === "string" ? orgObj["id"] : "org_default",
-          name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Future AGI",
-          plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
-        },
-        ...(typeof parsed["defaultModel"] === "string" ? { defaultModel: parsed["defaultModel"] } : {}),
-        ...(typeof parsed["cachedBalanceUsd"] === "number" ? { cachedBalanceUsd: parsed["cachedBalanceUsd"] } : {}),
-        ...(typeof parsed["cachedMonthlySpendUsd"] === "number" ? { cachedMonthlySpendUsd: parsed["cachedMonthlySpendUsd"] } : {}),
-        ...(typeof parsed["topUpUrl"] === "string" ? { topUpUrl: parsed["topUpUrl"] } : {}),
-        savedAt: typeof parsed["savedAt"] === "string" ? parsed["savedAt"] : new Date().toISOString(),
-        ...(typeof parsed["expiresAt"] === "string" ? { expiresAt: parsed["expiresAt"] } : {})
-      };
-      if (!providers["future-agi"]) {
-        providers["future-agi"] = {
-          provider: "future-agi",
-          label: PROVIDER_DISPLAY_LABELS["future-agi"],
-          authMethod: legacyGateway.authMode === "api_key" ? "api_key" : "oauth_device",
-          accessToken: legacyGateway.accessToken,
-          baseUrl: legacyGateway.gatewayUrl,
-          accountLabel: legacyGateway.user.email,
-          orgName: legacyGateway.org.name,
-          plan: legacyGateway.org.plan,
-          ...(legacyGateway.expiresAt !== undefined ? { expiresAt: legacyGateway.expiresAt } : {}),
-          connectedAt: legacyGateway.savedAt,
-          updatedAt: legacyGateway.savedAt
-        };
-      }
-    }
-
-    const activeRaw = typeof parsed["activeProvider"] === "string" ? normalizeProviderId(parsed["activeProvider"]) : undefined;
-    const activeProvider: AuthProviderId =
-      activeRaw ?? (providers["future-agi"] ? "future-agi" : (Object.keys(providers)[0] as AuthProviderId | undefined) ?? "future-agi");
-
-    return {
-      schemaVersion: 2,
-      activeProvider,
-      providers,
-      ...(legacyGateway !== undefined ? { legacyGateway } : {})
+  // Back-compat: lift v1 top-level Gateway credentials into `providers["future-agi"]` if absent.
+  let legacyGateway: StoredGatewayAuth | undefined;
+  if (parsed["version"] === 1 && typeof parsed["accessToken"] === "string" && parsed["accessToken"].trim().length > 0) {
+    const userObj = isRecord(parsed["user"]) ? parsed["user"] : {};
+    const orgObj = isRecord(parsed["org"]) ? parsed["org"] : {};
+    const gwUrl = typeof parsed["gatewayUrl"] === "string" ? parsed["gatewayUrl"] : DEFAULT_GATEWAY_URL;
+    legacyGateway = {
+      version: 1,
+      gatewayUrl: gwUrl,
+      authMode: parsed["authMode"] === "api_key" ? "api_key" : "device",
+      accessToken: parsed["accessToken"].trim(),
+      user: {
+        id: typeof userObj["id"] === "string" ? userObj["id"] : "usr_default",
+        email: typeof userObj["email"] === "string" ? userObj["email"] : "user@example.com",
+        name: typeof userObj["name"] === "string" ? userObj["name"] : "Future AGI User"
+      },
+      org: {
+        id: typeof orgObj["id"] === "string" ? orgObj["id"] : "org_default",
+        name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Future AGI",
+        plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
+      },
+      ...(typeof parsed["defaultModel"] === "string" ? { defaultModel: parsed["defaultModel"] } : {}),
+      ...(typeof parsed["cachedBalanceUsd"] === "number" ? { cachedBalanceUsd: parsed["cachedBalanceUsd"] } : {}),
+      ...(typeof parsed["cachedMonthlySpendUsd"] === "number" ? { cachedMonthlySpendUsd: parsed["cachedMonthlySpendUsd"] } : {}),
+      ...(typeof parsed["topUpUrl"] === "string" ? { topUpUrl: parsed["topUpUrl"] } : {}),
+      savedAt: typeof parsed["savedAt"] === "string" ? parsed["savedAt"] : new Date().toISOString(),
+      ...(typeof parsed["expiresAt"] === "string" ? { expiresAt: parsed["expiresAt"] } : {})
     };
+    if (!providers["future-agi"]) {
+      providers["future-agi"] = {
+        provider: "future-agi",
+        label: PROVIDER_DISPLAY_LABELS["future-agi"],
+        authMethod: legacyGateway.authMode === "api_key" ? "api_key" : "oauth_device",
+        accessToken: legacyGateway.accessToken,
+        baseUrl: legacyGateway.gatewayUrl,
+        accountLabel: legacyGateway.user.email,
+        orgName: legacyGateway.org.name,
+        plan: legacyGateway.org.plan,
+        ...(legacyGateway.expiresAt !== undefined ? { expiresAt: legacyGateway.expiresAt } : {}),
+        connectedAt: legacyGateway.savedAt,
+        updatedAt: legacyGateway.savedAt
+      };
+    }
+  }
+
+  const activeRaw = typeof parsed["activeProvider"] === "string" ? normalizeProviderId(parsed["activeProvider"]) : undefined;
+  const activeProvider: AuthProviderId =
+    activeRaw ?? (providers["future-agi"] ? "future-agi" : (Object.keys(providers)[0] as AuthProviderId | undefined) ?? "future-agi");
+
+  return {
+    schemaVersion: 2,
+    activeProvider,
+    providers,
+    ...(legacyGateway !== undefined ? { legacyGateway } : {})
+  };
+}
+
+/**
+ * Load the multi-provider keyring from `~/.omega/auth.json`.
+ * Automatically upgrades v1 Future AGI Gateway records in memory without losing any field.
+ */
+export function loadAuthKeyring(env: NodeJS.ProcessEnv = process.env): MultiProviderKeyring {
+  try {
+    return loadAuthKeyringStrict(env);
   } catch {
     return { schemaVersion: 2, activeProvider: "future-agi", providers: {} };
   }
@@ -422,6 +440,28 @@ export function removeProviderCredential(
   return { ok: true, removed: true, activeProvider: nextActive };
 }
 
+/**
+ * Remove only the Future AGI Gateway (`future-agi`) credential from `~/.omega/auth.json`.
+ * Preserves any other provider keys stored in `auth.json` (`openai`, `custom`, etc.); unlinks the
+ * file only when no other provider remains. Lets filesystem errors propagate so callers never
+ * report a failed removal as "nothing stored".
+ */
+export function removeGatewayCredentialOnly(env: NodeJS.ProcessEnv = process.env): boolean {
+  const keyring = loadAuthKeyring(env);
+  if (!keyring.providers["future-agi"]) {
+    return false;
+  }
+  const otherProviders = Object.keys(keyring.providers).filter((id) => id !== "future-agi");
+  if (otherProviders.length > 0) {
+    return removeProviderCredential("future-agi", env).removed;
+  }
+  const filePath = resolveGatewayAuthPath(env);
+  if (existsSync(filePath)) {
+    unlinkSync(filePath);
+  }
+  return true;
+}
+
 /** Return secret-free status summaries for all 7 supported providers. */
 export function listProviderSummaries(env: NodeJS.ProcessEnv = process.env): readonly PublicProviderSummary[] {
   const keyring = loadAuthKeyring(env);
@@ -443,4 +483,78 @@ export function authKeyringFileMode(env: NodeJS.ProcessEnv = process.env): numbe
   const filePath = resolveGatewayAuthPath(env);
   if (!existsSync(filePath)) return undefined;
   return statSync(filePath).mode & 0o777;
+}
+
+const LEGACY_GATEWAY_BACKUP_KEYS = [
+  "version",
+  "gatewayUrl",
+  "authMode",
+  "accessToken",
+  "user",
+  "org",
+  "defaultModel",
+  "cachedBalanceUsd",
+  "cachedMonthlySpendUsd",
+  "topUpUrl",
+  "savedAt",
+  "expiresAt"
+] as const;
+
+/**
+ * Remove signed-out credentials from `<auth.json>.bak` if a backup file exists.
+ * Unlinks the backup when no credentials remain or when it is unparseable;
+ * lets filesystem errors propagate so sign-out fails closed if cleanup fails.
+ */
+export function scrubAuthKeyringBackup(
+  target: AuthProviderId | "all",
+  env: NodeJS.ProcessEnv = process.env
+): void {
+  const bakPath = `${resolveGatewayAuthPath(env)}.bak`;
+  if (!existsSync(bakPath)) return;
+  if (target === "all") {
+    unlinkSync(bakPath);
+    return;
+  }
+  const raw = readFileSync(bakPath, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    unlinkSync(bakPath);
+    return;
+  }
+  if (!isRecord(parsed)) {
+    unlinkSync(bakPath);
+    return;
+  }
+  const next: Record<string, unknown> = { ...parsed };
+  let changed = false;
+  if (isRecord(next["providers"])) {
+    const providersCopy: Record<string, unknown> = { ...next["providers"] };
+    if (Object.hasOwn(providersCopy, target)) {
+      delete providersCopy[target];
+      next["providers"] = providersCopy;
+      changed = true;
+    }
+  }
+  if (target === "future-agi") {
+    for (const key of LEGACY_GATEWAY_BACKUP_KEYS) {
+      if (Object.hasOwn(next, key)) {
+        delete next[key];
+        changed = true;
+      }
+    }
+  }
+  if (!changed) return;
+  const remainingProviders = isRecord(next["providers"]) ? Object.keys(next["providers"]) : [];
+  const hasLegacyGateway = typeof next["accessToken"] === "string" && next["accessToken"].trim().length > 0;
+  if (remainingProviders.length === 0 && !hasLegacyGateway) {
+    unlinkSync(bakPath);
+    return;
+  }
+  const tmpPath = `${bakPath}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  chmodSync(tmpPath, 0o600);
+  renameSync(tmpPath, bakPath);
+  chmodSync(bakPath, 0o600);
 }

@@ -208,7 +208,10 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "logout") {
     hardenIntrinsicsFast();
-    const { gatewayLogoutCommand } = await import("./gateway-cli-commands.js");
+    const { gatewayLogoutCommand, shouldRouteLogoutToAuth } = await import("./gateway-cli-commands.js");
+    if (shouldRouteLogoutToAuth(rest)) {
+      return false;
+    }
     process.exitCode = await gatewayLogoutCommand(rest, {
       stdout: process.stdout,
       stderr: stderrProxy,
