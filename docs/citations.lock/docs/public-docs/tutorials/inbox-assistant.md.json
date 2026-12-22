@@ -5,7 +5,7 @@
     "docs/public-docs/tutorials/inbox-assistant.md": {
       "examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:195-196": [{ "text": "const { providerFromCommandLine } = await import(\"./model.ts\"); // run it on a real model", "sha": "ceabf6b461a4" }],
       "examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:81-94": [{ "text": "provider: ModelProvider,", "sha": "5b1492b241c7" }],
-      "packages/cli/src/chat/approval-gate.ts:1278-1386": [{ "text": "async function approveNonShellTool(", "sha": "ea4336b511dd" }],
+      "packages/cli/src/chat/approval-gate.ts:1278-1386": [{ "text": "async function approveNonShellTool(", "sha": "662b084af6ea" }],
       "packages/cli/src/chat/approval-gate.ts:1402-1448": [{ "text": "function assessNonShellToolApproval(request: ToolApprovalRequest, reducedNetworkCall = false): NonShellToolApprovalAssessment {", "sha": "2fa2a9a69bd0" }],
       "packages/cli/src/chat/approval-gate.ts:696-713": [{ "text": "if (mode === \"full-access\") {", "sha": "1d1a10c557bc" }],
       "packages/cli/src/chat/command-palette.ts:197": [{ "text": "[\"/mode\", \"what Omega can do without asking — /mode [default|auto-edit|plan|full-access]\"],", "sha": "60a526fa650a" }],
