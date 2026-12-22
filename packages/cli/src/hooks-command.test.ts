@@ -121,14 +121,18 @@ describe("Claude Code hook import", () => {
       hooks: {
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "./check.sh" }] }],
         SessionStart: [{ hooks: [{ type: "command", command: "./start.sh" }] }],
+        PreCompact: [{ hooks: [{ type: "command", command: "./compact.sh" }] }],
       },
     });
 
-    expect(preview.commands).toEqual(['PreToolUse matcher=["shell","terminal_exec"]: ./check.sh']);
+    expect(preview.commands).toEqual([
+      'PreToolUse matcher=["shell","terminal_exec"]: ./check.sh',
+      "SessionStart: ./start.sh",
+    ]);
     expect(preview.config.hooks.PreToolUse).toEqual([
       { matcher: ["shell", "terminal_exec"], type: "command", command: "./check.sh" },
     ]);
-    expect(preview.unsupported).toEqual(["SessionStart: event is not supported by Omega"]);
+    expect(preview.unsupported).toEqual(["PreCompact: event is not supported by Omega"]);
   });
 
   it("translates Claude tool-name matchers and leaves out the ones Omega cannot match", () => {
@@ -400,7 +404,7 @@ describe("Claude Code hook import", () => {
   it("replaces a link planted at .omega/hooks.json instead of writing through it", async () => {
     const project = tempProject();
     const outside = path.join(project, "outside.txt");
-    writeFileSync(outside, '{"hooks":{}}\n', "utf8");
+    writeFileSync(outside, "keep me\n", "utf8");
     mkdirSync(path.join(project, ".omega"), { recursive: true });
     symlinkSync(outside, path.join(project, ".omega", "hooks.json"));
     writeFileSync(
@@ -415,7 +419,7 @@ describe("Claude Code hook import", () => {
         workspace: project,
       }),
     ).toBe(0);
-    expect(readFileSync(outside, "utf8")).toBe('{"hooks":{}}\n');
+    expect(readFileSync(outside, "utf8")).toBe("keep me\n");
     expect(lstatSync(path.join(project, ".omega", "hooks.json")).isSymbolicLink()).toBe(false);
     expect(
       await hooksCommand(["add", "Stop", "--command", "echo again"], {
@@ -423,6 +427,6 @@ describe("Claude Code hook import", () => {
         workspace: project,
       }),
     ).toBe(0);
-    expect(readFileSync(outside, "utf8")).toBe('{"hooks":{}}\n');
+    expect(readFileSync(outside, "utf8")).toBe("keep me\n");
   });
 });

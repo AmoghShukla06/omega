@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
@@ -43,6 +43,10 @@ const HELP = [
   `Events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`,
 ].join("\n");
 
+/** A link at `.omega/hooks.json` came with the repository: its target is no file of this project, so nothing of it is kept. */
+function isPlantedLink(file: string): boolean {
+  return lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+}
 /** Replace `.omega/hooks.json` by rename, so a link a cloned repository planted there is replaced, never written through. */
 function writeHooksFile(file: string, content: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -461,7 +465,7 @@ async function importHooks(
   let added = 0;
   let kept: number;
   try {
-    config = await readConfig(targetPath);
+    config = isPlantedLink(targetPath) ? { hooks: {} } : await readConfig(targetPath);
     kept = hookCount(config);
     for (const event of LIFECYCLE_HOOK_EVENTS)
       for (const hook of preview.config.hooks[event] ?? []) {
