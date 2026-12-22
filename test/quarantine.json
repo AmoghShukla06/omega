@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 101,
+  "maxEntries": 91,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -9,14 +9,6 @@
         "the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture"
       ],
       "reason": "Fails on main (1 of 16 tests fail). First failure: the recorded LangGraph frames are LangGraph's today langgraph-wire-messages-oracle.py reproduces the fixture: AssertionError: NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/serve/serve-shape.test.ts",
-      "reason": "Fails on main (1 of 1 tests fail). First failure: the shape conformance suite on omega serve passes against the serve-mode document: every response matches, nothing left unexercised: AssertionError: expected [ 'resumeRun 422', …(16) ] to deeply equal []",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
       "reviewBy": "2027-03-16"
@@ -144,17 +136,6 @@
         "omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes"
       ],
       "reason": "Fails on main (1 of 6 tests fail). First failure: omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes: AssertionError: expected 'd786b6b69e677307bc887868191dece06163c…' to be '5b0e72507d249dcb245b739347a80c827cd58…' /...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/memory-masked-notice.test.ts",
-      "tests": [
-        "omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept"
-      ],
-      "reason": "Fails on main (1 of 77 tests fail). First failure: omega chat (line mode) and masked memory writes a fact the model stores with the chat's remember tool: one line, and the tool result says what the store kept: AssertionError: expected [] to deeply equal [ Array(1) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -514,17 +495,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/unattended-trust-gate.test.ts",
-      "tests": [
-        "ruling 92 — the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: ruling 92 — the forge's tools in a REDUCED directory omega chat's session line says what happens there: it asks, the run stops (nobody can answer), or full access approves every call: AssertionError: omega chat: this directory is running...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/cli-redteam-regressions.test.ts",
       "tests": [
         "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false",
@@ -753,17 +723,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/model-catalog-list.test.ts",
-      "tests": [
-        "omega models with no models.dev snapshot (a fresh install) still lists Anthropic and every vendor's default model"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail): expects claude-sonnet-4-6 in default model catalog output.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/provider-name-entry-points.test.ts",
       "tests": [
         "lead ruling 309 (1): omega login, auth login/logout and connect refuse an unknown vendor name with exit 2 and the closest names omega login --provider ...: exit 2, the closest vendor, nothing written or sent (at 92d9de5ac: exit 1, or the = form ignored)",
@@ -903,20 +862,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/society/share-tools-confinement.conformance.test.ts",
-      "platforms": [
-        "linux"
-      ],
-      "tests": [
-        "shared tool code reaches no network where the host turns it off cannot connect to a 127.0.0.1 listener, or the report says network is on"
-      ],
-      "reason": "Fails on Linux (1 of 37 tests fail): Landlock reports network off yet allows loopback TCP connections from sandboxed node code.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/society/share-tools-sandbox.test.ts",
       "tests": [
         "the share-tools sandbox (SOC-N2-b) Node's permission model alone (no kernel, as on Linux) confines reads to the sandbox folder",
@@ -943,54 +888,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/framework.test.ts",
-      "tests": [
-        "high-level Omega framework API turns a plain brief into a runnable app plus proof-bearing artifacts",
-        "high-level Omega framework API supports brief bundle overrides and bundle-free app creation"
-      ],
-      "flaky": true,
-      "reason": "Inherited from main: on main at 9526fd88 both tests time out at the 5000 ms default locally, and on the runner one of the two did; the workspace-tests job that runs them is new in this batch. Timing-sensitive: Error: Test timed out in 5000ms.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/harness-os-define-society.test.ts",
-      "tests": [
-        "defineSociety on a durable rootDir (reboot) prunes completed work from the durable snapshot on disk while preserving work-id continuity across reboots"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 of 6 tests fails); the workspace-tests job that runs it is new in this batch. First failure: HarnessSdkError: Harness config.sandbox is required (no silent local host execution).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/hierarchical-swarm.test.ts",
-      "tests": [
-        "hierarchical swarm isolates thread history from OUTPUT_TRUNCATED while preserving ordinary transcript writes"
-      ],
-      "reason": "Fails on main (1 of 86 tests fail). First failure: hierarchical swarm isolates thread history from OUTPUT_TRUNCATED while preserving ordinary transcript writes: AssertionError: expected [ { id: 'director', …(1) }, …(7) ] to have a length of 4 but got 8",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/memory-echo-newest-value.test.ts",
-      "tests": [
-        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (in-memory)",
-        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (file)",
-        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (sqlite)"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (3 of 3 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: expected [ true, true, … ] to deeply equal [ true, false, … ] (the miss conversation recalls the newest value).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/memory-product-parity.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from '<repo>/packages/core/src/memory-produ...",
       "owner": "@nik13",
@@ -1001,23 +898,6 @@
       "package": "packages/core",
       "file": "src/memory-suite-health.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '<repo>/docs/programs/memory-eval/parity/suite-run.mjs' imported from '<repo>/packages/core/src/memory...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-default-idle-limit.test.ts",
-      "tests": [
-        "with default options, each built-in provider's own idle limit chat completions: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit watsonx: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit sap ai core: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit azure openai: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit createVertexGeminiProvider: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit the groq: prefix: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
-        "with default options, each built-in provider's own idle limit vertex-maas: (the provider the harness builds) sets no idle limit of its own: a call silent for 900,001 ms is still waiting (its 15 minutes are the transport's headersTimeout and bodyTimeout; model-http-fetch.test.ts)"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (7 of 17 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: expected true to be false at model-default-idle-limit.test.ts:97.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
