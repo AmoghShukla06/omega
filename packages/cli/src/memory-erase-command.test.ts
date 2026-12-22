@@ -17,7 +17,7 @@ import { createChatMemoryTools } from "./chat/memory-tools.js";
 import { createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-// OME-1123: `omega memory erase` erases the records of one user, workspace or set of sessions as ONE set erase
+// `omega memory erase` erases the records of one user, workspace or set of sessions as ONE set erase
 // (verifiablyDeleteMemories), writes one receipt per record and exits non-zero when any receipt reads verified=false.
 // Evidence class: deterministic fixtures through the public CLI entry (memoryCommand) on the default sealed
 // FileMemoryStore (its data key, so receipts carry a keyed digest), plus a scripted model through the real chat runtime
@@ -29,7 +29,7 @@ const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function scratch(): Promise<{ readonly dir: string; readonly file: string; readonly receipts: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1123-erase-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1123-erase-")); dirs.push(dir);
   return { dir, file: path.join(dir, "memory.json"), receipts: path.join(dir, "receipts") };
 }
 
@@ -68,7 +68,7 @@ const approveTool: ToolApprovalHandler = () => ({ approved: true });
 /** A scripted model: the chat agent's first request of a run calls `remember` with the user's sentence; its next request answers. */
 function scriptedRemember(): ModelProvider {
   return {
-    id: "ome1123-scripted",
+    id: "ref1123-scripted",
     supports: ["text"],
     async generate(request: ModelRequest): Promise<ModelResponse> {
       if (request.agent.id !== CHAT_AGENT_ID) return { content: "Saved." };
@@ -97,7 +97,7 @@ async function chatTurns(file: string, project: string, turns: ReadonlyArray<{ r
   }
 }
 
-describe("OME-1123 omega memory erase: one set erase, one receipt per record, non-zero exit on an unverified receipt", () => {
+describe("omega memory erase: one set erase, one receipt per record, non-zero exit on an unverified receipt", () => {
   it("(i) discriminating: two byte-identical session records of one workspace in two sessions verify on the FIRST pass", { timeout: 60_000 }, async () => {
     const { file, receipts } = await scratch();
     const store = new FileMemoryStore(file);
@@ -342,7 +342,7 @@ describe("OME-1123 omega memory erase: one set erase, one receipt per record, no
     expect(await receiptFiles(receipts)).toEqual([]);
   });
 
-  // Review follow-ups (OME-1123 review, 11-29): a session id is not unique across users; the receipt folder is checked before
+  // Review follow-ups (review, 11-29): a session id is not unique across users; the receipt folder is checked before
   // anything is erased; a field given two different values is refused.
   it("(xii) a session selects only records it does not attribute to someone else: --user dana --sessions s2 leaves ezra's s2 record", { timeout: 60_000 }, async () => {
     const { file, receipts } = await scratch();

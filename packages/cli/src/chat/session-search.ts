@@ -40,7 +40,7 @@ export interface SessionSearchMatch {
   /** 1-based turn (content matches only; user+assistant pair = one turn). */
   readonly turn?: number;
   readonly role?: string;
-  /** True when the match is in a `/compact` summary row; the snippet then reads its decoded text (OME-1135). */
+  /** True when the match is in a `/compact` summary row; the snippet then reads its decoded text. */
   readonly summary?: true;
 }
 
@@ -73,7 +73,7 @@ export interface SessionSearchOptions {
   readonly currentSessionId?: string;
   /** Restrict to one project's sessions; omitted = every session in the store. */
   readonly projectId?: string;
-  /** The chat's user (OME-1160); applied on every search, so an omitted user admits only sessions with no user. */
+  /** The chat's user; applied on every search, so an omitted user admits only sessions with no user. */
   readonly userId?: string;
   readonly maxSessions?: number;
   readonly maxMatchesPerSession?: number;
@@ -150,7 +150,7 @@ function searchOneSession(
   }
   transcript.forEach((message, index) => {
     const raw = typeof message.content === "string" ? message.content : "";
-    // A `/compact` summary row is matched on its decoded text, so a common word in its header is no hit (OME-1135).
+    // A `/compact` summary row is matched on its decoded text, so a common word in its header is no hit.
     const decoded = message.role === "user" ? readableCompactSummary(raw) : undefined;
     const readable = decoded === undefined ? undefined : sanitizeExternalTerminalText(decoded);
     const text = readable ?? raw;
@@ -268,7 +268,7 @@ export interface CreateSessionSearchToolOptions {
   readonly getCurrentSessionId?: () => string | undefined;
   /** The live project id (lazy), so searches and `recent: true` read this project's sessions only. */
   readonly getProjectId?: () => string | undefined;
-  /** The chat's user (OME-1160): only that user's sessions are searched. */
+  /** The chat's user: only that user's sessions are searched. */
   readonly userId?: string;
 }
 
@@ -432,7 +432,7 @@ function clampRange(value: number | undefined, min: number, max: number, fallbac
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
-// OME-1135 recap: `session_search` with `recent: true`
+// recap: `session_search` with `recent: true`
 
 /** How many earlier sessions `recent: true` lists by default, and at most. */
 export const SESSION_RECENT_DEFAULT = 3;
@@ -459,7 +459,7 @@ export interface RecentSessionsOptions {
   readonly projectId?: string;
   /** The live session, which is left out. */
   readonly currentSessionId?: string;
-  /** The chat's user (OME-1160): only that user's sessions are listed; no user lists only sessions with no user. */
+  /** The chat's user: only that user's sessions are listed; no user lists only sessions with no user. */
   readonly userId?: string;
   readonly limit?: number;
 }

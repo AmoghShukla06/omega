@@ -8,7 +8,7 @@ import {
   benchTauPlanCommand
 } from "./bench-tau-command.js";
 
-describe("bench tau-plan agent route (OME-2087)", () => {
+describe("bench tau-plan agent route", () => {
   it("labels the default plan as tau2's baseline agent in JSON and text, and names the Omega flag", async () => {
     const args = ["--agent-llm", "futureagi/omega-frontier", "--user-llm", "openai/gpt-5.2", "--num-trials", "4", "--save-to-prefix", "omega-tau", "--dataset-version", "1746a25"];
     const output = await captureJson(() => benchTauPlanCommand([...args, "--json"]));

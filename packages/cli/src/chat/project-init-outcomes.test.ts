@@ -39,14 +39,16 @@ async function run(outcome: "created" | "skipped-existing" | "failed", json: boo
 
 describe("/init memory-write output", () => {
   it.each([
-    ["created", "initialized project memory (saved)", { created: 1, skipped: 0, failed: 0 }],
-    ["skipped-existing", "project memory not saved: a summary already exists", { created: 0, skipped: 1, failed: 0 }],
-    ["failed", "project memory not saved: write failed", { created: 0, skipped: 0, failed: 1 }]
+    // Fixture workspace includes an existing AGENTS.md, which /init counts as skipped-existing without overwriting.
+    ["created", "initialized project memory (saved)", { created: 1, skipped: 1, failed: 0 }],
+    ["skipped-existing", "project memory not saved: a summary already exists", { created: 0, skipped: 2, failed: 0 }],
+    ["failed", "project memory not saved: write failed", { created: 0, skipped: 1, failed: 1 }]
   ] as const)("plain text agrees with the %s JSON write receipt", async (outcome, message, counts) => {
     const plain = await run(outcome, false);
     const json = await run(outcome, true);
     const receipt = JSON.parse(json.text).projectInit;
     expect(receipt.writes.memory.status).toBe(outcome);
+    expect(receipt.writes.agentsMd.status).toBe("skipped-existing");
     expect(receipt.counts).toEqual(counts);
     expect(plain.text).toContain(message);
     expect(plain.text).toContain(`\n  \u270e ${message} \u00b7 2 dirs, 3 files, 1 signal(s) scanned.\n`);

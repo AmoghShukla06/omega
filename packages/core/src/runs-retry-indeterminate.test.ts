@@ -10,7 +10,7 @@ import { ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider, ToolCall } from "./types.js";
 
-// OME-51 finding 2: the runtime journal's "external effect is indeterminate" refusal is terminal. A durable run
+// finding 2: the runtime journal's "external effect is indeterminate" refusal is terminal. A durable run
 // whose attempt ends in that refusal must fail at once, never be re-queued, so a re-issued (possibly varied) call
 // cannot double-charge.
 

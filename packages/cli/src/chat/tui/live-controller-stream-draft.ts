@@ -29,6 +29,13 @@ export const RUN_FAILED_RETRACTION_REASON = "run_failed";
 /** The runtime's retraction reason for a draft discarded because the verifier did not pass it (core runtime.ts). */
 export const VERIFICATION_NOT_PASSED_RETRACTION_REASON = "verification_not_passed";
 
+/**
+ * The runtime's retraction reason when it sends a model call again after its stream was cut mid-answer (core
+ * runtime.ts `emitRuntimeStreamCutRetracted`, under the run's `modelRetry.resendStreamCutAfterOutput`). The cut
+ * attempt's text is replaced by the resend's, so the host withdraws it instead of showing both.
+ */
+export const STREAM_CUT_AFTER_OUTPUT_REASON = "stream_cut_after_output";
+
 /** A retraction reason is runtime metadata; keep only a short identifier-shaped token, never free text. */
 export function streamRetractionReason(metadata: unknown): string | undefined {
   if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return undefined;
@@ -110,6 +117,52 @@ export function createProvisionalStreamDraft(): ProvisionalStreamDraft {
     withheldAnswer(accumulatedLength, acceptedText) {
       if (discardedAt === undefined || accumulatedLength > discardedAt) return undefined;
       return acceptedText.trim().length > 0 ? acceptedText : undefined;
+    },
+  };
+}
+
+/**
+ * The live answer text of the current model call, provisional or not, which the runtime may replace once when it
+ * resends that call after a mid-answer stream cut ({@link STREAM_CUT_AFTER_OUTPUT_REASON}). The draft is anchored to
+ * one model call: text of an earlier call of the run (narration before a tool card) is never part of it.
+ */
+export interface ReplaceableStreamDraft {
+  /** Record one non-empty text delta of model call `call` BEFORE it is appended to the turn accumulator. */
+  noteDelta(call: number | undefined, accumulatedLength: number, painted: boolean): void;
+  /** A run boundary: nothing painted before it can be replaced. */
+  reset(): void;
+  /**
+   * The runtime retracted the cut attempt of the current call. Returns the cut, or `undefined` for any other
+   * reason or when the attempt streamed no text.
+   */
+  withdraw(reason: string | undefined, accumulatedLength: number, settledLength: number): ProvisionalStreamWithdrawal | undefined;
+}
+
+export function createReplaceableStreamDraft(): ReplaceableStreamDraft {
+  let start: number | undefined;
+  let startCall: number | undefined;
+  let painted = false;
+  return {
+    noteDelta(call, accumulatedLength, deltaPainted) {
+      if (start === undefined || call !== startCall) {
+        start = Math.max(0, accumulatedLength);
+        startCall = call;
+        painted = false;
+      }
+      if (deltaPainted) painted = true;
+    },
+    reset() {
+      start = undefined;
+      startCall = undefined;
+      painted = false;
+    },
+    withdraw(reason, accumulatedLength, settledLength) {
+      if (reason !== STREAM_CUT_AFTER_OUTPUT_REASON || start === undefined) return undefined;
+      const keepLength = Math.min(accumulatedLength, Math.max(start, settledLength, 0));
+      const withdrawal = { keepLength, painted };
+      start = undefined;
+      painted = false;
+      return withdrawal;
     },
   };
 }

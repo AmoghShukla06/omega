@@ -30,18 +30,37 @@ export interface ReceiptBlockProps extends WithTheme {
   readonly text: string;
   /** Terminal width; defaults to the live stdout columns. */
   readonly columns?: number;
+  /** In --fullscreen (inside overflow="hidden"), wrap JSON receipts cleanly and hint the Ctrl-T pager. */
+  readonly fullscreen?: boolean;
 }
 
-export function ReceiptBlock({ theme, text, columns }: ReceiptBlockProps) {
+function splitLineHard(line: string, width: number): string[] {
+  if (line.length <= width) return [line];
+  const chunks: string[] = [];
+  for (let i = 0; i < line.length; i += width) {
+    chunks.push(line.slice(i, i + width));
+  }
+  return chunks;
+}
+
+export function ReceiptBlock({ theme, text, columns, fullscreen = false }: ReceiptBlockProps) {
   const { stdout } = useStdout();
   const cols = Math.max(MIN_COLUMNS, columns ?? stdout?.columns ?? 80);
   const width = cols - TRANSCRIPT_BODY_INDENT;
   const wholeDocument = isJsonReceipt(text);
   const rows: { readonly text: string; readonly logical: boolean }[] = [];
+  let wrappedJsonInFullscreen = false;
 
   for (const line of text.split("\n")) {
     if (wholeDocument || isJsonReceiptLine(line)) {
-      rows.push({ text: line, logical: true });
+      if (fullscreen) {
+        if (line.length > width) wrappedJsonInFullscreen = true;
+        for (const physical of splitLineHard(line, width)) {
+          rows.push({ text: physical, logical: false });
+        }
+      } else {
+        rows.push({ text: line, logical: true });
+      }
       continue;
     }
     for (const physical of wrapReceiptLine(line, width)) {
@@ -61,13 +80,17 @@ export function ReceiptBlock({ theme, text, columns }: ReceiptBlockProps) {
             key={index}
             color={theme.muted}
             // Pre-wrapped rows fit by construction, so "wrap" is a no-op that degrades safely if a
-            // width estimate is ever off. JSON rows must NOT be touched — see the note above.
+            // width estimate is ever off. JSON rows stay single-line in scrollback (`wrap="end"`),
+            // and wrap safely inside --fullscreen so Box overflow="hidden" does not clip them.
             wrap={row.logical ? "end" : "wrap"}
           >
             {row.text}
           </Text>
         )
       )}
+      {wrappedJsonInFullscreen ? (
+        <Text color={theme.dim}>{"… wrapped in fullscreen · Ctrl-T opens full pager"}</Text>
+      ) : null}
     </Box>
   );
 }

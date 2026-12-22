@@ -1,5 +1,5 @@
 /**
- * OME-82 step 9: RED cases for the confirmed refutation findings against the untrusted-result screen, each fixed in
+ * step 9: RED cases for the confirmed refutation findings against the untrusted-result screen, each fixed in
  * `untrusted-tool-result-screen.ts`. No network; every host is `*.example`.
  */
 import { describe, expect, it, vi } from "vitest";

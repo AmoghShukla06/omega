@@ -305,7 +305,7 @@ describe("discoverExtensionCommands (extension point)", () => {
   });
 });
 
-describe("project slash commands documentation (OME-2202)", () => {
+describe("project slash commands documentation", () => {
   // The public docs' worked example must stay a manifest the loader accepts, with the documented name and
   // argument behaviour, so the page never teaches a file the chat would skip.
   it("loads the JSON example that docs/public-docs/chat/slash-commands.md includes", async () => {

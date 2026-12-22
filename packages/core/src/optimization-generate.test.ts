@@ -13,7 +13,7 @@ import {
   type SimulationScenario
 } from "./index.js";
 
-// OME-1163: `generateOptimizationCandidates` (the API behind `omega optimize --generate`) PROPOSES new instructions with a
+// `generateOptimizationCandidates` (the API behind `omega optimize --generate`) PROPOSES new instructions with a
 // model call (reflective mutation: current instructions + fit-set failures + judge feedback), scores each proposal on the
 // FIT set only, keeps the best, reports held-out separately, and is bounded (rounds, model calls, dollars) and seeded.
 

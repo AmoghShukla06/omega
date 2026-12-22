@@ -119,7 +119,7 @@ describe("omega init outside a checkout under OMEGA_OFFLINE=1 refuses options th
   });
 });
 
-describe("what still scaffolds outside a checkout (RL ruling b)", () => {
+describe("what still scaffolds outside a checkout with an explicit dependency pin", () => {
   it("OMEGA_INIT_CORE_DEPENDENCY still scaffolds a release project with that core spec", async () => {
     vi.mocked(detectCliOrigin).mockReturnValue(RELEASE);
     vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "1.2.3");

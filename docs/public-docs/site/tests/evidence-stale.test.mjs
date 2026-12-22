@@ -1,5 +1,5 @@
 /**
- * A test result from another commit is marked stale (OME-994, OME-1058). When a page's repository
+ * A test result from another commit is marked stale. When a page's repository
  * links pin a commit (mode B from a git checkout, or a --repo-ref that is a sha) and the build's
  * docs-evidence.json was recorded at a different commit, each Tested chip says so and the page's
  * "Tested in CI" badge does not stay green, with or without --release.

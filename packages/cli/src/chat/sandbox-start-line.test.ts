@@ -14,7 +14,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { runDoctorCli } from "../doctor/doctor-command.js";
-import { chatNetworkNoneHost } from "./sandbox-policy.js";
+import { chatNetworkNoneHost, chatSandboxNetworkHost } from "./sandbox-policy.js";
 import * as startLine from "./sandbox-start-line.js";
 
 // The launcher choice (bubblewrap, else Docker, each by its probe) is seamed: a launch test sets what it picks, and by
@@ -49,7 +49,7 @@ function pickLauncher(host: SandboxNetworkNoneHostInput, pick?: LauncherPick): v
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./tui/types.js";
 
-// Ready bar, cross-area. Spec (RL): "When the host cannot confine the local sandbox (no unprivileged user namespaces /
+// Cross-area contract: "When the host cannot confine the local sandbox (no unprivileged user namespaces /
 // apparmor restriction) AND what the user turned on needs it, print exactly ONE line: `Sandbox: restricted on this host
 // (no user namespaces): code scripts run in Docker. Details: omega doctor sandbox`, the middle clause adapted to what
 // happens on that host. Otherwise (nothing the session enabled needs it, or the host confines fine): print nothing about
@@ -68,7 +68,17 @@ const RESTRICTED_PROBE = () => ({
 });
 const DOCKER_PRESENT: SandboxDockerProbe = { usable: true, serverVersion: "29.2.1" };
 const DOCKER_ABSENT: SandboxDockerProbe = { usable: false, reason: "no docker executable on PATH" };
-const ubuntu = (docker: SandboxDockerProbe): SandboxNetworkNoneHostInput => ({ platform: "linux", probeNamespace: RESTRICTED_PROBE, probeDocker: () => docker });
+const RESTRICTED_EGRESS_PROBE = () => ({
+  ok: false as const,
+  reason: "an egress network namespace could not be created (no ip executable)",
+  restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }
+});
+const ubuntu = (docker: SandboxDockerProbe): SandboxNetworkNoneHostInput => ({
+  platform: "linux",
+  probeNamespace: RESTRICTED_PROBE,
+  probeEgressNamespace: RESTRICTED_EGRESS_PROBE,
+  probeDocker: () => docker
+});
 /** A host whose probes throw: a launch that asks them fails, so a launch that passes asked neither. */
 const UNASKED: SandboxNetworkNoneHostInput = {
   platform: "linux",
@@ -129,7 +139,7 @@ afterEach(async () => {
 });
 
 /** A workspace; with a project, an `omega.agent.json` whose sandbox is the one `omega init` writes for that case. */
-async function workspace(project: ProjectSandbox): Promise<string> {
+async function workspace(project: ProjectSandbox, setupCompleted = false): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "omega-sandbox-line-"));
   created.push(root);
   const sandbox =
@@ -141,6 +151,13 @@ async function workspace(project: ProjectSandbox): Promise<string> {
   if (project === "spec-is-directory") await mkdir(path.join(root, "omega.agent.json"));
   if (sandbox !== undefined) {
     await writeFile(path.join(root, "omega.agent.json"), `${JSON.stringify({ id: "fixture-agent", model: "echo", sandbox }, null, 2)}\n`);
+  }
+  if (setupCompleted) {
+    const setupConfig = `${JSON.stringify({ chat: { setup: { completedAt: "2026-12-19T00:00:00.000Z" } } })}\n`;
+    // Keep completion in the user scope so the test is not accidentally satisfied by trust-gated project setup.
+    await writeFile(path.join(root, "config.json"), setupConfig);
+    await mkdir(path.join(root, ".omega"), { recursive: true });
+    await writeFile(path.join(root, ".omega", "chat.config.json"), setupConfig);
   }
   return root;
 }
@@ -166,9 +183,9 @@ async function* lines(values: readonly string[]): AsyncIterable<string> {
 async function lineModeLaunch(
   project: ProjectSandbox,
   host: SandboxNetworkNoneHostInput,
-  options: { readonly json?: boolean; readonly isTty?: boolean; readonly mount?: MountHost; readonly scripts?: boolean; readonly launcher?: LauncherPick } = {}
+  options: { readonly json?: boolean; readonly isTty?: boolean; readonly mount?: MountHost; readonly scripts?: boolean; readonly launcher?: LauncherPick; readonly setupCompleted?: boolean } = {}
 ): Promise<string> {
-  const root = await workspace(project);
+  const root = await workspace(project, options.setupCompleted ?? false);
   pickLauncher(host, options.launcher);
   const buffer: string[] = [];
   const code = await chatCommand(["--model", "fixture", "--session", "sandbox-line", ...(options.scripts === false ? [] : ["--orchestration-scripts"]), ...(options.json === true ? ["--json"] : [])], {
@@ -179,6 +196,7 @@ async function lineModeLaunch(
     memory: new InMemoryMemoryStore(),
     sessionStore: new InMemoryDurableRunStore(),
     stdin: lines(["/exit"]),
+    ...(options.setupCompleted === true ? { env: { OMEGA_HOME: root } as NodeJS.ProcessEnv } : {}),
     sandboxNetworkHost: host,
     sandboxShellMountNamespace: mountSeam(options.mount ?? MOUNT_HOLDS)
   });
@@ -192,8 +210,8 @@ function sandboxHostLines(transcript: string): string[] {
 }
 
 /** The full-screen chat's first launch (the default for a person in a terminal): its messages. */
-async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNoneHostInput, mount: MountHost = MOUNT_HOLDS, scripts = true, launcher?: LauncherPick): Promise<TuiMessage[]> {
-  const root = await workspace(project);
+async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNoneHostInput, mount: MountHost = MOUNT_HOLDS, scripts = true, launcher?: LauncherPick, setupCompleted = false): Promise<TuiMessage[]> {
+  const root = await workspace(project, setupCompleted);
   pickLauncher(host, launcher);
   const messages: TuiMessage[] = [];
   const handlers: TuiEventHandlers = {
@@ -208,7 +226,14 @@ async function fullScreenLaunch(project: ProjectSandbox, host: SandboxNetworkNon
     onExit: () => {}
   };
   const controller: ChatTuiController = createLiveTuiController({
-    io: { provider: new SilentProvider(), memory: new InMemoryMemoryStore(), workspace: root, sandboxNetworkHost: host, sandboxShellMountNamespace: mountSeam(mount) },
+    io: {
+      provider: new SilentProvider(),
+      memory: new InMemoryMemoryStore(),
+      workspace: root,
+      ...(setupCompleted ? { env: { OMEGA_HOME: root } as NodeJS.ProcessEnv } : {}),
+      sandboxNetworkHost: host,
+      sandboxShellMountNamespace: mountSeam(mount)
+    },
     args: ["--model", "fixture", "--no-society-auto", ...(scripts ? ["--orchestration-scripts"] : [])],
     workspaceRoot: root
   });
@@ -254,6 +279,39 @@ describe("line mode: the launch's sandbox line, only when it matters", () => {
 
   it("restricted host, a project sandbox with full network: no sandbox line", async () => {
     expect(sandboxHostLines(await lineModeLaunch("local-network-full", ubuntu(DOCKER_ABSENT)))).toEqual([]);
+  });
+
+  it("keeps the project warning after setup.completedAt is recorded", async () => {
+    const transcript = await lineModeLaunch("local-network-none", ubuntu(DOCKER_ABSENT), { setupCompleted: true });
+    expect(sandboxHostLines(transcript)).toEqual([`  ${LINE_REFUSED}`]);
+  });
+
+  it("uses the exact egress probe instead of the network-none probe", async () => {
+    const host: SandboxNetworkNoneHostInput = {
+      platform: "linux",
+      probeNamespace: () => { throw new Error("network-none probe must not decide egress"); },
+      probeEgressNamespace: () => ({
+        ok: true as const,
+        executable: "/usr/bin/unshare",
+        args: ["--user", "--map-root-user", "--net", "--pid", "--fork", "--kill-child", "--"],
+        ip: "/usr/sbin/ip",
+        setpriv: "/usr/bin/setpriv"
+      }),
+      probeDocker: () => DOCKER_ABSENT
+    };
+    const root = await workspace("local-network-egress");
+    expect(startLine.chatSandboxStartLine(root, (project) => chatSandboxNetworkHost(project, host))).toBeUndefined();
+  });
+
+  it("warns when egress is refused even if network-none is enforceable", async () => {
+    const host: SandboxNetworkNoneHostInput = {
+      platform: "linux",
+      probeNamespace: () => ({ ok: true as const, executable: "/usr/bin/unshare", args: ["--user", "--map-current-user", "--net", "--"] }),
+      probeEgressNamespace: () => ({ ok: false as const, reason: "no ip executable", missingIp: true }),
+      probeDocker: () => DOCKER_ABSENT
+    };
+    const root = await workspace("local-network-egress");
+    expect(startLine.chatSandboxStartLine(root, (project) => chatSandboxNetworkHost(project, host))).toContain("this project's shell commands are refused");
   });
 
   it("restricted host, no Docker, the project's local network-none sandbox: exactly one line, its commands are refused", async () => {
@@ -314,6 +372,12 @@ describe("full screen: the launch's sandbox line, only when it matters", () => {
   it("a host that confines: no sandbox message with or without the project's network-none sandbox", async () => {
     expect(sandboxHostMessages(await fullScreenLaunch("none", HOLDS))).toEqual([]);
     expect(sandboxHostMessages(await fullScreenLaunch("local-network-none", HOLDS))).toEqual([]);
+  }, 30_000);
+
+  it("keeps the project warning after setup.completedAt is recorded", async () => {
+    expect(sandboxHostMessages(await fullScreenLaunch("local-network-none", ubuntu(DOCKER_ABSENT), MOUNT_HOLDS, true, undefined, true))).toEqual([
+      { id: "sys-network-none", role: "system", text: LINE_REFUSED }
+    ]);
   }, 30_000);
 
   it("without a project sandbox the launch asks the host nothing for its line", async () => {
@@ -393,13 +457,13 @@ describe("omega doctor sandbox: the full detail", () => {
   });
 });
 
-// RL ruling: "If chat's own shell tools are enabled and run without a mount namespace on this host, the one line has to say
+// Contract: "If chat's own shell tools are enabled and run without a mount namespace on this host, the one line has to say
 // that ... The behaviour doesn't change; it's just honest at launch." Chat's own shell tools (`shell`, `terminal_exec`)
 // are in every session's tool runtime and run on this host unless a benchmark's hard isolation routes them to Docker; the
 // mount namespace answer is the one `omega doctor sandbox` prints as the `chat's shell` row. The host is simulated through
 // the mount seam; the real host is not changed.
 describe("chat's own shell without a mount namespace: the same one line", () => {
-  // OME-74 (SBQC step 1): the shell clause names the shell tool, so it is not read as a promise about code scripts, and
+  // (SBQC step 1): the shell clause names the shell tool, so it is not read as a promise about code scripts, and
   // the line still has ONE "Sandbox:" prefix with the middle clause adapted to the host (the spec's example clause is
   // "code scripts run in Docker"): where Docker answers, code scripts run there, because no user namespace means no bubblewrap.
   it("names the shell tool, and says code scripts run in Docker only where Docker answers", async () => {
@@ -459,7 +523,7 @@ describe("chat's own shell without a mount namespace: the same one line", () => 
   });
 });
 
-// OME-74 sbqc2 fix 2: "code scripts run in Docker" is said only where code scripts would run in Docker in this session:
+// sbqc2 fix 2: "code scripts run in Docker" is said only where code scripts would run in Docker in this session:
 // switched on (--orchestration-scripts or OMEGA_ORCHESTRATION_SCRIPTS) and Docker is the launcher the real choice
 // (resolveOrchestrationLauncher, seamed above) picks. A daemon that answers is not enough: bubblewrap may be picked, or
 // the Docker probe may fail (the pinned image not pulled).
@@ -510,7 +574,7 @@ describe("the code scripts clause is true for this session", () => {
     }
   });
 
-  it("OME-1564: project docker sandbox notice explicitly states chat's own shell runs on the host", () => {
+  it("project docker sandbox notice explicitly states chat's own shell runs on the host", () => {
     const report = chatNetworkNoneHost(ubuntu(DOCKER_PRESENT));
     const project = { file: "/tmp/omega.agent.json", mode: "docker" as const, network: "none" as const };
     const combined = startLine.chatSandboxLineFor(project, report, MOUNT_RESTRICTED);

@@ -164,4 +164,89 @@ describe("FilePermissionStore shared by several processes", () => {
     },
     180_000
   );
+
+  it(
+    "allows exactly one process to consume a per-call grant when several processes race on it",
+    async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), "omega-permissions-consume-"));
+      try {
+        const filePath = path.join(dir, "permissions.json");
+        const gate = `${filePath}.gate`;
+        const store = new FilePermissionStore(filePath);
+        const controller = new PermissionController(store);
+        const oneShot: ToolPermissionRequirement = { ...NOTIFY, duration: "per-call" };
+        const req = await controller.requestFromToolApproval(
+          {
+            id: "approval_once",
+            toolName: "notification_send",
+            callId: "call_once",
+            arguments: { title: "once" },
+            reason: "One-shot send requires permission.",
+            risk: "high",
+            annotations: { permissions: [oneShot] }
+          },
+          contextFor(0, 0),
+          { omegaRunMcpReview: true }
+        );
+        const { grants } = await controller.approve(req.id, { reviewerId: "reviewer" });
+        expect(grants).toHaveLength(1);
+        expect(grants[0]?.duration).toBe("per-call");
+
+        const script = [
+          `import { existsSync } from "node:fs";`,
+          `import { FilePermissionStore } from ${JSON.stringify(PERMISSIONS_SOURCE)};`,
+          `const store = new FilePermissionStore(process.env.OMEGA_FILE);`,
+          `console.log("READY");`,
+          `while (!existsSync(process.env.OMEGA_GATE)) await new Promise((resolve) => setTimeout(resolve, 2));`,
+          `const consumed = await store.consumePerCallGrant({`,
+          `  toolName: "notification_send",`,
+          `  agentId: "cross-process-agent",`,
+          `  arguments: { title: "once" },`,
+          `  userId: "user_1",`,
+          `  workspaceId: "workspace_1",`,
+          `  reason: "Consumed in race test.",`,
+          `  match: (_grant, request) => request?.metadata?.omegaRunMcpReview === true`,
+          `});`,
+          `console.log(consumed ? "CONSUMED:" + consumed.id : "DENIED");`
+        ].join("\n");
+
+        const children = Array.from({ length: WORKERS }, () =>
+          spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+            cwd: PACKAGE_ROOT,
+            env: { ...process.env, OMEGA_FILE: filePath, OMEGA_GATE: gate },
+            stdio: ["ignore", "pipe", "pipe"]
+          })
+        );
+        const outs = children.map(() => "");
+        const errs = children.map(() => "");
+        children.forEach((child, index) => {
+          child.stdout.on("data", (chunk) => (outs[index] += String(chunk)));
+          child.stderr.on("data", (chunk) => (errs[index] += String(chunk)));
+        });
+        const exits = children.map((child) => new Promise<number>((resolve) => child.on("close", (code) => resolve(code ?? -1))));
+        const deadline = Date.now() + 90_000;
+        while (!outs.every((out) => out.includes("READY"))) {
+          if (Date.now() > deadline) {
+            children.forEach((child) => child.kill("SIGKILL"));
+            throw new Error(`children never reached the barrier. stderr: ${JSON.stringify(errs)}`);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        writeFileSync(gate, "go\n");
+        const codes = await Promise.all(exits);
+        expect(codes, `stderr: ${JSON.stringify(errs)}`).toEqual(codes.map(() => 0));
+        const consumedLines = outs.filter((out) => out.includes(`CONSUMED:${grants[0]!.id}`));
+        const deniedLines = outs.filter((out) => out.includes("DENIED"));
+        expect(consumedLines).toHaveLength(1);
+        expect(deniedLines).toHaveLength(WORKERS - 1);
+
+        const storedGrants = await new FilePermissionStore(filePath).listGrants();
+        expect(storedGrants).toHaveLength(1);
+        expect(storedGrants[0]?.status).toBe("revoked");
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    180_000
+  );
 });

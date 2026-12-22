@@ -1,10 +1,14 @@
 {
   "name": "@omega/langchain-adapter",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Use LangChain's tool catalog as Omega tools with an optional LangChain peer.",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -21,5 +25,29 @@
     "@omega/memory": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@langchain/core": ">=0.3.0",
+    "@langchain/langgraph": ">=0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@langchain/core": {
+      "optional": true
+    },
+    "@langchain/langgraph": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "langchain",
+    "langgraph",
+    "tools",
+    "adapter",
+    "interop",
+    "typescript"
+  ]
 }

@@ -1,5 +1,5 @@
 /**
- * OME-842 C1: `WorkflowRunApprovalDecision.reason` is optional. A reject with a non-blank `response` needs no reason
+ * C1: `WorkflowRunApprovalDecision.reason` is optional. A reject with a non-blank `response` needs no reason
  * (assertWorkflowDecisionReason accepts it), so the type takes such a decision without a cast. The lineage metadata
  * writes `reason` only when the decision carries one: an approve or a reject with a reason keeps its bytes.
  *
@@ -65,7 +65,7 @@ function continued(approval: WorkflowRunApprovalDecision) {
   });
 }
 
-describe("OME-842 WorkflowRunApprovalDecision.reason is optional", () => {
+describe("WorkflowRunApprovalDecision.reason is optional", () => {
   it("type-checks a reject that carries a response and no reason (RED at 8a7768a55)", () => {
     expect(probeDiagnostics()).toEqual([]);
   }, 120_000);

@@ -359,7 +359,7 @@ Call `recordSpend` after every paid or slow step, with the tokens and cost you k
 
 <details><summary>Source</summary>
 
-`resolveBudget` merges the two and defaults `killOnExceeded` to `true` (`packages/core/src/harness-os/sdk/internal.ts:164-180`). The kernel measures wall time at `recordSpend` and compares with a strict `>` (`packages/core/src/harness-os/process/kernel.ts:339-383`, `packages/core/src/harness-os/process/budget.ts:44-68`).
+`resolveBudget` merges the two and defaults `killOnExceeded` to `true` (`packages/core/src/harness-os/sdk/internal.ts:164-180`). The kernel measures wall time at `recordSpend` and compares with a strict `>` (`packages/core/src/harness-os/process/kernel.ts:346-390`, `packages/core/src/harness-os/process/budget.ts:44-68`).
 
 </details>
 

@@ -175,7 +175,9 @@ export async function main(argv, { env = process.env, cwd = env.INIT_CWD || proc
     "node_runtime/runtime.mjs",
     "node_runtime/adapters/langgraph-js.js",
     "node_runtime/adapters/vercel-ai.js",
-    "python-bridge/omega_bridge/bootstrap.py"
+    "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/_orjson_compat.py",
+    "python-bridge/omega_bridge/adapters/langgraph.py"
   ]) {
     if (!existsSync(path.join(plan.bundleDir, requiredBridgeFile))) {
       console.error(`pack-cli: bundle is missing required bridge runtime file: ${requiredBridgeFile}`);

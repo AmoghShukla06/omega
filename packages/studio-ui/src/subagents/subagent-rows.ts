@@ -271,7 +271,7 @@ export function subagentStartedByWords(parent: StudioSubagent): string {
   return `${name}: ${task}`;
 }
 
-// OME-842: a responded approval's answer (`{"approval":"responded","response":...}`) carries the reviewer's instruction
+// a responded approval's answer (`{"approval":"responded","response":...}`) carries the reviewer's instruction
 // in place of a reason.
 /** The why of an approval's answer: its own `reason`, else its own `response` (a respond decision's instruction). */
 function answerWhy(answer: unknown): unknown {

@@ -1,4 +1,4 @@
-// OME-57, walk depui3 step 8: a local deployment the record shows live whose container Docker says is gone (no such container, or
+// walk depui3 step 8: a local deployment the record shows live whose container Docker says is gone (no such container, or
 // one that is not running) reads `unknown` with `container: "gone"`, so a console can say the container is not running. The
 // builders set the key only on an unknown item and only for a gone container; an unreadable answer reads unknown with no key; a
 // held stop and a record that is not live keep their state. The strict readers accept `container` only as "gone" on an unknown

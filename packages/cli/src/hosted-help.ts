@@ -1,5 +1,5 @@
 /**
- * THE COMMANDS THAT NEED A FUTURE AGI ACCOUNT OR A HOSTED SERVICE (OME-2603).
+ * THE COMMANDS THAT NEED A FUTURE AGI ACCOUNT OR A HOSTED SERVICE.
  *
  * The open-source release does not include the Future AGI AI Gateway, a hosted Omega runtime server, the deploy
  * control plane or the harness-OS daemon. `omega help --all` lists the commands that need one only under

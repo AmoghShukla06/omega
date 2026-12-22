@@ -3,7 +3,7 @@ import { createMemoryConflictReview, InMemoryMemoryStore } from "./stores/memory
 import { runDreamCycle } from "./dreaming/engine.js";
 import { detectContradictions } from "./guards/contradiction.js";
 
-describe("Memory deduplication, plain-language supersession, and dream zero-model accounting (OME-1584)", () => {
+describe("Memory deduplication, plain-language supersession, and dream zero-model accounting", () => {
   it("deduplicates exact and whitespace/case-normalized duplicates when put with deduplicate: true", async () => {
     const store = new InMemoryMemoryStore({ embedder: null });
     const first = await store.put(
@@ -72,7 +72,7 @@ describe("Memory deduplication, plain-language supersession, and dream zero-mode
     expect(review.stats.total).toBeGreaterThanOrEqual(1);
     expect(review.conflicts.some((c) => c.target.id === paris.id && c.kind === "supersession")).toBe(true);
 
-    // Pre-dream retrieval ranks the newer Berlin fact strictly above superseded Paris (OME-1584 AC2)
+    // Pre-dream retrieval ranks the newer Berlin fact strictly above superseded Paris (AC2)
     const preDreamResults = await store.search({
       text: "Where does Alice live?",
       scopes: ["workspace"],

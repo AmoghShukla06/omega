@@ -6,7 +6,7 @@ import * as guard from "./sandbox-allowlist-guard.js";
 import { DockerSandbox, LocalSandbox } from "./index.js";
 import type { SandboxRunCommand } from "./types.js";
 
-// OME-1293: the commandAllowlist guard judges the argv an agent asks for (the command that runs inside the container),
+// the commandAllowlist guard judges the argv an agent asks for (the command that runs inside the container),
 // before DockerSandbox wraps it. The docker CLI argv the runner builds itself (`docker create … --env HOME=/tmp …`) is
 // trusted code whose arguments Core chose: it does not go through the agent's guard. The agent's own argv keeps every check,
 // the scan of its plain arguments included, because an allowlisted program can read an argument as an assignment.
@@ -54,7 +54,7 @@ async function dockerRunOutcome(sandbox: DockerSandbox, command: SandboxRunComma
   }
 }
 
-describe("DockerSandbox: the runner's own docker CLI argv is not judged by the agent's allowlist guard (OME-1293)", () => {
+describe("DockerSandbox: the runner's own docker CLI argv is not judged by the agent's allowlist guard", () => {
   it("a run with no commandAllowlist reaches `docker create --env HOME=/tmp`, and the guard reads none of the runner's argv", async () => {
     const cli = await recordingDockerCli();
     const sandbox = new DockerSandbox({ mode: "docker", image: "alpine:latest", root: await newRoot(), dockerExecutable: cli.executable } as never);
@@ -170,7 +170,7 @@ const refusedAgentArgv: ReadonlyArray<readonly [string, Record<string, unknown>,
   ["make -sE x", { commandAllowlist: ["make"] }, { command: "make", args: ["-sE", "all: ; x"] }, MAKE_ASSIGNS]
 ];
 
-describe.each([local, docker])("$name: the agent's argv keeps every allowlist refusal (OME-1293)", (arm) => {
+describe.each([local, docker])("$name: the agent's argv keeps every allowlist refusal", (arm) => {
   it.each(refusedAgentArgv)("refuses %s", async (_label, policy, command, message) => {
     expect(await arm.refusal(policy, command)).toBe(message);
   });

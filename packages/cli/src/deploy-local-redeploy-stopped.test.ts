@@ -1,4 +1,4 @@
-// OME-57 1d (RL): a redeploy keeps the record's stop, so the new revision comes up stopped. The deploy says so, in text and in --json:
+// 1d (RL): a redeploy keeps the record's stop, so the new revision comes up stopped. The deploy says so, in text and in --json:
 // who stopped it, when and why, that new runs are refused, and the start that clears it. Mocked local Docker (deploy-local-environments
 // harness); the mocked deploy leaves the record as the real one does when it carries a stop over (the new revision live, the stop kept).
 import { mkdirSync, writeFileSync } from "node:fs";

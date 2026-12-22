@@ -15,6 +15,7 @@ import { AcpClient, type AcpMode } from "./acpClient.js";
 import { OmegaChatViewProvider } from "./chatViewProvider.js";
 import { OMEGA_DIFF_SCHEME, OmegaDiffProvider } from "./diffProvider.js";
 import { createVsCodeTelemetryClient, type VsCodeTelemetryClient } from "./telemetry.js";
+import { startIdeBridgeServer, type IdeBridgeServerHandle } from "./ideBridgeServer.js";
 import type { VsCodeApi, VsCodeExtensionContext } from "./vscode-types.js";
 
 export interface ActivatedOmegaExtension {
@@ -72,8 +73,8 @@ export function resolveAcpLaunchConfig(options: {
   }
 
   return {
-    command: "node",
-    args: [path.join(extRoot, "dist", "omega-acp.mjs")]
+    command: "omega",
+    args: ["acp"]
   };
 }
 
@@ -83,7 +84,7 @@ let activeTelemetry: VsCodeTelemetryClient | undefined;
 export function activateWithApi(
   vscode: VsCodeApi,
   context: VsCodeExtensionContext,
-  options: { readonly acpClient?: AcpClient; readonly telemetry?: VsCodeTelemetryClient } = {}
+  options: { readonly acpClient?: AcpClient; readonly telemetry?: VsCodeTelemetryClient; readonly ideBridge?: boolean } = {}
 ): ActivatedOmegaExtension {
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
   const cfg = vscode.workspace.getConfiguration("omega");
@@ -164,6 +165,21 @@ export function activateWithApi(
     { dispose: () => { void acp.dispose(); void telemetry.shutdown(500); } },
     diffProvider
   );
+
+  // Loopback bridge for `omega ide` in the terminal: publishes .omega/ide-bridge.json for this workspace.
+  // Opt out with `omega.ideBridge.enabled: false`; a failure to bind never blocks activation.
+  if (options.ideBridge !== false && cfg.get<boolean>("ideBridge.enabled", true) !== false && vscode.workspace.workspaceFolders?.[0] !== undefined && existsSync(workspaceRoot)) {
+    let bridge: IdeBridgeServerHandle | undefined;
+    let disposed = false;
+    context.subscriptions.push({ dispose: () => { disposed = true; bridge?.dispose(); } });
+    void startIdeBridgeServer({ vscode, workspaceRoot, diffProvider }).then(
+      (handle) => { if (disposed) handle.dispose(); else bridge = handle; },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        void vscode.window.showWarningMessage(`Omega: IDE bridge for \`omega ide\` could not start: ${message}`);
+      }
+    );
+  }
 
   return { acp, diffProvider, chatProvider, telemetry };
 }

@@ -56,7 +56,7 @@ function collectButtons(row: Element): HTMLButtonElement[] {
   });
 }
 
-describe("OME-72 S5 collect action in chat ask rows", () => {
+describe("S5 collect action in chat ask rows", () => {
   it("provides the exact same-thread collection message for ChatView wiring", () => {
     const collectMessageText = (chatAsks as unknown as { collectMessageText?: (askId: string, agentName: string) => string }).collectMessageText;
     expect(collectMessageText).toBeTypeOf("function");

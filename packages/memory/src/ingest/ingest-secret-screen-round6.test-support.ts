@@ -1,7 +1,7 @@
 import { jwtOf } from "./ingest-secret-screen-round4-sweep.test-support.js";
 
 /**
- * OME-963 round 6 (fi-security 8b981305, JW-1): a real-size JWT laid out as a table column or as `name: value` lines,
+ * round 6 (fi-security 8b981305, JW-1): a real-size JWT laid out as a table column or as `name: value` lines,
  * one row per slice, the other cells prose (with a `(`, where the token widening stops). One character in the token is
  * a character the folded view changes: a fullwidth letter (NFKC folds it to the ASCII letter), a ZWSP or a U+2060 (the
  * fold removes them). Synthetic test keys only, built by concatenation.

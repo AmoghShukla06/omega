@@ -50,6 +50,28 @@ describe("dispatchBackendSlashCommand", () => {
     expect(out).toContain("still running in the background and may yet finish");
   });
 
+  it("an already-aborted wait returns a cancellation receipt and never calls a late-result callback", async () => {
+    const abort = new AbortController();
+    abort.abort();
+    const late: string[] = [];
+    let release!: () => void;
+    const running = new Promise<void>((resolve) => { release = resolve; });
+    const out = await dispatchBackendSlashCommand("/doctor", {
+      workspaceRoot: "/repo",
+      signal: abort.signal,
+      onLateResult: (text) => { late.push(text); },
+      run: async (_args, io) => {
+        await running;
+        io.stdout?.write("late command output\n");
+        return 0;
+      }
+    });
+    expect(out).toContain("/doctor cancelled.");
+    release();
+    await Promise.resolve();
+    expect(late).toEqual([]);
+  });
+
   it("a command that finishes AFTER its time-out still reports what it did", async () => {
     const late: string[] = [];
     const out = await dispatchBackendSlashCommand("/login openai", {

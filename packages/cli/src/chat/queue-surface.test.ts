@@ -92,6 +92,17 @@ describe("queue surface", () => {
     expect(out.text()).toContain("stops   /stop and /cancel abort the active turn immediately and are never queued");
     expect(out.text()).toContain("inspect /queue --json | /now --json | /actions --json | /status --json | /activity --json");
     expect(out.text()).toContain("safety  command-only receipt; no shell, network, writes, secrets, or model turn");
+
+    const compactOut = capture();
+    const compactCommand = createQueueSlashCommand({
+      io: { stdout: compactOut.stdout },
+      json: false,
+      compactIdle: true,
+      getSnapshot: emptyChatActiveTurnQueueSnapshot
+    });
+    await compactCommand.run("/queue", undefined as never);
+    expect(compactOut.text()).toContain("status  idle (nothing queued)");
+    expect(compactOut.text()).not.toContain("stream  ");
   });
 
   it("emits queued command and next-turn input snapshots as JSON", async () => {

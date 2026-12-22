@@ -17,7 +17,7 @@ vi.mock("@omega/agent-server", async (importOriginal) => ({
 
 const restores: Array<() => void> = [];
 const environmentKeys = ["HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] as const;
-const ADAPTERS = ["autogen-agentchat", "claude-agent-sdk", "google-adk", "langgraph", "openai-agents", "pydantic-ai", "strands-agents", "langgraph-js"];
+const ADAPTERS = ["autogen-agentchat", "claude-agent-sdk", "crewai", "google-adk", "langgraph", "openai-agents", "pydantic-ai", "strands-agents", "langgraph-js", "mastra", "vercel-ai"];
 let root: string;
 let home: string;
 let processCalls: Array<{ mock: { calls: unknown[][] } }>;
@@ -100,7 +100,6 @@ function expectCatalogue(text: string) {
   expect(text).toMatch(/explicit Python (?:synchronous )?callable[^\n]*module:export[^\n]*replay/iu);
   expect(text).toMatch(/not an SDK adapter/iu);
   expect(text.split("\n")).toContain("Catalogue only: does not inspect project files or dependencies, import/execute project code, read environment values, or contact Docker/network.");
-  expect(text).not.toMatch(/\b(?:crewai|mastra)\b/iu);
   expect(text).not.toMatch(/(?:API_KEY|TOKEN|SECRET|detected entries|found agents|--entry|--save|--image)/u);
 }
 
@@ -108,7 +107,7 @@ function expectGuidance(text: string) {
   expect(text).toContain("omega deploy frameworks");
   expect(text).toContain("bridge.command");
   expect(text).toContain("omega.studio.json");
-  expect(text).toContain("any-language.md");
+  expect(text).toContain("https://docs.futureagi.com/docs/omega/deploy/any-language");
   expect(text).toContain("omega init");
   expect(text).not.toMatch(/--entry|--save|--image|manifestless/iu);
 }
@@ -183,6 +182,9 @@ describe("omega deploy P7 slice2 catalogue and guidance", () => {
       "",
       "Implemented Node adapters (a root langgraph.json selects the graph):",
       "  langgraph-js | implemented | CompiledStateGraph selected by langgraph.json (.js, .mjs, .ts, .mts, .cts) without a configured checkpointer; native thread checkpoints managed by the Node bridge; object input passed to the graph; final channel values as output; message stream; no interrupts",
+      "  claude-agent-sdk (Node) | implemented | Claude Agent SDK adapter via Node bridge",
+      "  mastra | implemented | Mastra Agent adapter via Node bridge",
+      "  vercel-ai | implemented | Vercel AI SDK adapter via Node bridge",
       "",
       "Catalogue only: does not inspect project files or dependencies, import/execute project code, read environment values, or contact Docker/network."
     ].join("\n"));

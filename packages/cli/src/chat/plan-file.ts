@@ -1,5 +1,5 @@
 /**
- * OME-2200 item 4: the plan file.
+ * item 4: the plan file.
  *
  * Every plan `/plan` drafts is saved as Markdown beside the session's own records, in the workspace's Omega
  * folder (`.omega/plans/<session>.md`, one current plan per session; `.omega/` ignores itself in git) so it

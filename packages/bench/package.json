@@ -1,6 +1,6 @@
 {
   "name": "@omega/bench",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -11,7 +11,11 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist", "!dist/memory-dev-loop.*", "bin"],
+  "files": [
+    "dist",
+    "!dist/memory-dev-loop.*",
+    "bin"
+  ],
   "bin": {
     "omega-terminal-bench-official-campaign": "./bin/official-campaign.mjs",
     "omega-tui-corpus": "./bin/tui-corpus.mjs",
@@ -29,5 +33,16 @@
     "@omega/core": "workspace:*",
     "yaml": "^2.8.1"
   },
-  "devDependencies": {}
+  "devDependencies": {},
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "benchmarks",
+    "evaluation",
+    "harness",
+    "testing",
+    "typescript"
+  ]
 }

@@ -579,7 +579,7 @@ export function resolveQueryTimeInterval(
   return { phrase: match[0], startOffset, endOffset, anchorDay: queryCalendarDay(anchor)!, startDay, endDayExclusive, granularity };
 }
 
-// OME-1346: the wider closed form list, at the end so no cited line above moves.
+// the wider closed form list, at the end so no cited line above moves.
 /** How many resolutions one memory may contribute under `relativeTimeForms: "extended"`. */
 export const MAX_EXTENDED_RESOLUTIONS_PER_MEMORY = 6;
 

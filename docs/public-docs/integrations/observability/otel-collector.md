@@ -16,7 +16,7 @@ Send Omega's traces to LangSmith, Arize Phoenix and APM backends through an Open
 - **The backend takes Omega's default JSON,** such as Jaeger or Langfuse: point Omega at it directly ([Jaeger](otlp.md#send-straight-to-jaeger), [Langfuse](langfuse.md)). The Collector is one more process to run.
 - **You only want Future AGI.** Set its two keys ([Future AGI tracing](futureagi.md)); no collector is involved.
 - **You want to read the trace in your own code or evals.** Keep an `InMemoryTraceSink` ([Observability and tracing](../../production/observability.md#smallest-working-example)); a Collector only forwards.
-- **You need prompts and answers in the backend.** The attribute allowlist keeps message content in the process, so Phoenix and LangSmith get structure, models and token counts only. Future AGI tracing sends content ([Content and redaction](futureagi.md#content-and-redaction)).
+- **You need prompts and answers in the backend.** The attribute allowlist keeps content in the process, so Phoenix and LangSmith get structure, models and token counts. Future AGI tracing sends content when `OMEGA_FI_CAPTURE_CONTENT=true` ([Content and redaction](futureagi.md#content-and-redaction)).
 
 ## At a glance
 

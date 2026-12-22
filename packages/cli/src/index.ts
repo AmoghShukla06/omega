@@ -54,7 +54,12 @@ const FAST_STANDALONE_COMMANDS: ReadonlySet<string> = new Set([
   "whoami",
   "credits",
   "auth",
-  "login"
+  "login",
+  "features",
+  "feature",
+  "model",
+  "models",
+  "chat"
 ]);
 
 let FAST_HANDLED = false;
@@ -98,7 +103,7 @@ const PREWARM: ReadonlyArray<() => Promise<unknown>> = [() => import("@omega/cor
  * they pre-warm it. Every other command, and every help page cli-main answers itself, skips that load; it pre-warms core
  * alone. A command missing here loads the same modules, only with one painted boundary fewer.
  */
-const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "chat", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "model", "models", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
+const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "code-worker", "codeworker", "coder", "agents", "dev", "studio", "serve", "web", "web-chat", "gui", "personal", "capability-packs", "skillpacks", "completions", "completion", "delegated-work", "hub"]); // best effort: a miss only skips the pre-warm (lens #14872 P3-3)
 
 const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED || (await runAsTelemetryFlusher());
 
@@ -205,7 +210,7 @@ function isMainModule(): boolean {
 
 if (!SKIP_CLI_MAIN && isMainModule()) {
   cli.runMainUntilExit().catch((error: unknown) => {
-    cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\n`);
+    cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\n${cli.boundaryRefusalDetailLines(error)}`);
     process.exitCode = 1;
   });
 }
@@ -219,6 +224,14 @@ if (isMainModule()) {
       throw error;
     }
     process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
+  });
+  // stderr carries diagnostics, not the command's result. When its reader is gone (a parent that closed the pipe),
+  // the command still finishes and exits with its own code; Node crashed on the unhandled `write EPIPE` instead and
+  // exited 1. Later writes to the closed stream report nothing. Any other stream error still throws.
+  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") {
+      throw error;
+    }
   });
 }
 

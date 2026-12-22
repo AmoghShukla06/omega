@@ -15,7 +15,7 @@ import type { ChainedPromotionLedgerEntry, PromotionLedgerEntry, PromotionLedger
 import { runPsqlStatement } from "./psql-bridge.js";
 
 export interface PromotionLedgerPostgresStoreOptions {
-  /** PostgreSQL connection string used by the default `psql` bridge. */
+  /** PostgreSQL connection string for the default bridge: one warm connection held by a worker thread (`psql` per statement with `OMEGA_POSTGRES_BRIDGE=psql` or a custom `psqlCommand`). */
   readonly connectionString?: string;
   /** Optional sync query client for tests or embedders that provide their own bridge. */
   readonly client?: PromotionLedgerPostgresQueryClient;

@@ -5,7 +5,7 @@ import { FileMemoryStore } from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-// OME-1160 (walk-lead l4gl2, frozen step 8): `omega memory list` with a selector that matches nothing prints one line in human
+// (walk-lead l4gl2, frozen step 8): `omega memory list` with a selector that matches nothing prints one line in human
 // output, naming the selection and the store, instead of an empty screen; `--json` is the empty list. Evidence class:
 // deterministic fixtures through the public CLI entry (memoryCommand) on a FileMemoryStore. Synthetic data only.
 
@@ -19,9 +19,9 @@ async function list(args: readonly string[]): Promise<{ readonly code: number; r
   return { code, stdout: out.join("") };
 }
 
-describe("OME-1160 omega memory list: an empty selection says so in one line", () => {
+describe("omega memory list: an empty selection says so in one line", () => {
   it("a selector that matches nothing prints `0 records (<selection>) in <store>`; --json is the empty list; a match lists its records", { timeout: 60_000 }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-list-")); dirs.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-list-")); dirs.push(dir);
     const file = path.join(dir, "chat-memory.json");
     const store = new FileMemoryStore(file);
     const kept = await store.put({ scope: "workspace", workspaceId: "ezra", content: "Ezra ZZ1160_LIST_SYNTH note", tags: [], importance: 0.5, metadata: {} });

@@ -350,7 +350,7 @@ describe("guard: with no damaged entry the same erase is verified", () => {
     await writeFile(path.join(at.dir, "memory.json.tombstones.json.damaged-notsixteenhex"), "a name that is not the damaged-name pattern", { mode: 0o600 });
     await mkdir(path.join(at.dir, "memory.json.damaged-0123456789abcdef")); // another file's name: not the damaged-name pattern of this sidecar
     const receipt = await verifiablyDeleteMemory(view(store, tenantA), ana.id, FAST);
-    expect(receipt.verified, "the org-less Cy's held entry in the erased place is counted through the view (OME-69 v3.8 H2, LEAD STEER (1), fi-security ruling sealed 2026-11-27T21:25:17Z, option (a): counted without comparing)").toBe(false);
+    expect(receipt.verified, "the org-less Cy's held entry in the erased place is counted through the view (v3.8 H2, LEAD STEER (1), fi-security ruling sealed 2026-11-27T21:25:17Z, option (a): counted without comparing)").toBe(false);
     expect(receipt.physicalResidual, "no residual").toBe(false);
     expect(reasonOf(receipt) ?? "", "no damaged-file residual reason").not.toMatch(/damaged|moved aside|sidecar/i);
   });

@@ -11,7 +11,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-describe("full-screen chat in the live session view (OME-2200)", () => {
+describe("full-screen chat in the live session view", () => {
   it("reports busy/idle and cost from status, and counts approval cards until each is answered", () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "omega-tui-live-"));
     roots.push(root);

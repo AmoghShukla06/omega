@@ -13,7 +13,7 @@ const options: readonly TuiModelOption[] = [
   { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" }
 ];
 
-describe("filterModelRows (OME-2198)", () => {
+describe("filterModelRows", () => {
   const rows = [
     { id: "openai/gpt-5.5", custom: false },
     { id: "google/gemini-3-pro", custom: false },
@@ -32,7 +32,7 @@ describe("filterModelRows (OME-2198)", () => {
   });
 });
 
-describe("ModelPicker model-list filter (OME-2198)", () => {
+describe("ModelPicker model-list filter", () => {
   it("shows the model count, filters on '/', picks from the filtered list, and Esc clears the filter first", async () => {
     const onSelectModel = vi.fn();
     const { stdin, lastFrame } = render(
@@ -72,7 +72,7 @@ describe("ModelPicker model-list filter (OME-2198)", () => {
   });
 });
 
-describe("ModelPicker model-list filter with cost-aware picking (OME-2198)", () => {
+describe("ModelPicker model-list filter with cost-aware picking", () => {
   it("an expensive pick under a filter still suggests a cheaper model the filter hides", async () => {
     const googleOptions: readonly TuiModelOption[] = [
       { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }

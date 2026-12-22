@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { maskPrintedError } from "./environment-variable-name.js";
 import { cutReason, modelErrorDebugView, modelKeyRefusalSentence } from "./model-network-error.js";
 
-// OME-50, group S3S5 (fi-security binding ruling): a display cut of free text that ends inside a REGISTERED value (here a
+// group S3S5 (fi-security binding ruling): a display cut of free text that ends inside a REGISTERED value (here a
 // credential-named environment value) leaves the value's start with nothing after it, so no later output boundary can
 // recognise it. The text must be masked whole for registered values BEFORE the cut.
 //

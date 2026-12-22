@@ -1,4 +1,4 @@
-import type { ModelProvider } from "@omega/core";
+import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, withRefusedRetry, type ModelProvider } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
@@ -37,9 +37,9 @@ export async function resolveBackendProvider(
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);
-  return resolution.ok && cap.tokens !== undefined
-    ? { ...resolution, provider: withMaxOutputTokens(resolution.provider, cap.tokens) }
-    : resolution;
+  if (!resolution.ok) return resolution;
+  const capped = cap.tokens !== undefined ? withMaxOutputTokens(resolution.provider, cap.tokens) : resolution.provider;
+  return { ...resolution, provider: wrapCliModelRetry(capped, env) };
 }
 
 async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {
@@ -79,4 +79,13 @@ export function unknownBackendError(message: string): UnknownProviderNameError {
 /** The exit code of a command whose `--backend` provider could not be built: 2 for a refused name, else 1. */
 export function backendRefusalExitCode(error: unknown): 1 | 2 {
   return error instanceof UnknownProviderNameError ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
+}
+
+/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. */
+export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv): ModelProvider {
+  if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
+  if (/^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? "")) return provider;
+  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries: 6, jitter: "full" }));
+  carryModelProviderDefaults(provider, wrapped);
+  return wrapped;
 }

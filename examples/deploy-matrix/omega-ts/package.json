@@ -1,0 +1,9 @@
+{
+  "name": "omega-ts-deploy-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@future-agi/omega-core": "1.5.0"
+  }
+}

@@ -28,6 +28,7 @@ interface Facts {
   keyEnv: string[];
   urlEnv: string[];
   standIn: Record<string, string>;
+  textOnly?: boolean;
   needs: string[];
 }
 const FACTS = JSON.parse(readFileSync(new URL("./vendor-pages.facts.json", import.meta.url), "utf8")) as { standInKey: string; vendors: Facts[] };
@@ -94,10 +95,12 @@ async function startFake(facts: Facts, failWith?: number): Promise<Fake> {
     turns:
       failWith !== undefined
         ? [{ status: failWith, error: "scripted failure" }]
-        : [
-            { toolCalls: [{ id: "call_1", name: "add", arguments: { a: 27, b: 15 } }], usage: { inputTokens: 5, outputTokens: 7 } },
-            { content: "27 + 15 is 42.", usage: { inputTokens: 9, outputTokens: 6 } }
-          ]
+        : facts.textOnly
+          ? [{ content: "Streaming lowers time to first token for interactive agents.", usage: { inputTokens: 9, outputTokens: 10 } }]
+          : [
+              { toolCalls: [{ id: "call_1", name: "add", arguments: { a: 27, b: 15 } }], usage: { inputTokens: 5, outputTokens: 7 } },
+              { content: "27 + 15 is 42.", usage: { inputTokens: 9, outputTokens: 6 } }
+            ]
   });
   const origin = server.baseUrl.replace(/\/v1$/, "");
   return {
@@ -134,21 +137,36 @@ async function runSnippet(facts: Facts, fake: Fake) {
 }
 
 for (const facts of FACTS.vendors) {
-  test(`${facts.name}: the page's snippet calls ${facts.expectedUrl} with a tool, streaming and the key header`, async () => {
+  test(
+    facts.textOnly
+      ? `${facts.name}: the page's text-only snippet calls ${facts.expectedUrl} with streaming, no tools and the key header`
+      : `${facts.name}: the page's snippet calls ${facts.expectedUrl} with a tool, streaming and the key header`,
+    async () => {
     const fake = await startFake(facts);
     try {
       const { result, urls } = await runSnippet(facts, fake);
-      assert.deepEqual(urls, [facts.expectedUrl, facts.expectedUrl]);
-      assert.match(JSON.stringify(result.content), /42/);
-      assert.equal(fake.requests.length, 2);
       const [first, second] = fake.requests;
-      assert.equal(first!.body.model, facts.modelName);
-      assert.equal(first!.body.stream, true);
-      const toolNames = (first!.body.tools as any[]).map((entry) => entry.name ?? entry.function?.name);
-      assert.deepEqual(toolNames, ["add"]);
-      assert.equal(first!.body.response_format, undefined, "no native structured-output field is sent");
-      assert.equal(first!.body.output_config, undefined);
-      assert.match(JSON.stringify(second!.body.messages), /42/, "the tool result goes back in the second request");
+      if (facts.textOnly) {
+        assert.deepEqual(urls, [facts.expectedUrl]);
+        assert.equal(fake.requests.length, 1);
+        assert.equal(first!.body.model, facts.modelName);
+        assert.equal(first!.body.stream, true);
+        assert.equal(first!.body.tools, undefined, "text-only snippet omits tools");
+        assert.equal(first!.body.response_format, undefined, "no native structured-output field is sent");
+        assert.equal(first!.body.output_config, undefined);
+        assert.match(JSON.stringify(result.content), /Streaming/);
+      } else {
+        assert.deepEqual(urls, [facts.expectedUrl, facts.expectedUrl]);
+        assert.match(JSON.stringify(result.content), /42/);
+        assert.equal(fake.requests.length, 2);
+        assert.equal(first!.body.model, facts.modelName);
+        assert.equal(first!.body.stream, true);
+        const toolNames = (first!.body.tools as any[]).map((entry) => entry.name ?? entry.function?.name);
+        assert.deepEqual(toolNames, ["add"]);
+        assert.equal(first!.body.response_format, undefined, "no native structured-output field is sent");
+        assert.equal(first!.body.output_config, undefined);
+        assert.match(JSON.stringify(second!.body.messages), /42/, "the tool result goes back in the second request");
+      }
       if (facts.kind === "local") {
         assert.equal(first!.headers.authorization, undefined, "an empty apiKey sends no Authorization header");
       } else if (facts.header === "x-api-key") {

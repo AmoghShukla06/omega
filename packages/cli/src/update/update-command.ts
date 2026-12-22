@@ -2,8 +2,9 @@
  * `omega update` (U2), the startup notice hook (U1), and install-method awareness (W2-16). The command
  * updates the RUNNING CLI: a source checkout gets fast-forward git pull + rebuild (against the checkout
  * the CLI runs from — never whatever repo the user happens to be standing in); a bundle install
- * self-updates from a self-hosted release server (`omega update --yes`); the release package npm
- * installed from a registry is npm's to update, so the command names the npm command and swaps nothing.
+ * self-updates from a self-hosted release server (`omega update --yes`); a Homebrew or global npm install is
+ * updated by running that package manager, and a project's own npm copy gets the npm command only
+ * (package-manager-update.ts).
  * There is NO default release server: until `OMEGA_RELEASE_BASE_URL` (or `releaseBaseUrl` in
  * `~/.omega/config.json`) names one, the bundle path makes no network request and says so. `--check`
  * reports without mutating and refreshes the per-user cache the startup notice reads
@@ -43,10 +44,17 @@ export type InstallMethod =
    * command from its thin manifest's workspace name (the `@omega/*` names on npm belong to a third party).
    */
   | { readonly kind: "npm-bundle"; readonly version?: string }
-  /** The release package npm installed from a registry (its manifest carries the release identity): npm owns its files. */
-  | { readonly kind: "npm-registry"; readonly packageName: string; readonly version?: string }
-  /** Installed by Homebrew into a Cellar prefix: Homebrew owns its files (`brew upgrade future-agi/tap/omega`). */
-  | { readonly kind: "homebrew"; readonly formula: string; readonly version?: string }
+  /**
+   * The release package npm installed from a registry (its manifest carries the release identity): npm owns its files.
+   * `prefix` is the npm prefix of a global install (`<prefix>/lib/node_modules/<package>`); a copy inside a project's
+   * node_modules has none.
+   */
+  | { readonly kind: "npm-registry"; readonly packageName: string; readonly version?: string; readonly prefix?: string }
+  /**
+   * Installed by Homebrew into a keg (`<prefix>/Cellar/omega/<version>/`, with Homebrew's install receipt): Homebrew
+   * owns its files. `prefix` is the Homebrew prefix whose `bin/brew` manages it.
+   */
+  | { readonly kind: "homebrew"; readonly formula: string; readonly version?: string; readonly prefix?: string }
   | { readonly kind: "git-checkout"; readonly root: string }
   | { readonly kind: "unknown" };
 
@@ -69,6 +77,10 @@ export interface InstallFacts {
   readonly ownedByInstaller?: boolean;
   /** Toplevel of the git repo the entry script lives in, when it lives in one. */
   readonly checkoutRoot?: string;
+  /** The Homebrew keg the entry lives in, when its receipt is there (package-manager-update.ts homebrewKegOf). */
+  readonly homebrewKeg?: HomebrewKeg;
+  /** The npm prefix that owns a global registry install (registry-rollback.ts npmPrefixOf); unset for a project's copy. */
+  readonly npmGlobalPrefix?: string;
 }
 
 /**
@@ -76,30 +88,25 @@ export interface InstallFacts {
  * and its thin package.json declares `bin.omega = "./omega.mjs"` (the source checkout's is
  * `./dist/index.js`). Which bundle it is follows a positive signal, never the path: an install owned by
  * `install.sh` / `scripts/install-remote.sh` (`.omega-install-owner` receipt) is always a self-updating
- * bundle — even when a GitHub Releases tarball carries a release identity in its manifest. Otherwise,
- * only the package scripts/release stages for a registry carries a release identity, so only that one
- * is npm's. A checkout is anything whose entry lives inside a git repo.
+ * bundle — even when a GitHub Releases tarball carries a release identity in its manifest. A keg with
+ * Homebrew's install receipt is Homebrew's (HOMEBREW_PREFIX alone says nothing: npm's global prefix is often
+ * Homebrew's). Otherwise, only the package scripts/release stages for a registry carries a release identity,
+ * so only that one is npm's: global when an npm prefix owns it, else a project's. A checkout is anything
+ * whose entry lives inside a git repo.
  */
-const HOMEBREW_FORMULA = "future-agi/tap/omega";
-
-function isHomebrewCellarPath(entryPath: string | undefined): boolean {
-  if (entryPath === undefined || entryPath.length === 0) return false;
-  const normalized = entryPath.replace(/\\/g, "/").toLowerCase();
-  return normalized.includes("/cellar/omega/");
-}
-
 export function classifyInstall(facts: InstallFacts): InstallMethod {
   const entryBase = facts.entryPath === undefined ? undefined : path.basename(facts.entryPath);
   const bin = facts.nearestPackage?.bin;
   const binOmega = bin !== null && typeof bin === "object" ? (bin as Record<string, unknown>)["omega"] : undefined;
   if (entryBase === "omega.mjs" || entryBase === "omega-launch.cjs" || binOmega === "./omega.mjs" || binOmega === "omega.mjs" || binOmega === "./omega-launch.cjs" || binOmega === "omega-launch.cjs" || facts.ownedByInstaller === true) {
     const version = facts.nearestPackage?.version;
-    if (facts.ownedByInstaller !== true && isHomebrewCellarPath(facts.entryPath)) {
-      return { kind: "homebrew", formula: HOMEBREW_FORMULA, ...(version !== undefined ? { version } : {}) };
+    if (facts.ownedByInstaller !== true && facts.homebrewKeg !== undefined) {
+      return { kind: "homebrew", formula: HOMEBREW_FORMULA, ...(version !== undefined ? { version } : {}), prefix: facts.homebrewKeg.prefix };
     }
     const publishedAs = facts.nearestPackage?.publishedAs;
     if (publishedAs !== undefined && facts.ownedByInstaller !== true) {
-      return { kind: "npm-registry", packageName: publishedAs, ...(version !== undefined ? { version } : {}) };
+      const prefix = facts.npmGlobalPrefix;
+      return { kind: "npm-registry", packageName: publishedAs, ...(version !== undefined ? { version } : {}), ...(prefix !== undefined ? { prefix } : {}) };
     }
     return { kind: "npm-bundle", ...(version !== undefined ? { version } : {}) };
   }
@@ -117,18 +124,23 @@ export function detectInstallMethod(entryPath: string | undefined = process.argv
   let real = entryPath;
   try {
     real = realpathSync(entryPath); // npm global bins are symlinks into the installed package
-  } catch {
-    /* keep the raw path */
-  }
+  } catch { /* keep the raw path */ }
+  // POSIX installer wrappers live at <install>/node_modules/.bin/omega; resolve back to the entry.
+  real = resolveInstallerBinEntry(real);
   const dir = path.dirname(real);
   const foundPackage = readNearestPackageInfo(dir);
   const ownedByInstaller = foundPackage !== undefined && installOwnerVerdict(foundPackage.packageDir).ok;
   const checkoutRoot = isGitRepo(dir) ? repoToplevel(dir) : undefined;
+  const homebrewKeg = homebrewKegOf(real);
+  const publishedAs = foundPackage?.manifest.publishedAs;
+  const npmGlobalPrefix = foundPackage !== undefined && publishedAs !== undefined ? npmPrefixOf(foundPackage.packageDir, publishedAs) : undefined;
   return classifyInstall({
     entryPath: real,
     ...(foundPackage !== undefined ? { nearestPackage: foundPackage.manifest } : {}),
     ...(ownedByInstaller ? { ownedByInstaller: true } : {}),
-    ...(checkoutRoot !== undefined ? { checkoutRoot } : {})
+    ...(checkoutRoot !== undefined ? { checkoutRoot } : {}),
+    ...(homebrewKeg !== undefined ? { homebrewKeg } : {}),
+    ...(npmGlobalPrefix !== undefined ? { npmGlobalPrefix } : {})
   });
 }
 
@@ -177,11 +189,15 @@ export function updateInstructionFor(method: InstallMethod): string {
     }
     case "npm-registry": {
       const version = method.version !== undefined ? ` ${method.version}` : "";
-      return `omega update — installed by npm from your package registry (${method.packageName}${version}); npm manages these files.\n  update with: \`npm install -g ${method.packageName}@latest\` (a global install) or \`npm install ${method.packageName}@latest\` in your project.\n`;
+      return method.prefix === undefined
+        ? packageManagerAdvice(method)
+        : `omega update — installed globally by npm (${method.packageName}${version}); npm manages these files.\n  update with: \`omega update\` (it runs \`npm install -g ${method.packageName}@latest\` for the npm prefix ${method.prefix}).\n`;
     }
     case "homebrew": {
       const version = method.version !== undefined ? ` ${method.version}` : "";
-      return `omega update — installed by Homebrew (${method.formula}${version}); Homebrew manages these files.\n  update with: \`brew upgrade ${method.formula}\`.\n`;
+      return method.prefix === undefined
+        ? packageManagerAdvice(method)
+        : `omega update — installed by Homebrew (${method.formula}${version}); Homebrew manages these files.\n  update with: \`omega update\` (it runs \`brew update\`, then \`brew upgrade ${method.formula}\`).\n`;
     }
     case "git-checkout":
       return `omega update — the running CLI is a source checkout at ${method.root}.\n  update with: \`omega update\` (pulls + rebuilds that checkout) or git -C ${method.root} pull --ff-only, then pnpm --filter @omega/cli build.\n`;
@@ -202,41 +218,19 @@ export interface UpdateCommandSeams {
   readonly installDir?: string;
   /** Override bundle update seams (fetch, sha256, swap, owner check) in tests. */
   readonly bundleSeams?: BundleUpdateSeams;
-  /** Override latest-version lookup for npm-registry and homebrew `--check` in tests. */
-  readonly fetchLatestVersion?: (target: {
-    readonly kind: "npm-registry" | "homebrew";
-    readonly packageName?: string;
-    readonly formula?: string;
-  }) => Promise<string | undefined>;
-}
-
-async function fetchLatestPublishedVersion(target: {
-  readonly kind: "npm-registry" | "homebrew";
-  readonly packageName?: string;
-  readonly formula?: string;
-}): Promise<string | undefined> {
-  if (target.kind === "homebrew") return fetchHomebrewFormulaLatestVersion(target.formula ?? HOMEBREW_FORMULA); const pkg = target.packageName ?? "@future-agi/omega";
-  try {
-    const res = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg)}/latest`, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(5_000)
-    });
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as unknown;
-    if (data !== null && typeof data === "object" && Object.hasOwn(data, "version")) {
-      const ver = (data as Record<string, unknown>)["version"];
-      if (typeof ver === "string" && ver.trim().length > 0) {
-        return ver.trim();
-      }
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
+  /** Resolves true once the session that started a detached refresh exits. */
+  readonly waitForLauncherExit?: () => Promise<boolean>;
+  /** Pids of other sessions using a standalone bundle; undefined means the process table was unreadable. */
+  readonly otherBundleProcesses?: (installDir: string) => readonly number[] | undefined;
+  /** Override latest-version lookup for npm-registry and homebrew in tests. */
+  readonly fetchLatestVersion?: PackageManagerSeams["fetchLatestVersion"];
+  /** Override the Homebrew and npm runs and probes (package-manager-update.ts) in tests. */
+  readonly packageManager?: PackageManagerSeams;
 }
 
 /** The npm prefix that owns the running registry install, when it is a global one. */
 function registryPrefix(method: Extract<InstallMethod, { kind: "npm-registry" }>, seams: UpdateCommandSeams): string | undefined {
+  if (seams.registryPackageRoot === undefined && method.prefix !== undefined) return method.prefix;
   const root = seams.registryPackageRoot ?? packageDirOf(process.argv[1]);
   return root === undefined ? undefined : npmPrefixOf(root, method.packageName);
 }
@@ -273,58 +267,9 @@ export async function runUpdateCommand(
     return 2;
   }
   if (method.kind === "npm-registry" || method.kind === "homebrew") {
-    const isCheck = hasFlag(args, "--check");
-    const isBg = hasFlag(args, BACKGROUND_REFRESH_FLAG);
-    if (isBg) {
-      return 0;
-    }
-    if (isCheck) {
-      const lookup = seams.fetchLatestVersion ?? fetchLatestPublishedVersion;
-      const latest = await lookup(
-        method.kind === "npm-registry"
-          ? { kind: "npm-registry", packageName: method.packageName }
-          : { kind: "homebrew", formula: method.formula }
-      );
-      if (latest === undefined) {
-        if (!isBg) {
-          writeOut(io, "omega update — couldn't check for the latest version (offline or registry unreachable).\n");
-        }
-        return isBg ? 0 : 1;
-      }
-      const current = method.version;
-      const updateAvailable = current !== undefined && isNewerVersion(current, latest);
-      persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: latest, updateAvailable }, env);
-      if (!isBg) {
-        if (updateAvailable) {
-          const upgradeCmd = method.kind === "homebrew"
-            ? `brew upgrade ${method.formula}`
-            : `npm install -g ${method.packageName}@latest`;
-          writeOut(io, `omega update — ${latest} is available (you have ${current}).\n  update with: \`${upgradeCmd}\`.\n`);
-        } else {
-          writeOut(io, `omega update — up to date (${current ?? latest}).\n`);
-        }
-      }
-      return 0;
-    }
-    if (isBg) {
-      return 0;
-    }
-    writeOut(io, updateInstructionFor(method));
-    if (method.kind === "npm-registry") {
-      // Record what the npm command will replace, so `omega update rollback` can put it back.
-      const prefix = registryPrefix(method, seams);
-      if (prefix !== undefined && method.version !== undefined) {
-        recordRegistryInstall(env, { packageName: method.packageName, version: method.version, prefix });
-      }
-    }
-    if (confirmedYes(args)) {
-      const msg = method.kind === "homebrew"
-        ? `  not replacing files Homebrew manages; run \`brew upgrade ${method.formula}\`.\n`
-        : "  not replacing files npm manages; run the npm command above.\n";
-      writeOut(io, msg);
-      return 1;
-    }
-    return 0;
+    const lookup = seams.fetchLatestVersion;
+    const pmSeams: PackageManagerSeams = { ...(lookup !== undefined ? { fetchLatestVersion: lookup } : {}), ...seams.packageManager };
+    return await runPackageManagerUpdate({ args, io, env, method, seams: pmSeams });
   }
   const checkOnly = hasFlag(args, "--check");
   // INTERNAL: the detached chat-launch refresh (maybeShowUpdateNotice) is spawned with this flag. Nobody
@@ -529,7 +474,9 @@ async function runBundleUpdate(input: {
       env,
       io,
       background,
-      ...(seams.bundleSeams !== undefined ? { bundleSeams: seams.bundleSeams } : {})
+      ...(seams.bundleSeams !== undefined ? { bundleSeams: seams.bundleSeams } : {}),
+      ...(seams.waitForLauncherExit !== undefined ? { waitForLauncherExit: seams.waitForLauncherExit } : {}),
+      ...(seams.otherBundleProcesses !== undefined ? { otherBundleProcesses: seams.otherBundleProcesses } : {})
     });
   }
 
@@ -802,7 +749,8 @@ function runRollbackCommand(input: {
         const [text, code] = renderRegistryRollback(outcome, method.packageName);
         writeOut(io, text);
         if (outcome.kind === "rolled-back" && method.version !== undefined) {
-          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true }, env);
+          // skippedVersion: the background npm update must not reinstall the version the user just left.
+          persistUpdateCheckState({ lastCheck: Date.now(), latestVersion: method.version, updateAvailable: true, skippedVersion: method.version, installedBy: "npm" }, env);
         }
         return code;
       }
@@ -822,7 +770,9 @@ function runRollbackCommand(input: {
  * due (24h cadence), kick off a DETACHED `omega update --check --background` so the cache is fresh next
  * launch — never blocking this one. A source checkout's refresh runs `git fetch` against that checkout's
  * own remote; a bundle/unknown install refreshes only when a release server is configured (there is no
- * default), and otherwise nothing is spawned. Opt out with OMEGA_NO_UPDATE_CHECK (any non-empty value).
+ * default), and otherwise nothing is spawned; a Homebrew or npm install refreshes only for a person at a
+ * terminal outside CI, because for a global npm install the refresh may update it. Opt out with
+ * OMEGA_NO_UPDATE_CHECK (any non-empty value).
  */
 export function maybeShowUpdateNotice(
   io: ChatCommandIo,
@@ -832,6 +782,8 @@ export function maybeShowUpdateNotice(
   seams: {
     readonly spawn?: (command: string, args: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }) => { unref(): void };
     readonly detectMethod?: () => InstallMethod;
+    /** A person at a terminal (default: stdin and stdout are TTYs). Homebrew and npm installs refresh only then. */
+    readonly interactive?: boolean;
   } = {}
 ): void {
   if ((env.OMEGA_NO_UPDATE_CHECK ?? "").length > 0) {
@@ -841,12 +793,19 @@ export function maybeShowUpdateNotice(
   const notice = cachedUpdateNotice(state);
   if (notice !== undefined) {
     writeOut(io, `${notice}\n`);
+    if (state?.installedBy !== undefined && state.autoUpdatedTo !== undefined) {
+      // A package manager's background update is announced once, on the next launch.
+      const { autoUpdatedFrom: _from, autoUpdatedTo: _to, ...rest } = state;
+      persistUpdateCheckState(rest, env);
+    }
   }
   if (updateCheckDue(state, Date.now())) {
     const entry = process.argv[1];
-    const detectMethod = seams.detectMethod ?? (() => detectInstallMethod(entry));
+    let detected: InstallMethod | undefined;
+    const detectMethod = (): InstallMethod => (detected ??= (seams.detectMethod ?? (() => detectInstallMethod(entry)))());
     if (entry !== undefined && entry.length > 0) {
-      const childCommand = selectBackgroundUpdateArgs(env, detectMethod);
+      const interactive = seams.interactive ?? (process.stdin.isTTY === true && process.stdout.isTTY === true);
+      const childCommand = selectBackgroundUpdateArgs(env, detectMethod, interactive);
       if (childCommand !== undefined) {
         try {
           const spawnChild =
@@ -871,7 +830,12 @@ export function maybeShowUpdateNotice(
  * an installer-recorded host unless the user configured a release server or explicitly opted into
  * automatic updates (`OMEGA_AUTO_UPDATE=1` / `config.json` `autoUpdate: true`).
  */
-function selectBackgroundUpdateArgs(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod): readonly string[] | undefined {
+function selectBackgroundUpdateArgs(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod, interactive: boolean): readonly string[] | undefined {
+  if (ownedByPackageManager(detectMethod)) {
+    // The refresh may update a global npm install by itself (package-manager-update.ts): only for a person at a
+    // terminal, never in CI or a script, and it never reaches the network under OMEGA_OFFLINE.
+    return interactive && !isCiEnvironment(env) && !isOfflineMode(env) ? ["update", "--check", BACKGROUND_REFRESH_FLAG] : undefined;
+  }
   if (!bundleRefreshWithoutServer(env, detectMethod)) {
     return ["update", "--check", BACKGROUND_REFRESH_FLAG];
   }
@@ -905,26 +869,40 @@ async function runAutoBundleUpdate(input: {
   readonly io: ChatCommandIo;
   readonly background: boolean;
   readonly bundleSeams?: BundleUpdateSeams;
+  readonly waitForLauncherExit?: () => Promise<boolean>;
+  readonly otherBundleProcesses?: (installDir: string) => readonly number[] | undefined;
 }): Promise<number> {
-  const { currentVersion, installDir, env, io, background, bundleSeams } = input;
+  const { currentVersion, installDir, env, io, background, bundleSeams, waitForLauncherExit, otherBundleProcesses } = input;
   if (installDir === undefined) {
     if (!background) {
       writeOut(io, "omega update — couldn't locate the running install directory to swap. Reinstall via the installer instead.\n");
     }
     return background ? 0 : 1;
   }
+  if (background && !(await (waitForLauncherExit ?? defaultWaitForLauncherExit)())) {
+    return 0;
+  }
+  const bundleProcesses = otherBundleProcesses ?? defaultOtherBundleProcesses;
+  const anotherBundleSessionIsRunning = (): boolean =>
+    ((bundleProcesses(installDir)?.length ?? 1) > 0);
+  if (background && anotherBundleSessionIsRunning()) {
+    return 0;
+  }
   const skippedVersion = readUpdateCheckState(env)?.skippedVersion;
-  const locked = await withAutoUpdateLock(env, async () =>
-    performBundleUpdate({
+  const locked = await withAutoUpdateLock(env, async () => {
+    // The launching session can exit while the lock is acquired. Re-check so a second chat cannot be swapped
+    // underneath after the first process-table read.
+    if (background && anotherBundleSessionIsRunning()) return undefined;
+    return performBundleUpdate({
       currentVersion,
       installDir,
       confirmed: true,
       ...(skippedVersion !== undefined ? { skipVersion: skippedVersion } : {}),
       env,
       ...(bundleSeams !== undefined ? { seams: bundleSeams } : {})
-    })
-  );
-  if (!locked.acquired) {
+    });
+  });
+  if (!locked.acquired || locked.value === undefined) {
     return 0;
   }
   const outcome = locked.value;
@@ -968,12 +946,18 @@ async function runAutoBundleUpdate(input: {
  * could only report "no release server is configured", so it is not spawned. The install is probed only
  * when no server is configured (a source checkout still refreshes via its own git remote).
  */
+function ownedByPackageManager(detectMethod: () => InstallMethod): boolean {
+  try {
+    const kind = detectMethod().kind;
+    return kind === "npm-registry" || kind === "homebrew";
+  } catch {
+    return false;
+  }
+}
+
 function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod): boolean {
   try {
     const kind = detectMethod().kind;
-    if (kind === "npm-registry" || kind === "homebrew") {
-      return true; // package manager owns the update: omega never checks a release server for it
-    }
     if (resolveReleaseSource(env).baseUrl.length > 0) {
       return false;
     }
@@ -986,7 +970,36 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
-import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
+import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
 
-import { fetchHomebrewFormulaLatestVersion, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
+import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
+import {
+  homebrewKegOf,
+  otherBundleProcesses as defaultOtherBundleProcesses,
+  packageManagerAdvice,
+  runPackageManagerUpdate,
+  waitForLauncherExit as defaultWaitForLauncherExit,
+  type HomebrewKeg,
+  type PackageManagerSeams
+} from "./package-manager-update.js";
+import { isCiEnvironment } from "../telemetry/config.js";
 export { homebrewTapFormulaUrl, parseHomebrewFormulaVersion };
+
+/**
+ * Map a POSIX wrapper script at `<install>/node_modules/.bin/omega` back to its sibling
+ * `omega-launch.cjs` so `detectInstallMethod(binPath)` classifies it identically to the entry.
+ */
+function resolveInstallerBinEntry(real: string): string {
+  const binDir = path.dirname(real);
+  const nodeModules = path.dirname(binDir);
+  if (path.basename(binDir) !== ".bin" || path.basename(nodeModules) !== "node_modules") {
+    return real;
+  }
+  for (const pkgPath of [path.join(nodeModules, "@omega", "cli"), path.join(nodeModules, "@future-agi", "omega")]) {
+    const candidate = path.join(pkgPath, "omega-launch.cjs");
+    if (existsSync(candidate) && existsSync(path.join(pkgPath, "package.json"))) {
+      return candidate;
+    }
+  }
+  return real;
+}

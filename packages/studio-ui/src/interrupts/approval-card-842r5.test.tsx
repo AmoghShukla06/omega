@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 5: the approval card as the round-4 walk graded it. Deterministic fixtures only (the walk's own interrupts,
+// round 5: the approval card as the round-4 walk graded it. Deterministic fixtures only (the walk's own interrupts,
 // as GET /studio/v1/interrupts listed them), no server and no model.
 // C: a card offers only the decisions its interrupt lists and its allowedDecisions take; a reject-only card says so.
 // E: the tool card shows the API's reason, edits only after an explicit "Edit arguments", and its Respond says it skips the call.

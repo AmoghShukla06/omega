@@ -1,5 +1,5 @@
 /**
- * Mode B links pin to the commit the site was built from (OME-994 r7, item 2).
+ * Mode B links pin to the commit the site was built from (r7, item 2).
  *
  * A link to `blob/dev/<file>#L10-L23` drifts when dev moves on: the line range then points at
  * other code. Built with --repo-public from a git checkout and no --repo-ref, every link to a

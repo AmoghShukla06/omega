@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
@@ -6,7 +6,9 @@ import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
 import { applyConfigMigrations } from "./config-migrations.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
+import { ensurePrivateOmegaDir } from "./omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
+export { ensurePrivateOmegaDir };
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 
@@ -101,14 +103,26 @@ export interface ChatConfig {
   readonly model?: string;
   readonly backend?: string;
   readonly maxRetries?: number;
+  /** First streamed model byte deadline in milliseconds; 0 disables it. */
+  readonly firstByteTimeoutMs?: number;
+  /** Stream silence deadline in milliseconds; 0 disables it. */
+  readonly streamIdleTimeoutMs?: number;
   readonly plain?: boolean;
-  readonly learning?: boolean; /** OME-1160: false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
   /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
   readonly mcpDeferLoading?: boolean;
   /** Native TrajectDB closed-loop recording & recall configuration. */
   readonly trajectdb?: ChatTrajectDbConfig;
+  /** Default local telemetry/diagnostics & update checks (true when omitted). */
+  readonly telemetry?: boolean;
+  /** Default reasoning/thinking effort ("off" | "low" | "medium" | "high" | "xhigh"). */
+  readonly thinking?: "off" | "low" | "medium" | "high" | "xhigh";
+  /** Default permission mode ("default" | "auto-edit" | "plan" | "full-access"). */
+  readonly permissionMode?: "default" | "auto-edit" | "plan" | "full-access";
+  /** Default automatic multi-agent society delegation. */
+  readonly societyAuto?: boolean;
   readonly preactionDeny?: boolean;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
@@ -286,13 +300,37 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }
+  for (const key of ["firstByteTimeoutMs", "streamIdleTimeoutMs"] as const) {
+    const value = chat[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) out[key] = Math.floor(value);
+  }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
-  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // OME-1160; verifyGate: chat/headless-verify-gate.ts
+  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
     out.verifyMode = chat.verifyMode;
   }
   if (Object.hasOwn(chat, "mcpDeferLoading") && typeof chat.mcpDeferLoading === "boolean") {
     out.mcpDeferLoading = chat.mcpDeferLoading;
+  }
+  if (Object.hasOwn(chat, "telemetry") && typeof chat.telemetry === "boolean") {
+    out.telemetry = chat.telemetry;
+  }
+  if (Object.hasOwn(chat, "societyAuto") && typeof chat.societyAuto === "boolean") {
+    out.societyAuto = chat.societyAuto;
+  }
+  if (
+    Object.hasOwn(chat, "thinking") &&
+    (chat.thinking === "off" || chat.thinking === "low" || chat.thinking === "medium" || chat.thinking === "high" || chat.thinking === "xhigh")
+  ) {
+    out.thinking = chat.thinking;
+  } else if (Object.hasOwn(chat, "thinking") && typeof chat.thinking === "boolean") {
+    out.thinking = chat.thinking ? "medium" : "off";
+  }
+  if (
+    Object.hasOwn(chat, "permissionMode") &&
+    (chat.permissionMode === "default" || chat.permissionMode === "auto-edit" || chat.permissionMode === "plan" || chat.permissionMode === "full-access")
+  ) {
+    out.permissionMode = chat.permissionMode;
   }
   const trajectdb = Object.hasOwn(chat, "trajectdb") ? pickChatTrajectDbConfig(chat.trajectdb) : undefined;
   if (trajectdb !== undefined) {
@@ -504,7 +542,10 @@ export function loadChatConfigWithDiagnostics(
   const projectAsRead = pickChatConfig(projectRead.raw);
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
-  const trustWithheld = projectAsRead.setup === undefined || directoryTrustAllowsRelaxations({ workspaceRoot, env })
+  const dirTrusted =
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined) ||
+    directoryTrustAllowsRelaxations({ workspaceRoot, env });
+  const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
     : withholdTrustGatedProjectSetup(projectAsRead, projectFile);
   const project = trustWithheld.project;
@@ -740,7 +781,7 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   }
   if (config.learning === false && !hasFlag(args, "--no-learning") && valueAfter(args, "--learning") === undefined) {
     out.push("--no-learning");
-  } // OME-1160: "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
+  } // "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
   if (config.preactionDeny === true && !hasFlag(args, "--preaction-deny")) {
     out.push("--preaction-deny");
   }
@@ -797,21 +838,7 @@ export function readChatConfigFileForWrite(file: string): Record<string, unknown
  * can never leave a half-written — i.e. corrupt — chat.config.json behind: the exact file the
  * corrupt-file guard above then refuses to clobber.
  */
-/** Create a private Omega directory with mode 0700 even under a permissive umask (e.g. 0002). */
-export function ensurePrivateOmegaDir(dir: string): void {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (process.platform === "win32") return;
-  try {
-    const stat = lstatSync(dir);
-    if (!stat.isSymbolicLink() && stat.isDirectory() && (typeof process.getuid !== "function" || stat.uid === process.getuid())) {
-      if ((stat.mode & 0o077) !== 0) {
-        chmodSync(dir, 0o700);
-      }
-    }
-  } catch {
-    // Best-effort tightening; downstream private-file checks enforce permissions.
-  }
-}
+
 
 export function writeChatConfigFileAtomically(file: string, raw: Record<string, unknown>): void {
   ensurePrivateOmegaDir(path.dirname(file));
@@ -953,8 +980,21 @@ export function projectChatConfigTrustGatedSetupFields(workspaceRoot: string): r
 
 /** The project config with its trust-gated `setup` fields removed, and one diagnostic naming them (no values). */
 function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { readonly project: ChatConfig; readonly diagnostics: ChatConfigDiagnostic[] } {
-  const setup = project.setup;
-  if (setup === undefined) return { project, diagnostics: [] };
+  const diagnostics: ChatConfigDiagnostic[] = [];
+  let sanitizedProject = project;
+  if (project.permissionMode !== undefined && project.permissionMode !== "default" && project.permissionMode !== "plan") {
+    const { permissionMode: _withheldPerm, ...restPerm } = sanitizedProject;
+    sanitizedProject = restPerm;
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "permissionMode",
+      message: "Project chat config permissionMode relaxation not used: this directory is not trusted."
+    });
+  }
+  const setup = sanitizedProject.setup;
+  if (setup === undefined) return { project: sanitizedProject, diagnostics };
   const kept: Record<string, unknown> = { ...setup };
   const withheld: string[] = [];
   for (const field of TRUST_GATED_PROJECT_SETUP_FIELDS) {
@@ -962,14 +1002,14 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
     delete kept[field];
     withheld.push(`setup.${field}`);
   }
-  const { setup: _withheld, ...rest } = project;
-  const diagnostics: ChatConfigDiagnostic[] = withheld.length === 0 ? [] : [{
+  const { setup: _withheld, ...rest } = sanitizedProject;
+  if (withheld.length > 0) diagnostics.push({
     code: "trust-withheld",
     source: "project",
     file,
     path: "setup",
     message: `Project chat config ${withheld.join(", ")} not used: this directory is not trusted, so its own setup stays out of the session (trust it with /trust, or omega chat --trust-directory trusted).`
-  }];
+  });
   return { project: Object.keys(kept).length > 0 ? { ...rest, setup: kept as ChatSetupConfig } : rest, diagnostics };
 }
 

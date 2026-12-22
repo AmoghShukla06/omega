@@ -89,12 +89,13 @@ export interface TeamSlashCommandInput {
   readonly getBackgroundTasks: () => readonly ChatStatusBackgroundTask[];
   readonly getAgentSpec: () => AgentSpec;
   readonly getHistory: () => Message[];
+  readonly appendHistory?: (...messages: Message[]) => void;
   readonly runSubAgent: (spec: AgentSpec, task: string, history: Message[]) => Promise<RunOutput>;
   readonly persistTranscript: (history: Message[]) => Promise<void>;
   readonly buildAgentInventory?: () => ChatAgentFileInventory;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** Delegable subagents: the built-ins plus admitted workspace specs (default: the built-ins). */
-  readonly subagents?: readonly ChatSubAgentDescriptor[]; /** The chat's `--user`: recorded as the author of the turn `/delegate` adds (OME-1300). */ readonly userId?: string;
+  readonly subagents?: readonly ChatSubAgentDescriptor[]; /** The chat's `--user`: recorded as the author of the turn `/delegate` adds. */ readonly userId?: string;
 }
 
 interface ParsedDelegateArgs {
@@ -250,7 +251,7 @@ async function runDelegateCommand(input: TeamSlashCommandInput, line: string): P
   const delegated = await input.runSubAgent(sub.spec, parsed.task, carried);
   const resultText = contentToText(delegated.content);
   const history = input.getHistory();
-  history.push(
+  (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
     withChatTurnAuthor({ role: "user", content: `[delegated to ${descriptor.id}] ${parsed.task}` }, input.userId),
     { role: "assistant", content: resultText }
   );
@@ -1615,5 +1616,5 @@ function formatDelegateMissingArgumentError(
   ].join("\n");
 }
 
-// ---- OME-1300 (creation-time turn author): appended so no line above moves ----
+// ---- (creation-time turn author): appended so no line above moves ----
 import { withChatTurnAuthor } from "./session-controls.js";

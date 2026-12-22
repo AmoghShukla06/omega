@@ -30,7 +30,7 @@ const CACHE_FILE = "models-dev.json";
 export const CATALOG_TTL_MS = 60 * 60 * 1000;
 
 /**
- * Per-vendor sanity bound on a live models.dev refresh. OME-2198: this was 50, applied after an
+ * Per-vendor sanity bound on a live models.dev refresh. this was 50, applied after an
  * alphabetical sort, so the picker showed OpenRouter's first 50 ids (aion-labs/… to deepseek/…) and no
  * current GPT, Gemini, Llama, Grok or Qwen model was reachable. The bound is now far above any vendor's
  * real catalog, and the picker has a `/` filter for long lists. The bundled offline snapshot
@@ -259,7 +259,7 @@ async function readDiskCache(cachePath: string): Promise<DiskCache | undefined> 
 async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache): Promise<void> {
   try {
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    // Private like every other file under ~/.omega (OME-2555). `mode` only applies on create, so an
+    // Private like every other file under ~/.omega. `mode` only applies on create, so an
     // existing cache written 0664 by an older release is repaired with an explicit chmod.
     await writeFile(cachePath, JSON.stringify(cache), { encoding: "utf8", mode: 0o600 });
     await chmod(cachePath, 0o600);

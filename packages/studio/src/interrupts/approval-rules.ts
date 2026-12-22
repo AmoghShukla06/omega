@@ -1,4 +1,4 @@
-// OME-842: which decisions an approval row takes, read from the run's graph: one concern, pure. The resolve route
+// which decisions an approval row takes, read from the run's graph: one concern, pure. The resolve route
 // checks a decision against these rules (decision.ts) and an interrupt's `decisions` lists exactly what they accept
 // (projection.ts), so the two cannot drift. Edits and respond apply only to the run's own top-level approval step: a
 // handoff gate (its row sits on the target agent) and an approval inside a subworkflow or map (its row sits on the

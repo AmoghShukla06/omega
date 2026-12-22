@@ -7,13 +7,16 @@ import {
   type ModelProvider,
   type ModelRequest,
 } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import { loadedCapabilityInstructionLines } from "./capability-operating-instructions/index.js";
 import {
+  CHAT_CORE_TOOL_NAMES,
   CHAT_ORGANISM_FAMILY_TOOL_NAMES,
   isChatBrowserFamilyTool,
   isChatOrganismActionTool,
   type ChatToolSurface,
 } from "./tool-surface.js";
+import { isTrivialChatPrompt } from "./trivial-turn.js";
 import { parseChatWorkflowStatusInspectionControl } from "./workflow-status-inspection-control.js";
 import { parseChatWorkflowTaskTreeContinuationControl } from "./workflow-task-tree-continuation-control.js";
 import { parseChatWorkflowTurnRouteControl } from "./workflow-turn-route.js";
@@ -23,6 +26,9 @@ export const CHAT_TOOL_SURFACE_AGENT_ID = "omega-chat" as const;
 
 const TOOL_SEARCH_TOOL_NAME = "tool_search";
 const ORGANISM_ENTRY_TOOLS = new Set(["run_task_tree", "dispatch_task_tree", "drive_task_tree", "advance_task_tree"]);
+const CONVERSATIONAL_WITHHELD_CORE_TOOLS = new Set(CHAT_CORE_TOOL_NAMES.filter((name) => name !== TOOL_SEARCH_TOOL_NAME));
+const ALPHA_PARITY_BLOCK_START = "\n\nBefore completing, derive verification cases from the task contract";
+const INTERACTIVE_TURNS_HEADING = "\n\n# Interactive turns\n";
 
 /**
  * Where an instruction to the agent can start: the start of the message or a sentence or clause, or
@@ -162,6 +168,15 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
     const used = message.role === "assistant"
       ? (message.toolCalls ?? []).map((call) => call.name)
       : message.role === "tool" && message.name !== undefined ? [message.name] : [];
+    if (message.role === "assistant") {
+      for (const call of message.toolCalls ?? []) {
+        const callArgs = ownField(call, "arguments");
+        if (call.name === "shell" && callArgs !== null && typeof callArgs === "object" && !Array.isArray(callArgs) && ownField(callArgs, "background") === true) {
+          wanted.add("shell_output");
+          wanted.add("shell_kill");
+        }
+      }
+    }
     for (const name of used) {
       wanted.add(name);
       usedBrowser ||= recent && isChatBrowserFamilyTool(name);
@@ -211,10 +226,60 @@ function withLoadedInstructions(messages: readonly Message[], lines: readonly st
   return [...messages, { role: "developer", content: addendum }];
 }
 
+function requestHasToolOrRouteActivity(request: ModelRequest): boolean {
+  for (const message of request.messages) {
+    if (message.role === "tool") return true;
+    if (message.role === "assistant" && (message.toolCalls?.length ?? 0) > 0) return true;
+    if (message.role === "developer" && typeof message.content === "string") {
+      if (
+        parseChatWorkflowTurnRouteControl(message.content) !== undefined ||
+        parseChatWorkflowTaskTreeContinuationControl(message.content) !== undefined ||
+        parseChatWorkflowStatusInspectionControl(message.content) !== undefined
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function stripLeadingSectionBlock(text: string, marker: string, nextBoundaryRe: RegExp): string {
+  const start = text.indexOf(marker);
+  if (start < 0) return text;
+  const tail = text.slice(start + marker.length);
+  const nextMatch = nextBoundaryRe.exec(tail);
+  if (nextMatch === null) return text.slice(0, start);
+  return text.slice(0, start) + tail.slice(nextMatch.index);
+}
+
+/**
+ * Strip heavy coding/web tool guidance and coding-verification rubrics on pure conversational turns,
+ * while preserving core identity doctrine, operating environment, TUI self-awareness, and any user
+ * project instructions or memory context.
+ */
+export function compactConversationalSystemPrompt(text: string): string {
+  let next = text;
+  const howWorkIdx = next.indexOf("\n# How you work\n");
+  const envIdx = next.indexOf("\n# Operating environment\n");
+  if (howWorkIdx >= 0 && envIdx > howWorkIdx) {
+    next =
+      next.slice(0, howWorkIdx) +
+      "\n# Tools\nWorkspace, web, memory, browser, and agent tools load on demand via `tool_search` if needed." +
+      next.slice(envIdx);
+  }
+  next = stripLeadingSectionBlock(next, ALPHA_PARITY_BLOCK_START, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  next = stripLeadingSectionBlock(next, INTERACTIVE_TURNS_HEADING, /\n{1,2}(?:# |Memory context:|Project memory blocks|\[(?:OMEGA LIVING )?MEMORY CONTEXT)/u);
+  return next;
+}
+
 /**
  * Shape one main-chat request to the tool surface: withhold deferred tools that are not loaded, and
- * add the operating guidance of the ones that are. Requests from other agents (society members,
- * verifiers, organs), and passes whose tool list the host narrowed on purpose, pass unchanged.
+ * add the operating guidance of the ones that are. Trivial turns (greetings, acknowledgments,
+ * two-operand arithmetic) with no tool activity yet also withhold heavy
+ * coding/web/memory schemas (keeping `tool_search` and any operator tools) and compact coding
+ * verification rubrics to keep trivial turns well under the token budget. Requests from other
+ * agents (society members, verifiers, organs), and passes whose tool list the host narrowed on
+ * purpose, pass unchanged.
  */
 export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: ChatToolSurface): ModelRequest {
   if (surface.deferred.size === 0 || request.agent.id !== CHAT_TOOL_SURFACE_AGENT_ID) return request;
@@ -233,10 +298,30 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
         return true;
       })
     : request.messages;
+  const hasPriorAssistantTurn = request.messages.some((message) => message.role === "assistant");
+  const conversationalLean =
+    surface.mode === "core" &&
+    loaded.size === 0 &&
+    !organismRoute &&
+    !requestHasToolOrRouteActivity(request) &&
+    // Only greetings, first-turn acknowledgments, and two-operand arithmetic: a keyword denylist
+    // also caught workspace requests ("Summarize the README", "What is in this project?") and
+    // follow-up confirmations ("yes", "ok") after a proposal must keep full tools.
+    isTrivialChatPrompt(latestUserText(request), { hasPriorAssistantTurn });
   // Loaded tools go AFTER the base list, so the base tools' serialized prefix is the same on every
   // request whatever is loaded.
-  const baseTools = request.tools.filter((tool) => !surface.deferred.has(tool.name));
+  const baseTools = request.tools.filter((tool) =>
+    !surface.deferred.has(tool.name) &&
+    (!conversationalLean || !CONVERSATIONAL_WITHHELD_CORE_TOOLS.has(tool.name)),
+  );
   const tools = [...baseTools, ...request.tools.filter((tool) => loaded.has(tool.name))];
+  const shapedMessages = conversationalLean
+    ? baseMessages.map((message) => {
+        if (message.role !== "system" || typeof message.content !== "string") return message;
+        const compacted = compactConversationalSystemPrompt(message.content);
+        return compacted === message.content ? message : { ...message, content: compacted };
+      })
+    : baseMessages;
   const lines = loaded.size === 0
     ? []
     : loadedCapabilityInstructionLines({
@@ -244,14 +329,16 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
         loadedNames: loaded,
         organismRoute,
       });
-  if (tools.length === request.tools.length && lines.length === 0 && baseMessages.length === request.messages.length) return request;
+  const messagesChanged = shapedMessages !== request.messages &&
+    (shapedMessages.length !== request.messages.length || shapedMessages.some((m, i) => m !== request.messages[i]));
+  if (tools.length === request.tools.length && lines.length === 0 && !messagesChanged) return request;
   return {
     ...request,
     tools,
     ...(lines.length > 0
-      ? { messages: withLoadedInstructions(baseMessages, lines) }
-      : baseMessages.length !== request.messages.length
-        ? { messages: baseMessages }
+      ? { messages: withLoadedInstructions(shapedMessages, lines) }
+      : messagesChanged
+        ? { messages: shapedMessages }
         : {}),
   };
 }

@@ -1,5 +1,5 @@
 /**
- * display-normalise.ts — THE core display order for text that can carry a registered value (OME-50 r5, fi-security
+ * display-normalise.ts — THE core display order for text that can carry a registered value (r5, fi-security
  * ADDENDUM-4 R1/R2; the twin of the cli's display-cut.ts displayText / environment-variable-name.ts normaliseMaskCut):
  * NORMALISE, THEN mask registered values WHOLE in every spelling on the normalised text (also when split only by a kept
  * tab or newline), THEN cut, THEN drop a trailing start of a registered spelling of {@link DISPLAY_CUT_PREFIX_MIN} or

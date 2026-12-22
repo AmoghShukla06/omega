@@ -1,4 +1,4 @@
-// Unit tests for endsWithNothingAfter (OME-40): true only when the graph is loaded, the step is the last strip step of
+// Unit tests for endsWithNothingAfter: true only when the graph is loaded, the step is the last strip step of
 // a finished run with phase after_superstep and no nextNodeIds, no edge in the graph declares a loop, and no edge in
 // the graph leaves nodeId. Any condition failing returns false so Preview handles it on the server.
 import { describe, expect, it } from "vitest";

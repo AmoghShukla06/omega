@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (lens): the tool card's foot clearance (decision-foot-clear.ts) and a Timing row's details
+// round 7 (lens): the tool card's foot clearance (decision-foot-clear.ts) and a Timing row's details
 // (TraceDetails.tsx) are chunks of their own, outside the page's initial load. Here neither loads. The card keeps an
 // edited field clear of the sticky foot without its chunk (the field under the foot scrolls to the middle of the view)
 // and the failed import is caught (vitest fails the run on an unhandled rejection); an opened Timing row says its

@@ -16,6 +16,7 @@ import {
   type ToolRegistry
 } from "@omega/core";
 import type { OmegaTerminalWorkerProfile } from "@omega/code-worker-adapter";
+import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 import {
   acknowledgeRemoteAgentMailboxDelivery,
 } from "./omega-server-client.js";
@@ -588,7 +589,9 @@ async function acknowledgePreparedCodeWorkerMailboxDelivery(
     }
     return acknowledgeRemoteAgentMailboxDelivery(bridge.serverUrl, bridge.auth, deliveryId, toJsonObject(acknowledgement));
   }
-  return new FileAgentMailboxStore(bridge.storePath!).acknowledgeDelivery(deliveryId, acknowledgement);
+  return acknowledgeMailboxWithLockRetry(() =>
+    new FileAgentMailboxStore(bridge.storePath!).acknowledgeDelivery(deliveryId, acknowledgement)
+  );
 }
 
 function codeWorkerRunEvidenceRefs(args: readonly string[], input: FinalizeCodeWorkerMailboxBridgeInput): string[] {

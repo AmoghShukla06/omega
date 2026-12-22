@@ -253,7 +253,7 @@ describe("ingest event-time envelopes", () => {
         return key === "autoEventTime" ? getFlag() : Reflect.get(target, key, receiver);
       }
     });
-    // OME-963 round 5 (NAMES-1/2/3 snapshot): a Proxy document is refused (snapshot-proxy) before any read through its traps.
+    // round 5 (NAMES-1/2/3 snapshot): a Proxy document is refused (snapshot-proxy) before any read through its traps.
     await expect(ingestMemoryDocument(doc, options)).rejects.toMatchObject({ code: "MEMING_WRITE_BLOCKED", details: { blockedBy: ["snapshot-proxy"] } });
     expect(await store.list("workspace")).toHaveLength(0);
     // The options Proxy (not a document) is read as before: its own `autoEventTime` through the descriptor, never the trap.

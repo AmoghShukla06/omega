@@ -14,7 +14,7 @@ import {
   type MemoryRecord
 } from "./index.js";
 
-// OME-1337 regression suite: generic fact-resolution correctness with a stub extractor.
+// regression suite: generic fact-resolution correctness with a stub extractor.
 // Every record, name and value here is synthetic.
 
 function makeRecord(id: string, content: string, seq: number): MemoryRecord {
@@ -37,7 +37,7 @@ function stub(claims: readonly ExtractedFactClaim[]) {
   return () => ({ model: "stub-t0", claims });
 }
 
-describe("OME-1337 grounding: a resolved value must occur in the record it cites", () => {
+describe("grounding: a resolved value must occur in the record it cites", () => {
   it("drops an ungrounded value, counts it in diagnostics without its text, and keeps the grounded value", async () => {
     const records = [
       makeRecord("mem_g1", "I adopted a beagle named Pepper last spring.", 1),
@@ -57,16 +57,16 @@ describe("OME-1337 grounding: a resolved value must occur in the record it cites
     expect(resolved!.groups[0]!.superseded).toEqual([]);
     expect(resolved!.text).not.toContain("Biscuit");
     expect(resolved!.extractedClaims.map((c) => c.value)).toEqual(["Pepper"]);
-    // Research ruling (OME-1337 unlabeled cardinality default): "Most remembered attributes are
+    // Research ruling (unlabeled cardinality default): "Most remembered attributes are
     // single-valued, and updates often come with no replacement wording ('I moved to Austin' after 'I live
     // in Denver'). (a) An extractor label wins (single or multi). (b) Unlabeled: MULTI only when several
     // distinct values are asserted together in the SAME cited record or sentence (an enumeration such as
     // 'my kids are A and B'); otherwise SINGLE, where the newest by the existing provenance order is current
-    // and older values are superseded, with the OME-1338 conflict rules on top. (c) The extractor prompt
+    // and older values are superseded, with the conflict rules on top. (c) The extractor prompt
     // asks for cardinality on every group. (d) A value-free per-query diagnostic counts groups by
     // cardinality source."
     // Per (d), diagnostics also count groups by cardinality source: one unlabeled single-value group.
-    // OME-1338 multi-valued sets ruling (12-01): "FactResolveDiagnostics gains per-query counts of multi-valued
+    // multi-valued sets ruling (12-01): "FactResolveDiagnostics gains per-query counts of multi-valued
     // groups by outcome: multiValuedCurrent, multiValuedConflicting, multiValuedSuperseded (value-free)." These
     // cells hold no multi-valued group, so each of the three counts is 0.
     expect(resolved!.diagnostics).toEqual({
@@ -160,7 +160,7 @@ describe("OME-1337 grounding: a resolved value must occur in the record it cites
   });
 });
 
-describe("OME-1337 multi-valued facts list every value as current", () => {
+describe("multi-valued facts list every value as current", () => {
   it("lists every pet as current with no superseded value and no newest-wins wording", async () => {
     const records = [
       makeRecord("mem_p1", "I have a cat named Miso.", 1),
@@ -170,12 +170,12 @@ describe("OME-1337 multi-valued facts list every value as current", () => {
     const resolved = await resolveRecalledFacts({
       query: "What pets do I have?",
       records,
-      // Research ruling (OME-1337 unlabeled cardinality default): "Most remembered attributes are
+      // Research ruling (unlabeled cardinality default): "Most remembered attributes are
       // single-valued, and updates often come with no replacement wording ('I moved to Austin' after 'I live
       // in Denver'). (a) An extractor label wins (single or multi). (b) Unlabeled: MULTI only when several
       // distinct values are asserted together in the SAME cited record or sentence (an enumeration such as
       // 'my kids are A and B'); otherwise SINGLE, where the newest by the existing provenance order is current
-      // and older values are superseded, with the OME-1338 conflict rules on top. (c) The extractor prompt
+      // and older values are superseded, with the conflict rules on top. (c) The extractor prompt
       // asks for cardinality on every group. (d) A value-free per-query diagnostic counts groups by
       // cardinality source."
       // Pets across three records are not co-asserted, so the stub labels them "multi" per (a).
@@ -274,7 +274,7 @@ describe("OME-1337 multi-valued facts list every value as current", () => {
   });
 });
 
-describe("OME-1337 newest-wins wording is scoped to single-valued facts", () => {
+describe("newest-wins wording is scoped to single-valued facts", () => {
   it("omits newest-first header wording when every group is multi-valued and scopes it in a mixed section", () => {
     const records = [
       makeRecord("mem_h1", "I have a cat named Miso.", 1),
@@ -319,7 +319,7 @@ describe("OME-1337 newest-wins wording is scoped to single-valued facts", () => 
   });
 });
 
-describe("OME-1337 intent routing", () => {
+describe("intent routing", () => {
   it("routes first/old/last-period/when-was wording to history", () => {
     expect(classifyFactResolutionIntent("What was my first job?")).toBe("history");
     expect(classifyFactResolutionIntent("What was my old address?")).toBe("history");
@@ -360,7 +360,7 @@ describe("OME-1337 intent routing", () => {
   });
 });
 
-describe("OME-1337 grounding and routing edge cases", () => {
+describe("grounding and routing edge cases", () => {
   it("grounds amounts across digit-group separators, scripts written without spaces, and dotted capital I", () => {
     const resolve = (content: string, value: string) =>
       resolveExtractedFactClaims({
@@ -414,7 +414,7 @@ describe("OME-1337 grounding and routing edge cases", () => {
 // Research ruling on the unlabeled cardinality default (binding; quoted in full at the multi-valued pets
 // cell): an extractor label wins; an unlabeled group is multi only when several distinct values are
 // asserted together in the same cited record or sentence; otherwise it is single, newest by provenance.
-describe("OME-1337 unlabeled cardinality default (research ruling)", () => {
+describe("unlabeled cardinality default (research ruling)", () => {
   function sourced(id: string, content: string, seq: number, actor: string): MemoryRecord {
     return { ...makeRecord(id, content, seq), metadata: { ingestSeq: seq, source: { actor } } };
   }
@@ -542,7 +542,7 @@ describe("OME-1337 unlabeled cardinality default (research ruling)", () => {
     ];
     const counts = (claims: readonly ExtractedFactClaim[]) =>
       resolveExtractedFactClaims({ query: "What do you know about me?", records, claims })?.diagnostics;
-    // OME-1338 multi-valued sets ruling (12-01): "FactResolveDiagnostics gains per-query counts of multi-valued
+    // multi-valued sets ruling (12-01): "FactResolveDiagnostics gains per-query counts of multi-valued
     // groups by outcome: multiValuedCurrent, multiValuedConflicting, multiValuedSuperseded (value-free)." Kids and
     // instruments each hold fewer than two enumerations, so they list every value as current.
     const zero = {
@@ -599,7 +599,7 @@ describe("OME-1337 unlabeled cardinality default (research ruling)", () => {
     expect(resolved!.text).toContain("conflicting (cross-source)");
   });
 
-  // OME-1338 ruling on top of the OME-1337 single default: distinct explicit sources are contested on
+  // ruling on top of the single default: distinct explicit sources are contested on
   // any recorded day, so the different-day pair is a conflict too, not a newest-wins single value.
   it("flags two unlabeled records from different sources on different days as conflicting, not single-newest", async () => {
     const onDay = (record: MemoryRecord, ts: string): MemoryRecord => ({ ...record, createdAt: ts, updatedAt: ts });

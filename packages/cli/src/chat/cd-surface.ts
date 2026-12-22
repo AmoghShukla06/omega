@@ -1,5 +1,5 @@
 /**
- * OME-2200 item 3: `/cd <dir>` moves this chat to another folder and keeps its history.
+ * item 3: `/cd <dir>` moves this chat to another folder and keeps its history.
  *
  * 1. The target must be an existing folder other than the current one.
  * 2. Directory trust is asked for the target, as a launch there would ask. A folder already saved as trusted

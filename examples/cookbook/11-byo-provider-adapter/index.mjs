@@ -14,13 +14,13 @@
  *
  *     node examples/cookbook/11-byo-provider-adapter/index.mjs
  */
-import { estimateSerializedInputTokensUpperBound, runAgent, tool } from "@omega/core";
+import { estimateSerializedInputTokensUpperBound, runAgent, tool } from "@future-agi/omega-core";
 import {
   createOmegaModelProviderAdapter,
   runOmegaModelProviderConformanceKit
-} from "../../../packages/model-provider-adapter/dist/index.js";
+} from "@future-agi/omega-model-provider-adapter";
 import { isMain } from "../_shared/fixtures.mjs";
-import { isLive, lastToolOutputs, liveOrScripted } from "@omega/core/testing";
+import { isLive, lastToolOutputs, liveOrScripted } from "@future-agi/omega-core/testing";
 import { startInferenceService } from "./inference-service.mjs";
 
 // 1. Omega -> wire. System messages become `system`, the rest become turns. An assistant turn carries

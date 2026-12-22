@@ -473,7 +473,7 @@ describe("blueprint sandbox round trip for remote sandboxes", () => {
   });
 });
 
-describe("OME-1568 default builder model resolution", () => {
+describe("default builder model resolution", () => {
   it("never emits the unrecognized 'futureagi-gateway' default across templates, briefs, or personal kits", () => {
     for (const template of OMEGA_BUILDER_TEMPLATES) {
       expect(template.agent.model).not.toBe("futureagi-gateway");

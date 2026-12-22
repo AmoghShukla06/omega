@@ -1,5 +1,5 @@
 /**
- * One honest state per code block (OME-994 r7, item 1).
+ * One honest state per code block (r7, item 1).
  *
  * Built without --evidence, no block on a page shows a check mark: the Tested chip reads
  * "Not run in this build", the output chip says CI compares the output and this build carries

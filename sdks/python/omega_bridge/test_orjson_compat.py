@@ -1,4 +1,4 @@
-"""Regression test for omega_bridge._orjson_compat (OME-1487)."""
+"""Regression test for omega_bridge._orjson_compat."""
 from __future__ import annotations
 
 import datetime

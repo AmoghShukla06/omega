@@ -6,7 +6,7 @@
 // It learns each container from the calls it passes through (run --detach, create, start, stop, kill, rm, rename) and the ids
 // Docker reports for it. Every other call, and a gate read for a container it does not hold as running, goes to the wrapped runner.
 // The gate's reads it answers do not reach the wrapped runner, so its call log holds only the calls it held before the gate.
-// Gate failures are not modelled here: local-docker-ome905-bearer-gate.test.ts covers them.
+// Gate failures are not modelled here: local-docker-bearer-gate.test.ts covers them.
 import type { DockerResult, DockerRunner } from "../docker-runner.js";
 import { SERVE_CONTAINER_PORT } from "../dockerfile.js";
 

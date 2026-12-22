@@ -1,5 +1,5 @@
 /**
- * OME-1058: a broken `#anchor` in an llms file (llms.txt, llms-full.txt and its parts, the section
+ * a broken `#anchor` in an llms file (llms.txt, llms-full.txt and its parts, the section
  * indexes, the map) fails the default docs check, not only `--release`. Every other llms-contract
  * finding stays a warning on a default run (A4 E13.8).
  *

@@ -1,6 +1,6 @@
 // The official LangGraph SDK clients, Python `langgraph_sdk` (async) and JS `@langchain/langgraph-sdk`, speaking the v3 thread-stream
 // protocol over SSE (`POST /threads/{id}/commands`, `POST /threads/{id}/stream/events`) and over WebSocket (a GET upgrade on
-// `/threads/{id}/stream/events`, OME-1063; the `ws-` rows) against omega serve's LangGraph-wire mount on loopback, with the real Python LangGraph graphs of the SDK conformance suite (an interrupt, a plain graph, a slow
+// `/threads/{id}/stream/events`, the `ws-` rows) against omega serve's LangGraph-wire mount on loopback, with the real Python LangGraph graphs of the SDK conformance suite (an interrupt, a plain graph, a slow
 // graph). One row per contract case; each driver reports what each case did and this file pins that every row passes.
 // Deterministic, no model calls. Opt in only on a provisioned runtime: OMEGA_CLOUD_PROCESS_TESTS, Linux, a built workspace,
 // PYTHON (or $HOME/py312/bin/python) with the pinned langgraph-sdk, and LANGGRAPH_JS_SDK_DIR naming a folder where

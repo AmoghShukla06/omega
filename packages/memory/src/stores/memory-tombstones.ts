@@ -1302,7 +1302,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       const entries = layer.entries();
       const due = dueOf(entries);
       if (due.length === 0) return;
-      for (const e of due) { noteErasedRecordPlace(this, e.record); entries.delete(e.record.id); } // OME-69 v3.8g (a4898037 (v)): the parked record's place, held by the store, places the id for the purge's redaction
+      for (const e of due) { noteErasedRecordPlace(this, e.record); entries.delete(e.record.id); } // v3.8g (a4898037 (v)): the parked record's place, held by the store, places the id for the purge's redaction
       layer.save(entries);
       purged = due;
     });
@@ -1509,13 +1509,13 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
-        try {
+        return await runWithDeferredReceiptScrubs(async () => { try {
           const captured = memoryCaptureDeleteCall(options, () => original.call(this, id, options)); // the gate, the options snapshot and a plain live delete, in their own order
           try {
             const answer = await eraseWithTombstone.call(this, id, options, captured);
             return answer;
           } finally { memoryDiscardHeldDeleteCall(options, captured.held); } // this delete's own holder, with any call it did not take
-        } finally { release(); tolerated(); }
+        } finally { release(); tolerated(); } });
       }
     });
     const eraseWithTombstone = async function (this: StoreInternals, id: string, options: MemoryDeleteOptions | undefined, captured: ReturnType<typeof memoryCaptureDeleteCall<Promise<boolean>>>): Promise<boolean> {
@@ -1530,7 +1530,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         if (live && layer.entries().get(id) === undefined) return true;
         const call = memoryDeleteCallAfterStoreDelete(options, this.tenancy, id, captured.held); // the store's own read of the options, not a second one
         const redactContent = deleteRedactContent.get(call) === true; // the store delete's one read of the option; an erase lists the id
-        let liveGone = false, erasedHere = false; // erasedHere: this call removed a live or parked copy, or listed the id
+        let liveGone = false, erasedHere = false, layerErased = false; // erasedHere: this call removed a live or parked copy, or listed the id
         const nothing = new NothingToErase(), unchanged = new NothingToErase();
         const mayErase = (record: MemoryRecord | undefined): record is MemoryRecord => record !== undefined && memoryDeleteCallMayDelete(call, record);
         // Step 1, in the lock: decide from the sidecar and the live record read there (whichever of an erase and a restore takes the
@@ -1554,6 +1554,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
             if (redactContent) {
               const erasedList = (this as { erased?: unknown }).erased;
               if (erasedList instanceof Map && !erasedList.has(id)) { erasedList.set(id, new Date().toISOString()); noteErasedRecordPlace(this, parked?.record); changed = true; }
+              if (!memoryDeleteCallMayDelete(call, undefined) && (mayErase(parked?.record) || mayErase(this.records.get(id)))) { ((this as unknown as Record<symbol, ((targetId: string) => void) | undefined>)[Symbol.for("omega.memory.tombstoneLayerRecordErase")])?.(id); layerErased = true; changed = true; }
             } else if (parked !== undefined && mayErase(parked.record)) {
               // A plain delete lists nothing, so it removes the parked copy in this same step: a restore cannot slip in between.
               const entries = layer.entries(); entries.delete(id); layer.save(entries); changed = true;
@@ -1594,7 +1595,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         if (!erasedHere) { if (redactContent && listedErased(this, id)) { await readLogOf(this)?.erase(new Set([id])); carryRedactions(this, id, await this.redactMemoryOperations(id)); } return live; } // review SEC-2, as above
         await readLogOf(this)?.erase(new Set([id])); // live (liveGone) or parked: a park whose read-log scrub failed left that scrub pending in its own process only, so this erase scrubs it, or rejects
         await this.redactMemoryOperations(id);
-        return true;
+        if (layerErased) await ((this as unknown as Record<symbol, ((targetId: string) => Promise<void>) | undefined>)[Symbol.for("omega.memory.tombstoneLayerNotifyErase")])?.(id); return true;
     };
   }
 }
@@ -1838,7 +1839,7 @@ function operationScanState(store: object): OperationScanState {
 /** The ids whose operation-log text must be gone: on the erased list or parked, and holding no live record (a live record keeps its own history). */
 function redactionTargets(store: StoreInternals, parkedIds: Iterable<string>, held: ReadonlySet<string>): Set<string> {
   const out = new Set<string>();
-  const erased = (store as { erased?: unknown }).erased, counted = (store as { erasedCounted?: unknown }).erasedCounted; // OME-69 v3.8 H6 (review #18593 N-1): an id a tenant view's erase listed is not a scrub target: the view's call counted its entries, and no scrub of the store writes them
+  const erased = (store as { erased?: unknown }).erased, counted = (store as { erasedCounted?: unknown }).erasedCounted; // v3.8 H6 (review #18593 N-1): an id a tenant view's erase listed is not a scrub target: the view's call counted its entries, and no scrub of the store writes them
   if (erased instanceof Map) for (const id of erased.keys() as Iterable<string>) if (!store.records.has(id) && !held.has(id) && !(counted instanceof Set && counted.has(id))) out.add(id);
   for (const id of parkedIds) if (!store.records.has(id) && !held.has(id)) out.add(id);
   return out;
@@ -1888,7 +1889,7 @@ function scanOperationLog(
   for (let index = 0; index < operations.length; index += 1) {
     if (!full && state.clean.has(operations[index]!)) continue;
     for (const id of memoryOperationMentionedIds(operations[index] as unknown as Parameters<typeof memoryOperationMentionedIds>[0], targets)) {
-      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // OME-69 v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; OME-69 v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
+      if (operations[index]?.memoryId === id && ((places.has(id) ? places.get(id) : places.set(id, erasureIdentityOf(tolerantEntries(store).get(id)?.record) ?? erasedRecordPlace(store, id) ?? erasureOwnDeletePlace(store, id, operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)], undefined)).get(id)) === undefined || !erasureOwnEntryWritable(operations[index]!, id, operations, !store.records.has(id), places.get(id), true, undefined, tolerantEntries(store).has(id) ? audit : undefined, erasureCloseAudit(store, places.get(id), operations, () => [...store.records.values(), ...[...tolerantEntries(store).values()].map((held) => held.record)]) === undefined ? undefined : audit))) continue; const prior = operations[index]; // v3.7 (item 7, b2wn1-file-tombstone-owner): the parked or erased record's place vetoes another owner's snapshot; v3.8 (V3): an id with no place (one an import or a restore carried onto the erased list) writes none of its own entries
       const count = redactAt(operations, index, id, audit, digester);
       if (count > 0 || operations[index] !== prior) changed = true; // a swap of plain digests for keyed ones replaces the entry and counts none
       if (count > 0) { redacted?.add(id); const sink = scrubCountSinks.get(store); if (sink !== undefined) sink.set(id, (sink.get(id) ?? 0) + count); }
@@ -2452,7 +2453,56 @@ function isOwnPin(pin: DocumentPin): boolean {
  */
 export async function runMemoryErasureCall<T>(body: () => Promise<T>): Promise<T> {
   const call = {};
-  try { return await erasureCalls.run(call, body); } finally { dropCallPins(call); }
+  try { return await erasureCalls.run(call, () => runWithDeferredReceiptScrubs(body)); } finally { dropCallPins(call); }
+}
+
+const DEFERRED_ERASURE_SCRUB_ENQUEUE_SYMBOL = Symbol.for("omega.memory.enqueueDeferredErasureScrub");
+const deferredReceiptScrubQueues = new AsyncLocalStorage<Array<() => Promise<void>>>();
+
+function registerDeferredErasureScrubEnqueue(): void {
+  const g = globalThis as unknown as Record<symbol, unknown>;
+  if (typeof g[DEFERRED_ERASURE_SCRUB_ENQUEUE_SYMBOL] === "function") return;
+  Object.defineProperty(globalThis, DEFERRED_ERASURE_SCRUB_ENQUEUE_SYMBOL, {
+    value: (task: () => Promise<void>): boolean => {
+      const queue = deferredReceiptScrubQueues.getStore();
+      if (queue === undefined) return false;
+      queue.push(task);
+      return true;
+    },
+  });
+}
+
+registerDeferredErasureScrubEnqueue();
+
+function buildDreamReceiptScrubError(errors: readonly unknown[]): Error {
+  const flat: unknown[] = [];
+  for (const err of errors) {
+    if (err instanceof Error && err.name === "DreamReceiptScrubError" && Array.isArray((err as { errors?: unknown }).errors)) {
+      flat.push(...((err as unknown as { errors: readonly unknown[] }).errors));
+    } else if (err instanceof AggregateError) {
+      flat.push(...err.errors);
+    } else {
+      flat.push(err);
+    }
+  }
+  const detail = flat.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+  const out = new Error(`Failed to scrub erased record from dream receipt(s) after completing the store erase: ${detail}`, { cause: flat[0] });
+  out.name = "DreamReceiptScrubError";
+  Object.assign(out, { code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED", errors: flat });
+  return out;
+}
+
+async function runWithDeferredReceiptScrubs<T>(body: () => Promise<T>): Promise<T> {
+  if (deferredReceiptScrubQueues.getStore() !== undefined) return body();
+  const queue: Array<() => Promise<void>> = [];
+  const result = await deferredReceiptScrubQueues.run(queue, body);
+  if (queue.length === 0) return result;
+  const errors: unknown[] = [];
+  for (const task of queue) {
+    try { await task(); } catch (error) { errors.push(error); }
+  }
+  if (errors.length > 0) throw buildDreamReceiptScrubError(errors);
+  return result;
 }
 
 function dropCallPins(call: object): void {
@@ -2659,7 +2709,7 @@ function namedReadLogHoldsErasedId(store: StoreInternals, id: string): boolean {
 }
 
 /**
- * @internal OME-69 v3.1: the records parked in `store`'s tombstone layer, read as held at this call (see {@link memoryParkedIds}). The
+ * @internal v3.1: the records parked in `store`'s tombstone layer, read as held at this call (see {@link memoryParkedIds}). The
  * erase's single-organization test reads them: a parked record that carries an `orgId` makes the store match on known organizations only.
  * A layer that cannot be read throws, and that test then does not hold.
  */

@@ -25,7 +25,7 @@ export const REFERENCE_NAME: Readonly<Record<string, string>> = FAMILY_HELP_ALIA
  * --help`), or the sub-command's usage and every flag it accepts (`omega release list --help`, which
  * release-subcommand-flags.ts renders; the reference line names only some of them).
  */
-export const FAMILIES_WITH_OWN_SUBCOMMAND_HELP: ReadonlySet<string> = new Set(["blueprint", "release", "deploy"]);
+export const FAMILIES_WITH_OWN_SUBCOMMAND_HELP: ReadonlySet<string> = new Set(["blueprint", "release", "deploy", "project"]);
 /**
  * Sub-command paths whose own handler answers `--help` before it reads anything, with a page the one
  * reference line cannot match: `omega learn loop --help` names every flag and the exit codes, while its
@@ -206,7 +206,7 @@ import { RUNS_STATS_HELP_EXAMPLE, RUNS_STATS_HELP_LEAD } from "./runs-stats.js";
 
 /**
  * Top-level commands whose own handler answers `--help` or `-h` anywhere in argv, before it reads a value or writes
- * a file, so `omega init newdir --help` prints init's own page as `omega init -h` does (OME-1033; init-command.ts
+ * a file, so `omega init newdir --help` prints init's own page as `omega init -h` does (init-command.ts
  * initCommand checks the flag first). init has no sub-commands, so every path under it is exempt, including `omega init
  * my-agent --help`, which the reference's example line `omega init my-agent ...` makes a depth-2 path. Every other
  * top-level command with a positional (`omega serve start --help`) gets its reference slice, since its handler can read

@@ -48,7 +48,7 @@ describe("B3 answer contract on synthetic two-session evidence", () => {
     // A hit on a shared word is not an answer. A positive subject gate is not entailment either.
     expect(absent.entries.length).toBeGreaterThan(0);
     expect(absent.answerPolicy).toContain("answerPolicyGate: grounded-no-support");
-    // Supported evidence gets the partial-answer reply; grounded-no-support keeps the bare exact reply (OME-143 lv7 r2).
+    // Supported evidence gets the partial-answer reply; grounded-no-support keeps the bare exact reply (lv7 r2).
     expect(present.answerPolicy).toContain("Answer the part the memories support and name the part they lack (\"I have X; your Y is not in memory.\"). If they support none of it, say exactly: not in memory.");
     expect(absent.answerPolicy).toContain(missing);
     for (const pack of [present, absent]) expect(pack.answerPolicy).not.toContain("no information available");

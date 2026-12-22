@@ -6,7 +6,7 @@
 
 import type { MemoryPolicy } from '@omega/memory';
 import { MemoryRecord } from '@omega/memory';
-import type { MemoryScope } from '@omega/memory';
+import { MemoryScope } from '@omega/memory';
 import { MemoryStoreWriteGateOption } from '@omega/memory';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
 import type { MemoryWriteMasked } from '@omega/memory';
@@ -507,6 +507,12 @@ interface AgentWorkflowNode {
 }
 
 // @public (undocumented)
+interface AgentWorkflowNode {
+    readonly history?: readonly Message[];
+    readonly maxToolCalls?: number;
+}
+
+// @public (undocumented)
 type AgentWorkflowNodeKind = "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map";
 
 // @public
@@ -947,6 +953,13 @@ export function createTraceLearningTrend(events: readonly TraceEvent[], options?
 
 // @public (undocumented)
 export function createTraceTrendRemediationPlan(trend: TraceLearningTrend, options?: TraceTrendRemediationPlanOptions): TraceTrendRemediationPlan;
+
+// @public
+export function distillLearningSignal(agent: AgentSpec, scope: MemoryScope, signal: LearningSignal, options: {
+    readonly distiller: LearningSignalDistiller;
+    readonly store?: Pick<LearningStore, "storedContent">;
+    readonly writeGate?: MemoryStoreWriteGateOption;
+}): Promise<LearningSignal | undefined>;
 
 // @public
 type EvalCase = EvalSingleInputCase | EvalConversationCase;
@@ -1400,6 +1413,9 @@ export class InMemoryLearningStore implements LearningStore {
     update(item: LearningItem): Promise<LearningItem>;
 }
 
+// @public
+export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean;
+
 // @public (undocumented)
 export function isLearningArtifactKind(value: unknown): value is LearningArtifactKind;
 
@@ -1798,10 +1814,50 @@ export interface LearningArtifactReviewStore {
 // @public (undocumented)
 export type LearningArtifactRisk = "low" | "medium" | "high";
 
+// @public
+export interface LearningDistillationInput {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly kind: LearningSignalKind;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly scope: MemoryScope;
+    // (undocumented)
+    readonly source?: string;
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly taskInput?: string;
+}
+
+// @public
+export interface LearningDistillationResult {
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly tags?: readonly string[];
+}
+
 // @public (undocumented)
 export interface LearningEngineOptions {
     // (undocumented)
+    readonly distiller?: LearningSignalDistiller;
+    // (undocumented)
+    readonly skipContentFreeToolSignals?: boolean;
+    // (undocumented)
     readonly store: LearningStore;
+    // (undocumented)
+    readonly writeGate?: MemoryStoreWriteGateOption;
     readonly writeMemory: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord | undefined>;
 }
 
@@ -2115,7 +2171,11 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
+
+// @public
+export type LearningSignalDistiller = (input: LearningDistillationInput) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
 
 // @public (undocumented)
 type LearningSignalKind = "user_correction" | "tool_success" | "tool_failure" | "preference" | "fact" | "procedure" | "safety";
@@ -2343,6 +2403,9 @@ export function lifelongLearningArchitectureToJson(architecture?: LifelongLearni
 export function materializeLearningArtifactPlan(plan: LearningArtifactPlan, options?: LearningArtifactMaterializationOptions): Promise<LearningArtifactMaterialization>;
 
 // @public
+export function mergeRepeatSightingMetadata(existing: JsonObject | undefined, incoming: JsonObject | undefined): JsonObject;
+
+// @public
 interface Message {
     readonly content: string | ContentPart[];
     readonly createdAt?: string;
@@ -2428,6 +2491,9 @@ interface ModelUsage {
 
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
+
+// @public
+export function normalizeLessonDedupeText(text: string): string;
 
 // @public (undocumented)
 const OMEGA_SHIP_COCKPIT_ROUTE_DISPATCH_PROTOCOL: "omega-ship-cockpit-route-dispatch/v0";

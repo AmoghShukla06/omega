@@ -3,10 +3,10 @@
   "cli": "packages/cli/dist/index.js",
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
-    "families": 93,
-    "publicFamilies": 93,
+    "families": 97,
+    "publicFamilies": 97,
     "internalFamilies": 0,
-    "familiesWithAliases": 30,
+    "familiesWithAliases": 31,
     "eeLabelledFamilies": 9,
     "eeWholeFamilies": 4,
     "interactiveListedNotRun": 2,
@@ -49,6 +49,18 @@
     },
     {
       "family": "profiles",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "project",
       "executed": false,
       "status": 0,
       "signal": null,
@@ -544,6 +556,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
+        "omega experiment import <result.json> --dataset <name> --workflow <id> [--id <id>] [--name <text>] [--server <url> --token-file <path>] [--timeout <s>] [--json]",
         "omega experiment start --dataset <name> --workflow <id> [--preset <id>[@<version>] | --no-preset] [--evaluator <name>[@<version>]]... [--name <text>] [--wait] [--idempotency-key <key>] [--server <url> --token-file <path>] [--timeout <s>] [--json]"
       ],
       "collapsedUsage": []
@@ -652,6 +665,18 @@
       "collapsedUsage": []
     },
     {
+      "family": "features",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "theme",
       "executed": false,
       "status": 0,
@@ -685,7 +710,12 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [],
-      "collapsedUsage": []
+      "collapsedUsage": [
+        {
+          "line": "omega login --provider <id> [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
     },
     {
       "family": "logout",
@@ -786,7 +816,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--peer-edge agent:main->agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
         "omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content \"...\" [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]",
         "omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary \"...\"] [--evidence-ref ref] [--takeover-reason \"...\"] [--store .omega/agent-mailboxes.json] [--json]"
       ],
@@ -1059,6 +1089,30 @@
       "collapsedUsage": []
     },
     {
+      "family": "ide",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "acp",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "plugins",
       "executed": false,
       "status": 0,
@@ -1142,7 +1196,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--json]",
+        "omega sandbox create [--provider omega|modal|e2b|daytona] [--name <name>] [--template <tpl>] [--image <imgId>] [--size small|medium|large|xl] [--gpu T4|L4|A10G|L40S|A100|H100] [--network none|egress|open] [--idle-ttl <sec>] [--metadata <key=value>]... [--json]",
         "omega sandbox image build|list|push|tag|warm|delete [imageId] [--name <name>] [--dockerfile <path>] [--base <ref>] [--tag <tag>] [--warm <n>] [--gpu] [--provider omega] [--json]"
       ],
       "collapsedUsage": []
@@ -1183,7 +1237,9 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]"
+        "omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]",
+        "omega assistants create --entry <id> [--id <id>] [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--if-exists raise|do_nothing] [--default] [--json] [--server <url> --token-file <path>]",
+        "omega assistants update <id> [--name <text>] [--description <text>] [--config <json>] [--metadata <json>] [--note <text>] [--json] [--server <url> --token-file <path>]"
       ],
       "collapsedUsage": []
     },

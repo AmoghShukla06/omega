@@ -7,7 +7,7 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 
 | Workflow | Job | What it proves |
 | --- | --- | --- |
-| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
+| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `workspace-tests`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
@@ -224,6 +224,7 @@ Then:
    and the release notes that the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
    at that commit keep no relative link. They keep every relative link when `publish.repository` is
    unset, and any relative link that leaves the repository once it is set.
+   It then runs `verify-green-checks.mjs` (see below).
 2. `reserve-tag` creates the tag on a push release, and on a dispatch only confirms the tag the guard
    verified; every publish job needs it.
 3. `build` packs the release with no token and no write scope, using the release packaging
@@ -241,6 +242,39 @@ Then:
    actor. Any gap or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
 5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
    `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
+
+### Green CI before a new major
+
+A commit's required CI is the newest run of each of **Omega OSS CI**, **Version policy** and
+**Repository hygiene** on that commit (`REQUIRED_WORKFLOWS` in
+`scripts/ci/publish/verify-green-checks.mjs`; this repository's own runs only, never a pull request's).
+It is green when each of those runs completed with `success`. A failed, cancelled or skipped run is
+red, and so is a required workflow with no run on the commit. Every release path runs
+`verify-green-checks.mjs` with the release version, and the version decides what it does:
+
+- **A release that opens a new major line** (`N.0.0`, or a pre-release of it) publishes only from a
+  green commit. Any other state refuses, and so does any error reading the runs from GitHub.
+- Omega stays on 1.x: `MAX_MAJOR` in `scripts/ci/publish/guard.mjs` refuses a 2.0.0 first. So the
+  rule above applies once the owner raises `MAX_MAJOR` for a new major. `guard` does not wait for CI,
+  and Omega OSS CI on main takes hours. Release a new major by a dispatch of `publish.yml` on its tag,
+  once CI on the tagged commit has finished green.
+- **Every other release** (a 1.x minor or patch, and each release on merge to main) is report-only.
+  The script reads the commit's runs once and prints each required workflow that is not green as a
+  warning on the run. It passes, even when the read fails. The release on merge starts while that
+  commit's CI is still running, and main's CI is often red or cancelled by the next merge. A hard
+  gate there would stop every 1.x release.
+
+Where it runs:
+
+- `publish.yml`: `guard` runs the check once the version is resolved. Every public publish job (npm,
+  PyPI, GHCR, the GitHub Release with the CLI tarball and Homebrew formula, VS Code) needs `guard`.
+- `docker-publish.yml` (images on a pushed `v*` tag) and `release-npm.yml` (the npm release dry
+  run): a new major waits up to 120 minutes for its commit's required CI, then refuses unless it is
+  green. Re-run the job once CI is green. Any other version is report-only.
+- Nobody publishes by hand (`npm publish` from a laptop, `docker push`, `twine upload`). A manual
+  publish skips this check. npm `@future-agi/omega` 1.0.1 was published at 03:59:45Z on 2026-12-11
+  by no workflow run, while that commit's CI was red. If an emergency forces a manual publish, check
+  the commit's required runs first and record them in the release notes.
 
 ### Owner steps before the first publish
 
@@ -285,7 +319,8 @@ These are settings and registrations only the owner can make. Until each is done
    satisfy it): `workflow policy, actionlint and zizmor`, `gitleaks over this change and this commit's tree`,
    `OSV-Scanner over every lockfile`, `Semgrep (the SAST gate)` (security.yml); `gitleaks over the working tree`
    (security-gitleaks.yml); `docker-smoke` (docker-publish.yml); `repository-hygiene`
-   (repository-hygiene.yml); `verify`, `lint`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
+   (repository-hygiene.yml); `verify`, `lint`, `docs-examples`, `docs-outputs`, `workspace-tests` (one check per shard,
+   `workspace-tests (core)` to `workspace-tests (providers)`; require each), `subagents-windows`, `postgres`,
    `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `cli-bundle-update` (ci.yml);
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job
@@ -295,9 +330,72 @@ These are settings and registrations only the owner can make. Until each is done
    deletions, with only the approver on the bypass list. The environment reviewer is still the gate on
    every publish; this stops a writer from pushing a release tag on a commit whose `publish.yml` was
    changed, so the approver is not the only check on what that tag runs.
+8. Let releases reach the Homebrew tap. `publish.yml`'s `publish-homebrew-tap` job opens a pull request on
+   `future-agi/homebrew-tap` with the release's `omega.rb`, after `publish-github-release`. It is skipped until
+   all of this exists:
+   - The GitHub App `futureagi-release-bot` installed on `future-agi/homebrew-tap` (it needs Contents and
+     Pull requests: read and write, which it already has).
+   - The repository variable `HOMEBREW_TAP_APP_CLIENT_ID` set to that app's client ID (`futureagi-release-bot`: `Iv23li9oUGtCilw9uynN`). A job-level `if:` cannot read a
+     secret, so this variable is the switch.
+   - The environment `homebrew-tap`, set up as in step 3 (no administrator bypass, the tag rule `v*` and the
+     branch rule `main`), holding the secret `HOMEBREW_TAP_APP_PRIVATE_KEY`: a private key of that app.
+   The token it mints can reach only `future-agi/homebrew-tap`. The tap's ruleset requires a pull request on
+   `main`, so a person still merges each one.
+
+9. Provision and pin the standalone CLI release signing key (details below). `RELEASE_SIGNING_PRIVATE_KEY` is
+   provisioned in the `github-release` environment and its SPKI public key (`scripts/release/release-signing-public.pem`,
+   SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. Repository variable
+   `REQUIRE_RELEASE_SIGNING=true` will be flipped only after the next release dry run signs and verifies cleanly.
 
 The npm trusted publisher is bound to the file name `publish.yml` and the `npm-publish` environment:
 renaming any of them breaks publishing until the registrations are updated.
+
+### CLI release archive signing key (long-lived Ed25519 custody, pinning, and rotation)
+
+`publish.yml`'s `publish-github-release` job signs the standalone Omega CLI archive, SLSA v1.0 provenance
+statement, CycloneDX 1.5 SBOM, `SHA256SUMS.txt`, and `release-metadata.json` using a **long-lived Ed25519
+keypair** (not keyless OIDC / Fulcio signing) so clean machines can verify releases with zero-dependency
+`openssl pkeyutl` or `scripts/release/cli-archive-provenance.mjs verify`.
+
+1. **Generate and provision the private key (owner only, offline):**
+   - Generate an Ed25519 private key and derive its SPKI public key and SHA-256 fingerprint offline on a
+     trusted owner machine:
+     ```bash
+     umask 077
+     openssl genpkey -algorithm ED25519 -out /tmp/omega-release-signing-private.pem
+     openssl pkey -in /tmp/omega-release-signing-private.pem -pubout -out /tmp/release-signing-public.pem
+     sha256sum /tmp/release-signing-public.pem
+     ```
+   - Store the contents of `/tmp/omega-release-signing-private.pem` in the protected `github-release` GitHub
+     Environment secret `RELEASE_SIGNING_PRIVATE_KEY` (never as a repository-wide or organization secret, and
+     never committed to git). Shred the temporary private key file from local disk after backing it up in the
+     owner's encrypted offline vault / hardware-backed password manager.
+   - The `publish-github-release` job reads `RELEASE_SIGNING_PRIVATE_KEY` only from the environment in memory,
+     never writes the private key to disk, and never uploads it as a release asset or workflow artifact.
+2. **Pin the derived public key SHA-256 fingerprint out of band in the repository:**
+   - Commit `scripts/release/release-signing-public.pem`, record its 64-hex SHA-256 digest (`50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) in
+     `scripts/release/release-signing-key.json` (`pinnedPublicKeySha256`), and update the pinned fingerprint
+     reference in `docs/maintainers/release-verification.md`.
+   - After merging that PR and confirming the next release dry run signs and verifies cleanly, set the repository
+     variable `REQUIRE_RELEASE_SIGNING` to `true`. Once set,
+     `publish-github-release` fails closed if `RELEASE_SIGNING_PRIVATE_KEY` is missing, malformed, or derives a
+     public key whose SHA-256 does not match `scripts/release/release-signing-key.json`.
+   - Out-of-band pinning is mandatory: `release-signing-public.pem` attached to a GitHub Release is not trusted
+     until its SHA-256 matches the pinned value in the repository (or `--expected-key-sha256`).
+3. **Custody, access control, rotation, and emergency revocation:**
+   - **Custody & access control:** Only repository approvers listed in `publish.approvers` may access the
+     offline backup of the private key or modify secrets in the `github-release` environment. Keep the
+     `github-release` environment locked down as in step 3 (no administrator bypass, `v*` tag and `main` branch
+     rules only).
+   - **Planned rotation:** Generate a new Ed25519 keypair offline, append the previous key's SHA-256 and active
+     release range to `rotatedFrom` in `scripts/release/release-signing-key.json`, update `pinnedPublicKeySha256`
+     to the new key's SHA-256, update `docs/maintainers/release-verification.md`, merge the PR to `main`, and
+     replace `RELEASE_SIGNING_PRIVATE_KEY` in the `github-release` environment before cutting the next release.
+   - **Emergency revocation (suspected key compromise):** Immediately delete or replace `RELEASE_SIGNING_PRIVATE_KEY`
+     in the `github-release` environment, mark the compromised key's entry in `scripts/release/release-signing-key.json`
+     (`rotatedFrom`) and `docs/maintainers/release-verification.md` as revoked with the last-known-good release
+     tag, audit GitHub Release assets and `github-release` workflow runs since the compromise window, and cut a
+     fresh signed patch release with the newly pinned key.
 
 ## Not covered here
 

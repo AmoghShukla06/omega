@@ -1,5 +1,5 @@
 /**
- * OME-2200 item 1: `omega sessions import --from claude-code|codex`.
+ * item 1: `omega sessions import --from claude-code|codex`.
  *
  * Reads another coding-agent CLI's LOCAL session history (read-only, through the {@link ScanFs} port the
  * settings import already uses) and lands each conversation as a resumable Omega chat session in this

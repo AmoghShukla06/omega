@@ -1321,6 +1321,8 @@ export interface LearningSignal {
   readonly confidence: number;
   readonly source?: string;
   readonly tags?: string[];
+  /** Optional task input context that accompanies the signal (screened before optional distillation). */
+  readonly taskInput?: string;
   readonly metadata?: JsonObject;
 }
 

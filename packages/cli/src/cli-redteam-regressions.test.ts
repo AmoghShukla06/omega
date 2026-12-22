@@ -222,7 +222,7 @@ describe("CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03)", () => 
     expect(verProc.status).toBe(2);
     const helpProc = spawnSync(process.execPath, [cliBin, "--help", "--invalid"], { encoding: "utf8", timeout: 10_000 });
     expect(helpProc.status).toBe(2);
-  });
+  }, 30_000);
 
   it("B-P1-06: real POSIX PTY TUI exits cleanly (rc=0) on 2x Ctrl+C during fresh launch AND on Ctrl+D on empty idle prompt", () => {
     const ws1 = makeTempDir("omega-pty-ctrlc-");

@@ -209,7 +209,7 @@ export interface TrajectDreamingCycleInput {
   readonly customSensitiveStrings?: readonly string[];
   /** Optional `skill-trajectory-pipeline` deps to admit, sign, and persist verified winning skills. */
   readonly skillPipelineDeps?: SkillTrajectoryPipelineDeps;
-  /** Optional live `future-agi/trajectdb` v1.6.0 Rust client for RLVR/eval score writeback. */
+  /** Optional live `future-agi/trajectdb` v1.12.0 Rust client for RLVR/eval score writeback. */
   readonly remoteClient?: TrajectClient;
   readonly nowIso?: () => string;
 }
@@ -222,7 +222,7 @@ export interface RemoteTrajectHarvestResult {
 
 /**
  * Query failed / error trajectories and KV-cache cliff telemetry directly from a live
- * `future-agi/trajectdb` v1.6.0 Rust engine (`POST /api/v1/query` + `GET /api/v1/analytics/kv-cache`).
+ * `future-agi/trajectdb` v1.12.0 Rust engine (`POST /api/v1/query` + `GET /api/v1/analytics/kv-cache`).
  */
 export async function harvestFromRemoteTrajectDb(
   client: TrajectClient,

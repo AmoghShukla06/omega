@@ -1,4 +1,4 @@
-// OME-1182 ends a run whose approval a person rejected as `refused`, not `failed`. Studio said such a run as
+// ends a run whose approval a person rejected as `refused`, not `failed`. Studio said such a run as
 // "Run started → Cancelled" and lost "Rejected at <step> by <who>: <reason>", because every rejection path asked for
 // `failed`. A rejected run reads Rejected, with the step, who and why, whichever of the two statuses it ended with.
 import { describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ const rejectedView = {
 const stoppedView = { steps: [{ nodeId: "input", status: "succeeded" }] } as unknown as Steps;
 const title = (nodeId: string) => (nodeId === "discount" ? "Discount" : nodeId);
 
-describe("a run a person's rejection ended reads Rejected (OME-1182 refused)", () => {
+describe("a run a person's rejection ended reads Rejected (refused)", () => {
   it("a refused run with a rejected approval is a rejected run, as a failed one is", () => {
     expect(isRejectedRun("refused", rejectedView)).toBe(true);
     expect(isRejectedRun("failed", rejectedView)).toBe(true);

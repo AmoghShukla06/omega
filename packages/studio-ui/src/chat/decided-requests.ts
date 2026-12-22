@@ -1,4 +1,4 @@
-// A reply's decided approval requests, read when one of its tool rows needs them (OME-842). A tab opened after a
+// A reply's decided approval requests, read when one of its tool rows needs them. A tab opened after a
 // decision holds only pending requests in its project snapshot, so a tool row the reply holds no arguments for (a call
 // answered with an instruction, or one the model did not stream) reads its run's requests
 // (`GET /studio/v1/interrupts?runId=<id>&status=all`) when the row is opened, once per run, and shows the arguments its

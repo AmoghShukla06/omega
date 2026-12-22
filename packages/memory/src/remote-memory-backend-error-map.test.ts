@@ -69,7 +69,7 @@ describe("the memory HTTP handler's 500 is a fixed body from a closed map", () =
   it("(d) a file store whose read-log scrub fails answers memory_read_log_erase_failed with the id count and no path", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-remote-errors-"));
     dirs.push(dir);
-    const store = new FileMemoryStore(path.join(dir, "memory.json"), { embedder: null, selector: null, encryption: false /* OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
+    const store = new FileMemoryStore(path.join(dir, "memory.json"), { embedder: null, selector: null, encryption: false /* (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ });
     const record = await store.put({ scope: "workspace", kind: "semantic", workspaceId: "w1", tags: [], importance: 0.5, content: "erase me" });
     await store.get(record.id);
     const backend = new (class extends Bm25MemoryBackend {

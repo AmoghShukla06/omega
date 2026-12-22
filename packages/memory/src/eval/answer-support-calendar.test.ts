@@ -4,7 +4,7 @@ import { hasAnswerSubjectSupport, hasJointAnswerSubjectSupport } from "./answer-
 // Namespace import: the calendar-weak gate is read through the module so the suite loads before it exists.
 import * as gate from "./answer-support-gate.js";
 
-// OME-1345 option 1 (answerSupportCalendarWeak) at the gate level. Synthetic memories only.
+// option 1 (answerSupportCalendarWeak) at the gate level. Synthetic memories only.
 const single = (question: string, memories: readonly string[]): boolean =>
   Reflect.apply(Reflect.get(gate, "hasCalendarWeakAnswerSubjectSupport") as (...args: unknown[]) => boolean, undefined, [question, memories]);
 const joint = (question: string, memories: readonly string[]): boolean =>

@@ -87,7 +87,7 @@ export const deliveredOnOf = (question: string) => /delivered on (\d{4}-\d{2}-\d
 export const DEADLINE_TOOL = "refund_deadline";
 /**
  * The deadline tool grade() credits: the final name the forge result reports for the adopted tool (outcome.toolName;
- * OME-1236 registers a model-written capability under a normalised name). DEADLINE_TOOL only while nothing was forged.
+ * registers a model-written capability under a normalised name). DEADLINE_TOOL only while nothing was forged.
  */
 let deadlineTool: string = DEADLINE_TOOL;
 export function useForgedDeadlineTool(reportedName: string): void { deadlineTool = reportedName; }

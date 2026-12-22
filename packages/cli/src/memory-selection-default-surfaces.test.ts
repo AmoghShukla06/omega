@@ -42,12 +42,12 @@ function fixture(store: MemoryStore, setting?: boolean) {
 describe("direct surfaces stay default-off and byte-identical", () => {
   it("pins reviewed CLI search and web lookup source bytes", async () => {
     // Guards one behaviour: CLI `memory search` and the web GET /api/memory lookup run without answer-time selection.
-    // Reviewed on the OME-1281 tree: memorySearch calls store.search(queryInput) with one argument (in multi-tenant
-    // tenancy, the memoryCallerQuery copy of it) and no selection; the `search` dispatch only adds the OME-1160
+    // Reviewed on the tree: memorySearch calls store.search(queryInput) with one argument (in multi-tenant
+    // tenancy, the memoryCallerQuery copy of it) and no selection; the `search` dispatch only adds the
     // selector aliases; GET /api/memory calls handleMemory -> memory.list(). The pin hashes those four spans, cut by
     // their own opening line and closing brace, so an edit elsewhere in either file (another subcommand, an import)
     // leaves it green, while an edit to a span fails here and the span is reviewed again and re-pinned.
-    // OME-371 brief: "Narrow the pin to the bytes the test means to guard (the reviewed search and lookup functions:
+    // brief: "Narrow the pin to the bytes the test means to guard (the reviewed search and lookup functions:
     // extract their source text by function boundaries, hash only that)". The whole-file sha it replaces was stale.
     // The integration cases below enforce that neither surface invokes the configured selector.
     const span = (file: string, text: string, opener: string): string => {

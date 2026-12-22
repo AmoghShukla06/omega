@@ -4,7 +4,7 @@ import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 
 /**
- * OME-1160: chat's `/memory search` names the ranking in user terms instead of the raw strategy label
+ * chat's `/memory search` names the ranking in user terms instead of the raw strategy label
  * (`law      : focused (auto)`); `--json` keeps the strategy fields. Synthetic records only.
  */
 
@@ -39,7 +39,7 @@ async function searchOutput(law: NonNullable<MemorySearchResult["strategy"]>, js
   return buffer.join("");
 }
 
-describe("OME-1160: /memory search names its ranking in user terms", () => {
+describe("/memory search names its ranking in user terms", () => {
   it("an automatic ranking with no cue reads as a question shape", async () => {
     const text = await searchOutput({ strategy: "focused", selection: "auto", why: "no shape cue", matched: [] });
 

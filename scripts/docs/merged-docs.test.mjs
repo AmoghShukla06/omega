@@ -50,7 +50,7 @@ test("the README carries the provider and tracing contracts into its new structu
   for (const provider of ["Azure OpenAI", "Amazon Bedrock", "Cohere", "IBM watsonx.ai", "SAP AI Core", "models.dev"]) {
     assert.ok(readme.includes(provider), `missing provider: ${provider}`);
   }
-  for (const setting of ["FI_API_KEY", "FI_SECRET_KEY", "OMEGA_FI_TRACING=off", "OMEGA_FI_CAPTURE_CONTENT=false"]) {
+  for (const setting of ["FI_API_KEY", "FI_SECRET_KEY", "OMEGA_FI_TRACING=off", "OMEGA_FI_CAPTURE_CONTENT=true"]) {
     assert.ok(readme.includes(setting), `missing tracing setting: ${setting}`);
   }
   assert.match(readme, /any `vendor:model` string/);

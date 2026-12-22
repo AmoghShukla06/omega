@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { startBridgeProcess } from "@omega/studio-adapter-bridge";
 
-vi.mock("node:child_process", () => ({ spawn: vi.fn(() => Object.assign(new EventEmitter(), { pid: 12345 })) }));
+vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<typeof import("node:child_process")>()), spawn: vi.fn(() => Object.assign(new EventEmitter(), { pid: 12345 })) }));
 describe.skipIf(process.env["OMEGA_CLOUD_PROCESS_TESTS"] === undefined || process.platform !== "linux")("bridge group signal failures", () => {
   for (const event of ["settle", "owner-exit"] as const) it(`R13-ORPHAN-F4 ${event} tolerates EPERM and resolves exited`, async () => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-group-eperm-"));

@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/workflows-and-durable-runs.md": {
-      "packages/cli/src/cli-main.ts:2002-2016": [{ "text": "// vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.", "sha": "31d2691ba7d7" }],
-      "packages/cli/src/cli-main.ts:5038-5063": [{ "text": "`Kind: ${input.record.kind}`,", "sha": "914ee4f84548" }],
-      "packages/cli/src/cli-main.ts:5201-5210": [{ "text": "// A shared alias cannot select a gate. Preserve the approver-policy refusal for ambiguous listed steps.", "sha": "0ed2657e5603" }],
-      "packages/core/src/durable-task-journal-store.ts:606-632": [{ "text": "const retryingPreExecutionMediaDenial =", "sha": "5658eca52f18" }, { "text": "const retryingPreExecutionMediaDenial =", "sha": "5658eca52f18" }],
+      "packages/cli/src/cli-main.ts:2043-2057": [{ "text": "// vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.", "sha": "31d2691ba7d7" }],
+      "packages/cli/src/cli-main.ts:5079-5104": [{ "text": "`Kind: ${input.record.kind}`,", "sha": "914ee4f84548" }],
+      "packages/cli/src/cli-main.ts:5242-5251": [{ "text": "// A shared alias cannot select a gate. Preserve the approver-policy refusal for ambiguous listed steps.", "sha": "0ed2657e5603" }],
+      "packages/core/src/durable-task-journal-store.ts:685-724": [{ "text": "const retryingPreExecutionMediaDenial =", "sha": "c3e8fa1dd929" }, { "text": "const retryingPreExecutionMediaDenial =", "sha": "c3e8fa1dd929" }],
       "packages/core/src/durable-task.ts:2293-2304": [{ "text": "export function omegaDurableTaskStepIdempotencyKey(input: {", "sha": "9e676f710e3b" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:342-357": [{ "text": "recordSpend: (delta) => {", "sha": "aabfb7250ba5" }],
       "packages/core/src/runs-supervision.ts:134-151": [{ "text": "private async renewLease(): Promise<void> {", "sha": "c40924bde622" }],
@@ -16,10 +16,10 @@
       "packages/core/src/runs.ts:2118-2125": [{ "text": "}", "sha": "881408627b8a" }],
       "packages/core/src/runs.ts:2248-2253": [{ "text": "if (isTerminal(record.status)) {", "sha": "8bfc731f296e" }],
       "packages/core/src/workflow.ts:1493-1496": [{ "text": "for (let superstep = seed.startSuperstep; current.length > 0; superstep += 1) {", "sha": "35353edaea62" }],
-      "packages/core/src/workflow.ts:3155-3177": [{ "text": "private resolveAgent(node: AgentWorkflowNode): AgentSpec {", "sha": "ba99e0315727" }],
-      "packages/core/src/workflow.ts:3926-3975": [{ "text": "function executeWaitNode(", "sha": "07b51587bd68" }],
-      "packages/core/src/workflow.ts:4157-4166": [{ "text": "function workflowControlValue(input: AgentWorkflowRunInput, bagName: string, primaryKey: string, fallbackKey: string): JsonValue | undefined {", "sha": "9ec699eb9336" }],
-      "packages/core/src/workflow.ts:4452-4465": [{ "text": "function validateResumeCheckpoint(workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint): void {", "sha": "1c83c18c7005" }],
+      "packages/core/src/workflow.ts:3165-3187": [{ "text": "private resolveAgent(node: AgentWorkflowNode): AgentSpec {", "sha": "ba99e0315727" }],
+      "packages/core/src/workflow.ts:3936-3985": [{ "text": "function executeWaitNode(", "sha": "07b51587bd68" }],
+      "packages/core/src/workflow.ts:4167-4176": [{ "text": "function workflowControlValue(input: AgentWorkflowRunInput, bagName: string, primaryKey: string, fallbackKey: string): JsonValue | undefined {", "sha": "9ec699eb9336" }],
+      "packages/core/src/workflow.ts:4462-4475": [{ "text": "function validateResumeCheckpoint(workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint): void {", "sha": "1c83c18c7005" }],
       "packages/core/src/workflow.ts:904": [{ "text": "this.maxSupersteps = options.maxSupersteps ?? 64;", "sha": "ec003a0b2236" }],
       "packages/core/src/workflow.ts:967-971": [{ "text": "private async runGraph(workflow: AgentWorkflow, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {", "sha": "c252092d1b52" }]
     }

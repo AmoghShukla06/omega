@@ -159,7 +159,7 @@ describe("adapter file uploads", () => {
     expect(await sendFile(refusal(500, { message: "oops", code: 2 }), "1", pdf)).toMatchObject({ success: false, retryable: true });
   });
 
-  describe("OME-74 polish", () => {
+  describe("polish", () => {
     const refusal = (status: number, error: Record<string, unknown>) => createWhatsAppAdapter({ accessToken: "fixture-token", phoneNumberId: "1",
       fetch: (async () => Response.json({ error }, { status })) as typeof fetch });
     const uploadError = (details?: unknown) => ({ message: "(#131053) Media upload error", type: "OAuthException", code: 131053,

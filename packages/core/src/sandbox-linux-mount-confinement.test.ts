@@ -90,7 +90,7 @@ describe("planLinuxMountConfinement", () => {
     expect(LINUX_MOUNT_HOME_SECRET_PATHS).toEqual(SANDBOX_DEFAULT_HOME_SECRET_PATHS);
   });
 
-  it("hides all 17 classic home credential stores plus Omega vault stores and removes them from readOnly (OME-1579)", async () => {
+  it("hides all 17 classic home credential stores plus Omega vault stores and removes them from readOnly", async () => {
     const home = await scratch("omega-linuxns-all-secrets-");
     const dirs = [
       ".ssh", ".aws", ".gnupg", ".config/gcloud", ".kube",

@@ -90,7 +90,7 @@ served by `thread-stream.ts` on the existing run engine, with no run state of it
   stops reading pauses Studio's stream (backpressure), so Studio's per-reader cap applies.
 - **Limit.** The run part of `seq` is the run's order among the thread's runs, so deleting or rolling back a run renumbers
   the runs after it, and a cursor taken before that is stale.
-- **WebSocket (OME-1063, `thread-stream-ws.ts`).** A `GET` upgrade on `/threads/{id}/stream/events` (`Upgrade: websocket`)
+- **WebSocket (`thread-stream-ws.ts`).** A `GET` upgrade on `/threads/{id}/stream/events` (`Upgrade: websocket`)
   is taken by the front server's `shouldUpgradeCallback` (Node.js 22.21 or later; on an older Node.js, and for any GET that is
   not that upgrade, the mount answers a fixed 405 before any credential check). Nothing on the socket is decided by the socket:
   each operation is re-issued, with the handshake's headers (less hop-by-hop, WebSocket, `Idempotency-Key` and

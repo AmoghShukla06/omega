@@ -1,4 +1,4 @@
-// serve ask_agent (OME-72 step 5 words): one status per state on a served chat turn. A limit stop (ask_run_limit) is
+// serve ask_agent (step 5 words): one status per state on a served chat turn. A limit stop (ask_run_limit) is
 // `not_sent` in the tool's result the model reads, the trace event (agent.ask.not_sent), the calls route and the trace
 // tree; a refusal by the asked agent's settings is `refused` in all four (agent.ask.refused). Deterministic:
 // functionModel scripted per agent id, in-process Studio serve, in-memory trace sink.

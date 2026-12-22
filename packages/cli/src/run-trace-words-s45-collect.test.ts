@@ -12,7 +12,7 @@ const ASK = { status: "timed_out", code: "ask_timeout", open: true, runId: "run-
 const STOPPED = "stopped waiting; answer can be collected later";
 const COLLECT = `${STOPPED} · collect it: ask_agent_result {"askId":"${ASK_ID}"} in the same thread`;
 
-describe("OME-72 S5 CLI collect hint", () => {
+describe("S5 CLI collect hint", () => {
   it("run-trace words include the ask id when the stopped ask has one", () => {
     const expected = `asked run run-travel  Travel Desk  ${COLLECT}  ask call send-1`;
     expect(runAskedLines({ askCalls: [{ callId: "send-1", toolName: "ask_agent", ask: ASK, result: { askId: ASK_ID } }] })).toEqual([expected]);

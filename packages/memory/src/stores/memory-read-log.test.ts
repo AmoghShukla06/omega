@@ -110,7 +110,7 @@ describe.each(KINDS)("read access log (%s store)", (kind) => {
     for (const options of [accessor, inherited]) {
       const store = (kind === "memory"
         ? new InMemoryMemoryStore(options)
-        : new FileMemoryStore(path.join(await scratch(), "memory.json"), Object.assign(options, { encryption: false }))) as unknown as ReadLogStore; // OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; the file case is a clear store, as open() builds
+        : new FileMemoryStore(path.join(await scratch(), "memory.json"), Object.assign(options, { encryption: false }))) as unknown as ReadLogStore; // (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; the file case is a clear store, as open() builds
       const one = await store.put({ ...base, content: "alpha" });
       await store.get(one.id);
       expect(await store.readAccessLog()).toHaveLength(1);

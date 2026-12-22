@@ -1,4 +1,4 @@
-// OME-1339 F1: C+ assembled mode under a token budget. With factResolve on, fact resolution runs before the
+// F1: C+ assembled mode under a token budget. With factResolve on, fact resolution runs before the
 // pack is budgeted, the resolved-facts section's tokens are reserved (capped at a share of the token budget),
 // cited records are kept in the pack, a section that does not fit its share is trimmed group by group before it
 // is dropped, the newest-wins contract wording appears only with the section, and an agent spec's factResolve
@@ -13,11 +13,12 @@ import { functionModel } from "./testing/scripted-model.js";
 import type { AgentSpec, ContextPack, MemoryRecord, ModelRequest, RuntimeContext } from "./types.js";
 
 const PINS: Record<string, string> = {
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
+  // Re-pinned on next-core-10 e9330b89 after search, context-pack, and planner changes; write/ingest pins stay byte-identical.
   // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
-  optionsAbsent: "50b5960f412063e248bb771da7df291cace2e2cbe37a558c5f9281c09fbd0fbc",
-  // Re-pinned for the OME-1337/1338 cplay conflict/cardinality contract and resolved memory header wording; optionsAbsent stays byte-identical.
-  // Re-pinned on next-core-10 e9330b89 after OME-1345/1346/1347 search, context-pack, and planner changes; write/ingest pins stay byte-identical.
+  // Re-pinned for #627 RUNTIME_DEFAULT_RECALL.limit bump (10 -> 12).
+  optionsAbsent: "e606d57c15c033e4bcd338352d9dab81fd1226dad770361db2f9a97f7a3c6c30",
+  // Re-pinned for the cplay conflict/cardinality contract and resolved memory header wording; optionsAbsent stays byte-identical.
+  // Re-pinned on next-core-10 e9330b89 after search, context-pack, and planner changes; write/ingest pins stay byte-identical.
   // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
   largeBudgetOptionsOn: "8d7a107c9f2a0a565f555ae347b65f50b57b6c642f4e46fc2bfc042913fe0ea0"
 };
@@ -116,7 +117,7 @@ function trimmedOf(pack: ContextPack): number | undefined {
 
 const STATION_QUESTION = "Where is Station Alder located?";
 
-describe("OME-1339 F1: resolved facts kept under a token budget (factResolve on)", () => {
+describe("F1: resolved facts kept under a token budget (factResolve on)", () => {
   it("a budget where the whole section is dropped keeps a trimmed section with the question's subject, within the budget", async () => {
     const { memory, newer } = await seedStations();
     const extractor = stationExtractor();

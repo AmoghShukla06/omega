@@ -49,7 +49,7 @@ export interface ChatMemoryToolsDeps {
   /** Use for chat surfaces whose active session can change after tools are registered. */
   readonly getSessionId?: () => string | undefined;
   /**
-   * OME-1160: the chat's `--user`. With it, `remember` writes scope "user" with this owner inside the project and
+   * the chat's `--user`. With it, `remember` writes scope "user" with this owner inside the project and
    * skips the brain copy (it holds no owner); recall and forget search user scope too, as this owner.
    */
   readonly userId?: string;
@@ -57,6 +57,19 @@ export interface ChatMemoryToolsDeps {
 export const ASSISTANT_REMEMBER_ORIGIN = "assistant-remember-tool";
 const AUTO_EVENT_TIME_WARNING = "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED";
 const OFF_WORDS = new Set(["false", "off", "0", "no"]);
+const POISON_MEMORY_REFUSAL =
+  "Memory store refused instruction-shaped content; state it as a fact instead (for example, \"prefers pnpm\").";
+
+function isPoisonMemoryWriteBlocked(error: unknown): boolean {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")
+    || (error as { readonly code?: unknown }).code !== "MEMORY_WRITE_BLOCKED") {
+    return false;
+  }
+  const blockedBy = (error as { readonly blockedBy?: unknown }).blockedBy;
+  return Array.isArray(blockedBy) && blockedBy.some((detector) => (
+    typeof detector === "string" && detector.startsWith("poison.")
+  ));
+}
 
 /**
  * The conversation event-time switch, ON unless the caller clearly turned it off. Reads the own property descriptor
@@ -190,7 +203,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           fact: {
             type: "string",
             description: "A clear standalone sentence."
-          }, replaces: { type: "array", items: { type: "string" } } // OME-1160: the ids, from recall, of the facts this one corrects
+          }, replaces: { type: "array", items: { type: "string" } } // the ids, from recall, of the facts this one corrects
         },
         required: ["fact"],
         additionalProperties: false
@@ -202,7 +215,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         idempotent: false,
         openWorld: false,
         risk: "low",
-        approval: { mode: "never", reason: "Writes a durable fact to Omega's local memory store (no shell/file/network)." },
+        approval: { mode: "never", reason: "Writes a durable fact to local memory; replacing existing facts or writing after untrusted reads requires approval." },
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
@@ -229,17 +242,23 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           );
         }
         const envelope = eventTime === "on" && !hasEnvelope && fact.length <= MAX_EVENT_TIME_FACT_CHARS ? proposeEventTimeEnvelope(fact, recordedAt) : undefined;
-        const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; // OME-1160: a live identical fact of this binding is not stored twice
-        const stored = await deps.memory.put({
-          scope: userId !== undefined ? "user" : "workspace",
-          ...(userId !== undefined ? { ownerId: userId } : {}),
-          agentId: deps.agentId,
-          workspaceId: deps.workspaceId,
-          content: fact,
-          tags: ["user-fact", "conversation"],
-          importance: 0.9,
-          metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
-        });
+        const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; // a live identical fact of this binding is not stored twice
+        let stored: MemoryRecord;
+        try {
+          stored = await deps.memory.put({
+            scope: userId !== undefined ? "user" : "workspace",
+            ...(userId !== undefined ? { ownerId: userId } : {}),
+            agentId: deps.agentId,
+            workspaceId: deps.workspaceId,
+            content: fact,
+            tags: ["user-fact", "conversation"],
+            importance: 0.9,
+            metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
+          });
+        } catch (error) {
+          if (!isPoisonMemoryWriteBlocked(error)) throw error;
+          return { ok: false, remembered: fact, error: POISON_MEMORY_REFUSAL };
+        }
         // D3 — DO NOT REPORT "done" OVER A LOST WRITE. `put()` resolving is not proof the record is
         // durable: with the old last-writer-wins flush a concurrent writer could erase this fact while
         // this card still rendered "stored", which is worse than the loss itself because it destroys the
@@ -261,7 +280,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
               "Another writer may have overwritten it. Tell the user it was not saved and try again."
           };
         }
-        // OME-1160: a user's fact gets no brain copy; that copy holds no owner, so an erase by owner would miss it.
+        // a user's fact gets no brain copy; that copy holds no owner, so an erase by owner would miss it.
         if (deps.brain !== undefined && userId === undefined) {
           await deps.brain
             .contribute({
@@ -279,10 +298,10 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           // store's write gate. Masking is never silent: `masked` names the fields and kinds (never the values), and the
           // chat's masked-write line counts this write (memory-masked-notice.ts).
           remembered: stored.content, ...(replaced.length > 0 ? { replaced } : {}),
-          ...rememberToolMaskedFields(stored), ...rememberToolSecretsField(fact), // OME-1160: the secret markers the model copied into `fact`, read from the input
+          ...rememberToolMaskedFields(stored), ...rememberToolSecretsField(fact), // the secret markers the model copied into `fact`, read from the input
           // Say WHICH check passed. A store that cannot read past its own cache gets an honest weaker
           // claim rather than a borrowed strong one.
-          note: userId !== undefined ? rememberUserNote(deps.workspaceId, userId, durability.checkedAgainst) : // OME-1160: whose memory
+          note: userId !== undefined ? rememberUserNote(deps.workspaceId, userId, durability.checkedAgainst) : // whose memory
             durability.checkedAgainst === "disk"
               ? "stored and read back from disk — project memory; view with /memory"
               : "stored (this store cannot verify durability past its own cache) — project memory; view with /memory"
@@ -318,7 +337,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
       async execute(input) {
         const query = requiredStringArg(input, "query");
         if (isTooBroadQuery(query)) {
-          // OME-1135: only common words name no topic; earlier conversations are read with session_search instead.
+          // only common words name no topic; earlier conversations are read with session_search instead.
           const next = "Name a topic word; for earlier conversations call session_search with recent: true.";
           return { ok: false, found: 0, reason: "query_too_broad", detail: "name a topic word; for earlier conversations call session_search with recent: true", refusal: { ...queryTooBroadRefusal(next) } };
         }
@@ -426,7 +445,7 @@ function forgetErasedNote(unverified: ReadonlySet<ForgetUnverifiedCause>): strin
 }
 
 /**
- * OME-1160: the remember note for a chat user's fact. It names whose memory the fact went to (the user's own records in
+ * the remember note for a chat user's fact. It names whose memory the fact went to (the user's own records in
  * the project), so the model does not report a per-user write as saved to the project's memory.
  */
 function rememberUserNote(project: string, userId: string, checkedAgainst: string | undefined): string {
@@ -436,7 +455,7 @@ function rememberUserNote(project: string, userId: string, checkedAgainst: strin
     : `${where}; this store cannot verify durability past its own cache; view with /memory`;
 }
 
-// OME-1160 (Console memory step 10): a correction is stored as a link. `recall` answers each fact's id, and `remember` with
+// (Console memory step 10): a correction is stored as a link. `recall` answers each fact's id, and `remember` with
 // `replaces` writes the newer fact with `metadata.supersedes`, the link Core's memory_remember and the run memory PATCH
 // write: the older fact stays stored, recall serves the newer one, and the records view marks the older one replaced.
 // Appended so no line above moves.
@@ -480,7 +499,7 @@ function replacesRefusal(): JsonObject {
   };
 }
 
-// OME-1160: a re-save of a fact this binding holds LIVE writes nothing. At the end so that no line above it moves (the docs
+// a re-save of a fact this binding holds LIVE writes nothing. At the end so that no line above it moves (the docs
 // cite this file by line number).
 import { MEMORY_TEMPORAL_METADATA_KEY } from "@omega/memory";
 import { supersededMemoryIds } from "@omega/memory/machinery";

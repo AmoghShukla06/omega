@@ -1,5 +1,5 @@
 /**
- * OME-1160 — `omega chat --user <id>` (alias `--user-id`): one user's memory and saved sessions inside one project.
+ * `omega chat --user <id>` (alias `--user-id`): one user's memory and saved sessions inside one project.
  *
  * The project (`--project`) stays the outer boundary. With a user named:
  *  - every RunInput the chat builds carries `userId`, so automatic writes stamp the owner and recall carries it;

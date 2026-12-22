@@ -52,7 +52,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks any stored Anthropic OAuth token as quarantined", async () => {
+  it("status redacts every secret and treats an Anthropic OAuth token as usable", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
@@ -65,7 +65,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toContain("not used, kept in quarantine");
+    expect(out.text()).not.toContain("not used, kept in quarantine");
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -117,56 +117,52 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth connects via the local Claude Code CLI (no browser PKCE, no stored Claude token, saves claude-code default)", async () => {
+  it("login --anthropic --oauth runs the Anthropic PKCE flow and stores OAuth tokens", async () => {
     const out = capture();
-    const err = capture();
     const opened: string[] = [];
-    let fetched = 0;
-    const code = await authCommand(["login", "--anthropic", "--oauth"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
       ...io(),
       stdout: out.stdout,
-      stderr: err.stdout,
       isTty: true,
-      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-      probeClaudeCodeAuth: async () => ({
-        installed: true,
-        binaryPath: "/usr/local/bin/claude",
-        loggedIn: true,
-        subscriptionType: "max"
-      }),
-      fetch: (async () => {
-        fetched += 1;
-        throw new Error("no network request");
-      }) as unknown as typeof fetch,
-      openBrowser: (url) => { opened.push(url); }
+      fetch: (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ access_token: "anthropic-oauth-access", refresh_token: "anthropic-oauth-refresh", expires_in: 3600 }),
+        text: async () => ""
+      })) as unknown as typeof fetch,
+      openBrowser: (url) => { opened.push(url); },
+      autoCallback: (url) => ({ code: "auth-code", state: new URL(url).searchParams.get("state") ?? "" })
     });
     expect(code).toBe(0);
-    expect(opened).toEqual([]);
-    expect(fetched).toBe(0);
-    expect(out.text()).toContain("Claude Code found: /usr/local/bin/claude (signed in · max)");
-    expect(out.text()).toContain("omega chat --backend claude-code");
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toContain("claude.ai/oauth/authorize");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.credentials.anthropic).toBeUndefined();
-    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("claude-code");
+    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
+    expect(cfg.credentials.anthropic?.secret.reveal()).toBe("anthropic-oauth-access");
   });
 
-  it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
+  it("login --anthropic --reuse imports the Claude Code credential read-only", async () => {
     const out = capture();
-    const code = await authCommand(["login", "--anthropic", "--reuse"], {
+    const code = await authCommand(["login", "--anthropic", "--reuse", "--accept-subscription-terms"], {
       ...io(),
       stdout: out.stdout,
-      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-      probeClaudeCodeAuth: async () => ({
-        installed: true,
-        binaryPath: "/usr/local/bin/claude",
-        loggedIn: true,
-        subscriptionType: "pro"
+      readClaudeCode: async () => ({
+        ok: true,
+        origin: "/tmp/.claude/.credentials.json",
+        credential: {
+          vendor: "anthropic",
+          authMode: "oauth",
+          secret: new RedactedSecret("claude-imported-access", "anthropic-oauth"),
+          refreshToken: new RedactedSecret("claude-imported-refresh", "anthropic-refresh"),
+          source: "reuse"
+        }
       })
     });
     expect(code).toBe(0);
-    expect(out.text()).toContain("omega code-worker chat --provider claude-code");
+    expect(out.text()).toContain("Imported anthropic oauth credential");
+    expect(out.text()).toContain("read-only");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.credentials.anthropic).toBeUndefined();
+    expect(cfg.credentials.anthropic?.secret.reveal()).toBe("claude-imported-access");
   });
 
   it("login --claude-code works as a flag and --key claude-code does not hijack openai login", async () => {
@@ -195,170 +191,22 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.openai?.secret.reveal()).toBe("claude-code");
   });
 
-  it("login --reuse replaces a quarantined anthropic default, warns on project chat.config.json override, and logout --claude-token repairs config.json", async () => {
-    const isolatedEnv = { OMEGA_HOME: home, HOME: home } as NodeJS.ProcessEnv;
-    const store = new OmegaConnectStore({ dir: home });
-    await store.setCredential({
-      vendor: "anthropic",
-      authMode: "oauth",
-      secret: new RedactedSecret("test-quarantined-oauth-fixture", "anthropic-oauth"),
-      source: "login",
-      meta: { oauthFlow: "anthropic-pkce" }
+  it("omega login --reuse without a vendor keeps the local Claude Code route", async () => {
+    const out = capture();
+    const code = await loginCommand(["--reuse"], {
+      ...io(),
+      stdout: out.stdout,
+      isTty: true,
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/usr/local/bin/claude",
+        loggedIn: true,
+        subscriptionType: "max"
+      })
     });
-    writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
-    const ws = mkdtempSync(path.join(tmpdir(), "omega-proj-override-"));
-    try {
-      mkdirSync(path.join(ws, ".omega"), { recursive: true });
-      writeFileSync(
-        path.join(ws, ".omega", "chat.config.json"),
-        JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }),
-        "utf8"
-      );
-      const out = capture();
-      const code = await loginCommand(["--reuse"], {
-        ...io({ env: isolatedEnv }),
-        stdout: out.stdout,
-        workspaceRoot: ws,
-        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-        probeClaudeCodeAuth: async () => ({
-          installed: true,
-          binaryPath: "/usr/local/bin/claude",
-          loggedIn: true,
-          subscriptionType: "max"
-        })
-      });
-      expect(code).toBe(0);
-      const upgradedCfg = JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as { backend?: string; model?: string };
-      expect(upgradedCfg.backend).toBe("claude-code");
-      expect(upgradedCfg.model).toBe(CLAUDE_CODE_DEFAULT_MODEL);
-      expect(out.text()).toContain("chat.config.json");
-      expect(out.text()).toContain("overrides backend to \"anthropic\"");
-
-      // Other sign-in paths (e.g. OpenAI API key) also replace a broken quarantined anthropic default.
-      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
-      expect(
-        await loginCommand(["openai", "--api-key", "--key", "sk-openai-upgrade-fixture"], {
-          ...io({ env: isolatedEnv }),
-          stdout: capture().stdout
-        })
-      ).toBe(0);
-      const openaiCfg = JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")) as { backend?: string; model?: string };
-      expect(openaiCfg.backend).toBe("openai");
-      expect(openaiCfg.model).toBe(DEFAULT_MODELS.openai);
-      await store.clearCredential("openai");
-
-      // Also verify `auth logout --claude-token --yes` repairs a stale anthropic default in config.json.
-      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
-      const outLogout = capture();
-      const logoutCode = await authCommand(["logout", "--claude-token", "--yes"], {
-        ...io({ env: isolatedEnv }),
-        stdout: outLogout.stdout
-      });
-      expect(logoutCode).toBe(0);
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBeUndefined();
-
-      // Positive repair case for `auth logout --anthropic --yes` when only a quarantined token existed.
-      await store.setCredential({
-        vendor: "anthropic",
-        authMode: "oauth",
-        secret: new RedactedSecret("test-quarantined-anthropic-logout", "anthropic-oauth"),
-        source: "login",
-        meta: { oauthFlow: "anthropic-pkce" }
-      });
-      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
-      expect(await authCommand(["logout", "--anthropic", "--yes"], { ...io({ env: isolatedEnv }), stdout: capture().stdout })).toBe(0);
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBeUndefined();
-
-      // An env-only or stored API-key anthropic default must NOT be overwritten by login --reuse or logout --claude-token.
-      writeFileSync(path.join(home, "config.json"), JSON.stringify({ backend: "anthropic", model: "claude-opus-5-5" }), "utf8");
-      const outEnvUser = capture();
-      const envUserCode = await loginCommand(["--reuse"], {
-        ...io({ env: { ...isolatedEnv, ANTHROPIC_API_KEY: "test-env-anthropic-key" } as NodeJS.ProcessEnv }),
-        stdout: outEnvUser.stdout,
-        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-        probeClaudeCodeAuth: async () => ({
-          installed: true,
-          binaryPath: "/usr/local/bin/claude",
-          loggedIn: true,
-          subscriptionType: "max"
-        })
-      });
-      expect(envUserCode).toBe(0);
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
-
-      await store.setCredential({
-        vendor: "anthropic",
-        authMode: "apiKey",
-        secret: new RedactedSecret("test-stored-anthropic-key", "anthropic-apiKey"),
-        source: "manual"
-      });
-      const outNoopLogout = capture();
-      expect(await authCommand(["logout", "--claude-token", "--yes"], { ...io({ env: isolatedEnv }), stdout: outNoopLogout.stdout })).toBe(0);
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
-
-      // A stale quarantined token alongside a usable fallback Anthropic credential (env, keyring, or anthropic.key)
-      // must NOT overwrite or clear config.json's `backend: "anthropic"` during login --reuse or logout.
-      await store.setCredential({
-        vendor: "anthropic",
-        authMode: "oauth",
-        secret: new RedactedSecret("test-quarantined-with-env-fallback", "anthropic-oauth"),
-        source: "login",
-        meta: { oauthFlow: "anthropic-pkce" }
-      });
-      const envFallback = { ...isolatedEnv, ANTHROPIC_API_KEY: "test-env-anthropic-key" } as NodeJS.ProcessEnv;
-      expect(
-        await loginCommand(["--reuse"], {
-          ...io({ env: envFallback }),
-          stdout: capture().stdout,
-          locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-          probeClaudeCodeAuth: async () => ({
-            installed: true,
-            binaryPath: "/usr/local/bin/claude",
-            loggedIn: true,
-            subscriptionType: "max"
-          })
-        })
-      ).toBe(0);
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
-      expect(
-        await authCommand(["logout", "--claude-token", "--yes"], { ...io({ env: envFallback }), stdout: capture().stdout })
-      ).toBe(0);
-      expect((await store.load()).credentials.anthropic).toBeUndefined();
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
-
-      // Same guard for a keyring-only Anthropic API-key fallback (`auth.json`).
-      await store.setCredential({
-        vendor: "anthropic",
-        authMode: "oauth",
-        secret: new RedactedSecret("test-quarantined-with-keyring-fallback", "anthropic-oauth"),
-        source: "login",
-        meta: { oauthFlow: "anthropic-pkce" }
-      });
-      saveProviderCredential({ provider: "anthropic", authMethod: "api_key", accessToken: "test-keyring-anthropic-key" }, isolatedEnv);
-      expect(
-        await authCommand(["logout", "--claude-token", "--yes"], { ...io({ env: isolatedEnv }), stdout: capture().stdout })
-      ).toBe(0);
-      expect((await store.load()).credentials.anthropic).toBeUndefined();
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
-
-      // Same guard for a key-file fallback (`<home>/anthropic.key`) with `auth logout --anthropic --yes`.
-      rmSync(path.join(home, "auth.json"), { force: true });
-      await store.setCredential({
-        vendor: "anthropic",
-        authMode: "oauth",
-        secret: new RedactedSecret("test-quarantined-with-keyfile-fallback", "anthropic-oauth"),
-        source: "login",
-        meta: { oauthFlow: "anthropic-pkce" }
-      });
-      writeFileSync(path.join(home, "anthropic.key"), "test-keyfile-anthropic-key\n", "utf8");
-      expect(
-        await authCommand(["logout", "--anthropic", "--yes"], { ...io({ env: isolatedEnv }), stdout: capture().stdout })
-      ).toBe(0);
-      expect((await store.load()).credentials.anthropic).toBeUndefined();
-      expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8")).backend).toBe("anthropic");
-    } finally {
-      rmSync(ws, { recursive: true, force: true });
-    }
+    expect(code).toBe(0);
+    expect(out.text()).toContain("omega chat --backend claude-code");
   });
 
   it("login --openai --oauth (EXPERIMENTAL): runs the flow, captures the ChatGPT account id from the id_token", async () => {
@@ -591,31 +439,24 @@ describe("omega login (smooth entry point)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic).toBeUndefined();
   });
 
-  // F-033 then F-L04-03: the picker used to read Claude Code's Keychain item / ~/.claude credentials file.
-  // It now never reads it, whichever option the operator picks.
-  it("picker: no choice reads Claude Code's credential store", async () => {
-    for (const answers of [["1"], ["2", ANTHRO_KEY]]) {
-      let reads = 0;
-      let i = 0;
-      await loginCommand([], {
-        ...io(),
-        isTty: true,
-        prompt: async () => answers[i++] ?? "",
-        openBrowser: () => undefined,
-        locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
-        probeClaudeCodeAuth: async () => ({
-          installed: true,
-          binaryPath: "/usr/local/bin/claude",
-          loggedIn: true,
-          subscriptionType: "pro"
-        }),
-        readClaude: async () => {
-          reads += 1;
-          return { ok: false, reason: "must not be read" };
-        }
-      } as AuthCommandIo);
-      expect(reads).toBe(0);
-    }
+  it("picker: the local Claude Code choice stays separate from the reusable credential import", async () => {
+    let i = 0;
+    const out = capture();
+    const code = await loginCommand([], {
+      ...io(),
+      stdout: out.stdout,
+      isTty: true,
+      prompt: async () => ["1"][i++] ?? "",
+      locateClaudeCode: () => ({ ok: true, path: "/usr/local/bin/claude" }),
+      probeClaudeCodeAuth: async () => ({
+        installed: true,
+        binaryPath: "/usr/local/bin/claude",
+        loggedIn: true,
+        subscriptionType: "pro"
+      })
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("omega chat --backend claude-code");
   });
 });
 
@@ -759,7 +600,7 @@ describe("omega setup (frictionless detection)", () => {
       expect.objectContaining({ backend: "google", source: "env", startCommand: "omega chat --backend google" })
     ]);
     expect(parsed.setupOnboarding.supportedVendors).toEqual(expect.arrayContaining([
-      expect.objectContaining({ vendor: "google", apiKeyEnv: "GEMINI_API_KEY", defaultModel: "gemini-2.5-flash", aliases: ["gemini"] }),
+      expect.objectContaining({ vendor: "google", apiKeyEnv: "GEMINI_API_KEY", defaultModel: "gemini-3.5-flash-lite", aliases: ["gemini"] }),
       expect.objectContaining({ vendor: "groq", apiKeyEnv: "GROQ_API_KEY" }),
       expect.objectContaining({ vendor: "openrouter", apiKeyEnv: "OPENROUTER_API_KEY" }),
       expect.objectContaining({ vendor: "xai", apiKeyEnv: "XAI_API_KEY", aliases: ["grok"] }),
@@ -812,7 +653,7 @@ describe("omega setup (frictionless detection)", () => {
     );
     expect(out.text()).toContain("Stored google API key.\n");
     // The store saved google as the default backend, so a bare `omega chat` uses it.
-    expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat\n");
+    expect(out.text()).toContain("Ready. Model: gemini-3.5-flash-lite (change with /model). Next: omega chat\n");
   });
 
   it("headless --answers --dry-run --check emits setup parity receipts without writing or leaking secrets", async () => {
@@ -1114,5 +955,213 @@ describe("resolveConnectBackend", () => {
     const before = readFileSync(path.join(home, "connect.json"), "utf8");
     await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv });
     expect(readFileSync(path.join(home, "connect.json"), "utf8")).toBe(before);
+  });
+});
+
+describe("live API key verification on login and setup", () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-auth-verify-"));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("omega login openrouter rejects a 401 key, stores nothing, and never prints Backend ready", async () => {
+    const badKey = "bad-key-00000000";
+    const out = capture();
+    const err = capture();
+    const urls: string[] = [];
+    const mockFetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ error: { message: "User not found." } }), { status: 401 });
+    }) as typeof fetch;
+
+    const code = await loginCommand(["openrouter", "--api-key", "--key", badKey], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(1);
+    expect(urls).toEqual(["https://openrouter.ai/api/v1/key"]);
+    expect(err.text()).toContain("Rejected openrouter API key (HTTP 401");
+    expect(out.text()).not.toContain("Backend ready");
+    expect(`${out.text()}${err.text()}`).not.toContain(badKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openrouter).toBeUndefined();
+  });
+
+  it("omega login openrouter accepts a 200 key and prints verified + Backend ready", async () => {
+    const goodKey = "sk-or-v1-good-key-7777";
+    const out = capture();
+    const mockFetch = (async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://openrouter.ai/api/v1/key");
+      return new Response(JSON.stringify({ data: { label: "live" } }), { status: 200 });
+    }) as typeof fetch;
+
+    const code = await loginCommand(["openrouter", "--api-key", "--key", goodKey], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("Backend ready: openrouter");
+    expect(out.text()).toContain("API key verified with openrouter.");
+    expect(out.text()).not.toContain(goodKey);
+  });
+
+  it("omega login openrouter with OMEGA_OFFLINE=1 stores the key as unverified and does not claim Backend ready", async () => {
+    const out = capture();
+    const code = await loginCommand(["openrouter", "--api-key", "--key", "sk-or-v1-offline-9999"], {
+      stdout: out.stdout,
+      env: { OMEGA_HOME: home, OMEGA_OFFLINE: "1" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("could not verify openrouter API key (offline");
+    expect(out.text()).not.toContain("Backend ready");
+  });
+
+  it("omega login anthropic/openai with ANTHROPIC_BASE_URL/OPENAI_BASE_URL set never sends the key to the vendor host and stores it", async () => {
+    for (const [vendor, envName] of [["anthropic", "ANTHROPIC_BASE_URL"], ["openai", "OPENAI_BASE_URL"]] as const) {
+      const proxyKey = `proxy-key-${vendor}-12345678`;
+      const out = capture();
+      const err = capture();
+      const urls: string[] = [];
+      const mockFetch = (async (url: string | URL | Request) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify({ error: { message: "invalid x-api-key" } }), { status: 401 });
+      }) as typeof fetch;
+      const code = await loginCommand([vendor, "--api-key", "--key", proxyKey], {
+        stdout: out.stdout,
+        stderr: err.stdout,
+        env: { OMEGA_HOME: home, [envName]: "http://127.0.0.1:8317" } as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: home }),
+        isTty: false,
+        fetch: mockFetch
+      });
+      expect(code, `${vendor}: ${err.text()}`).toBe(0);
+      expect(urls).toEqual([]);
+      expect(err.text()).not.toContain("Rejected");
+      expect(`${out.text()}${err.text()}`).not.toContain(proxyKey);
+      const loaded = await new OmegaConnectStore({ dir: home }).load();
+      expect(loaded.credentials[vendor]?.secret.reveal()).toBe(proxyKey);
+    }
+  });
+
+  it("omega login openai stores a key the vendor answers 403 for (restricted key), saved unverified", async () => {
+    const restrictedKey = "sk-proj-restricted-key-4031";
+    const out = capture();
+    const err = capture();
+    const mockFetch = (async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://api.openai.com/v1/models");
+      return new Response(JSON.stringify({ error: { message: "You have insufficient permissions for this operation." } }), { status: 403 });
+    }) as typeof fetch;
+    const code = await loginCommand(["openai", "--api-key", "--key", restrictedKey], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      isTty: false,
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(err.text()).not.toContain("Rejected");
+    expect(out.text()).toContain("could not verify openai API key");
+    expect(out.text()).toContain("HTTP 403");
+    expect(`${out.text()}${err.text()}`).not.toContain(restrictedKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openai?.secret.reveal()).toBe(restrictedKey);
+  });
+
+  it("omega setup with OPENAI_BASE_URL set stores the key without calling the vendor host", async () => {
+    const proxyKey = "proxy-key-setup-87654321";
+    const out = capture();
+    const err = capture();
+    const answers = ["openai", proxyKey];
+    const urls: string[] = [];
+    const mockFetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response("{}", { status: 401 });
+    }) as typeof fetch;
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home, OPENAI_BASE_URL: "http://127.0.0.1:8317/v1" } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: home,
+      isTty: true,
+      prompt: async () => answers.shift() ?? "",
+      fetch: mockFetch
+    });
+    expect(code).toBe(0);
+    expect(urls).toEqual([]);
+    expect(out.text()).toContain("Stored openai API key");
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openai?.secret.reveal()).toBe(proxyKey);
+  });
+
+  it("omega setup rejects a 401 API key without storing it", async () => {
+    const badKey = "sk-or-v1-setup-bad-5555";
+    const out = capture();
+    const err = capture();
+    const answers = ["openrouter", badKey];
+    const mockFetch = (async () => new Response(JSON.stringify({ error: { message: "Invalid key" } }), { status: 401 })) as typeof fetch;
+
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      stderr: err.stdout,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: home,
+      isTty: true,
+      prompt: async () => answers.shift() ?? "",
+      fetch: mockFetch
+    });
+    expect(code).toBe(1);
+    expect(err.text()).toContain("Rejected openrouter API key (HTTP 401");
+    expect(out.text()).not.toContain("Stored openrouter API key");
+    expect(`${out.text()}${err.text()}`).not.toContain(badKey);
+    const loaded = await new OmegaConnectStore({ dir: home }).load();
+    expect(loaded.credentials.openrouter).toBeUndefined();
+  });
+});
+
+describe("GitHub Copilot editor login reuse", () => {
+  it("imports a read-only Copilot editor credential through auth login", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-copilot-auth-"));
+    try {
+      const store = new OmegaConnectStore({ dir: home });
+      const out = capture();
+      const code = await authCommand(["login", "--github-copilot", "--reuse", "--accept-subscription-terms"], {
+        stdout: out.stdout,
+        stderr: capture().stdout,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: false,
+        readCopilot: async () => ({
+          ok: true,
+          origin: "/fixture/apps.json",
+          credential: {
+            vendor: "github-copilot",
+            authMode: "oauth",
+            secret: new RedactedSecret("gho-editor-fixture", "github-copilot-oauth"),
+            source: "reuse"
+          }
+        })
+      });
+      expect(code).toBe(0);
+      expect(out.text()).toContain("Imported github-copilot oauth credential");
+      expect(out.text()).not.toContain("gho-editor-fixture");
+      expect((await store.load()).credentials["github-copilot"]?.secret.reveal()).toBe("gho-editor-fixture");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

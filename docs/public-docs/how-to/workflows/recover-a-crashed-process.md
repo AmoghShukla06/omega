@@ -129,7 +129,7 @@ export async function finishReport(harness: HarnessHandle) {
 
 <details><summary>Source</summary>
 
-A process is marked `stopped` or `failed` only when `main` returns or throws, or a verb on the process table stops it, and its workspace is removed in a `finally` block (`packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`). `fail` and `listProcesses` on the process kernel: `packages/core/src/harness-os/process/kernel.ts:301`, `packages/core/src/harness-os/process/kernel.ts:468`.
+A process is marked `stopped` or `failed` only when `main` returns or throws, or a verb on the process table stops it, and its workspace is removed in a `finally` block (`packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`). `fail` and `listProcesses` on the process kernel: `packages/core/src/harness-os/process/kernel.ts:308`, `packages/core/src/harness-os/process/kernel.ts:475`.
 
 </details>
 
@@ -163,7 +163,7 @@ The next boot found the killed writer still `running`, with the 204 tokens it ha
 
 <details><summary>Source</summary>
 
-`heartbeat` and `markStale`: `packages/core/src/harness-os/process/kernel.ts:248-262`, `packages/core/src/harness-os/process/kernel.ts:394-428`. A process with no heartbeat is measured from when it started: `packages/core/src/harness-os/process/budget.ts:71-78`. The quickstart's two runs: `examples/harness-os-quickstart/index.mjs:10-17`.
+`heartbeat` and `markStale`: `packages/core/src/harness-os/process/kernel.ts:255-269`, `packages/core/src/harness-os/process/kernel.ts:401-435`. A process with no heartbeat is measured from when it started: `packages/core/src/harness-os/process/budget.ts:71-78`. The quickstart's two runs: `examples/harness-os-quickstart/index.mjs:10-17`.
 
 </details>
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (verifier): in Raw JSON mode an amount of 5000 against the tool schema's maximum of 100 showed an
+// round 7 (verifier): in Raw JSON mode an amount of 5000 against the tool schema's maximum of 100 showed an
 // enabled "Approve EUR 5000 (was EUR 80)" and sent it. Raw JSON is checked against the tool's input schema as it is
 // typed, as the form is: a value the schema refuses blocks Approve (disabled, with the blocked sentence), Approve reads
 // "Approve with edits" (it names only a value the card considers valid), and a click sends nothing. A valid Raw JSON edit

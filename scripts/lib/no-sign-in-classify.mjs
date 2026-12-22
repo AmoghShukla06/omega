@@ -11,7 +11,7 @@
  *     is not a test stand-in. A stand-in is any file under the OS temp directory or the repo checkout,
  *     except one inside node_modules (an installed codex/claude package is the real CLI). A symlink
  *     is judged by the file it points to, never by where the link sits. Through a
- *     package runner (`npx`, `pnpm exec`, `pnpm dlx`, `npm exec`, `yarn dlx`, `bunx`) `codex`, `claude`,
+ *     package runner (`npx`, `pnpm exec`, `pnpm dlx`, `npm exec`/`exe`, `yarn dlx`, `bunx`) `codex`, `claude`,
  *     `@openai/codex` and `@anthropic-ai/claude-code` always count as the real CLI.
  * Launcher prefixes are looked through: `env [VAR=x] cmd`, `/usr/bin/env cmd`, `sudo`, `doas`, `time`,
  * `nice`, `nohup`, `exec`, `command`, `timeout`, `stdbuf`. `command -v codex` is a lookup, not a run.
@@ -58,7 +58,7 @@ const LAUNCHERS = new Map([
 const PACKAGE_RUNNERS = new Set(["npx", "pnpx", "bunx"]);
 const PACKAGE_MANAGER_RUNS = new Map([
   ["pnpm", new Set(["exec", "dlx"])],
-  ["npm", new Set(["exec", "x"])],
+  ["npm", new Set(["exec", "exe", "x"])], // npm runs the unique prefix `exe` as `exec`
   ["yarn", new Set(["exec", "dlx"])],
   ["bun", new Set(["x"])]
 ]);

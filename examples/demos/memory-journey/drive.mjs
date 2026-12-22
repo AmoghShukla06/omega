@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The Omega memory journey (MEMORY-AREA-JOURNEY-1129): `omega chat` in its default terminal UI, driven through
+// The Omega memory journey: `omega chat` in its default terminal UI, driven through
 // a pseudo-terminal one typed line at a time, with a caption per step, recorded as an asciicast v2 file, and a
 // value-free run log (journey.json). See README.md in this folder for the rig command.
 //
 //   node examples/demos/memory-journey/drive.mjs --scripted --cast .omega/demo/memory-journey.cast --log .omega/demo/journey.json
-//   OMEGA_MODEL_RELAY_URL=... node examples/demos/memory-journey/drive.mjs --model anthropic/claude-opus-5.5 --cast ... --log ...
+//   OMEGA_MODEL_BASE_URL=... node examples/demos/memory-journey/drive.mjs --model <provider/model-id> --cast ... --log ...
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +152,7 @@ const head = (() => {
   }
 })();
 const log = new JourneyLog(logFile, {
-  spec: "MEMORY-AREA-JOURNEY-1129",
+  spec: "memory-journey",
   head,
   model: scripted ? "scripted (loopback OpenAI-compatible endpoint, lib/scripted-model.mjs)" : modelId,
   surface: "omega chat, default terminal UI (inline), through packages/cli/scripts/tui-e2e/pty_bridge.py",

@@ -75,7 +75,7 @@ describe("SqliteMemoryStore snapshot scrub keeps a neighbour's data (P3-3)", () 
       const bundle = await store.exportSnapshot();
       await store.restoreSnapshot(createMemorySnapshotBundle({ ...bundle, operations: [...bundle.operations, entry] }), { replaceOperations: true });
       expect(JSON.stringify(await store.listOperations())).toContain(TAG);
-      // OME-69 v3.8 fold: the entry is one a replaceOperations restore carried into a store that held a log (writer F's store-held set, 0537f419 V4,
+      // v3.8 fold: the entry is one a replaceOperations restore carried into a store that held a log (writer F's store-held set, 0537f419 V4,
       // f3235d83 ruling 2), and its version ref of Ana names no organization (0537f419 V5 + fi-sec t51231 ruling): it is unattributable, so the erase
       // counts it (verified:false) and leaves it byte-identical, neighbour data included. Before the fold the erase rewrote it.
       const carried = JSON.stringify((await store.listOperations()).find((op) => op.id === entry.id));

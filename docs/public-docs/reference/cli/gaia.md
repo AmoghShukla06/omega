@@ -1,8 +1,9 @@
 # omega gaia
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega gaia`.
 
+<!-- verified-by: packages/cli/src/gaia-command.test.ts -->
 ```text
 omega gaia fetch --out <tasks.json> [--env <path>] [--max <n>]
 omega gaia run --tasks <tasks.json> [--env <path>] [--model <provider:model>] [--gemini-model <id>] [--max <n>] [--json]

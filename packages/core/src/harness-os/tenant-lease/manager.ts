@@ -114,6 +114,8 @@ export function createTenantLeaseManager(options: TenantLeaseManagerOptions): Te
   const onFenced = options.onFenced;
   const heldByTenant = new Map<string, HeldTenantLease>();
   let timer: ReturnType<typeof setInterval> | undefined;
+  /** True while a heartbeat's async renewals are still out; the next tick is skipped, never stacked. */
+  let heartbeatInFlight = false;
 
   function now(): number {
     const value = clock();
@@ -131,6 +133,36 @@ export function createTenantLeaseManager(options: TenantLeaseManagerOptions): Te
       acquiredAtMs: record.acquiredAtMs,
       expiresAtMs: record.expiresAtMs
     };
+  }
+
+  /**
+   * The heartbeat on a store with `renewAsync`: the process keeps running while the store answers. Each
+   * answer is applied only if the tenant is still held under the token that was renewed; a tenant
+   * released or re-acquired meanwhile is left as the newer call set it.
+   */
+  async function renewHeldAsync(renewAsync: NonNullable<TenantLeaseStore["renewAsync"]>): Promise<void> {
+    for (const [tenantId, held] of [...heldByTenant]) {
+      // Checked again before each send: a tenant released (or re-acquired) while an earlier renewal was
+      // out must not be renewed with its old token, which would hold the released lease for another TTL.
+      if (heldByTenant.get(tenantId)?.token !== held.token) {
+        continue;
+      }
+      let record: TenantLeaseRecord | undefined;
+      try {
+        record = await renewAsync.call(store, { tenantId, ownerId, token: held.token, nowMs: now(), ttlMs });
+      } catch {
+        // A transient store failure keeps the tenant; the next tick retries (same rule as renewAll).
+        continue;
+      }
+      if (heldByTenant.get(tenantId)?.token !== held.token) {
+        continue;
+      }
+      if (record === undefined) {
+        drop(tenantId, "renew_refused");
+        continue;
+      }
+      heldByTenant.set(tenantId, toHeld(record));
+    }
   }
 
   function drop(tenantId: string, reason: TenantLeaseLossReason): void {
@@ -271,6 +303,15 @@ export function createTenantLeaseManager(options: TenantLeaseManagerOptions): Te
         return;
       }
       timer = setInterval(() => {
+        const renewAsync = store.renewAsync;
+        if (renewAsync !== undefined) {
+          if (heartbeatInFlight) return;
+          heartbeatInFlight = true;
+          void renewHeldAsync(renewAsync).finally(() => {
+            heartbeatInFlight = false;
+          });
+          return;
+        }
         try {
           this.renewAll();
         } catch {

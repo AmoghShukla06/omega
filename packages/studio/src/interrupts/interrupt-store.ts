@@ -38,7 +38,7 @@ export interface StudioInterruptProjection {
   readonly expiresAt: string | null;
   /** When the run started waiting here (its checkpoint's time). */
   readonly since: string;
-  /** OME-842: an approval row's decisions when they differ from its kind's (projection.ts). */
+  /** an approval row's decisions when they differ from its kind's (projection.ts). */
   readonly decisions?: readonly StudioInterruptAction[];
   /** An approval step or tool's allowed decision kinds; absent when none is listed. */
   readonly allowedDecisions?: readonly ToolApprovalDecisionKind[];
@@ -319,7 +319,7 @@ export function interruptDecisionsOf(row: Pick<StudioInterruptRow, "kind" | "inp
 }
 
 const APPROVE_OR_REJECT: readonly StudioInterruptAction[] = Object.freeze(["approve", "reject"]);
-/** OME-842: a tool call with no policy of its own takes edited arguments with approve, so its list names edit, as its card offers it. */
+/** a tool call with no policy of its own takes edited arguments with approve, so its list names edit, as its card offers it. */
 const TOOL_DECISIONS: readonly StudioInterruptAction[] = Object.freeze(["approve", "edit", "reject", "respond"]);
 
 /** Whether an approval's input lists its calls (`requests`, each with a string `callId`), read through own fields. */

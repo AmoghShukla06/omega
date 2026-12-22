@@ -1,4 +1,4 @@
-// OME-57: a candidate that carries its deployment's stop (OMEGA_DEPLOYMENT_STOPPED) takes over from a live predecessor while the
+// a candidate that carries its deployment's stop (OMEGA_DEPLOYMENT_STOPPED) takes over from a live predecessor while the
 // shared control row stays stopped/emergency; one that does not carry it is still refused. Real SQLite store, real candidate.
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
@@ -54,7 +54,7 @@ async function fixture(stop: Mode | undefined, candidateEnv: Record<string, stri
 }
 const refusedRun = (stop: { assertRunning(admitted?: boolean): void }) => expect(() => stop.assertRunning(false)).toThrow(expect.objectContaining({ code: "deployment_stopped", status: 503 }));
 
-describe("OME-57 carried stop takeover", () => {
+describe("carried stop takeover", () => {
   it.each([["1", "stopped"], ["true", "stopped"], ["1", "emergency"]] as const)(
     "OME57-AS-1: a candidate with OMEGA_DEPLOYMENT_STOPPED=%s takes over a live predecessor while the deployment is in %s mode, stays stopped, and resumes",
     async (value, mode) => {

@@ -1,4 +1,4 @@
-// OME-57 1b (RL ruling, privacy contract: the front's verified user never reaches a store, the auth-user seam's S6 rule): a stop made
+// Privacy contract (the front's verified user never reaches a store): a stop made
 // in Studio by a signed-in user keeps only the principal id the front set as x-omega-actor ("user:<id>"). The display name the front
 // verified in x-omega-auth-user is never stored: not in the stop answer, not in the stop state Studio reads back, not in any file under
 // the store. Status names the stopper from the id at read time ("by dana (signed in, via Studio or the API)", cli

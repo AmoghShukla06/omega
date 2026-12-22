@@ -219,4 +219,47 @@ describe("chat health runtime", () => {
     expect(snapshot.operator.activeAgent).toBe("researcher");
     expect(snapshot.contextPack.repairLinks.map((link) => link.command)).toContain("/copy-context --json");
   });
+
+  it("tracks dynamic getSessionId updates after /new, /fork, or /resume session switches", async () => {
+    let liveId = "sess-initial";
+    const rt = createChatHealthRuntime({
+      workspaceRoot: "/work/project",
+      projectId: "project",
+      sessionId: "sess-initial",
+      getSessionId: () => liveId,
+      tools: [readonlyTool],
+      mcpToolNames: new Set(),
+      mcpConfigured: 0,
+      mcpNotes: [],
+      memoryStore: "/work/project/.omega/memory.json",
+      sessionStore: "/work/project/.omega/chat-sessions.json",
+      setupConfigured: true,
+      preactionDeny: false,
+      getAgentId: () => "omega-chat",
+      getModel: () => "echo",
+      getProviderId: () => "echo",
+      getTurn: () => 0,
+      getHistory: () => [],
+      getCost: () => ({ inputTokens: 0, outputTokens: 0, usd: 0, priced: false }),
+      getSentinel: () => ({ level: "ok", repeatStreak: 0, stallStreak: 0, totalTokens: 0, totalCostUsd: 0, summary: "ok" }),
+      getBackgroundTasks: () => [],
+      getLastRunId: () => undefined,
+      getLastTraceEvents: () => 0,
+      getRealtimeAttachment: () => undefined,
+      getPinnedContexts: () => [],
+      getOperator: () => ({
+        rawMode: false, verboseMode: false, fastMode: false, effort: "medium", permissionMode: "default",
+        personality: "default", outputStyle: "default", goal: undefined, title: undefined, theme: "auto",
+        statusline: true, keymap: "default", vimMode: false, activeAgent: undefined, sideNotes: [],
+        feedbackCount: 0, approvedCommands: [], extraReadDirs: [], archivedAt: undefined
+      })
+    });
+
+    expect(rt.buildContextSnapshot().sessionId).toBe("sess-initial");
+    liveId = "sess-forked-2";
+    expect(rt.buildContextSnapshot().sessionId).toBe("sess-forked-2");
+    const health = await rt.buildHealthSnapshot({ ...realtimeStatus, chatSessionId: liveId });
+    expect(health.session.id).toBe("sess-forked-2");
+    expect((await rt.buildPassiveRealtimeStatus()).chatSessionId).toBe("sess-forked-2");
+  });
 });

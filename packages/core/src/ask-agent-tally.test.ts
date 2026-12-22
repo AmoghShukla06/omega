@@ -1,4 +1,4 @@
-// OME-72 steps 4 and 5: "asks sent for this request" says how many were sent when the result is read, at every site: a
+// steps 4 and 5: "asks sent for this request" says how many were sent when the result is read, at every site: a
 // collected answer, an answer that settles after another ask went out, two asks that time out together, and a refusal
 // (which counts nothing, so it says "still").
 import { describe, expect, it } from "vitest";

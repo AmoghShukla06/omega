@@ -177,7 +177,7 @@ describe("SQLite erase cleans legacy rows (R2)", () => {
     const { store, file, ana, goneId, seeded } = await seedLegacy();
     let reopened: SqliteMemoryStore | undefined;
     try {
-      expect(await verifiablyDeleteMemory(store, ana.id)).toMatchObject({ verified: true }); // OME-69 v3.8b T1: the own-row guard walks the log in order (created_at, rowid), so Ana's rows after the seeded restore row are hers
+      expect(await verifiablyDeleteMemory(store, ana.id)).toMatchObject({ verified: true }); // v3.8b T1: the own-row guard walks the log in order (created_at, rowid), so Ana's rows after the seeded restore row are hers
       const log = JSON.stringify(await store.listOperations());
       for (const digest of [...seeded, "memv_deadbeef", "deadbeef"]) expect(log, `legacy value ${digest} left in the log`).not.toContain(digest);
       expect((await store.listOperations({ memoryId: goneId })).map((op) => op.metadata), "the legacy rows").toEqual(Array(3).fill({ redacted: true }));

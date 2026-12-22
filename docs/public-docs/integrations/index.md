@@ -33,6 +33,7 @@ The last column says how the integration was tested beyond CI; [By vendor](by-ve
 | An agent that answers mail sent to a Gmail mailbox | [Gmail](channels/gmail.md) | `examples/docs/integrations/channels/gmail-channel.ts` | Experimental: unverified (key pending) |
 | An agent people talk to by voice | [Voice](realtime/voice.md) | `examples/docs/integrations/realtime/voice-turn.ts` | CI; live test: `packages/core/src/speech-openai-compatible.docker.test.ts` (speaches) |
 | Callers who speak to an agent in a LiveKit room | [LiveKit voice](realtime/livekit-voice.md) | `examples/docs/integrations/realtime/livekit/livekit-voice.ts` | Live (LiveKit server 1.13 and speaches in Docker; recorded model reply) |
+| To talk to a running run or crew and steer it | [Soniox Omnio](realtime/soniox-omnio.md) | `examples/docs/integrations/realtime/soniox-omnio.ts` | Key pending |
 | To call another team's agent that speaks A2A | [A2A](protocols/a2a.md) | `examples/docs/integrations/ix2/a2a/sdk-interop.ts` | Live (official A2A SDK agents) |
 | To govern calls into a runtime you operate | [Runtime adapters](protocols/runtime-adapters.md) | `examples/docs/integrations/ix2/runtime-adapters/call-a-runtime.ts` | Live (separate processes) |
 | To serve an Omega workflow to other runtimes | [Workflow runtime providers](protocols/workflow-runtime-providers.md) | `examples/docs/integrations/ix2/workflow-providers/provider-process.ts` | Live (provider killed and resumed) |

@@ -41,7 +41,7 @@ export const COMMANDS_WITHOUT_OWN_HELP: readonly string[] = [
 const CENTRAL_HELP = new Set(COMMANDS_WITHOUT_OWN_HELP);
 // The complete reference documents these aliases on their canonical command's usage line.
 // Resolve them before slicing so alias help does not fall back to every unrelated command.
-const CENTRAL_HELP_ALIASES = new Map([["upgrade", "update"]]);
+const CENTRAL_HELP_ALIASES = new Map([["upgrade", "update"], ["feature", "features"]]);
 // Dispatched only to a refusal in this build (cli-main.ts `localServerCommandUnavailable`), so the
 // reference documents nothing about them and the slice below would fall back to the whole reference.
 // Their help is the refusal itself. None is withheld at the top level now: `omega serve` serves a Studio

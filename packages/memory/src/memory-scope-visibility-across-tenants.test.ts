@@ -1,9 +1,9 @@
 /**
- * OME-174 (security-0219): the public `memoryRecordVisibleToScopeIdentity` takes `(record, identity)` and grants no
+ * (security-0219): the public `memoryRecordVisibleToScopeIdentity` takes `(record, identity)` and grants no
  * cross-tenant visibility, whatever a caller passes after them. The administrator's absent-org reach across organizations
  * is the tenant gate's alone, through an internal three-argument variant that no package entry point exports.
  *
- * fi-security ruling 12-01 (OME-174): "add an internal (not exported from the package entry points) 3-argument variant that
+ * fi-security ruling 12-01: "add an internal (not exported from the package entry points) 3-argument variant that
  * keeps administratorAcrossTenants, used by the tenant gate where the flag is needed; the public export takes (record,
  * identity) only".
  */
@@ -20,7 +20,7 @@ const ownerOnly: MemoryScopeIdentity = { ownerId: "u1" };
 const ENTRY_POINTS = ["./index.js", "./stores/memory.js", "./machinery.js", "./backends/index.js", "./memory-store-conformance.js"] as const;
 const INTERNAL_NAME = "memoryRecordVisibleToScopeIdentityAcrossTenants";
 
-describe("OME-174: the public visibility predicate takes (record, identity) only", () => {
+describe("the public visibility predicate takes (record, identity) only", () => {
   it("RED: a cast call passing true as a third argument still withholds a foreign-tenant record", () => {
     const call = memoryRecordVisibleToScopeIdentity as unknown as (record: MemoryRecord, identity: MemoryScopeIdentity, flag: boolean) => boolean;
     expect(call(foreign, ownerOnly, true)).toBe(false);
@@ -35,7 +35,7 @@ describe("OME-174: the public visibility predicate takes (record, identity) only
 
   it("RED (type level, checked by tsc): the public signature has no third parameter", () => {
     expectTypeOf(memoryRecordVisibleToScopeIdentity).parameters.toEqualTypeOf<[MemoryRecord, MemoryScopeIdentity]>();
-    // @ts-expect-error OME-174: the public predicate takes no administrator flag.
+    // @ts-expect-error the public predicate takes no administrator flag.
     expect(memoryRecordVisibleToScopeIdentity(foreign, ownerOnly, true)).toBe(false);
   });
 
@@ -46,7 +46,7 @@ describe("OME-174: the public visibility predicate takes (record, identity) only
   });
 });
 
-describe("OME-174: the tenant gate's internal three-argument variant", () => {
+describe("the tenant gate's internal three-argument variant", () => {
   it("RED: the internal variant keeps the administrator's absent-org reach and is off by default", async () => {
     const internal = await import("./internal/scope-visibility-across-tenants.js");
     expect(internal.memoryRecordVisibleToScopeIdentityAcrossTenants(foreign, ownerOnly, true)).toBe(true);
@@ -84,7 +84,7 @@ async function administratorSeeded(tenancy: MemoryTenancy) {
 }
 const contents = (records: MemoryRecord[]): string[] => records.map((record) => record.content).sort();
 
-describe("OME-174: the tenant gate's administrator path, through the internal variant", () => {
+describe("the tenant gate's administrator path, through the internal variant", () => {
   it.each(TENANCIES)("CONTROL: an allTenants list with an owner-only filter sees the owner's records in every organization (%s)", async (tenancy) => {
     const { store } = await administratorSeeded(tenancy);
     expect(contents(await store.list(undefined, { identity: ownerOnly, allTenants: true }))).toEqual(["org A user fact", "org B user fact"]);

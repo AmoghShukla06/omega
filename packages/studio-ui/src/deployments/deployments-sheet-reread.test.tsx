@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-57: the open Deployments sheet re-reads GET /studio/v1/deployments every DEPLOYMENTS_REREAD_MS while the page is
+// the open Deployments sheet re-reads GET /studio/v1/deployments every DEPLOYMENTS_REREAD_MS while the page is
 // visible, so a CLI deploy, stop or resume shows with no Refresh click and no loading flash. A failed re-read keeps the
 // last rows on screen; a hidden page pauses re-reads and reads once on becoming visible again. Deterministic component
 // interactions in jsdom with a stand-in client and fake timers.
@@ -92,7 +92,7 @@ const sheet = () => document.querySelector<HTMLElement>('[data-testid="deploymen
 const walkState = () => document.querySelector<HTMLElement>('[data-testid="deployment-row"][data-name="walk"] [data-testid="deployment-state"]')?.textContent;
 const walkStopped = () => document.querySelector<HTMLElement>('[data-testid="deployment-row"][data-name="walk"] [data-testid="deployment-stopped"]')?.textContent;
 
-describe("OME-57 DeploymentsSheet periodic re-read", () => {
+describe("DeploymentsSheet periodic re-read", () => {
   it("exports DEPLOYMENTS_REREAD_MS as 5_000 from deployments-menu", () => {
     expect(deploymentsMenu.DEPLOYMENTS_REREAD_MS).toBe(5_000);
   });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-72 step 6: a succeeded turn's row in the conversation list says how the turn's asks settled, from the same
+// step 6: a succeeded turn's row in the conversation list says how the turn's asks settled, from the same
 // trace-tree read that gives its subagents: "Turn complete · 2 asks answered
 // (1 collected later); 1 refused by policy; 1 not sent (limit reached)", "Turn complete · 1 ask still open (...)",
 // and plain "Done" while that tree is not
@@ -90,7 +90,7 @@ async function render(runId: string): Promise<{ run: () => string; status: () =>
   };
 }
 
-describe("OME-72 step 6: a done turn in the conversation list says how its asks settled", () => {
+describe("step 6: a done turn in the conversation list says how its asks settled", () => {
   it("step 6: a turn whose asks all settled reads Turn complete · 2 asks answered (1 collected later); 1 refused by policy; 1 not sent (limit reached) on its row only", async () => {
     held.trees.set("run_walk", { nodes: WALK_NODES, subagents: [] });
     const { run, status } = await render("run_walk");
@@ -132,7 +132,7 @@ describe("OME-72 step 6: a done turn in the conversation list says how its asks 
   });
 });
 
-describe("OME-72: an earlier turn's ask a later turn collected", () => {
+describe("an earlier turn's ask a later turn collected", () => {
   const twoTurns = (runIds: readonly string[], statuses: Readonly<Record<string, string>> = {}) => ({
     ...thread(runIds.at(-1)!), id: "thread_later", runs: runIds.map((id) => ({ id, status: statuses[id] ?? "succeeded", toolCallWaiting: false })), runCount: runIds.length
   }) as unknown as StudioThread;

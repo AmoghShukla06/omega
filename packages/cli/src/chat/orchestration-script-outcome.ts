@@ -103,7 +103,7 @@ const SANDBOX_BACKEND_WORDS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * OME-74 — where a done run ran: `done · ran in docker · network off`, read from the `sandboxReceipt` the tool puts
+ * where a done run ran: `done · ran in docker · network off`, read from the `sandboxReceipt` the tool puts
  * on its result (orchestration-script-sandbox-receipt.ts). Only a receipt whose probe passed with the network
  * verified off says so; a run without one (the inline test host, an earlier result) keeps the default card.
  */

@@ -1,0 +1,24 @@
+{
+  "name": "@omega/realtime-soniox-provider",
+  "version": "1.8.2",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Soniox Omnio realtime interaction provider for Omega.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/realtime-adapter": "workspace:*"
+  },
+  "devDependencies": {}
+}

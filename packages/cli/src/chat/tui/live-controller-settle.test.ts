@@ -53,7 +53,7 @@ describe("settle lane — the post-turn context fold never strands busy", () => 
     await settleTurn(controller, c, "hi four");
     expect(provider.compactRequests).toBe(1);
     const receipt = systemText(c.messages);
-    // OME-1135 brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
+    // brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
     // the size before and after in one plain clause ... No internal names ... event names (context.compacted)".
     expect(receipt).toMatch(/\/compact: folded \d+ earlier turns? into a summary/);
     expect(receipt).toMatch(/The conversation went from about \d+ to about \d+ tokens\./);

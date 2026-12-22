@@ -4,25 +4,25 @@
   "docs": {
     "examples/cookbook/45-triage-handoff-desk/README.md": {
       "packages/core/src/agent-tool-allowlist.ts:31-33": [{ "text": "export function multiAgentRunSpec(spec: AgentSpec, multiAgent: boolean): AgentSpec {", "sha": "b0ea743bfe68" }],
-      "packages/core/src/framework.ts:1877": [{ "text": "async run(input: OmegaRunValue, options?: OmegaAppRunOptions): Promise<RunOutput>;", "sha": "c8716b7c0fa3" }],
-      "packages/core/src/framework.ts:1929-2044": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "6fe0bd77f114" }],
-      "packages/core/src/framework.ts:1988-1995": [{ "text": "// Allowlist: the target must be in the source agent's `handoffs`. An absent list is closed, as in the", "sha": "4858aa2888ca" }],
-      "packages/core/src/framework.ts:1996-2014": [{ "text": "break;", "sha": "747cd7cf1387" }],
-      "packages/core/src/framework.ts:2019-2030": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
-      "packages/core/src/framework.ts:2269": [{ "text": "...(onPartial === undefined ? {} : { onModelStreamEvent: structuredPartialStream(onPartial, hopOptions.onModelStreamEvent) })", "sha": "229fab8e0718" }],
-      "packages/core/src/framework.ts:2972-2977": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "cabed977fdb2" }],
-      "packages/core/src/framework.ts:5207-5228": [{ "text": "", "sha": "c1c91622ec1f" }],
-      "packages/core/src/framework.ts:8256-8307": [{ "text": "readonly policy: HandoffRoutePolicy;", "sha": "ff4d603848ed" }],
-      "packages/core/src/framework.ts:8707-8719": [{ "text": "const resumedPlan = ownCopy({ ...plan, input }) as P;", "sha": "193cc51c3dd4" }],
-      "packages/core/src/runtime.ts:10389-10430": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
-      "packages/core/src/runtime.ts:10608-10628": [{ "text": "// (a) any measurement of the search itself and (b) any event at all when the recall", "sha": "4bebf170006c" }],
-      "packages/core/src/runtime.ts:4803-4812": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:7007-7044": [{ "text": "let sharedBudgetRemaining: number | undefined;", "sha": "0e85c24ac12b" }],
-      "packages/core/src/runtime.ts:8728-8742": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
+      "packages/core/src/framework.ts:1888": [{ "text": "async run(input: OmegaRunValue, options?: OmegaAppRunOptions): Promise<RunOutput>;", "sha": "c8716b7c0fa3" }],
+      "packages/core/src/framework.ts:1940-2055": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "6fe0bd77f114" }],
+      "packages/core/src/framework.ts:1999-2006": [{ "text": "// Allowlist: the target must be in the source agent's `handoffs`. An absent list is closed, as in the", "sha": "4858aa2888ca" }],
+      "packages/core/src/framework.ts:2007-2025": [{ "text": "break;", "sha": "747cd7cf1387" }],
+      "packages/core/src/framework.ts:2030-2041": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
+      "packages/core/src/framework.ts:2297": [{ "text": "...(onPartial === undefined ? {} : { onModelStreamEvent: structuredPartialStream(onPartial, hopOptions.onModelStreamEvent) })", "sha": "229fab8e0718" }],
+      "packages/core/src/framework.ts:3000-3005": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "cabed977fdb2" }],
+      "packages/core/src/framework.ts:5235-5256": [{ "text": "", "sha": "c1c91622ec1f" }],
+      "packages/core/src/framework.ts:8284-8335": [{ "text": "readonly policy: HandoffRoutePolicy;", "sha": "ff4d603848ed" }],
+      "packages/core/src/framework.ts:8735-8747": [{ "text": "const resumedPlan = ownCopy({ ...plan, input }) as P;", "sha": "193cc51c3dd4" }],
+      "packages/core/src/runtime.ts:11188-11229": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
+      "packages/core/src/runtime.ts:11407-11427": [{ "text": "/** Convert a reserved-handoff tool call into a HandoffRequest, enforcing the allowlist. */", "sha": "f1b7b9e1d8b6" }],
+      "packages/core/src/runtime.ts:4831-4840": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:7098-7135": [{ "text": "let sharedBudgetRemaining: number | undefined;", "sha": "0e85c24ac12b" }],
+      "packages/core/src/runtime.ts:9124-9138": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
       "packages/core/src/types.ts:1031-1085": [{ "text": "export interface HandoffRoutePolicy {", "sha": "7a20fae9da85" }],
       "packages/core/src/types.ts:370-371": [{ "text": "/** The spec of the agent the call is made for. Its instructions are already in `messages`, inside the system message. */", "sha": "43b2d7294aa7" }],
-      "packages/core/src/workflow.ts:2648-2656": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }]
+      "packages/core/src/workflow.ts:2650-2658": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }]
     }
   }
 }

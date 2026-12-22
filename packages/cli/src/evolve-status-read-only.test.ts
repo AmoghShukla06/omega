@@ -1,4 +1,4 @@
-// OME-2612: `omega evolve status` only reads. It runs no cycle and writes nothing, with or without a state file.
+// `omega evolve status` only reads. It runs no cycle and writes nothing, with or without a state file.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +42,7 @@ function project(): string {
   return dir;
 }
 
-describe("omega evolve status is read-only (OME-2612)", () => {
+describe("omega evolve status is read-only", () => {
   it("in a fresh project it reports no state and leaves the project directory unchanged", async () => {
     const dir = project();
     writeFileSync(join(dir, "omega.agent.json"), JSON.stringify({ id: "triage", instructions: "x", tools: [] }));

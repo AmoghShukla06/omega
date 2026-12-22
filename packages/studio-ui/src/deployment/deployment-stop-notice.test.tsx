@@ -1,4 +1,4 @@
-// A stopped deployment, said where runs start (OME-845 S6): the stop refusal is a definite "nothing ran" with the resume
+// A stopped deployment, said where runs start (S6): the stop refusal is a definite "nothing ran" with the resume
 // path and who can take it, and the chat and run composers carry the same stopped (or emergency) notice the Deploy
 // panel's stop state drives. Static renders against the shared stop state; no server, browser or provider.
 import { renderToStaticMarkup } from "react-dom/server";

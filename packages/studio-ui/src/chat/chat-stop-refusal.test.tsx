@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A Chat send a stopped deployment refused (OME-845 S6 with OME-1140's Chat stop UI): the refusal line shows where Chat
+// A Chat send a stopped deployment refused (S6 with's Chat stop UI): the refusal line shows where Chat
 // says it (chat/ChatStop.tsx, a lazy chunk) and survives the reread after it, and clears on the next send, on another
 // conversation and on a return to running. Under omega dev, so the refusal shows alone, beside the stopped notice. Unit
 // interaction assertions against a stubbed fetch in jsdom, not browser or live-server evidence.

@@ -155,7 +155,7 @@ test("eraseUser preserves another organization's same-user records, links and au
   }
 });
 
-test("two of the user's records with the same text in two sessions both erase verified as one request (OME-1134)", async (t) => {
+test("two of the user's records with the same text in two sessions both erase verified as one request", async (t) => {
   t.mock.method(console, "log", () => {});
   const dir = await mkdtemp(join(tmpdir(), "omega-erase-set-copy-"));
   try {

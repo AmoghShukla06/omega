@@ -1,8 +1,20 @@
 # omega optimize
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega optimize`.
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/optimize-generate.test.ts -->
+```text
+omega optimize
+  omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
+  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N]
+      [--json]
+```
+
+See [Full CLI help](../cli.md#omega-optimize) for the full help screen.
 ## Generate mode
 
 `omega optimize --plan omega.optimize.json --generate [--rounds N] [--candidates-per-round K] [--max-calls M] [--budget-usd X] [--seed S] [--json]`
@@ -17,3 +29,12 @@ Without `--generate`, `omega optimize` scores the candidates the plan lists, as 
 - Promotion is unchanged: `Promotion gate` reports the existing held-out adaptation gate (no held-out case regresses, net improvement of at least one), the replay gate (no fit case the current instructions passed now fails) and the optimizer release gate. Without held-out suites a generated candidate is not promoted.
 
 The same mode is the `generateOptimizationCandidates` API of `@omega/core`, with `promoteGeneratedOptimizationCandidate` for the gates.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

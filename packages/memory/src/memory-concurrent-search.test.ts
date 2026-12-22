@@ -162,7 +162,7 @@ describe("concurrent memory search per-row revalidation", () => {
     expect(ids).not.toContain(dropDeleted.id);
     expect(ids).not.toContain(dropUpdated.id);
   });
-  // OME-2469: the File store fenced the whole search when this instance published a write of its own while the search
+  // the File store fenced the whole search when this instance published a write of its own while the search
   // awaited, and searchFileMemory answered [] at once. These hold the query embedding open across such a write.
   it("never returns empty on FileMemoryStore when this instance's own unrelated put lands during each of 50 searches", async () => {
     let store!: FileMemoryStore;

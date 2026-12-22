@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
@@ -53,7 +53,7 @@ interface Clock {
  * counting with motion off (calmly, an `essential` clock). Frame 0 and the mount time on the first
  * synchronous render keep it deterministic for tests.
  */
-export function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL, activity, columns = 80 }: WorkingIndicatorProps) {
+export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL, activity, columns = 80 }: WorkingIndicatorProps) {
   const mountAtRef = useRef<number>(Date.now());
   const [clock, setClock] = useState<Clock>({ frame: 0, now: mountAtRef.current });
   const cels = frames.length > 0 ? frames : TUI_SPINNER_FRAMES;
@@ -98,7 +98,7 @@ export function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNE
       </Text>
     </Box>
   );
-}
+});
 
 function glyphColor(tone: ActivityTone, theme: WithTheme["theme"]): string {
   if (tone === "stalled" || tone === "slow" || tone === "retry") return theme.warn;

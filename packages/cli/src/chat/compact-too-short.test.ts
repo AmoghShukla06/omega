@@ -6,7 +6,7 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ModelP
 import { chatCommand } from "../chat-command.js";
 import { ANTI_STALE_SUMMARY_FRAMING } from "./auto-compaction.js";
 
-// OME-1135 S5 (OME-1160): a span too short to shrink gets no summary call, and /compact counts turns.
+// S5: a span too short to shrink gets no summary call, and /compact counts turns.
 // Brief: "before the summary model call, if the folded span's estimated tokens are below a floor where a
 // summary cannot meaningfully shrink it ... keep the turns and print '/compact: kept the turns: N turns
 // (~X tokens) are too short to summarize' with NO model call (manual and automatic)" and "/compact, its
@@ -78,13 +78,13 @@ const compactJson = (out: string): CompactJson => {
   return (JSON.parse(line!) as { compact: CompactJson }).compact;
 };
 
-// OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS". These cells fold 3 of 4 turns and keep the last one, the split
+// brief: "interpret `--keep-recent <n>` as n TURNS". These cells fold 3 of 4 turns and keep the last one, the split
 // `--keep-recent 2` made when it counted messages (2 rows: the last question and its reply); `--keep-recent 1` names that split in turns.
-describe("/compact keeps a span too short to summarize, and counts turns (OME-1135 S5)", () => {
+describe("/compact keeps a span too short to summarize, and counts turns (S5)", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-short-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-short-"));
     workspace = path.join(parent, "cobalt-ws");
     mkdirSync(workspace);
   });
@@ -154,7 +154,7 @@ describe("/compact keeps a span too short to summarize, and counts turns (OME-11
     const out = await run(provider, [...LONG_TURNS, "/compact --keep-recent 1", "cobalt after"]);
     expect(provider.summaryRequests.length, out).toBe(1);
     expect(out).not.toContain("too short to summarize");
-    // OME-1135 brief: "what was folded (N earlier turns), what stays (last K turns), the size before and after in one
+    // brief: "what was folded (N earlier turns), what stays (last K turns), the size before and after in one
     // plain clause, and how to undo or see it (/history)".
     const folded = /\/compact: folded (\d+) earlier turns into a summary[^\n]*\n {2}The conversation went from about (\d+) to about (\d+) tokens\./.exec(out);
     expect(folded, out).not.toBeNull();
@@ -164,7 +164,12 @@ describe("/compact keeps a span too short to summarize, and counts turns (OME-11
     expect(out).toContain("/compact: folded 3 earlier turns into a summary; the last turn stays as written.");
     // The /compact block names turns, not messages.
     const block = out.slice(out.indexOf("Compacting"), out.indexOf("/history shows", out.indexOf("Compacting")));
-    expect(block.replace(ANTI_STALE_SUMMARY_FRAMING, ""), block).not.toMatch(/messages?\b|message\(s\)/);
+    expect(
+      block
+        .replace(ANTI_STALE_SUMMARY_FRAMING, "")
+        .replace("(Transcript messages only; status bar ctx% also counts system prompt & tools.)", ""),
+      block
+    ).not.toMatch(/messages?\b|message\(s\)/);
     const next = provider.turnRequests.at(-1)!.messages.map(text);
     expect(next.some((t) => t.startsWith(SUMMARY_ROW)), out).toBe(true);
   }, 60_000);

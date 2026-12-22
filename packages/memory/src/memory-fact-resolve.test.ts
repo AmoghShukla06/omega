@@ -190,7 +190,7 @@ describe("resolveRecalledFacts", () => {
         ]
       })
     });
-    // OME-1338 brief, Required 1: "mark a group CONTESTED ("mixed dated and undated provenance") when it
+    // brief, Required 1: "mark a group CONTESTED ("mixed dated and undated provenance") when it
     // mixes dated and undated claims, unless the undated claims share a source with the dated ones and
     // their record order agrees. Keep the comparator a strict weak order; only the contested decision
     // changes." These claims carry no source, so the group is contested; the order stays the same strict
@@ -268,7 +268,7 @@ describe("buildContextPack resolvedFacts and memoryAnswerContract sameSourceNewe
     const renderedOff = renderContextPack(packOff);
     const renderedOn = renderContextPack(packOn);
     expect(renderedOff).toContain("resolve conflicts from evidence, not import order");
-    expect(renderedOn).toContain("same-source updates: newest is current; across sources a conflict is flagged; a multi-valued fact keeps every listed value"); // Research ruling (OME-1338): on the C+ path the header reads "same-source updates: newest is current; across sources a conflict is flagged"; ruling (OME-1337): "a multi-valued fact keeps every listed value".
+    expect(renderedOn).toContain("same-source updates: newest is current; across sources a conflict is flagged; a multi-valued fact keeps every listed value"); // Research ruling: on the C+ path the header reads "same-source updates: newest is current; across sources a conflict is flagged"; ruling: "a multi-valued fact keeps every listed value".
     expect(renderedOn.indexOf("Resolved facts:")).toBeLessThan(renderedOn.indexOf("Relevant memory"));
     expect(packOn.version.fingerprint).not.toBe(packOff.version.fingerprint);
 

@@ -186,7 +186,7 @@ describe("ruling 330 (1): --no-learned-skills loads none, in omega chat (both su
     const root = rooted("sw11p-off-tui-");
     await admitOneSkill(root.project);
     const { rows, first } = await fullScreenTurn(root, ["--no-learned-skills"]);
-    expect(rows).toEqual([`📘 Stored skills: none loaded; ${OFF_REASON}.`]);
+    expect(rows).toEqual([`◇ Stored skills: none loaded; ${OFF_REASON}.`]);
     expect(offersLoadSkill(first)).toBe(false);
     expect(systemText(first)).not.toContain(INDEX_HEADING);
   }, 120_000);
@@ -241,7 +241,7 @@ describe("ruling 330 (3): a session whose tool policy refuses load_skill loads n
     });
     disposers.push(async () => { await (controller.shutdown?.() ?? controller.stop()); });
     await controller.start(handlers);
-    expect(controller.listLearnedSkills?.()).toEqual([`📘 Stored skills: none loaded; this session's tool policy does not allow ${LOAD_SKILL_TOOL_NAME}.`]);
+    expect(controller.listLearnedSkills?.()).toEqual([`◇ Stored skills: none loaded; this session's tool policy does not allow ${LOAD_SKILL_TOOL_NAME}.`]);
   }, 120_000);
 
   it("line mode under benchmark hard isolation does not start: exit 1 before any model request, so nothing is offered", async () => {
@@ -383,7 +383,7 @@ describe("ruling 330 (8): line-mode /skills lists the learned set", () => {
     await admitOneSkill(root.project);
     const session = await runChatSession({ root, model, args: [], input: ["/skills"] });
     expect(session.code).toBe(0);
-    expect(session.text).toContain(`📘 Stored skills loaded this session (1; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`);
+    expect(session.text).toContain(`◇ Stored skills loaded this session (1; the model reads one with ${LOAD_SKILL_TOOL_NAME}; none grants a permission):`);
     expect(session.text).toMatch(/• release-notes — Draft release notes from merged pull requests {2}\[source category: learned skill · applied \(review \S+ by support-lead\) · \.omega\/learning-skills\.json \(\S+\)\]/);
   }, 120_000);
 });

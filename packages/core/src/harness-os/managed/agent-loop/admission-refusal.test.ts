@@ -228,6 +228,7 @@ describe("Messages admission refusal", () => {
     [402, { type: "api_error", code: "unrelated", metadata: identity }],
     [402, { type: "api_error", code: "call_cap_unenforceable", metadata: { ...identity, policy_revision: "7" } }]
   ] as const)("keeps legacy, non-typed and mismatched Messages errors unchanged %#", async (status, error) => {
+    vi.stubEnv("OMEGA_MODEL_RETRY", "off");
     const { provider, fetch } = messagesAdapter(error, status);
     const { result, terminal } = await drive(provider);
     expect(fetch).toHaveBeenCalledTimes(1);

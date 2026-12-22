@@ -1,4 +1,4 @@
-// An agent step's output in words a person reads (OME-40), one concern, pure. A run writes an agent step's output with
+// An agent step's output in words a person reads, one concern, pure. A run writes an agent step's output with
 // its answer (`content`), the list of tool results it got (`toolResults`), and what it learned and wrote to memory
 // (`learningItems`, `memoriesWritten`: counts, or lists in some outputs). The state form names those fields by these
 // words; any other object keeps its keys as its fields' names.

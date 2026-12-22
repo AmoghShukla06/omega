@@ -1,4 +1,4 @@
-// OME-72 step 5 words: one status per state, the same in the tool's result, the trace event and the outcome. A limit stop
+// step 5 words: one status per state, the same in the tool's result, the trace event and the outcome. A limit stop
 // (ask_run_limit, ask_depth_limit, ask_concurrency_limit) is `not_sent` with the event agent.ask.not_sent; a refusal by
 // the asked agent's settings is `refused` with the event agent.ask.refused. Readers still read an older result or trace
 // that kept a limit stop as `refused` with a limit code: as not sent. Scripted directory, no model.

@@ -3,7 +3,7 @@
 
 Demonstrates: [OpenAI-compatible endpoints](../../../docs/public-docs/integrations/models/openai-compatible.md) · [Models and providers](../../../docs/public-docs/components/models-and-providers.md) · [Use a local model](../../../docs/public-docs/how-to/models/use-a-local-model.md) · [Streaming](../../../docs/public-docs/components/streaming.md)
 
-You point an agent at a server that speaks OpenAI's Chat Completions API: a local Ollama, LM Studio, vLLM or llama.cpp server, an internal gateway such as LiteLLM, or a hosted vendor. One provider covers all of them: `chatCompletionsModel({ baseUrl, model, apiKey? })` from `@omega/core`.
+You point an agent at a server that speaks OpenAI's Chat Completions API: a local Ollama, LM Studio, vLLM or llama.cpp server, an internal gateway such as LiteLLM, or a hosted vendor. One provider covers all of them: `chatCompletionsModel({ baseUrl, model, apiKey? })` from `@future-agi/omega-core`.
 
 The agent looks up an order with a tool and answers in one sentence. By default the recipe starts a scripted Chat Completions server on `127.0.0.1`, so the provider makes real HTTP requests with no key and no network. Two variables point it at your own server instead.
 
@@ -67,7 +67,7 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls, and it r
 
 <details><summary>Source</summary>
 
-`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6839-6849` and `packages/core/src/models.ts:7091-7127`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:189-210`.
+`openai-compatible:` in the live helper: `packages/core/src/testing/live-model.ts:144-151`. The provider class each vendor prefix builds: `packages/core/src/models.ts:6945-6955` and `packages/core/src/models.ts:7201-7237`. `vertex:` builds a `ChatCompletionsCompatibleProvider` too: `packages/core/src/vertex-auth.ts:249-270`.
 
 </details>
 <!-- /tabs -->
@@ -78,10 +78,10 @@ The live run passes `maxTurns: 1`, so it usually makes two model calls, and it r
 
 <!-- include: examples/cookbook/04-openai-compatible-endpoint/index.mjs#L16-L37 -->
 ```js
-import { chatCompletionsModel, runAgent, tool } from "@omega/core";
-import { createOmegaChatModelProvider } from "../../../packages/model-chat-provider/dist/index.js";
+import { chatCompletionsModel, runAgent, tool } from "@future-agi/omega-core";
+import { createOmegaChatModelProvider } from "@future-agi/omega-model-chat-provider";
 import { isMain } from "../_shared/fixtures.mjs";
-import { createLiveModel, liveModelName, liveModelSpec, startFakeOpenAIServer, withCallBudget } from "@omega/core/testing";
+import { createLiveModel, liveModelName, liveModelSpec, startFakeOpenAIServer, withCallBudget } from "@future-agi/omega-core/testing";
 
 // 1. The tool the agent calls. Nothing here depends on which server answers.
 const ORDERS = { "A-1001": { status: "shipped", eta: "2026-09-26" }, "A-1002": { status: "processing", eta: "2026-09-30" } };
@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4326-4336`. The request URL: `packages/core/src/models.ts:1049-1051`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1183-1188`. The streaming body fields: `packages/core/src/models.ts:1600-1610`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:9690`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1061-1063`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1242-1247`. The streaming body fields: `packages/core/src/models.ts:1674-1684`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10510`.
 
 </details>
 
@@ -138,13 +138,13 @@ The same agent code runs against three endpoints, chosen in this order:
 
 - **Live:** `OMEGA_LIVE_MODEL` names the model, as in the Your provider tab. `openai-compatible:`, `vertex:`, `groq:`, `google:`, `openrouter:`, `xai:`, `deepseek:` and `mistral:` build a `ChatCompletionsCompatibleProvider`. Their live run exercises this code path against a real server. `openai:` uses OpenAI's Responses API and `anthropic:` the Messages API.
 - **Your server:** `OMEGA_MODEL_BASE_URL` and `OMEGA_MODEL`, with `OMEGA_MODEL_API_KEY` if needed. `omega chat --backend gateway` and `createOmegaChatModelProviderFromEnv` read the same variables, so one setting covers the SDK and the CLI.
-- **Keyless:** [`startFakeOpenAIServer`](../../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@omega/core/testing`, a scripted server on a random local port.
+- **Keyless:** [`startFakeOpenAIServer`](../../../docs/public-docs/reference/core/testing.md#startfakeopenaiserver) from `@future-agi/omega-core/testing`, a scripted server on a random local port.
 
 Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM Studio at `http://localhost:1234/v1`. For any other server, use the address its documentation gives.
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:189-210`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:361-372`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:348-360`. The provider class each live prefix builds: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7091-7127` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:249-270`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:376-387`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:399-411`. The provider class each live prefix builds: `packages/core/src/models.ts:6945-6955`, `packages/core/src/models.ts:7201-7237` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 
@@ -187,16 +187,16 @@ export function packagedEndpointModel({ baseUrl, model, token }) {
 }
 ```
 
-`createOmegaChatModelProvider` from `@omega/model-chat-provider` wraps the same core provider and adds a `descriptor`: the provider kind, the model and a credential reference, which the conformance kit and the `omega model` commands read. Every `chatCompletionsModel` option reaches the core provider. Two are shown here:
+`createOmegaChatModelProvider` from `@future-agi/omega-model-chat-provider` wraps the same core provider and adds a `descriptor`: the provider kind, the model and a credential reference, which the conformance kit and the `omega model` commands read. Every `chatCompletionsModel` option reaches the core provider. Two are shown here:
 
 - `token` is a function called before each request, for credentials that rotate.
 - `streamOptions: null` leaves `stream_options` out of streaming requests, for strict servers that reject unknown fields, such as some llama.cpp and LocalAI builds.
 
-The package does not resolve by name from the repository root, so the recipe imports it from `packages/model-chat-provider/dist/index.js`.
+The recipe imports `@future-agi/omega-model-chat-provider` directly by its published package name.
 
 <details><summary>Source</summary>
 
-The package passes every option but its own descriptor fields to the core provider (`packages/model-chat-provider/src/index.ts:68-85`). `streamOptions`: `packages/core/src/models.ts:826-833`.
+The package passes every option but its own descriptor fields to the core provider (`packages/model-chat-provider/src/index.ts:68-85`). `streamOptions`: `packages/core/src/models.ts:831-838`.
 
 </details>
 
@@ -216,7 +216,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7699-7712`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:116-119`, `packages/cli/src/chat/backend-resolution.ts:361-372`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7740-7753`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:116-119`, `packages/cli/src/chat/backend-resolution.ts:376-387`.
 
 </details>
 
@@ -244,7 +244,7 @@ The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:
 
 <details><summary>Source</summary>
 
-The zero-config vendors: `packages/core/src/models.ts:9848`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1069-1070`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:294-302`.
+The zero-config vendors: `packages/core/src/models.ts:10063`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1125-1126`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:295-303`.
 
 </details>
 

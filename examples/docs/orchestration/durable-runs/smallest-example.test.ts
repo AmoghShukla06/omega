@@ -29,7 +29,7 @@ test("a submitted run is drained by a worker", async (t) => {
   }
 });
 
-test("failed durable runs print run.error instead of failed: undefined (OME-1563)", async (t) => {
+test("failed durable runs print run.error instead of failed: undefined", async (t) => {
   const logged: string[] = [];
   t.mock.method(console, "log", (...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
   const dir = mkdtempSync(join(tmpdir(), "omega-docs-durable-err-"));

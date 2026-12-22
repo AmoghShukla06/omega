@@ -1,4 +1,4 @@
-// OME-50 r8 items 1-4 (lens r7 P2-1..P2-4): four display paths where 0f2948fc showed text that REL 2be5f942 hid.
+// r8 items 1-4 (lens r7 P2-1..P2-4): four display paths where 0f2948fc showed text that REL 2be5f942 hid.
 // The rule: at every display site HEAD hides at least what REL hides.
 // - P2-1 C4a deploy-cron serverText (refusal message, run line) and C4b deploy-remote teardown reason and errorCode
 //   (text and --json): a remembered credential (a project secret) holding a tab, LF, CR or CRLF (a PEM-like or
@@ -152,7 +152,7 @@ const DEPLOY_SITES: readonly DeploySite[] = [
   { id: "F1-wrong-region", run: async (text, secret) => wrongRegionMessage({ error: { code: "wrong_region", message: text, detail: { requestedRegion: "eu", endpoint: "https://eu.example" } } }, fixtureToken(), [secret]) ?? "" }
 ];
 
-describe("OME-50 r8 P2-1: a remembered credential holding a tab, LF or CR, echoed by the server, shows no piece of itself", () => {
+describe("r8 P2-1: a remembered credential holding a tab, LF or CR, echoed by the server, shows no piece of itself", () => {
   for (const site of DEPLOY_SITES) {
     it(`${site.id}: control, the remembered credential without breaks`, async () => {
       const shown: string[] = [];
@@ -194,7 +194,7 @@ async function osStatusPlane(plane: string): Promise<string> {
   return out;
 }
 
-describe("OME-50 r8 P2-2: os-command inlineText, a registered value holding a space, echoed with a tab or LF for it", () => {
+describe("r8 P2-2: os-command inlineText, a registered value holding a space, echoed with a tab or LF for it", () => {
   for (const [name, brk] of [["space (control)", " "], ["TAB", "\t"], ["LF", "\n"], ["CRLF", "\r\n"]] as const) {
     it(`${name} in place of the space shows no piece of the value`, async () => {
       const shown: string[] = [];
@@ -213,7 +213,7 @@ describe("OME-50 r8 P2-2: os-command inlineText, a registered value holding a sp
 // ---------------------------------------------------------------------------------------------------------------
 // P2-4: S1, a request value holding a character the display normalisation deletes.
 
-describe("OME-50 r8 P2-4: screenedTokenErrorText withholds a request value holding a character the normalisation deletes", () => {
+describe("r8 P2-4: screenedTokenErrorText withholds a request value holding a character the normalisation deletes", () => {
   for (const [name, char] of [["none (control)", ""], ["U+034F", "\u034f"], ["U+2028", "\u2028"], ["U+115F", "\u115f"]] as const) {
     for (const [where, body] of [["short body", (v: string) => `error: invalid_grant ${v} end`], ["long body", (v: string) => `${"the server refused this request ".repeat(30)}${v} ${"and more words ".repeat(40)}`]] as const) {
       it(`${name}, ${where}: no piece of the value is shown`, async () => {

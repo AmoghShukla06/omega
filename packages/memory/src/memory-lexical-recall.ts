@@ -393,5 +393,5 @@ export function memoryLexicalReasonSuffix(hit: Bm25Hit): string {
   return ` BM25 rarity-weighted match on ${hit.matchedTerms.length} term${hit.matchedTerms.length === 1 ? "" : "s"}${terms.length > 0 ? ` (${terms})` : ""}.`;
 }
 
-// OME-1341: the opt-in ingestSeq tie-break read from the query; imported at the end so that no line above moves (the docs cite this file by line).
+// the opt-in ingestSeq tie-break read from the query; imported at the end so that no line above moves (the docs cite this file by line).
 import { memoryQueryTieBreakOptions } from "./rank/tie-break.js";

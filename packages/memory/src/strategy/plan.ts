@@ -215,7 +215,7 @@ function define(target: Record<string, unknown>, key: string, value: unknown): v
 }
 
 /**
- * OME-1347 `retrieval.temporalCoverage`: a question the classifier marks temporal (any `temporal:` cue,
+ * `retrieval.temporalCoverage`: a question the classifier marks temporal (any `temporal:` cue,
  * whichever law it selects) gets the coverage rerank aggregate and relational questions get. Only an
  * own data `true` opts in; an accessor is not invoked.
  */
@@ -223,7 +223,7 @@ function temporalCoverageApplies(policy: MemoryRetrievalPolicy, classification: 
   return ownDataTrue(policy, "temporalCoverage") && classification.matched.some((cue) => cue.startsWith("temporal:"));
 }
 
-/** OME-1348: the coverage plan's session-diversity flag, from an own data `true` only (an accessor is not invoked). */
+/** the coverage plan's session-diversity flag, from an own data `true` only (an accessor is not invoked). */
 function coverageSessionDiversity(policy: MemoryRetrievalPolicy): { readonly sessionDiversity?: true } {
   return ownDataTrue(policy, "sessionDiversity") ? { sessionDiversity: true } : {};
 }

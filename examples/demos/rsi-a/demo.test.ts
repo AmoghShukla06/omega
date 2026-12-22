@@ -151,7 +151,7 @@ test("the eval suite is 12 cases, 6 fit and 6 held-out, and grading needs the ar
   assert.equal(grade("Sorry, I could not find that.", "21 day"), false);
 });
 
-// OME-128: a live call whose kept-alive socket the server closed fails before any response byte, and
+// a live call whose kept-alive socket the server closed fails before any response byte, and
 // @omega/core's retry wrapper sends it again. The replay must make that failed call too, so a live run
 // and its replay make the same model calls. The scripted stub (not a model) drops 2 such calls.
 test("a closed kept-alive socket: a live run on the local stub and its replay make the same model calls", async () => {

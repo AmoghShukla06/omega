@@ -1,5 +1,5 @@
 /**
- * A script refused for a reason a retry cannot change ends the repair loop (OME-74 sbqc s4b).
+ * A script refused for a reason a retry cannot change ends the repair loop (sbqc s4b).
  *
  * The first refusal reaches the model as the tool result: that is the one repair turn. If that turn submits a script
  * again, the call is not run, raises no approval card, and the turn ends with one line that says why and names the

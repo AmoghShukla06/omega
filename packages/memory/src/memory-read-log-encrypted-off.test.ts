@@ -1,5 +1,5 @@
 /**
- * OME-1037 (interim, fi-security ruling 12-01): the read log of an encrypted `FileMemoryStore`. The sidecar
+ * (interim, fi-security ruling 12-01): the read log of an encrypted `FileMemoryStore`. The sidecar
  * `<file>.reads.jsonl` is written as clear JSON lines and is not sealed with the store key, so on an encrypted store
  * (the default, or `encryption: { key }`) the read log is off unless asked for, and asking for it (`readLog: true` or
  * `readLog: { maxEntries }`) is refused when the store is built. A store built with `encryption: false` keeps the read
@@ -61,7 +61,7 @@ const receiptShape = (receipt: MemoryDeletionReceipt) => ({
   cascadedLinkIds: receipt.cascadedLinkIds, danglingLinkIds: receipt.danglingLinkIds, scope: receipt.scope
 });
 
-describe("OME-1037: the read log of an encrypted FileMemoryStore is off by default and an opt-in is refused", () => {
+describe("the read log of an encrypted FileMemoryStore is off by default and an opt-in is refused", () => {
   for (const flavour of ENCRYPTED) {
     it(`RED-1 (${flavour.name}): put, get, search and list write no <file>.reads.jsonl and the log reads empty`, async () => {
       const { top, file, reads } = await freshFile("default-off");

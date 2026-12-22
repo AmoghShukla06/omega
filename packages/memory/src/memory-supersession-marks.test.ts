@@ -1,4 +1,4 @@
-// OME-1160: the value-free supersession marks a records view shows. A record that a later record of the same tenant
+// the value-free supersession marks a records view shows. A record that a later record of the same tenant
 // replaces (its `metadata.supersedes` names it) is marked with the replacing id, and the replacing record with the id it
 // replaces. Deterministic fixture: synthetic records in an in-memory store.
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import * as supersession from "./memory-supersession.js";
 const dana = { scope: "user" as const, ownerId: "dana", workspaceId: "ws-demo", tags: ["user-fact"], importance: 0.9 };
 const marks = (records: Parameters<typeof supersession.memorySupersessionMarks>[0]) => supersession.memorySupersessionMarks(records);
 
-describe("memorySupersessionMarks (OME-1160)", () => {
+describe("memorySupersessionMarks", () => {
   it("marks the corrected record with the id that replaces it, and the newer record with the id it replaces", async () => {
     const store = new InMemoryMemoryStore();
     const lisbon = await store.put({ ...dana, content: "Dana lives in Lisbon." });

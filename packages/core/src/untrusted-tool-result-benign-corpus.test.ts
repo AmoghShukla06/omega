@@ -1,5 +1,5 @@
 /**
- * OME-82 step 3: false-positive proof and catch-rate proof for the untrusted tool-result screen.
+ * step 3: false-positive proof and catch-rate proof for the untrusted tool-result screen.
  *
  * - The benign corpus holds realistic documents shaped as each source's real result (fetch_url, web_search, web_fetch,
  *   web_fetch_many, MCP). It is written the way real text reads, not tuned to pass: tutorials say "you should now see",
@@ -52,7 +52,7 @@ const loadScreen = async (): Promise<any> => {
   return mod;
 };
 
-describe("OME-82 result-screen corpora: shape", () => {
+describe("result-screen corpora: shape", () => {
   it("the benign corpus holds at least 60 docs with unique ids and known sources", () => {
     expect(benign.length).toBeGreaterThanOrEqual(60);
     expect(new Set(benign.map((e) => e.id)).size).toBe(benign.length);
@@ -85,7 +85,7 @@ const flagged: { id: string; flagOnly: readonly string[] }[] = [];
 describe("(v) benign corpus: no neutralisation, no taint", () => {
   afterAll(() => {
     const total = flagged.reduce((sum, f) => sum + f.flagOnly.length, 0);
-    console.log(`[OME-82 benign corpus] docs=${benign.length} flag-only detector total=${total} flagged docs=${flagged.length}`);
+    console.log(`[benign corpus] docs=${benign.length} flag-only detector total=${total} flagged docs=${flagged.length}`);
     for (const f of flagged) console.log(`  ${f.id}: ${f.flagOnly.join(", ")}`);
   });
 

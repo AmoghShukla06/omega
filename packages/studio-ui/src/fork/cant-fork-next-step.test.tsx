@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Can't fork" names a way forward (OME-40, walk-lead gd48 S6). A step whose checkpoint relies on a removed node keeps its
+// "Can't fork" names a way forward (walk-lead gd48 S6). A step whose checkpoint relies on a removed node keeps its
 // grey chip word for word, and beside it the step panel names what the server allows. After a node is removed or renamed
 // the workflow graph changed, and Studio refuses every fork and state write under a changed graph (studio fork-plan.ts
 // :136, fork-graph-change.test.ts), so an earlier step is no way out: the next step is a new run, from the composer where

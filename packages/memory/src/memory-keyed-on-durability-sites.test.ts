@@ -205,14 +205,14 @@ describe("site 5 and 6: an import and a restore into a sealed file store scrub a
     const at = await fresh(SEALED);
     const target = at.open();
     await target.importPortableState({ records: [cy], blocks: [], links: [], operations, erasedIds: [ana.id] });
-    // OME-69 v3.8g (0537f419 V5 + f3235d83 ruling 1): the carried id holds no place in the target, so the import's scrub writes none of Ana's own incoming
+    // v3.8g (0537f419 V5 + f3235d83 ruling 1): the carried id holds no place in the target, so the import's scrub writes none of Ana's own incoming
     // entries: they land as they came (counted). The keyed-digest property is about what the store writes: no other entry holds her text or a plain digest.
     // Before v3.8g the scrub rewrote them (was: no canary and no plain digest anywhere in the log).
     const others = (await at.open().listOperations()).filter((op) => op.memoryId !== ana.id);
     expect(JSON.stringify(others)).not.toContain("ERASURE_CANARY_5");
     expect(plainHitsIn(JSON.stringify(others), plain)).toEqual([]); void plainHits;
     const after = await at.open().listOperations();
-    expect(marks(after)).toMatchObject({ bad: 0, unmarked: 0 }); // OME-69 v3.8g: no stub is written for the unplaced carried id (was: stubs > 0)
+    expect(marks(after)).toMatchObject({ bad: 0, unmarked: 0 }); // v3.8g: no stub is written for the unplaced carried id (was: stubs > 0)
   });
 
   for (const replaceOperations of [false, true]) {
@@ -225,7 +225,7 @@ describe("site 5 and 6: an import and a restore into a sealed file store scrub a
       const bundle = await store.exportSnapshot();
       const plain = plainHexes(clone(bundle.operations ?? []), ana.id, "ERASURE_CANARY_6", [ana]);
       expect(plain.size).toBeGreaterThan(3);
-      expect(await verifiablyDeleteMemory(store, ana.id, fast)).toMatchObject({ verified: true }); // OME-69 v3.8 H3: the 521a7cdd assertion restored: Ana is placed from her OWN newest store-written delete under the single-organization gate (f3235d83 #1 allowed refinement; 28d5a8be; 3a107e45 Q2 conditions 1-4; paired negative: memory-erasure-ome69v38h3-pairs.test.ts)
+      expect(await verifiablyDeleteMemory(store, ana.id, fast)).toMatchObject({ verified: true }); // v3.8 H3: the 521a7cdd assertion restored: Ana is placed from her OWN newest store-written delete under the single-organization gate (f3235d83 #1 allowed refinement; 28d5a8be; 3a107e45 Q2 conditions 1-4; paired negative: memory-erasure-v38h3-pairs.test.ts)
       await store.restoreSnapshot(bundle, replaceOperations ? { replaceOperations: true } : {});
       expect((await at.open().list()).map((record) => record.id)).toEqual([cy.id]);
       expect(JSON.stringify(await at.open().listOperations())).not.toContain("ERASURE_CANARY_6");

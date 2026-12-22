@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-describe("omega eval provider label for a chat-completions endpoint (OME-732)", { timeout: 60_000 }, () => {
+describe("omega eval provider label for a chat-completions endpoint", { timeout: 60_000 }, () => {
   let tmp: string;
   let originalCwd: string;
   const servers: Array<() => Promise<void>> = [];

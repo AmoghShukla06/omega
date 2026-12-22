@@ -8,17 +8,13 @@
 // every `packages/<dir>`, skip it. This list is what they skip; scripts/release/internal-packages.test.mjs
 // checks the rest.
 //
-// @omega/managed-client holds the typed HTTP client for a hosted Omega server, which used to be part of
-// @omega/sdk. Its one caller is the managed terminal UI, and the CLI bundle inlines it. The platform's
-// public client is the Future AGI SDK, not part of Omega.
+// @omega/managed-client holds the typed HTTP client for a hosted Omega server (billing, account,
+// managed runtime admin, and rollout RPCs), which used to be part of @omega/sdk. Its one caller is
+// the managed terminal UI, and the CLI bundle inlines it. The platform's public client is the
+// Future AGI SDK (@future-agi/sdk on npm, futureagi on PyPI), not part of Omega.
 
 export const INTERNAL_PACKAGES = Object.freeze([
-  Object.freeze({ dir: "managed-client", name: "@omega/managed-client" }),
-  // The agent bridge (ANY-HARNESS-r2 P1): inlined into the CLI bundle through @omega/studio; its public contract is the
-  // omega-bridge/1 HTTP protocol (docs/public-docs/deploy/any-language.md), not this package. bridge-runtime-node is
-  // P3's seam: a manifest only until P3 fills it.
-  Object.freeze({ dir: "studio-adapter-bridge", name: "@omega/studio-adapter-bridge" }),
-  Object.freeze({ dir: "bridge-runtime-node", name: "@omega/bridge-runtime-node" })
+  Object.freeze({ dir: "managed-client", name: "@omega/managed-client" })
 ]);
 
 /** `packages/<dir>` names of the internal packages. */
@@ -27,13 +23,13 @@ export const INTERNAL_PACKAGE_DIRS = Object.freeze(INTERNAL_PACKAGES.map((entry)
 /** Workspace names of the internal packages. */
 export const INTERNAL_PACKAGE_NAMES = Object.freeze(INTERNAL_PACKAGES.map((entry) => entry.name));
 
-/** True for the `packages/<dir>` directory name of an internal package. */
+/** Is `dir` (a folder name directly under `packages/`) an internal package? */
 export function isInternalPackageDir(dir) {
   return INTERNAL_PACKAGE_DIRS.includes(dir);
 }
 
-/** True for a repository-relative path inside an internal package (`packages/<dir>/...`). */
-export function isInInternalPackage(relative) {
-  const [root, dir] = relative.split("/");
-  return root === "packages" && dir !== undefined && isInternalPackageDir(dir);
+/** Does a repository-relative path live inside an internal package? */
+export function isInInternalPackage(relativePath) {
+  const normalized = String(relativePath).replaceAll("\\", "/").replace(/^\.\//, "");
+  return INTERNAL_PACKAGE_DIRS.some((dir) => normalized === `packages/${dir}` || normalized.startsWith(`packages/${dir}/`));
 }

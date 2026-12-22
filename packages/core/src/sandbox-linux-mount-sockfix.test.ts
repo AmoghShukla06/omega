@@ -406,7 +406,7 @@ async function liveSandbox(policy: Partial<LocalSandboxPolicy> = {}): Promise<{ 
   const root = await scratch("omega-sockfix-live-");
   await mkdir(path.join(root, ".git"));
   await writeFile(path.join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
-  const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { forbiddenPaths: [".git"] }, network: runtimeAbstract ? "none" : "full", ...policy });
+  const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] }, network: runtimeAbstract ? "none" : "full", ...policy });
   sandboxes.push(sandbox);
   return { sandbox, root };
 }

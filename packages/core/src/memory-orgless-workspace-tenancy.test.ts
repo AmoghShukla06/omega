@@ -1,5 +1,5 @@
 /**
- * OME-1045 (fi-security P2): on a `multi-tenant` store, a record that names no `orgId` (legacy data restored from a
+ * (fi-security P2): on a `multi-tenant` store, a record that names no `orgId` (legacy data restored from a
  * `single-org` store, the documented migration path) is bound to no organization, so a workspace id alone does not make it
  * any organization's. An org-tagged caller that names its workspace id lists 0 and searches 0 such records, through the
  * handle and through a tenant view, on the in-memory, file and core SQLite stores; get, update and delete refuse that caller
@@ -23,7 +23,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 function scratchDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "omega-ome1045-"));
+  const dir = mkdtempSync(join(tmpdir(), "omega-ref1045-"));
   dirs.push(dir);
   return dir;
 }
@@ -45,7 +45,7 @@ const OPENERS: ReadonlyArray<readonly [string, () => Promise<Store>]> = [
 const ORG = "org-synthetic";
 const OTHER_ORG = "org-other";
 const note = (scope: MemoryScope, identity: MemoryScopeIdentity, content: string) =>
-  ({ scope, ...identity, content, tags: ["ome1045"], importance: 0.5 }) as Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
+  ({ scope, ...identity, content, tags: ["ref1045"], importance: 0.5 }) as Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
 const LEGACY_WORKSPACE = "Synthetic legacy workspace note";
 const LEGACY_USER = "Synthetic legacy user note";
 const TAGGED_WORKSPACE = "Synthetic tagged workspace note";

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 S7: with content capture off, a fresh tab's tool row whose reply holds the call's streamed arguments still reads
+// S7: with content capture off, a fresh tab's tool row whose reply holds the call's streamed arguments still reads
 // its run's decided approval requests when opened (once per run), because those arguments are what the model asked for,
 // not what the call ran with. The row then shows "Edited value withheld (content capture off)" for an edited value the
 // server withheld. With capture on, a row with streamed arguments reads nothing when opened.
@@ -111,7 +111,7 @@ function serverSays(capabilities: readonly string[]) {
   return vi.spyOn(connection, "info", "get").mockReturnValue({ capabilities } as unknown as NonNullable<typeof connection.info>);
 }
 
-describe("OME-842 S7: a fresh tab's capture-off tool row reads its decided request", () => {
+describe("S7: a fresh tab's capture-off tool row reads its decided request", () => {
   it("S7-FRESH-OFF: a historical edited call with streamed arguments shows the withheld label", async () => {
     const info = serverSays(["chat", "content-lane-off"]);
     try {

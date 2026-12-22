@@ -675,7 +675,7 @@ describe("web-research — web_fetch tool", () => {
     }
   });
 
-  it("refuses to write fetched response body to workspace when approveArtifactWrite returns false (OME-1957)", async () => {
+  it("refuses to write fetched response body to workspace when approveArtifactWrite returns false", async () => {
     const writes = new Map<string, string>();
     const seen: Array<{ path: string; bytes: number; url: string }> = [];
     const port: WebFetchPort = {

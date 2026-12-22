@@ -21,7 +21,7 @@ import {
   type ToolDefinition
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
-import { chatApprovalRequirement, makeChatApproveTool } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
+import { chatApprovalRequirement, createUntrustedTurnReadTracker, makeChatApproveTool } from "./approval-gate.js"; import { chatNobodyCanAnswer, insideBackgroundLane, outsideBackgroundLane, reducedDirectoryRunStop, runAsBackgroundLane, stopReducedCallsNobodyCanAnswer } from "./reduced-run-stop.js";
 import { enforceDeclinedWrites } from "./declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { attestBackgroundLaneSurface } from "./background-surface-attestation.js";
@@ -420,7 +420,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     launchGeneration += 1;
     for (const task of backgroundTasks) {
       if (task.status === "running") {
-        // OME-74: a steer still waiting for this lane's tool boundary is reported with the command that
+        // a steer still waiting for this lane's tool boundary is reported with the command that
         // sends it again, as a lane that settles first reports it, instead of being dropped without a word.
         const owner = laneSteerOwners.get(task.id);
         const undelivered = owner === undefined ? [] : laneSteers.flushOwner(owner);
@@ -1796,11 +1796,13 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   // forge tool in a REDUCED directory, and the lane settles failed with the stop's message (reduced-run-stop.ts).
   const laneNobodyCanAnswer = chatNobodyCanAnswer(input.io, interactive);
   const permissionMode = input.permissionMode;
+  const untrustedTurnRead = createUntrustedTurnReadTracker(input.sub.tools);
   const backgroundApp = createOmega({
     providers: [input.provider],
     sandboxFactory: () => new LocalSandbox(chatSandboxPolicy(input.sandboxRoot)),
     // A sandbox per run (each retry is a run), disposed when the run ends, so its private temp directory goes when the task settles.
     disposeSandboxAfterRun: true,
+    middleware: [untrustedTurnRead.middleware],
     memory: input.memory,
     approveTool: laneNobodyCanAnswer === undefined
       ? backgroundApproveTool
@@ -1812,7 +1814,9 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
       }),
     approvalRiskThreshold: "high",
     // Plan mode routes writers to the lane gate; reduced directory trust routes network tools there.
-    approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals),
+    approvalRequired: chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, {
+      hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead
+    }),
     rotDetector,
     ...(input.preActionAuthorizer !== undefined ? { preActionAuthorizer: input.preActionAuthorizer } : {})
   });

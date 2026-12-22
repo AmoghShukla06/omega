@@ -1,5 +1,5 @@
 # omega subagent
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega subagent`.
 
@@ -7,12 +7,34 @@ Synopsis, subcommands, flags, examples and exit codes of `omega subagent`.
 
 The run prints one id, `Subagent session: subagent_session_…`, followed by the replay command for it; `replay` and `list` accept that id. Empty `Stdout:` and `Stderr:` blocks are left out.
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/subagent-cli-actionable.test.ts -->
+```text
+omega subagent
+  omega subagent run --command <cli> (--task "..."|--task-file <path|->) [--arg value] [--cwd .] [--stdin "..."] [--env KEY=value] [--inherit-env]
+      [--pass-env NAME] [--timeout-ms 120000] [--max-depth 3] [--max-concurrent 20] [--store .omega/subagent-sessions.json] [--no-record-session] [--json]
+  omega subagent list [--store .omega/subagent-sessions.json] [--status <status>] [--json]
+  omega subagent replay <sessionId> [--store .omega/subagent-sessions.json] [--preview-chars 4000] [--check] [--json]
+  omega subagent replay-compare (--baseline <sessionId>|--from <sessionId>) (--candidate <sessionId>|--to <sessionId>) [--store .omega/subagent-sessions.json]
+      [--preview-chars 4000] [--max-duration-regression-ms N] [--max-transcript-byte-growth 65536] [--require-same-profile] [--out comparison.json] [--check]
+      [--json]
+  omega subagent run --command agent-cli --arg exec --task "Inspect this repo and summarize risks."
+  omega subagent run --command review-cli --arg run --task-file prompt.md --cwd ./workspace
+  omega subagent list --status failed
+  omega subagent replay subagent_session_123 --json
+  omega subagent replay-compare --baseline subagent_session_good --candidate subagent_session_new --check
+```
+
+See [Full CLI help](../cli.md#omega-subagent) for the full help screen.
 ## Pass arguments to the command
 
 `--arg <value>` passes one argument to the command, with no shell. It takes the next word as it is, even one that starts with `--`, so `--arg --max-depth --arg 1` gives the command `--max-depth 1`. `--arg=<value>` passes the rest of the word, so `--arg=--verbose` passes `--verbose` and `--arg=` passes an empty argument. A trailing `--arg` with no value is refused, and so is `--flag=value` for any other `subagent run` flag (write `--max-depth 4`, not `--max-depth=4`), since the run would not read it.
 
 For a parent→child chain, the parent runs `omega subagent run` as its command:
 
+<!-- verified-by: packages/cli/src/subagent-cli-actionable.test.ts -->
 ```sh
 omega subagent run --command omega \
   --arg subagent --arg run --arg --max-depth --arg 1 --arg --command --arg echo --arg --task --arg inner \
@@ -44,3 +66,12 @@ With `--json`, the top-level `status`, `code` and `message` hold the status, the
 When the command was itself an `omega subagent run` that was refused, the parent prints `Child subagent refused: <code>` after the child's output, and `--json` has `childRefusal` with that code. The parent reads only the two forms the child prints, the `Status: failed (<code>)` line and the JSON `code` field, for the two cap codes. The child's own store holds its full record: `omega subagent list --store <child store>`.
 
 The concurrency cap, 20 live sessions per root run, applies per supervisor process. `--max-depth <n|Infinity>` and `--max-concurrent <n|Infinity>` change the two caps for one run (a positive whole number, or `Infinity` to turn a cap off). Each `omega subagent run` builds its own supervisor, so separate processes do not count each other's sessions (`packages/cli/src/subagent-command.ts:77-97`, `packages/core/src/subagents.ts:696-806`). A run starts one session, so `--max-concurrent` has no effect on a single run. There is no cap across separate `omega` processes. To run several command-line workers under one limit, start them from one process: `omega delegated-work worker-pool <sessionId> --worker … --concurrency N` (the synopsis is under `omega delegated-work` in the [CLI reference](../cli.md); [Delegated work](../../orchestration/delegated-work.md) explains worker pools). [Subagent options](../../orchestration/subagents-options.md) lists both caps and their settings.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

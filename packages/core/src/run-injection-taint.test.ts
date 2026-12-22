@@ -41,7 +41,7 @@ function expectEscalation(tool: ToolDefinition | undefined): void {
   expect(runInjectionEscalationReason(taintedContext(), tool)).toMatch(/^injection-content:/);
 }
 
-describe("OME-151 run injection taint ledger", () => {
+describe("run injection taint ledger", () => {
   it("escalates a high-risk tool", () => {
     expectEscalation(highRisk);
   });
@@ -155,8 +155,8 @@ describe("OME-151 run injection taint ledger", () => {
   });
 });
 
-// Lead-added (OME-151): the rules the brief leaves open, stated as tests.
-describe("OME-151 run injection taint ledger: stated rules", () => {
+// Lead-added: the rules the brief leaves open, stated as tests.
+describe("run injection taint ledger: stated rules", () => {
   it("keeps a read-only low-risk tool exempt even with approval mode never (never exempts nothing, and adds nothing)", () => {
     expect(runInjectionEscalationReason(taintedContext(), fixtureTool({ annotations: { readOnly: true, risk: "low", approval: { mode: "never" } } }))).toBeUndefined();
   });

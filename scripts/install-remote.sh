@@ -31,6 +31,8 @@
 #   --base-url <url>      release base URL (default: the one the release build stamped, if any)
 #   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
 #   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
+#   --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
+#   --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
 #   -h | --help           show this help
 set -eu
 
@@ -73,7 +75,13 @@ Flags:
   --base-url <url>      release base URL (default: the one the release build stamped, if any)
   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
+  --uninstall           remove an existing omega install and its command link (add --purge to remove ~/.omega)
+  --purge               with --uninstall, also remove ~/.omega (or $OMEGA_HOME)
   -h | --help           show this help
+
+Uninstall (removes the command, its receipts and the install directory; ~/.omega is kept; set
+OMEGA_BIN_DIR and OMEGA_INSTALL_DIR first if you installed with --bin-dir or --install-dir):
+  curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/install.sh | bash -s -- uninstall
 EOF
   exit 0
 }
@@ -130,9 +138,13 @@ GITHUB_BASE_URL="${OMEGA_GITHUB_BASE_URL:-${DEFAULT_GITHUB_BASE_URL}}"
 BIN_DIR="${OMEGA_BIN_DIR:-${HOME}/.local/bin}"
 INSTALL_DIR="${OMEGA_INSTALL_DIR:-${HOME}/.local/share/omega}"
 PIN_VERSION=""
+ACTION="install"
+PURGE_USER_DATA="false"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    uninstall|--uninstall) ACTION="uninstall"; shift 1 ;;
+    --purge)       PURGE_USER_DATA="true"; shift 1 ;;
     --github)      INSTALL_SOURCE="github"; shift 1 ;;
     --source)      [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"; INSTALL_SOURCE="$2"; shift 2 ;;
     --github-repo) [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"; GITHUB_REPO="$2"; shift 2 ;;
@@ -145,6 +157,107 @@ while [ "$#" -gt 0 ]; do
     *)             die "unknown argument: $1 (try --help)" ;;
   esac
 done
+
+if [ "${ACTION}" = "uninstall" ]; then
+  if [ -d "$(dirname "${INSTALL_DIR}")" ]; then
+    PARENT="$(cd -P "$(dirname "${INSTALL_DIR}")" && pwd)" || die "could not resolve $(dirname "${INSTALL_DIR}")"
+    INSTALL_DIR="${PARENT}/$(basename "${INSTALL_DIR}")"
+  fi
+  if [ -d "${BIN_DIR}" ]; then
+    BIN_DIR="$(cd -P "${BIN_DIR}" && pwd)" || die "could not resolve ${BIN_DIR}"
+  fi
+  LINK="${BIN_DIR}/omega"
+  TARGET="${INSTALL_DIR}/node_modules/.bin/omega"
+  LINK_OWNER="${BIN_DIR}/.omega-install-link-owner"
+  REMOVED_ANY="false"
+
+  # --purge removes OMEGA_HOME: check it before anything is removed (the same rules as install.sh uninstall --purge).
+  USER_DATA_DIR=""
+  if [ "${PURGE_USER_DATA}" = "true" ]; then
+    USER_DATA_DIR="${OMEGA_HOME:-${HOME}/.omega}"
+    case "${USER_DATA_DIR}" in
+      /*) ;;
+      *) die "OMEGA_HOME must be an absolute path for --uninstall --purge (nothing was changed)" ;;
+    esac
+    while [ "${USER_DATA_DIR}" != "/" ] && [ "${USER_DATA_DIR%/}" != "${USER_DATA_DIR}" ]; do
+      USER_DATA_DIR="${USER_DATA_DIR%/}"
+    done
+    [ "${USER_DATA_DIR}" != "/" ] || die "refusing to purge the filesystem root (nothing was changed)"
+    USER_DATA_NAME="$(basename "${USER_DATA_DIR}")"
+    case "${USER_DATA_NAME}" in
+      .|..) die "refusing to purge ${USER_DATA_DIR}: OMEGA_HOME must not end in . or .. (nothing was changed)" ;;
+    esac
+    USER_DATA_PARENT="$(dirname "${USER_DATA_DIR}")"
+    if [ -d "${USER_DATA_PARENT}" ]; then
+      USER_DATA_PARENT="$(cd -P "${USER_DATA_PARENT}" && pwd)" || die "could not resolve ${USER_DATA_PARENT}"
+    fi
+    USER_DATA_DIR="${USER_DATA_PARENT%/}/${USER_DATA_NAME}"
+    HOME_DIR="${HOME}"
+    if [ -d "${HOME_DIR}" ]; then
+      HOME_DIR="$(cd -P "${HOME_DIR}" && pwd)" || die "could not resolve ${HOME}"
+    fi
+    [ "${USER_DATA_DIR}" != "${HOME_DIR}" ] || die "refusing to purge the home directory ${HOME_DIR} (nothing was changed)"
+    case "${HOME_DIR}/" in
+      "${USER_DATA_DIR}/"*) die "refusing to purge ${USER_DATA_DIR}: it contains the home directory (nothing was changed)" ;;
+    esac
+    case "${USER_DATA_DIR}/" in
+      "${INSTALL_DIR}/"*|"${BIN_DIR}/"*) die "OMEGA_HOME must not overlap installer-managed paths (nothing was changed)" ;;
+    esac
+    case "${INSTALL_DIR}/" in "${USER_DATA_DIR}/"*) die "OMEGA_HOME must not contain the install directory (nothing was changed)" ;; esac
+    case "${BIN_DIR}/" in "${USER_DATA_DIR}/"*) die "OMEGA_HOME must not contain the bin directory (nothing was changed)" ;; esac
+    if [ -e "${USER_DATA_DIR}" ] || [ -L "${USER_DATA_DIR}" ]; then
+      [ -d "${USER_DATA_DIR}" ] && [ ! -L "${USER_DATA_DIR}" ] ||
+        die "refusing to purge ${USER_DATA_DIR}: it is not a directory (a symlink or a file; nothing was changed)"
+    fi
+  fi
+
+  if [ -e "${INSTALL_DIR}" ] || [ -L "${INSTALL_DIR}" ]; then
+    RECEIPT="${INSTALL_DIR}/.omega-install-owner"
+    if [ -L "${INSTALL_DIR}" ] || [ ! -d "${INSTALL_DIR}" ]; then
+      die "refusing to uninstall ${INSTALL_DIR}: it is not a directory omega installed (nothing was changed)"
+    elif [ -f "${RECEIPT}" ] && [ ! -L "${RECEIPT}" ] &&
+      [ "$(sed -n '1p' "${RECEIPT}")" = "omega-cli-install-owner-v1" ] &&
+      [ "$(sed -n '3p' "${RECEIPT}")" = "install=${INSTALL_DIR}" ]; then
+      :
+    elif [ -f "${INSTALL_DIR}/omega-launch.cjs" ] && [ -f "${INSTALL_DIR}/package.json" ] &&
+      grep -Eq '"name": *"@(omega/cli|future-agi/omega)"' "${INSTALL_DIR}/package.json"; then
+      :
+    else
+      die "refusing to uninstall ${INSTALL_DIR}: it is not an omega install (no install receipt; nothing was changed)"
+    fi
+  fi
+
+  if [ -e "${LINK}" ] || [ -L "${LINK}" ]; then
+    if [ ! -L "${LINK}" ]; then
+      die "refusing to uninstall ${LINK}: it is not a link omega made (nothing was changed)"
+    fi
+    case "$(readlink "${LINK}")" in
+      "${TARGET}"|"${INSTALL_DIR}/omega-launch.cjs") ;;
+      *) die "refusing to uninstall ${LINK}: it points at $(readlink "${LINK}"), not at omega's install in ${INSTALL_DIR} (nothing was changed)" ;;
+    esac
+    rm -f "${LINK}" || die "could not remove ${LINK}"
+    REMOVED_ANY="true"
+  fi
+  if [ -e "${LINK_OWNER}" ] || [ -L "${LINK_OWNER}" ]; then
+    rm -f "${LINK_OWNER}" || die "could not remove ${LINK_OWNER}"
+  fi
+  if [ -d "${INSTALL_DIR}" ]; then
+    rm -rf "${INSTALL_DIR}" || die "could not remove ${INSTALL_DIR}"
+    REMOVED_ANY="true"
+  fi
+  if [ "${PURGE_USER_DATA}" = "true" ]; then
+    if [ -d "${USER_DATA_DIR}" ] && [ ! -L "${USER_DATA_DIR}" ]; then
+      rm -rf "${USER_DATA_DIR}" || die "could not purge ${USER_DATA_DIR}"
+      ok "purged Omega user data: ${USER_DATA_DIR}"
+    fi
+  fi
+  if [ "${REMOVED_ANY}" = "true" ]; then
+    ok "uninstalled omega from ${INSTALL_DIR}"
+  else
+    ok "omega is already uninstalled"
+  fi
+  exit 0
+fi
 
 # Strip trailing slashes so URL/path joins never double up.
 BASE_URL="$(printf '%s' "${BASE_URL}" | sed 's:/*$::')"
@@ -381,7 +494,7 @@ ok "verified sha256 ${WANT}"
 # The layout is install.sh's, so `omega update --yes` (packages/cli/src/update/install-owner.ts and
 # apply-bundle-swap.sh) recognises this copy as one it may replace, and install.sh's uninstall removes it:
 #   <install dir>/node_modules/@omega/cli/   the extracted bundle
-#   <install dir>/node_modules/.bin/omega -> ../@omega/cli/omega-launch.cjs
+#   <install dir>/node_modules/.bin/omega     POSIX `exec node --` launcher for ../@omega/cli/omega-launch.cjs
 #   <install dir>/.omega-install-owner        the ownership receipt (five lines, install.sh's format)
 #   <install dir>/.omega-release-source       the release source and channel this copy came from
 #   <bin dir>/omega -> <install dir>/node_modules/.bin/omega, beside <bin dir>/.omega-install-link-owner
@@ -408,7 +521,7 @@ if [ -e "${INSTALL_DIR}" ] || [ -L "${INSTALL_DIR}" ]; then
     [ "$(sed -n '3p' "${RECEIPT}")" = "install=${INSTALL_DIR}" ]; then
     :
   elif [ -f "${INSTALL_DIR}/omega-launch.cjs" ] && [ -f "${INSTALL_DIR}/package.json" ] &&
-    grep -q '"name": *"@omega/cli"' "${INSTALL_DIR}/package.json"; then
+    grep -Eq '"name": *"@(omega/cli|future-agi/omega)"' "${INSTALL_DIR}/package.json"; then
     :
   else
     die "refusing to replace ${INSTALL_DIR}: it is not an omega install (no install receipt; nothing was changed). Pass --install-dir to choose another directory."
@@ -437,7 +550,21 @@ else
     || die "extracted bundle is not the omega bundle (its package.json is not @omega/cli's)"
 fi
 chmod +x "${PACKAGE}/omega-launch.cjs" 2>/dev/null || true
-ln -s ../@omega/cli/omega-launch.cjs "${STAGE}/node_modules/.bin/omega" || die "could not link the staged command"
+cat > "${STAGE}/node_modules/.bin/omega" <<'EOF' || die "could not write the staged launcher"
+#!/bin/sh
+set -eu
+_omega_self="$0"
+while [ -L "$_omega_self" ]; do
+  _omega_link="$(readlink "$_omega_self")"
+  case "$_omega_link" in
+    /*) _omega_self="$_omega_link" ;;
+    *) _omega_self="$(dirname "$_omega_self")/$_omega_link" ;;
+  esac
+done
+_omega_dir="$(CDPATH= cd -- "$(dirname "$_omega_self")" && pwd -P)"
+exec node -- "${_omega_dir}/../@omega/cli/omega-launch.cjs" "$@"
+EOF
+chmod 0755 "${STAGE}/node_modules/.bin/omega" || die "could not make the staged launcher executable"
 printf 'omega-cli-install-owner-v1\nid=%s\ninstall=%s\ncommand=%s\ntarget=%s\n' \
   "${INSTALL_ID}" "${INSTALL_DIR}" "${LINK}" "${TARGET}" > "${STAGE}/.omega-install-owner"
 printf 'omega-release-source-v1\nbase=%s\nchannel=%s\n' "${RECORDED_BASE_URL}" "${RECORDED_CHANNEL}" > "${STAGE}/.omega-release-source"
@@ -448,7 +575,7 @@ if command -v node >/dev/null 2>&1; then
   NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]' 2>/dev/null || echo 0)"
   if [ "${NODE_MAJOR}" -gt "${MIN_NODE_MAJOR}" ] 2>/dev/null || \
      { [ "${NODE_MAJOR}" -eq "${MIN_NODE_MAJOR}" ] 2>/dev/null && [ "${NODE_MINOR}" -ge "${MIN_NODE_MINOR}" ] 2>/dev/null; }; then
-    _ver_err="$(node "${PACKAGE}/omega-launch.cjs" --version 2>&1 >/dev/null)" || \
+    _ver_err="$(node -- "${PACKAGE}/omega-launch.cjs" --version 2>&1 >/dev/null)" || \
       warn "the staged build did not pass its --version check on this Node${_ver_err:+: ${_ver_err}}"
   else
     die "Node.js ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}+ is required to run omega (found $(node -v 2>/dev/null || echo unknown)). Install Node 22.18+ (e.g. nvm install 22 or https://nodejs.org) or use Homebrew (brew install future-agi/tap/omega) and retry."

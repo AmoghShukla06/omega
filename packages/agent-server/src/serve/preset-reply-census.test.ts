@@ -35,6 +35,7 @@ const NO_PRESET_CONTENT: Readonly<Record<string, string>> = {
   editChatMessage: "a run's preset is { id, name, version }",
   retryChatReply: "a run's preset is { id, name, version }",
   startExperiment: "a run's preset is { id, name, version }",
+  importExperiment: "an imported experiment's preset is { id, name, version }",
   listExperiments: "a run's preset is { id, name, version }",
   getExperiment: "a run's preset is { id, name, version }",
   compareExperiments: "a run's preset is { id, name, version }",

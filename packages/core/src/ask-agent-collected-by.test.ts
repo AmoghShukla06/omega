@@ -1,4 +1,4 @@
-// OME-72 step 4: an ask that timed out (or returned a handle) and that a later ask_agent_result call collects is not left
+// step 4: an ask that timed out (or returned a handle) and that a later ask_agent_result call collects is not left
 // open. The collecting call records agent.ask.collected on the original ask (the collecting call's id, the original call's
 // id, and the milliseconds from the ask's start to the collection), and askOutcome of the original call's result, read
 // with those events, says open: false and collectedBy { callId, afterMs }. Scripted directory, no model.

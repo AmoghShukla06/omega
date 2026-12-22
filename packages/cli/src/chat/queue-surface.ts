@@ -54,6 +54,7 @@ const QUEUE_RECOVERY_COMMANDS = [
 export interface QueueSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  readonly compactIdle?: boolean;
   readonly getSnapshot?: () => ChatActiveTurnQueueSnapshot;
   readonly removeItem?: (id: number) => ChatActiveTurnQueueMutationReceipt;
   readonly editItem?: (id: number, text: string) => ChatActiveTurnQueueMutationReceipt;
@@ -153,7 +154,7 @@ export function createQueueSlashCommand<Ctx>(
         return;
       }
       const snapshot = input.getSnapshot?.() ?? emptyChatActiveTurnQueueSnapshot();
-      writeOut(input.io, formatQueueSnapshot(snapshot, parsed.json, workflow));
+      writeOut(input.io, formatQueueSnapshot(snapshot, parsed.json, workflow, input.compactIdle));
     }
   };
 }
@@ -161,10 +162,20 @@ export function createQueueSlashCommand<Ctx>(
 export function formatQueueSnapshot(
   snapshot: ChatActiveTurnQueueSnapshot,
   json: boolean,
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  compactIdle = false
 ): string {
   if (json) {
     return `${JSON.stringify({ queue: snapshot, queueSurface: buildQueueSurfaceReceipt(snapshot, workflow) })}\n`;
+  }
+  if (compactIdle && snapshot.status === "idle" && snapshot.items.length === 0) {
+    return [
+      "",
+      "  active-turn queue:",
+      "    status  idle (nothing queued)",
+      "    manage  /queue remove <id> | /queue edit <id> <text> | /queue clear · /queue --json",
+      ""
+    ].join("\n");
   }
   const receipt = buildQueueSurfaceReceipt(snapshot, workflow);
   const items = snapshot.items.length === 0
@@ -537,6 +548,8 @@ function queueMutationStateLine(receipt: ChatActiveTurnQueueMutationReceipt): st
       return "blocked: buffered next-turn input could not be edited safely; inspect before retrying";
     case "partial":
       return "partial: removed available entries; some buffered next-turn input remains";
+    case "limit":
+      return "limit: edited queue entry exceeds the TUI queue limit; the entry was unchanged";
   }
 }
 

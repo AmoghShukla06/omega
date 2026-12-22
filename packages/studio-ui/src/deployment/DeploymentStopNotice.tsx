@@ -1,4 +1,4 @@
-// The stopped notice where runs start (OME-845 S6): Home above the agent cards, the chat composer and the run composer
+// The stopped notice where runs start (S6): Home above the agent cards, the chat composer and the run composer
 // say, in words, that the deployment is stopped or emergency-stopped and how to resume it. It reads the shared stop
 // state (stop-state.ts), which DeploymentStopReader keeps current with the same GET /studio/v1/deployment/stop the
 // Deploy panel reads. Nothing shows while the deployment runs or its state is unknown.

@@ -67,13 +67,13 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent, tool } from "@omega/core";
+import { runAgent, tool } from "@future-agi/omega-core";
 import {
   createOmegaRos2RoboticsProvider,
   runOmegaRos2RoboticsProviderConformanceKit
-} from "../../../packages/robotics-ros2-provider/dist/index.js";
+} from "@future-agi/omega-robotics-ros2-provider";
 import { isMain, readJsonLines, tempDir } from "../_shared/fixtures.mjs";
-import { liveOrScripted, toolOutputs } from "@omega/core/testing";
+import { liveOrScripted, toolOutputs } from "@future-agi/omega-core/testing";
 ```
 
 </details>
@@ -349,7 +349,7 @@ The robotics packages do not create agent tools. These are ordinary `tool()`s ov
 
 <details><summary>Source</summary>
 
-The runtime refuses a tool the agent was not given (`packages/core/src/runtime.ts:7048-7075`); the recipe's test sends that call and checks that the robot received nothing (`examples/cookbook/68-ros2-robot-safe-conformance/index.test.mjs:160-171`).
+The runtime refuses a tool the agent was not given (`packages/core/src/runtime.ts:7139-7166`); the recipe's test sends that call and checks that the robot received nothing (`examples/cookbook/68-ros2-robot-safe-conformance/index.test.mjs:160-171`).
 
 </details>
 

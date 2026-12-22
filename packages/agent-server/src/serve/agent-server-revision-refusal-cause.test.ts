@@ -1,4 +1,4 @@
-// OME-57 lane cause (C3): the activation error keeps four fixed admission refusals as a fresh cause, and the real control
+// lane cause (C3): the activation error keeps four fixed admission refusals as a fresh cause, and the real control
 // server forwards only that cause text over HTTP. Real HTTP transport with a deterministic controller double.
 import { createHash, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";

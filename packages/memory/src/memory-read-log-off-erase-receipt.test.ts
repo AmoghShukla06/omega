@@ -81,7 +81,7 @@ async function seeded(flavour: Flavour) {
   await store.search({ text: "Ana waters the ferns", scopes: ["workspace"], workspaceId: "w", limit: 5 } as never);
   await store.get(bo.id);
   if (flavour.sealed) {
-    // OME-1037 (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an
+    // (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an
     // encrypted store is REFUSED"): a sealed store keeps no read log, so the sealed flavour's reads.jsonl is the one an older
     // release left beside the sealed document (its read log was on); it is planted with that release's writer and entries.
     const left = new MemoryReadLogSidecar(reads, 10_000, file);
@@ -160,7 +160,7 @@ for (const flavour of FLAVOURS) {
         .toEqual({ verified: false, reason: "read_log_outside_store" });
     });
 
-    // OME-1037: a sealed store's read log is off (an opt-in is refused), so the sealed control erases with the default store over the read log an older release left.
+    // a sealed store's read log is off (an opt-in is refused), so the sealed control erases with the default store over the read log an older release left.
     it(flavour.sealed ? "(c) control: with the read log off by default, the erase scrubs Ana from the read log an older release left, keeps Bo, and the receipt is verified" : "(c) control: with the read log on, the erase scrubs Ana, keeps Bo, and the receipt is verified", async () => {
       const at = await seeded(flavour);
       const receipt = await verifiablyDeleteMemory(at.store, at.ana, FAST);

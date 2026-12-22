@@ -607,3 +607,125 @@ def test_env_defaults_validation_and_early_stream_close(fleet_server, monkeypatc
         FleetClient(url=base_url).rewind("conv_1")
     assert bad_rw.value.code == "invalid_request"
 
+
+
+def _start_manifest_server(os_status: int, os_body: bytes, content_type: str = "application/json"):
+    requests_seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_GET(self):
+            path_only = self.path.split("?", 1)[0]
+            requests_seen.append(f"GET {path_only}")
+            if path_only.startswith("/os/"):
+                self.send_response(os_status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(os_body)))
+                self.end_headers()
+                self.wfile.write(os_body)
+                return
+            if path_only == "/workspace/workforce":
+                payload = json.dumps({"agents": [{"id": "ag_ws_1", "name": "py-fallback-agent", "status": "active"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            if path_only == "/workspace/conversations/run_1/events":
+                payload = b'id: ev_py_fb\nevent: done\ndata: {"status":"succeeded"}\n\n'
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            payload = json.dumps({"error": {"code": "not_found", "message": "not found"}}).encode()
+            self.send_response(404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    return f"http://127.0.0.1:{srv.server_port}", requests_seen, srv
+
+
+def test_route_not_in_manifest_403_falls_back_and_preserves_404_405_501():
+    cases = [
+        (403, json.dumps({"error": {"code": "route_not_in_manifest", "message": "denied"}}).encode()),
+        (403, json.dumps({"code": "route_not_in_manifest", "message": "denied"}).encode()),
+        (403, json.dumps({"error": "route_not_allowed", "reason": "route_not_in_manifest"}).encode()),
+        (404, json.dumps({"error": {"code": "not_found", "message": "missing"}}).encode()),
+        (405, json.dumps({"error": {"code": "method_not_allowed", "message": "no"}}).encode()),
+        (501, json.dumps({"error": {"code": "not_implemented", "message": "no"}}).encode()),
+    ]
+    for status, body in cases:
+        url, seen, srv = _start_manifest_server(status, body)
+        try:
+            with FleetClient(url=url, api_key="test-key") as fleet:
+                agents = fleet.list()
+                assert len(agents) == 1
+                assert agents[0].name == "py-fallback-agent"
+                assert seen == ["GET /os/agents", "GET /workspace/workforce"]
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    url, seen, srv = _start_manifest_server(
+        403,
+        json.dumps({"error": {"code": "route_not_in_manifest", "message": "denied"}}).encode(),
+    )
+    try:
+        with FleetClient(url=url, api_key="test-key") as fleet:
+            events = list(fleet.stream("agent-1", run_id="run_1"))
+            assert len(events) == 1
+            assert events[0].id == "ev_py_fb"
+            assert seen == [
+                "GET /os/agents/agent-1/runs/run_1/events",
+                "GET /workspace/conversations/run_1/events",
+            ]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_generic_or_rbac_403_fails_closed_without_fallback():
+    cases = [
+        (403, json.dumps({"error": {"code": "forbidden", "message": "Access denied"}}).encode(), "application/json"),
+        (403, json.dumps({"error": {"code": "org_not_permitted", "message": "Org denied"}}).encode(), "application/json"),
+        (403, json.dumps({"error": {"code": "insufficient_scope", "message": "Missing scope"}}).encode(), "application/json"),
+        (403, json.dumps({"error": {"code": "unauthorized", "message": "Unauthorized"}}).encode(), "application/json"),
+        (403, json.dumps({"error": {"code": "forbidden", "message": "route_not_in_manifest"}}).encode(), "application/json"),
+        (403, b"route_not_in_manifest", "text/plain"),
+    ]
+    for status, body, ctype in cases:
+        url, seen, srv = _start_manifest_server(status, body, ctype)
+        try:
+            with FleetClient(url=url, api_key="test-key") as fleet:
+                with pytest.raises(FleetError) as exc_info:
+                    fleet.list()
+                assert exc_info.value.status == 403
+                assert seen == ["GET /os/agents"]
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    url, seen, srv = _start_manifest_server(
+        403,
+        json.dumps({"error": {"code": "insufficient_scope", "message": "Missing scope"}}).encode(),
+    )
+    try:
+        with FleetClient(url=url, api_key="test-key") as fleet:
+            with pytest.raises(FleetError) as exc_info:
+                list(fleet.stream("agent-1", run_id="run_1"))
+            assert exc_info.value.status == 403
+            assert exc_info.value.code == "insufficient_scope"
+            assert seen == ["GET /os/agents/agent-1/runs/run_1/events"]
+    finally:
+        srv.shutdown()
+        srv.server_close()

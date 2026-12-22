@@ -1,4 +1,4 @@
-// OME-842: what an approval row's own fields say about edits, pure. The interrupt carries its step's `inputSchema` and
+// what an approval row's own fields say about edits, pure. The interrupt carries its step's `inputSchema` and
 // `allowedDecisions` (own fields, absent when the server sends none). Approve all and the approval card read these.
 
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
@@ -22,7 +22,7 @@ export function approvalInputSchemaOf(interrupt: StudioInterrupt): JsonRecord | 
 }
 
 /**
- * OME-842: whether the row's `allowedDecisions`, when listed, take `kind`: approve is taken with approve or edit listed (an
+ * whether the row's `allowedDecisions`, when listed, take `kind`: approve is taken with approve or edit listed (an
  * edit-only step approves its changed input), and respond only when the list names it, so a card offers no decision its
  * step's list leaves out. A row with no list takes every kind its `decisions` name.
  */

@@ -1,3 +1,4 @@
+import { memo } from "react";
 /**
  * CrewStrip (W4-01) — the ambient one-line "crew" HUD: a THIN shell over the pure `buildCrewStrip`
  * model. One glyph per live society agent, coloured by its real mood (working→accent, blocked→warn,
@@ -20,7 +21,7 @@ export interface CrewStripProps extends WithTheme {
 }
 
 /** One truncating line: `⧉ crew  ● scout  ▲ writer  ✓ planner  +2 done`. */
-export function CrewStrip({ theme, model }: CrewStripProps) {
+export const CrewStrip = memo(function CrewStrip({ theme, model }: CrewStripProps) {
   if (model.members.length === 0) return null;
   return (
     <Box paddingLeft={2}>
@@ -37,4 +38,4 @@ export function CrewStrip({ theme, model }: CrewStripProps) {
       </Text>
     </Box>
   );
-}
+});

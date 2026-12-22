@@ -1,5 +1,5 @@
 /**
- * OME-74 slice 1: the full-screen approval overlay for an orchestration-script card. The card has its own headline,
+ * slice 1: the full-screen approval overlay for an orchestration-script card. The card has its own headline,
  * shows its detail under a `script` label, and offers deny and once only. A script taller than the card is not cut
  * with a "+N more" line: `v` scrolls through every line, and "once" can be chosen only after every row was on screen.
  */

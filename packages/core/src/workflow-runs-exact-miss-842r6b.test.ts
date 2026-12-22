@@ -3,7 +3,7 @@ import { AgentWorkflowRunner, type AgentWorkflow } from "./workflow.js";
 import { createOmega } from "./framework.js";
 import { workflowApprovalRequest, workflowRunApprovalRequests, workflowRunRecord } from "./workflow-runs.js";
 
-// OME-842 r6 (verifier B): a selector shaped like a bound approval id that matches no pending request is refused; it is
+// r6 (verifier B): a selector shaped like a bound approval id that matches no pending request is refused; it is
 // not read again as a legacy alias, even when a step's configured approval name is that same string.
 it("refuses an unmatched bound-id selector instead of reading it as an alias", async () => {
   const foreign = "approval:v1:" + "0".repeat(64);

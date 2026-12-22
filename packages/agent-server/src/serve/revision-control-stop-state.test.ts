@@ -1,4 +1,4 @@
-// OME-1246: the deployment's stop state is readable on the revision control endpoint (GET /revision/stop-state, control credential
+// the deployment's stop state is readable on the revision control endpoint (GET /revision/stop-state, control credential
 // only), so the CLI's local status and start can read it when a project auth policy refuses a bearer-only serve request. Real loopback
 // HTTP; deterministic control doubles, as revision-control-stop.test.ts.
 import { createHash, randomUUID } from "node:crypto";

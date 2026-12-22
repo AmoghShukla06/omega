@@ -38,7 +38,7 @@ export function renderTuiOverviewCard(input: TuiOverviewCardInput): string {
       : []),
   ];
   return [
-    "⟢ Omega — session at a glance",
+    "◇ Omega — session at a glance",
     `  model      ${modelParts.join(" · ")}`,
     ...(managedMeter && status.costPriced ? [`             ${BILL_SETTLES_FRAGMENT}`] : []),
     ...contextCompositionRows(status),

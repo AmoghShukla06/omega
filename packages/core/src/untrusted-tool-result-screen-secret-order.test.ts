@@ -1,5 +1,5 @@
 /**
- * OME-82 repair (RED): the injection screen neutralises spans BEFORE the runtime's secret span pass, and the secret
+ * repair (RED): the injection screen neutralises spans BEFORE the runtime's secret span pass, and the secret
  * detectors read context (`password:` before a value, an AWS key id before a 40-character secret key). A marker that
  * takes that context away, or one that takes part of a secret, must not let a secret the unscreened secret pass masks
  * reach the model, and a secret inside a neutralised span still counts as a redaction.

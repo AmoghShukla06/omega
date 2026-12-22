@@ -3482,7 +3482,7 @@ function isMcpHttpTransportError(error: unknown): error is McpHttpTransportError
 
 /**
  * The operator-facing text of an MCP error: its message, plus the server origin and allow-listed cause code an MCP
- * HTTP transport error carries (OME-2443), e.g. "MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).".
+ * HTTP transport error carries, e.g. "MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).".
  * Any other error, or a transport error without either detail, reads as its message. Match on `message`, not this text.
  */
 export function describeMcpError(error: unknown): string {

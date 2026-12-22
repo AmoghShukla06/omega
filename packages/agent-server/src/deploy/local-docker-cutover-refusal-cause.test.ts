@@ -1,4 +1,4 @@
-// OME-57 lane cause (C3): a candidate whose activate reply is 409 activation_conflict with a fixed refusal cause makes the
+// lane cause (C3): a candidate whose activate reply is 409 activation_conflict with a fixed refusal cause makes the
 // managed deploy's reconciliation error name that refusal. Evidence class: Scripted Docker simulation, NOT live Docker proof.
 // Real deployLocalDocker orchestration and record files; Docker, the control exec reply (testing/control-exec-fake.ts) and HTTP
 // health are simulated. Harness copied from ome57-cause-activation-failure-restores.test.ts.
@@ -199,8 +199,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   await rm(temporary, { recursive: true, force: true });
 });
-const deploy = (port: number) => deployLocalDocker({ projectPath: root, docker: fake.docker, port,
-  managedRevision: { expectedAdmissionGeneration: readLocalRecord(root, NAME)?.managed?.receipt.committedAdmissionGeneration ?? 0 } });
+const deploy = (port: number, extra: Partial<Parameters<typeof deployLocalDocker>[0]> = {}) => deployLocalDocker({ projectPath: root, docker: fake.docker, port,
+  managedRevision: { expectedAdmissionGeneration: readLocalRecord(root, NAME)?.managed?.receipt.committedAdmissionGeneration ?? 0 }, ...extra });
 const probe: typeof waitForHealth = async (base, options = {}) => {
   const response = fake.fetch(`${base}/health`);
   const body = await response.json();
@@ -298,5 +298,161 @@ describe("OME57-DOCKER: managed cutover names the candidate's activation refusal
     expect(deployed.revision).toBe(2);
     expect(readLocalRecord(root, NAME)?.current).toBe(2);
     expect(readLocalRecord(root, NAME)?.pendingCutover).toBeUndefined();
+  });
+
+  it("bounds tickets retries by explicit healthTimeoutMs beyond 4s and succeeds once capacity frees", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    const baseNow = Date.now();
+    let offsetMs = 0;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => baseNow + offsetMs);
+    let ticketRefusals = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId && ticketRefusals < 2) {
+        ticketRefusals += 1;
+        offsetMs += 4_500;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    try {
+      const deployed = await deploy(18081, { healthTimeoutMs: 12_000 });
+      expect(ticketRefusals).toBe(2);
+      expect(deployed.revision).toBe(2);
+      expect(readLocalRecord(root, NAME)?.current).toBe(2);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("stops retrying persistent tickets refusal immediately when AbortSignal aborts", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let attempts = 0;
+    const controller = new AbortController();
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        attempts += 1;
+        if (attempts === 1) controller.abort();
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const startedAt = Date.now();
+    const abortedMessage = await deploy(18081, { healthTimeoutMs: 30_000, signal: controller.signal }).then(
+      () => undefined,
+      (error: unknown) => error instanceof Error ? error.message : String(error)
+    );
+    // 1 activation attempt (aborted before any retry) + 1 reconciliation probe.
+    expect(attempts).toBe(2);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(abortedMessage).toContain("Revision admission refused: tickets");
+  });
+
+  it("stops retrying persistent tickets refusal once explicit healthTimeoutMs expires", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let attempts = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        attempts += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const startedAt = Date.now();
+    const boundedMessage = await deploy(18081, { healthTimeoutMs: 150 }).then(
+      () => undefined,
+      (error: unknown) => error instanceof Error ? error.message : String(error)
+    );
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(attempts).toBeLessThan(10);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(boundedMessage).toContain("Revision admission refused: tickets");
+  });
+
+  it("closes the predecessor revision barrier on tickets refusal so steady traffic pauses and releases it on completion or timeout", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    let barrierClosed = false;
+    let barrierReleased = false;
+    let ticketRefusals = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/close") {
+        barrierClosed = true;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { closed: true, pendingTickets: 1 } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/release") {
+        barrierReleased = true;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { released: true } }), stderr: "" };
+      }
+      // Keep refusing until the predecessor barrier is closed, simulating continuous steady traffic.
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId && (!barrierClosed || ticketRefusals < 2)) {
+        ticketRefusals += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const deployed = await deploy(18081, { healthTimeoutMs: 5_000 });
+    expect(barrierClosed).toBe(true);
+    expect(barrierReleased).toBe(true);
+    expect(ticketRefusals).toBe(2);
+    expect(deployed.revision).toBe(2);
+    expect(readLocalRecord(root, NAME)?.current).toBe(2);
+
+    // Timeout case: if tickets never drain, the barrier is still released in finally so the live revision resumes traffic.
+    const rev2Id = fake.containers.get(NAMES.container(2))!.id;
+    let closeCalls = 0;
+    let releaseCalls = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[4] === rev2Id && args[8] === "overlap/barrier/close") {
+        closeCalls += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { closed: true, pendingTickets: 2 } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[4] === rev2Id && args[8] === "overlap/barrier/release") {
+        releaseCalls += 1;
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { released: true } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== rev2Id) {
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const failed = await deploy(18082, { healthTimeoutMs: 120 }).then(() => undefined, (err: unknown) => err instanceof Error ? err.message : String(err));
+    expect(failed).toContain("Revision admission refused: tickets");
+    expect(closeCalls).toBe(1);
+    expect(releaseCalls).toBe(1);
+  });
+
+  it("releases the barrier with retries in finally even when the close exec times out or fails before abort", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    const controller = new AbortController();
+    let closeAttempts = 0;
+    let releaseAttempts = 0;
+    fake.overrides.push((args) => {
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/close") {
+        closeAttempts += 1;
+        // Simulate client timeout after server-side close, followed immediately by abort so the loop exits.
+        controller.abort();
+        return { code: 124, stdout: "", stderr: "timed out" };
+      }
+      if (args[0] === "exec" && args[4] === oldId && args[8] === "overlap/barrier/release") {
+        releaseAttempts += 1;
+        if (releaseAttempts < 3) return { code: 1, stdout: "", stderr: "transient exec error" };
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { released: true } }), stderr: "" };
+      }
+      if (args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const failed = await deploy(18081, { healthTimeoutMs: 5_000, signal: controller.signal }).then(
+      () => undefined,
+      (err: unknown) => err instanceof Error ? err.message : String(err)
+    );
+    expect(failed).toContain("Revision admission refused: tickets");
+    expect(closeAttempts).toBe(1);
+    expect(releaseAttempts).toBe(3);
   });
 });

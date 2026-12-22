@@ -5,7 +5,7 @@ import { normaliseMaskCut, normalisedForDisplay } from "./display-normalise.js";
 import { registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests } from "./provider-secret-mask.js";
 import { TOKEN_ERROR_BODY_LIMIT, screenedTokenErrorBody } from "./token-endpoint-error-body.js";
 
-// OME-50 r5 (fi-security ADDENDUM-4 R1/R2), C3: a registered value with a control, zero-width, soft hyphen or bidi
+// r5 (fi-security ADDENDUM-4 R1/R2), C3: a registered value with a control, zero-width, soft hyphen or bidi
 // character inside its echo shows no part of itself once a terminal deletes that character, in a whole body and where
 // the display cut ends inside it. Values are random hex built at run time; no secret literal is committed.
 

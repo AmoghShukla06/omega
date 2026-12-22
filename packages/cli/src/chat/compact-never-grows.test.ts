@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ModelProvider, type ModelRequest, type ModelResponse, type ModelStreamEvent } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 
-// OME-1135 S5 (OME-1160): a manual /compact keeps the turns when the summary would make the transcript bigger.
+// S5: a manual /compact keeps the turns when the summary would make the transcript bigger.
 // The demo take printed "~486 → ~503 transcript tokens": the fold grew the transcript. The summary request
 // asks for a summary shorter than the folded turns, and a fold that would not shrink the transcript is kept out.
 const HEADER = "Older turns (reference material):";
@@ -46,20 +46,20 @@ async function* scripted(lines: readonly string[]): AsyncIterable<string> {
 }
 
 const SHORT_TURNS = ["cobalt one", "cobalt two", "cobalt three", "cobalt four"];
-// OME-1135 S5 brief: "the existing after-call 'would not be shorter' path stays for larger spans": these turns are
+// S5 brief: "the existing after-call 'would not be shorter' path stays for larger spans": these turns are
 // padded past the floor (the summary request's own overhead), so the summary call is made and comes back longer.
 const MID_TURNS = SHORT_TURNS.map((turn) => `${turn} ${"synthetic harbour note ".repeat(12).trimEnd()}`);
 const LONG_TURNS = SHORT_TURNS.map((turn) => `${turn} ${"synthetic detail about the harbour survey ".repeat(30)}`);
 const LONG_SUMMARY = "synthetic summary padding ".repeat(400);
 const SHORT_SUMMARY = "The user listed four cobalt notes about a harbour survey.";
 
-// OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS". These cells fold 3 of 4 turns and keep the last one, the split
+// brief: "interpret `--keep-recent <n>` as n TURNS". These cells fold 3 of 4 turns and keep the last one, the split
 // `--keep-recent 2` made when it counted messages (2 rows: the last question and its reply); `--keep-recent 1` names that split in turns.
-describe("/compact does not grow the transcript (OME-1135 S5)", () => {
+describe("/compact does not grow the transcript (S5)", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-grow-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-grow-"));
     workspace = path.join(parent, "cobalt-ws");
     mkdirSync(workspace);
   });
@@ -110,7 +110,7 @@ describe("/compact does not grow the transcript (OME-1135 S5)", () => {
   it("a long conversation whose summary is shorter folds it and prints the shrink", async () => {
     const provider = new SummaryProvider(SHORT_SUMMARY);
     const out = await run(provider, [...LONG_TURNS, "/compact --keep-recent 1", "cobalt after"]);
-    // OME-1135 brief: "the size before and after in one plain clause".
+    // brief: "the size before and after in one plain clause".
     const folded = /\/compact: folded (\d+) earlier turns into a summary[^\n]*\n {2}The conversation went from about (\d+) to about (\d+) tokens\./.exec(out);
     expect(folded, out).not.toBeNull();
     expect(folded![1]).toBe("3");

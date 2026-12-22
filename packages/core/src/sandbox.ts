@@ -128,6 +128,7 @@ import {
   LINUX_COMMAND_ENV_RESTORE_SCRIPT,
   LINUX_MOUNT_HOST_SOCKET_PATHS,
   LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL,
+  LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   hostLinuxAbstractRuntimeSocketRefusal,
   linuxMountCommand,
@@ -310,7 +311,7 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly forbiddenCommandTokens?: readonly string[];
   /**
-   * Exact protected-path entries to omit from the before/after command mutation
+   * Protected-path entries (and their subtrees) to omit from the before/after command mutation
    * fingerprint. Direct sandbox operations, command-token checks, and resolved
    * command-path checks still deny these paths.
    *
@@ -378,6 +379,7 @@ interface AntiLeakProtectedPathSnapshot {
   readonly resolved: string;
   readonly fingerprint: string;
   readonly metadataOnlyPaths: readonly string[];
+  readonly exemptPaths?: readonly string[];
   /** A read-only path's contents before the command, kept to put them back when no kernel rule held. */
   readonly copy?: SandboxReadOnlyCopy;
 }
@@ -431,6 +433,13 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    */
   readonly extraWritablePaths?: readonly string[];
   /**
+   * Absolute directories outside `root` that read-only sandbox operations (`readFile`, `readFileBytes`)
+   * may read (for example, OS temp scratch directories). Writes, deletes, moves, and shell working
+   * directories stay confined to `root`, and the `antiLeak` rules and canonical symlink containment
+   * still apply to every read.
+   */
+  readonly extraReadOnlyPaths?: readonly string[];
+  /**
    * Protected secret paths that a confined command may read (writes stay denied), for a toolchain
    * that must read a credentials file, without turning `confineShell` off.
    *
@@ -460,7 +469,12 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    * The private directory is made in the OS temp directory (`os.tmpdir()` when the sandbox is built),
    * outside the root, the first time a command needs it. `dispose()` deletes it, and so does the
    * process when it exits. A variable that `env`, `secretEnv` or the command's own `env` sets keeps
-   * that value. On Linux, a command with no `XDG_RUNTIME_DIR` and no `/run/user/<uid>` keeps the host's
+   * that value. On Linux with mount confinement active, `"private"` isolates `/tmp` behind a fresh
+   * private tmpfs that keeps only the workspace, the sandbox's own temp directory, and
+   * operator-configured `env.TMPDIR` or `extraWritablePaths` entries under `/tmp` (with kept
+   * non-workspace directories still censused for host Unix sockets), unless `extraWritablePaths` names
+   * `/tmp` itself, which shares `/tmp` with a full socket census. Without Linux mount confinement (or
+   * under `"shared"`), a command with no `XDG_RUNTIME_DIR` and no `/run/user/<uid>` keeps the host's
    * variables, and a command that names `/tmp` itself still shares it with every other process (and is
    * refused under confinement); see {@link LocalSandbox.describeTempDirectory}.
    *
@@ -548,6 +562,7 @@ export class LocalSandbox implements Sandbox {
   /** Always `local`. */
   readonly mode = "local" as const;
   private readonly root: string;
+  private readonly extraReadOnlyRoots: readonly string[];
   private readonly policy: LocalSandboxPolicy;
   private readonly antiLeak: SandboxAntiLeakPolicy | undefined;
   private readonly commandApproval: OmegaWorkerCommandApprovalPolicy | undefined;
@@ -570,6 +585,12 @@ export class LocalSandbox implements Sandbox {
   constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {
     this.policy = typeof rootOrPolicy === "string" ? { mode: "local", root: rootOrPolicy } : rootOrPolicy;
     this.root = path.resolve(typeof rootOrPolicy === "string" ? rootOrPolicy : ownField(rootOrPolicy, "root") ?? process.cwd());
+    const rawExtraReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
+    this.extraReadOnlyRoots = Array.isArray(rawExtraReadOnly)
+      ? [...new Set(rawExtraReadOnly
+          .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
+          .map((entry) => path.resolve(entry)))]
+      : [];
     this.antiLeak = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "antiLeak");
     this.commandApproval = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "commandApproval");
     effectiveSandboxMaxOutputBytes(undefined, ownField(this.policy, "maxOutputBytes"));
@@ -606,7 +627,10 @@ export class LocalSandbox implements Sandbox {
   /**
    * The confinement input for a command whose private temp directory is `directory`. `"shared"` keeps
    * the host's shared scratch directories writable, as before `tempDirectory` existed; `"private"`
-   * admits the sandbox's own directory (and a `TMPDIR` the policy's `env` names) instead.
+   * admits the sandbox's own directory and a `TMPDIR` configured in the policy's `env` instead (under
+   * Linux mount confinement, those operator-configured paths under `/tmp` plus `extraWritablePaths`
+   * entries under `/tmp` are bind-mounted into the private `/tmp` tmpfs and censused for host sockets;
+   * per-command `env.TMPDIR` overrides are never bind-mounted).
    */
   private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {
     if (this.tempDirectory.mode === "shared") return this.shellConfinementInput;
@@ -689,6 +713,43 @@ export class LocalSandbox implements Sandbox {
     const gate = linuxMountGate(confineShell, hasProtectedPaths);
     if (!gate.active) return undefined;
     if (gate.unrecognised) warnUnrecognisedLinuxMountGate();
+    const tryRealpath = (target: string): string | undefined => {
+      try {
+        return realpathSync(target);
+      } catch {
+        return undefined;
+      }
+    };
+    const tmpRoot = tryRealpath("/tmp") ?? "/tmp";
+    const isTmpRootPath = (candidate: string): boolean => {
+      if (candidate.length === 0) return false;
+      const normalized = path.resolve(candidate);
+      if (normalized === "/tmp" || normalized === tmpRoot) return true;
+      const resolved = tryRealpath(candidate);
+      return resolved === "/tmp" || resolved === tmpRoot;
+    };
+    const isUnderTmpRoot = (candidate: string): boolean => {
+      if (candidate.length === 0) return false;
+      const resolved = tryRealpath(candidate);
+      if (resolved !== undefined) {
+        return resolved !== tmpRoot && resolved.startsWith(`${tmpRoot}/`);
+      }
+      const normalized = path.resolve(candidate);
+      return normalized !== "/tmp" && normalized.startsWith("/tmp/");
+    };
+    const extraWritablePaths = ownField(this.policy, "extraWritablePaths") ?? [];
+    const sharesHostTmp =
+      this.tempDirectory.mode === "shared" ||
+      extraWritablePaths.some((entry) => typeof entry === "string" && isTmpRootPath(entry));
+    const policyTmpDir = ownFieldOf(ownField(this.policy, "env"), "TMPDIR");
+    const tmpKeep: string[] = [];
+    if (!sharesHostTmp) {
+      if (this.currentTempDirectory !== undefined) tmpKeep.push(this.currentTempDirectory);
+      if (typeof policyTmpDir === "string" && isUnderTmpRoot(policyTmpDir)) tmpKeep.push(policyTmpDir);
+      for (const entry of extraWritablePaths) {
+        if (typeof entry === "string" && isUnderTmpRoot(entry)) tmpKeep.push(entry);
+      }
+    }
     const plan = planLinuxMountConfinement({
       root: this.root,
       // Without the id-map helpers a risky group refuses the command under "required" and runs it watched otherwise
@@ -698,8 +759,19 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
-      // Every socket under /run, /var/run and /tmp, whatever its name.
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+      // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
+      // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
+      // (policy.env.TMPDIR and extraWritablePaths entries) are kept and re-censused for sockets;
+      // per-command env overrides are never added to tmpKeep.
+      ...(!sharesHostTmp
+        ? {
+            isolateTmp: true,
+            tmpKeep,
+            socketCensusRoots: LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS
+          }
+        : {
+            socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+          }),
       // Resolved now, at spawn, from the host's environment and the command's own.
       runtimeSockets: { environments: commandEnvironment === undefined ? [process.env] : [process.env, commandEnvironment], ...(process.getuid === undefined ? {} : { uid: process.getuid() }) },
       // The caller's groups, and whether newuidmap/newgidmap can make a namespace whose command drops them.
@@ -945,8 +1017,8 @@ export class LocalSandbox implements Sandbox {
       : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
-    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0) ? { plan: mount.plan, tools: mount.tools } : undefined;
-    if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
+    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
+    if (mount?.tools !== undefined && mount.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
       if (bridge === undefined && mountPlan === undefined) return { command: namespace.executable, args: [...namespace.args, targetCmd.command, ...targetCmd.args] };
@@ -1190,11 +1262,11 @@ export class LocalSandbox implements Sandbox {
     }));
   }
 
-  /** Reads a UTF-8 file inside the root. Throws for a path outside it or one `antiLeak` forbids. */
+  /** Reads a UTF-8 file inside the root (or an allowed read-only root). Throws for a path outside allowed roots or one `antiLeak` forbids. */
   async readFile(filePath: string): Promise<string> {
-    const resolved = this.resolveInsideRoot(filePath);
+    const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
-    await this.assertCanonicalPathInsideRoot(filePath, resolved, true);
+    await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
     return readFile(resolved, "utf8");
   }
 
@@ -1457,9 +1529,9 @@ export class LocalSandbox implements Sandbox {
 
   /** Raw bytes under the same read governance as {@link readFile}, optionally bounded at I/O. */
   async readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array> {
-    const resolved = this.resolveInsideRoot(filePath);
+    const { resolved, allowedRoot } = this.resolveReadablePath(filePath);
     await this.assertPathAntiLeakAllowed("read", filePath, resolved);
-    await this.assertCanonicalPathInsideRoot(filePath, resolved, true);
+    await this.assertCanonicalPathInsideAllowedRoot(filePath, resolved, allowedRoot, true);
     if (maxBytes === undefined) return readFile(resolved);
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
       throw new Error(`Sandbox byte-read maxBytes must be a positive safe integer; received ${maxBytes}.`);
@@ -1579,9 +1651,33 @@ export class LocalSandbox implements Sandbox {
     return resolved;
   }
 
+  private resolveReadablePath(inputPath: string): { readonly resolved: string; readonly allowedRoot: string } {
+    const resolved = path.resolve(this.root, inputPath);
+    if (isPathInsideRoot(this.root, resolved)) {
+      return { resolved, allowedRoot: this.root };
+    }
+    if (path.isAbsolute(inputPath)) {
+      for (const extraRoot of this.extraReadOnlyRoots) {
+        if (isPathInsideRoot(extraRoot, resolved)) {
+          return { resolved, allowedRoot: extraRoot };
+        }
+      }
+    }
+    throw new Error(`Sandbox path escapes root: ${inputPath}`);
+  }
+
   private async assertCanonicalPathInsideRoot(requested: string, resolved: string, mustExist: boolean): Promise<void> {
+    await this.assertCanonicalPathInsideAllowedRoot(requested, resolved, this.root, mustExist);
+  }
+
+  private async assertCanonicalPathInsideAllowedRoot(
+    requested: string,
+    resolved: string,
+    allowedRoot: string,
+    mustExist: boolean
+  ): Promise<void> {
     const [canonicalRoot, canonicalTarget] = await Promise.all([
-      canonicalizeFromNearestExistingAncestor(this.root, false),
+      canonicalizeFromNearestExistingAncestor(allowedRoot, false),
       canonicalizeFromNearestExistingAncestor(resolved, false)
     ]);
     if (!isPathInsideRoot(canonicalRoot, canonicalTarget)) {
@@ -1736,13 +1832,14 @@ export class LocalSandbox implements Sandbox {
         .map((entry) => path.resolve(this.root, entry))
         .filter((resolved) => isPathInsideRoot(this.root, resolved))
     );
+    const exemptPaths = [...mutationExemptPaths];
     const metadataOnlyPaths = (ownFieldOf(this.antiLeak, "commandMutationMetadataOnlyPaths") ?? [])
       .map((entry) => path.resolve(this.root, entry))
       .filter((resolved) => isPathInsideRoot(this.root, resolved));
     const protectedPaths = [
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "forbiddenPaths"), "forbidden-path"),
       ...this.resolveAntiLeakProtectedPaths(ownFieldOf(this.antiLeak, "readOnlyPaths"), "read-only-write")
-    ].filter((protectedPath) => !mutationExemptPaths.has(protectedPath.resolved));
+    ].filter((protectedPath) => !isAntiLeakPathExempt(protectedPath.resolved, exemptPaths));
     const snapshots: AntiLeakProtectedPathSnapshot[] = [];
     for (const protectedPath of protectedPaths) {
       const copy = copyReadOnly && protectedPath.rule === "read-only-write"
@@ -1750,8 +1847,9 @@ export class LocalSandbox implements Sandbox {
         : undefined;
       snapshots.push({
         ...protectedPath,
-        fingerprint: await fingerprintAntiLeakProtectedPath(protectedPath.resolved, metadataOnlyPaths),
+        fingerprint: await fingerprintAntiLeakProtectedPath(protectedPath.resolved, metadataOnlyPaths, exemptPaths),
         metadataOnlyPaths,
+        exemptPaths,
         ...(copy !== undefined ? { copy } : {})
       });
     }
@@ -6943,14 +7041,14 @@ async function assertProtectedPathSnapshotsUnchanged(
   const ran = result !== undefined ? `the command ran and exited ${result.exitCode}` : "the command ran";
   const changes: { readonly snapshot: AntiLeakProtectedPathSnapshot; readonly message: string; readonly reverted: boolean }[] = [];
   for (const snapshot of snapshots) {
-    const currentFingerprint = await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths);
+    const currentFingerprint = await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths);
     if (currentFingerprint === snapshot.fingerprint) continue;
     let outcome = "its changes stay";
     let reverted = false;
     if (snapshot.copy !== undefined) {
       try {
         await restoreReadOnlyPath(root, snapshot.resolved, snapshot.copy);
-        reverted = (await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths)) === snapshot.fingerprint;
+        reverted = (await fingerprintAntiLeakProtectedPath(snapshot.resolved, snapshot.metadataOnlyPaths, snapshot.exemptPaths)) === snapshot.fingerprint;
         outcome = reverted ? "reverted to its contents before the command" : "its changes stay: the restored copy does not match";
       } catch (error) {
         outcome = `its changes stay: it could not be restored, ${error instanceof Error ? error.message : String(error)}`;
@@ -6975,16 +7073,28 @@ async function assertProtectedPathSnapshotsUnchanged(
   throw new SandboxProtectedPathMutationError(`${first.message}${more}`, first.snapshot.matched, result, first.reverted);
 }
 
+function isAntiLeakPathExempt(resolved: string, exemptPaths: readonly string[]): boolean {
+  return exemptPaths.some((entry) => resolved === entry || resolved.startsWith(`${entry}${path.sep}`));
+}
+
+function directoryHasExemptDescendant(dirResolved: string, exemptPaths: readonly string[]): boolean {
+  return exemptPaths.some((entry) => entry === dirResolved || entry.startsWith(`${dirResolved}${path.sep}`));
+}
+
 async function fingerprintAntiLeakProtectedPath(
   resolved: string,
-  metadataOnlyPaths: readonly string[] = []
+  metadataOnlyPaths: readonly string[] = [],
+  exemptPaths: readonly string[] = []
 ): Promise<string> {
   try {
+    if (isAntiLeakPathExempt(resolved, exemptPaths)) {
+      return "exempt";
+    }
     const metadataOnly = metadataOnlyPaths.some((entry) =>
       resolved === entry || resolved.startsWith(`${entry}${path.sep}`)
     );
     if (metadataOnly) {
-      return await fingerprintAntiLeakMetadataTree(resolved);
+      return await fingerprintAntiLeakMetadataTree(resolved, exemptPaths);
     }
     const info = await stat(resolved);
     const hash = createHash("sha256");
@@ -6996,9 +7106,13 @@ async function fingerprintAntiLeakProtectedPath(
         left.name.localeCompare(right.name)
       );
       for (const entry of entries) {
+        const childResolved = path.join(resolved, entry.name);
+        if (isAntiLeakPathExempt(childResolved, exemptPaths)) {
+          continue;
+        }
         hash.update(entry.name);
         hash.update(":");
-        hash.update(await fingerprintAntiLeakProtectedPath(path.join(resolved, entry.name), metadataOnlyPaths));
+        hash.update(await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths));
         hash.update("|");
       }
     } else if (info.isFile()) {
@@ -7036,9 +7150,9 @@ interface AntiLeakMetadataFingerprintEntry {
  * type/mode/size/mtime/ctime (and a symlink's literal target), while a bounded batch keeps traversal
  * fast without creating an unbounded promise fan-out.
  */
-async function fingerprintAntiLeakMetadataTree(root: string): Promise<string> {
+async function fingerprintAntiLeakMetadataTree(root: string, exemptPaths: readonly string[] = []): Promise<string> {
   const records: string[] = [];
-  await inspectAntiLeakMetadataTree({ absolute: root, relative: "." }, records);
+  await inspectAntiLeakMetadataTree({ absolute: root, relative: "." }, records, exemptPaths);
   // Code-unit order is locale-independent and substantially cheaper than Intl collation for the
   // tens of thousands of paths a mature workspace state tree can hold.
   records.sort(compareCodeUnits);
@@ -7053,7 +7167,8 @@ async function fingerprintAntiLeakMetadataTree(root: string): Promise<string> {
 
 async function inspectAntiLeakMetadataTree(
   root: AntiLeakMetadataFingerprintCandidate,
-  records: string[]
+  records: string[],
+  exemptPaths: readonly string[] = []
 ): Promise<void> {
   const pending: Array<AntiLeakMetadataFingerprintCandidate | undefined> = [root];
   let cursor = 0;
@@ -7067,9 +7182,9 @@ async function inspectAntiLeakMetadataTree(
         cursor += 1;
         const candidate = pending[index];
         pending[index] = undefined;
-        if (candidate === undefined) continue;
+        if (candidate === undefined || isAntiLeakPathExempt(candidate.absolute, exemptPaths)) continue;
         active += 1;
-        void inspectAntiLeakMetadataEntry(candidate).then((entry) => {
+        void inspectAntiLeakMetadataEntry(candidate, exemptPaths).then((entry) => {
           if (settled) return;
           records.push(entry.record);
           // Do not spread a directory's children into push(): a sufficiently wide directory can
@@ -7100,7 +7215,8 @@ function compareCodeUnits(left: string, right: string): number {
 }
 
 async function inspectAntiLeakMetadataEntry(
-  candidate: AntiLeakMetadataFingerprintCandidate
+  candidate: AntiLeakMetadataFingerprintCandidate,
+  exemptPaths: readonly string[] = []
 ): Promise<AntiLeakMetadataFingerprintEntry> {
   try {
     const info = await lstat(candidate.absolute);
@@ -7115,21 +7231,24 @@ async function inspectAntiLeakMetadataEntry(
     let children: readonly AntiLeakMetadataFingerprintCandidate[] = [];
     if (kind === "dir") {
       const entries = await readdir(candidate.absolute, { withFileTypes: true });
-      children = entries.map((entry) => ({
-        absolute: path.join(candidate.absolute, entry.name),
-        relative: candidate.relative === "." ? entry.name : `${candidate.relative}/${entry.name}`
-      }));
+      children = entries
+        .map((entry) => ({
+          absolute: path.join(candidate.absolute, entry.name),
+          relative: candidate.relative === "." ? entry.name : `${candidate.relative}/${entry.name}`
+        }))
+        .filter((child) => !isAntiLeakPathExempt(child.absolute, exemptPaths));
     } else if (kind === "symlink") {
       linkTarget = await readlink(candidate.absolute);
     }
+    const ignoreDirTimestamps = kind === "dir" && directoryHasExemptDescendant(candidate.absolute, exemptPaths);
     return {
       record: [
         candidate.relative,
         kind,
         String(info.mode),
-        String(info.size),
-        String(info.mtimeMs),
-        String(info.ctimeMs),
+        ignoreDirTimestamps ? "exempt-dir-size" : String(info.size),
+        ignoreDirTimestamps ? "exempt-dir-mtime" : String(info.mtimeMs),
+        ignoreDirTimestamps ? "exempt-dir-ctime" : String(info.ctimeMs),
         linkTarget
       ].join("\0"),
       children

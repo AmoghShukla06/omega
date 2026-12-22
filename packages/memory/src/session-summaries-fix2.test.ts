@@ -112,7 +112,7 @@ describe("B-cost-1", () => {
 describe("B-cost-3", () => {
   it("uses the inner recap limit for a synchronous search during outer scoring", async () => {
     const store = new InMemoryMemoryStore({ embedder: null });
-    // OME-989 round 2 (R2): searchMemoryRecords states no tenancy, so its recap rows need the org on both sides.
+    // round 2 (R2): searchMemoryRecords states no tenancy, so its recap rows need the org on both sides.
     const records = (await seed(store, 4)).map((record) => ({ ...record, orgId: "acme" }));
     const inner: MemoryQuery = { ...baseQuery, orgId: "acme", limit: 8, retrieval: { mode: "keyword", sessionSummaries: true } };
     const standalone = searchMemoryRecords(records, inner);

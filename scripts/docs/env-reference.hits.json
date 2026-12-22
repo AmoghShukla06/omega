@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5006,
-    "variables": 619,
-    "documented": 519,
-    "undocumented": 100,
-    "namedOnly": 272,
+    "filesScanned": 5063,
+    "variables": 650,
+    "documented": 521,
+    "undocumented": 129,
+    "namedOnly": 290,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 131,
-    "readSites": 638,
-    "namedSites": 802
+    "literalOnlyNotShown": 139,
+    "readSites": 678,
+    "namedSites": 844
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -75,19 +75,50 @@
     "OMEGA_BACKUP_PY": [
       "packages/core/src/protected-authored-check.ts:146"
     ],
-    "OMEGA_BRIDGE_CHILD_GID": [
-      "packages/studio/src/worker/layout-h.ts:27"
+    "OMEGA_BRIDGE_DATA": [
+      "packages/studio-adapter-bridge/src/protocol.ts:345",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
-    "OMEGA_BRIDGE_CHILD_UID": [
-      "packages/studio/src/worker/layout-h.ts:27"
+    "OMEGA_BRIDGE_DEBUG_PORT": [
+      "packages/studio-adapter-bridge/src/protocol.ts:347",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_DEBUG_WAIT": [
+      "packages/studio-adapter-bridge/src/protocol.ts:348",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_PORT": [
+      "packages/studio-adapter-bridge/src/protocol.ts:343",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_PROTOCOL": [
+      "packages/studio-adapter-bridge/src/protocol.ts:351",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_SERDE_RESTRICTED": [
+      "packages/studio-adapter-bridge/src/protocol.ts:350",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_SERDE_SINGLE_TENANT": [
+      "packages/studio-adapter-bridge/src/postgres-host.ts:32"
+    ],
+    "OMEGA_BRIDGE_TEST_POSTGRES": [
+      "packages/studio-adapter-bridge/src/host-reserved-env.ts:15"
+    ],
+    "OMEGA_BRIDGE_TEST_ROLLBACK_FAULT": [
+      "packages/studio-adapter-bridge/src/host-reserved-env.ts:13"
+    ],
+    "OMEGA_BRIDGE_TOKEN": [
+      "packages/studio-adapter-bridge/src/protocol.ts:344",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_CHAT_BUDGET_EXCEEDED": [
-      "packages/cli/src/chat-command.ts:2110",
+      "packages/cli/src/chat-command.ts:2212",
       "packages/cli/src/chat/hard-budget.ts:23",
       "packages/cli/src/chat/hard-budget.ts:51"
     ],
     "OMEGA_CHAT_BUDGET_UNPRICED_ROUTE": [
-      "packages/cli/src/chat-command.ts:802"
+      "packages/cli/src/chat-command.ts:850"
     ],
     "OMEGA_CHAT_START_RELEASE": [
       "packages/studio/src/chat/send.ts:78"
@@ -95,7 +126,8 @@
     "OMEGA_CLI_USAGE": [
       "packages/cli/src/cli-strict-flags.ts:17",
       "packages/cli/src/cli-strict-flags.ts:26",
-      "packages/cli/src/deploy-build-overrides.ts:17"
+      "packages/cli/src/deploy-build-overrides.ts:17",
+      "packages/cli/src/telemetry/schema.ts:407"
     ],
     "OMEGA_COMPACTION_REFUSED": [
       "packages/agent-harness/src/agents/compaction-budget.ts:6",
@@ -106,7 +138,7 @@
       "packages/cli/src/output-mask-stream.ts:2139"
     ],
     "OMEGA_CONTEXT_WINDOW_EXCEEDED": [
-      "packages/core/src/runtime.ts:965"
+      "packages/core/src/runtime.ts:966"
     ],
     "OMEGA_CREDENTIAL_CUSTODY_REFUSED": [
       "packages/core/src/credential-custody-contracts.ts:166",
@@ -135,7 +167,7 @@
     ],
     "OMEGA_FINAL_RESPONSE_REQUIRED": [
       "packages/core/src/agent-memory-recall-base.fixture.ts:540",
-      "packages/core/src/runtime.ts:928"
+      "packages/core/src/runtime.ts:929"
     ],
     "OMEGA_FIXED_SOCIETY_CLASSIC_NEEDLE": [
       "packages/cli/src/chat/organism-acceptance-fixtures/provider.ts:252"
@@ -174,7 +206,7 @@
       "packages/cli/src/hub/registry/client.ts:129"
     ],
     "OMEGA_INPUT_JSONL_INVALID": [
-      "packages/cli/src/chat-command.ts:2138"
+      "packages/cli/src/chat-command.ts:2244"
     ],
     "OMEGA_JUDGE_NO_OUTPUT": [
       "packages/memory/src/eval/judge.ts:50"
@@ -194,10 +226,10 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11275"
+      "packages/core/src/runtime.ts:11704"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
-      "packages/agent-harness/src/agents/mcp.ts:77"
+      "packages/agent-harness/src/agents/mcp.ts:92"
     ],
     "OMEGA_MCP_HTTP_TRANSPORT": [
       "packages/core/src/mcp.ts:2150"
@@ -213,7 +245,7 @@
       "packages/memory/src/backends/memory-mysql-client.ts:436"
     ],
     "OMEGA_MEMORY_TOMBSTONE_ENTRY_SKIPPED": [
-      "packages/memory/src/stores/memory-tombstones.ts:1693"
+      "packages/memory/src/stores/memory-tombstones.ts:1694"
     ],
     "OMEGA_MEMORY_TOMBSTONE_SIDECAR_MERGED": [
       "packages/memory/src/stores/memory-tombstones.ts:483"
@@ -227,16 +259,16 @@
       "packages/core/src/agent-memory-recall-base.fixture.ts:2180",
       "packages/core/src/call-limit-middleware.ts:182",
       "packages/core/src/handoff-route-budget.ts:183",
-      "packages/core/src/runtime-middleware.ts:283",
-      "packages/core/src/runtime-middleware.ts:316",
-      "packages/core/src/runtime.ts:4637"
+      "packages/core/src/runtime-middleware.ts:309",
+      "packages/core/src/runtime-middleware.ts:342",
+      "packages/core/src/runtime.ts:4661"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:128",
-      "packages/core/src/models.ts:8795"
+      "packages/core/src/models.ts:8977"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
@@ -259,10 +291,10 @@
       "packages/cli/src/output-mask-stream.ts:2129"
     ],
     "OMEGA_OUTPUT_SCHEMA_MISMATCH": [
-      "packages/cli/src/chat-command.ts:2938"
+      "packages/cli/src/chat-command.ts:3131"
     ],
     "OMEGA_PAUSE_TURN_LIMIT": [
-      "packages/core/src/runtime.ts:995"
+      "packages/core/src/runtime.ts:996"
     ],
     "OMEGA_PROCESS_CLAIM_BUSY": [
       "packages/core/src/process-claim.ts:48"
@@ -284,10 +316,11 @@
       "packages/core/src/spec-grounded-verify.ts:1468"
     ],
     "OMEGA_REDUCED_DIRECTORY_STOPPED": [
-      "packages/cli/src/chat/reduced-run-stop.ts:24"
+      "packages/cli/src/chat/reduced-run-stop.ts:24",
+      "packages/core/src/contract-verifier.ts:634"
     ],
     "OMEGA_REMOTE_SANDBOX_FIELD_IGNORED": [
-      "packages/core/src/sandbox-remote.ts:304"
+      "packages/core/src/sandbox-remote.ts:305"
     ],
     "OMEGA_RESTORE_PY": [
       "packages/core/src/protected-authored-check.ts:184"
@@ -296,16 +329,16 @@
       "packages/core/src/run-in-progress.ts:2"
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:1491"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:1823"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:193"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:200"
     ],
     "OMEGA_SANDBOX_STORE_UNLISTED": [
       "packages/core/src/sandbox-shell-confinement.ts:675"
     ],
     "OMEGA_SERVER_TOKEN": [
-      "packages/cli/src/experiment-command.ts:95"
+      "packages/cli/src/experiment-command.ts:96"
     ],
     "OMEGA_SNAPSHOT_PY": [
       "packages/core/src/protected-authored-check.ts:114"
@@ -489,8 +522,8 @@
       "packages/agent-harness/src/agents/create.ts:323",
       "packages/agent-harness/src/agents/create.ts:693",
       "packages/core/src/call-limit-middleware.ts:182",
-      "packages/core/src/runtime-middleware.ts:283",
-      "packages/core/src/runtime-middleware.ts:435"
+      "packages/core/src/runtime-middleware.ts:309",
+      "packages/core/src/runtime-middleware.ts:461"
     ],
     "OMEGA_TOOL_REPEAT_POLICY_INACTIVE": [
       "packages/core/src/tool-guards.ts:25"
@@ -502,9 +535,9 @@
     ],
     "OMEGA_TURN_LIMIT": [
       "packages/agent-harness/src/agent/create-harness-agent.ts:1018",
-      "packages/core/src/runtime-middleware.ts:283",
-      "packages/core/src/runtime-middleware.ts:314",
-      "packages/core/src/runtime.ts:4576"
+      "packages/core/src/runtime-middleware.ts:309",
+      "packages/core/src/runtime-middleware.ts:340",
+      "packages/core/src/runtime.ts:4600"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -516,14 +549,14 @@
       "packages/core/src/harness-os/wide-research/wide-research.ts:183"
     ],
     "OMEGA_WORKFLOW_RESUME_KEY_UNMATCHED": [
-      "packages/core/src/workflow.ts:4130"
+      "packages/core/src/workflow.ts:4140"
     ],
     "OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT": [
       "packages/core/src/workflow-tool-journal-warning.ts:19",
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5943"
+      "packages/core/src/runtime.ts:5971"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -546,12 +579,12 @@
       "packages": [
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-protocol",
-        "packages/studio"
+        "@omega/studio",
+        "@omega/studio-protocol"
       ],
       "reads": [
         "packages/cli/src/auth/cli-commands.ts:353",
-        "packages/cli/src/chat/model-surface.ts:319",
+        "packages/cli/src/chat/model-surface.ts:362",
         "packages/cli/src/gateway-cli-commands.ts:83",
         "packages/core/src/builder.ts:315",
         "packages/core/src/one-key-gateway.ts:611",
@@ -560,12 +593,12 @@
         "packages/studio/src/keys/routes.ts:119"
       ],
       "named": [
-        "packages/cli/src/chat/backend-resolution.ts:406",
+        "packages/cli/src/chat/backend-resolution.ts:421",
         "packages/cli/src/chat/managed-settings.ts:853",
         "packages/cli/src/mcp-command.ts:243",
         "packages/cli/src/startup-fast-path.ts:43",
-        "packages/cli/src/startup-fast-path.ts:460",
-        "packages/cli/src/startup-fast-path.ts:476",
+        "packages/cli/src/startup-fast-path.ts:462",
+        "packages/cli/src/startup-fast-path.ts:478",
         "packages/core/src/one-key-gateway.ts:58",
         "packages/studio-protocol/src/manifest.ts:277",
         "packages/studio/src/keys/one-key.ts:34"
@@ -583,8 +616,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:220",
-        "packages/core/src/model-registry/builtin-providers.ts:220"
+        "packages/cli/src/connect/vendor-metadata.ts:243",
+        "packages/core/src/model-registry/builtin-providers.ts:241"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:72",
@@ -631,8 +664,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:263",
-        "packages/core/src/model-registry/builtin-providers.ts:273"
+        "packages/cli/src/connect/vendor-metadata.ts:286",
+        "packages/core/src/model-registry/builtin-providers.ts:294"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:77",
@@ -644,45 +677,48 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
+        "@omega/bridge-runtime-node",
         "@omega/cli",
         "@omega/code-worker-adapter",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:371",
-        "packages/cli/src/cli-main.ts:7882",
+        "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:14",
+        "packages/cli/src/cli-main.ts:7923",
         "packages/cli/src/code-worker-provider-setup.ts:187",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:310",
-        "packages/core/src/models.ts:7140"
+        "packages/core/src/models.ts:7250"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:66",
+        "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:80",
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/chat/claude-code-backend.ts:55",
         "packages/cli/src/chat/managed-settings.ts:857",
-        "packages/cli/src/cli-main.ts:7879",
+        "packages/cli/src/cli-main.ts:7920",
         "packages/cli/src/code-worker-provider-setup.ts:183",
-        "packages/cli/src/connect/vendor-metadata.ts:29",
+        "packages/cli/src/connect/vendor-metadata.ts:35",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
         "packages/core/src/model-route-description.ts:106",
         "packages/studio-ui/src/story/echo-model.ts:17"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:41",
-        "packages/cli/src/cli-main.ts:1831",
+        "packages/cli/src/cli-main.ts:1872",
         "packages/cli/src/dev/dev-models.ts:19",
         "packages/cli/src/dev/dev-models.ts:20",
         "packages/cli/src/export-command.ts:16",
         "packages/cli/src/startup-fast-path.ts:50",
         "packages/core/src/child-env-scrub.ts:15",
-        "packages/core/src/model-registry/builtin-providers.ts:389",
-        "packages/core/src/model-registry/builtin-providers.ts:526",
-        "packages/core/src/models.ts:7155",
-        "packages/core/src/models.ts:7156",
-        "packages/core/src/models.ts:10119",
+        "packages/core/src/model-registry/builtin-providers.ts:440",
+        "packages/core/src/model-registry/builtin-providers.ts:577",
+        "packages/core/src/models.ts:7265",
+        "packages/core/src/models.ts:7266",
+        "packages/core/src/models.ts:10334",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
         "packages/studio/src/keys/providers.ts:50"
       ]
@@ -696,8 +732,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:297",
-        "packages/core/src/model-registry/builtin-providers.ts:315"
+        "packages/cli/src/connect/vendor-metadata.ts:320",
+        "packages/core/src/model-registry/builtin-providers.ts:336"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:81",
@@ -758,7 +794,7 @@
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/cli-main.ts:1843",
+        "packages/cli/src/cli-main.ts:1884",
         "packages/cli/src/memory-embedder-selection.ts:329",
         "packages/core/src/one-key-gateway.ts:413",
         "packages/core/src/testing/live-matrix-vendors.ts:150",
@@ -780,7 +816,7 @@
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/cli-main.ts:1843",
+        "packages/cli/src/cli-main.ts:1884",
         "packages/cli/src/first-run-checks.ts:92",
         "packages/cli/src/first-run-checks.ts:114",
         "packages/cli/src/memory-embedder-selection.ts:329",
@@ -831,7 +867,7 @@
         "packages/cli/src/chat/connector-recipes.generated.ts:219"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1843",
+        "packages/cli/src/cli-main.ts:1884",
         "packages/core/src/one-key-gateway.ts:416"
       ]
     },
@@ -945,7 +981,9 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:75",
         "packages/agent-harness/src/agent/provider.ts:77",
+        "packages/cli/src/connect/vendor-metadata.ts:370",
         "packages/core/src/azure-openai-provider.ts:41",
+        "packages/core/src/model-registry/builtin-providers.ts:53",
         "packages/core/src/model-registry/registry-vendor-routes.ts:55"
       ],
       "literals": [
@@ -964,6 +1002,7 @@
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/connect/backend.ts:1380",
         "packages/cli/src/memory-embedder-selection.ts:239",
         "packages/core/src/azure-openai-provider.ts:219"
       ],
@@ -995,6 +1034,9 @@
         "@omega/core"
       ],
       "reads": [
+        "packages/cli/src/connect/azure-cli.ts:40",
+        "packages/cli/src/connect/azure-cli.ts:120",
+        "packages/cli/src/connect/backend.ts:1369",
         "packages/cli/src/memory-embedder-selection.ts:234",
         "packages/core/src/azure-openai-provider.ts:212"
       ],
@@ -1030,8 +1072,8 @@
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:250",
         "packages/cli/src/chat/connector-recipes.generated.ts:254",
-        "packages/cli/src/connect/vendor-metadata.ts:195",
-        "packages/core/src/model-registry/builtin-providers.ts:192"
+        "packages/cli/src/connect/vendor-metadata.ts:218",
+        "packages/core/src/model-registry/builtin-providers.ts:213"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:69",
@@ -1167,8 +1209,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:150",
-        "packages/core/src/model-registry/builtin-providers.ts:162"
+        "packages/cli/src/connect/vendor-metadata.ts:173",
+        "packages/core/src/model-registry/builtin-providers.ts:183"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:64",
@@ -1223,8 +1265,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:272",
-        "packages/core/src/model-registry/builtin-providers.ts:285"
+        "packages/cli/src/connect/vendor-metadata.ts:295",
+        "packages/core/src/model-registry/builtin-providers.ts:306"
       ],
       "literals": [
         "packages/core/src/testing/live-matrix-vendors.ts:170"
@@ -1258,7 +1300,7 @@
         "packages/core/src/cohere-chat.ts:53"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1838",
+        "packages/cli/src/cli-main.ts:1879",
         "packages/cli/src/cli-model-providers.ts:35",
         "packages/cli/src/export-command.ts:16",
         "packages/cli/src/memory-embedder-selection.ts:277",
@@ -1336,8 +1378,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:96",
-        "packages/core/src/model-registry/builtin-providers.ts:101"
+        "packages/cli/src/connect/vendor-metadata.ts:119",
+        "packages/core/src/model-registry/builtin-providers.ts:121"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:58"
@@ -1370,7 +1412,7 @@
         "packages/sandbox-hosted-provider/src/daytona.ts:98"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:762"
+        "packages/cli/src/sandbox-command.ts:814"
       ],
       "literals": []
     },
@@ -1383,8 +1425,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:245",
-        "packages/core/src/model-registry/builtin-providers.ts:250"
+        "packages/cli/src/connect/vendor-metadata.ts:268",
+        "packages/core/src/model-registry/builtin-providers.ts:271"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:75",
@@ -1404,13 +1446,13 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:71",
-        "packages/cli/src/connect/vendor-metadata.ts:80",
-        "packages/core/src/model-registry/builtin-providers.ts:83",
-        "packages/core/src/models.ts:6927"
+        "packages/cli/src/connect/vendor-metadata.ts:103",
+        "packages/core/src/model-registry/builtin-providers.ts:103",
+        "packages/core/src/models.ts:7033"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:49",
-        "packages/cli/src/cli-main.ts:1840",
+        "packages/cli/src/cli-main.ts:1881",
         "packages/cli/src/dev/dev-models.ts:26",
         "packages/cli/src/startup-fast-path.ts:56",
         "packages/core/src/child-env-scrub.ts:30",
@@ -1440,7 +1482,8 @@
       "reads": [],
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:488",
-        "packages/cli/src/chat/connector-recipes.generated.ts:492"
+        "packages/cli/src/chat/connector-recipes.generated.ts:492",
+        "packages/cli/src/connect/vendor-metadata.ts:388"
       ],
       "literals": []
     },
@@ -1453,13 +1496,25 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:305",
-        "packages/core/src/model-registry/builtin-providers.ts:325"
+        "packages/cli/src/connect/vendor-metadata.ts:328",
+        "packages/core/src/model-registry/builtin-providers.ts:346"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:82",
         "packages/core/src/testing/live-matrix-vendors.ts:174"
       ]
+    },
+    "DO_INFERENCE_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:388"
+      ],
+      "literals": []
     },
     "E2B_API_KEY": {
       "group": "Sandbox and skills",
@@ -1489,7 +1544,7 @@
         "packages/sandbox-hosted-provider/src/e2b.ts:75"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:758"
+        "packages/cli/src/sandbox-command.ts:810"
       ],
       "literals": []
     },
@@ -1528,8 +1583,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:281",
-        "packages/core/src/model-registry/builtin-providers.ts:296"
+        "packages/cli/src/connect/vendor-metadata.ts:304",
+        "packages/core/src/model-registry/builtin-providers.ts:317"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:79",
@@ -1574,11 +1629,11 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:141",
-        "packages/core/src/model-registry/builtin-providers.ts:152"
+        "packages/cli/src/connect/vendor-metadata.ts:164",
+        "packages/core/src/model-registry/builtin-providers.ts:173"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1842",
+        "packages/cli/src/cli-main.ts:1883",
         "packages/cli/src/cli-model-providers.ts:34",
         "packages/cli/src/startup-fast-path.ts:63",
         "packages/core/src/child-env-scrub.ts:29",
@@ -1616,7 +1671,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:43"
       ],
       "literals": [
-        "packages/cli/src/experiment-command.ts:97",
+        "packages/cli/src/experiment-command.ts:98",
         "packages/core/src/child-env-scrub.ts:38"
       ]
     },
@@ -1663,7 +1718,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:44"
       ],
       "literals": [
-        "packages/cli/src/experiment-command.ts:97",
+        "packages/cli/src/experiment-command.ts:98",
         "packages/core/src/child-env-scrub.ts:39"
       ]
     },
@@ -1684,7 +1739,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/keys/routes.ts:119"
@@ -1711,14 +1766,14 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:374",
-        "packages/cli/src/chat/auth-actions.ts:106",
+        "packages/cli/src/chat/auth-actions.ts:105",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:286",
         "packages/cli/src/memory-multimodal.ts:125",
@@ -1729,17 +1784,17 @@
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/auth/oauth.ts:89",
         "packages/cli/src/chat/managed-settings.ts:860",
-        "packages/cli/src/connect/vendor-metadata.ts:46",
+        "packages/cli/src/connect/vendor-metadata.ts:61",
         "packages/core/src/model-registry/builtin-providers.ts:42",
-        "packages/core/src/models.ts:6921",
-        "packages/core/src/models.ts:6922",
+        "packages/core/src/models.ts:7027",
+        "packages/core/src/models.ts:7028",
         "packages/studio-ui/src/story/echo-model.ts:18"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:43",
         "packages/bench/src/memory-eval-provider.ts:44",
-        "packages/cli/src/cli-main.ts:1832",
-        "packages/cli/src/cli-main.ts:1833",
+        "packages/cli/src/cli-main.ts:1873",
+        "packages/cli/src/cli-main.ts:1874",
         "packages/cli/src/dev/dev-models.ts:16",
         "packages/cli/src/dev/dev-models.ts:17",
         "packages/cli/src/memory-embedder-selection.ts:302",
@@ -1755,13 +1810,13 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:374",
-        "packages/cli/src/chat/auth-actions.ts:110",
+        "packages/cli/src/chat/auth-actions.ts:109",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:287",
         "packages/cli/src/memory-multimodal.ts:125",
@@ -1771,12 +1826,12 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/chat/managed-settings.ts:861",
-        "packages/core/src/models.ts:6921",
-        "packages/core/src/models.ts:6922"
+        "packages/core/src/models.ts:7027",
+        "packages/core/src/models.ts:7028"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1832",
-        "packages/cli/src/cli-main.ts:1833",
+        "packages/cli/src/cli-main.ts:1873",
+        "packages/cli/src/cli-main.ts:1874",
         "packages/cli/src/dev/dev-models.ts:16",
         "packages/cli/src/dev/dev-models.ts:17",
         "packages/cli/src/export-command.ts:16",
@@ -1803,13 +1858,15 @@
         "packages/bench/src/memory-eval-embedder.ts:123",
         "packages/cli/src/chat/connector-recipes.generated.ts:558",
         "packages/cli/src/chat/onboarding-wizard.ts:92",
-        "packages/cli/src/chat/vertex-backend.ts:41",
+        "packages/cli/src/chat/provider-catalog-data.ts:10",
+        "packages/cli/src/chat/vertex-backend.ts:43",
+        "packages/cli/src/connect/vendor-metadata.ts:361",
         "packages/cli/src/model-resolver.ts:278",
         "packages/core/src/vertex-credentials.ts:6"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1844",
-        "packages/cli/src/hub/hub-runner.ts:96"
+        "packages/cli/src/cli-main.ts:1885",
+        "packages/cli/src/hub/hub-runner.ts:123"
       ]
     },
     "GOOGLE_CLOUD_LOCATION": {
@@ -1825,11 +1882,12 @@
         "packages/agent-harness/src/agent/provider.ts:168",
         "packages/agent-harness/src/agent/provider.ts:221",
         "packages/bench/src/memory-eval-provider.ts:105",
-        "packages/cli/src/chat/vertex-backend.ts:93",
+        "packages/cli/src/chat/vertex-backend.ts:116",
         "packages/cli/src/cli-model-providers.ts:123",
+        "packages/cli/src/connect/backend.ts:895",
         "packages/cli/src/model-resolver.ts:82",
         "packages/core/src/harness-os/model-planner/vertex-model.ts:59",
-        "packages/core/src/model-spec-routes.ts:60"
+        "packages/core/src/model-spec-routes.ts:98"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:42"
@@ -1844,18 +1902,20 @@
         "@omega/bench",
         "@omega/cli",
         "@omega/core",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
         "packages/bench/src/memory-eval-embedder.ts:148",
+        "packages/cli/src/auth-command.ts:1234",
         "packages/cli/src/chat/backend-resolution.ts:174",
-        "packages/cli/src/chat/vertex-backend.ts:84",
+        "packages/cli/src/chat/vertex-backend.ts:107",
         "packages/cli/src/cli-model-providers.ts:119",
+        "packages/cli/src/connect/backend.ts:882",
         "packages/cli/src/model-resolver.ts:79",
         "packages/cli/src/model-resolver.ts:264",
         "packages/core/src/harness-os/model-planner/vertex-model.ts:55",
-        "packages/core/src/model-spec-routes.ts:81",
+        "packages/core/src/model-spec-routes.ts:114",
         "packages/studio/src/keys/key-check.ts:122"
       ],
       "named": [
@@ -1864,7 +1924,7 @@
         "packages/core/src/vertex-anthropic-chat.ts:31"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1844"
+        "packages/cli/src/cli-main.ts:1885"
       ]
     },
     "GOOGLE_SEARCH_API_KEY": {
@@ -1898,9 +1958,9 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:378"
@@ -1908,13 +1968,13 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:68",
         "packages/cli/src/chat/managed-settings.ts:862",
-        "packages/cli/src/connect/vendor-metadata.ts:55",
-        "packages/core/src/model-registry/builtin-providers.ts:53",
-        "packages/core/src/models.ts:6923"
+        "packages/cli/src/connect/vendor-metadata.ts:70",
+        "packages/core/src/model-registry/builtin-providers.ts:63",
+        "packages/core/src/models.ts:7029"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:45",
-        "packages/cli/src/cli-main.ts:1835",
+        "packages/cli/src/cli-main.ts:1876",
         "packages/cli/src/dev/dev-models.ts:21",
         "packages/cli/src/export-command.ts:16",
         "packages/cli/src/startup-fast-path.ts:53",
@@ -1972,8 +2032,9 @@
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:312",
+        "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
-        "packages/studio/src/boundary/protected-project-loader.ts:60"
+        "packages/studio/src/boundary/protected-project-loader.ts:61"
       ]
     },
     "HTTP_PROXY": {
@@ -1999,8 +2060,9 @@
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:312",
+        "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
-        "packages/studio/src/boundary/protected-project-loader.ts:60"
+        "packages/studio/src/boundary/protected-project-loader.ts:61"
       ]
     },
     "HUGGING_FACE_API_KEY": {
@@ -2103,9 +2165,9 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:176",
+        "packages/cli/src/connect/vendor-metadata.ts:199",
         "packages/cli/src/memory-embedder-selection.ts:86",
-        "packages/core/src/model-registry/builtin-providers.ts:362"
+        "packages/core/src/model-registry/builtin-providers.ts:413"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:67"
@@ -2174,13 +2236,13 @@
       "reads": [],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:72",
-        "packages/cli/src/connect/vendor-metadata.ts:88",
-        "packages/core/src/model-registry/builtin-providers.ts:92",
-        "packages/core/src/models.ts:6928"
+        "packages/cli/src/connect/vendor-metadata.ts:111",
+        "packages/core/src/model-registry/builtin-providers.ts:112",
+        "packages/core/src/models.ts:7034"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:50",
-        "packages/cli/src/cli-main.ts:1837",
+        "packages/cli/src/cli-main.ts:1878",
         "packages/cli/src/dev/dev-models.ts:22",
         "packages/cli/src/export-command.ts:16",
         "packages/cli/src/startup-fast-path.ts:57",
@@ -2211,11 +2273,11 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:105",
-        "packages/core/src/model-registry/builtin-providers.ts:111"
+        "packages/cli/src/connect/vendor-metadata.ts:128",
+        "packages/core/src/model-registry/builtin-providers.ts:132"
       ],
       "literals": [
-        "packages/cli/src/connect/providers.ts:235",
+        "packages/cli/src/connect/providers.ts:363",
         "packages/cli/src/startup-fast-path.ts:59"
       ]
     },
@@ -2241,8 +2303,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:203",
-        "packages/core/src/model-registry/builtin-providers.ts:201"
+        "packages/cli/src/connect/vendor-metadata.ts:226",
+        "packages/core/src/model-registry/builtin-providers.ts:222"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:70",
@@ -2295,8 +2357,9 @@
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:91",
         "packages/core/src/sandbox-network-confinement.ts:320",
+        "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
-        "packages/studio/src/boundary/protected-project-loader.ts:60"
+        "packages/studio/src/boundary/protected-project-loader.ts:61"
       ]
     },
     "NVIDIA_API_KEY": {
@@ -2308,8 +2371,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:123",
-        "packages/core/src/model-registry/builtin-providers.ts:132"
+        "packages/cli/src/connect/vendor-metadata.ts:146",
+        "packages/core/src/model-registry/builtin-providers.ts:153"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:61"
@@ -2323,12 +2386,12 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/model-spec-routes.ts:37"
+        "packages/core/src/model-spec-routes.ts:41"
       ],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:167",
+        "packages/cli/src/connect/vendor-metadata.ts:190",
         "packages/cli/src/memory-embedder-selection.ts:85",
-        "packages/core/src/model-registry/builtin-providers.ts:353"
+        "packages/core/src/model-registry/builtin-providers.ts:404"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:66"
@@ -2338,10 +2401,10 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/front-server.ts:279"
+        "packages/agent-server/src/serve/front-server.ts:281"
       ],
       "named": [],
       "literals": []
@@ -2350,7 +2413,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a.ts:1375"
@@ -2362,7 +2425,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a.ts:561"
@@ -2374,10 +2437,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/mounts/a2a.ts:493"
+        "packages/agent-server/src/serve/front-server.ts:1634",
+        "packages/agent-server/src/serve/mounts/a2a.ts:493",
+        "packages/agent-server/src/serve/mounts/a2a.ts:1655"
       ],
       "named": [],
       "literals": []
@@ -2386,7 +2451,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:104"
@@ -2400,7 +2465,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:106"
@@ -2412,7 +2477,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:107"
@@ -2424,7 +2489,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:105"
@@ -2436,7 +2501,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:108"
@@ -2450,7 +2515,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:109"
@@ -2462,7 +2527,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/mounts/a2a-card.ts:105"
@@ -2479,7 +2544,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/account/session-store.ts:71",
-        "packages/cli/src/account/session-store.ts:224"
+        "packages/cli/src/account/session-store.ts:230"
       ],
       "literals": []
     },
@@ -2487,7 +2552,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:302"
@@ -2499,10 +2564,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:1302"
+        "packages/agent-server/src/acp-server.ts:1302",
+        "packages/cli/src/ide-command.ts:275"
       ],
       "named": [],
       "literals": []
@@ -2511,7 +2578,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:304"
@@ -2540,8 +2607,11 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/vertex-backend.ts:38",
-        "packages/core/src/model-registry/builtin-providers.ts:473"
+        "packages/cli/src/chat/provider-catalog-data.ts:9",
+        "packages/cli/src/chat/vertex-backend.ts:40",
+        "packages/cli/src/connect/backend.ts:824",
+        "packages/cli/src/connect/vendor-metadata.ts:362",
+        "packages/core/src/model-registry/builtin-providers.ts:524"
       ],
       "literals": []
     },
@@ -2568,8 +2638,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:221",
-        "packages/core/src/model-registry/builtin-providers.ts:221"
+        "packages/cli/src/connect/vendor-metadata.ts:244",
+        "packages/core/src/model-registry/builtin-providers.ts:242"
       ],
       "literals": []
     },
@@ -2582,8 +2652,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:264",
-        "packages/core/src/model-registry/builtin-providers.ts:274"
+        "packages/cli/src/connect/vendor-metadata.ts:287",
+        "packages/core/src/model-registry/builtin-providers.ts:295"
       ],
       "literals": []
     },
@@ -2595,8 +2665,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/index.ts:147",
-        "packages/cli/src/index.ts:162",
+        "packages/cli/src/index.ts:152",
+        "packages/cli/src/index.ts:167",
         "packages/core/src/harden-entry-point.ts:59"
       ],
       "named": [
@@ -2612,7 +2682,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/init-command.ts:681"
+        "packages/cli/src/init-command.ts:703"
       ],
       "named": [],
       "literals": []
@@ -2624,7 +2694,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/models.ts:5335"
+        "packages/core/src/models.ts:5437"
       ],
       "named": [],
       "literals": []
@@ -2638,9 +2708,21 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:31",
-        "packages/core/src/model-registry/builtin-providers.ts:412"
+        "packages/cli/src/connect/vendor-metadata.ts:37",
+        "packages/core/src/model-registry/builtin-providers.ts:463"
       ],
+      "literals": []
+    },
+    "OMEGA_ANTHROPIC_NATIVE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/gateway-billed-cost.ts:469"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_ANTHROPIC_SERVER_TOOLS": {
@@ -2652,7 +2734,7 @@
       ],
       "reads": [
         "packages/cli/src/contract-provider-defaults.ts:49",
-        "packages/core/src/models.ts:4441"
+        "packages/core/src/models.ts:4526"
       ],
       "named": [],
       "literals": []
@@ -2666,8 +2748,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:298",
-        "packages/core/src/model-registry/builtin-providers.ts:316"
+        "packages/cli/src/connect/vendor-metadata.ts:321",
+        "packages/core/src/model-registry/builtin-providers.ts:337"
       ],
       "literals": []
     },
@@ -2675,14 +2757,14 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/sdk",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:380",
-        "packages/cli/src/fleet-command.ts:1381",
+        "packages/cli/src/fleet-command.ts:1373",
         "packages/sdk/src/fleet.ts:744",
         "packages/sdk/src/remote/client.ts:123",
         "packages/studio/src/keys/routes.ts:119"
@@ -2719,7 +2801,7 @@
       "documented": true,
       "packages": [
         "@omega/cli",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/cli/src/workflow-approver-identity.ts:61",
@@ -2738,7 +2820,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/assistants-command.ts:89"
+        "packages/cli/src/assistants-command.ts:123"
       ],
       "literals": []
     },
@@ -2750,15 +2832,27 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/assistants-command.ts:89"
+        "packages/cli/src/assistants-command.ts:123"
       ],
+      "literals": []
+    },
+    "OMEGA_ATIF_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/atif-trajectory.ts:133"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_AUTH_PYTHON": {
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/auth/project-auth.ts:33",
@@ -2824,8 +2918,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/auto-update.ts:66",
-        "packages/cli/src/update/auto-update.ts:81"
+        "packages/cli/src/update/auto-update.ts:70",
+        "packages/cli/src/update/auto-update.ts:85"
       ],
       "named": [
         "packages/cli/src/update/auto-update.ts:19"
@@ -2836,7 +2930,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:302"
@@ -2853,8 +2947,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:196",
-        "packages/core/src/model-registry/builtin-providers.ts:193"
+        "packages/cli/src/connect/vendor-metadata.ts:219",
+        "packages/core/src/model-registry/builtin-providers.ts:214"
       ],
       "literals": []
     },
@@ -2869,8 +2963,8 @@
         "packages/sandbox-hosted-provider/src/omega.ts:513"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:923",
-        "packages/cli/src/chat-command.ts:2994",
+        "packages/cli/src/chat-command.ts:972",
+        "packages/cli/src/chat-command.ts:3189",
         "packages/cli/src/chat/managed-settings.ts:855",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
@@ -2915,6 +3009,120 @@
         "packages/core/src/web-search-providers.ts:537"
       ],
       "literals": []
+    },
+    "OMEGA_BRIDGE_CHILD_GID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:26"
+      ],
+      "literals": [
+        "packages/studio/src/worker/layout-h.ts:27"
+      ]
+    },
+    "OMEGA_BRIDGE_CHILD_UID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:25"
+      ],
+      "literals": [
+        "packages/studio/src/worker/layout-h.ts:27"
+      ]
+    },
+    "OMEGA_BRIDGE_DEPLOY_DECLARED_ENV": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/process.ts:961"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_ENV_PASSTHROUGH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/process.ts:952"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_PLATFORM_PROVISIONED": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:23"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_ADMIN_URI_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:13"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_KEY_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:14"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_PYTHON": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:18"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_URI_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:21"
+      ],
+      "literals": [
+        "packages/studio-adapter-bridge/src/runtimes.ts:9"
+      ]
     },
     "OMEGA_BROWSER_HEADFUL": {
       "group": "Chat and the terminal CLI",
@@ -2989,8 +3197,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:151",
-        "packages/core/src/model-registry/builtin-providers.ts:163"
+        "packages/cli/src/connect/vendor-metadata.ts:174",
+        "packages/core/src/model-registry/builtin-providers.ts:184"
       ],
       "literals": []
     },
@@ -3041,7 +3249,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/backend-resolution.ts:564",
+        "packages/cli/src/chat/backend-resolution.ts:609",
         "packages/cli/src/web-command.ts:187"
       ],
       "named": [],
@@ -3054,7 +3262,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/agent-runtime.ts:793"
+        "packages/cli/src/chat/agent-runtime.ts:846"
       ],
       "named": [],
       "literals": []
@@ -3087,6 +3295,20 @@
       ],
       "literals": []
     },
+    "OMEGA_CHAT_STATE_DIR": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/agent-runtime.ts:1032",
+        "packages/cli/src/chat/chat-forge-wiring.ts:94",
+        "packages/cli/src/chat/session-controls.ts:834"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_CHAT_TOOL_SURFACE": {
       "group": "Chat and the terminal CLI",
       "documented": true,
@@ -3094,8 +3316,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/tool-surface.ts:169",
-        "packages/cli/src/chat/tool-surface.ts:197"
+        "packages/cli/src/chat/tool-surface.ts:175",
+        "packages/cli/src/chat/tool-surface.ts:203"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
@@ -3151,8 +3373,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:273",
-        "packages/core/src/model-registry/builtin-providers.ts:286"
+        "packages/cli/src/connect/vendor-metadata.ts:296",
+        "packages/core/src/model-registry/builtin-providers.ts:307"
       ],
       "literals": []
     },
@@ -3163,7 +3385,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/connect/backend.ts:250"
+        "packages/cli/src/connect/backend.ts:255"
       ],
       "named": [],
       "literals": []
@@ -3176,7 +3398,7 @@
       ],
       "reads": [
         "packages/cli/src/code-worker-provider-setup.ts:78",
-        "packages/cli/src/connect/backend.ts:260"
+        "packages/cli/src/connect/backend.ts:265"
       ],
       "named": [],
       "literals": []
@@ -3346,7 +3568,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/computer-use-provider"
+        "@omega/computer-use-provider"
       ],
       "reads": [
         "packages/computer-use-provider/src/typed-text.ts:59"
@@ -3400,7 +3622,7 @@
         "@omega/sdk"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1364",
+        "packages/cli/src/fleet-command.ts:1356",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [],
@@ -3434,6 +3656,21 @@
       ],
       "literals": []
     },
+    "OMEGA_CONTEXT_WINDOW": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/gateway-billed-cost.ts:533",
+        "packages/cli/src/chat/gateway-billed-cost.ts:534"
+      ],
+      "named": [
+        "packages/cli/src/chat-command.ts:691"
+      ],
+      "literals": []
+    },
     "OMEGA_CONTRACT_VERIFIER": {
       "group": "Undocumented",
       "documented": false,
@@ -3441,11 +3678,24 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:34"
+        "packages/cli/src/chat/headless-contract-verifier.ts:36",
+        "packages/cli/src/chat/headless-contract-verifier.ts:60"
       ],
       "named": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:14"
+        "packages/cli/src/chat/headless-contract-verifier.ts:16"
       ],
+      "literals": []
+    },
+    "OMEGA_CONTRACT_VERIFIER_EXEC": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/headless-contract-verifier.ts:88"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_CONTROL_PLANE_TOKEN": {
@@ -3459,7 +3709,7 @@
         "packages/cli/src/dev/dev-start.ts:115"
       ],
       "named": [
-        "packages/cli/src/deploy-command.ts:273",
+        "packages/cli/src/deploy-command.ts:878",
         "packages/cli/src/deploy-connection-output.ts:7",
         "packages/cli/src/deploy-profile-connection.ts:93",
         "packages/cli/src/deploy-profile-connection.ts:136",
@@ -3565,8 +3815,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:246",
-        "packages/core/src/model-registry/builtin-providers.ts:251"
+        "packages/cli/src/connect/vendor-metadata.ts:269",
+        "packages/core/src/model-registry/builtin-providers.ts:272"
       ],
       "literals": []
     },
@@ -3579,9 +3829,21 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:81",
-        "packages/core/src/model-registry/builtin-providers.ts:84"
+        "packages/cli/src/connect/vendor-metadata.ts:104",
+        "packages/core/src/model-registry/builtin-providers.ts:104"
       ],
+      "literals": []
+    },
+    "OMEGA_DEEP_VERIFY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/verify-tree.ts:321"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS": {
@@ -3600,11 +3862,11 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:235"
+        "packages/agent-server/src/serve/agent-server.ts:237"
       ],
       "literals": []
     },
@@ -3612,8 +3874,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:103",
@@ -3646,17 +3908,19 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/core",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio",
+        "@omega/studio-adapter-bridge"
       ],
       "reads": [
         "packages/agent-server/src/serve/health.ts:70",
         "packages/core/src/trace-context/deployment-identity.ts:66",
-        "packages/studio/src/boundary/protected-project-loader.ts:161"
+        "packages/studio/src/boundary/protected-project-loader.ts:162"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113"
+        "packages/agent-server/src/deploy/protocol.ts:122",
+        "packages/studio-adapter-bridge/src/thread-state.ts:29"
       ],
       "literals": [
         "packages/core/src/trace-context/deployment-identity.ts:23"
@@ -3666,12 +3930,12 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
-        "packages/agent-server/src/serve/front-server.ts:240"
+        "packages/agent-server/src/deploy/protocol.ts:124",
+        "packages/agent-server/src/serve/front-server.ts:242"
       ],
       "literals": []
     },
@@ -3679,8 +3943,8 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [],
       "named": [
@@ -3693,8 +3957,8 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/health.ts:71",
@@ -3703,8 +3967,8 @@
         "packages/core/src/trace-context/deployment-identity.ts:67"
       ],
       "named": [
-        "packages/agent-server/src/deploy/local-docker.ts:2772",
-        "packages/agent-server/src/deploy/protocol.ts:113"
+        "packages/agent-server/src/deploy/local-docker.ts:2858",
+        "packages/agent-server/src/deploy/protocol.ts:123"
       ],
       "literals": [
         "packages/core/src/trace-context/deployment-identity.ts:24"
@@ -3714,7 +3978,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/revision-staging.ts:25"
@@ -3728,7 +3992,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/store/revision-work.ts:25"
@@ -3754,7 +4018,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/dispatch-credential.ts:68"
@@ -3762,11 +4026,25 @@
       "named": [],
       "literals": []
     },
+    "OMEGA_DIGITALOCEAN_MODEL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:389",
+        "packages/core/src/model-registry/builtin-providers.ts:385"
+      ],
+      "literals": []
+    },
     "OMEGA_DISPATCH_PUBLIC_KEYS": {
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/dispatch-credential.ts:63"
@@ -3781,12 +4059,12 @@
       "group": "Sandbox and skills",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/deploy/docker-runner.ts:41",
-        "packages/cli/src/deploy-command.ts:711",
+        "packages/cli/src/deploy-command.ts:1946",
         "packages/cli/src/deploy-walk-output.ts:71"
       ],
       "named": [],
@@ -3799,7 +4077,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/doctor/doctor-command.ts:434"
+        "packages/cli/src/doctor/doctor-command.ts:518"
       ],
       "named": [],
       "literals": []
@@ -3813,8 +4091,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:306",
-        "packages/core/src/model-registry/builtin-providers.ts:326"
+        "packages/cli/src/connect/vendor-metadata.ts:329",
+        "packages/core/src/model-registry/builtin-providers.ts:347"
       ],
       "literals": []
     },
@@ -3973,8 +4251,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:282",
-        "packages/core/src/model-registry/builtin-providers.ts:297"
+        "packages/cli/src/connect/vendor-metadata.ts:305",
+        "packages/core/src/model-registry/builtin-providers.ts:318"
       ],
       "literals": []
     },
@@ -4014,8 +4292,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:142",
-        "packages/core/src/model-registry/builtin-providers.ts:153"
+        "packages/cli/src/connect/vendor-metadata.ts:165",
+        "packages/core/src/model-registry/builtin-providers.ts:174"
       ],
       "literals": []
     },
@@ -4217,12 +4495,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:380",
-        "packages/cli/src/chat/model-surface.ts:320",
+        "packages/cli/src/chat/model-surface.ts:363",
         "packages/cli/src/gateway-cli-commands.ts:83"
       ],
       "named": [
@@ -4237,11 +4515,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:658",
-        "packages/cli/src/auth-command.ts:659",
+        "packages/cli/src/auth-command.ts:698",
+        "packages/cli/src/auth-command.ts:699",
         "packages/cli/src/chat/backend-resolution.ts:206",
-        "packages/cli/src/chat/provider-catalog.ts:207",
-        "packages/cli/src/chat/provider-catalog.ts:208",
+        "packages/cli/src/chat/provider-catalog.ts:88",
+        "packages/cli/src/chat/provider-catalog.ts:89",
         "packages/cli/src/gateway-cli-commands.ts:75",
         "packages/cli/src/gateway-cli-commands.ts:119",
         "packages/cli/src/gateway-cli-commands.ts:477",
@@ -4250,7 +4528,7 @@
         "packages/cli/src/gateway-cli-commands.ts:560"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:462"
+        "packages/cli/src/startup-fast-path.ts:464"
       ],
       "literals": []
     },
@@ -4263,8 +4541,22 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:314",
-        "packages/core/src/model-registry/builtin-providers.ts:334"
+        "packages/cli/src/connect/vendor-metadata.ts:337",
+        "packages/core/src/model-registry/builtin-providers.ts:355"
+      ],
+      "literals": []
+    },
+    "OMEGA_GITLAB_MODEL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:380",
+        "packages/core/src/model-registry/builtin-providers.ts:395"
       ],
       "literals": []
     },
@@ -4277,7 +4569,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:47",
+        "packages/cli/src/connect/vendor-metadata.ts:62",
         "packages/core/src/model-registry/builtin-providers.ts:43"
       ],
       "literals": []
@@ -4291,8 +4583,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:56",
-        "packages/core/src/model-registry/builtin-providers.ts:54"
+        "packages/cli/src/connect/vendor-metadata.ts:71",
+        "packages/core/src/model-registry/builtin-providers.ts:64"
       ],
       "literals": []
     },
@@ -4336,26 +4628,26 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/gateway",
-        "packages/agent-server"
+        "@omega/gateway"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:253",
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
-        "packages/cli/src/chat-command.ts:1420",
-        "packages/cli/src/chat/approval-gate.ts:1644",
-        "packages/cli/src/chat/sandbox-policy.ts:54",
+        "packages/cli/src/chat-command.ts:1498",
+        "packages/cli/src/chat/approval-gate.ts:1689",
+        "packages/cli/src/chat/sandbox-policy.ts:56",
         "packages/cli/src/chat/skill-files.ts:161",
-        "packages/cli/src/connect/store.ts:168",
+        "packages/cli/src/connect/store.ts:174",
         "packages/cli/src/connect/stored-secret-values.ts:62",
         "packages/cli/src/connect/stored-secret-values.ts:138",
         "packages/cli/src/gateway-auth-store.ts:53",
         "packages/cli/src/telemetry/config.ts:123",
         "packages/core/src/mcp-config.ts:66",
-        "packages/core/src/sandbox-linux-mount-confinement.ts:336",
+        "packages/core/src/sandbox-linux-mount-confinement.ts:349",
         "packages/core/src/store-encryption.ts:107",
         "packages/gateway/src/fs-stores.ts:24"
       ],
@@ -4364,9 +4656,9 @@
         "packages/cli/src/chat/managed-settings.ts:870",
         "packages/cli/src/chat/permission-profiles.ts:76",
         "packages/cli/src/deploy-profile-connection.ts:181",
-        "packages/cli/src/startup-fast-path.ts:242",
+        "packages/cli/src/startup-fast-path.ts:244",
         "packages/core/src/oss-telemetry/config.ts:80",
-        "packages/core/src/sandbox-linux-mount-confinement.ts:335",
+        "packages/core/src/sandbox-linux-mount-confinement.ts:348",
         "packages/core/src/sandbox-shell-confinement.ts:174",
         "packages/core/src/sandbox-shell-confinement.ts:216",
         "packages/core/src/sandbox-shell-confinement.ts:615"
@@ -4395,7 +4687,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/hub/hub-runner.ts:54"
+        "packages/cli/src/hub/hub-runner.ts:78"
       ],
       "named": [],
       "literals": []
@@ -4446,9 +4738,45 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:187",
-        "packages/core/src/model-registry/builtin-providers.ts:182"
+        "packages/cli/src/connect/vendor-metadata.ts:210",
+        "packages/core/src/model-registry/builtin-providers.ts:203"
       ],
+      "literals": []
+    },
+    "OMEGA_IDE_BRIDGE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/ide-command.ts:62"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_IDE_PORT": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/ide-command.ts:320"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_IDE_TOKEN": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/ide-command.ts:321"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_INIT_CORE_DEPENDENCY": {
@@ -4459,11 +4787,11 @@
       ],
       "reads": [
         "packages/cli/src/init-command.ts:221",
-        "packages/cli/src/init-command.ts:1456"
+        "packages/cli/src/init-command.ts:1478"
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/init-command.ts:887"
+        "packages/cli/src/init-command.ts:909"
       ]
     },
     "OMEGA_INTERRUPTS_SERVER": {
@@ -4490,19 +4818,33 @@
       ],
       "literals": []
     },
+    "OMEGA_KEEP_CONTAINER_SERVICES": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/sandbox-orphan-reap.ts:18",
+        "packages/core/src/shell-background-jobs.ts:25"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_LAYOUT_H_CHILD_IDENTITY": {
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
         "packages/studio/src/worker/layout-h.ts:7"
       ],
       "literals": [
-        "packages/agent-server/src/deploy/protocol.ts:124",
-        "packages/agent-server/src/serve/layout-h.ts:135"
+        "packages/agent-server/src/deploy/protocol.ts:150",
+        "packages/agent-server/src/serve/layout-h.ts:135",
+        "packages/studio-adapter-bridge/src/host-reserved-env.ts:11"
       ]
     },
     "OMEGA_LIVE_API_KEY": {
@@ -4626,8 +4968,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:177",
-        "packages/core/src/model-registry/builtin-providers.ts:363"
+        "packages/cli/src/connect/vendor-metadata.ts:200",
+        "packages/core/src/model-registry/builtin-providers.ts:414"
       ],
       "literals": []
     },
@@ -4635,7 +4977,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/deploy/local-revision-mac.ts:184",
@@ -4695,20 +5037,22 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/gateway-billed-cost.ts:460",
+        "packages/cli/src/chat/gateway-billed-cost.ts:461",
         "packages/core/src/pid-budget-controller.ts:177"
       ],
-      "named": [],
+      "named": [
+        "packages/cli/src/chat-command.ts:692"
+      ],
       "literals": []
     },
     "OMEGA_MCP_CONTINUATION_TTL_SECONDS": {
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/front-server.ts:273"
+        "packages/agent-server/src/serve/front-server.ts:275"
       ],
       "named": [],
       "literals": []
@@ -4735,7 +5079,9 @@
         "packages/cli/src/user-data-migration.ts:233",
         "packages/cli/src/user-data-migration.ts:462"
       ],
-      "named": [],
+      "named": [
+        "packages/cli/src/user-data-migration-probe.ts:54"
+      ],
       "literals": []
     },
     "OMEGA_MEMORY_FILE_KEY": {
@@ -4745,6 +5091,7 @@
         "@omega/memory"
       ],
       "reads": [
+        "packages/memory/src/dreaming/engine.ts:625",
         "packages/memory/src/stores/memory-file-encryption.ts:145",
         "packages/memory/src/stores/memory-file-encryption.ts:258",
         "packages/memory/src/stores/memory-file-encryption.ts:298"
@@ -4799,8 +5146,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:89",
-        "packages/core/src/model-registry/builtin-providers.ts:93"
+        "packages/cli/src/connect/vendor-metadata.ts:112",
+        "packages/core/src/model-registry/builtin-providers.ts:113"
       ],
       "literals": []
     },
@@ -4808,23 +5155,24 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
         "@omega/model-chat-provider",
         "@omega/model-response-provider",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:304",
-        "packages/cli/src/chat/backend-resolution.ts:267",
-        "packages/cli/src/chat/gateway-billed-cost.ts:421",
-        "packages/cli/src/cli-main.ts:7851",
-        "packages/cli/src/cli-main.ts:7877",
+        "packages/cli/src/chat/backend-resolution.ts:282",
+        "packages/cli/src/chat/gateway-billed-cost.ts:422",
+        "packages/cli/src/cli-main.ts:7892",
+        "packages/cli/src/cli-main.ts:7918",
         "packages/cli/src/cli-model-providers.ts:124",
         "packages/cli/src/cli-model-providers.ts:133",
         "packages/cli/src/model-command.ts:980",
         "packages/cli/src/model-command.ts:1007",
+        "packages/cli/src/worker-provider-alias.ts:22",
         "packages/core/src/builder.ts:308",
         "packages/model-chat-provider/src/index.ts:125",
         "packages/model-chat-provider/src/index.ts:228",
@@ -4833,7 +5181,7 @@
         "packages/studio/src/keys/routes.ts:111"
       ],
       "named": [
-        "packages/cli/src/chat/provider-catalog.ts:52"
+        "packages/cli/src/chat/provider-catalog-data.ts:46"
       ],
       "literals": []
     },
@@ -4854,15 +5202,16 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/bench",
         "@omega/cli",
         "@omega/core",
         "@omega/model-chat-provider",
-        "@omega/model-response-provider",
-        "packages/agent-server"
+        "@omega/model-response-provider"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:308",
+        "packages/cli/src/chat/gateway-billed-cost.ts:516",
         "packages/core/src/clth-fusion.ts:157"
       ],
       "named": [
@@ -4871,10 +5220,10 @@
         "packages/cli/src/bench-readiness-command.ts:622",
         "packages/cli/src/bench-schedule-command.ts:544",
         "packages/cli/src/benchmark-readiness-next-commands.ts:4",
-        "packages/cli/src/chat/provider-catalog.ts:53",
-        "packages/cli/src/cli-main.ts:6263",
-        "packages/cli/src/cli-main.ts:7852",
-        "packages/cli/src/cli-main.ts:11766",
+        "packages/cli/src/chat/provider-catalog-data.ts:47",
+        "packages/cli/src/cli-main.ts:6304",
+        "packages/cli/src/cli-main.ts:7893",
+        "packages/cli/src/cli-main.ts:11825",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -4893,17 +5242,18 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
         "@omega/model-chat-provider",
-        "@omega/model-response-provider",
-        "packages/agent-server"
+        "@omega/model-response-provider"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:307",
-        "packages/cli/src/chat/model-surface.ts:321",
-        "packages/cli/src/cli-main.ts:7850",
-        "packages/cli/src/cli-main.ts:7883",
+        "packages/cli/src/chat/gateway-billed-cost.ts:474",
+        "packages/cli/src/chat/model-surface.ts:364",
+        "packages/cli/src/cli-main.ts:7891",
+        "packages/cli/src/cli-main.ts:7924",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
         "packages/cli/src/web-command.ts:189",
@@ -4924,21 +5274,27 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/gateway-billed-cost.ts:480",
-        "packages/core/src/framework.ts:4367"
+        "packages/cli/src/chat/gateway-billed-cost.ts:533",
+        "packages/cli/src/chat/gateway-billed-cost.ts:536",
+        "packages/core/src/framework.ts:4395"
       ],
-      "named": [],
+      "named": [
+        "packages/cli/src/chat-command.ts:691"
+      ],
       "literals": []
     },
     "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS": {
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
-      "reads": [],
+      "reads": [
+        "packages/cli/src/chat/gateway-billed-cost.ts:509"
+      ],
       "named": [
-        "packages/core/src/model-stream-stall.ts:39"
+        "packages/core/src/model-stream-stall.ts:45"
       ],
       "literals": []
     },
@@ -4963,6 +5319,7 @@
         "@omega/model-response-provider"
       ],
       "reads": [
+        "packages/cli/src/chat/gateway-billed-cost.ts:503",
         "packages/cli/src/model-command.ts:978",
         "packages/cli/src/model-command.ts:1005",
         "packages/model-chat-provider/src/index.ts:135",
@@ -4997,14 +5354,15 @@
         "packages/agent-harness/src/agent/provider.ts:200",
         "packages/agent-harness/src/agent/provider.ts:256",
         "packages/agent-harness/src/agent/provider.ts:291",
+        "packages/cli/src/backend-provider.ts:87",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
-        "packages/cli/src/chat/gateway-billed-cost.ts:522",
-        "packages/cli/src/cli-main.ts:11897",
+        "packages/cli/src/chat/gateway-billed-cost.ts:582",
+        "packages/cli/src/cli-main.ts:11956",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
-        "packages/core/src/framework.ts:4345",
-        "packages/core/src/model-transient-retry.ts:239",
-        "packages/core/src/models.ts:7103"
+        "packages/core/src/framework.ts:4373",
+        "packages/core/src/model-transient-retry.ts:287",
+        "packages/core/src/models.ts:7213"
       ],
       "named": [],
       "literals": []
@@ -5013,11 +5371,14 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
-      "reads": [],
+      "reads": [
+        "packages/cli/src/chat/gateway-billed-cost.ts:508"
+      ],
       "named": [
-        "packages/core/src/model-stream-stall.ts:36"
+        "packages/core/src/model-stream-stall.ts:42"
       ],
       "literals": []
     },
@@ -5026,14 +5387,16 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/cli",
         "@omega/core"
       ],
       "reads": [
         "packages/agent-harness/src/agent/provider.ts:250",
-        "packages/agent-harness/src/agent/provider.ts:418"
+        "packages/agent-harness/src/agent/provider.ts:418",
+        "packages/cli/src/chat/gateway-billed-cost.ts:510"
       ],
       "named": [
-        "packages/core/src/model-stream-stall.ts:338"
+        "packages/core/src/model-stream-stall.ts:412"
       ],
       "literals": []
     },
@@ -5046,8 +5409,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:106",
-        "packages/core/src/model-registry/builtin-providers.ts:112"
+        "packages/cli/src/connect/vendor-metadata.ts:129",
+        "packages/core/src/model-registry/builtin-providers.ts:133"
       ],
       "literals": []
     },
@@ -5060,8 +5423,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:204",
-        "packages/core/src/model-registry/builtin-providers.ts:202"
+        "packages/cli/src/connect/vendor-metadata.ts:227",
+        "packages/core/src/model-registry/builtin-providers.ts:223"
       ],
       "literals": []
     },
@@ -5072,7 +5435,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/auto-update.ts:62"
+        "packages/cli/src/update/auto-update.ts:66"
       ],
       "named": [
         "packages/cli/src/update/auto-update.ts:21"
@@ -5086,7 +5449,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/cli-main.ts:1612",
+        "packages/cli/src/cli-main.ts:1652",
         "packages/cli/src/living-memory-hook.ts:50"
       ],
       "named": [],
@@ -5099,8 +5462,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/auto-update.ts:55",
-        "packages/cli/src/update/update-command.ts:837"
+        "packages/cli/src/update/auto-update.ts:60",
+        "packages/cli/src/update/update-command.ts:789"
       ],
       "named": [],
       "literals": []
@@ -5114,8 +5477,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:124",
-        "packages/core/src/model-registry/builtin-providers.ts:133"
+        "packages/cli/src/connect/vendor-metadata.ts:147",
+        "packages/core/src/model-registry/builtin-providers.ts:154"
       ],
       "literals": []
     },
@@ -5127,7 +5490,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/auth/oauth.ts:73"
+        "packages/cli/src/auth/oauth.ts:73",
+        "packages/cli/src/connect/providers.ts:135"
       ],
       "literals": []
     },
@@ -5140,6 +5504,18 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:129"
+      ],
+      "literals": []
+    },
+    "OMEGA_OAUTH_DIGITALOCEAN_CLIENT_ID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/providers.ts:437"
       ],
       "literals": []
     },
@@ -5164,7 +5540,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:103",
-        "packages/cli/src/connect/providers.ts:125"
+        "packages/cli/src/connect/providers.ts:209"
       ],
       "literals": []
     },
@@ -5177,7 +5553,19 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:88",
-        "packages/cli/src/connect/providers.ts:245"
+        "packages/cli/src/connect/providers.ts:395"
+      ],
+      "literals": []
+    },
+    "OMEGA_OAUTH_GOOGLE_CLIENT_SECRET": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/providers.ts:396"
       ],
       "literals": []
     },
@@ -5189,7 +5577,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/providers.ts:199"
+        "packages/cli/src/connect/providers.ts:305"
       ],
       "literals": []
     },
@@ -5201,7 +5589,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/providers.ts:220"
+        "packages/cli/src/connect/providers.ts:348"
       ],
       "literals": []
     },
@@ -5214,7 +5602,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:61",
-        "packages/cli/src/connect/providers.ts:100"
+        "packages/cli/src/connect/providers.ts:158"
       ],
       "literals": []
     },
@@ -5226,7 +5614,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/providers.ts:175"
+        "packages/cli/src/connect/providers.ts:259"
       ],
       "literals": []
     },
@@ -5239,7 +5627,31 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:117",
-        "packages/cli/src/connect/providers.ts:270"
+        "packages/cli/src/connect/providers.ts:460"
+      ],
+      "literals": []
+    },
+    "OMEGA_OAUTH_POE_CLIENT_ID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/providers.ts:481"
+      ],
+      "literals": []
+    },
+    "OMEGA_OAUTH_QWEN_CLIENT_ID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/providers.ts:326"
       ],
       "literals": []
     },
@@ -5251,7 +5663,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/providers.ts:149"
+        "packages/cli/src/connect/providers.ts:233"
       ],
       "literals": []
     },
@@ -5268,11 +5680,12 @@
         "packages/cli/src/connect/model-list-refresh.ts:173",
         "packages/cli/src/connect/models-dev.ts:182",
         "packages/cli/src/forge-embedder-consent.ts:56",
-        "packages/cli/src/init-command.ts:1455",
+        "packages/cli/src/init-command.ts:1477",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
+        "packages/cli/src/providers/live-key-check.ts:214",
         "packages/cli/src/telemetry/config.ts:244",
-        "packages/cli/src/update/auto-update.ts:58"
+        "packages/cli/src/update/auto-update.ts:51"
       ],
       "named": [],
       "literals": []
@@ -5286,8 +5699,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:168",
-        "packages/core/src/model-registry/builtin-providers.ts:354"
+        "packages/cli/src/connect/vendor-metadata.ts:191",
+        "packages/core/src/model-registry/builtin-providers.ts:405"
       ],
       "literals": []
     },
@@ -5314,9 +5727,10 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:39",
-        "packages/core/src/model-registry/builtin-providers.ts:422",
-        "packages/core/src/model-registry/builtin-providers.ts:436"
+        "packages/cli/src/connect/vendor-metadata.ts:45",
+        "packages/cli/src/connect/vendor-metadata.ts:53",
+        "packages/core/src/model-registry/builtin-providers.ts:473",
+        "packages/core/src/model-registry/builtin-providers.ts:487"
       ],
       "literals": []
     },
@@ -5329,8 +5743,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:323",
-        "packages/core/src/model-registry/builtin-providers.ts:344"
+        "packages/cli/src/connect/vendor-metadata.ts:354",
+        "packages/core/src/model-registry/builtin-providers.ts:375"
       ],
       "literals": []
     },
@@ -5341,7 +5755,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/connect/providers.ts:441"
+        "packages/cli/src/connect/providers.ts:1092"
       ],
       "named": [],
       "literals": []
@@ -5369,8 +5783,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:64",
-        "packages/core/src/model-registry/builtin-providers.ts:63"
+        "packages/cli/src/connect/vendor-metadata.ts:79",
+        "packages/core/src/model-registry/builtin-providers.ts:73"
       ],
       "literals": []
     },
@@ -5427,17 +5841,17 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:522",
-        "packages/cli/src/auth-command.ts:840",
+        "packages/cli/src/auth-command.ts:561",
+        "packages/cli/src/auth-command.ts:877",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:114",
-        "packages/cli/src/setup-command.ts:1137",
+        "packages/cli/src/setup-command.ts:1296",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
         "packages/cli/src/chat/auth-surface.ts:124",
-        "packages/cli/src/sandbox-command.ts:771"
+        "packages/cli/src/sandbox-command.ts:823"
       ],
       "literals": []
     },
@@ -5568,8 +5982,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:159",
-        "packages/core/src/model-registry/builtin-providers.ts:172"
+        "packages/cli/src/connect/vendor-metadata.ts:182",
+        "packages/core/src/model-registry/builtin-providers.ts:193"
       ],
       "literals": []
     },
@@ -5604,11 +6018,11 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:129",
         "packages/agent-server/src/serve/token.ts:157"
       ],
       "literals": [
@@ -5640,6 +6054,20 @@
       ],
       "literals": []
     },
+    "OMEGA_POE_MODEL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:87",
+        "packages/core/src/model-registry/builtin-providers.ts:83"
+      ],
+      "literals": []
+    },
     "OMEGA_POSTGRES_BRIDGE": {
       "group": "Undocumented",
       "documented": false,
@@ -5648,7 +6076,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/harness-os/runtime/psql-bridge.ts:557"
+        "packages/core/src/harness-os/runtime/psql-bridge.ts:616"
       ],
       "literals": []
     },
@@ -5718,13 +6146,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/store.ts:195",
+        "packages/cli/src/connect/store.ts:201",
         "packages/core/src/mcp-config.ts:68"
       ],
       "named": [
-        "packages/cli/src/connect/store.ts:148",
-        "packages/cli/src/profiles-command.ts:135",
-        "packages/cli/src/startup-fast-path.ts:244"
+        "packages/cli/src/connect/store.ts:154",
+        "packages/cli/src/profiles-command.ts:136",
+        "packages/cli/src/startup-fast-path.ts:246"
       ],
       "literals": [
         "packages/cli/src/deploy-profile-connection.ts:81",
@@ -5739,7 +6167,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/openai-responses-adapter.ts:192"
+        "packages/core/src/openai-responses-adapter.ts:201"
       ],
       "named": [
         "packages/core/src/openai-responses-adapter.ts:37"
@@ -5765,16 +6193,17 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:739",
+        "packages/cli/src/auth-command.ts:779",
         "packages/cli/src/chat/custom-providers/path.ts:5",
-        "packages/cli/src/connect/backend.ts:967",
+        "packages/cli/src/connect/backend.ts:1089",
+        "packages/cli/src/connect/providers.ts:577",
         "packages/cli/src/gateway-cli-commands.ts:389",
         "packages/cli/src/providers/provider-store.ts:69",
-        "packages/cli/src/setup-command.ts:450"
+        "packages/cli/src/setup-command.ts:564"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:191",
-        "packages/cli/src/startup-fast-path.ts:326"
+        "packages/cli/src/startup-fast-path.ts:328"
       ],
       "literals": []
     },
@@ -5823,8 +6252,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:97",
-        "packages/core/src/model-registry/builtin-providers.ts:102"
+        "packages/cli/src/connect/vendor-metadata.ts:120",
+        "packages/core/src/model-registry/builtin-providers.ts:122"
       ],
       "literals": []
     },
@@ -5877,6 +6306,18 @@
       ],
       "literals": []
     },
+    "OMEGA_REASONING_EFFORT": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/atif-trajectory.ts:148"
+      ],
+      "named": [],
+      "literals": []
+    },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
       "documented": true,
@@ -5884,8 +6325,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat-command.ts:950",
-        "packages/cli/src/cli-main.ts:1599"
+        "packages/cli/src/chat-command.ts:999",
+        "packages/cli/src/cli-main.ts:1639"
       ],
       "named": [],
       "literals": []
@@ -5937,7 +6378,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/gateway-billed-cost.ts:452"
+        "packages/cli/src/chat/gateway-billed-cost.ts:453"
       ],
       "named": [],
       "literals": []
@@ -5946,11 +6387,11 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:130",
         "packages/agent-server/src/serve/token.ts:19"
       ],
       "literals": [
@@ -5988,7 +6429,7 @@
         "packages/cli/src/runs-evaluate.ts:252",
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
-        "packages/cli/src/runs-remote.ts:576",
+        "packages/cli/src/runs-remote.ts:581",
         "packages/cli/src/runs-search-remote.ts:269",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:152",
@@ -6007,7 +6448,7 @@
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:139"
       ],
       "named": [
-        "packages/cli/src/doctor/doctor-command.ts:314",
+        "packages/cli/src/doctor/doctor-command.ts:320",
         "packages/cli/src/prompt-remote.ts:350",
         "packages/cli/src/runs-compare.ts:240",
         "packages/cli/src/runs-cost.ts:282",
@@ -6015,7 +6456,7 @@
         "packages/cli/src/runs-evaluate.ts:252",
         "packages/cli/src/runs-feedback.ts:191",
         "packages/cli/src/runs-memory.ts:144",
-        "packages/cli/src/runs-remote.ts:576",
+        "packages/cli/src/runs-remote.ts:581",
         "packages/cli/src/runs-search-remote.ts:269",
         "packages/cli/src/runs-state.ts:150",
         "packages/cli/src/runs-watch.ts:152",
@@ -6029,7 +6470,7 @@
         "packages/cli/src/runs-evaluate.ts:271",
         "packages/cli/src/runs-feedback.ts:210",
         "packages/cli/src/runs-memory.ts:163",
-        "packages/cli/src/runs-remote.ts:645",
+        "packages/cli/src/runs-remote.ts:650",
         "packages/cli/src/runs-search-remote.ts:285",
         "packages/cli/src/runs-state.ts:169",
         "packages/cli/src/runs-watch.ts:166",
@@ -6040,7 +6481,7 @@
       "group": "Sandbox and skills",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/deploy/local-runtime.ts:81"
@@ -6054,7 +6495,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:84"
@@ -6068,7 +6509,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:80"
@@ -6082,7 +6523,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:81"
@@ -6096,13 +6537,13 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:76"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:126",
         "packages/agent-server/src/serve/run-events/config.ts:16"
       ],
       "literals": []
@@ -6111,13 +6552,13 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:78"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:128",
         "packages/agent-server/src/serve/run-events/config.ts:19"
       ],
       "literals": [
@@ -6128,13 +6569,13 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:77"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:127",
         "packages/agent-server/src/serve/run-events/config.ts:17"
       ],
       "literals": []
@@ -6143,13 +6584,13 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:75"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:125",
         "packages/agent-server/src/serve/run-events/config.ts:15"
       ],
       "literals": [
@@ -6160,8 +6601,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/dev-routes.ts:55",
@@ -6179,7 +6620,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6211,8 +6652,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:255",
-        "packages/core/src/model-registry/builtin-providers.ts:263"
+        "packages/cli/src/connect/vendor-metadata.ts:278",
+        "packages/core/src/model-registry/builtin-providers.ts:284"
       ],
       "literals": []
     },
@@ -6220,7 +6661,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/keys/routes.ts:111"
@@ -6239,8 +6680,8 @@
         "packages/sandbox-hosted-provider/src/omega.ts:513"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:707",
-        "packages/cli/src/sandbox-command.ts:764"
+        "packages/cli/src/sandbox-command.ts:759",
+        "packages/cli/src/sandbox-command.ts:816"
       ],
       "literals": []
     },
@@ -6252,7 +6693,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/sandbox-linux-mount-confinement.ts:1094"
+        "packages/core/src/sandbox-linux-mount-confinement.ts:1420"
       ],
       "literals": []
     },
@@ -6263,10 +6704,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/sandbox-policy.ts:385"
+        "packages/cli/src/chat/sandbox-policy.ts:450"
       ],
       "named": [
-        "packages/cli/src/chat/sandbox-policy.ts:359"
+        "packages/cli/src/chat/sandbox-policy.ts:424"
       ],
       "literals": []
     },
@@ -6277,10 +6718,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/sandbox-policy.ts:375"
+        "packages/cli/src/chat/sandbox-policy.ts:440"
       ],
       "named": [
-        "packages/cli/src/chat/sandbox-policy.ts:358"
+        "packages/cli/src/chat/sandbox-policy.ts:423"
       ],
       "literals": []
     },
@@ -6293,8 +6734,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:238",
-        "packages/core/src/model-registry/builtin-providers.ts:240"
+        "packages/cli/src/connect/vendor-metadata.ts:261",
+        "packages/core/src/model-registry/builtin-providers.ts:261"
       ],
       "literals": []
     },
@@ -6384,24 +6825,24 @@
       ],
       "reads": [
         "packages/cli/src/account-command.ts:97",
-        "packages/cli/src/fleet-command.ts:1364",
+        "packages/cli/src/fleet-command.ts:1356",
         "packages/sdk/src/fleet.ts:741"
       ],
       "named": [
-        "packages/cli/src/account/session-store.ts:226"
+        "packages/cli/src/account/session-store.ts:232"
       ],
       "literals": [
-        "packages/cli/src/experiment-command.ts:95"
+        "packages/cli/src/experiment-command.ts:96"
       ]
     },
     "OMEGA_SERVE_AUTH_USER_EMAIL": {
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/agent-server.ts:221"
+        "packages/agent-server/src/serve/agent-server.ts:223"
       ],
       "named": [],
       "literals": []
@@ -6410,7 +6851,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -6422,13 +6863,13 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/deploy/local-docker.ts:2442"
+        "packages/agent-server/src/deploy/local-docker.ts:2528"
       ],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:237"
+        "packages/agent-server/src/serve/agent-server.ts:239"
       ],
       "literals": []
     },
@@ -6436,7 +6877,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -6448,12 +6889,12 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/front-server.ts:241",
+        "packages/agent-server/src/serve/front-server.ts:243",
         "packages/cli/src/serve-command.ts:470"
       ],
       "literals": []
@@ -6462,7 +6903,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/shares/mode.ts:11"
@@ -6474,15 +6915,15 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/serve/token.ts:81",
         "packages/agent-server/src/serve/token.ts:82"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/agent-server/src/deploy/protocol.ts:121",
         "packages/agent-server/src/serve/token.ts:17",
         "packages/cli/src/serve-ready.ts:63"
       ],
@@ -6499,10 +6940,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/sandbox-policy.ts:109"
+        "packages/cli/src/chat/sandbox-policy.ts:111"
       ],
       "named": [
-        "packages/cli/src/chat/sandbox-policy.ts:93"
+        "packages/cli/src/chat/sandbox-policy.ts:95"
       ],
       "literals": []
     },
@@ -6513,10 +6954,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/sandbox-policy.ts:117"
+        "packages/cli/src/chat/sandbox-policy.ts:119"
       ],
       "named": [
-        "packages/cli/src/chat/sandbox-policy.ts:104"
+        "packages/cli/src/chat/sandbox-policy.ts:106"
       ],
       "literals": []
     },
@@ -6529,8 +6970,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:230",
-        "packages/core/src/model-registry/builtin-providers.ts:231"
+        "packages/cli/src/connect/vendor-metadata.ts:253",
+        "packages/core/src/model-registry/builtin-providers.ts:252"
       ],
       "literals": []
     },
@@ -6550,6 +6991,20 @@
       ],
       "literals": []
     },
+    "OMEGA_SNOWFLAKE_CORTEX_MODEL": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:346",
+        "packages/core/src/model-registry/builtin-providers.ts:365"
+      ],
+      "literals": []
+    },
     "OMEGA_SOCIETY_DOCKER_IMAGE": {
       "group": "Undocumented",
       "documented": false,
@@ -6557,7 +7012,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:271"
+        "packages/cli/src/society-run-command.ts:272"
       ],
       "named": [],
       "literals": []
@@ -6570,7 +7025,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:500",
+        "packages/cli/src/society-run-command.ts:501",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -6599,7 +7054,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:440"
+        "packages/cli/src/society-run-command.ts:441"
       ],
       "named": [],
       "literals": []
@@ -6625,11 +7080,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:439",
+        "packages/cli/src/society-run-command.ts:440",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:519",
+        "packages/cli/src/society-run-command.ts:520",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []
@@ -6711,7 +7166,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/memory-store-config.ts:12"
@@ -6751,7 +7206,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/store-command.ts:116"
+        "packages/cli/src/store-command.ts:131"
       ],
       "literals": []
     },
@@ -6763,7 +7218,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/store-command.ts:116"
+        "packages/cli/src/store-command.ts:131"
       ],
       "literals": []
     },
@@ -6771,7 +7226,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6783,7 +7238,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6809,7 +7264,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/dev/seed-runs.ts:56"
@@ -6823,9 +7278,9 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/cli/src/serve-command.ts:122",
@@ -6855,7 +7310,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6867,7 +7322,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -7490,8 +7945,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:290",
-        "packages/core/src/model-registry/builtin-providers.ts:306"
+        "packages/cli/src/connect/vendor-metadata.ts:313",
+        "packages/core/src/model-registry/builtin-providers.ts:327"
       ],
       "literals": []
     },
@@ -7595,8 +8050,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:133",
-        "packages/core/src/model-registry/builtin-providers.ts:143"
+        "packages/cli/src/connect/vendor-metadata.ts:156",
+        "packages/core/src/model-registry/builtin-providers.ts:164"
       ],
       "literals": []
     },
@@ -7609,7 +8064,7 @@
         "@omega/studio-ui"
       ],
       "reads": [
-        "packages/cli/src/fleet-command.ts:1381",
+        "packages/cli/src/fleet-command.ts:1373",
         "packages/sdk/src/fleet.ts:744",
         "packages/studio-ui/src/run-options/snippet-code.ts:30"
       ],
@@ -7725,7 +8180,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:709",
-        "packages/core/src/trajectdb-client.ts:650"
+        "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:124"
@@ -7745,8 +8200,8 @@
       "literals": []
     },
     "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
         "@omega/core"
       ],
@@ -7757,8 +8212,8 @@
       "literals": []
     },
     "OMEGA_TRAJECTDB_MAX_TRAJECTORIES": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
         "@omega/core"
       ],
@@ -7790,11 +8245,11 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:705",
-        "packages/core/src/trajectdb-client.ts:642"
+        "packages/core/src/trajectdb-client.ts:656"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:1428",
-        "packages/cli/src/chat-command.ts:1444",
+        "packages/cli/src/chat-command.ts:1506",
+        "packages/cli/src/chat-command.ts:1522",
         "packages/core/src/default-trace-sink.ts:122"
       ],
       "literals": []
@@ -7833,7 +8288,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:152"
+        "packages/cli/src/chat/tool-runtime.ts:153"
       ],
       "literals": []
     },
@@ -7845,7 +8300,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:151"
+        "packages/cli/src/chat/tool-runtime.ts:152"
       ],
       "literals": []
     },
@@ -7866,7 +8321,7 @@
         "packages/cli/src/chat/sandbox-start-line.ts:32"
       ],
       "literals": [
-        "packages/cli/src/chat/tool-runtime.ts:138"
+        "packages/cli/src/chat/tool-runtime.ts:139"
       ]
     },
     "OMEGA_TUI_SIM_ISOLATION_RECEIPT": {
@@ -7877,7 +8332,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:154"
+        "packages/cli/src/chat/tool-runtime.ts:155"
       ],
       "literals": []
     },
@@ -7892,7 +8347,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:940"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:150"
+        "packages/cli/src/chat/tool-runtime.ts:151"
       ],
       "literals": []
     },
@@ -7907,7 +8362,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:935"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:146"
+        "packages/cli/src/chat/tool-runtime.ts:147"
       ],
       "literals": []
     },
@@ -7922,7 +8377,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:936"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:147"
+        "packages/cli/src/chat/tool-runtime.ts:148"
       ],
       "literals": []
     },
@@ -7937,7 +8392,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:938"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:149"
+        "packages/cli/src/chat/tool-runtime.ts:150"
       ],
       "literals": []
     },
@@ -7952,7 +8407,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:937"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:148"
+        "packages/cli/src/chat/tool-runtime.ts:149"
       ],
       "literals": []
     },
@@ -7967,7 +8422,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:864"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:141"
+        "packages/cli/src/chat/tool-runtime.ts:142"
       ],
       "literals": []
     },
@@ -7979,7 +8434,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:153"
+        "packages/cli/src/chat/tool-runtime.ts:154"
       ],
       "literals": []
     },
@@ -7995,7 +8450,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:924"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:139"
+        "packages/cli/src/chat/tool-runtime.ts:140"
       ],
       "literals": []
     },
@@ -8011,7 +8466,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:925"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:140"
+        "packages/cli/src/chat/tool-runtime.ts:141"
       ],
       "literals": []
     },
@@ -8026,7 +8481,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:927"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:143"
+        "packages/cli/src/chat/tool-runtime.ts:144"
       ],
       "literals": []
     },
@@ -8041,7 +8496,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:859"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:142"
+        "packages/cli/src/chat/tool-runtime.ts:143"
       ],
       "literals": []
     },
@@ -8056,7 +8511,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:933"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:145"
+        "packages/cli/src/chat/tool-runtime.ts:146"
       ],
       "literals": []
     },
@@ -8071,7 +8526,7 @@
         "packages/agent-harness/src/agent/alpha-parity-receipt.ts:930"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:144"
+        "packages/cli/src/chat/tool-runtime.ts:145"
       ],
       "literals": []
     },
@@ -8082,10 +8537,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/tool-runtime.ts:347"
+        "packages/cli/src/chat/tool-runtime.ts:348"
       ],
       "named": [
-        "packages/cli/src/chat/tool-runtime.ts:155"
+        "packages/cli/src/chat/tool-runtime.ts:156"
       ],
       "literals": []
     },
@@ -8122,8 +8577,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:212",
-        "packages/core/src/model-registry/builtin-providers.ts:211"
+        "packages/cli/src/connect/vendor-metadata.ts:235",
+        "packages/core/src/model-registry/builtin-providers.ts:232"
       ],
       "literals": []
     },
@@ -8185,7 +8640,7 @@
         "packages/core/src/vertex-credentials.ts:4"
       ],
       "literals": [
-        "packages/cli/src/hub/hub-runner.ts:96",
+        "packages/cli/src/hub/hub-runner.ts:123",
         "packages/core/src/testing/live-matrix-vendors.ts:135",
         "packages/core/src/testing/live-matrix-vendors.ts:156"
       ]
@@ -8253,7 +8708,7 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:40",
         "packages/bench/src/memory-eval-embedder.ts:123",
-        "packages/cli/src/chat/vertex-backend.ts:47",
+        "packages/cli/src/chat/vertex-backend.ts:49",
         "packages/core/src/vertex-credentials.ts:5"
       ],
       "literals": []
@@ -8274,10 +8729,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "@omega/cli"
+        "@omega/cli",
+        "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/clth-fusion-runner.ts:86"
+        "packages/cli/src/chat/clth-fusion-runner.ts:86",
+        "packages/core/src/pid-budget-controller.ts:201"
       ],
       "named": [],
       "literals": []
@@ -8319,7 +8776,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:526"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:770"
+        "packages/cli/src/sandbox-command.ts:822"
       ],
       "literals": []
     },
@@ -8344,7 +8801,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/connect/providers.ts:429"
+        "packages/cli/src/connect/providers.ts:1080"
       ],
       "named": [],
       "literals": []
@@ -8358,8 +8815,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:72",
-        "packages/core/src/model-registry/builtin-providers.ts:73"
+        "packages/cli/src/connect/vendor-metadata.ts:95",
+        "packages/core/src/model-registry/builtin-providers.ts:93"
       ],
       "literals": []
     },
@@ -8385,8 +8842,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:115",
-        "packages/core/src/model-registry/builtin-providers.ts:123"
+        "packages/cli/src/connect/vendor-metadata.ts:138",
+        "packages/core/src/model-registry/builtin-providers.ts:144"
       ],
       "literals": []
     },
@@ -8395,10 +8852,10 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:308",
@@ -8414,20 +8871,21 @@
         "packages/cli/src/auth/oauth.ts:62",
         "packages/cli/src/chat/managed-settings.ts:858",
         "packages/cli/src/code-worker-provider-setup.ts:213",
-        "packages/cli/src/connect/vendor-metadata.ts:38",
-        "packages/core/src/models.ts:6920",
+        "packages/cli/src/connect/vendor-metadata.ts:44",
+        "packages/cli/src/connect/vendor-metadata.ts:52",
+        "packages/core/src/models.ts:7026",
         "packages/studio-ui/src/story/echo-model.ts:16"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:42",
         "packages/bench/src/official-campaign-harbor.ts:101",
-        "packages/cli/src/cli-main.ts:1830",
+        "packages/cli/src/cli-main.ts:1871",
         "packages/cli/src/dev/dev-models.ts:18",
         "packages/cli/src/export-command.ts:16",
         "packages/cli/src/startup-fast-path.ts:51",
         "packages/core/src/child-env-scrub.ts:14",
-        "packages/core/src/model-registry/builtin-providers.ts:397",
-        "packages/core/src/model-registry/builtin-providers.ts:527",
+        "packages/core/src/model-registry/builtin-providers.ts:448",
+        "packages/core/src/model-registry/builtin-providers.ts:578",
         "packages/core/src/testing/live-matrix-vendors.ts:136",
         "packages/studio/src/keys/providers.ts:49"
       ]
@@ -8436,24 +8894,26 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:321",
         "packages/cli/src/chat/model-effort-profile.ts:66",
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
-        "packages/cli/src/connect/backend.ts:925",
+        "packages/cli/src/connect/backend.ts:1047",
         "packages/cli/src/connect/model-list-refresh.ts:433",
         "packages/cli/src/memory-embedder-selection.ts:339",
-        "packages/cli/src/providers/resolve-selection.ts:351",
-        "packages/cli/src/providers/resolve-selection.ts:352",
-        "packages/core/src/models.ts:7177"
+        "packages/cli/src/providers/resolve-selection.ts:384",
+        "packages/cli/src/providers/resolve-selection.ts:385",
+        "packages/core/src/models.ts:7287"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/providers/live-key-check.ts:179"
+      ]
     },
     "OPENCODE_API_KEY": {
       "group": "Undocumented",
@@ -8464,8 +8924,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:322",
-        "packages/core/src/model-registry/builtin-providers.ts:343"
+        "packages/cli/src/connect/vendor-metadata.ts:353",
+        "packages/core/src/model-registry/builtin-providers.ts:374"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:84"
@@ -8476,10 +8936,10 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:376",
@@ -8490,14 +8950,14 @@
         "packages/agent-harness/src/agent/provider.ts:69",
         "packages/cli/src/auth/oauth.ts:118",
         "packages/cli/src/chat/managed-settings.ts:859",
-        "packages/cli/src/connect/vendor-metadata.ts:63",
-        "packages/core/src/model-registry/builtin-providers.ts:62",
-        "packages/core/src/models.ts:6924",
+        "packages/cli/src/connect/vendor-metadata.ts:78",
+        "packages/core/src/model-registry/builtin-providers.ts:72",
+        "packages/core/src/models.ts:7030",
         "packages/studio-ui/src/story/echo-model.ts:19"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:46",
-        "packages/cli/src/cli-main.ts:1834",
+        "packages/cli/src/cli-main.ts:1875",
         "packages/cli/src/dev/dev-models.ts:23",
         "packages/cli/src/startup-fast-path.ts:54",
         "packages/core/src/child-env-scrub.ts:19",
@@ -8522,8 +8982,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:36",
@@ -8543,8 +9003,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
@@ -8559,8 +9019,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:35",
@@ -8575,8 +9035,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
@@ -8591,8 +9051,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:39",
@@ -8609,8 +9069,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
@@ -8642,8 +9102,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
@@ -8718,8 +9178,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:33",
@@ -8733,8 +9193,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:47",
@@ -8748,8 +9208,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:34",
@@ -8776,8 +9236,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:48",
@@ -8893,13 +9353,13 @@
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:922",
         "packages/cli/src/chat/connector-recipes.generated.ts:926",
-        "packages/cli/src/connect/vendor-metadata.ts:158",
-        "packages/core/src/model-registry/builtin-providers.ts:171",
+        "packages/cli/src/connect/vendor-metadata.ts:181",
+        "packages/core/src/model-registry/builtin-providers.ts:192",
         "packages/core/src/web-search-providers.ts:617",
         "packages/core/src/web-search-providers.ts:619"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1841",
+        "packages/cli/src/cli-main.ts:1882",
         "packages/cli/src/startup-fast-path.ts:65",
         "packages/core/src/child-env-scrub.ts:32"
       ]
@@ -8914,6 +9374,20 @@
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:936",
         "packages/cli/src/chat/connector-recipes.generated.ts:940"
+      ],
+      "literals": []
+    },
+    "POE_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:86",
+        "packages/core/src/model-registry/builtin-providers.ts:82"
       ],
       "literals": []
     },
@@ -9042,8 +9516,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:254",
-        "packages/core/src/model-registry/builtin-providers.ts:262"
+        "packages/cli/src/connect/vendor-metadata.ts:277",
+        "packages/core/src/model-registry/builtin-providers.ts:283"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:76",
@@ -9073,8 +9547,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:237",
-        "packages/core/src/model-registry/builtin-providers.ts:239"
+        "packages/cli/src/connect/vendor-metadata.ts:260",
+        "packages/core/src/model-registry/builtin-providers.ts:260"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:74",
@@ -9145,13 +9619,25 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:229",
-        "packages/core/src/model-registry/builtin-providers.ts:230"
+        "packages/cli/src/connect/vendor-metadata.ts:252",
+        "packages/core/src/model-registry/builtin-providers.ts:251"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:73",
         "packages/core/src/testing/live-matrix-vendors.ts:163"
       ]
+    },
+    "SONIOX_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "packages/realtime-soniox-provider"
+      ],
+      "reads": [],
+      "named": [
+        "packages/realtime-soniox-provider/src/index.ts:54"
+      ],
+      "literals": []
     },
     "SPIDER_CLOUD_API_KEY": {
       "group": "Integrations",
@@ -9271,8 +9757,8 @@
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:1177",
         "packages/cli/src/chat/connector-recipes.generated.ts:1181",
-        "packages/cli/src/connect/vendor-metadata.ts:289",
-        "packages/core/src/model-registry/builtin-providers.ts:305"
+        "packages/cli/src/connect/vendor-metadata.ts:312",
+        "packages/core/src/model-registry/builtin-providers.ts:326"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:80",
@@ -9326,11 +9812,11 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:132",
-        "packages/core/src/model-registry/builtin-providers.ts:142"
+        "packages/cli/src/connect/vendor-metadata.ts:155",
+        "packages/core/src/model-registry/builtin-providers.ts:163"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1839",
+        "packages/cli/src/cli-main.ts:1880",
         "packages/cli/src/cli-model-providers.ts:33",
         "packages/cli/src/startup-fast-path.ts:62",
         "packages/core/src/child-env-scrub.ts:28",
@@ -9346,7 +9832,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:709",
-        "packages/core/src/trajectdb-client.ts:650"
+        "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:125"
@@ -9375,8 +9861,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:211",
-        "packages/core/src/model-registry/builtin-providers.ts:210"
+        "packages/cli/src/connect/vendor-metadata.ts:234",
+        "packages/core/src/model-registry/builtin-providers.ts:231"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:71",
@@ -9507,15 +9993,15 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:70",
         "packages/cli/src/chat/managed-settings.ts:863",
-        "packages/cli/src/connect/vendor-metadata.ts:71",
-        "packages/core/src/model-registry/builtin-providers.ts:72",
-        "packages/core/src/models.ts:6925",
-        "packages/core/src/models.ts:6926"
+        "packages/cli/src/connect/vendor-metadata.ts:94",
+        "packages/core/src/model-registry/builtin-providers.ts:92",
+        "packages/core/src/models.ts:7031",
+        "packages/core/src/models.ts:7032"
       ],
       "literals": [
         "packages/bench/src/memory-eval-provider.ts:47",
         "packages/bench/src/memory-eval-provider.ts:48",
-        "packages/cli/src/cli-main.ts:1836",
+        "packages/cli/src/cli-main.ts:1877",
         "packages/cli/src/dev/dev-models.ts:24",
         "packages/cli/src/dev/dev-models.ts:25",
         "packages/cli/src/export-command.ts:16",
@@ -9599,8 +10085,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/vendor-metadata.ts:114",
-        "packages/core/src/model-registry/builtin-providers.ts:122"
+        "packages/cli/src/connect/vendor-metadata.ts:137",
+        "packages/core/src/model-registry/builtin-providers.ts:143"
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:60"

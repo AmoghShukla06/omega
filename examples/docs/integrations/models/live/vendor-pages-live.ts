@@ -22,6 +22,8 @@ interface Facts {
   needs: string[];
   urlEnv: string[];
   baseUrl?: string;
+  textOnly?: boolean;
+  textOnlyExample?: { agentName: string; instructions: string; prompt: string };
 }
 const FACTS = JSON.parse(readFileSync(new URL("./vendor-pages.facts.json", import.meta.url), "utf8")) as { vendors: Facts[] };
 
@@ -62,17 +64,33 @@ export function defineVendorPageLive(slug: string): void {
   };
   const [entry] = liveModelMatrix({ table: [profile], vendors: [facts.id], requireOptIn: true, maxCalls: 3 });
   const skip = inRunner() ? "the docs runner never calls a vendor" : entry!.available ? false : `KEY-PENDING: ${entry!.reason}`;
-  test(`${facts.name} live: a tool call, then an answer (${entry!.title})`, { skip, timeout: 120_000 }, async () => {
-    added.length = 0;
-    const result = await runAgent(
-      { name: "Adder", instructions: "Call add once, then answer with the sum in one sentence.", model: entry!.model, tools: [add] },
-      "What is 27 + 15? Use the add tool.",
-      { providers: [entry!.createModel()] }
-    );
-    if (process.env.OMEGA_LIVE_RECORD === "1") console.info(JSON.stringify({ vendor: facts.id, model: entry!.model, content: result.content, usage: result.usage, toolCalls: added.length }));
-    assert.deepEqual(added, [{ a: 27, b: 15 }], "the model called add once with 27 and 15");
-    assert.match(JSON.stringify(result.content), /42/);
-  });
+  test(
+    facts.textOnly
+      ? `${facts.name} live: a streaming text answer (${entry!.title})`
+      : `${facts.name} live: a tool call, then an answer (${entry!.title})`,
+    { skip, timeout: 120_000 },
+    async () => {
+      if (facts.textOnly && facts.textOnlyExample) {
+        const result = await runAgent(
+          { name: facts.textOnlyExample.agentName, instructions: facts.textOnlyExample.instructions, model: entry!.model },
+          facts.textOnlyExample.prompt,
+          { providers: [entry!.createModel()] }
+        );
+        if (process.env.OMEGA_LIVE_RECORD === "1") console.info(JSON.stringify({ vendor: facts.id, model: entry!.model, content: result.content, usage: result.usage, toolCalls: 0 }));
+        assert.ok(typeof result.content === "string" && result.content.trim().length > 0, "the model returned a non-empty answer");
+        return;
+      }
+      added.length = 0;
+      const result = await runAgent(
+        { name: "Adder", instructions: "Call add once, then answer with the sum in one sentence.", model: entry!.model, tools: [add] },
+        "What is 27 + 15? Use the add tool.",
+        { providers: [entry!.createModel()] }
+      );
+      if (process.env.OMEGA_LIVE_RECORD === "1") console.info(JSON.stringify({ vendor: facts.id, model: entry!.model, content: result.content, usage: result.usage, toolCalls: added.length }));
+      assert.deepEqual(added, [{ a: 27, b: 15 }], "the model called add once with 27 and 15");
+      assert.match(JSON.stringify(result.content), /42/);
+    }
+  );
 }
 
 function defineLocal(facts: Facts): void {

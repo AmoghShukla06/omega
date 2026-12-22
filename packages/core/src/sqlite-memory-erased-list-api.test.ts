@@ -165,7 +165,7 @@ describe("SqliteMemoryStore erased-id list surface", () => {
     });
   });
 
-  it("a restore of a bundle that no longer holds the erased record keeps its text out of the log, the snapshot entries and the links", { timeout: 60_000 }, async () => { // OME-69 v3.8h: the C4 change reverted (lead steer, fi-security C4 ruling): RED at 85a9be6d. OPEN, packages/memory/src (writer H2, review R-3): after a plain delete the erase guard places no id, so the ERASE leaves the record's own entries; the restore lands none (v3.8h R-9 fix)
+  it("a restore of a bundle that no longer holds the erased record keeps its text out of the log, the snapshot entries and the links", { timeout: 60_000 }, async () => { // v3.8h: the C4 change reverted (lead steer, fi-security C4 ruling): RED at 85a9be6d. OPEN, packages/memory/src (writer H2, review R-3): after a plain delete the erase guard places no id, so the ERASE leaves the record's own entries; the restore lands none (v3.8h R-9 fix)
     for (const replaceOperations of [false, true]) {
       await scratch(async (dir) => {
         const store = await SqliteMemoryStore.open(join(dir, "mem.db"));

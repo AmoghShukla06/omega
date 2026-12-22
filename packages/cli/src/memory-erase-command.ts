@@ -1,5 +1,5 @@
 /**
- * `omega memory erase` (OME-1123): erase one user's records as one set from the command line.
+ * `omega memory erase`: erase one user's records as one set from the command line.
  *
  * The selection is the administrator's read of a single-org store (how-to/memory/erase-a-users-data.md): every record whose
  * `ownerId` is `--user` (aliases `--owner-id`, `--user-id`), OR whose `workspaceId` is `--workspace-id`, OR whose `sessionId` is
@@ -10,16 +10,16 @@
  * chat project is `--workspace-id <project>`.
  *
  * The selected ids go to ONE `verifiablyDeleteMemories` call, so a byte-identical copy held by another record of the same
- * request verifies after the whole set is erased (OME-1134), while a copy held by a record outside the request keeps its
- * receipt at `verified: false` (OME-69's keyed copy rule). Every receipt is written to `<receipt-dir>/<recordId>.json`.
+ * request verifies after the whole set is erased, while a copy held by a record outside the request keeps its
+ * receipt at `verified: false` ('s keyed copy rule). Every receipt is written to `<receipt-dir>/<recordId>.json`.
  *
- * OME-1160: a receipt that reads `verified: false` after that call is re-checked ONCE in the same command, after the whole set
+ * a receipt that reads `verified: false` after that call is re-checked ONCE in the same command, after the whole set
  * is erased (the documented re-run, examples/demos/memory-journey/erase-user.mjs `rerun`): `verifiablyDeleteMemory` runs again on
  * its id. A copy the set held in another form (a turn that holds a remembered fact inside its text) is gone by then, so the
  * re-check verifies, and its receipt (marked `recheck: true`) replaces the first. The re-check counts as verified only when the
  * first pass failed only on held text (the audit-residual reason), the verify passes, AND no live record holds the erased text in
  * its content or a tag (the same text anywhere, or a text that holds it in the same workspace or owner) and no parked record sits
- * in that workspace or owner; a record that holds it is named by id on screen, and the first receipt is kept. OME-1254: a record counts only when the erasure could own it or it derives from the erased record (fi-security ruling 2026-11-30).
+ * in that workspace or owner; a record that holds it is named by id on screen, and the first receipt is kept. a record counts only when the erasure could own it or it derives from the erased record (fi-security ruling 2026-11-30).
  *
  * Line 1 names the matched records by kind, from the fields `omega chat` writes (no record text): chat turns, remembered facts,
  * summaries, learned conventions and other (memoryEraseRecordKind); a selection of only unknown kinds keeps the plain line.
@@ -160,7 +160,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
       return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_FLAG_REFUSED", `${field.join(" / ")} is given ${given.length} different values. Nothing was erased.`, "Give each selector and option once."), 2);
     }
   }
-  const last = (...flags: string[]): string | undefined => values.filter(([flag]) => flags.includes(flag)).at(-1)?.[1]; if (switches.has("--verify-receipts")) return memoryEraseVerifyReceipts(io, json, values, switches, last); // OME-1160: re-check a receipt folder
+  const last = (...flags: string[]): string | undefined => values.filter(([flag]) => flags.includes(flag)).at(-1)?.[1]; if (switches.has("--verify-receipts")) return memoryEraseVerifyReceipts(io, json, values, switches, last); // re-check a receipt folder
   const sessionIds = [...new Set(values.flatMap(([flag, value]) =>
     flag === "--sessions" ? value.split(",").map((part) => part.trim()).filter(Boolean) : flag === "--session-id" ? [value] : []))];
   const ownerId = last("--user", "--owner-id", "--user-id");
@@ -182,7 +182,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const words = selectionWords(selection);
   const store = new FileMemoryStore(storePath);
   const sessions = new Set(sessionIds);
-  const records = (await store.list()).filter((record) => memoryEraseSelects(record, selection, sessions)); const withBlocks = switches.has("--blocks"); const blocks = withBlocks ? (await store.listBlocks()).filter((block) => memoryEraseSelectsBlock(block, selection)) : []; const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // OME-1160: --blocks, --transcripts
+  const records = (await store.list()).filter((record) => memoryEraseSelects(record, selection, sessions)); const withBlocks = switches.has("--blocks"); const blocks = withBlocks ? (await store.listBlocks()).filter((block) => memoryEraseSelectsBlock(block, selection)) : []; const transcripts = await selectTranscripts(switches, last("--session-store"), selection); // --blocks, --transcripts
   if (records.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0) {
     return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_NO_RECORDS", `0 records erased: no record in ${shown(path.basename(storePath))}${transcripts !== undefined ? ` and no chat session in ${shown(path.basename(transcripts.storePath))}` : ""} matches (${words}).`, "Check the selector and --store; an omega chat project is --workspace-id <project> with --store .omega/chat-memory.json."), 1);
   }
@@ -216,7 +216,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   }
   const firstPass = ids.length > 0 ? await verifiablyDeleteMemories(store, ids, { reason, requestedBy }) : []; const blockReceipts = await eraseSelectedBlocks(store, blocks, receiptDir, { reason, requestedBy });
   const sessionReceipts = transcripts !== undefined ? await transcripts.module.eraseChatSessions(transcripts.storePath, transcripts.records, receiptDir, { reason, requestedBy }) : [];
-  // OME-1160: each receipt that read verified=false is re-checked once, after the whole set is erased.
+  // each receipt that read verified=false is re-checked once, after the whole set is erased.
   const recheck = await recheckUnverified(store, records, firstPass, { reason, requestedBy });
   const receipts = firstPass.map((receipt) => recheck.verified.get(receipt.recordId) ?? receipt);
   const receiptJson = receipts.map((receipt) => recheck.verified.has(receipt.recordId)
@@ -248,7 +248,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...(recheck.checked > 0 ? [`re-checked ${recheck.checked} receipt(s) after the set: ${recheck.verified.size} verified`] : []),
     ...recheck.unverified.map((id) => `  ${heldByLine(id, recheck.heldBy.get(id) ?? [], recheck.derived.includes(id), firstPass.find((receipt) => receipt.recordId === id))}`),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
-    ...unverifiedHints(receipts, recheck), // OME-1254: one line per cause, from each receipt's own cause; nothing about another owner's records
+    ...unverifiedHints(receipts, recheck), // one line per cause, from each receipt's own cause; nothing about another owner's records
     notErasedHereLine(withBlocks, transcripts !== undefined)
   ]);
   return verified === receipts.length && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
@@ -263,7 +263,7 @@ interface MemoryEraseRecheck {
   readonly unverified: readonly string[];
   /** recordId -> the ids of the live records that hold its erased text (ids only, no text). Every unverified id has an entry. */
   readonly heldBy: ReadonlyMap<string, readonly string[]>;
-  /** OME-1254: the re-checked ids whose erased text only a record derived from them, of another owner, holds; that record is not named here. */
+  /** the re-checked ids whose erased text only a record derived from them, of another owner, holds; that record is not named here. */
   readonly derived: readonly string[];
 }
 
@@ -271,7 +271,7 @@ interface MemoryEraseRecheck {
 const SHOWN_HOLDERS = 3;
 
 /**
- * OME-1160: re-check each receipt of `firstPass` that read verified=false ONCE, after the whole set is erased: the verify of
+ * re-check each receipt of `firstPass` that read verified=false ONCE, after the whole set is erased: the verify of
  * `verifiablyDeleteMemory` runs again on its id. It counts as verified only when that verify passes and no live record holds the
  * erased text: the same text in any record, or a text that holds it in a record of the same workspace or owner. The erased texts
  * are the ones `records` read before the erase; they are compared in memory only and not printed.
@@ -296,7 +296,7 @@ async function recheckUnverified(
   const derived: string[] = [];
   for (const recordId of pending) {
     const target = erased.get(recordId);
-    // OME-1254 (fi-security ruling 2026-11-30): a holder counts only when the erasure could own it or it derives from the subject; a record
+    // (fi-security ruling 2026-11-30): a holder counts only when the erasure could own it or it derives from the subject; a record
     // of another owner with no provenance link is that owner's own data, and nothing about it reaches this erase's output.
     const subject = new Set(target === undefined ? [] : [recordId, ...records.filter((record) => sameOwner(record, target)).map((record) => record.id)]);
     const holding = target === undefined ? [] : [
@@ -321,7 +321,7 @@ function contentText(content: MemoryRecord["content"]): string {
  * wording differs, no re-check is accepted, so a change there fails closed.
  */
 const HELD_TEXT_REASON = "Erasure is incomplete: an operation-log entry in the erased record's tenant and scope still names the erased id or holds its text.";
-/** OME-1254: Memory's MEMORY_ERASED_KEYED_COPY_REASON and MEMORY_ERASED_DERIVED_COPY_REASON, the reasons of a copy held by another record. */
+/** Memory's MEMORY_ERASED_KEYED_COPY_REASON and MEMORY_ERASED_DERIVED_COPY_REASON, the reasons of a copy held by another record. */
 const KEYED_COPY_REASON = "Erasure is incomplete: another record of the erased record's owner, workspace or session still holds the erased text.";
 const DERIVED_COPY_REASON = "Erasure is incomplete: a record derived from the erased record still holds the erased text.";
 
@@ -342,7 +342,7 @@ function samePlace(other: { readonly workspaceId?: string; readonly ownerId?: st
 
 /**
  * Whether live `record` holds the erased text of `target`, in its content or a tag: the same text, or a text holding it in the same
- * workspace or owner. The caller reads only the records the erasure could own or that derive from the subject (OME-1254).
+ * workspace or owner. The caller reads only the records the erasure could own or that derive from the subject.
  */
 function holdsErasedText(record: MemoryRecord, target: MemoryRecord): boolean {
   const text = contentText(target.content);
@@ -453,7 +453,7 @@ function requestedByDefault(selection: MemoryEraseSelection): string {
 function output(io: MemoryEraseIo, json: boolean, body: unknown, lines: readonly string[]): void {
   io.stdout.write(json ? `${JSON.stringify(body, null, 2)}\n` : `${lines.join("\n")}\n`);
 }
-// OME-1160 (S8): `--blocks`, appended so no line above moves. Each selected block (its owner is --user, or its workspace is
+// (S8): `--blocks`, appended so no line above moves. Each selected block (its owner is --user, or its workspace is
 // --workspace-id) is erased with verifiablyEraseMemoryBlock after the records, and its receipt is written to <receipt-dir>/<blockId>.json.
 import { eraseMemoryBlockWithReceipt, memoryBlockShortIdOf, memoryEraseSelectsBlock, summarizeMemoryBlockErasure, writeMemoryBlockReceipt } from "./memory-block-erasure.js";
 import type { MemoryBlock, MemoryBlockErasureReceipt } from "@omega/memory";
@@ -474,7 +474,7 @@ function blockCountWords(receipts: readonly MemoryBlockErasureReceipt[]): string
   return `${erased} block${erased === 1 ? "" : "s"} erased, ${receipts.filter((receipt) => receipt.verified).length} verified · `;
 }
 
-// OME-1160 (S8): the dry run counts the ids it does not print, and `--verify-receipts` re-checks a receipt folder against the store
+// (S8): the dry run counts the ids it does not print, and `--verify-receipts` re-checks a receipt folder against the store
 // as it reads at the call (for example after a restart). Appended so no line above moves.
 import { readdir, readFile } from "node:fs/promises";
 import { recheckMemoryDeletionReceipt, type MemoryDeletionReceiptRecheck } from "@omega/memory";
@@ -574,7 +574,7 @@ function failedReceiptLine({ file, result }: VerifiedReceiptFile): string {
   return `${id}: ${causes.length > 0 ? causes.join("; ") : "a check could not run"} · VERIFY FAILED ✗`;
 }
 
-// OME-1160 (S8): `--transcripts`, appended so no cited line above moves. The saved chat sessions the selection names (see
+// (S8): `--transcripts`, appended so no cited line above moves. The saved chat sessions the selection names (see
 // chat-session-erasure.ts) are erased after the records and the blocks, one receipt `<recordId>.json` per session in the same
 // receipt folder; a session receipt that reads verified=false makes the exit status 3. The session module is loaded only
 // when --transcripts is given.
@@ -629,11 +629,11 @@ function notErasedHereLine(blocks: boolean, transcripts: boolean): string {
     : `not erased here: memory blocks and chat transcripts (docs: ${MEMORY_ERASE_USER_DATA_DOCS})`;
 }
 
-// ---- OME-1254: the verified=false lines come from each receipt's own cause ----
+// ---- the verified=false lines come from each receipt's own cause ----
 
-/** The re-check line of a receipt whose erased text a record derived from it holds (OME-1254). */
+/** The re-check line of a receipt whose erased text a record derived from it holds. */
 export const ERASE_LINE_DERIVED = "verified=false after the re-check: a record derived from the erased record still holds its text";
-/** The re-check line of a receipt that failed on the operation-log reason with no record holding a copy (OME-1254). */
+/** The re-check line of a receipt that failed on the operation-log reason with no record holding a copy. */
 export const ERASE_LINE_OPERATION_LOG = "verified=false after the re-check: an operation-log entry in this record's place still names it or holds its text";
 
 /** A record's id field as the store reads it: a non-empty string, else "" (no owner, no workspace). */

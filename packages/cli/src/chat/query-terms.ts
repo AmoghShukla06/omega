@@ -1,5 +1,5 @@
 /**
- * OME-1135: the shared "too broad" guard for the chat lookup tools (`session_search`, `recall`). A query whose words are
+ * the shared "too broad" guard for the chat lookup tools (`session_search`, `recall`). A query whose words are
  * all in one closed set of common words (articles, conjunctions, prepositions, auxiliaries), or a query of one
  * character, names no topic: a substring search for "the" lands in every row's header and a recall of "a" ranks noise.
  * The set is closed on purpose; topic words such as "dog", "name" or "me" pass.

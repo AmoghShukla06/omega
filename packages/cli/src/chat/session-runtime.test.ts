@@ -18,6 +18,8 @@ import {
   CHAT_EXECUTION_COMPOSITION_OBSERVATION_HISTORY_PROTOCOL,
   createChatSessionRuntime,
   persistChatExecutionCompositionAttestation,
+  persistTranscriptToRecord,
+  restoreChatUsageAccounting,
   restoreChatExecutionCompositionAttestation,
   restoreChatExecutionCompositionObservationHistory,
   renderChatSessionStart
@@ -88,6 +90,65 @@ describe("chat session runtime", () => {
       chatSessionId: "s1",
       projectId: "p1"
     });
+  });
+
+  it("restores valid cumulative usage and saves transcript plus usage in one checkpoint", async () => {
+    const store = new InMemoryDurableRunStore();
+    const runtime = await createChatSessionRuntime({
+      args: ["--session", "usage-session", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: store },
+      agent,
+      rsiEnabled: false
+    });
+    const usage = {
+      protocol: "omega-chat-session-usage/v1" as const,
+      version: 1 as const,
+      inputTokens: 120,
+      outputTokens: 30,
+      usd: 0.12,
+      priced: true,
+      unpricedTurns: 1,
+      unpricedReasons: ["price unknown for this model"],
+      billedTotalTokens: 160,
+      billedTotalCostUsd: 0.12
+    };
+    await persistTranscriptToRecord(store, runtime.sessionRecord.id, [
+      { role: "user", content: "hello" },
+      { role: "assistant", content: "hi" }
+    ], usage);
+    const restored = await createChatSessionRuntime({
+      args: ["--session", "usage-session", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: store },
+      agent,
+      rsiEnabled: false
+    });
+    expect(restored.restoredUsage).toEqual(usage);
+    expect(restored.history).toHaveLength(2);
+    expect(restoreChatUsageAccounting(restored.sessionRecord)).toEqual(usage);
+  });
+
+  it("falls back to zero when usage metadata is missing or malformed", async () => {
+    const store = new InMemoryDurableRunStore();
+    const record = await store.create({
+      agent,
+      input: { input: "", sessionId: "bad-usage", workspaceId: "project" },
+      metadata: {
+        chatSessionId: "bad-usage",
+        transcript: [{ role: "user", content: "hello" }],
+        chatUsageAccounting: { protocol: "omega-chat-session-usage/v1", version: 1, inputTokens: "bad" }
+      } as unknown as JsonObject
+    });
+    const runtime = await createChatSessionRuntime({
+      args: ["--session", "bad-usage", "--project", "project"],
+      workspaceRoot: "/work/project",
+      io: { sessionStore: store },
+      agent,
+      rsiEnabled: false
+    });
+    expect(runtime.restoredUsage).toBeUndefined();
+    expect(restoreChatUsageAccounting(record)).toBeUndefined();
   });
 
   it("restores transcript state but rejects an ungoverned legacy RSI spec", async () => {

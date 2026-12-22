@@ -1,8 +1,17 @@
 # omega bench
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega bench`.
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/bench-dispatch-surface.test.ts -->
+```text
+omega bench
+```
+
+See [Full CLI help](../cli.md#omega-bench) for the full help screen.
 ## Run tau2 with Omega, not tau2's baseline agent
 
 `omega bench tau-plan` plans `tau2 run` commands. By default they run tau2's own `llm_agent`, which is **not Omega**; the plan says so on its `Agent:` line (`tau2 built-in baseline agent (not Omega)`) and in the manifest's `agentRoute` (`tau2-builtin`) and `agentLabel` fields, and prints the flag that runs Omega instead. The default plan and its manifest id are unchanged.
@@ -11,6 +20,7 @@ Synopsis, subcommands, flags, examples and exit codes of `omega bench`.
 
 The runner is not in the npm package, so the Omega route runs from a git checkout of omega plus a source install of tau2-bench at the pinned commit `1746a25db265724f6fed2260934bb67f1514fad7`:
 
+<!-- verified-by: scripts/docs/source-install-steps.test.mjs -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 pnpm install --frozen-lockfile && pnpm build
@@ -29,3 +39,12 @@ omega bench tau-plan --agent omega --agent-llm <omega model> --user-llm openai/<
 - The runner writes the run's batch spec under `.omega/tau2-omega-runs/` (or `TUI_SIM_RUN_DIR`) and runs `batch-drive.mjs` once per trial; `--dry-run` on the runner prints the commands without running them. An Omega-route plan is never a leaderboard candidate: it covers one domain.
 
 Source: `packages/bench/src/tau-bench.ts`, `packages/cli/src/bench-tau-command.ts`, `bench/harnesses/tui-real-simulation/pty-harness/tau2-omega-run.mjs`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

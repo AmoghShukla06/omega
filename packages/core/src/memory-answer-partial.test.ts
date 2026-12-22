@@ -6,7 +6,7 @@ import { functionModel } from "./testing/scripted-model.js";
 import type { AgentSpec, MemoryRetrievalPolicy } from "./types.js";
 
 /**
- * OME-143 lv7 r2, item 3 (specific partial answers). When admitted evidence supports part of the live question, the
+ * lv7 r2, item 3 (specific partial answers). When admitted evidence supports part of the live question, the
  * answer contract asks for the supported part and the specific missing part, with the exact phrase kept for that part
  * only; a zero-hit question keeps the compact exact reply. Contract text only: no model accuracy is measured here.
  */

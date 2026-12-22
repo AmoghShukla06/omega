@@ -30,6 +30,7 @@ Omega Core has <!-- n: packages -->28<!-- /n --> packages under `packages/`: pur
 | [`@omega/model-response-provider`](../../../packages/model-response-provider/README.md) | A ready provider for OpenAI-style Responses endpoints, built on the adapter above. | `.` | none | none |
 | [`@omega/realtime-adapter`](../../../packages/realtime-adapter/README.md) | Describe a realtime transport, bind it, and run a conformance kit over it. | `.`, `./cli` | `omega-realtime-provider-kit` | [67](../../../examples/cookbook/67-realtime-room-agent/README.md) |
 | [`@omega/realtime-room-provider`](../../../packages/realtime-room-provider/README.md) | A room-style realtime provider (participants, tracks, data channel) on the adapter above. | `.` | none | [67](../../../examples/cookbook/67-realtime-room-agent/README.md) |
+| [`@omega/realtime-soniox-provider`](../../../packages/realtime-soniox-provider/README.md) | Soniox Omnio interactions over its WebSocket API, with tools that let Omnio steer running Omega runs. | `.` | none | none |
 | [`@omega/realtime-telephony-provider`](../../../packages/realtime-telephony-provider/README.md) | A telephony flavour of the room provider (calls, stats polling). | `.` | none | none |
 | [`@omega/realtime-web-provider`](../../../packages/realtime-web-provider/README.md) | A browser and WebRTC flavour of the room provider (tracks, frames, interruption). | `.` | none | none |
 | [`@omega/robotics-adapter`](../../../packages/robotics-adapter/README.md) | Describe a robot transport, bind sensor, service, action and emergency-stop probes, and run a conformance kit. The default smoke is read-only: it reads sensors and calls services, and sends no action goal and no e-stop unless you list them or pass `smoke: { motion: true }`. | `.`, `./cli` | `omega-robotics-provider-kit` | [68](../../../examples/cookbook/68-ros2-robot-safe-conformance/README.md) |
@@ -63,6 +64,7 @@ Entry points and bins are each `packages/<name>/package.json`'s `exports` and `b
 
 - `model-provider-adapter` → `model-chat-provider`, `model-response-provider`
 - `realtime-adapter` → `realtime-room-provider` → `realtime-telephony-provider`, `realtime-web-provider`
+- `realtime-adapter` → `realtime-soniox-provider`
 - `robotics-adapter` → `robotics-ros2-provider`
 - `workflow-runtime-adapter` → `workflow-local-provider` → `workflow-graph-provider`
 
@@ -72,7 +74,7 @@ Entry points and bins are each `packages/<name>/package.json`'s `exports` and `b
 
 These parts call a server that is not in this repository:
 
-- `@omega/cli`: `omega os`, `omega realtime`, `omega runtime-session`, `omega account`, `omega personal start|supervise|service`, `omega permissions watch`, `omega gateway connect|approve|status|disconnect`, `omega worker --server` and `omega release --release-server` ([CLI reference](cli.md)).
+- `@omega/cli`: `omega os`, `omega realtime`, `omega runtime-session`, `omega account`, `omega personal start|supervise|service`, `omega permissions watch`, `omega gateway connect|approve|status|disconnect|unpair`, `omega worker --server` and `omega release --release-server` ([CLI reference](cli.md)).
 - `packages/agent-server`: the control-plane client, behind `omega deploy --control-plane <url>`.
 
 Everything else in the table runs locally.

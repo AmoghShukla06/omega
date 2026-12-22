@@ -1,4 +1,4 @@
-// OME-842: Studio lists `respond` among a tool interrupt's decisions. MCP tool review keeps presenting such a call
+// Studio lists `respond` among a tool interrupt's decisions. MCP tool review keeps presenting such a call
 // (approve, edit and reject, as before) instead of dropping it; respond is not offered in the MCP form.
 import { describe, expect, it } from "vitest";
 import type { StudioInterrupt } from "@omega/studio-protocol";
@@ -42,7 +42,7 @@ describe("MCP tool review with respond listed", () => {
   });
 });
 
-// OME-842 round 5: Studio lists `edit` as its own action when the tool's approval policy is explicit. The MCP form
+// round 5: Studio lists `edit` as its own action when the tool's approval policy is explicit. The MCP form
 // offers exactly the listed actions: edit only when the policy lists it, approve only when the policy lists it.
 describe("MCP tool review with an explicit approval policy", () => {
   const withPolicy = (decisions: readonly string[]) =>

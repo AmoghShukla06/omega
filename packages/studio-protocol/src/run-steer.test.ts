@@ -4,7 +4,7 @@ import {
   parseStudioRunSteerRequest, studioSteerDeliveredReceipt, studioSteerNotDeliveredReceipt, studioSteerResendCommand
 } from "./index.js";
 
-describe("steer a running agent turn (OME-74 step 4)", () => {
+describe("steer a running agent turn (step 4)", () => {
   it("accepts exactly { message } and trims it", () => {
     expect(parseStudioRunSteerRequest({ message: "  Check the totals  " })).toEqual({ message: "Check the totals" });
     expect(() => parseStudioRunSteerRequest({ message: "" })).toThrow("non-empty");

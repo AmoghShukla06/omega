@@ -151,7 +151,7 @@ describe("compact chat surface", () => {
       keepRecent: 4,
       instructions: ""
     });
-    // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS"; the parse marks a flag-given count with keepRecentUnit: "turns".
+    // brief: "interpret `--keep-recent <n>` as n TURNS"; the parse marks a flag-given count with keepRecentUnit: "turns".
     expect(parseCompactArgs("/compact --keep-recent 0")).toEqual({
       json: false,
       dryRun: false,
@@ -200,7 +200,7 @@ describe("compact chat surface", () => {
           reason: "invalid-arguments",
           args,
           flag,
-          // OME-1281 brief: "make sure every place that documents --keep-recent says turns".
+          // brief: "make sure every place that documents --keep-recent says turns".
           valid: expect.arrayContaining([
             "/compact --keep-recent <turns>",
             "/compact --keep <turns>",
@@ -255,7 +255,7 @@ describe("compact chat surface", () => {
 
     await command.run("/compact --json --dry-run --keep 2 preserve --json setup thread --json", undefined as never);
 
-    // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS" (the `--keep` alias too).
+    // brief: "interpret `--keep-recent <n>` as n TURNS" (the `--keep` alias too).
     expect(calls).toEqual([{
       json: true,
       dryRun: true,
@@ -525,8 +525,8 @@ describe("W2-01 folded turn range in the compact receipt", () => {
   it("renders the range: forecast wording on a dry-run, anti-stale framing on a real fold", () => {
     const planned = formatCompactReceipt(receiptFor("planned"), false);
     expect(planned).toContain("would fold");
-    // OME-1135 S5 brief: "/compact, its receipt line and the resume line count TURNS ... not messages, in human output".
-    // OME-1135 brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
+    // S5 brief: "/compact, its receipt line and the resume line count TURNS ... not messages, in human output".
+    // brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays (last K turns),
     // the size before and after in one plain clause ... No internal names ... field names (summaryUsage, input=)".
     expect(planned).toContain("would fold 2 earlier turns into a summary");
     expect(planned).toContain("Nothing was folded");
@@ -644,7 +644,7 @@ describe("settle lane — a fold lands on the live history, over exactly what it
   });
 });
 
-describe("OME-1135 S5 floor for a summary call", () => {
+describe("S5 floor for a summary call", () => {
   it("is the summary request's own overhead: 197 estimated tokens", async () => {
     const { compactSummaryFloorTokens, compactSpanTooShort } = await import("./compact-surface.js");
     expect(compactSummaryFloorTokens()).toBe(197);

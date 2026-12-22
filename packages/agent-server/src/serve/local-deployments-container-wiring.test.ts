@@ -1,4 +1,4 @@
-// OME-57, walk depui3 step 8: through the real front server (startAgentServer), omega serve asks Docker whether an unmanaged live
+// walk depui3 step 8: through the real front server (startAgentServer), omega serve asks Docker whether an unmanaged live
 // local deployment's container runs. A container Docker says is gone (no such container) or not running (exited) reads unknown
 // with `container: "gone"`; a Docker daemon that does not answer reads unknown with no key; a running one reads live.
 //

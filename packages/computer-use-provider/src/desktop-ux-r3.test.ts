@@ -107,9 +107,9 @@ describe("desktop UX round 3: the first frame reads as a started desktop", () =>
 });
 
 describe("desktop UX round 3: docs", () => {
-  const docs = read("docs/public-docs/integrations/tools/computer-use.md");
-  const start = docs.indexOf("### A desktop over the machine-exec provider");
-  const section = docs.slice(start, docs.indexOf("\n### ", start + 10));
+  const docs = read("docs/public-docs/integrations/tools/computer-use-options.md");
+  const start = docs.indexOf("## A desktop over the machine-exec provider");
+  const section = docs.slice(start, docs.indexOf("\n## ", start + 10));
 
   it("builds with the one-word package script and the image script in the machine-exec section", () => {
     expect(start).toBeGreaterThan(0);

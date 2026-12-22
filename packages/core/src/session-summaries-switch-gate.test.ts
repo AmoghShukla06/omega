@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryMemoryStore, assembleContextPack, type AgentSpec, type MemoryQuery, type MemoryRecord, type MemorySearchResult } from "./index.js";
 
-// OME-989 (fi-security F1): context assembly moves and cuts reason "session-summary" rows only when the request's
+// (fi-security F1): context assembly moves and cuts reason "session-summary" rows only when the request's
 // sessionSummaries switch is on. Synthetic fixture: a custom port that emits recap rows whatever the query asks, so
 // with the switch off the pack keeps the store's order and count (the bytes of the base, which had no recap step).
 const recap = "What did we talk about?";
@@ -46,7 +46,7 @@ async function rows(memory: CustomPort, spec: AgentSpec, handoffFrom: readonly s
 
 const summary = "session-summary", ranked = "keyword match";
 
-describe("OME-989 F1: the recap reorder and cut read the sessionSummaries switch", () => {
+describe("F1: the recap reorder and cut read the sessionSummaries switch", () => {
   it("RED: switch off (own false) and a port emitting recap rows first: the store's order is kept", async () => {
     const memory = new CustomPort({ back: [["R1", summary], ["A", ranked], ["R2", summary], ["B", ranked]] });
     expect(await ids(memory, agent({ sessionSummaries: false }))).toEqual(["R1", "A", "R2", "B"]);

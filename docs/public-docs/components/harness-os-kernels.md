@@ -74,7 +74,7 @@ The kernel keeps one row per process and an ordered event list for it. A charge 
 
 <details><summary>Source</summary>
 
-The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:305-386`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
+The table, spend and the breach check: `packages/core/src/harness-os/process/kernel.ts:312-393`. Strict `>`, so spend equal to a limit is within budget: `packages/core/src/harness-os/process/budget.ts:43-68`. The lifecycle table and its end states: `packages/core/src/harness-os/process/lifecycle.ts:11`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`.
 
 </details>
 
@@ -185,7 +185,7 @@ On a member that a harness runs through `defineAgentProcess`, each step also rea
 
 <details><summary>Source</summary>
 
-Tree reads and cascades: `packages/core/src/harness-os/process/tree.ts:75-79`, `packages/core/src/harness-os/process/tree.ts:120-164`, `packages/core/src/harness-os/process/tree.ts:317-337`; cycles: `packages/core/src/harness-os/process/tree.ts:241-247`. Write-through snapshots: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:27-43`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-173`. The SQLite store: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:215-220`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:244-273`. Restore rejects a missing or unknown snapshot version: `packages/core/src/harness-os/process/kernel.ts:85-111`.
+Tree reads and cascades: `packages/core/src/harness-os/process/tree.ts:75-79`, `packages/core/src/harness-os/process/tree.ts:120-164`, `packages/core/src/harness-os/process/tree.ts:317-337`; cycles: `packages/core/src/harness-os/process/tree.ts:241-247`. Write-through snapshots: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:27-43`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`. The SQLite store: `packages/core/src/harness-os/runtime/durable-process-kernel.ts:217-222`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-275`. Restore rejects a missing or unknown snapshot version: `packages/core/src/harness-os/process/kernel.ts:85-111`.
 
 </details>
 
@@ -251,7 +251,7 @@ Only a `running` process can be stale; `paused` and `hibernating` are quiet on p
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:394-462`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
+`packages/core/src/harness-os/process/budget.ts:70-78`, `packages/core/src/harness-os/process/kernel.ts:401-469`, `packages/core/src/harness-os/process/tree.ts:100-118`, `packages/core/src/harness-os/process/tree.ts:166-212`.
 
 </details>
 
@@ -341,7 +341,7 @@ A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the br
 
 <details><summary>Source</summary>
 
-The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:650-652`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
+The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:334-356`, `packages/core/src/model-retry.ts:707-709`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
 
 </details>
 
@@ -777,7 +777,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:305-336`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
+`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:312-343`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
 
 </details>
 
@@ -799,7 +799,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/kernel.ts:367-383`, `packages/core/src/harness-os-runtime.test.ts:294-317`, `packages/core/src/harness-os-runtime.test.ts:989-1055`, `packages/core/src/harness-os-runtime.test.ts:1280-1314`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
+`packages/core/src/harness-os/process/kernel.ts:374-390`, `packages/core/src/harness-os-runtime.test.ts:306-344`, `packages/core/src/harness-os-runtime.test.ts:1016-1082`, `packages/core/src/harness-os-runtime.test.ts:1307-1341`, `packages/core/src/harness-os/runtime/promotion-ledger.ts:95-102`, `packages/core/src/harness-os/device/failover.ts:391-394`, `packages/core/src/harness-os/machine/placement.ts:26-30`, `packages/core/src/harness-os/runtime/create-harness-os.ts:374`, `packages/core/src/harness-os/runtime/create-harness-os.ts:485`.
 
 </details>
 

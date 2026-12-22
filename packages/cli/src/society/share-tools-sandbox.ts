@@ -16,9 +16,9 @@
  *   `resolveSandboxShellConfinement` builds for {@link SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS}: no program can read
  *   or write those home credential paths (`EPERM`), writes stay in the sandbox and temp directories, and one more
  *   rule, {@link SOCIETY_SHARE_TOOLS_SEATBELT_NETWORK_RULE}, refuses every socket.
- * - **On Linux and Windows, Node's permission model only, not the kernel** (`sandbox-shell-confinement.ts`
- *   implements macOS seatbelt only). For untrusted tool code, run Omega in a container or a VM, or use a Docker
- *   sandbox.
+ * - **On Linux and Windows, Node's permission model only, not the kernel.** This sandbox applies macOS seatbelt
+ *   only; core's Linux Landlock layer confines writes, not reads or network, so it is never claimed here. For
+ *   untrusted tool code, run Omega in a container or a VM, or use a Docker sandbox.
  * - **Network: none for shared tools, where the host can refuse it.** macOS: the kernel rule above. Any platform:
  *   a Node that knows `--allow-net` (Node 25 and later) refuses sockets and name lookups under `--permission`, and
  *   the flag is never passed. On Linux or Windows with an older Node the code has network;
@@ -170,7 +170,12 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
   const kernelPlan = (): NonNullable<typeof kernel> => {
     if (kernel !== undefined) return kernel;
     const protectedHomePaths = home.trim() === "" ? [] : SOCIETY_SHARE_TOOLS_PROTECTED_HOME_PATHS.map((entry) => path.join(home, entry));
-    const plan = resolveSandboxShellConfinement({
+    const platform = options.platform ?? process.platform;
+    // Only seatbelt is applied below (Landlock would confine writes only, and Node already refuses every write).
+    const plan: SandboxShellConfinement = platform !== "darwin" ? {
+      requested: "auto", mechanism: "none", active: false, writableRoots: [], readsConfined: false,
+      inactiveReason: `the share-tools sandbox uses kernel confinement on macOS (seatbelt) only, not on platform "${platform}"`
+    } : resolveSandboxShellConfinement({
       root,
       mode: "auto",
       protectedPaths: protectedHomePaths,
@@ -193,7 +198,9 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
   };
 
   const probe = async (signal: AbortSignal | undefined): Promise<SocietyShareToolsConfinement> => {
-    const { plan, protectedHomePaths } = kernelPlan();
+    const { plan, protectedHomePaths, profile } = kernelPlan();
+    // What spawn applies, not what core could offer: only a seatbelt profile confines reads and network.
+    const kernelApplied = profile !== undefined;
     let nodePermission: SocietyShareToolsConfinement["nodePermission"];
     if (options.nodePermission !== false) {
       const result = await spawn({ command: "node", timeoutMs: 10_000, ...(signal !== undefined ? { signal } : {}) }, [...permissionArgs(true), "-e", PROBE]);
@@ -203,15 +210,15 @@ export function societyShareToolsSandbox(options: SocietyShareToolsSandboxOption
         if (Array.isArray(parsed) && typeof parsed[0] === "string") nodePermission = { version: parsed[0], refusesNetwork: parsed[1] === true };
       } catch { /* no permission model, or a node that cannot be asked */ }
     }
-    const reads: SocietyShareToolsConfinement["reads"] = nodePermission !== undefined ? "sandbox-dir" : plan.active ? "all-but-protected" : "unconfined";
+    const reads: SocietyShareToolsConfinement["reads"] = nodePermission !== undefined ? "sandbox-dir" : kernelApplied ? "all-but-protected" : "unconfined";
     const facts = {
       root,
-      kernel: plan.mechanism,
+      kernel: kernelApplied ? plan.mechanism : "none" as const,
       ...(plan.inactiveReason !== undefined ? { kernelReason: plan.inactiveReason } : {}),
       protectedHomePaths,
       ...(nodePermission !== undefined ? { nodePermission } : {}),
       reads,
-      network: plan.active || nodePermission?.refusesNetwork === true ? "off" as const : "on" as const
+      network: kernelApplied || nodePermission?.refusesNetwork === true ? "off" as const : "on" as const
     };
     return { ...facts, summary: societyShareToolsSummary(facts) };
   };

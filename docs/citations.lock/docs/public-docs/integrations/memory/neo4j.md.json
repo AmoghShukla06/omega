@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/neo4j.md": {
-      "docs/memory/16-backends.md:553": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "docs/memory/16-backends.md:567": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-neo4j.docker.test.ts` — conformance PASS against `neo4j:5.26`, by hand on 2026-10-13 (BACKENDS-2026-10-13.md).", "sha": "8d8be42185a3" }],
       "packages/memory/src/backends/index.ts:28-86": [{ "text": "export * from \"./memory-redis-client.js\";", "sha": "327dbe9d54d1" }],
       "packages/memory/src/backends/memory-kuzu.ts:121": [{ "text": "export function createKuzuFetchClient(options: KuzuFetchClientOptions = {}): KuzuHttpClient {", "sha": "decb23bf939c" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:179": [{ "text": "export function createBoltQueryClient(options: BoltClientOptions = {}): BoltQueryClient {", "sha": "579ce44b2b04" }],
@@ -30,8 +30,8 @@
       "packages/memory/src/backends/memory-neptune-analytics.ts:130": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "743cffdcf74d" }],
       "packages/memory/src/backends/memory-neptune.ts:109": [{ "text": "export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {", "sha": "66dbdc7c7075" }],
       "packages/memory/src/backends/memory-redis-client.ts:250": [{ "text": "export function createRedisRespClient(options: RedisClientOptions = {}): RedisCommandClient {", "sha": "415cf5b4394f" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

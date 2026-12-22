@@ -8,7 +8,7 @@ import { validateStudioJsonSchema } from "./conformance/json-schema.js";
 const schemas = { components: { schemas: STUDIO_COMPONENT_SCHEMAS } } as unknown as Parameters<typeof validateStudioJsonSchema>[2];
 const check = (name: string, body: unknown) => validateStudioJsonSchema(STUDIO_COMPONENT_SCHEMAS[name] as unknown as Parameters<typeof validateStudioJsonSchema>[0], body, schemas);
 
-describe("add an agent to an entry's team (OME-74 MAQ4)", () => {
+describe("add an agent to an entry's team (MAQ4)", () => {
   it("words the receipts once, for the CLI, the server and the page", () => {
     expect(STUDIO_TEAM_METADATA_KEY).toBe("studioTeam");
     expect(studioTeamReceipt("Reviewer", "Desk", true)).toBe("Added Reviewer to the Desk team. Desk's agents can ask Reviewer.");

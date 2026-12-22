@@ -1,5 +1,5 @@
 /**
- * OME-74 card fixes. (1) The orchestration-script card wraps its numbered rows losslessly: a hard wrap at the column
+ * card fixes. (1) The orchestration-script card wraps its numbered rows losslessly: a hard wrap at the column
  * limit that keeps every character (leading, trailing and repeated spaces included), each wrapped continuation row
  * starting with a blank-number gutter, so a wrap reads differently from a new line; the overlay paints every row
  * through `v` before "once" can be chosen. (2) The card shows the call's args in full (escaped, numbered, with byte

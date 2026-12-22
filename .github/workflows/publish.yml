@@ -4,10 +4,11 @@
 # verify-approval.mjs against its protected environment (main / v* deployments only).
 #
 # Supported targets (push to main + workflow_dispatch; zero PR/fork/schedule triggers):
-#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 24 @future-agi/omega-* via OIDC)
+#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 31 @future-agi/omega-* via OIDC)
 #   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
 #   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
-#   - publish_github_release   -> GitHub Release v<version> (CLI bundle, VS Code package, Homebrew formula, SHA256SUMS)
+#   - publish_github_release   -> GitHub Release v<version> (signed CLI bundle, SLSA provenance, digest-bound SBOM, release metadata, VS Code package, Homebrew formula, SHA256SUMS),
+#                                 then a pull request moving future-agi/homebrew-tap to that formula (publish-homebrew-tap)
 #   - publish_vscode           -> VS Code Marketplace (future-agi.omega-vscode .vsix)
 #   - publish_private_staging  -> Private GCP Artifact Registry staging channel (OIDC WIF; configured via env vars)
 name: Publish (release plan on main, or owner tag dispatch)
@@ -30,7 +31,7 @@ on:
           - npm
         default: npm
       publish_npm:
-        description: Publish @future-agi/omega* (25 packages) to public npm via OIDC Trusted Publishing
+        description: Publish @future-agi/omega* (32 packages) to public npm via OIDC Trusted Publishing
         required: false
         type: boolean
         default: true
@@ -45,7 +46,7 @@ on:
         type: boolean
         default: false
       publish_github_release:
-        description: Publish GitHub Release assets (CLI tarball, VS Code package, Homebrew formula, SHA256SUMS)
+        description: Publish GitHub Release assets (signed CLI tarball, provenance, SBOM, release metadata, VS Code package, Homebrew formula, SHA256SUMS)
         required: false
         type: boolean
         default: false
@@ -76,6 +77,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read # verify-green-checks reads the release commit's workflow runs
     timeout-minutes: 5
     outputs:
       should_release: ${{ steps.guard.outputs.should_release }}
@@ -112,6 +114,17 @@ jobs:
           INPUT_PUBLISH_GITHUB_RELEASE: ${{ inputs.publish_github_release }}
           INPUT_PUBLISH_VSCODE: ${{ inputs.publish_vscode }}
         run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
+
+      # Every public publish job needs guard. A new major (N.0.0) is refused here unless its commit's
+      # required CI is green (no wait: dispatch it on its tag once CI has finished). Any other release,
+      # such as each 1.x release on merge to main, only reports that CI as warnings and goes on.
+      - name: Check the release commit's required CI (a new major needs it green)
+        if: steps.guard.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --version "$VERSION"
 
   reserve-tag:
     name: reserve the release tag before anything publishes
@@ -181,6 +194,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Check options tables and docs options test
+        run: pnpm docs:options-check
+
       - name: Build the release under the published names
         env:
           VERSION: ${{ needs.guard.outputs.version }}
@@ -188,6 +204,11 @@ jobs:
           OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
           OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
+
+      - name: Smoke-test the langgraph-python starter with the packaged CLI
+        run: |
+          CLI_TARBALL=$(node -e 'const fs=require("node:fs"),p=require("node:path");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const c=m.packages.find((x)=>x.kind==="cli");if(!c){process.exit(1);}console.log(p.join(p.dirname(process.argv[1]),c.tarball));' "$RUNNER_TEMP/release/npm/MANIFEST.json")
+          node scripts/release/langgraph-python-starter-smoke.mjs --tarball "$CLI_TARBALL" --work "$RUNNER_TEMP/langgraph-starter-smoke"
 
       - name: Write the publish plan (names, versions, digests)
         env:
@@ -338,7 +359,7 @@ jobs:
           print("verified the wheel carries omega_client/_build_config.py")
           PY
           python - <<'PY'
-          # The wheel must carry the Apache-2.0 text its metadata declares (OME-2555).
+          # The wheel must carry the Apache-2.0 text its metadata declares.
           import glob, os, zipfile
           wheels = glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "pypi-dist", "*.whl"))
           if not wheels:
@@ -358,7 +379,17 @@ jobs:
           actual = meta["project"]["version"]
           if actual != expected_pep440:
               raise SystemExit(f"pyproject.toml version {actual!r} != release version {expected_pep440!r}")
-          print(f"verified omega-client=={actual}")
+          classifiers = meta["project"].get("classifiers", [])
+          if "Development Status :: 4 - Beta" in classifiers:
+              raise SystemExit("pyproject.toml still carries a Beta classifier")
+          readme = Path("sdks/python/omega_client/README.md").read_text(encoding="utf-8")
+          bad_links = [
+              href for href in re.findall(r"\[[^\]]+\]\(([^)]+)\)", readme)
+              if not href.startswith(("https://", "http://", "#", "mailto:"))
+          ]
+          if bad_links:
+              raise SystemExit(f"PyPI README contains relative links that break on pypi.org: {bad_links}")
+          print(f"verified omega-client=={actual} (metadata and PyPI links)")
           PY
 
       - name: Mint short-lived PyPI OIDC token and upload
@@ -442,6 +473,12 @@ jobs:
           docker buildx create --name omega-release --driver docker-container --use || docker buildx use omega-release
           docker buildx inspect --bootstrap
 
+      - name: Verify Dockerfiles and image size budget checks
+        run: |
+          set -euo pipefail
+          node --test scripts/release/docker-image-budget.test.mjs
+          node scripts/release/docker-image-budget.mjs --check-dockerfiles
+
       - name: Authenticate to GHCR and push multi-arch images
         env:
           VERSION: ${{ needs.guard.outputs.version }}
@@ -469,6 +506,21 @@ jobs:
               exit 1
             fi
           done
+          check_budget() {
+            local name="$1" dockerfile="$2" context="$3"
+            shift 3
+            local check_tag="omega-budget-$name:$VERSION"
+            docker buildx build \
+              --platform linux/amd64 \
+              --load \
+              --build-arg "OMEGA_VERSION=$VERSION" \
+              "$@" \
+              -f "$dockerfile" \
+              -t "$check_tag" \
+              "$context"
+            node scripts/release/docker-image-budget.mjs --image "$name=$check_tag"
+            docker image rm -f "$check_tag" >/dev/null 2>&1 || true
+          }
           push() {
             local name="$1" dockerfile="$2" context="$3"
             shift 3
@@ -491,6 +543,12 @@ jobs:
           }
           # The three Node images take the telemetry build defines (docker/*.Dockerfile build stage only).
           TELEMETRY_ARGS=(--build-arg "OMEGA_POSTHOG_KEY=$OMEGA_POSTHOG_KEY" --build-arg "OMEGA_POSTHOG_HOST=$OMEGA_POSTHOG_HOST")
+          # Check all five image budgets before pushing the first :VERSION tag so a budget failure never leaves partial pushes.
+          check_budget omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
+          check_budget omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          check_budget omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          check_budget omega-sandbox docker/sandbox.Dockerfile .
+          check_budget omega-computer docker/computer-use/Dockerfile docker/computer-use
           push omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
@@ -535,7 +593,7 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      - name: Package CLI tarball, VS Code extension (.vsix), Homebrew formula, and SHA256SUMS
+      - name: Package CLI tarball, VS Code extension (.vsix), and Homebrew formula
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
@@ -555,8 +613,14 @@ jobs:
           # The bundle in dist/ is self-contained, so no node_modules go in.
           cp LICENSE integrations/vscode/LICENSE
           (cd integrations/vscode && npx --yes @vscode/vsce@3.2.2 package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix")
-          unzip -l "$OUT/omega-vscode-${VERSION}.vsix" | grep -Fq 'extension/dist/omega-acp.mjs'
+          unzip -l "$OUT/omega-vscode-${VERSION}.vsix" > "$RUNNER_TEMP/vsix-list.txt"
+          grep -Fq 'extension/dist/omega-acp.mjs' "$RUNNER_TEMP/vsix-list.txt"
           CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
+          BOTTLE_SHA=$(node scripts/release/homebrew.mjs --build-bottle --version "$VERSION" --tarball "$OUT/omega-cli-${VERSION}.tar.gz" --cli-sha "$CLI_SHA" --out-dir "$OUT")
+          test -s "$OUT/omega-${VERSION}.all.bottle.tar.gz"
+          tar -tzf "$OUT/omega-${VERSION}.all.bottle.tar.gz" > "$RUNNER_TEMP/bottle-list.txt"
+          grep -Fq "omega/${VERSION}/bin/omega" "$RUNNER_TEMP/bottle-list.txt"
+          grep -Fq "omega/${VERSION}/INSTALL_RECEIPT.json" "$RUNNER_TEMP/bottle-list.txt"
           cat > "$OUT/omega.rb" <<FORMULA
           class Omega < Formula
             desc "Terminal-first AI agent framework, harness, and Studio CLI"
@@ -564,6 +628,11 @@ jobs:
             url "https://github.com/future-agi/omega/releases/download/v${VERSION}/omega-cli-${VERSION}.tar.gz"
             sha256 "${CLI_SHA}"
             license "Apache-2.0"
+
+            bottle do
+              root_url "https://github.com/future-agi/omega/releases/download/v${VERSION}"
+              sha256 cellar: :any_skip_relocation, all: "${BOTTLE_SHA}"
+            end
 
             depends_on "node"
 
@@ -591,7 +660,101 @@ jobs:
           end
           FORMULA
           grep -Fq 'exec "#{node_bin}" "#{entry}" "$@"' "$OUT/omega.rb"
-          (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".vsix omega.rb > SHA256SUMS.txt)
+          grep -Fq "sha256 cellar: :any_skip_relocation, all: \"${BOTTLE_SHA}\"" "$OUT/omega.rb"
+
+      - name: Sign Omega CLI archive and generate provenance, digest-bound SBOM, release metadata, and SHA256SUMS
+        id: provenance
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}
+          REQUIRE_RELEASE_SIGNING: ${{ vars.REQUIRE_RELEASE_SIGNING }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/gh-release-assets"
+          SOURCE_SBOM="$RUNNER_TEMP/release/npm/future-agi-omega-${VERSION}.tgz.cdx.json"
+          SBOM_ARGS=()
+          if [ -s "$SOURCE_SBOM" ]; then
+            SBOM_ARGS+=(--source-sbom "$SOURCE_SBOM")
+          fi
+          if [ -z "${RELEASE_SIGNING_PRIVATE_KEY:-}" ] && [ "${REQUIRE_RELEASE_SIGNING:-}" != "true" ]; then
+            echo "::warning::RELEASE_SIGNING_PRIVATE_KEY is not provisioned in the github-release environment; skipping Ed25519 release signing and publishing unsigned SHA256SUMS.txt, release-metadata.json, SBOM, and provenance so GitHub Release and Homebrew tap updates are not skipped. Provision RELEASE_SIGNING_PRIVATE_KEY and set REQUIRE_RELEASE_SIGNING=true per docs/maintainers/CI-SECURITY.md."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            node scripts/release/cli-archive-provenance.mjs generate \
+              --archive "$OUT/omega-cli-${VERSION}.tar.gz" \
+              --out-dir "$OUT" \
+              --tag "v${VERSION}" \
+              --version "${VERSION}" \
+              --commit "${GITHUB_SHA}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --extra-checksum "$OUT/omega-vscode-${VERSION}.vsix" \
+              --extra-checksum "$OUT/omega.rb" \
+              --extra-checksum "$OUT/omega-${VERSION}.all.bottle.tar.gz" \
+              --allow-unsigned \
+              "${SBOM_ARGS[@]}"
+          else
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            node scripts/release/cli-archive-provenance.mjs generate \
+              --archive "$OUT/omega-cli-${VERSION}.tar.gz" \
+              --out-dir "$OUT" \
+              --tag "v${VERSION}" \
+              --version "${VERSION}" \
+              --commit "${GITHUB_SHA}" \
+              --repository "${GITHUB_REPOSITORY}" \
+              --extra-checksum "$OUT/omega-vscode-${VERSION}.vsix" \
+              --extra-checksum "$OUT/omega.rb" \
+              --extra-checksum "$OUT/omega-${VERSION}.all.bottle.tar.gz" \
+              "${SBOM_ARGS[@]}"
+          fi
+
+      - name: Verify Omega CLI signature, provenance, digest-bound SBOM, and SHA256SUMS before publishing
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          PROVENANCE_SIGNED: ${{ steps.provenance.outputs.signed }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/gh-release-assets"
+          if [ "$PROVENANCE_SIGNED" != "true" ]; then
+            (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
+            echo "::warning::Skipping Ed25519 signature verification because RELEASE_SIGNING_PRIVATE_KEY is not provisioned; SHA256SUMS.txt verified."
+            exit 0
+          fi
+          PINNED_SHA=$(node -e 'const fs = require("node:fs"); const d = JSON.parse(fs.readFileSync("scripts/release/release-signing-key.json", "utf8")); process.stdout.write(typeof d.pinnedPublicKeySha256 === "string" ? d.pinnedPublicKeySha256 : "");')
+          if [ -n "$PINNED_SHA" ]; then
+            EXPECTED_KEY_SHA="$PINNED_SHA"
+          else
+            EXPECTED_KEY_SHA=$(sha256sum "$OUT/release-signing-public.pem" | awk '{print $1}')
+            echo "::warning::scripts/release/release-signing-key.json does not have pinnedPublicKeySha256 set yet; pin ${EXPECTED_KEY_SHA} in scripts/release/release-signing-key.json and docs/maintainers/release-verification.md per docs/maintainers/CI-SECURITY.md."
+          fi
+          node scripts/release/cli-archive-provenance.mjs verify \
+            --archive "$OUT/omega-cli-${VERSION}.tar.gz" \
+            --out-dir "$OUT" \
+            --public-key "$OUT/release-signing-public.pem" \
+            --expected-key-sha256 "$EXPECTED_KEY_SHA"
+          (cd "$OUT" && sha256sum -c SHA256SUMS.txt)
+          for target in \
+            "omega-cli-${VERSION}.tar.gz" \
+            "omega-cli-${VERSION}.tar.gz.intoto.jsonl" \
+            "omega-cli-${VERSION}.tar.gz.sbom.cdx.json" \
+            "SHA256SUMS.txt" \
+            "release-metadata.json"; do
+            base64 -d "$OUT/${target}.sig" > "$RUNNER_TEMP/${target}.sig.bin"
+            openssl pkeyutl -verify -pubin \
+              -inkey "$OUT/release-signing-public.pem" \
+              -rawin \
+              -in "$OUT/${target}" \
+              -sigfile "$RUNNER_TEMP/${target}.sig.bin"
+          done
+
+      - name: Upload Omega CLI verification bundle artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-cli-release-provenance-v${{ needs.guard.outputs.version }}
+          path: ${{ runner.temp }}/gh-release-assets
+          retention-days: 90
 
       - name: Create or update GitHub Release
         env:
@@ -619,6 +782,83 @@ jobs:
           else
             gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
           fi
+
+  # Homebrew users install the tap's formula, not the release asset, so a release that does not reach the tap
+  # reaches none of them. This job publishes the release's own omega.rb, checked against its SHA256SUMS.txt,
+  # onto future-agi/homebrew-tap branch bump-omega-<version> (main requires a PR under org ruleset 2289447).
+  # Two scoped auth paths are supported (owner step 8 in docs/maintainers/CI-SECURITY.md):
+  #   1. GitHub App (preferred when configured): vars.HOMEBREW_TAP_APP_CLIENT_ID + secrets.HOMEBREW_TAP_APP_PRIVATE_KEY
+  #      mints a short-lived installation token and opens/updates the tap PR automatically.
+  #   2. Write SSH deploy key: vars.HOMEBREW_TAP_DEPLOY_KEY_ENABLED == 'true' + secrets.HOMEBREW_TAP_DEPLOY_KEY
+  #      pushes branch bump-omega-<version> over SSH with a pinned GitHub host key, ready for PR creation/merge.
+  # A job-level `if:` cannot read a secret, so the repository variables are the switch: unset, the job is
+  # skipped and no unprotected homebrew-tap environment is auto-created.
+  publish-homebrew-tap:
+    name: open the Homebrew tap pull request for this release
+    needs: [guard, reserve-tag, publish-github-release]
+    if: >-
+      needs.guard.outputs.should_release == 'true' &&
+      needs.guard.outputs.publish_github_release == 'true' &&
+      (vars.HOMEBREW_TAP_APP_CLIENT_ID != '' || vars.HOMEBREW_TAP_DEPLOY_KEY_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    environment: homebrew-tap
+    permissions:
+      contents: read
+      actions: read # verify-approval.mjs reads this run's approvals and the environment's protection
+    timeout-minutes: 10
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for homebrew-tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment homebrew-tap
+
+      - name: Fetch the release's omega.rb and check it against SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/formula"
+          gh release download "v${VERSION}" --repo "$REPOSITORY" --pattern omega.rb --pattern SHA256SUMS.txt --dir "$DIR"
+          (cd "$DIR" && grep -E '[[:space:]]omega\.rb$' SHA256SUMS.txt | sha256sum -c -)
+
+      - name: Mint a token for future-agi/homebrew-tap
+        id: tap-token
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: future-agi
+          repositories: homebrew-tap
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or update the tap pull request
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: node scripts/ci/publish/homebrew-tap.mjs --version "$VERSION" --formula "$RUNNER_TEMP/formula/omega.rb"
+
+      - name: Push tap bump branch with deploy key
+        if: vars.HOMEBREW_TAP_APP_CLIENT_ID == ''
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: node scripts/ci/publish/homebrew-tap.mjs --mode deploy-key --version "$VERSION" --formula "$RUNNER_TEMP/formula/omega.rb"
 
   publish-vscode:
     name: publish VS Code extension to Marketplace (protected environment)

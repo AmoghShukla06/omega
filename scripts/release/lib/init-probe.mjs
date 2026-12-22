@@ -48,7 +48,7 @@ export async function probeOmegaInit({ omega, dist, version, registry, authLine,
   const report = { core, project: project.replace(work, "<work>") };
   await mkdir(parent, { recursive: true });
 
-  // Until the @future-agi packages are published, an installed CLI's init refuses registry pins (RL ruling b); this
+  // Until the @future-agi packages are published, an installed CLI's init refuses registry pins; this
   // proof's registry has them, so the init call alone names the release's own core pin, written exactly as given.
   const init = await run(omega, ["init", "greeter"], { cwd: parent, env: { ...env, OMEGA_INIT_CORE_DEPENDENCY: version } });
   expectOk(init, "omega init greeter");

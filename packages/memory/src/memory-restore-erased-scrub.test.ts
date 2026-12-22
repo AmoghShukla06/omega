@@ -39,9 +39,9 @@ async function seed(store: Store) {
   return { ana, cy, bo };
 }
 
-// OME-69 v3.8 H3: the 521a7cdd (C4 original) assertions, restored unedited: Bo is placed from his OWN newest store-written record.delete under the
+// v3.8 H3: the 521a7cdd (C4 original) assertions, restored unedited: Bo is placed from his OWN newest store-written record.delete under the
 // single-organization gate (fi-security f3235d83 #1 allowed refinement; 28d5a8be; 3a107e45 Q2 conditions 1-4), so the erase verifies true and a restore
-// scrubs his own proven-place copies (3a107e45 Q1). Paired negatives (before absent, import-marked, foreign newer): memory-erasure-ome69v38h3-pairs.test.ts.
+// scrubs his own proven-place copies (3a107e45 Q1). Paired negatives (before absent, import-marked, foreign newer): memory-erasure-v38h3-pairs.test.ts.
 async function eraseVerified(store: Store, id: string): Promise<void> {
   const receipt = await verifiablyDeleteMemory(store, id);
   expect(receipt.verified).toBe(true);

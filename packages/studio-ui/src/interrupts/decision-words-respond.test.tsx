@@ -1,4 +1,4 @@
-// OME-842: a respond decision (declined with an instruction) reads in words everywhere a decision is shown, and its
+// a respond decision (declined with an instruction) reads in words everywhere a decision is shown, and its
 // folded card line takes the reject tone and icon.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

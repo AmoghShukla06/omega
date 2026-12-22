@@ -9,7 +9,7 @@ import { parseJunitXml } from "./junit-xml.test-helper.js";
 const gate = "--fail-on-regression";
 const judge = { id: "required-fragment", kind: "output.contains", params: { text: "Approved" } };
 
-describe("omega eval gate review findings (OME-1105)", { timeout: 60_000 }, () => {
+describe("omega eval gate review findings", { timeout: 60_000 }, () => {
   let tmp: string;
   let originalCwd: string;
   const servers: Array<() => Promise<void>> = [];

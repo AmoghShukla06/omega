@@ -81,7 +81,7 @@ describe("budget-first recall during runJson repair", () => {
     const memory = Object.defineProperty({ ...policy(false), budgetFirstRecall: false }, "retrieval", { enumerable: true, configurable: true, get: getter });
     const seen: Array<MemoryPolicy | undefined> = [];
     // An accessor retrieval is no policy in assembly, so both turns use RUNTIME_DEFAULT_RECALL; the repair copy agrees.
-    expect(await repairSearchLimits(memory, seen)).toEqual([10, 10]);
+    expect(await repairSearchLimits(memory, seen)).toEqual([12, 12]);
     expect(getter).not.toHaveBeenCalled();
     expect(seen).toHaveLength(2);
     const repaired = seen[1]!;

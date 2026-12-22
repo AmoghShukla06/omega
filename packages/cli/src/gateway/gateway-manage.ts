@@ -1,5 +1,5 @@
 /**
- * `omega gateway <connect|approve|status|disconnect>` — the OWNER-side setup + management for the messaging
+ * `omega gateway <connect|approve|status|disconnect|unpair>` — the OWNER-side setup + management for the messaging
  * gateway hosted by the gateway SERVER (the hosted product; there is no such server in open-source Omega).
  * These write the SHARED files under the Omega home (`gateway.json`, `gateway-pairing.json`,
  * `gateway-identity.json`) that the running server reads, so a bot is provisioned and a user is paired
@@ -9,6 +9,7 @@
  *   omega gateway status                                                    # what's configured / who's paired
  *   omega gateway approve <CODE> [--account <id>]                           # link a pairing code to an account
  *   omega gateway disconnect telegram                                       # remove a platform
+ *   omega gateway unpair telegram <platform-user-id>                         # revoke a user's access
  *
  * `omega gateway --platform telegram …` (no subcommand) runs the LOCAL self-hosted bot (gateway-command),
  * which does NOT read these files: it takes its token from `TELEGRAM_BOT_TOKEN`.
@@ -26,7 +27,7 @@ import { writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
 
 /** The management subcommands (anything else falls through to the local-run gateway). */
-export const GATEWAY_SUBCOMMANDS = ["connect", "disconnect", "approve", "status", "list"] as const;
+export const GATEWAY_SUBCOMMANDS = ["connect", "disconnect", "approve", "status", "list", "unpair"] as const;
 export type GatewaySubcommand = (typeof GATEWAY_SUBCOMMANDS)[number];
 
 /** Default account a pairing links to when the owner doesn't name one (P3 threads this into metering). */
@@ -45,10 +46,11 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 const GATEWAY_VALUE_FLAGS: readonly string[] = ["--account", "--bot-token", "--webhook-secret", "--verify-token", "--phone-number-id"];
 
 /**
- * The first positional argument (the platform, or the pairing code), wherever it sits among the flags:
- * `approve --account acct-ana ABC123` is the code ABC123, not "acct-ana".
+ * Positional arguments wherever they sit among the flags:
+ * `approve --account acct-ana ABC123` has code ABC123, not "acct-ana".
  */
-function firstPositionalArg(args: readonly string[]): string | undefined {
+function positionalArgs(args: readonly string[]): string[] {
+  const positionals: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     if (arg.startsWith("--")) {
@@ -57,13 +59,17 @@ function firstPositionalArg(args: readonly string[]): string | undefined {
       }
       continue;
     }
-    return arg;
+    positionals.push(arg);
   }
-  return undefined;
+  return positionals;
+}
+
+function firstPositionalArg(args: readonly string[]): string | undefined {
+  return positionalArgs(args)[0];
 }
 
 const GATEWAY_MANAGE_USAGE = [
-  "omega gateway <connect|approve|status|disconnect> — configure the gateway SERVER (hosted).",
+  "omega gateway <connect|approve|status|disconnect|unpair> — configure the gateway SERVER (hosted).",
   "",
   "  These write gateway.json, gateway-pairing.json and gateway-identity.json under $OMEGA_HOME (default ~/.omega),",
   "  which the hosted gateway server reads. The open-source local bot (omega gateway --platform telegram",
@@ -73,6 +79,7 @@ const GATEWAY_MANAGE_USAGE = [
   "  omega gateway status                            configured platforms, pending pairings, linked users (alias: list)",
   "  omega gateway approve <CODE> [--account <id>]   link a pairing code to an account",
   "  omega gateway disconnect <platform>             remove a platform",
+  "  omega gateway unpair <platform> <user-id>       revoke a linked user's access",
   ""
 ].join("\n");
 
@@ -133,6 +140,20 @@ export async function runGatewayManage(subcommand: GatewaySubcommand, args: read
     return removed ? 0 : 1;
   }
 
+  if (subcommand === "unpair") {
+    const [platformArg, platformUserId] = positionalArgs(rest);
+    const platform = platformArg?.toLowerCase();
+    if (platform === undefined || platformUserId === undefined) {
+      writeOut(io, "usage: omega gateway unpair <platform> <platform-user-id>\n");
+      return 1;
+    }
+    const revoked = createFsIdentityStore(env).unlink(platform, platformUserId);
+    writeOut(io, revoked
+      ? `  ✓ revoked ${platform} user ${platformUserId}. They must pair again before messaging the bot.\n`
+      : `  · ${platform} user ${platformUserId} not found.\n`);
+    return revoked ? 0 : 1;
+  }
+
   if (subcommand === "approve") {
     const code = firstPositionalArg(rest);
     const accountId = valueAfter(rest, "--account") ?? GATEWAY_DEFAULT_ACCOUNT;
@@ -174,11 +195,13 @@ export async function runGatewayManage(subcommand: GatewaySubcommand, args: read
   }
   lines.push("", `  pending pairings: ${pending.length}`);
   for (const p of pending) {
-    lines.push(`    · ${p.platform} ${p.userName ?? p.platformUserId} — approve with a code they were shown`);
+    const who = p.userName !== undefined ? `${p.userName} (${p.platformUserId})` : p.platformUserId;
+    lines.push(`    · ${p.platform} ${who} — approve with a code they were shown`);
   }
   lines.push("", `  linked users: ${links.length}`);
   for (const l of links) {
-    lines.push(`    · ${l.platform} ${l.userName ?? l.platformUserId} → ${l.accountId}`);
+    const who = l.userName !== undefined ? `${l.userName} (${l.platformUserId})` : l.platformUserId;
+    lines.push(`    · ${l.platform} ${who} → ${l.accountId}`);
   }
   lines.push("");
   writeOut(io, lines.join("\n"));

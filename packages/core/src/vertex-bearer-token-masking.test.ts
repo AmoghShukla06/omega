@@ -10,13 +10,13 @@ const UNUSED_ACCOUNT: ServiceAccount = {
   private_key: "unused"
 };
 
-const SENT_TOKEN = "ya29.ome1371-secret-bearer-token-value-1234567890";
+const SENT_TOKEN = "ya29.ref1371-secret-bearer-token-value-1234567890";
 
 afterEach(() => {
   resetSentBearerTokensForTests();
 });
 
-describe("OME-1371 vertex bearer token masking & veo tokenSource guard", () => {
+describe("vertex bearer token masking & veo tokenSource guard", () => {
   it("masks echoed sent bearer token in vertex-imagen error bodies", async () => {
     const provider = createVertexImagenProvider({
       serviceAccount: UNUSED_ACCOUNT,

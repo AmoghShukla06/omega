@@ -180,7 +180,7 @@ export async function run(ctx: StepContext): Promise<StepReport> {
   const forgeCalls = forging.toolResults.filter((r) => r.name === "forge_tool").length;
   const adopted = [...outcomes].reverse().find((o) => o.outcome.adopted);
   const adoptedRound = roundsOf(adopted?.outcome.result).find((r) => r.verdict === "pass");
-  // OME-1236: an adopted tool is registered under the final name the forge result reports (outcome.toolName),
+  // an adopted tool is registered under the final name the forge result reports (outcome.toolName),
   // whatever capability the model wrote; read that name, not the one the instructions asked for.
   const adoptedName = adopted?.outcome.toolName;
   const forged = adoptedName !== undefined ? forge.getRegisteredTool(adoptedName) : undefined;
@@ -242,7 +242,7 @@ export async function run(ctx: StepContext): Promise<StepReport> {
   if (forged !== undefined) {
     state.extraTools.push(withoutRoot(forged, root));
     if (!state.spec.tools!.includes(forged.name)) state.spec = { ...state.spec, tools: [...state.spec.tools!, forged.name] };
-    // grade() and the held-out check read the name the product reports for the adopted tool (OME-1236), not a fixed one.
+    // grade() and the held-out check read the name the product reports for the adopted tool, not a fixed one.
     useForgedDeadlineTool(forged.name);
   }
   await ctx.say(`registered ${forged !== undefined ? forged.name : "nothing"}; the agent's tools: [${state.spec.tools!.join(", ")}]`);

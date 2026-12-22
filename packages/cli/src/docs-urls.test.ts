@@ -1,6 +1,25 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+interface PrintedUrlsManifestModule {
+  collectPrintedDocsRefs(repoRoot?: string): Array<{ file: string; ref: string }>;
+  findMissingPublishedRoutes(
+    refs: ReadonlyArray<{ file: string; ref: string }>,
+    publishedRoutes: ReadonlyMap<string, string> | ReadonlySet<string>,
+    options?: { siteOnlyAllowlist?: ReadonlySet<string> }
+  ): string[];
+  loadDocsRepoManifest(docsRepoDir: string): { source: string; lockCommit?: string; routes: Map<string, string> };
+  loadOmegaSiteManifest(repoRoot?: string): Promise<{ source: string; routes: Map<string, string> }>;
+  loadSitemapOrPagesManifest(manifestPath: string): { source: string; routes: Set<string> };
+  normalizeOmegaRoute(raw: string): string;
+}
+
+const MANIFEST_MODULE_URL = pathToFileURL(path.join(fileURLToPath(new URL("../../..", import.meta.url)), "scripts/docs/printed-urls-manifest.mjs")).href;
+async function loadManifestModule(): Promise<PrintedUrlsManifestModule> {
+  return (await import(MANIFEST_MODULE_URL)) as PrintedUrlsManifestModule;
+}
 import { describe, expect, it } from "vitest";
 import { OMEGA_DOCS_BASE_URL, omegaDocsUrl } from "./docs-urls.js";
 import { renderFastTopLevelHelp } from "./startup-fast-path.js";
@@ -29,7 +48,7 @@ function walkTsFiles(dir: string): string[] {
   return out;
 }
 
-describe("OME-1576: published Omega CLI docs URLs", () => {
+describe("published Omega CLI docs URLs", () => {
   it("builds canonical extensionless /docs/omega URLs without .html", () => {
     expect(omegaDocsUrl()).toBe("https://docs.futureagi.com/docs/omega");
     expect(omegaDocsUrl("help/known-issues.html#studio")).toBe("https://docs.futureagi.com/docs/omega/help/known-issues#studio");
@@ -91,21 +110,112 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
     expect(legacyHtmlLinks).toEqual([]);
   });
 
-  it("points every docs URL in the sources at an existing page and heading anchor (sitemap check)", () => {
-    const refs = printedDocsRefs();
+  it("points every docs URL in the sources at a published site manifest page and heading anchor (sitemap check)", async () => {
+    const { collectPrintedDocsRefs, findMissingPublishedRoutes, loadDocsRepoManifest, loadOmegaSiteManifest, loadSitemapOrPagesManifest, normalizeOmegaRoute } = await loadManifestModule();
+    const refs = collectPrintedDocsRefs(REPO_ROOT);
     expect(refs.length).toBeGreaterThan(20);
+    const manifest: { routes: Map<string, string> } = await loadOmegaSiteManifest(REPO_ROOT);
+    expect(manifest.routes.size).toBeGreaterThan(100);
     const broken: string[] = [];
     for (const { file, ref } of refs) {
       const [pagePath, anchor] = ref.split("#") as [string, string | undefined];
-      if (pagePath === "" || UNIFIED_SITE_ONLY_PAGES.has(pagePath)) continue;
-      const page = docsPageFile(pagePath);
+      const route = normalizeOmegaRoute(pagePath);
+      if (UNIFIED_SITE_ONLY_PAGES.has(route)) continue;
+      const page = manifest.routes.get(route);
       if (page === undefined) {
-        broken.push(`${file}: ${ref} (no page)`);
+        broken.push(`${file}: ${ref} (not in published site manifest)`);
       } else if (anchor !== undefined && !anchorsOf(page).has(anchor)) {
         broken.push(`${file}: ${ref} (no #${anchor} heading)`);
       }
     }
+    if (process.env.OMEGA_DOCS_DIR) {
+      const docsManifest: { routes: Map<string, string> } = loadDocsRepoManifest(process.env.OMEGA_DOCS_DIR);
+      broken.push(...findMissingPublishedRoutes(refs, docsManifest.routes));
+    }
+    if (process.env.OMEGA_DOCS_SITEMAP) {
+      const sitemapManifest: { routes: Set<string> } = loadSitemapOrPagesManifest(process.env.OMEGA_DOCS_SITEMAP);
+      broken.push(...findMissingPublishedRoutes(refs, sitemapManifest.routes));
+    }
     expect(broken).toEqual([]);
+  });
+
+  it("verifies published route manifests across site-builder INCLUDES/EXCLUDE, docs-repo checkouts, and sitemap/pages.json files", async () => {
+    const { findMissingPublishedRoutes, loadDocsRepoManifest, loadOmegaSiteManifest, loadSitemapOrPagesManifest } = await loadManifestModule();
+    const siteManifest = await loadOmegaSiteManifest(REPO_ROOT);
+    // INCLUDES routes outside docs/public-docs/ are published; EXCLUDE globs are not.
+    expect(siteManifest.routes.has("help/changelog")).toBe(true);
+    expect(siteManifest.routes.has("reference/memory/benchmarks")).toBe(false);
+    expect(findMissingPublishedRoutes([{ file: "a.ts", ref: "reference/memory/benchmarks" }], siteManifest.routes)).toEqual([
+      "a.ts: reference/memory/benchmarks (not in published docs manifest)"
+    ]);
+
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-docs-manifest-"));
+    try {
+      // Synthetic future-agi/docs checkout: catches sync lag and excluded-routes.json while verifying site-owned pages.
+      mkdirSync(path.join(dir, "src/pages/docs/omega/components"), { recursive: true });
+      mkdirSync(path.join(dir, "src/pages/docs/omega/chat"), { recursive: true });
+      mkdirSync(path.join(dir, "src/pages/docs/omega/held"), { recursive: true });
+      mkdirSync(path.join(dir, "src/data"), { recursive: true });
+      writeFileSync(path.join(dir, "src/pages/docs/omega/index.mdx"), "# Omega\n", "utf8");
+      writeFileSync(path.join(dir, "src/pages/docs/omega/components/studio.mdx"), "# Studio\n", "utf8");
+      writeFileSync(path.join(dir, "src/pages/docs/omega/chat/index.mdx"), "# Chat\n", "utf8");
+      writeFileSync(path.join(dir, "src/pages/docs/omega/held/preview.mdx"), "# Held\n", "utf8");
+      writeFileSync(
+        path.join(dir, "src/data/excluded-routes.json"),
+        JSON.stringify({ pages: [], subtrees: ["/docs/omega/held"] }),
+        "utf8"
+      );
+      const docsManifest: { routes: Map<string, string> } = loadDocsRepoManifest(dir);
+      expect(
+        findMissingPublishedRoutes(
+          [
+            { file: "a.ts", ref: "" },
+            { file: "b.ts", ref: "components/studio" },
+            { file: "c.ts", ref: "chat" }
+          ],
+          docsManifest.routes
+        )
+      ).toEqual([]);
+      expect(
+        findMissingPublishedRoutes(
+          [
+            { file: "d.ts", ref: "chat/telemetry" },
+            { file: "e.ts", ref: "held/preview" }
+          ],
+          docsManifest.routes
+        )
+      ).toEqual([
+        "d.ts: chat/telemetry (not in published docs manifest)",
+        "e.ts: held/preview (not in published docs manifest)"
+      ]);
+
+      // Synthetic sitemap.xml and api/pages.json manifests.
+      const sitemapPath = path.join(dir, "sitemap-0.xml");
+      writeFileSync(
+        sitemapPath,
+        `<?xml version="1.0" encoding="UTF-8"?><urlset><url><loc>https://docs.futureagi.com/docs/omega/</loc></url><url><loc>https://docs.futureagi.com/docs/omega/get-started/quickstart</loc></url></urlset>`,
+        "utf8"
+      );
+      const sitemapManifest: { routes: Set<string> } = loadSitemapOrPagesManifest(sitemapPath);
+      expect(findMissingPublishedRoutes([{ file: "f.ts", ref: "get-started/quickstart" }], sitemapManifest.routes)).toEqual([]);
+      expect(findMissingPublishedRoutes([{ file: "g.ts", ref: "does/not-exist" }], sitemapManifest.routes)).toEqual([
+        "g.ts: does/not-exist (not in published docs manifest)"
+      ]);
+
+      const pagesJsonPath = path.join(dir, "pages.json");
+      writeFileSync(
+        pagesJsonPath,
+        JSON.stringify({ pages: [{ slug: "index" }, { slug: "deploy/run-api" }] }),
+        "utf8"
+      );
+      const pagesManifest: { routes: Set<string> } = loadSitemapOrPagesManifest(pagesJsonPath);
+      expect(findMissingPublishedRoutes([{ file: "h.ts", ref: "deploy/run-api#cancel-a-run" }], pagesManifest.routes)).toEqual([]);
+      expect(findMissingPublishedRoutes([{ file: "i.ts", ref: "deploy/missing" }], pagesManifest.routes)).toEqual([
+        "i.ts: deploy/missing (not in published docs manifest)"
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("links the first-run sandbox refusal to the page that holds the launch checklist", () => {
@@ -152,27 +262,6 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
 
 /** Pages served on the unified docs site but authored outside this repository's docs tree. */
 const UNIFIED_SITE_ONLY_PAGES = new Set(["components/studio"]);
-
-/** Every `/docs/omega/...` URL literal and `omegaDocsUrl("...")` argument in non-test package sources. */
-function printedDocsRefs(): Array<{ file: string; ref: string }> {
-  const refs: Array<{ file: string; ref: string }> = [];
-  const packagesDir = path.join(REPO_ROOT, "packages");
-  for (const pkg of readdirSync(packagesDir)) {
-    const src = path.join(packagesDir, pkg, "src");
-    if (!existsSync(src)) continue;
-    for (const file of walkTsFiles(src)) {
-      const content = readFileSync(file, "utf8");
-      const rel = path.relative(REPO_ROOT, file);
-      for (const match of content.matchAll(/https:\/\/docs\.futureagi\.com\/docs\/omega([^\s"'`)<>\]]*)/g)) {
-        refs.push({ file: rel, ref: match[1]!.replace(/^\//, "").replace(/[.,;:]+$/, "") });
-      }
-      for (const match of content.matchAll(/omegaDocsUrl\("([^"]*)"\)/g)) {
-        refs.push({ file: rel, ref: match[1]! });
-      }
-    }
-  }
-  return refs;
-}
 
 /** The docs file that serves `/docs/omega/<pagePath>`, if any. */
 function docsPageFile(pagePath: string): string | undefined {

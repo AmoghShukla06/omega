@@ -45,6 +45,7 @@ export type {
   ListWorkFilter,
   WorkQueueOptions,
   WorkQueueEventStore,
+  WorkQueueAppendIfCurrentResult,
   WorkQueue
 } from "./types.js";
 

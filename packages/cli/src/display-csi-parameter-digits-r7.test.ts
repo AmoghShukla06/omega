@@ -1,4 +1,4 @@
-// OME-50 r7 item 3 (A2, r6 adversarial low finding): a CSI (ESC [ or U+009B) inserted inside a value, whose parameter
+// r7 item 3 (A2, r6 adversarial low finding): a CSI (ESC [ or U+009B) inserted inside a value, whose parameter
 // run runs into the value's own digits, shows no value character. The whole-sequence deletion takes the value's digits
 // as the CSI's parameters and its next character as the final byte; environment-variable-name.ts ignorableViews left
 // out every parameter byte, so no view held the value whole and its start and end showed.
@@ -65,7 +65,7 @@ const SITES: readonly Site[] = [
   { id: "F1-region-token", min: 7, run: (text, value) => wrongRegionMessage({ error: { code: "bundle_invalid", message: text } }, value, []) ?? "" }
 ];
 
-describe("OME-50 r7 A2: a CSI whose parameters run into the value's digits shows no value character", () => {
+describe("r7 A2: a CSI whose parameters run into the value's digits shows no value character", () => {
   for (const site of SITES) {
     for (const [name, intro] of INTRODUCERS) {
       it(`${site.id}: ${name} with parameters ${PARAMETERS.join(" | ")} before a digit`, () => {

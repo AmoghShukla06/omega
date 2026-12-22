@@ -97,7 +97,7 @@ function shellPage(text: string): string {
 }
 
 describe("shell and terminal_exec: an over-budget output is saved whole and continued exactly", () => {
-  it("shell leads with the notice, keeps the old 20,000-character head, shows the true end, and saves every byte", async () => {
+  it("shell leads with the notice, keeps the 6,000-character head and 4,000-character tail, and saves every byte", async () => {
     const { root, doc } = workspace();
     const { call } = setup(root);
     const out = await call("shell", { command: "cat documents/doc.txt" });
@@ -107,10 +107,10 @@ describe("shell and terminal_exec: an over-budget output is saved whole and cont
     const head = stdout.slice(notice(stdout).length + 1, stdout.indexOf("\n[… "));
     expect(doc.length).toBeGreaterThan(100_000);
     expect(head.startsWith(`${lines[0]}\n`)).toBe(true);
-    expect(head.length).toBeGreaterThan(20_000 - 38);
-    expect(head.length).toBeLessThanOrEqual(20_000);
+    expect(head.length).toBeGreaterThan(6_000 - 38);
+    expect(head.length).toBeLessThanOrEqual(6_000);
     expect(stdout.endsWith(`${lines[2_999]}\n`)).toBe(true);
-    expect(stdout.length).toBeLessThan(25_000 + 600);
+    expect(stdout.length).toBeLessThan(10_000 + 600);
     expect(saved).toMatch(/^\.tool-output\/\d{13}-shell-stdout-[0-9a-f]{6}-\d+b\.txt$/u);
     expect(readFileSync(path.join(root, saved), "utf8")).toBe(doc);
     expect(notice(stdout)).toContain(`Full output saved to ${saved}. Continue with file_read`);

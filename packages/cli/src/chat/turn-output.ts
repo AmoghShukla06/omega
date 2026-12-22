@@ -147,7 +147,7 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly societyStops?: readonly string[];
   readonly sessionCost: ChatSuccessfulTurnCost;
   /** Calls a REDUCED run nobody can answer refused and went on past in this turn (reduced-run-stop.ts). */
-  readonly refused?: readonly ReducedRunRefusal[]; /** This turn's trace events: the secret-masked line of each tool result reads its `tool.result.redacted` (OME-1160). */ readonly traceEvents?: readonly ToolSecretTraceEvent[];
+  readonly refused?: readonly ReducedRunRefusal[]; /** This turn's trace events: the secret-masked line of each tool result reads its `tool.result.redacted`. */ readonly traceEvents?: readonly ToolSecretTraceEvent[];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB turn span ingest failed after retries. */
@@ -290,7 +290,7 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
 export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
   const memoriesMasked = turnMemoriesMasked(input);
   // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
-  // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently (OME-2446). Only a record write
+  // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently. Only a record write
   // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
   // mean this turn was not saved, so they never print a "not saved" line.
   const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
@@ -333,7 +333,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const truncationNotice = outputTruncationNotice(input.run);
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
-  for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`); // OME-1160
+  for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`);
   if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);
   if (effectiveSessionWarning !== undefined) writeOut(input.io, `  ${effectiveSessionWarning}\n`);
   renderRecallCards(input);
@@ -437,7 +437,7 @@ function renderMemoryMaskedNotice(input: RenderSuccessfulTurnOutputInput, memori
 
 function renderRecallCards(input: RenderSuccessfulTurnOutputInput): void {
   const durableRecalled = (input.run.memoriesRecalled ?? []).filter((record) => record.scope !== "session");
-  const recalledCount = durableRecalled.length; const searched = sessionSearchRecall(input.run.toolResults); // OME-1160 chat S6: a turn that ran session_search names it once on this card
+  const recalledCount = durableRecalled.length; const searched = sessionSearchRecall(input.run.toolResults); // chat S6: a turn that ran session_search names it once on this card
   const searchedClause = searched === undefined ? "" : formatSessionSearchClause(searched); const color = input.io.color ?? (input.isTty && process.env.NO_COLOR === undefined);
   if (recalledCount === 0) {
     if (searchedClause.length > 0) writeOut(input.io, `  ${renderWeaveCard("recall", searchedClause, { color })}\n`); return;

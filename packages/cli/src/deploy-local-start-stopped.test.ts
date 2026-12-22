@@ -50,7 +50,7 @@ async function plant(stopped: unknown): Promise<void> {
 
 const STUDIO_STOP = { at: "2026-11-19T10:00:00.000Z", by: "studio-operator", reason: "incident 42: leaking traces", cancelInFlight: true };
 
-// OME-57: a stop recorded with the actor "token" is shown as the deployment token in plain words; every other actor as recorded.
+// a stop recorded with the actor "token" is shown as the deployment token in plain words; every other actor as recorded.
 const shownBy = (by: string) => by === "token" ? "the deployment token (Studio or the API)" : by;
 
 describe("omega deploy start --local-docker of a stopped deployment", () => {

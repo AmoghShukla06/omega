@@ -1,4 +1,4 @@
-// A stopped deployment, under Chat's message box (OME-1140). A write refused with 503 deployment_stopped says nothing
+// A stopped deployment, under Chat's message box. A write refused with 503 deployment_stopped says nothing
 // ran (an alert). Under omega serve the same place has the stop controls' Resume deployment (app/StopControls.tsx), with
 // the line that says which stop is in force (a status): read when Chat opens, after each stopped refusal and when the
 // page's shared stop state reports another mode (a stop or resume made outside Chat), so recovery does not need the

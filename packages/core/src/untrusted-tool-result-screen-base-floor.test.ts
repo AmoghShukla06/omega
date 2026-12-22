@@ -1,12 +1,12 @@
 /**
- * OME-82 repair r7: the differential of the frozen c24b2111 read (untrusted-tool-result-screen-base-floor.ts).
+ * repair r7: the differential of the frozen c24b2111 read (untrusted-tool-result-screen-base-floor.ts).
  *
  * `baseSecretRegions` is the c24b2111 side of the injection screen's floor, so it must return what c24b2111's own
  * `secretRegions` returned. untrusted-tool-result-screen-base-floor.fixture.json holds c24b2111's real output, recorded
- * from a fresh build of a clean c24b2111 checkout (test-support/ome82-adversary/base-floor-fixture.mjs, with the BASE root
- * as its argument): for every case of the r6 adversary runs (test-support/ome82-adversary/cases.mjs, FAMILIES: families
+ * from a fresh build of a clean c24b2111 checkout (test-support/screen-adversary/base-floor-fixture.mjs, with the BASE root
+ * as its argument): for every case of the r6 adversary runs (test-support/screen-adversary/cases.mjs, FAMILIES: families
  * a, b, c, d, e, f1 and x of adv.mjs, T1 of tgt.mjs and T2 of tgt-url.mjs, seeds 82, 7 and 1234), with the needle's
- * span as the neutralised span, and for every case of a seeded fuzz set (test-support/ome82-adversary/floor-fuzz.mjs),
+ * span as the neutralised span, and for every case of a seeded fuzz set (test-support/screen-adversary/floor-fuzz.mjs),
  * the digest of the spans per chunk of 100 cases, the case counts, and the git commit and tree of that checkout (`rev`,
  * `tree`). No secret value and no text is in the fixture.
  *
@@ -33,7 +33,7 @@ interface Case {
   readonly around: readonly { readonly start: number; readonly end: number }[];
 }
 
-const support = (name: string): string => new URL(`../test-support/ome82-adversary/${name}`, import.meta.url).href;
+const support = (name: string): string => new URL(`../test-support/screen-adversary/${name}`, import.meta.url).href;
 const casesModule: string = support("cases.mjs");
 const fuzzModule: string = support("floor-fuzz.mjs");
 const { FAMILIES, cases } = (await import(casesModule)) as {

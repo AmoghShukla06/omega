@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { openBrowserViewer, type BrowserViewer } from "./viewer-bridge.js";
 
 /**
- * OME-44, the viewer page during a Hand back that does not reach the bridge, and the keys typed after one that did. (a) While the page tries
+ * the viewer page during a Hand back that does not reach the bridge, and the keys typed after one that did. (a) While the page tries
  * the hand-back again the person is still in control: the bar keeps saying so with the paused note, the retry sentence and the disabled
  * Handing back… button do not overlap at 390 px, and the desktop stays at the same height on the page as each status or error line shows.
  * (b) After Hand back the desktop takes no key from the person: a key typed on the page says Not sent, as a click on the desktop says where
@@ -94,7 +94,7 @@ interface Seen {
   readonly hint: string | null;
 }
 
-describe.skipIf(!HAS_CHROMIUM)("OME-44 viewer: the bar during Hand back retries, and keys typed after Hand back", () => {
+describe.skipIf(!HAS_CHROMIUM)("viewer: the bar during Hand back retries, and keys typed after Hand back", () => {
   let server: Server;
   let port = 0;
   let browser: Browser;

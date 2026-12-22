@@ -7,7 +7,7 @@ import { agent, runAgent } from "./framework.js";
 import { memoryTools, type MemoryToolsOptions } from "./memory-tools.js";
 import type { JsonObject, MemoryRecord, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
-// OME-1160 (writer rememberdup): `memory_remember` wrote a second record for a fact the same owner had stored already, so
+// (writer rememberdup): `memory_remember` wrote a second record for a fact the same owner had stored already, so
 // a re-save left duplicates (and an erase dry run counted them). With a LIVE record of the same owner and tenant binding
 // whose content equals the new fact after whitespace and case are normalised, the tool writes nothing and its result
 // names that record (`id`, `alreadyStored.storedAt`). Another owner's record does not match, and a superseded one does not.
@@ -75,7 +75,7 @@ async function fileStore(): Promise<FileMemoryStore> {
 const DANA = { userId: "dana" } as const;
 const FACT = "Dana's locker is number 14.";
 
-describe("OME-1160 memory_remember: a second identical fact is not stored again", () => {
+describe("memory_remember: a second identical fact is not stored again", () => {
   it("dana remembers the same fact twice: one record, and the second result names the stored record and its time", async () => {
     const store = bare();
     const first = await remember(store, FACT, DANA);
@@ -179,9 +179,9 @@ describe("OME-1160 memory_remember: a second identical fact is not stored again"
   });
 });
 
-// OME-1160 (writer dedupfix): a memory_remember that carries `replaces` is a correction, so the identical-fact check does
+// (writer dedupfix): a memory_remember that carries `replaces` is a correction, so the identical-fact check does
 // not answer it, even when its text equals another live fact of the owner. Guard for the core form the chat tool matches.
-describe("OME-1160 memory_remember: a correction (`replaces`) is stored even when its text equals another live fact", () => {
+describe("memory_remember: a correction (`replaces`) is stored even when its text equals another live fact", () => {
   it("replaces:[Lisbon] with the text of the live Porto fact writes a new record that supersedes Lisbon, with no alreadyStored", async () => {
     const store = bare();
     const lisbon = await remember(store, "Dana lives in Lisbon.", DANA);

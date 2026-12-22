@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega
+  namespace: omega-serve
+  labels:
+    app: omega
+    app.kubernetes.io/name: omega-serve
+    app.kubernetes.io/part-of: omega-serve
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: omega
+  template:
+    metadata:
+      labels:
+        app: omega
+        app.kubernetes.io/name: omega-serve
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: omega
+          # Built with `omega deploy build --tag support-bot:1.0` and loaded via `kind load docker-image`.
+          # Pin an explicit version tag or @sha256: digest; avoid mutable tags.
+          image: support-bot:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OMEGA_SERVE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: omega-serve
+                  key: digest
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: omega-data

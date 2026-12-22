@@ -168,14 +168,49 @@ test("the CLI lists the waiting run and answers it with resume --value-json; app
   assert.equal(resumed.run.status, "waiting");
   assert.deepEqual(resumed.run.output.waiting.resumeKey, "customer-reply");
 
-  // `resume --value-json` answers the wait node under its resume key, as the reply handler does. The CLI
-  // builds the keyless echo provider, so the agent that runs after the wait comes from a --spec on it.
+  // `workflow list --status waiting` must not print a bare `Answer it: omega workflow resume ...` without `--spec`
+  // when a remaining node needs an unloaded agent (`resolver`), and its printed hint must use `--value-json`
+  // carrying `{"text":"<answer>"}` so filling in the printed hint preserves `output.reply`.
+  const listText = omega(dir, ["workflow", "list", "--status", "waiting"]);
+  assert.equal(listText.status, 0, listText.stderr);
+  assert.doesNotMatch(listText.stdout, /Answer it: omega workflow resume /);
+  const hintMatch = listText.stdout.match(/omega workflow resume\s+([^\n]+)/);
+  assert.ok(hintMatch, `expected printed resume hint in:\n${listText.stdout}`);
+  assert.match(hintMatch[1], /--value-json\s+'\{"text":"<answer>"\}'/);
+  assert.match(hintMatch[1], /--spec\s+resolver\.agent\.json/);
+
+  // Attempting to resume with a reply but without `--spec` is refused BEFORE claiming or mutating the run,
+  // so the run stays `waiting` and the customer reply can still be delivered afterwards.
   const answered = join(dir, "answered");
   mkdirSync(join(answered, ".omega"), { recursive: true });
   copyFileSync(storePath(dir), storePath(answered));
-  const resolver = { id: "resolver", name: "Resolver", instructions: RESOLVE_INSTRUCTIONS, model: "echo", tools: [] };
-  writeFileSync(join(answered, "resolver.agent.json"), JSON.stringify(resolver));
-  const answer = omega(answered, ["workflow", "resume", record.id, "--value-json", JSON.stringify({ text: CUSTOMER_REPLY }), "--spec", "resolver.agent.json", "--json"]);
+  const missingSpec = omega(answered, ["workflow", "resume", record.id, "--resume-key", "customer-reply", "--value", CUSTOMER_REPLY]);
+  assert.notEqual(missingSpec.status, 0);
+  assert.match(missingSpec.stdout + missingSpec.stderr, /Agent resolver is not loaded.*--spec/s);
+  assert.equal(storedRecords(answered)[0].status, "waiting");
+
+  // Execute the EXACT printed hint (filled in with the customer reply and shipped resolver.agent.json) on a copy
+  // and verify `output.reply === CUSTOMER_REPLY` (never null).
+  const shippedResolverSpec = fileURLToPath(new URL("./resolver.agent.json", import.meta.url));
+  const fromHint = join(dir, "from-hint");
+  mkdirSync(join(fromHint, ".omega"), { recursive: true });
+  copyFileSync(storePath(dir), storePath(fromHint));
+  const hintValueJson = JSON.stringify({ text: CUSTOMER_REPLY });
+  const filledHintArgs = [
+    "workflow", "resume", record.id,
+    "--resume-key", "customer-reply",
+    "--value-json", hintMatch[1].includes('{"text":"<answer>"}') ? '{"text":"<answer>"}'.replace("<answer>", CUSTOMER_REPLY) : hintValueJson,
+    "--spec", shippedResolverSpec,
+    "--json"
+  ];
+  const hintRun = omega(fromHint, filledHintArgs);
+  assert.equal(hintRun.status, 0, hintRun.stderr);
+  const hintFinished = JSON.parse(hintRun.stdout).run;
+  assert.equal(hintFinished.status, "succeeded");
+  assert.equal(hintFinished.output.reply, CUSTOMER_REPLY);
+
+  // `resume --value-json` answers the wait node under its resume key using the shipped `resolver.agent.json` spec.
+  const answer = omega(answered, ["workflow", "resume", record.id, "--resume-key", "customer-reply", "--value-json", JSON.stringify({ text: CUSTOMER_REPLY }), "--spec", shippedResolverSpec, "--json"]);
   assert.equal(answer.status, 0, answer.stderr);
   const finished = JSON.parse(answer.stdout).run;
   assert.equal(finished.status, "succeeded");

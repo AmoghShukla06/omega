@@ -15,7 +15,7 @@ import {
 import type { OmegaRuntimeOptions } from "./runtime.js";
 
 /**
- * OME-1160: a tool result the secret screen masked tells the MODEL so, with the masked content, so the model does not
+ * a tool result the secret screen masked tells the MODEL so, with the masked content, so the model does not
  * describe the masked value as one it read and left out. Synthetic token values only.
  */
 
@@ -66,7 +66,7 @@ async function modelSees(execute: () => JsonValue, options: Partial<OmegaRuntime
   return provider.toolMessage();
 }
 
-describe("OME-1160: the model reads that Omega masked a secret in a tool result", () => {
+describe("the model reads that Omega masked a secret in a tool result", () => {
   it("a masked string result carries the note with the masked content, and no value", async () => {
     const content = await modelSees(() => `Team handbook\nshared access token: ${FAKE_GITHUB_TOKEN}\nOn-call: rota B`);
 

@@ -1,6 +1,7 @@
 import { buildK1Display, isK1DisplayFor, k1OriginalRedactions, renderK1Section,
   type K1DisplayEnvelope, type K1SemanticIdentity } from "./decision-surface-envelope.js";
-import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
+import { APPROVAL_HIDDEN_TEXT_WARNING, countAddedRedactionSpans, formatApprovalMaskedNotice, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 
 export interface ChatLineDiff {
   readonly removed: readonly string[];
@@ -85,26 +86,35 @@ function renderDiffCard(input: {
   const green = input.color ? "\x1b[32m" : "";
   const reset = input.color ? "\x1b[0m" : "";
   const lines: string[] = [];
-  lines.push(`${head}  \u250c edit \u00b7 ${sanitizeExternalTerminalText(input.pathArg)}${input.isNew ? " (new file)" : ""} \u00b7 -${input.diff.removed.length} +${input.diff.added.length}${reset}`);
+  let maskedSpans = 0;
+  const display = (raw: string): string => {
+    const res = redactApprovalTextWithCount(sanitizeExternalTerminalText(raw));
+    maskedSpans += res.maskedSpans;
+    return res.text;
+  };
+  lines.push(`${head}  \u250c edit \u00b7 ${display(input.pathArg)}${input.isNew ? " (new file)" : ""} \u00b7 -${input.diff.removed.length} +${input.diff.added.length}${reset}`);
   if (input.origin !== undefined) {
-    for (const line of sanitizeExternalTerminalText(input.origin).split("\n")) {
+    for (const line of display(input.origin).split("\n")) {
       lines.push(`${head}  │ from · ${line}${reset}`);
     }
   }
   for (const removed of input.diff.removed.slice(0, max)) {
-    lines.push(`${red}  \u2502 - ${sanitizeExternalTerminalText(removed)}${reset}`);
+    lines.push(`${red}  \u2502 - ${display(removed)}${reset}`);
   }
   if (input.diff.removed.length > max) {
     lines.push(`${head}  \u2502   ... ${input.diff.removed.length - max} more removed${reset}`);
   }
   for (const added of input.diff.added.slice(0, max)) {
-    lines.push(`${green}  \u2502 + ${sanitizeExternalTerminalText(added)}${reset}`);
+    lines.push(`${green}  \u2502 + ${display(added)}${reset}`);
   }
   if (input.diff.added.length > max) {
     lines.push(`${head}  \u2502   ... ${input.diff.added.length - max} more added${reset}`);
   }
   if (input.hasHiddenControlCharacters === true || hasHiddenApprovalText([input.pathArg, input.diff.removed, input.diff.added, input.origin])) {
     lines.push(`${head}  \u2502 ${APPROVAL_HIDDEN_TEXT_WARNING}${reset}`);
+  }
+  if (maskedSpans > 0) {
+    lines.push(`${head}  \u2502 ${formatApprovalMaskedNotice(maskedSpans)}${reset}`);
   }
   lines.push(`${head}  \u2514 ${sanitizeExternalTerminalText(input.footer)}${reset}`);
   return `\n${lines.join("\n")}\n`;
@@ -161,7 +171,13 @@ export function renderK1EditDiffCard(identity: K1SemanticIdentity, display: K1Di
   const limit = EDIT_DIFF_PREVIEW_LINES * 2;
   for (const line of body.slice(0, limit)) lines.push(`${head}  │ ${line}${reset}`);
   if (body.length > limit) lines.push(`${head}  │ … +${body.length - limit} more diff lines${reset}`);
+  const renderedFieldIds = new Set([...path.spans, ...detail.spans].map((span) => span.fieldId));
+  const k1MaskedSpans = display.fields.reduce((total, field) => {
+    if (field.redactions.length === 0 || (renderedFieldIds.size > 0 && !renderedFieldIds.has(field.fieldId))) return total;
+    return total + field.redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(field.original, redaction.replacement)), 0);
+  }, 0);
   if (display.hasHidden) lines.push(`${head}  │ ${APPROVAL_HIDDEN_TEXT_WARNING}${reset}`);
+  if (k1MaskedSpans > 0) lines.push(`${head}  │ ${formatApprovalMaskedNotice(k1MaskedSpans)}${reset}`);
   lines.push(`${head}  └ apply this edit? [y]es · [N]o${reset}`);
   return { text: `\n${lines.join("\n")}\n`, display };
 }

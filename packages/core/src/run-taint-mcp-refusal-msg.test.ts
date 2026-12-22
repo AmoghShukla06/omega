@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-describe("OME-1093 taint MCP approval separator and refusal message without approveTool", () => {
+describe("taint MCP approval separator and refusal message without approveTool", () => {
   it("joins escalation with '; ' and includes escalation when approveTool is undefined", () => {
     const runtimePath = path.join(path.dirname(fileURLToPath(import.meta.url)), "runtime.ts");
     const src = readFileSync(runtimePath, "utf8");

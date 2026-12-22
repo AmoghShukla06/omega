@@ -135,6 +135,12 @@ interface AgentWorkflowNode {
 }
 
 // @public (undocumented)
+interface AgentWorkflowNode {
+    readonly history?: readonly Message[];
+    readonly maxToolCalls?: number;
+}
+
+// @public (undocumented)
 type AgentWorkflowNodeKind = "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map";
 
 // @public
@@ -250,6 +256,9 @@ interface AgentWorkflowStopReason {
     readonly message: string;
     readonly stepLimit?: number;
 }
+
+// @public (undocumented)
+export function applyCheckpointAppendToRecord(existing: WorkflowRunRecord | undefined, entry: WorkflowRunCheckpointAppend): WorkflowRunRecord;
 
 // @public (undocumented)
 interface ApprovalWaitingState extends JsonObject {

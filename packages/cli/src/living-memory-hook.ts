@@ -30,7 +30,7 @@ import { isQuestionOnlyUserInput } from "./chat/question-only.js";
 export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
 
 /**
- * OME-2453: an answer that says the memory holds no such fact. Such a turn did not succeed, and recording it as
+ * an answer that says the memory holds no such fact. Such a turn did not succeed, and recording it as
  * "Action Episode [SUCCESS score=1.00]" taught the store to prefer the non-answer next time.
  */
 const MEMORY_ABSTENTION_RE = /\b(?:(?:is|are|was|were|isn't|aren't|wasn't)\s+not\s+(?:in|found\s+in|stored\s+in|present\s+in)\s+(?:my\s+|the\s+|your\s+|project\s+)?memory(?![-\w])|(?:don't|do\s+not|doesn't|does\s+not)\s+have\s+(?:that|this|any|a\s+record|information|a\s+stored)[^.!?]{0,40}\b(?:in|from)\s+(?:my\s+|the\s+|your\s+|project\s+)?memory(?![-\w])|no\s+(?:record|information|stored\s+fact)\s+(?:of|about|for)[^.!?]{0,40}\bin\s+(?:my\s+|the\s+|your\s+|project\s+)?memory(?![-\w])|nothing\s+(?:in|about\s+(?:that|this)\s+in)\s+(?:my\s+|the\s+|your\s+)?memory(?![-\w]))/i;
@@ -155,7 +155,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * True when the run's own policy refused the call before it ran (pre-action authorization, syscall
  * policy, a withdrawn tool, a guardrail block, a rejected approval or a REDUCED-trust denial). Such a
  * refusal is the policy working, not the action failing, so it never makes a turn a FAILURE episode
- * (OME-2461: a headless correction turn whose blocked file write was saved as FAILURE made the next
+ * (a headless correction turn whose blocked file write was saved as FAILURE made the next
  * session read the user's correction as failed and answer the old value).
  */
 function isPolicyRefusal(fields: Readonly<Record<string, unknown>> | undefined, error: string | undefined): boolean {
@@ -170,8 +170,8 @@ function isPolicyRefusal(fields: Readonly<Record<string, unknown>> | undefined, 
 
 /**
  * Derive honest episode outcome from settled tool results / trace events and, when given, the reply. A reply that says
- * the fact is not in memory, or a turn in which a tool was refused, is never a success (OME-2453). A turn whose every
- * tool call the run's own policy refused is "aborted", never a failure (OME-2461).
+ * the fact is not in memory, or a turn in which a tool was refused, is never a success. A turn whose every
+ * tool call the run's own policy refused is "aborted", never a failure.
  */
 export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
@@ -314,11 +314,11 @@ export async function recordClosedLoopActionEpisode(
       : options.outcome;
     const { steps, errors, refused } = extractStepsAndErrors(options.traceEvents, options.toolResults);
     // A turn whose every tool call the policy refused taught nothing about acting; saving it as an
-    // episode (of any outcome) would only let it outrank what the user said in that turn (OME-2461).
+    // episode (of any outcome) would only let it outrank what the user said in that turn.
     if (steps.length > 0 && refused.size === steps.length) {
       return { recorded: false, distilledPlaybooks: 0 };
     }
-    // OME-2453: a question answered from memory alone holds no lesson. Recorded, its episode (named after the
+    // a question answered from memory alone holds no lesson. Recorded, its episode (named after the
     // question) outranks the fact that answers the next similar question. A "not in memory" reply to a real task is
     // still recorded, but deriveClosedLoopOutcome no longer calls it a success.
     const questionOnly = isQuestionOnlyUserInput(options.task);

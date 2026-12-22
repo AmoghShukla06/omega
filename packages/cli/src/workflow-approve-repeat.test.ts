@@ -8,7 +8,7 @@ import { main } from "./index.js";
 // RC journey walk H5b (workflow CLI, 2.4 then 2.8): deciding an approval a second time printed only "Workflow approval not
 // found", where the permissions CLI says "already resolved"; a repeat decision keeps its exit code and first lines (docs pin
 // them) and now says the approval is no longer pending. `--reject` with no `--reason` succeeded with a default reason the
-// how-to forbids; per RL's G9 ruling it now refuses, as served does, and records nothing.
+// how-to forbids; it now refuses, as served does, and records nothing.
 
 const approvalWorkflow: AgentWorkflow = {
   id: "h5b-approval",
@@ -101,7 +101,7 @@ describe("omega workflow approve says what happened (RC walk H5b)", { timeout: 6
     expect(missing.out).toBe(`Workflow approval not found: workflow_run_missing approval=ship\nStore: ${storePath}\n`);
   });
 
-  // RL ruling G9: a rejection needs a reason on every surface (served answers 422 invalid_decision with this wording).
+  // A rejection needs a reason on every surface (served answers 422 invalid_decision with this wording).
   it("--reject with no --reason refuses with served's wording and exit 2, and records nothing: the run still waits", async () => {
     const id = await waitingRun();
     const rejected = await cli(["workflow", "approve", id, "--reject", "--run-store", storePath]);

@@ -123,7 +123,7 @@ export interface TurnViewProps {
   readonly caller?: StudioCaller | null | undefined;
   /** The earlier turn this one repeats (a Chat retry keeps that turn's chat turn id): "Repeated from Turn 1". */
   readonly repeatOf?: number | undefined;
-  /** The entry id, so an echo-model notice on the run line can switch models cleanly (OME-1553). */
+  /** The entry id, so an echo-model notice on the run line can switch models cleanly. */
   readonly entryId?: string | undefined;
 }
 
@@ -185,7 +185,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
   const running = isRunExecuting(status);
   const input = shownInput(view) ?? (Object.hasOwn(props, "parentInput") ? props.parentInput : undefined);
   // The step that failed the turn: never one omega dev's stop cut off (Interrupted, and run again by Continue).
-  // A rejection that ended the turn refused (OME-1182) names its rejected step as a failure does.
+  // A rejection that ended the turn refused names its rejected step as a failure does.
   const failedRecords = status === "failed" || isRejectedRun(status, view) ? view?.steps.filter((step) => step.status === "failed" && !isStudioInterruptedStep(step)) : undefined;
   const failedRecord = failedRecords?.at(-1);
   const subagentFailure = failedRecords?.map(subagentModelFailure).find((reason) => reason !== undefined);

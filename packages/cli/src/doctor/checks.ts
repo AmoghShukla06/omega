@@ -129,7 +129,7 @@ function describeAgo(ms: number): string {
 // ── model (derived from VENDOR_PROFILES, never restated) ───────────────────────────────────────
 
 /** The vendors whose keys `omega provider check --live` checks with the vendor. */
-const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai"];
+const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai", "openrouter"];
 
 /**
  * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,
@@ -612,7 +612,7 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
   return issues;
 }
 
-// ── browser tools readiness (OME-2602); last in the file so the line numbers the docs cite above stay put ─────
+// ── browser tools readiness; last in the file so the line numbers the docs cite above stay put ─────
 
 /** The Playwright version the browser tools are built against (packages/browser-tools-provider). */
 export const BROWSER_PLAYWRIGHT_VERSION = "1.65.1";

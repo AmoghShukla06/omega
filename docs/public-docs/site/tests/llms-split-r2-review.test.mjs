@@ -1,5 +1,5 @@
 /**
- * The llms tree's file names and sizes in the corners the round 2 review found (OME-1010):
+ * The llms tree's file names and sizes in the corners the round 2 review found:
  * tab slugs whose numbered part names clash, a sections-only llms.txt with many groups, and a
  * lead sentence over 300 characters.
  *

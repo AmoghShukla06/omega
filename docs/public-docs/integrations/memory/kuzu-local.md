@@ -45,10 +45,14 @@ The by-hand run (2026-08-12) is kept outside this repository. The suite, and how
 <!-- steps -->
 ### Install the native package
 
-Install the tested version in your own project. Not run by CI:
+Use `pnpm add -w` in the Omega workspace (`npm install` fails on `workspace:` deps; standalone projects: `npm install kuzu@0.11.3`). Not run by CI:
 
+<!-- verified-by: examples/docs/integrations/memory/m08/kuzu-local.optdep.test.ts -->
 ```text
-npm install kuzu@0.11.3
+pnpm add -w kuzu@0.11.3
+# On pnpm 10+, approve the native binary build script if pnpm blocks it:
+pnpm approve-builds
+# (or add "kuzu" to pnpm.onlyBuiltDependencies in package.json and run pnpm rebuild kuzu)
 ```
 
 ### Choose a database path
@@ -57,7 +61,7 @@ The first argument of `KuzuLocalMemoryStore.open(databasePath, options)` is the 
 
 ### Open the store once per process
 
-`open` loads `kuzu`, opens the database, creates the store's two node tables if they are missing, and continues the insertion order from the records already stored. Without the package, it throws `MemoryStoreOptionalDependencyError` and does not fall back to another store. Keep one store per process and prefix: it assigns insertion order itself.
+`open` loads `kuzu`, opens the database, creates its two node tables if missing, and continues insertion order from stored records (throws `MemoryStoreOptionalDependencyError` if absent, with no fallback). Keep one store per process and prefix.
 <!-- /steps -->
 
 ## Minimal example
@@ -229,7 +233,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu-local.ts:393-395`, and `putExact` is `packages/memory/src/backends/memory-kuzu-local.ts:400-411`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-kuzu-local.ts:393-395`, and `putExact` is `packages/memory/src/backends/memory-kuzu-local.ts:400-411`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
 
 </details>
 
@@ -276,7 +280,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-kuzu-local.ts:393-395`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-kuzu-local.ts:393-395`.
 
 </details>
 

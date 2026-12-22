@@ -1,5 +1,5 @@
 /**
- * OME-2200 item 2: `omega chat --worktree <name>` starts the chat in a git worktree of this repository.
+ * item 2: `omega chat --worktree <name>` starts the chat in a git worktree of this repository.
  *
  * The worktree lives at `<repo>/.omega/worktrees/<name>` on the branch `omega/worktree/<name>`. The first
  * launch makes it from the current HEAD; a later launch with the same name reopens it. Unlike the

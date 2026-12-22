@@ -89,7 +89,7 @@ export interface AgentProcessKernelSqliteSnapshotStoreOptions {
 
 /** PostgreSQL options for the process-kernel snapshot store. */
 export interface AgentProcessKernelPostgresSnapshotStoreOptions {
-  /** PostgreSQL connection string used by the default `psql` bridge. */
+  /** PostgreSQL connection string for the default bridge: one warm connection held by a worker thread (`psql` per statement with `OMEGA_POSTGRES_BRIDGE=psql` or a custom `psqlCommand`). */
   readonly connectionString?: string;
   /** Optional sync query client for tests or embedders that provide their own bridge. */
   readonly client?: AgentProcessKernelPostgresQueryClient;
@@ -126,7 +126,6 @@ export function createDurableProcessKernel(
   };
   const mutate = <T>(operation: (staged: AgentProcessKernel) => T): T => {
     assertUsable();
-    const before = inner.snapshotKernel();
     let publishedError: { error: unknown } | undefined;
     const out = transactAgentProcessKernel(inner, operation, (next) => {
       try {
@@ -140,6 +139,9 @@ export function createDurableProcessKernel(
           publishedError = { error };
           return;
         }
+        // The live kernel is published only after this callback returns, so it still holds the state from
+        // before the mutation. Taken here, not up front: a full copy on every mutation cost O(all processes).
+        const before = inner.snapshotKernel();
         const unchanged = persisted !== undefined
           ? persisted.protocol === before.protocol && persisted.version === before.version &&
             isDeepStrictEqual(persisted.processes, before.processes)
@@ -382,14 +384,26 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
   }
 
   loadSnapshot(): AgentProcessKernelSnapshot | undefined {
+    // ONE statement, ONE output line (a client may return one `payload_json` row per line of a SELECT). A
+    // snapshot row written by this version is a header plus the process ids in snapshot order; the records
+    // come from the processes table, which the same transaction keeps current. A row written by an older
+    // version carries the whole `processes` array and is read as it is.
     const rows = this.client.query(
-      `SELECT payload_json::text AS payload_json FROM ${this.snapshotsRef} ORDER BY snapshot_seq DESC LIMIT 1`
+      `SELECT jsonb_build_object(
+         'snapshot', s.payload_json,
+         'records', CASE WHEN jsonb_typeof(s.payload_json->'processIds') = 'array' THEN (
+           SELECT COALESCE(jsonb_object_agg(p.process_id, p.payload_json), '{}'::jsonb)
+             FROM ${this.processesRef} p
+            WHERE p.process_id IN (SELECT jsonb_array_elements_text(s.payload_json->'processIds'))
+         ) END
+       )::text AS payload_json
+       FROM ${this.snapshotsRef} s ORDER BY s.snapshot_seq DESC LIMIT 1`
     );
     const row = rows[0];
     if (row === undefined) {
       return undefined;
     }
-    const snapshot = JSON.parse(String(row["payload_json"])) as AgentProcessKernelSnapshot;
+    const snapshot = assembleProcessKernelSnapshot(JSON.parse(String(row["payload_json"])));
     this.lastPersistedProcesses.clear();
     for (const record of snapshot.processes) {
       this.lastPersistedProcesses.set(record.ref.id, {
@@ -410,7 +424,16 @@ class AgentProcessKernelPostgresSnapshotStore implements AgentProcessKernelSnaps
         payload_json
       ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}::jsonb);
     `);
-    params.push(snapshot.capturedAt, snapshot.processes.length, JSON.stringify(snapshot));
+    // The snapshot row is a header plus the ids, not the whole table again: each record is already in
+    // the processes table below (written only when it changed), so a save sends what changed instead of
+    // every process and every event on each mutation.
+    const header: ProcessKernelSnapshotHeader = {
+      protocol: snapshot.protocol,
+      version: snapshot.version,
+      capturedAt: snapshot.capturedAt,
+      processIds: snapshot.processes.map((record) => record.ref.id)
+    };
+    params.push(snapshot.capturedAt, snapshot.processes.length, JSON.stringify(header));
     // Keep snapshot history bounded so omega_process_kernel_snapshots never grows without limit.
     parts.push(`
       DELETE FROM ${this.snapshotsRef}
@@ -703,6 +726,51 @@ function insertEventRow(statement: AgentProcessSqliteStatement, event: AgentProc
     sqliteNullableText(event.category),
     JSON.stringify(event)
   );
+}
+
+/** What a Postgres snapshot row holds from this version on: the snapshot without its records. */
+interface ProcessKernelSnapshotHeader {
+  readonly protocol: AgentProcessKernelSnapshot["protocol"];
+  readonly version: AgentProcessKernelSnapshot["version"];
+  readonly capturedAt: string;
+  readonly processIds: readonly string[];
+}
+
+/**
+ * Rebuild a snapshot from `loadSnapshot`'s one-line answer: `{ snapshot, records }`. A legacy row (whole
+ * `processes` array) comes back as stored; a header row gets its records, in its id order, from `records`
+ * (process id -> record). A header naming a process the table no longer has is refused, never guessed.
+ */
+function assembleProcessKernelSnapshot(document: unknown): AgentProcessKernelSnapshot {
+  const doc = (typeof document === "object" && document !== null ? document : {}) as {
+    readonly snapshot?: unknown;
+    readonly records?: unknown;
+  };
+  const stored = (typeof doc.snapshot === "object" && doc.snapshot !== null ? doc.snapshot : {}) as Record<string, unknown>;
+  if (Array.isArray(stored["processes"])) {
+    return stored as unknown as AgentProcessKernelSnapshot;
+  }
+  const ids = stored["processIds"];
+  const records = (typeof doc.records === "object" && doc.records !== null ? doc.records : {}) as Record<string, unknown>;
+  if (!Array.isArray(ids)) {
+    throw new AgentProcessError("invalid_snapshot", "Postgres process-kernel snapshot row has neither processes nor processIds.");
+  }
+  const processes = ids.map((id) => {
+    const record = typeof id === "string" && Object.hasOwn(records, id) ? records[id] : undefined;
+    if (record === undefined) {
+      throw new AgentProcessError(
+        "invalid_snapshot",
+        `Postgres process-kernel snapshot names process ${String(id)}, but the processes table has no row for it.`
+      );
+    }
+    return record as AgentProcessRecord;
+  });
+  return {
+    protocol: stored["protocol"],
+    version: stored["version"],
+    capturedAt: stored["capturedAt"],
+    processes
+  } as AgentProcessKernelSnapshot;
 }
 
 class PsqlAgentProcessKernelClient implements AgentProcessKernelPostgresQueryClient {

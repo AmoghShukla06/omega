@@ -56,6 +56,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Check options tables and docs options test
+        run: pnpm docs:options-check
+
       - name: Build engine + SDK facade
         run: pnpm --filter @omega/core build && pnpm --filter @omega/sdk build
 
@@ -105,6 +108,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Check options tables and docs options test
+        run: pnpm docs:options-check
+
       - name: Release unit tests (coordinates, rewrite, staging, SBOM, publish guard, kit)
         run: pnpm test:release
 
@@ -128,6 +134,11 @@ jobs:
           node scripts/pack-studio-e2e-kit.mjs --release "$RUNNER_TEMP/release/npm" --out "$RUNNER_TEMP/studio-kit"
           node scripts/pack-studio-e2e-kit.mjs --check "$RUNNER_TEMP/studio-kit"
           node scripts/publish-studio-ui.mjs --release "$RUNNER_TEMP/release/npm"
+
+      - name: Packaged CLI langgraph-python starter smoke test
+        run: |
+          CLI_TARBALL=$(node -e 'const fs=require("node:fs"),p=require("node:path");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const c=m.packages.find((x)=>x.kind==="cli");if(!c){process.exit(1);}console.log(p.join(p.dirname(process.argv[1]),c.tarball));' "$RUNNER_TEMP/release/npm/MANIFEST.json")
+          node scripts/release/langgraph-python-starter-smoke.mjs --tarball "$CLI_TARBALL" --work "$RUNNER_TEMP/langgraph-starter-smoke"
 
       - name: Private-registry install proof (runner and Linux container)
         run: node scripts/release/registry-proof.mjs --release "$RUNNER_TEMP/release/npm" --work "$RUNNER_TEMP/proof" --receipt "$RUNNER_TEMP/release/registry-proof.json"

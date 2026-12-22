@@ -1,5 +1,5 @@
 /**
- * OME-1058 and OME-1010: llms.txt may link each section's index (`llms-<tab>.txt`, or its parts)
+ * and llms.txt may link each section's index (`llms-<tab>.txt`, or its parts)
  * instead of listing pages. A page is in llms when llms.txt lists it, or a section index llms.txt
  * links outside code lists it; a section index llms.txt does not link counts for no page.
  *

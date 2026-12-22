@@ -198,7 +198,7 @@ export function layoutDetailRows(detail: string, width: number, diff: boolean, l
 const NUMBERED_ROW = /^ *\d+ │ /u;
 
 /**
- * OME-74 — the orchestration-script card wraps its numbered rows losslessly: a hard wrap at the column limit that keeps
+ * the orchestration-script card wraps its numbered rows losslessly: a hard wrap at the column limit that keeps
  * every character, leading, trailing and repeated spaces included, so the rows read back to the exact escaped text.
  * Each continuation row starts with the gutter of its line with the number blanked (`     │ `), so a wrap reads
  * differently from a new line. Rows without a gutter (the card's header) keep {@link wrapWords}.
@@ -468,7 +468,7 @@ export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offer
 }
 
 /**
- * OME-74 — the line under the pills on an orchestration-script card. The card opens on deny, so the deny line says
+ * the line under the pills on an orchestration-script card. The card opens on deny, so the deny line says
  * what Enter does there and the key path to once; the once line says what once covers. Approval is bound to the
  * script's exact bytes (the gate offers no session grant for scripts), so a changed or new script raises a new card.
  */

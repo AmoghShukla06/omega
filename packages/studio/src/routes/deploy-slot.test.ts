@@ -148,3 +148,26 @@ it("generates a fresh opaque identity for each slot and each attempt independent
   expect(first.read().attemptId).not.toBe(a.attemptId);
   expect(() => first.token(String(first.read().attempt), a.attemptId!)).toThrow("unavailable");
 });
+
+it("surfaces a validated dependency refusal cause on failed snapshots while rejecting raw or hostile refusal inputs", async () => {
+  const slot = createStudioDeploy(async (emit) => {
+    emit({ refusal: { reason: "local_path_dependency", dependency: "local-lib" } });
+    return 1;
+  });
+  slot.start(); await settle();
+  const failed = slot.read();
+  expect(failed.state).toBe("failed");
+  expect(failed.failureReason).toContain("local-lib");
+  expect(failed.failureReason).toMatch(/publish local-lib to a reachable registry/i);
+
+  const hostile = createStudioDeploy(async (emit) => {
+    emit({ refusal: { reason: "constructor" as never, dependency: "synthetic-private /unit-private/key" } });
+    emit({ refusal: { reason: "local_path_dependency", dependency: "/etc/passwd synthetic-private" } });
+    return 1;
+  });
+  hostile.start(); await settle();
+  const hostileSnap = hostile.read();
+  expect(hostileSnap.state).toBe("failed");
+  expect(hostileSnap.failureReason).toMatch(/reachable registry/i);
+  expect(JSON.stringify(hostileSnap)).not.toMatch(/synthetic-private|unit-private|etc\/passwd|constructor/);
+});

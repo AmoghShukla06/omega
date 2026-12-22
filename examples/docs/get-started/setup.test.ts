@@ -226,7 +226,7 @@ test("Installation's Node-in-your-home-folder steps put the unpacked node first 
 test("Installation's npm-prefix steps put a global pnpm on PATH for a user who owns only their home folder", (t) => {
   const home = freshDir();
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const block = pageBlock("installation.md", "Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:");
+  const block = pageBlock("installation.md", "Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a home-folder Node avoids that. Node 25+ omits corepack, so install pnpm with npm into a prefix you own:");
   assert.match(block, /^npm install -g pnpm@10\.12\.1$/m);
   // Offline: the install line becomes what npm does, a pnpm launcher in <prefix>/bin.
   const fake = 'mkdir -p "$(npm config get prefix)/bin" && printf \'#!/bin/sh\\necho 10.12.1\\n\' > "$(npm config get prefix)/bin/pnpm" && chmod +x "$(npm config get prefix)/bin/pnpm"';

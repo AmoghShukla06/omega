@@ -8,7 +8,7 @@ import { OmegaRuntime } from "./runtime.js";
 import { agent as defineAgent, createOmega } from "./framework.js";
 import type { AgentSpec, ModelProvider, ModelRequest, RunInput, RuntimeContext } from "./types.js";
 
-// OME-1351: ContextAssemblyOptions.recallText (and RunInput.recallText) give recall and the support gate the bare
+// ContextAssemblyOptions.recallText (and RunInput.recallText) give recall and the support gate the bare
 // question when the caller wraps it in a prompt template. Synthetic fixtures only: an in-memory store, a faked clock.
 const WRAPPED = "You are a helpful assistant. Answer Rules: answer in one sentence and cite the record. Question: Where does Priya work?";
 const BARE = "Where does Priya work?";
@@ -42,7 +42,7 @@ function touchedBytes(pack: ContextPack, texts: readonly string[]): string {
   return createHash("sha256").update(JSON.stringify({ query: pack.query, texts, gate: gateOf(pack) ?? null, rendered: renderContextPack(pack) })).digest("hex");
 }
 
-describe("OME-1351 recallText: recall and the support gate read the bare question", () => {
+describe("recallText: recall and the support gate read the bare question", () => {
   it("RECALL_TEXT_IS_THE_RECALL_QUERY: recall searches with recallText, not the wrapped input", async () => {
     const { search, assemble } = await fixture();
     const pack = await assemble({ tokenBudget: Infinity, recallText: BARE });
@@ -53,7 +53,7 @@ describe("OME-1351 recallText: recall and the support gate read the bare questio
 
   it("RECALL_TEXT_IS_THE_GATE_SUBJECT: the gate anchors only Priya, so the Priya record is evidence", async () => {
     const wrapped = await (await fixture()).assemble({ tokenBudget: Infinity });
-    // The template's multi-word heading (Answer Rules) is an anchor the record lacks (single-word sentence openers like Question: are ignored under OME-1335).
+    // The template's multi-word heading (Answer Rules) is an anchor the record lacks (single-word sentence openers like Question: are ignored under).
     expect(gateOf(wrapped)).toBe("grounded-no-support");
     const bare = await (await fixture()).assemble({ tokenBudget: Infinity, recallText: BARE });
     expect(gateOf(bare)).toBe("evidence");
@@ -65,7 +65,7 @@ describe("OME-1351 recallText: recall and the support gate read the bare questio
   it("RECALL_TEXT_ABSENT_IS_BYTE_IDENTICAL: no recallText keeps the BASE bytes for a pinned fixture", async () => {
     const { search, assemble, details } = await fixture();
     const pack = await assemble({ tokenBudget: Infinity });
-    // Pinned for the Answer Rules heading fixture after OME-1335 ignored single-word sentence-opening cues.
+    // Pinned for the Answer Rules heading fixture after ignored single-word sentence-opening cues.
     // Re-pinned: recordTimes is off by default (no t= rows or t= legend in the pack).
     expect(touchedBytes(pack, searchTexts(search))).toBe("a19b56adf9628c96b06f8c57353a78df889ae452e8fbdced315b27a4fc1b0404");
     expect(details).toHaveLength(1);
@@ -107,7 +107,7 @@ describe("OME-1351 recallText: recall and the support gate read the bare questio
   });
 });
 
-describe("OME-1351 RunInput.recallText: the runtime threads it into assembly", () => {
+describe("RunInput.recallText: the runtime threads it into assembly", () => {
   it("RUN_RECALL_TEXT_REACHES_RECALL: recall searches with recallText while the model receives the full input", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2024-03-01T12:00:00Z"));
@@ -128,7 +128,7 @@ describe("OME-1351 RunInput.recallText: the runtime threads it into assembly", (
   });
 });
 
-describe("OME-1351 recallText through app.run", () => {
+describe("recallText through app.run", () => {
   it("APP_RUN_RECALL_TEXT_REACHES_RECALL: the run input and an options object holding only recallText both reach recall", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2024-03-01T12:00:00Z"));

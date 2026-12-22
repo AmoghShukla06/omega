@@ -33,7 +33,7 @@ describe("current memory change permissions", () => {
     expect(await listRuntimeMemory(fixture(memory), identity)).toEqual({ available: true, records: [] });
   });
 
-  // OME-1045 (packages/memory/src/stores/memory-org-less-records.ts:71-77): in a multi-tenant store, a caller naming an
+  // (packages/memory/src/stores/memory-org-less-records.ts:71-77): in a multi-tenant store, a caller naming an
   // orgId lists an org-less record only when it is a `user` record of the caller's own ownerId; "an org-less record is no
   // organization's". The org-less fixture is the caller's own `user` record, so it stays listed and the cell still reads
   // the class getter's tenancy through `changeable`; the org-less `session` record is withheld.
@@ -55,7 +55,7 @@ describe("current memory change permissions", () => {
     expect(await createTenantScopedMemoryStore(memory, identity).delete(legacy.id)).toBe(false);
   });
 
-  // OME-1045 (memory-org-less-records.ts:71-77): the restored org-less `user` record of the caller stays listed under both
+  // (memory-org-less-records.ts:71-77): the restored org-less `user` record of the caller stays listed under both
   // tenancies and is changeable only in single-org; the restored org-less `session` record is withheld under multi-tenant.
   it.each<MemoryTenancy>(["single-org", "multi-tenant"])("matches delete permissions for restored records under %s tenancy", async (tenancy) => {
     const memory = new InMemoryMemoryStore({ tenancy });
@@ -82,7 +82,7 @@ describe("current memory change permissions", () => {
 });
 
 // The record's own kind (MemoryRecord.kind) reaches the run memory list as memoryKind, checked against the document.
-describe("current memory reports the record's memory kind (OME-1160)", () => {
+describe("current memory reports the record's memory kind", () => {
   const document = studioOpenApiDocument();
   const listed = async (memory: MemoryStore) => {
     const result = await listRuntimeMemory(fixture(memory), identity);

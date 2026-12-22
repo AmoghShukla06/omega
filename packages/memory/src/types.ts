@@ -1337,7 +1337,7 @@ export type { MemoryReplyPromotion, MemoryDialogueGroup } from "./memory-reply-p
 export type { MemoryGistRescue } from "./memory-gist.js";
 export type { MemorySelectionEvidence, MemorySelectionFallback } from "./memory-selection.js";
 
-/** OME-1347 recall pool options on the retrieval policy. Both are off unless set to an own data `true`. */
+/** recall pool options on the retrieval policy. Both are off unless set to an own data `true`. */
 export interface MemoryRetrievalPolicy {
   /**
    * Let the bounded variant pool (`boundedQueryVariants`) follow the query's `limit`: the pool holds
@@ -1358,7 +1358,7 @@ export interface MemoryRetrievalPolicy {
   readonly temporalCoverage?: boolean;
 }
 
-// OME-1348: opt-in session diversity, declared after every cited line.
+// opt-in session diversity, declared after every cited line.
 export interface MemoryRetrievalPolicy {
   /**
    * Opt-in session diversity for the coverage re-rank: when the retrieval law runs coverage (an aggregate or
@@ -1370,7 +1370,7 @@ export interface MemoryRetrievalPolicy {
   readonly sessionDiversity?: boolean;
 }
 
-/** The retrieval option that sets where recency age is measured from (OME-1350). Default off. */
+/** The retrieval option that sets where recency age is measured from. Default off. */
 export interface MemoryRecencyAnchorPolicy {
   /**
    * Measure recency from the newest admitted candidate instead of the wall clock.
@@ -1389,7 +1389,7 @@ export interface MemoryRecencyAnchorPolicy {
   readonly recencyAnchor?: "newest-admitted";
 }
 
-// ---- OME-1341: C+ retrieval and assembly options, opt-in and off by default ----
+// ---- C+ retrieval and assembly options, opt-in and off by default ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 export interface MemoryRetrievalPolicy {
   /**

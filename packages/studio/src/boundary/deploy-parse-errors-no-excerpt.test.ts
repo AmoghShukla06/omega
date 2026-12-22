@@ -1,4 +1,4 @@
-// OME-1286: every studio file the deploy path parses as JSON reports why it is not valid JSON from the parser's kind of
+// every studio file the deploy path parses as JSON reports why it is not valid JSON from the parser's kind of
 // error and its line and column only: never a marker the file holds, never the one character V8's "Unexpected token 'x'"
 // names, and never the text of a message without V8's ", <excerpt>" clause (`"undefined" is not valid JSON`).
 // Production loaders on temp-dir files; only the protected loader's bootstrap plumbing is a stand-in.

@@ -355,7 +355,7 @@ function renderList(input: ProfilesSlashCommandInput, env: NodeJS.ProcessEnv, ar
   }
   lines.push(
     "",
-    "    /profiles new <name>        create a separate tenant",
+    "    /profiles new <name>        create a separate tenant (also: create)",
     "    /profiles use <name>        switch (next launch)",
     "    /profiles budget <name> …   cap tokens/USD",
     `    ${CONNECTION_SET}`,

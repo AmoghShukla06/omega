@@ -309,7 +309,7 @@ describe("executeChatPlan", () => {
     expect(exec.aborted).toBe(false);
   });
 
-  it("a step that throws is printed as failed, never as done (OME-2604)", async () => {
+  it("a step that throws is printed as failed, never as done", async () => {
     const plan = parseChatPlan(modelReply([{ title: "boom", risk: "low", reversible: true }]), "g");
     const { io, lines } = makeIo({
       runStep: async () => {
@@ -321,7 +321,7 @@ describe("executeChatPlan", () => {
     expect(lines.join("\n")).not.toContain("done");
   });
 
-  it("a step whose model only CLAIMS success (no tool call) is unverified, not done (OME-2604)", async () => {
+  it("a step whose model only CLAIMS success (no tool call) is unverified, not done", async () => {
     const plan = parseChatPlan(modelReply([
       { title: "write calc.py", risk: "low", reversible: true },
       { title: "run pytest", risk: "low", reversible: true }

@@ -39,7 +39,11 @@ export function validateReadmeBenchmarkClaims(markdown) {
     }
   }
 
-  const sealedStart = markdown.indexOf("Sealed internal evaluations");
+  // Anchor on the section heading: the README nav bar and later prose also
+  // link to "Sealed internal evaluations", and matching those first would
+  // validate an empty slice instead of the real table.
+  const sealedHeading = /^##\s+Sealed internal evaluations/mu.exec(markdown);
+  const sealedStart = sealedHeading ? sealedHeading.index : -1;
   if (sealedStart === -1) {
     errors.push("README.md must contain the Sealed internal evaluations section");
     return errors;
@@ -121,6 +125,28 @@ export function validateReadmeBenchmarkClaims(markdown) {
     }
     if (RANKING_CLAIM_PATTERN.test(sweMultiLine)) {
       errors.push("SWE-bench Multilingual line must not carry a bare ranking claim");
+    }
+  }
+
+  // TrajectDB is a separate Apache-2.0 project in its own repository
+  // (future-agi/trajectdb); Omega ships a client for it. It must not be
+  // presented as part of the open-source Omega runtime in this repository, and
+  // its headline must be the typical-workload median, never the needle-query
+  // Cold P95 tail.
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!/TrajectDB/.test(line)) continue;
+    if ([...line.matchAll(/\*\*([^*]+)\*\*/g)].some((m) => /138\.6/.test(m[1]))) {
+      errors.push(`README.md:${i + 1} headlines the TrajectDB 138.6x needle-query tail; headline the median instead`);
+    }
+    if (/\d×/.test(line) && !/median/i.test(line)) {
+      errors.push(`README.md:${i + 1} gives a TrajectDB speedup without its median figure`);
+    }
+    if (/\d×/.test(line) && !/v1\.4\.0/.test(line)) {
+      errors.push(`README.md:${i + 1} gives a TrajectDB speedup without naming its v1.4.0 parity cohort`);
+    }
+    if (/open-source Omega runtime[^.]*TrajectDB/i.test(line)) {
+      errors.push(`README.md:${i + 1} presents TrajectDB as part of the open-source Omega runtime (it is a separate Apache-2.0 project in its own repository; Omega ships a client)`);
     }
   }
 

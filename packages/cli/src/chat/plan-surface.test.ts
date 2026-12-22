@@ -148,7 +148,7 @@ describe("plan slash surface", () => {
     expect(h.out.text()).toContain("plan complete");
   });
 
-  it("marks a step verified only from its turn's tool results, never from the model's claim (OME-2604)", async () => {
+  it("marks a step verified only from its turn's tool results, never from the model's claim", async () => {
     const h = createHarness({
       // step 1's turn wrote a file; step 2's turn only claimed success; no step-3 turn exists
       stepToolResults: (stepTurn) =>

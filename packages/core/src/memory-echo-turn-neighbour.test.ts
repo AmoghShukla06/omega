@@ -10,7 +10,7 @@ type PutInput = Parameters<MemoryStore["put"]>[0];
 type SearchInput = Parameters<MemoryStore["search"]>[0];
 
 /**
- * OME-991, the lane lead's question: an assistant echo that arrives as a turn-neighbour candidate is demoted like a
+ * the lane lead's question: an assistant echo that arrives as a turn-neighbour candidate is demoted like a
  * direct hit. One session, the user states a fact per turn and the assistant confirms it ("Noted: ..."). Every record
  * carries `metadata.turnRole` and a producer-written `metadata.source` position (conversation, session, turn index), so
  * the search's turn stream (`retrieval.turnNeighbours`) can expand around a hit. Synthetic data only.
@@ -131,7 +131,7 @@ describe("an assistant echo that arrives as a turn-neighbour candidate is demote
     }, 60_000);
 
     /*
-     * KNOWN LIMIT (OME-991). Expected: the name echo (turn 1), adjacent to the Lisbon user record (turn 2, rank 0), is
+     * KNOWN LIMIT. Expected: the name echo (turn 1), adjacent to the Lisbon user record (turn 2, rank 0), is
      * demoted like a direct hit, so it is served below every non-echo row or not served as that record's neighbour.
      * Observed with limit 5 and turnNeighbours 1, on every store kind:
      *   user: I live in Lisbon. / assistant: Noted: your name is Dana Whitfield. (turnNeighbour of rank 0, offset -1) /

@@ -132,7 +132,7 @@ it.each(["studio_idempotency", "studio_write_keys"] as const)("reconciles an une
   expect(replay.headers.get("idempotent-replayed")).toBe("true");
   expect(await replay.json()).toEqual(await first.json());
   expect((await f.receipts()).total).toBe(receipts.total + 1);
-  // An expired answer of another key is swept by the keyed write (OME-1079); the run and thread key table keeps its predecessor.
+  // An expired answer of another key is swept by the keyed write; the run and thread key table keeps its predecessor.
   expect(f.rows(table)).toEqual([expect.objectContaining({ key: PRIVATE + SCOPED }), ...(table === "studio_write_keys" ? [] : [f.predecessor])]);
 });
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-72: with "Show tool calls" on, a running reply's tool rows (ToolCallRow over the message's tool calls) say how each
+// with "Show tool calls" on, a running reply's tool rows (ToolCallRow over the message's tool calls) say how each
 // finished call went from the run stream's own studio.tool.finished events (its ok, result and ask outcome), not
 // "Running" with no result. A collect's `collects` makes the ask it collected read collected on its tool row and in
 // its shown result (open false, collectedBy), live and after a reload mid-run, in any frame order, with the same text
@@ -178,7 +178,7 @@ const LOADED = chatView("succeeded", [
   { id: "collect-1", name: "ask_agent_result", arguments: COLLECT_ARGS, ok: true, result: DONE_RESULT, error: null, ask: DONE }
 ], "Aisle seat.");
 
-describe("OME-72: with tool calls shown, a running reply's tool rows follow the run stream", () => {
+describe("with tool calls shown, a running reply's tool rows follow the run stream", () => {
   const orders: readonly (readonly FrameName[])[] = [
     ["planAsk", "startAsk", "endAsk", "planCollect", "startCollect", "endCollect"],
     ["planAsk", "startAsk", "planCollect", "startCollect", "endCollect", "endAsk"],
@@ -248,7 +248,7 @@ describe("OME-72: with tool calls shown, a running reply's tool rows follow the 
   });
 });
 
-describe("OME-72: a wait:\"handle\" ask a later call collected, and a status poll of it, read collected", () => {
+describe("a wait:\"handle\" ask a later call collected, and a status poll of it, read collected", () => {
   const HANDLE_ARGS = { ...SLOW, wait: "handle" };
   const POLL_ARGS = { askId: "ask_1", timeoutMs: 0 };
   const HANDLE = outcome({ status: "open", runId: "run_desk_1", open: true });
@@ -297,7 +297,7 @@ describe("OME-72: a wait:\"handle\" ask a later call collected, and a status pol
   });
 });
 
-describe("OME-72 steps 3 and 4: a closed tool row says why a refusal was not sent, what an open timeout means, and which question was answered", () => {
+describe("steps 3 and 4: a closed tool row says why a refusal was not sent, what an open timeout means, and which question was answered", () => {
   const QUESTION = { agent: "travel-desk", request: "Which seat and trains does Rowan Vale take to and from Lisbon?" };
   const PAYROLL_ARGS = { agent: "payroll", request: "What is Rowan Vale's travel allowance?" };
   const SUMMARY = "Not sent · Payroll's settings don't allow Trip Planner to ask. Contact Dana Okafor (Finance) to request access.";

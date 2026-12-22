@@ -1,4 +1,4 @@
-// Which run's input names a conversation titled by its input (OME-40): its first turn as it reads today. A fork or replay
+// Which run's input names a conversation titled by its input: its first turn as it reads today. A fork or replay
 // of the first turn is that turn again with another input, so the title follows the branch shown, else the newest branch
 // of the first turn (a fork of a fork that ran with 77 is named by 77, not by the 42 first asked). A later turn leaves it
 // on the first turn. One concern, pure.

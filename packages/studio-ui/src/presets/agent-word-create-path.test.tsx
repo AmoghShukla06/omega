@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-1207: every user-visible string on Studio's create path and surrounding surfaces uses "agent",
+// every user-visible string on Studio's create path and surrounding surfaces uses "agent",
 // with no word "assistant" (case-insensitive, whole word), across the PresetSheet empty state
 // (omega dev and omega serve), the new form (heading, aria-label, about line, save button,
 // empty-name validation), PresetPicker, AssistantChoice, Make default status confirmation,

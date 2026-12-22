@@ -1,4 +1,4 @@
-// OME-842 S7: the Studio capture-off docs name the same labels as the UI, not the API placeholder for an edited value.
+// S7: the Studio capture-off docs name the same labels as the UI, not the API placeholder for an edited value.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ const dev = readDoc("reference/cli/dev.md").split(/^## /m)
   .find((section) => section.split(/\r?\n/, 1)[0] === "Studio content capture off") ?? "";
 const approvals = readDoc("components/approvals-and-hitl.md");
 
-describe("OME-842 S7: shared capture-off labels in the docs", () => {
+describe("S7: shared capture-off labels in the docs", () => {
   it.each([
     { page: "dev.md (Studio content capture off)", body: dev },
     { page: "approvals-and-hitl.md", body: approvals }

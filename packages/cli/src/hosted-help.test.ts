@@ -1,4 +1,4 @@
-// OME-2603: `omega help --all` keeps every command that needs a Future AGI account or a hosted service in its own
+// `omega help --all` keeps every command that needs a Future AGI account or a hosted service in its own
 // labelled section, and each such family's `--help` begins with "(hosted)" and names what it needs. The in-process cases
 // go through main() (cli-main); the bin cases start dist/index.js, whose fast path answers whoami, credits and subscribe.
 import { spawnSync } from "node:child_process";
@@ -49,7 +49,7 @@ function sections(text: string): Map<string, string[]> {
 const familyOf = (line: string): string | undefined => /^\s*omega ([a-z][a-z0-9-]*)/u.exec(line)?.[1];
 const HOSTED = Object.keys(HOSTED_FAMILIES);
 
-describe("omega help --all: hosted-only commands (OME-2603)", () => {
+describe("omega help --all: hosted-only commands", () => {
   it("lists every hosted family and every control-plane-only deploy line only in the labelled hosted section", async () => {
     const byTitle = sections(await capture(["help", "--all"]));
     const hosted = byTitle.get(HOSTED_HELP_TITLE);
@@ -86,7 +86,7 @@ describe("omega help --all: hosted-only commands (OME-2603)", () => {
   });
 });
 
-describe("a hosted family's --help begins with (hosted) (OME-2603)", () => {
+describe("a hosted family's --help begins with (hosted)", () => {
   for (const family of HOSTED) {
     it(`omega ${family} --help`, async () => {
       const output = await capture([family, "--help"]);
@@ -105,7 +105,7 @@ describe("a hosted family's --help begins with (hosted) (OME-2603)", () => {
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist/index.js");
 
-describe.skipIf(!existsSync(CLI))("the bin's fast path (OME-2603)", () => {
+describe.skipIf(!existsSync(CLI))("the bin's fast path", () => {
   const home = mkdtempSync(path.join(tmpdir(), "omega-hosted-help-"));
   afterAll(() => rmSync(home, { recursive: true, force: true }));
   for (const family of ["whoami", "credits", "subscribe"]) {

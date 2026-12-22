@@ -1,5 +1,5 @@
 /**
- * A fixed society run stopped by its time limit prints the work its members finished (OME-2599).
+ * A fixed society run stopped by its time limit prints the work its members finished.
  *
  * `omega society run` promises that on exit 1 "the partial result and terminatedBy" are printed, but a deadline
  * stop printed only its one-line stop sentence. Now each member that finished before the limit is listed with its

@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
-import { parseOmegaCodeWorkerAdapterKitResult } from "../../../packages/code-worker-adapter/dist/index.js";
+import { parseOmegaCodeWorkerAdapterKitResult } from "@future-agi/omega-code-worker-adapter";
 import {
   CHECK,
   STORES,

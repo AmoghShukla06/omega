@@ -20,6 +20,7 @@ async function makeFakeRepo(includeNodeRuntime) {
   await writeFile(path.join(bundleDir, "omega-launch.cjs"), "#!/usr/bin/env node\nrequire(\"./omega.mjs\");\n", "utf8");
   await writeFile(path.join(bundleDir, "THIRD-PARTY-NOTICES"), "Third-Party Notices\n".repeat(10), "utf8");
   await writeFile(path.join(bundleDir, "python-bridge/omega_bridge/bootstrap.py"), "# bootstrap\n", "utf8");
+  await writeFile(path.join(bundleDir, "python-bridge/omega_bridge/_orjson_compat.py"), "# orjson compat\n", "utf8");
   await writeFile(path.join(bundleDir, "python-bridge/omega_bridge/adapters/langgraph.py"), "# langgraph\n", "utf8");
   const files = ["omega.mjs", "omega-launch.cjs", "THIRD-PARTY-NOTICES", "python-bridge"];
   if (includeNodeRuntime) {

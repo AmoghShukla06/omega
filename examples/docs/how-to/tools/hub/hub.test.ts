@@ -26,6 +26,26 @@ test("the page's manifest is the entry's", () => {
   assert.equal(manifest.models.maxCalls, 4);
 });
 
+test("local checkout list, search and show find the entry with --local", (t) => {
+  const dir = project(t);
+  const extra = { OPENAI_API_KEY: "sk-docs-test-never-printed" };
+  const list = hub(["list", "--kind", "app", "--local"], dir, extra);
+  assert.equal(list.status, 0, list.stderr);
+  assert.ok(list.stdout.includes(ENTRY), list.stdout);
+  assert.doesNotMatch(list.stdout, /sk-docs-test-never-printed/);
+  const search = hub(["search", "café", "--local"], dir, extra);
+  assert.equal(search.status, 0, search.stderr);
+  assert.ok(search.stdout.includes(ENTRY), search.stdout);
+  assert.doesNotMatch(search.stdout, /sk-docs-test-never-printed/);
+  const show = hub(["show", ENTRY, "--local"], dir, extra);
+  assert.equal(show.status, 0, show.stderr);
+  assert.ok(show.stdout.includes("Keys (names only; values stay in your shell):"), show.stdout);
+  assert.ok(show.stdout.includes("OPENAI_API_KEY"), show.stdout);
+  assert.ok(show.stdout.includes("ANTHROPIC_API_KEY"), show.stdout);
+  assert.ok(show.stdout.includes("OMEGA_VERTEX_CREDS"), show.stdout);
+  assert.doesNotMatch(show.stdout, /sk-docs-test-never-printed/);
+});
+
 test("list, search and show find the entry, with key names and no values", async (t) => {
   const dir = project(t);
   const registry = await new FakeRegistry().start();

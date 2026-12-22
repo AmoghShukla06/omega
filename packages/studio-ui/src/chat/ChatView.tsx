@@ -173,10 +173,10 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const ask = appendOnly || !aligned ? undefined : pendingAsk(waiting.decisions, waiting.known, threadId, route.runId, shownLeaf);
   // A spawn's ask a person rejected keeps its decided card on the reply shown once the change stream has it as decided.
   const rejectedSpawn = appendOnly || !aligned || ask !== undefined ? undefined : decidedSpawnAsk(waiting.known ?? {}, threadId, route.runId ?? shownLeaf);
-  // A tool call approved with edited arguments keeps a decided card with the arguments it runs with, and how it goes (OME-842).
+  // A tool call approved with edited arguments keeps a decided card with the arguments it runs with, and how it goes.
   const editedCall = appendOnly || !aligned || ask !== undefined || rejectedSpawn !== undefined ? undefined
     : decidedToolAsk(waiting.known ?? {}, threadId, route.runId ?? shownLeaf);
-  // Each tool row reads its call's decided interrupt, when the change stream has it (OME-842), else as read for its run
+  // Each tool row reads its call's decided interrupt, when the change stream has it, else as read for its run
   // when the row opened with no arguments to show (a tab opened after the decision holds only pending requests).
   const decidedRequests = useDecidedRequests();
   const reviewOf = (runId: string, callId: string) =>

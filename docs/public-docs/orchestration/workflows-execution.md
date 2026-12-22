@@ -215,7 +215,7 @@ ask step records: 1
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:4051-4057`, `packages/studio/src/interrupts/decision.ts:61-72`, `packages/studio/src/interrupts/decision.ts:108-115`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:121-128`.
+`packages/core/src/workflow.ts:4061-4067`, `packages/studio/src/interrupts/decision.ts:61-72`, `packages/studio/src/interrupts/decision.ts:108-115`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:121-128`.
 
 </details>
 
@@ -374,7 +374,7 @@ How it differs from a wait step:
 - A run without a durable tool journal prints the warning `OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT` on stderr once per process, when a run that has a tool step starts, not on each pause. Its text says what to do and links to this section: `tool calls re-run on resume: no durable tool journal. Set up a tool journal, or move effects after the last workflowInterrupt() call; see https://docs.futureagi.com/docs/omega/orchestration/workflows-execution#pause-inside-a-tool-step`. Act on it only if the tool has effects that are unsafe to repeat. To set up a tool journal, give the runtime a `journal` ([Crash recovery: journal](../components/runtime-and-context-options.md#crash-recovery-journal)), or pass the run option `journal` (a row of the [workflow options](workflows-options.md) table).
 - Studio shows the question on the run's decision card: a string payload as it is, or the `question` (else `ask`) field of an object payload, with its other fields listed below it. Its answer box starts empty, sends plain text as a string (`yes` sends `"yes"`, as `--value yes` does) and takes JSON for any other value.
 - To load a code workflow in Studio, see [Run it in Studio](#run-it-in-studio): Studio runs the module through its exported `app`, with that app's tools.
-- `omega workflow get` and `omega workflow list` print the waiting question as text: `Waiting for an answer to refund:interrupt:0: Refund 40 USD for A-1042?` The next line says how to answer it: `Answer it: omega workflow resume <run id> --resume-key <key> --value <answer>` when the CLI has every tool the run's steps use, else `Answer it from your code: AgentWorkflowRunner.resume (see Pause inside a tool step)`, as for the tool defined in code above.
+- `omega workflow get` and `omega workflow list` print the waiting question as text: `Waiting for an answer to refund:interrupt:0: Refund 40 USD for A-1042?` The next line says how to answer it: `Answer it: omega workflow resume <run id> --resume-key <key> --value <answer>` when the CLI has every tool and agent the run's remaining steps use; if a remaining step names an agent not loaded by the CLI, it tells you to pass `--spec` for that agent or resume from code; if a tool step uses a tool defined in code, it prints `Answer it from your code: AgentWorkflowRunner.resume (see Pause inside a tool step)`, as for the tool defined in code above.
 - A resume whose `workflowResumes` key cannot belong to a pause of the run prints the warning `OMEGA_WORKFLOW_RESUME_KEY_UNMATCHED`: `No pause in run <id> has key <k>. Waiting keys: <list>.` `<id>` is the run you resume, which you pass as `runId` in the resume options, the object that takes `checkpoint`: `runner.resume(workflow, request, { checkpoint, runId })`, or the options of `app.resumeWorkflow`. Without it, the warning names the checkpoint: `No pause at checkpoint <checkpoint id> has key <k>.` Such a key is `refund:interrupt:1` while `refund:interrupt:0` waits, a step name with a typo, or the tool step's own id `refund`. A key for a step the run has not reached does not warn. The run keeps waiting on its own key. `omega workflow resume --resume-key` refuses a key the run does not wait on with the same message, before it checks the run's tools, and leaves the run waiting.
 - Code that catches errors around the call should rethrow when `isWorkflowInterrupt(error)` is true. The step still pauses if it does not.
 - Instances that a `send` command makes of one tool step share the step's keys, so one answer resolves each of them. Use a map step when items need their own answers: its children carry their own keys.
@@ -385,7 +385,7 @@ These steps pause a whole workflow. With [`expiresAfterMs`](workflows-options.md
 
 <details><summary>Source</summary>
 
-Both steps and the decision forms: `packages/core/src/workflow.ts:3786-4042`.
+Both steps and the decision forms: `packages/core/src/workflow.ts:3796-4052`.
 
 </details>
 
@@ -574,7 +574,7 @@ Only a failure a retry could see reaches a handler. A cancelled run, a run limit
 
 <details><summary>Source</summary>
 
-Checkpoint phases and fields: `packages/core/src/workflow.ts:452-471`. The `finished` checkpoint after a completed round: `packages/core/src/workflow.ts:1929-1950`. Resume restores state: `packages/core/src/workflow.ts:1006-1055`. Checkpoint references and resume frontier: `packages/core/src/workflow.ts:4303-4364`. Graph check: `assertWorkflowGraphUnchanged` in `packages/core/src/workflow-graph-fingerprint.ts`.
+Checkpoint phases and fields: `packages/core/src/workflow.ts:452-471`. The `finished` checkpoint after a completed round: `packages/core/src/workflow.ts:1929-1950`. Resume restores state: `packages/core/src/workflow.ts:1006-1055`. Checkpoint references and resume frontier: `packages/core/src/workflow.ts:4313-4374`. Graph check: `assertWorkflowGraphUnchanged` in `packages/core/src/workflow-graph-fingerprint.ts`.
 
 </details>
 
@@ -734,7 +734,7 @@ Every mode's chunks have the same shapes as `streamWorkflow`'s, with the entrypo
 
 <details><summary>Source</summary>
 
-The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3183-3192`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:2055-2069`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:475-510`.
+The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3193-3202`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:2096-2110`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:475-510`.
 
 </details>
 
@@ -803,7 +803,7 @@ records in the store: 1; still waiting: 0
 
 <details><summary>Source</summary>
 
-The stores and the helpers: `packages/core/src/workflow-runs.ts:449-1150`, `packages/core/src/sqlite.ts:1723-1753`. Continuing a record in place: `packages/core/src/workflow-run-lineage.ts:115-162`.
+The stores and the helpers: `packages/core/src/workflow-runs.ts:449-1150`, `packages/core/src/sqlite.ts:1852-1956`. Continuing a record in place: `packages/core/src/workflow-run-lineage.ts:115-162`.
 
 </details>
 
@@ -904,6 +904,6 @@ The [CLI reference](../reference/cli.md#omega-workflow) lists every flag.
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/cli-main.ts:1871-1917`, `packages/cli/src/cli-main.ts:1955-2028`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5090-5093`, `packages/cli/src/cli-main.ts:5117-5124`. Input parsing: `packages/cli/src/cli-main.ts:9285-9291`. The one provider and the tools: `packages/cli/src/cli-main.ts:7557-7625`, `packages/cli/src/cli-main.ts:5037-5045`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:22-25`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The commands: `packages/cli/src/cli-main.ts:1912-1958`, `packages/cli/src/cli-main.ts:1996-2069`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5131-5134`, `packages/cli/src/cli-main.ts:5158-5165`. Input parsing: `packages/cli/src/cli-main.ts:9326-9332`. The one provider and the tools: `packages/cli/src/cli-main.ts:7598-7666`, `packages/cli/src/cli-main.ts:5078-5086`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:22-25`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>

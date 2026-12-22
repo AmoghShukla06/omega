@@ -1,4 +1,4 @@
-// OME-1157: the served page carries no absolute path of a token file outside the project. omega serve fills the
+// the served page carries no absolute path of a token file outside the project. omega serve fills the
 // `studio-serve-token` meta with `file:~/<path>` for a file under the home folder and `outside:<file name>` for one
 // elsewhere; a file in the project keeps its relative path (or `file:./<relative>` when its first segment is `~`).
 // The key card names `~/…` and prints it with a command that runs on the machine omega serve runs on; for
@@ -63,7 +63,7 @@ function whereWith(meta: string): string {
 beforeEach(() => { osMock.homedir.mockReset(); osMock.homedir.mockReturnValue(HOME); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("OME-1157: the studio-serve-token meta for a token file outside the project", () => {
+describe("the studio-serve-token meta for a token file outside the project", () => {
   it("a file in the project keeps its path relative to the project", () => {
     expect(studioUiServeTokenMeta(file(path.join(PROJECT, ".omega", "serve", "token")))).toBe(`file:${path.join(".omega", "serve", "token")}`);
     const homeProject = path.join(HOME, "agent");
@@ -120,7 +120,7 @@ describe("OME-1157: the studio-serve-token meta for a token file outside the pro
   });
 });
 
-describe("OME-1157: the key card for a token file outside the project", () => {
+describe("the key card for a token file outside the project", () => {
   it("file:~/keys/serve-token: the card names ~/keys/serve-token and prints it on the machine omega serve runs on", async () => {
     const html = await cardWith("file:~/keys/serve-token");
     expect(html).toContain('<code data-testid="token-file">~/keys/serve-token</code>');
@@ -151,7 +151,7 @@ describe("OME-1157: the key card for a token file outside the project", () => {
   });
 });
 
-describe("OME-1157: the command for a ~/ path", () => {
+describe("the command for a ~/ path", () => {
   it("keeps ~/ unquoted for the shell and quotes only the rest when it needs quoting", () => {
     expect(serveTokenCommand("~/k/t")).toBe("cat ~/k/t");
     expect(serveTokenCommand("~/keys/serve-token")).toBe("cat ~/keys/serve-token");

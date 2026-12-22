@@ -103,7 +103,7 @@ describe("expireWorkflowRunWaits", () => {
   });
 });
 
-describe("expireDueWorkflowRuns paging and streaming (OME-2489)", () => {
+describe("expireDueWorkflowRuns paging and streaming", () => {
   it("resumes all due runs across multiple pages without dropping shifted offsets or buffering all pages first", async () => {
     const store = new InMemoryWorkflowRunStore();
     const parkedPast = createOmega();

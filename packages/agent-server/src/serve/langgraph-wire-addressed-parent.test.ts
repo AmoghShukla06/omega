@@ -1,4 +1,4 @@
-// OME-330 WA27: an addressed bridge state names the next distinct checkpoint in wire history,
+// WA27: an addressed bridge state names the next distinct checkpoint in wire history,
 // not its older Omega twin or a run marker (test/langgraph-sdk-conformance.md, get_state).
 import { canonicalJson } from "@omega/core";
 import {

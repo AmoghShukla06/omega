@@ -67,6 +67,94 @@ describe("project init surface", () => {
       last: { available: true }
     });
   });
+
+  it("offers and writes a reviewed AGENTS.md when absent after user confirmation", async () => {
+    const out = capture();
+    const written = new Map<string, string>();
+    const confirms: { overwrite: boolean; preview: string }[] = [];
+    const registry = new ChatSlashRegistry<undefined>();
+    const sandbox: ProjectInitSandbox = {
+      listFiles: async (target) => {
+        if (target === ".") return ["src", "package.json"];
+        if (target === "src") return [];
+        throw new Error("not a dir");
+      },
+      readFile: async (target) => {
+        if (target === "package.json") return '{"name":"demo-app","scripts":{"test":"vitest run"}}\n';
+        if (written.has(target)) return written.get(target)!;
+        throw new Error("not found");
+      },
+      writeFile: async (target, content) => {
+        written.set(target, content);
+      }
+    };
+    registry.register(createProjectInitSlashCommand({
+      sandbox,
+      memory: memoryStore(),
+      agentId: "fixture-agent",
+      projectId: "demo-app",
+      io: { stdout: out.stdout },
+      json: false,
+      confirmWriteAgentsMd: async (req) => {
+        confirms.push({ overwrite: req.overwrite, preview: req.proposedContent });
+        return true;
+      }
+    }));
+
+    await expect(registry.dispatch("/init", undefined)).resolves.toBe(true);
+    expect(confirms).toHaveLength(1);
+    expect(confirms[0]!.overwrite).toBe(false);
+    expect(confirms[0]!.preview).toContain("# AGENTS.md — demo-app");
+    expect(written.get("AGENTS.md")).toContain("vitest run");
+    expect(out.text()).toContain("AGENTS.md: created after review");
+  });
+
+  it("never overwrites an existing AGENTS.md without asking, and preserves it when declined", async () => {
+    const out = capture();
+    const existingBody = "# Custom rules\nKeep existing AGENTS.md intact.\n";
+    let currentContent = existingBody;
+    const registry = new ChatSlashRegistry<undefined>();
+    const sandbox: ProjectInitSandbox = {
+      listFiles: async (target) => {
+        if (target === ".") return ["src", "package.json", "AGENTS.md"];
+        if (target === "src") return [];
+        throw new Error("not a dir");
+      },
+      readFile: async (target) => {
+        if (target === "package.json") return '{"name":"existing-app"}\n';
+        if (target === "AGENTS.md") return currentContent;
+        throw new Error("not found");
+      },
+      writeFile: async (target, content) => {
+        if (target === "AGENTS.md") currentContent = content;
+      }
+    };
+    let allowOverwrite = false;
+    registry.register(createProjectInitSlashCommand({
+      sandbox,
+      memory: memoryStore(),
+      agentId: "fixture-agent",
+      projectId: "existing-app",
+      io: { stdout: out.stdout },
+      json: false,
+      confirmWriteAgentsMd: async () => allowOverwrite
+    }));
+
+    // 1. Even with --agents --yes, existing AGENTS.md must not be overwritten without --overwrite or interactive confirmation.
+    await expect(registry.dispatch("/init --agents --yes", undefined)).resolves.toBe(true);
+    expect(currentContent).toBe(existingBody);
+
+    // 2. Interactive overwrite declined -> preserved!
+    await expect(registry.dispatch("/init --agents --overwrite", undefined)).resolves.toBe(true);
+    expect(currentContent).toBe(existingBody);
+    expect(out.text()).toContain("kept existing file untouched (overwrite declined)");
+
+    // 3. Interactive overwrite explicitly approved -> updated cleanly!
+    allowOverwrite = true;
+    await expect(registry.dispatch("/init --agents --overwrite", undefined)).resolves.toBe(true);
+    expect(currentContent).toContain("# AGENTS.md — existing-app");
+    expect(out.text()).toContain("AGENTS.md: overwritten after explicit confirmation");
+  });
 });
 
 function projectSandbox(): ProjectInitSandbox {

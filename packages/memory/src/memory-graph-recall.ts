@@ -308,5 +308,5 @@ function entityLabel(entityId: string): string {
 
 export { DEFAULT_GRAPH_DEPTH, DEFAULT_GRAPH_WEIGHT };
 
-// OME-1341: the opt-in ingestSeq tie-break read from the query; imported at the end so that no line above moves (the docs cite this file by line).
+// the opt-in ingestSeq tie-break read from the query; imported at the end so that no line above moves (the docs cite this file by line).
 import { memoryQueryTieBreakOptions } from "./rank/tie-break.js";

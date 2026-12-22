@@ -16,7 +16,7 @@
 // field is shown as text: an edited row may hold anything. Who acted reads as chat and Timing say it ("the access token", "you"). Where the server refuses the chain check for a scoped caller
 // (403), the caller's own entries show with one line saying the chain was not checked, and no chain status.
 // The title names the run (run-name.ts): the first line of its input and its local start time, no id.
-// OME-842: when an entry shown was written with content capture off, the record leads with one line on what this view
+// when an entry shown was written with content capture off, the record leads with one line on what this view
 // hides ("Content capture is off, so this view hides ..."), then a closed "Why some values are hidden" with the longer
 // explanation and the docs link, before the entries; a withheld entry reads "Instruction withheld (content capture off)"
 // or names each edited argument with "Edited value withheld (content capture off)" (withheld-labels.ts).

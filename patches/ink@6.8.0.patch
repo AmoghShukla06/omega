@@ -1,0 +1,23 @@
+diff --git a/build/measure-text.js b/build/measure-text.js
+index 6934dc529bf94feed37afdf95633e4f36c6aad32..eabc2cb72a9288eff66389c1727e0b08aacb2323 100644
+--- a/build/measure-text.js
++++ b/build/measure-text.js
+@@ -1,4 +1,8 @@
+ import widestLine from 'widest-line';
++// Bounded: every distinct string Ink measures (each streamed partial, each status line, each wrap
++// width) is a new key, so an unbounded cache grows for as long as the app runs. The oldest entry
++// goes first; the strings on screen now are measured again at once and stay cached.
++const maxCachedTexts = 1000;
+ const cache = new Map();
+ const measureText = (text) => {
+     if (text.length === 0) {
+@@ -15,6 +19,9 @@ const measureText = (text) => {
+     const height = text.split('\n').length;
+     const dimensions = { width, height };
+     cache.set(text, dimensions);
++    if (cache.size > maxCachedTexts) {
++        cache.delete(cache.keys().next().value);
++    }
+     return dimensions;
+ };
+ export default measureText;

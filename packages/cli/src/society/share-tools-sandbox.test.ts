@@ -155,6 +155,20 @@ describe("the share-tools sandbox (SOC-N2-b)", () => {
     expect(kernelOnly).toEqual([]);
   });
 
+  it("on Linux no kernel layer is claimed, even where core's Landlock is available: it confines writes only and is not applied", async () => {
+    const spawned: SandboxRunCommand[] = [];
+    const node24 = societyShareToolsSandbox({ root, home, platform: "linux", hasExecutable: () => true, warn: () => {}, spawn: recording(spawned, answers("24.11.0", false)) });
+    const found = await node24.confinement();
+    expect(found).toMatchObject({ kernel: "none", reads: "sandbox-dir", network: "on", protectedHomePaths: [] });
+    expect(found.kernelReason).toContain("macOS (seatbelt) only");
+    await node24.run({ command: "node", args: ["a.mjs"] });
+    expect(spawned.at(-1)).toMatchObject({ command: "node", args: ["--permission", `--allow-fs-read=${root}`, "a.mjs"] });
+
+    const bare = societyShareToolsSandbox({ root, home, platform: "linux", hasExecutable: () => true, nodePermission: false });
+    expect(await bare.confinement()).toMatchObject({ kernel: "none", reads: "unconfined" });
+    await expect(bare.run({ command: "node", args: ["a.mjs"] })).rejects.toThrow(/Refused to run a team member's tool code/);
+  });
+
   it("on macOS a quote or backslash in home disables seatbelt and older Node reports HAS network", async () => {
     for (const suffix of ['"quoted', "\\backslash"]) {
       const spawned: SandboxRunCommand[] = [];

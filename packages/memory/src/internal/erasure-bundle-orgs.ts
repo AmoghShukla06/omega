@@ -1,5 +1,5 @@
 /**
- * OME-69 v3.8c (fi-security F5, record ca4024d9): whether the records and log entries an erase reads carry an organization anywhere inside
+ * v3.8c (fi-security F5, record ca4024d9): whether the records and log entries an erase reads carry an organization anywhere inside
  * them, not only in their top-level `orgId`.
  *
  * The single-organization exception (ruling 7d30adbf, condition 1) is off as soon as ANY record or logged snapshot the erase reads carries

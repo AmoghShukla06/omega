@@ -15,11 +15,14 @@ export async function main() {
     const { requests } = await withReplay({ exchanges: [search, reply] }, () => example(hook));
     const second = requests[1]!;
     const choice = second.body.tool_choice;
-    const added = second.view.messages.slice(1).map((message) => `${message.role} "${message.text}"`);
-    const notice = /\[FINAL RESPONSE REQUIRED\]/.test(second.view.system);
+    const added = second.view.messages
+      .slice(1)
+      .filter((message) => message.role !== "developer")
+      .map((message) => `${message.role} "${message.text}"`);
+    const notice = second.view.messages.some((message) => message.role === "developer" && message.text.startsWith("[FINAL RESPONSE REQUIRED]"));
     lines.push(`${hook}: request 2 tool_choice ${choice === undefined ? "not set" : JSON.stringify(choice)}`);
     if (added.length > 0) lines.push(`${hook}: request 2 adds ${added.join("; ")}`);
-    if (notice) lines.push(`${hook}: request 2 system prompt adds [FINAL RESPONSE REQUIRED]`);
+    if (notice) lines.push(`${hook}: request 2 adds a developer message: [FINAL RESPONSE REQUIRED]`);
   }
   for (const line of lines) console.log(line);
   return lines;

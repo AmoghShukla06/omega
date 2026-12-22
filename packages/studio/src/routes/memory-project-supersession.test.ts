@@ -1,4 +1,4 @@
-// OME-1160: GET /studio/v1/memory/records marks a corrected fact. A record that a later record of the same tenant replaces
+// GET /studio/v1/memory/records marks a corrected fact. A record that a later record of the same tenant replaces
 // (the newer record's `metadata.supersedes`, as memory_remember's `replaces`, the run memory PATCH and omega chat's remember
 // write it) answers `supersededBy`, and the newer one `supersedes`; both stay in the default read. A store without
 // corrections answers the bytes of its records with no mark, and a link from another tenant names no id. Deterministic fixture: an
@@ -31,7 +31,7 @@ async function serve(projectMemory: MemoryStore) {
 
 const dana = { scope: "user" as const, ownerId: "dana", workspaceId: "ws-demo", tags: ["user-fact", "conversation"], importance: 0.9 };
 
-describe("project memory records mark a corrected fact (OME-1160)", () => {
+describe("project memory records mark a corrected fact", () => {
   it("answers supersededBy on the older record and supersedes on the newer, and keeps both", async () => {
     const store = new InMemoryMemoryStore();
     const lisbon = await store.put({ ...dana, content: "Dana lives in Lisbon.", metadata: { sessionId: "s1" } });

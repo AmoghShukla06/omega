@@ -1,4 +1,4 @@
-// OME-40 step 1 (token), behind omega serve started with --token-file .omega/serve/token --create-token-file: a wrong token
+// step 1 (token), behind omega serve started with --token-file .omega/serve/token --create-token-file: a wrong token
 // pasted on the first card reaches the rejected card at once, with omega serve's refusal and where the right token is (the
 // token file the server reads and a command that prints it); the right token from that file then opens Studio. No token
 // shows on the page. Chromium at 1440x900 and 390x844 (touch), the built omega serve running the Studio fixture project;

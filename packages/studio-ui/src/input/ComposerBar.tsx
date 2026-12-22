@@ -33,13 +33,15 @@ export interface ComposerBarProps {
   readonly phase: Exclude<ComposerPhase, { kind: "idle" } | { kind: "running" }>;
   readonly onCancel: () => void;
   readonly onContinue: () => void;
+  /** Opens Edit state and fork from a paused turn when available. */
+  readonly onEditStateAndFork?: (() => void) | undefined;
   readonly busy: boolean;
   readonly problem: string | undefined;
   /** Another control holds the conversation's one filled button (story/primary.ts): Continue is not filled then. */
   readonly secondary?: boolean;
 }
 
-export function ComposerBar({ agent, phase, onCancel, onContinue, busy, problem, secondary = false }: ComposerBarProps): ReactElement {
+export function ComposerBar({ agent, phase, onCancel, onContinue, onEditStateAndFork, busy, problem, secondary = false }: ComposerBarProps): ReactElement {
   const variant = secondary ? "secondary" : "primary";
   // A caller whose list refuses running cannot stop the waiting turn either: Stop is off with the reason as its title (the
   // decision card above says it as a line), and nothing asks him for the decision. A bridged pause's Continue and Stop are
@@ -66,6 +68,10 @@ export function ComposerBar({ agent, phase, onCancel, onContinue, busy, problem,
           <div className="composer-foot">
             <button type="button" className="button" data-variant="secondary" onClick={pauseRefused === null ? onCancel : undefined} data-testid="run-stop"
               title={pauseRefused ?? "Stop this turn (⌘.)"} {...(pauseRefused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>
+            {onEditStateAndFork !== undefined && (
+              <button type="button" className="button" data-variant="secondary" onClick={pauseRefused === null ? onEditStateAndFork : undefined} data-testid="run-edit-state-fork" disabled={busy}
+                title={pauseRefused ?? "Edit state and fork"} {...(pauseRefused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Edit state and fork</button>
+            )}
             <button type="button" className="button" data-variant={variant} onClick={pauseRefused === null ? onContinue : undefined} data-testid="run-action" aria-busy={busy} disabled={busy}
               title={pauseRefused ?? "Continue (⌘↵)"} {...(pauseRefused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Continue</button>
           </div>

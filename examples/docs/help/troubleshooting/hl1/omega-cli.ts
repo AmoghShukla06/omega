@@ -278,11 +278,16 @@ export function withoutHostSandboxRow(args: readonly string[], stdout: string): 
   const lines = stdout.split("\n");
   const kept = lines.filter((line) => !line.startsWith(`    ▲ ${HOST_SANDBOX_LABEL} · `));
   if (kept.length === lines.length) return stdout;
+  // With no warning left, the footer is the one the CLI prints for a run with no warnings: the unverified-key line
+  // when the AI connection row found a key it did not check with the vendor, else "✓ all good"
+  // (packages/cli/src/doctor/doctor-command.ts, runDoctorCommand).
+  const unverified = kept.some((line) => /^ +✓ AI connection · .*not checked/u.test(line));
+  const clean = unverified ? "✓ local checks passed (API key unverified — run `omega doctor --online` to verify)" : "✓ all good";
   return kept.map((line) => {
     const footer = /^( +)▲ \d+ warnings?: (.*)\.( Next: .*)?$/u.exec(line);
     if (footer === null) return line;
     const names = footer[2]!.split(", ").filter((name) => name !== HOST_SANDBOX_LABEL);
-    if (names.length === 0) return `${footer[1]}✓ all good`;
+    if (names.length === 0) return `${footer[1]}${clean}`;
     return `${footer[1]}▲ ${names.length} warning${names.length === 1 ? "" : "s"}: ${names.join(", ")}.${footer[3] ?? ""}`;
   }).join("\n");
 }

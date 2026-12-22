@@ -270,9 +270,9 @@
       "packages/cli/src/agent-platform-tools.ts:220-228": [{ "text": "/** The environment variable that turns browser file uploads off. */", "sha": "1e085d1c42f8" }],
       "packages/cli/src/chat/browser-upload-attachments.ts:129-148": [{ "text": "export function registerTurnUploadAttachments(", "sha": "ff0ebb757b23" }],
       "packages/cli/src/chat/browser-upload-attachments.ts:71-110": [{ "text": "export function createChatUploadAttachmentStore(options: ChatUploadAttachmentStoreOptions = {}): ChatUploadAttachmentStore {", "sha": "d13a15071157" }],
-      "packages/core/src/permissions.ts:769-815": [{ "text": "* True when the tool needs a grant under these enforcement options. A tool without annotations never", "sha": "e7fc911b30c6" }],
+      "packages/core/src/permissions.ts:865-911": [{ "text": "* True when the tool needs a grant under these enforcement options. A tool without annotations never", "sha": "e7fc911b30c6" }],
       "packages/core/src/tool-contract.ts:215-240": [{ "text": "if (ref === \"#\") return root;", "sha": "ee56eac9b34f" }],
-      "packages/core/src/tool-contract.ts:50-66": [{ "text": "export interface SchemaValidationOptions {", "sha": "8050550ca336" }]
+      "packages/core/src/tool-contract.ts:50-66": [{ "text": "export interface SchemaValidationOptions {", "sha": "cad602822584" }]
     }
   }
 }

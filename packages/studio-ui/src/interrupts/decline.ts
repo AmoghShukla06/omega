@@ -1,4 +1,4 @@
-// Whether a decision declined what it was asked: one concern, pure. A reject declines; so does a respond (OME-842: the
+// Whether a decision declined what it was asked: one concern, pure. A reject declines; so does a respond (the
 // reviewer declines with an instruction, and the call or step does not run). Approve, answer and continue do not.
 
 import type { StudioInterruptDecision } from "@omega/studio-protocol/client";

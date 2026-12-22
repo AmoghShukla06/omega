@@ -305,7 +305,7 @@ export function turnFailureReason(text: string): string | undefined {
 }
 
 /**
- * A one-off note the controller shows in the status label rather than the transcript (OME-2555), such
+ * A one-off note the controller shows in the status label rather than the transcript, such
  * as `sleep-inhibitor: … unavailable — this machine may sleep during long turns.` It is not what the
  * turn is doing: the line keeps the phase it had and shows the note beside it for a few seconds, and
  * it is not data from the model (it never resets the silence clock).

@@ -12,7 +12,7 @@ function makeHint(content: string): Message {
   );
 }
 
-describe("OME-1280 Gemini consecutive user-text coalescing and EchoModelProvider protected-origin", () => {
+describe("Gemini consecutive user-text coalescing and EchoModelProvider protected-origin", () => {
   it("coalesces consecutive text-only user messages into a single user content in Vertex Gemini generate and stream", async () => {
     const bodies: unknown[] = [];
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

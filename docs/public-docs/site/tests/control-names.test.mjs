@@ -1,5 +1,5 @@
 /**
- * Each code block's controls name the block they act on (OME-994 r7, item 3).
+ * Each code block's controls name the block they act on (r7, item 3).
  *
  * A page with five code blocks used to offer five buttons named "Copy code": a screen reader's
  * list of controls could not tell them apart. The built page names each block after its file

@@ -15,6 +15,7 @@ Run agents on machines you control. Start with [Host Omega yourself](self-hostin
 | A Telegram bot run as a service | [Run a messaging bot](gateway-bot.md) | `examples/docs/deploy/gateway-bot/bot.test.ts` |
 | The built-in agent in a browser | [Run the local web GUI](web-gui.md) | `examples/cookbook/72-local-web-gui/` |
 | Several nodes, with at most one writing for each tenant at a time | [Run several nodes](multinode.md) | `examples/cookbook/73-multinode-tenant-lease/` |
+| A single packaged agent on Kubernetes (`omega serve`) | [Serve your own agent on Kubernetes](kubernetes-serve.md) | `examples/docs/deploy/kubernetes-serve/check-manifests.test.ts` |
 | The multinode node as a Kubernetes replica set | [Deploy on Kubernetes](kubernetes.md) | `examples/docs/deploy/kubernetes/check-manifests.test.ts` |
 | Memory files backed up, checked and restored | [Operate memory stores](memory-operations.md) | `examples/docs/deploy/memory-operations/drill.test.ts` |
 
@@ -39,6 +40,7 @@ To pause new runs and cancel active ones, see [stop and resume](deployment-opera
 - [Deployment environments](docker-environments.md#deployment-environments): Separate staging and production deployments on one Docker host.
 - [Deploy a LangGraph.js project](frameworks/langgraph-js.md#deploy-a-langgraphjs-project): Build and serve a graph your project configuration selects.
 - [Run the built image on your own runtime](run-the-image.md): Docker, VM and orchestrator setup for `omega deploy build`.
+- [Serve your own agent on Kubernetes](kubernetes-serve.md): single-replica Deployment.
 - [Custom routes reference](custom-routes-reference.md): Declaration fields, handler and middleware signatures, HTTP limits.
 - [Embed an agent in a Node server](embed-in-a-node-server.md): Answer questions over HTTP from your own service.
 - [Run a messaging bot](gateway-bot.md): A Telegram bot as a service, with a clean stop and restart.

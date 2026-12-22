@@ -65,7 +65,7 @@ export interface ChatCompactArgs {
 }
 
 /**
- * OME-1135 S5: the estimates behind a fold that was kept out because the summary would not shrink the
+ * S5: the estimates behind a fold that was kept out because the summary would not shrink the
  * transcript. A symbol key, so the --json receipt carries the same fields as a plain refusal.
  */
 export const COMPACT_KEPT_TURNS: unique symbol = Symbol("omega.compact.keptTurns");
@@ -84,7 +84,7 @@ export const COMPACT_TRANSCRIPT_HEADER = "Older turns (reference material):";
 export const COMPACT_TOO_SHORT_REASON = "the turns to fold are too short to summarize";
 
 /**
- * OME-1135 S5: the folded span, in estimated tokens, below which /compact (manual or automatic) makes no
+ * S5: the folded span, in estimated tokens, below which /compact (manual or automatic) makes no
  * summary call. It is the summary request's own overhead, the part that does not grow with the span:
  * the helper system line (28), the line that opens the folded turns with its turn count (17), the summary
  * prompt with its token target (98), and the header and fence the summary row is written under (54).
@@ -151,7 +151,7 @@ export interface ChatCompactReceipt {
     readonly keepMessages: number;
     readonly overBudget: boolean;
     /**
-     * OME-1135 S5: the same split in turns (a user turn and its replies; a summary row adds the turns it
+     * S5: the same split in turns (a user turn and its replies; a summary row adds the turns it
      * folded). A side is left out when it holds a summary saved without its count.
      */
     readonly summarizeTurns?: number;
@@ -456,7 +456,7 @@ function formatCompactArgumentError(error: CompactArgumentError, workflow?: Chat
   ].join("\n");
 }
 
-/** OME-1135: the folded span in plain words, `3 earlier turns` (the folded range when recorded, else the plan's count). */
+/** the folded span in plain words, `3 earlier turns` (the folded range when recorded, else the plan's count). */
 function foldedTurnsPhrase(receipt: ChatCompactReceipt): string {
   const folded = receipt.folded?.fromTurn !== undefined && receipt.folded.toTurn !== undefined ? receipt.folded.toTurn - receipt.folded.fromTurn + 1 : receipt.plan.summarizeTurns;
   return folded === undefined ? "the earlier turns" : `${folded} earlier turn${folded === 1 ? "" : "s"}`;
@@ -474,7 +474,7 @@ function planTurns(plan: ContextCompactionPlan): { summarizeTurns?: number; keep
   };
 }
 
-/** OME-1135: the turns a fold keeps as written, `the last 4 turns` (`the last turn`, `the recent turns` when not known). */
+/** the turns a fold keeps as written, `the last 4 turns` (`the last turn`, `the recent turns` when not known). */
 function keptTurnsPhrase(plan: ChatCompactReceipt["plan"]): string {
   const kept = plan.keepTurns;
   return kept === undefined ? "the recent turns" : kept === 0 ? "no recent turns" : kept === 1 ? "the last turn" : `the last ${kept} turns`;
@@ -554,7 +554,7 @@ export function buildCompactReceipt(input: {
           folded: {
             messages: input.plan.toSummarize.length,
             ...((): { fromTurn: number; toTurn: number } | Record<string, never> => {
-              // A summary row from an earlier fold counts the turns it holds, not as one turn (OME-989 S7).
+              // A summary row from an earlier fold counts the turns it holds, not as one turn (S7).
               const userTurns = turnsFoldedBy(input.plan.toSummarize);
               return userTurns !== undefined && userTurns > 0 ? { fromTurn: 1, toTurn: userTurns } : {};
             })()
@@ -599,7 +599,8 @@ export function landCompactionOnLiveHistory(
   snapshot: readonly Message[],
   summary: Message,
   keep: readonly Message[],
-  requireSavings = false
+  requireSavings = false,
+  onReplace?: (candidate: readonly Message[]) => void
 ): "stale" | "no-savings" | { estTokensBefore: number; estTokensAfter: number } {
   if (history.length < snapshot.length || snapshot.some((message, index) => history[index] !== message)) {
     return "stale";
@@ -609,6 +610,7 @@ export function landCompactionOnLiveHistory(
   if (requireSavings && estTokensAfter >= estTokensBefore) return "no-savings";
   history.length = 0;
   history.push(...candidate);
+  onReplace?.(candidate);
   return { estTokensBefore, estTokensAfter };
 }
 
@@ -630,7 +632,7 @@ export function estimateCompactionOnLiveHistory(
   return estimateCompactionCandidate(history, compactionCandidate(history, snapshot, summary, keep));
 }
 
-/** OME-1135 S5: the token target the summary request states, below the size of the turns it folds. */
+/** S5: the token target the summary request states, below the size of the turns it folds. */
 export function compactSummaryTokenTarget(foldedTokens: number): number {
   return Math.max(1, Math.floor(foldedTokens / 2));
 }
@@ -681,7 +683,7 @@ export function buildCompactPrompt(
   strategyInstruction = ""
 ): string {
   const extra = instructions.trim();
-  // OME-1135 S5: a summary is worth folding only when it is shorter than the turns it replaces.
+  // S5: a summary is worth folding only when it is shorter than the turns it replaces.
   const target = foldedTokens !== undefined && Number.isFinite(foldedTokens) && foldedTokens > 0
     ? `The folded turns come to about ${Math.round(foldedTokens)} tokens; keep the summary under about ${compactSummaryTokenTarget(foldedTokens)} tokens so it is shorter than they are.`
     : "";
@@ -712,15 +714,15 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
   const kept = receipt[COMPACT_KEPT_TURNS];
   if (receipt.status === "refused" && kept !== undefined) {
     if (kept.kind === "too-short") {
-      // OME-1135 S5: the span is below the floor, so no summary call was made; the turns stay as they were.
+      // S5: the span is below the floor, so no summary call was made; the turns stay as they were.
       return `\n  /compact: kept the turns: ${turnsWord(kept.turns)} (~${kept.foldedTokens} tokens) ${kept.turns === 1 ? "is" : "are"} too short to summarize\n`;
     }
-    // OME-1135 S5: one line when the summary would not shrink the transcript; the turns stay as they were.
+    // S5: one line when the summary would not shrink the transcript; the turns stay as they were.
     return `\n  /compact: kept the turns: a summary of ${turnsWord(kept.turns)} would not be shorter (~${kept.estTokensAfter} vs ~${kept.estTokensBefore} tokens)\n`;
   }
   const lastTurn = receipt.workflow !== undefined ? [`    last turn   : ${formatWorkflowCockpitSummaryForUser(receipt.workflow)}`] : [];
   const focus = receipt.request.instructions !== undefined ? [`  Focus: ${receipt.request.instructions}`] : [];
-  // OME-1135: human output says what was folded, what stays, the size, and where to see it; --json keeps every field.
+  // human output says what was folded, what stays, the size, and where to see it; --json keeps every field.
   if (receipt.status === "cancelled" || receipt.status === "refused") {
     return [
       "",
@@ -756,7 +758,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
 }
 
 /**
- * OME-1281: `--keep-recent <n>` (and its alias `--keep <n>`) keeps the last n TURNS as written. A turn is a
+ * `--keep-recent <n>` (and its alias `--keep <n>`) keeps the last n TURNS as written. A turn is a
  * row that opens one (a user row that is neither a summary nor a steering row, see opensTranscriptTurn) and
  * every row after it up to the next one, so its replies and tool rows stay with it. The parse marks the
  * count with `keepRecentUnit: "turns"`. Bare `/compact` keeps the last DEFAULT_KEEP_RECENT messages, the
@@ -768,7 +770,7 @@ export interface ChatCompactArgs {
 }
 
 /**
- * OME-1281: the message count core's planner keeps (its `keepRecent` counts messages) for these args. With a
+ * the message count core's planner keeps (its `keepRecent` counts messages) for these args. With a
  * turn count it is every row from the row that opens the n-th last turn, so the cut falls on a turn's first
  * row. When the history holds n turns or fewer, everything is kept: a span before them holds no turn of its
  * own (an earlier summary at most), so there is nothing to fold. `0` keeps no row.

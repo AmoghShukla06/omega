@@ -201,6 +201,16 @@ describe("MessageLine — tool card (ST2b/ST2c)", () => {
     expect(frame).toContain("(0.8s)");
   });
 
+  it("shows the trusted remote execution target on a settled tool card", () => {
+    const { lastFrame } = render(
+      <MessageLine
+        theme={defaultTuiTheme}
+        message={{ id: "remote-tool", role: "tool", text: "", tool: { name: "terminal_exec", state: "ok", detail: "pwd", output: "/workspace", executionTarget: "https://workspace.example" } }}
+      />
+    );
+    expect(lastFrame() ?? "").toContain("on remote workspace https://workspace.example");
+  });
+
   it("renders status-organ JSON as a readable capability board instead of raw payload", () => {
     const output = JSON.stringify({
       organism: {

@@ -31,13 +31,14 @@ export interface PlanSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getHistory: () => Message[];
+  readonly appendHistory?: (...messages: Message[]) => void;
   readonly runModel: (input: string, history: readonly Message[]) => Promise<RunOutput>;
   readonly confirmStep: (request: ChatPlanStepConfirm, json: boolean) => Promise<ChatPlanStepDecision>;
   readonly persistTranscript: (history: Message[]) => Promise<void>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /** The running command's stop signal (the TUI's Esc); the executor quits the plan when it fires. */
   readonly getSignal?: () => AbortSignal | undefined;
-  /** OME-2200: the live session id and the workspace; with both, every drafted plan is saved as a Markdown file (plan-file.ts). */
+  /** the live session id and the workspace; with both, every drafted plan is saved as a Markdown file (plan-file.ts). */
   readonly getSessionId?: () => string;
   readonly workspaceRoot?: string;
   /** The environment the editor command is read from (`$VISUAL`, `$EDITOR`). */
@@ -178,7 +179,7 @@ async function executeReviewedPlan(
     const stepRun = await input.runModel(stepInput, input.getHistory());
     const text = contentToText(stepRun.content).trim();
     const history = input.getHistory();
-    history.push(
+    (input.appendHistory ?? ((...messages: Message[]) => history.push(...messages)))(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );
@@ -246,7 +247,7 @@ function parsePlanCommand(input: Pick<PlanSlashCommandInput, "json">, line: stri
   };
 }
 
-/** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file (OME-2200). */
+/** `/plan edit`, `/plan run` and `/plan show`: the session's saved plan file. */
 async function runSavedPlanCommand(input: PlanSlashCommandInput, subcommand: "edit" | "run" | "show", planJson: boolean): Promise<void> {
   const sessionId = input.getSessionId!();
   const workspaceRoot = input.workspaceRoot!;

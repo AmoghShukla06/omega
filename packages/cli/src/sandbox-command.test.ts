@@ -47,6 +47,27 @@ describe("omega sandbox", () => {
     }
     expect(f.seen).toEqual([]);
   });
+  it("shows focused subcommand help for <action> --help, help <action>, and flags before <action>", async () => {
+    const f = await fixture();
+    const execHelp = await f.run(["exec", "--help"], { env: {} });
+    expect(execHelp.code).toBe(0);
+    expect(execHelp.text).toContain("omega sandbox exec <sandboxId>");
+    expect(execHelp.text).toContain("Allowed flags: --provider, --json, --cwd, --timeout");
+    expect(execHelp.text).not.toContain("omega sandbox warm-pool");
+
+    const helpFiles = await f.run(["help", "files"], { env: {} });
+    expect(helpFiles.code).toBe(0);
+    expect(helpFiles.text).toContain("omega sandbox files ls|read|write|upload|download|rm");
+    expect(helpFiles.text).toContain("Allowed flags: --provider, --json, --content, --recursive");
+    expect(helpFiles.text).not.toContain("omega sandbox warm-pool");
+
+    const prefixed = await f.run(["--provider", "omega", "tunnel", "-h"], { env: {} });
+    expect(prefixed.code).toBe(0);
+    expect(prefixed.text).toContain("omega sandbox tunnel <sandboxId> --port <1..65535>");
+    expect(prefixed.text).toContain("Allowed flags: --provider, --json, --port");
+    expect(prefixed.text).not.toContain("omega sandbox auth-proxy");
+    expect(f.seen).toEqual([]);
+  });
   it("lists both configured providers with correct auth and owner filters", async () => {
     const f = await fixture(), r = await f.run(["list"]);
     expect(r).toEqual({ code: 0, text: "box-1  e2b  running  2026-11-16T00:00:00Z\nbox-2  daytona  started  -\n" });
@@ -204,7 +225,7 @@ describe("omega sandbox", () => {
     const r = await f.run(["list"]); expect(r.code).toBe(1); expect(r.text).not.toContain("box-1");
   });
 
-  it("OME-1708: surfaces structured server refusal code/message on 409/503/404 and lists processes via GET /processes", async () => {
+  it("surfaces structured server refusal code/message on 409/503/404 and lists processes via GET /processes", async () => {
     const sbxId = "sbx_000000000000000000000001";
     const omegaEnv = { FUTUREAGI_OMEGA_API_KEY: "fixture-omega-key" };
     const f = await fixture((url) => {

@@ -1,4 +1,4 @@
-// OME-973: a fork of a fork shows the input it ran with. Run 1 asks "Cancel order 7, please."; fork A edits the Input
+// a fork of a fork shows the input it ran with. Run 1 asks "Cancel order 7, please."; fork A edits the Input
 // step to order 8; fork B forks fork A after Support (editing Support, not Input), so B's Input step is A's, taken over
 // as it was (output: order 8). The turn's question, the header crumb and the composer's input (shownInput) all read
 // order 8 on fork B, wherever in the fork chain the edit was made, and never the turn's first question.
@@ -73,7 +73,7 @@ function turnProps(view: StudioRunView, version: TurnVersion, parentInput: unkno
     onRetryPlan: () => undefined };
 }
 
-describe("a fork of a fork shows the input it ran with (OME-973)", () => {
+describe("a fork of a fork shows the input it ran with", () => {
   it("the input: fork B, which forked the edited fork A at a later step, ran with order 8", () => {
     expect(shownInput(forkA)).toBe(EDITED);
     expect(shownInput(forkB)).toBe(EDITED);

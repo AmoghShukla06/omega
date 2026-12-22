@@ -1,4 +1,4 @@
-// OME-842: what a decision entry of the run record holds of the reviewer's content, pure. A respond decision's entry
+// what a decision entry of the run record holds of the reviewer's content, pure. A respond decision's entry
 // carries the instruction the agent read (`detail.response`), and an approve with edits the arguments it ran with
 // (`detail.edits`), when Studio records content. With capture off the entry withholds them and marks the fields
 // (`responseWithheld` / `editsWithheld`). The run record distinguishes recorded content from a withheld value.

@@ -139,7 +139,7 @@ describe("an empty project", () => {
     expect(html).not.toContain('data-testid="found-framework"');
   });
 
-  it("OME-1567: card and NOT_YET list agree on 'not bundled' scoping for CrewAI and OpenAI Agents, TypeScript LangGraph, and --debug-port", () => {
+  it("card and NOT_YET list agree on 'not bundled' scoping for CrewAI and OpenAI Agents, TypeScript LangGraph, and --debug-port", () => {
     const html = renderToStaticMarkup(<EmptyProject project="crew-sample" />);
     const shown = text(html);
     expect(shown).toContain("OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.");

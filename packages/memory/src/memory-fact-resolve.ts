@@ -766,12 +766,12 @@ type CardinalitySource = "label-single" | "label-multi" | "inferred-single" | "i
 /**
  * Decide one group's cardinality and where the decision came from.
  *
- * Research ruling (OME-1337 unlabeled cardinality default, binding): "Most remembered attributes are
+ * Research ruling (unlabeled cardinality default, binding): "Most remembered attributes are
  * single-valued, and updates often come with no replacement wording ('I moved to Austin' after 'I live
  * in Denver'). (a) An extractor label wins (single or multi). (b) Unlabeled: MULTI only when several
  * distinct values are asserted together in the SAME cited record or sentence (an enumeration such as
  * 'my kids are A and B'); otherwise SINGLE, where the newest by the existing provenance order is
- * current and older values are superseded, with the OME-1338 conflict rules on top. (c) The extractor
+ * current and older values are superseded, with the conflict rules on top. (c) The extractor
  * prompt asks for cardinality on every group. (d) A value-free per-query diagnostic counts groups by
  * cardinality source."
  *
@@ -1338,7 +1338,7 @@ function linkIds(value: unknown): string[] {
 
 /**
  * Whether a sourced/unsourced pair (`unverified source`) is settled so the newest value is current.
- * Research ruling (OME-1338): "Sourced vs unsourced stays contested by default with the same two exits as
+ * Research ruling: "Sourced vs unsourced stays contested by default with the same two exits as
  * cross-source: an explicit supersedes link or a shared actor/writer identity; no event-time exit, because an
  * unsourced claim's event time cannot be checked." So this reads the link and the writer identity only, not
  * the claims' stated event times.
@@ -1355,7 +1355,7 @@ function unverifiedSourceSettled(
 // include sessionId, to mirror memory-supersession.ts sameTenant: a link written in one session settles a record
 // from another session of the same scope, owner, org, workspace and agent.
 
-// Research ruling (OME-1338 follow-up 2): "Keep explicitSourceIdentity exactly as is (a principal field must NOT
+// Research ruling (follow-up 2): "Keep explicitSourceIdentity exactly as is (a principal field must NOT
 // make a record sourced). For the shared-writer check ONLY, an unsourced record's writer falls back to its
 // principal: the session owner or user id the store already records. Exit (b) fires only when that equals the
 // sourced record's actor/writer identity (source.actor / ingest.actor / provenance.writerAgentId), under the same
@@ -1393,7 +1393,7 @@ function recordPrincipal(record: MemoryRecord): string | undefined {
   return ownerId === undefined ? undefined : canonicalKey(ownerId);
 }
 
-// Research ruling (OME-1338 follow-up 3): "Apply the same principal fallback in mixedDatingUnsettled's same-writer
+// Research ruling (follow-up 3): "Apply the same principal fallback in mixedDatingUnsettled's same-writer
 // check, and only there, keeping that rule's existing condition: the group resolves newest-wins only when one
 // principal wrote every claim AND record order does not contradict any stated event order. Keep it contested when
 // a different principal or a sourced third party is involved, when the tenancy fields differ, or when the undated
@@ -1426,14 +1426,14 @@ function mixedDatingSameWriter(
   return compareProvenanceAsc(dated, undated) < 0;
 }
 
-// Research ruling (OME-1338 follow-up, multi-valued sets, 12-01; binding): "Mirror OME-1338 at the level of the SET.
-// (a) Same source, or a shared writer under OME-1338's principal rule: the NEWEST enumeration is the current set;
+// Research ruling (follow-up, multi-valued sets, 12-01; binding): "Mirror at the level of the SET.
+// (a) Same source, or a shared writer under's principal rule: the NEWEST enumeration is the current set;
 // values of older enumerations not in it are superseded (same-source newest-is-current). (b) Different sources, no
 // supersedes link, no shared writer: equal sets -> current, no flag; different sets -> 'conflicting (cross-source)'
 // listing each source's set with its citation, plus 'agreed: <intersection>' when the intersection is non-empty.
-// [The union is not presented as current.] (c) A sourced vs an unsourced enumeration: as OME-1338's
+// [The union is not presented as current.] (c) A sourced vs an unsourced enumeration: as's
 // unverified-source rule: contested by default, with the same two exits (explicit supersedes link, or shared
-// principal). (d) An enumeration and a single-value claim on the same key: OME-1337's label/co-assertion rule
+// principal). (d) An enumeration and a single-value claim on the same key:'s label/co-assertion rule
 // decides cardinality first, then (a)-(c). FactResolveDiagnostics gains per-query counts of multi-valued groups by
 // outcome: multiValuedCurrent, multiValuedConflicting, multiValuedSuperseded (value-free)."
 
@@ -1445,7 +1445,7 @@ interface SetEnumeration {
   readonly recordId: string;
   /** The record's distinct values, in extraction order. */
   readonly claims: readonly OrderedClaim[];
-  /** Stands for the whole set in the OME-1338 checks: the record's provenance, `valueKey` set to the set's key. */
+  /** Stands for the whole set in the checks: the record's provenance, `valueKey` set to the set's key. */
   readonly rep: OrderedClaim;
 }
 
@@ -1453,8 +1453,8 @@ interface SetEnumeration {
  * Conflict rules for a current-state multi-valued group at the level of the set (ruling quoted above).
  *
  * An enumeration is a cited record whose claims co-assert two or more distinct values of the group (the
- * co-assertion test of OME-1337, so transition wording and nested values do not count). With fewer than two
- * enumerations this returns `undefined` and the group lists every distinct value as current (OME-1337). With two
+ * co-assertion test of so transition wording and nested values do not count). With fewer than two
+ * enumerations this returns `undefined` and the group lists every distinct value as current. With two
  * or more, each enumeration is one set and currentIntentConflictReason decides between the sets exactly as it
  * decides between single values: the newest set against each older distinct set, with the same exits (a strictly
  * later stated event time or a shared actor/writer identity for distinct sources; a supersedes link for both; the
@@ -1580,7 +1580,7 @@ function resolveMultiValuedSets(input: {
   };
 }
 
-// ---- OME-1339: trim a resolved-facts section group by group to fit a token budget ----
+// ---- trim a resolved-facts section group by group to fit a token budget ----
 
 /** Drop rank of one resolved group: 0 = current-intent group for the question's subject (kept longest, single or multi-valued), 1 = other group for the subject, 2 = the rest. */
 function resolvedGroupDropRank(group: ResolvedFactGroup, queryTokens: ReadonlySet<string>): number {

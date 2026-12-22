@@ -68,7 +68,7 @@ test("smallest: five failed cases, three trained, two held out, promoted", async
   assert.equal(receipt.trainerResult?.metadata?.synthetic, true);
 });
 
-test("smallest: the output ends with what improved, the gate that passed and the rollback (OME-128)", async (t) => {
+test("smallest: the output ends with what improved, the gate that passed and the rollback", async (t) => {
   const lines = captured(t);
   const receipt = await smallest();
   const [improved, gateLine, rollback] = lines.slice(-3);

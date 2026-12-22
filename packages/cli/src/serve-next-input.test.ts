@@ -1,4 +1,4 @@
-// OME-2619: the "Next:" line `omega serve` prints must run as printed. It used to send '"hello"' to every entry, so the
+// the "Next:" line `omega serve` prints must run as printed. It used to send '"hello"' to every entry, so the
 // Docker server's bundled support-desk sample (entry `support`, whose first step passes `input.message` to
 // lookup_order) failed at once with "input.message must be a string". The input now follows the entry's inputSchema.
 import { readFileSync } from "node:fs";
@@ -21,7 +21,7 @@ function handle(entries: readonly object[]): AgentServerHandle {
 
 const runnable = (entry: ManifestEntry) => ({ ...entry, label: entry.id, body: { agents: [], tools: [], fixture: {} } });
 
-describe("omega serve's Next line sends an input the entry accepts (OME-2619)", () => {
+describe("omega serve's Next line sends an input the entry accepts", () => {
   it("prints the Docker server's support entry with an object input carrying its first listed example", () => {
     const lines = serveStartLines(handle(SAMPLE.entries.map(runnable)), created);
     expect(lines).toContain(

@@ -110,6 +110,15 @@ describe("buildQuickHelp (pure)", () => {
 });
 
 describe("QuickHelp (Ink shell)", () => {
+  it("keeps every rendered row within a narrow terminal", () => {
+    const frame = render(
+      <QuickHelp theme={defaultTuiTheme} mode="busy" history={[]} commands={CATALOG} columns={40} onClose={() => {}} />
+    ).lastFrame() ?? "";
+    for (const line of frame.split("\n")) {
+      expect(line.length, line).toBeLessThanOrEqual(40);
+    }
+  });
+
   it("renders the state banner, keys, and the under-used commands", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={CATALOG} onClose={() => {}} />
@@ -197,7 +206,7 @@ describe("QuickHelp hands typing back to the composer", () => {
   });
 });
 
-describe("quick help follows the active keymap (OME-2202)", () => {
+describe("quick help follows the active keymap", () => {
   it("shows the rebound chord for the palette and history-search rows, and the defaults otherwise", () => {
     const rebound = resolveQuickHelpKeys(QUICK_HELP_IDLE_KEYS, keymapOf({ palette: "ctrl+o", "history-search": "meta+h" }));
     expect(rebound.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");

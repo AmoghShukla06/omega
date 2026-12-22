@@ -1,4 +1,4 @@
-// OME-1236: a model-written tool name (forge_tool's `capability`) is normalised to one valid identifier, or refused with a
+// a model-written tool name (forge_tool's `capability`) is normalised to one valid identifier, or refused with a
 // typed reason, and adoption, registration and the tool result all use that one final name.
 //
 // Live evidence (RSI journey g8): the model called forge_tool with "compute a refund deadline date". The forge adopted
@@ -62,7 +62,7 @@ function expectOneOutcome(out: Record<string, JsonValue>, engine: RuntimeToolFor
   }
 }
 
-describe("OME-1236: normaliseForgedToolName", () => {
+describe("normaliseForgedToolName", () => {
   it.each([
     ["compute a refund deadline date", "compute_a_refund_deadline_date"],
     ["  Compute a Refund-Deadline date!  ", "compute_a_refund_deadline_date"],
@@ -98,7 +98,7 @@ describe("OME-1236: normaliseForgedToolName", () => {
   });
 });
 
-describe("OME-1236: forge_tool with a model-written name", () => {
+describe("forge_tool with a model-written name", () => {
   it("a free-text name is normalised, adopted and registered under that name, and the result names it", async () => {
     const { engine, store } = fixture();
     const out = await forgeTool(engine, "compute a refund deadline date");
@@ -183,7 +183,7 @@ describe("OME-1236: forge_tool with a model-written name", () => {
   });
 });
 
-describe("OME-1236: in a run, the model forges under free text and calls the name it was given", () => {
+describe("in a run, the model forges under free text and calls the name it was given", () => {
   it("adoption implies registration in the run: the model's call of the reported name runs the forged tool", async () => {
     const { engine } = fixture();
     let turns = 0;

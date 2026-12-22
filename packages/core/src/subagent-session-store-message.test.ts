@@ -18,10 +18,10 @@ import {
 // A refused session keeps its code, refusal marker and plain message through a store's save and get, in memory and on disk.
 
 const dirs: string[] = [];
-const cleanups: (() => void)[] = [];
+const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 });
 });
 const tmp = async () => { const dir = await mkdtemp(path.join(tmpdir(), "omega-subagent-store-")); dirs.push(dir); return dir; };
 
@@ -49,17 +49,24 @@ function result(input: SubagentRunInput): SubagentRunResult {
 
 async function refusedBySupervisor(store: SubagentSessionStore): Promise<SubagentSessionRecord> {
   const waiting: (() => void)[] = [];
+  const started: string[] = [];
   const runner = {
     defaultTimeoutMs: 1000,
     run: (input: SubagentRunInput) => new Promise<SubagentRunResult>((resolve) => { waiting.push(() => resolve(result(input))); })
   } as unknown as CommandSubagentRunner;
   const supervisor = new SubagentSupervisor({ runner, store });
-  cleanups.push(() => { for (const resolve of waiting.splice(0)) resolve(); supervisor.dispose(); });
+  cleanups.push(async () => {
+    for (const resolve of waiting.splice(0)) resolve();
+    await Promise.allSettled(started.map((id) => supervisor.wait(id)));
+    supervisor.dispose();
+  });
   let parent: Record<string, string> = { runId: "root" };
   let session = await supervisor.start({ task: "t", profile, sandbox, parent });
+  started.push(session.id);
   for (let depth = 2; depth <= 4; depth += 1) {
     parent = { runId: "root", subagentSessionId: session.id };
     session = await supervisor.start({ task: "t", profile, sandbox, parent });
+    if (session.status !== "failed") started.push(session.id);
   }
   return (await store.get(session.id))!;
 }

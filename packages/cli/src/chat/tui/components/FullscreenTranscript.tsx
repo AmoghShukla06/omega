@@ -1,5 +1,5 @@
 import { Box, Text, type DOMElement } from "ink";
-import type { ReactNode, RefObject } from "react";
+import { memo, type ReactNode, type RefObject } from "react";
 import { fullscreenAboveHint, fullscreenBelowHint, type FullscreenWindow } from "../fullscreen-scroll.js";
 import type { WithTheme } from "../types.js";
 import { MessageLine } from "./MessageLine.js";
@@ -17,6 +17,7 @@ export interface FullscreenTranscriptProps extends WithTheme {
   readonly outputMax?: number;
   /** Render assistant replies as raw plain text (`--plain`). */
   readonly plain?: boolean;
+  readonly progressGrouping?: boolean;
 }
 
 /** The transcript's first/last-row hints: one row each, whatever the width. */
@@ -40,7 +41,7 @@ function Hint({ color, children }: { readonly color: string; readonly children: 
  * other (every third code line, `Done.` on the code box's border). Nothing inside the column may clip on
  * its own (`overflow`): Ink applies only the innermost clip.
  */
-export function FullscreenTranscript({ theme, window, regionRef, viewportRef, contentRef, columns, outputMax, plain = false }: FullscreenTranscriptProps) {
+export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, window, regionRef, viewportRef, contentRef, columns, outputMax, plain = false, progressGrouping = true }: FullscreenTranscriptProps) {
   const above = fullscreenAboveHint(window);
   const below = fullscreenBelowHint(window);
   return (
@@ -50,7 +51,7 @@ export function FullscreenTranscript({ theme, window, regionRef, viewportRef, co
         <Box ref={contentRef} position="absolute" width={columns} flexDirection="column" marginBottom={-window.offset}>
           {window.visible.map((message) => (
             <Box key={message.id} flexDirection="column" flexShrink={0}>
-              <MessageLine theme={theme} message={message} columns={columns} {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} />
+              <MessageLine theme={theme} message={message} columns={columns} fullscreen {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} {...(!progressGrouping ? { progressGrouping: false } : {})} />
             </Box>
           ))}
         </Box>
@@ -58,4 +59,4 @@ export function FullscreenTranscript({ theme, window, regionRef, viewportRef, co
       {below !== undefined ? <Hint color={theme.accent}>{below}</Hint> : null}
     </Box>
   );
-}
+});

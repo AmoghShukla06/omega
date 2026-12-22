@@ -54,7 +54,7 @@ function withEmbeddedRedacted(rows: MemoryOperation[], erasedId: string): string
 
 const rowsOf = async (store: SqliteMemoryStore, id: string): Promise<MemoryOperation[]> => (await store.listOperations(undefined, { allTenants: true })).filter((op) => op.memoryId === id);
 
-describe("an administrator's restore reduces only the erased record's own rows, not another organization's (SQLite r5, T-1)", () => { // OME-69 v3.8 fold: another organization's rows are left whole
+describe("an administrator's restore reduces only the erased record's own rows, not another organization's (SQLite r5, T-1)", () => { // v3.8 fold: another organization's rows are left whole
   for (const cite of ["before-erase", "after-erase"] as const) {
     for (const replaceOperations of [true, false]) {
       it(`Bo cites A1 ${cite}, replaceOperations ${replaceOperations}: Bo's audit rows keep his content, actor and metadata; only the embedded A1 object is redacted`, { timeout: 60_000 }, async () => {
@@ -74,7 +74,7 @@ describe("an administrator's restore reduces only the erased record's own rows, 
           expect(JSON.stringify(put)).toContain(BO_TEXT);
           expect(put.actorUserId).toBe(BO_ACTOR.userId);
           expect(put.actorAgentId).toBe(BO_ACTOR.agentId);
-          // OME-69 v3.8 fold (0537f419 V5 + fi-sec t51231 ruling): Bo's rows are globex's, so the restore's scrub writes none of them, the embedded
+          // v3.8 fold (0537f419 V5 + fi-sec t51231 ruling): Bo's rows are globex's, so the restore's scrub writes none of them, the embedded
           // A1-shaped objects included: they are counted, never written. Before the fold only those objects were rewritten.
           expect(JSON.stringify(after.slice(0, before.length)), "Bo's rows are byte-identical").toBe(JSON.stringify(before)); void withEmbeddedRedacted;
           expect(JSON.stringify(after)).not.toContain(ANA_TEXT);

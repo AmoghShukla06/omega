@@ -378,7 +378,7 @@ function gateScopeOf(binding: MemoryDocumentBinding): MemoryWriteCandidate["scop
 }
 
 /**
- * OME-963 (a). Screens each collected field string, whole value, with `gate`. A value the gate blocks for a SECRET-class
+ * (a). Screens each collected field string, whole value, with `gate`. A value the gate blocks for a SECRET-class
  * finding refuses the whole call with `MEMING_WRITE_BLOCKED` before anything is written; the error carries the field
  * class and the detector ids (`withheld: true` tells a feed to withhold the document's key, id and source URI). Personal
  * data and poison findings in a metadata field do not refuse here: secret refusal is what this screen adds.
@@ -426,9 +426,9 @@ function screenFieldStrings(gate: MemoryWriteGate, binding: MemoryDocumentBindin
 }
 
 /**
- * OME-963 (a): screens every stored string field of a document and its chunks other than the text (the id, title, tags,
+ * (a): screens every stored string field of a document and its chunks other than the text (the id, title, tags,
  * provenance including the source URI's query and fragment, caller metadata, binding, and each chunk's id, heading path,
- * tags, provenance and metadata), then (OME-963 b) the normalized views of the document text and of its chunks' texts
+ * tags, provenance and metadata), then (b) the normalized views of the document text and of its chunks' texts
  * joined, before any chunk is screened, extracted or written. Returns `gate` so the call sits where the gate is
  * resolved. Without a gate (`writeGate: false`) nothing is screened.
  */
@@ -501,10 +501,10 @@ function screenWholeTexts(gate: MemoryWriteGate, binding: MemoryDocumentBinding,
 }
 
 /**
- * OME-963 (a) and the whole-call rule for a conversation: screens every stored string field (conversation and session
+ * (a) and the whole-call rule for a conversation: screens every stored string field (conversation and session
  * ids, participant ids and names, turn ids, speakers and timestamps) and then every turn's content with the full gate,
  * before the first raw record is written, so a refusal in any turn or field stores no turn. Without a gate nothing is
- * screened. Then (OME-963 b) the normalized views of the turns' contents joined in order.
+ * screened. Then (b) the normalized views of the turns' contents joined in order.
  */
 export function screenConversationWhole(gate: MemoryWriteGate | undefined, binding: MemoryDocumentBinding, conversation: MemoryConversation): void {
   if (gate === undefined) return;
@@ -531,7 +531,7 @@ export function screenConversationWhole(gate: MemoryWriteGate | undefined, bindi
 }
 
 /**
- * OME-963 (b): the normalized views of a text the secret screen reads besides the text itself. Each view is a screen
+ * (b): the normalized views of a text the secret screen reads besides the text itself. Each view is a screen
  * input only; nothing derived here is stored. A credential split by formatting is contiguous again in one of them:
  *
  * 1. `folded`: NFKC (fullwidth letters and punctuation to ASCII), every format (Cf) and invisible character removed
@@ -1033,7 +1033,7 @@ export function normalizedSecretViews(text: string): string | undefined {
 }
 
 /**
- * OME-963 (b): screens the normalized views of each text with `gate`. A secret-class block refuses the whole call with
+ * (b): screens the normalized views of each text with `gate`. A secret-class block refuses the whole call with
  * a value-free `MEMING_WRITE_BLOCKED` (the detector ids and `normalized-view` only); views over the bound refuse with
  * `screen-bound`. Without a gate nothing is screened.
  */

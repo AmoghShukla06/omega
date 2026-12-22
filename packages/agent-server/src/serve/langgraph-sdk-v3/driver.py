@@ -171,7 +171,7 @@ async def unknown_thread():
     return {"stream/events": events, "input.respond": command}
 
 
-# --- The WebSocket transport (OME-1063) ---
+# --- The WebSocket transport ---
 
 
 def ws_transport(client, thread, key=KEY, **options):

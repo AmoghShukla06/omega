@@ -4,7 +4,9 @@ export { RUNTIME_ADAPTER_COMMANDS } from "./family-inventories/runtime-adapter.j
 import { RUNTIME_ADAPTER_COMMANDS } from "./family-inventories/runtime-adapter.js";
 export { RELEASE_COMMANDS } from "./family-inventories/release.js";
 import { RELEASE_COMMANDS } from "./family-inventories/release.js";
+export { FEATURES_COMMANDS } from "./family-inventories/features.js";
 export { MODEL_COMMANDS } from "./family-inventories/model.js";
+import { FEATURES_COMMANDS } from "./family-inventories/features.js";
 import { MODEL_COMMANDS } from "./family-inventories/model.js";
 export { WORKFLOW_COMMANDS } from "./family-inventories/workflow.js";
 import { WORKFLOW_COMMANDS } from "./family-inventories/workflow.js";
@@ -126,6 +128,7 @@ export const FAMILY_COMMAND_INVENTORIES: readonly FamilyCommandInventory[] = [
   MEMORY_COMMANDS,
   RUNTIME_ADAPTER_COMMANDS,
   RELEASE_COMMANDS,
+  FEATURES_COMMANDS,
   MODEL_COMMANDS,
   WORKFLOW_COMMANDS,
   DELEGATED_WORK_COMMANDS,

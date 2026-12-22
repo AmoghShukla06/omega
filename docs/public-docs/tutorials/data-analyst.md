@@ -650,7 +650,7 @@ The tests for both solutions are in `examples/docs/tutorials/data-analyst/challe
 
 > [!WARNING]
 > **Limits.**
-> - This page runs no code the model writes except SQL on a read-only connection: no pandas, no Python, no code-interpreter sandbox. If you add a shell tool for that, shell-write confinement is macOS only ([Sandboxed coding helper](../../../examples/cookbook/17-sandboxed-coding-helper/README.md)).
+> - This page runs no code the model writes except SQL on a read-only connection: no pandas, no Python, no code-interpreter sandbox. If you add a shell tool for that, shell-write confinement uses Seatbelt on macOS and Landlock on Linux 5.13+ ([Sandboxed coding helper](../../../examples/cookbook/17-sandboxed-coding-helper/README.md)).
 > - The check covers the chart's points only. Titles, axis labels and the answer's sentences are the model's words. The answer's figures rest on the instruction to quote only what `run_query` returned, and nothing checks them.
 > - The `viz` engine makes no PNG on the server: a browser draws it from the SVG.
 > - The built-in helper `buildDeliverableGemini` is Vertex AI only. Any `ModelProvider` writes the chart spec, as this page does with OpenAI and Anthropic.

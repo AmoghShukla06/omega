@@ -8,7 +8,7 @@ import { WORKER_EXIT_RUN_FAILED } from "./worker-exit-code.js";
 import { readStoreFile } from "../../../scripts/lib/store-text.mjs";
 
 /**
- * OME-906: `omega run --durable --no-mcp` saves the mode with the run, so the local `omega worker` that claims it
+ * `omega run --durable --no-mcp` saves the mode with the run, so the local `omega worker` that claims it
  * starts no MCP server for it and fails it when its spec names a tool only such a server provides. The harness is the
  * one of run-mcp.test.ts: a one-tool stdio server recorded with `omega mcp add orders ... --trusted`.
  */

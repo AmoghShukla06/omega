@@ -311,7 +311,7 @@ describe("/verify slash command live toggles and backwards compatibility", () =>
   });
 });
 
-describe("OME-2320: shell-written files and the diff stat outside Git", () => {
+describe("shell-written files and the diff stat outside Git", () => {
   it("counts lines added and removed like git diff --numstat", () => {
     expect(countLineDiff(null, "a\nb\n")).toEqual({ added: 2, removed: 0 });
     expect(countLineDiff("a\nb\n", null)).toEqual({ added: 0, removed: 2 });

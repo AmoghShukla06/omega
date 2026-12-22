@@ -114,7 +114,7 @@ export async function releaseInstallerProof({ releaseDir, bundle, work, sourceRo
     const greeter = path.join(home, "projects", "greeter");
     await check("omega init greeter writes a project on the published core library only", async () => {
       // The bundle's own core pin for this call only: an installed CLI's init refuses registry pins until the
-      // @future-agi packages are published (RL ruling b).
+      // @future-agi packages are published.
       const init = await omegaRun(["init", "greeter"], path.join(home, "projects"), { OMEGA_INIT_CORE_DEPENDENCY: version });
       const nextIdx = init.stdout.indexOf("Next:\n") >= 0 ? init.stdout.indexOf("Next:\n") : init.stdout.indexOf("Next commands");
       const nextCommands = nextIdx >= 0 ? init.stdout.slice(nextIdx) : "";

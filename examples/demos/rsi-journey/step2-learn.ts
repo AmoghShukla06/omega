@@ -1,5 +1,5 @@
 // STEP 2 of 5 - A failing tool gets a fallback the proposer chooses from the agent's registered tools.
-// Live fallback selection (OME-1164, packages/core/src/agent-self-modification.ts): with criteria.fallbackSelection
+// Live fallback selection (packages/core/src/agent-self-modification.ts): with criteria.fallbackSelection
 // "live" and options.availableTools set to the tools registered with the agent's runtime, proposeAgentSpecModification
 // scores each registered tool against the failed calls (the input fields they passed, the failing tool's name and
 // description terms) and adds the best one once the failures reach toolFailureThreshold, with its reason. The step

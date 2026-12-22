@@ -10,7 +10,7 @@ import { functionModel } from "./testing/scripted-model.js";
 import type { AgentSpec, MemoryQuery, MemoryRecord, ModelRequest } from "./types.js";
 
 /**
- * OME-143 lv7r2 item 2 (query-side morphology). The cookbook-23 shape: one session, the user states facts over turns
+ * lv7r2 item 2 (query-side morphology). The cookbook-23 shape: one session, the user states facts over turns
  * and the assistant confirms each one; then the user asks "Do I have any allergies?" with topK 5. The record that
  * answers it says "allergic", which the keyword leg's Porter stem keeps apart from "allergies". Synthetic data only.
  */

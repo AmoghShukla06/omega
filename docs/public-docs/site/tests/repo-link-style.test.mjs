@@ -1,6 +1,6 @@
 /**
  * One link style for every repository link a code block carries, and an underline on prose
- * links (OME-994 r5, spec row 6).
+ * links (r5, spec row 6).
  *
  *   - Mode B (`--repo-public`): the title link, "View test source" and each Verified by link
  *     share one rule: the text colour, underlined, the accent on hover. The title keeps its

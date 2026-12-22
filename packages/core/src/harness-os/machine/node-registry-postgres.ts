@@ -45,7 +45,7 @@ import {
 import { runPsqlStatement } from "../runtime/psql-bridge.js";
 
 export interface NodeRegistryPostgresStoreOptions {
-  /** Connection string for the default `psql` bridge. Ignored when `client` is supplied. */
+  /** Connection string for the default bridge: one warm connection held by a worker thread (`psql` per statement with `OMEGA_POSTGRES_BRIDGE=psql` or a custom `psqlCommand`). Ignored when `client` is supplied. */
   readonly connectionString?: string;
   /**
    * Bring your own driver - typically the SAME client instance the tenant-lease store uses, so

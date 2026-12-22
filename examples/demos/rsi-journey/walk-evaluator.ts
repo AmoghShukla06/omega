@@ -1,4 +1,4 @@
-// Serve-mode walk evaluator (OME-1255): defines the single registry evaluator used to score the walked v0 and v1
+// Serve-mode walk evaluator: defines the single registry evaluator used to score the walked v0 and v1
 // runs of held-out case h-closed-keep (`omega runs evaluate`), and the CLI argument helpers for registering,
 // pushing, and running it. The regex is derived directly from step5-cases.ts HELD_OUT_5 (the same fact agent.ts
 // grade() checks), so saved run evaluations agree with the demo's own held-out grade.

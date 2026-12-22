@@ -2,7 +2,7 @@
 
 `../langgraph-sdk-v3.integration.test.ts` drives the official LangGraph SDK clients against `omega serve`'s LangGraph-wire mount
 on loopback. Both clients use the v3 thread-centric protocol over SSE (`POST /threads/{id}/commands` and
-`POST /threads/{id}/stream/events`) and, in the `ws-` rows, over WebSocket (a GET upgrade on `/threads/{id}/stream/events`, OME-1063). The graphs are the SDK conformance suite's real Python LangGraph graphs
+`POST /threads/{id}/stream/events`) and, in the `ws-` rows, over WebSocket (a GET upgrade on `/threads/{id}/stream/events`). The graphs are the SDK conformance suite's real Python LangGraph graphs
 (`../langgraph-sdk-conformance/graph.py`).
 
 | Client | Pin | Driver |

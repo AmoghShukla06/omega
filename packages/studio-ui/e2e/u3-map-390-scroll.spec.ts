@@ -1,4 +1,4 @@
-// OME-44 (stfix G5 ruling): the map's 0.85 scale floor stays, and at 390 px the map is never cut off. A graph wider
+// (stfix G5 ruling): the map's 0.85 scale floor stays, and at 390 px the map is never cut off. A graph wider
 // than the map panel at the floor makes the panel scroll sideways inside its own box (the page itself never scrolls
 // sideways), so the rightmost card is reached by scrolling the panel, not by drawing the map smaller. Modelled on
 // u3-map.spec.ts's "at 390 px the map opens readable" case (its page helpers are copied here, its map readers shared
@@ -31,7 +31,7 @@ function panelReading(page: Page): Promise<{
   });
 }
 
-describe.each(e2eEngines())("OME-44 the map panel scrolls sideways at the floor in %s (built omega dev; scripted, deterministic)", (engine: EngineName) => {
+describe.each(e2eEngines())("the map panel scrolls sideways at the floor in %s (built omega dev; scripted, deterministic)", (engine: EngineName) => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
   let browser: Browser;

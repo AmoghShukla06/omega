@@ -30,15 +30,15 @@
       "packages/cli/src/chat/orchestration-script-outcome.ts:24": [{ "text": "const HOST_REFUSAL_REASONS: ReadonlySet<string> = new Set([\"sandbox_unavailable\"]);", "sha": "dd0ce6a7e037" }],
       "packages/cli/src/chat/orchestration-script-outcome.ts:42-48": [{ "text": "export function orchestrationScriptOutcomeWord(content: JsonObject): string | undefined {", "sha": "967d95b64fe2" }],
       "packages/cli/src/chat/orchestration-script-outcome.ts:42-69": [{ "text": "export function orchestrationScriptOutcomeWord(content: JsonObject): string | undefined {", "sha": "ed55723c8401" }],
-      "packages/cli/src/chat/orchestration-script-outcome.ts:98-118": [{ "text": "/** The words a sandbox backend goes by on the card. */", "sha": "ea88889b1e75" }],
+      "packages/cli/src/chat/orchestration-script-outcome.ts:98-118": [{ "text": "/** The words a sandbox backend goes by on the card. */", "sha": "043729002ade" }],
       "packages/cli/src/chat/orchestration-script-run.ts:964-969": [{ "text": "} else if (end instanceof OrchestrationHostError) {", "sha": "b0620d9914a9" }],
       "packages/cli/src/chat/orchestration-script-run.ts:964-970": [{ "text": "} else if (end instanceof OrchestrationHostError) {", "sha": "d04fc11ee0e5" }],
       "packages/cli/src/chat/orchestration-script-scan.ts:717-723": [{ "text": "export function orchestrationNetworkWarningLine(script: string): string | undefined {", "sha": "2eb328111174" }],
       "packages/cli/src/chat/orchestration-script-slash.ts:390-397": [{ "text": "function sandboxLine(run: DiskRun): string | undefined {", "sha": "7e50303c7959" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:387-403": [{ "text": "function toolResult(snapshot: OrchestrationRunSnapshot, journalPath: string | undefined): JsonObject {", "sha": "9de8fa19505e" }],
       "packages/cli/src/chat/stream-records.ts:196-206": [{ "text": "// A script run that did not end done: the outcome and code, then its whole message wrapped (a sandbox refusal ends", "sha": "81e8fdaacbf5" }],
-      "packages/cli/src/chat/tui/components/MessageLine.tsx:473-486": [{ "text": "{out!.lines.map((l, j) => {", "sha": "4932d6ce2b17" }],
-      "packages/cli/src/chat/tui/components/MessageLine.tsx:56-59": [{ "text": "/** Recovery and next-step rows carry commands the operator must be able to copy in full. */", "sha": "a91609e43c3b" }]
+      "packages/cli/src/chat/tui/components/MessageLine.tsx:495-508": [{ "text": "{out!.lines.map((l, j) => {", "sha": "4932d6ce2b17" }],
+      "packages/cli/src/chat/tui/components/MessageLine.tsx:59-62": [{ "text": "/** Recovery and next-step rows carry commands the operator must be able to copy in full. */", "sha": "a91609e43c3b" }]
     }
   }
 }

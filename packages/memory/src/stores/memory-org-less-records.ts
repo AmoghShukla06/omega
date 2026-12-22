@@ -1,5 +1,5 @@
 /**
- * Org-less records in a `multi-tenant` store (OME-1045, fi-security P2).
+ * Org-less records in a `multi-tenant` store (fi-security P2).
  *
  * A record that names no `orgId` (absent, `null`, `""` or not a string) reaches a `multi-tenant` store only through the
  * administrator: a restore of single-org data, or a write on a `"single-org"` handle to the same data. Workspace, agent and
@@ -11,7 +11,7 @@
  * `"single-org"` store and a record that names an organization are not affected. Assigning the record an `orgId` (a restore
  * whose bundle names it) makes it that organization's.
  *
- * A `multi-tenant` view over a store that is not `multi-tenant` (lead steer, OME-1045) applies it strictly: a single-org
+ * A `multi-tenant` view over a store that is not `multi-tenant` (lead steer) applies it strictly: a single-org
  * store does not record which organization it serves, so no view identity is proven to be that organization, and no record
  * that names no `orgId` and is not `global` reaches the view's caller, its own owner's included.
  *

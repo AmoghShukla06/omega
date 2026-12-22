@@ -336,7 +336,7 @@ function nestedDeltas(ctx: WorkflowStepHookContext, send: (delta: StudioModelDel
   };
 }
 
-// OME-842: a call the reviewer declined with an instruction answers the model with that instruction (Core's tool message
+// a call the reviewer declined with an instruction answers the model with that instruction (Core's tool message
 // `{ approval: "responded", response }`); the trace and the call row name the decline without copying the reviewer's text.
 const RESPONDED_WHY = "The reviewer declined the call with an instruction for the model.";
 function respondedWithInstruction(content: unknown): boolean {

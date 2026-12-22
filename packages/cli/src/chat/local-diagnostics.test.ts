@@ -8,6 +8,7 @@ import {
   localDiagnosticsPath,
   recordDiagnosticEvent,
   redactSensitiveText,
+  redactApprovalTextWithCount,
   setLocalDiagnosticsConsent,
   summarizeDiagnostics,
   verifyDiagnosticsChain
@@ -67,7 +68,7 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted]");
   });
 
-  it("OME-2610: keeps code that reads a credential env var, still masks a real key value", () => {
+  it("keeps code that reads a credential env var, still masks a real key value", () => {
     const code = [
       "api_key_set = 'OPENROUTER_API_KEY' in os.environ",
       "api_key_length = len(os.environ['OPENROUTER_API_KEY']) if api_key_set else 0",
@@ -75,13 +76,19 @@ describe("local diagnostics — redaction", () => {
       "const apiKey = process.env.OPENAI_API_KEY;"
     ].join("\n");
     expect(redactSensitiveText(code)).toBe(code);
+    const stripped = "api_key = os.environ['OPENROUTER_API_KEY'].strip()";
+    expect(redactSensitiveText(stripped)).toBe(stripped);
+    const bareProj = "echo sk-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A";
+    const projRes = redactApprovalTextWithCount(bareProj);
+    expect(projRes.text).toBe("echo [redacted-key]");
+    expect(projRes.maskedSpans).toBe(1);
     const real = `api_key = "${SECRETS.openaiKey}"`;
     const redacted = redactSensitiveText(real);
     expect(redacted).not.toContain(SECRETS.openaiKey);
     expect(redacted).toContain("[redacted");
   });
 
-  it("OME-2610: an env lookup does not vouch for a fallback secret written after it", () => {
+  it("an env lookup does not vouch for a fallback secret written after it", () => {
     for (const [line, secret] of [
       ["TOKEN=process.env.T||Ab3dEf9hJk2LmN0pQr5StUv", "Ab3dEf9hJk2LmN0pQr5StUv"],
       ["password=ENV[x]||hunter2", "hunter2"],

@@ -1,4 +1,4 @@
-// The server side of RFC 6455 WebSocket framing, as much as the v3 thread stream's WebSocket transport needs (OME-1063): the
+// The server side of RFC 6455 WebSocket framing, as much as the v3 thread stream's WebSocket transport needs: the
 // handshake's accept key, a reader of client frames (masked, as RFC 6455 requires of a client; text, binary, continuation, close,
 // ping and pong; no extensions, so every RSV bit is 0) with a bound on one message, and a writer of server frames (unmasked, FIN).
 // No dependency: the agent server ships none for this.

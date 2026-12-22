@@ -275,7 +275,7 @@ Only required gates decide the status: `blocked` when one failed, `review_requir
 
 <details><summary>Source</summary>
 
-The CLI's release stores call `createAgentReleaseRecord`: `packages/core/src/releases.ts:2420-2423`, `packages/core/src/sqlite.ts:1121-1123`. The policy and its field descriptions: `packages/core/src/releases.ts:183-500`. The built-in policies: `packages/core/src/releases.ts:2178-2373`. `resolveAgentReleasePolicy` and its defaults: `packages/core/src/releases.ts:3044-3118`. The gates, in order: `packages/core/src/releases.ts:5553-5593`. The core and benchmark gates: `packages/core/src/releases.ts:5595-5842`. The provider, orchestration, delegated-work, lease-learning, framework and conformance gates: `packages/core/src/releases.ts:5844-6372`. Deployment, simulation and optimization: `packages/core/src/releases.ts:6374-6499`. The single-flag, communication and A2A gates: `packages/core/src/releases.ts:6501-7171`. Approval: `packages/core/src/releases.ts:7173-7184`. The status rule: `packages/core/src/releases.ts:7193-7205`. The gates checked again at promotion: `packages/core/src/releases.ts:3032-3042`.
+The CLI's release stores call `createAgentReleaseRecord`: `packages/core/src/releases.ts:2420-2423`, `packages/core/src/sqlite.ts:1247-1249`. The policy and its field descriptions: `packages/core/src/releases.ts:183-500`. The built-in policies: `packages/core/src/releases.ts:2178-2373`. `resolveAgentReleasePolicy` and its defaults: `packages/core/src/releases.ts:3044-3118`. The gates, in order: `packages/core/src/releases.ts:5553-5593`. The core and benchmark gates: `packages/core/src/releases.ts:5595-5842`. The provider, orchestration, delegated-work, lease-learning, framework and conformance gates: `packages/core/src/releases.ts:5844-6372`. Deployment, simulation and optimization: `packages/core/src/releases.ts:6374-6499`. The single-flag, communication and A2A gates: `packages/core/src/releases.ts:6501-7171`. Approval: `packages/core/src/releases.ts:7173-7184`. The status rule: `packages/core/src/releases.ts:7193-7205`. The gates checked again at promotion: `packages/core/src/releases.ts:3032-3042`.
 
 </details>
 
@@ -645,7 +645,7 @@ triage: passed true, stoppedEarly false; ran 1 eval, 0 workflow, 0 simulation
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:810-822`, `packages/core/src/framework.ts:2506-2580`.
+`packages/core/src/framework.ts:818-830`, `packages/core/src/framework.ts:2534-2608`.
 
 </details>
 
@@ -705,7 +705,7 @@ export async function main(file = "proof.json") {
 
 <details><summary>Source</summary>
 
-`app.prove`: `packages/core/src/framework.ts:2506-2581`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3675-3711`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
+`app.prove`: `packages/core/src/framework.ts:2534-2609`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3703-3739`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
 
 </details>
 
@@ -1270,7 +1270,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:1726-1922`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
+`contractSpec`: `packages/cli/src/cli-main.ts:1767-1963`. The built-in policies: `packages/core/src/agent-contract.ts:261-303`.
 
 </details>
 
@@ -1667,7 +1667,7 @@ Nothing re-runs what produced the evidence, and the digest is not a signature: a
 
 <details><summary>Source</summary>
 
-The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3567-3573`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
+The digest, how it is added and how it is checked: `packages/core/src/evidence-integrity.ts:59-61`, `packages/core/src/evidence-integrity.ts:70-80`, `packages/core/src/evidence-integrity.ts:88-109`. A receipt's summary: `packages/core/src/proof-receipts.ts:841-844`. `release create`: `packages/cli/src/release-command.ts:4772-4779` lists the enforced flags, `packages/cli/src/release-command.ts:4809-4823` reads each file, `packages/cli/src/release-command.ts:4856-4874` counts the listed results. `proof validate` and `proof summary`: `packages/cli/src/proof-command.ts:63`, `packages/cli/src/proof-command.ts:202`, `packages/cli/src/proof-command.ts:376-392`. `framework status`: `packages/cli/src/framework-command.ts:557-587`. Saving to a proof store: `packages/core/src/proof-receipt-store.ts:417-435`, `packages/core/src/sqlite.ts:3907-3913`. The realtime fingerprint: `packages/realtime-adapter/src/index.ts:832`.
 
 </details>
 

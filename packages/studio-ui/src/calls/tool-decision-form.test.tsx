@@ -18,7 +18,7 @@ describe("explicit tool approval (UX audit chat-3)", () => {
     const html = renderToStaticMarkup(<ToolDecisionForm interrupt={{ ...interrupt, tool: { ...interrupt.tool!, tag } }}
       busy={false} problems={new Map()} decide={() => undefined} />);
     expect(html).toContain(`data-tag="${tag}"`);
-    // The arguments read as the model sent them; editing them is its own button (OME-842), not a submit either.
+    // The arguments read as the model sent them; editing them is its own button, not a submit either.
     expect(html).toMatch(/data-argument="path"[^]*<code>ticket-42.txt<\/code>/);
     expect(html).toMatch(/<button type="button"[^>]*data-testid="tool-edit"[^>]*>Edit arguments<\/button>/);
     const approve = html.match(/<button\b[^>]*data-testid="decision-approve"[^>]*>Approve<\/button>/)?.[0];

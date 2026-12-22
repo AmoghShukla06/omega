@@ -70,7 +70,7 @@ function managedDocker(owner: string, receipt: unknown, hooks: { onStop?: () => 
     }
     if (args[0] === "exec") {
       const verb = args.at(-2);
-      // OME-1246: this scripted boot has no GET /revision/stop-state (an older boot), so the stop is the serve read these tests script.
+      // this scripted boot has no GET /revision/stop-state (an older boot), so the stop is the serve read these tests script.
       if (verb === "stop-state") return { code: 0, stdout: JSON.stringify({ status: 404, body: { error: "not_found" } }), stderr: "" };
       if (verb === "state") return { code: 0, stdout: JSON.stringify({ status: 200, body: receipt }), stderr: "" };
       if (verb === "stop") await hooks.onStop?.();
@@ -195,7 +195,7 @@ describe("managed resume confirms the runtime's own stop (Studio's included) und
       expect.objectContaining({ stop: expect.objectContaining({ by: "omega deploy" }), readable: true, locked: true }),
       expect.objectContaining({ stop: expect.objectContaining({ by: "revision-control:omega deploy" }), readable: true, locked: true })]);
     expect(confirm.seen.every((seen) => !seen.execsBefore.includes("resume"))).toBe(true);
-    // OME905 RS-2: the runtime's stop is read a second time before dispatch; an equal read is not confirmed again.
+    // RS-2: the runtime's stop is read a second time before dispatch; an equal read is not confirmed again.
     expect(studio.calls).toHaveLength(2);
     for (const call of studio.calls) expect(call.url).toBe(`http://127.0.0.1:${PORT}/studio/v1/deployment/stop`);
     expect(execs(fake.calls)).toContain("resume");

@@ -307,8 +307,15 @@ write_artifact_owner() {
 
 artifact_layout_matches() {
   [ -d "${INSTALL_DIR}" ] && [ ! -L "${INSTALL_DIR}" ] &&
-    [ -x "${INSTALL_DIR}/node_modules/.bin/omega" ] &&
-    [ -f "${INSTALL_DIR}/node_modules/@omega/cli/package.json" ] || return 1
+    [ -x "${INSTALL_DIR}/node_modules/.bin/omega" ] || return 1
+  local pkg_json=""
+  if [ -f "${INSTALL_DIR}/node_modules/@future-agi/omega/package.json" ]; then
+    pkg_json="${INSTALL_DIR}/node_modules/@future-agi/omega/package.json"
+  elif [ -f "${INSTALL_DIR}/node_modules/@omega/cli/package.json" ]; then
+    pkg_json="${INSTALL_DIR}/node_modules/@omega/cli/package.json"
+  else
+    return 1
+  fi
   local allow_github="0"
   local release_source="${INSTALL_DIR}/.omega-release-source"
   if [ -f "${release_source}" ] && [ ! -L "${release_source}" ] &&
@@ -316,12 +323,17 @@ artifact_layout_matches() {
     [ "$(sed -n '3p' "${release_source}")" = "channel=github" ]; then
     allow_github="1"
   fi
+  # A packed @future-agi/omega tarball installs under its own name. Under @omega/cli, only a copy that
+  # install-remote.sh --github recorded may carry the published @future-agi/omega name.
   node -e '
     const pkg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const publishedDir = process.argv[1].endsWith("/node_modules/@future-agi/omega/package.json");
     const allowGithub = process.argv[2] === "1";
-    const valid = pkg.name === "@omega/cli" || (allowGithub && pkg.name === "@future-agi/omega");
+    const valid = publishedDir
+      ? pkg.name === "@future-agi/omega"
+      : pkg.name === "@omega/cli" || pkg.name === "@future-agi/omega";
     if (!valid) process.exit(1);
-  ' "${INSTALL_DIR}/node_modules/@omega/cli/package.json" "${allow_github}" >/dev/null 2>&1
+  ' "${pkg_json}" "${allow_github}" >/dev/null 2>&1
 }
 
 CURRENT_INSTALL_ID=""
@@ -647,16 +659,53 @@ else
   TARBALL="${STAGE_DIR}/${TARBALL_NAME}"
   [ -f "${TARBALL}" ] || die "npm pack did not produce ${TARBALL}"
 fi
-npm install --offline --prefix "${STAGE_DIR}/install" --ignore-scripts --no-audit --no-fund "${TARBALL}"
+# Install under @omega/cli whatever the tarball's name: a GitHub release asset is published as
+# @future-agi/omega, and install.sh, install-remote.sh and `omega update --yes` expect this layout.
+npm install --offline --prefix "${STAGE_DIR}/install" --ignore-scripts --no-audit --no-fund "@omega/cli@file:${TARBALL}"
 
 BIN="${STAGE_DIR}/install/node_modules/.bin/omega"
 [ -x "${BIN}" ] || die "Packed install did not produce an omega executable"
-INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@omega/cli"
+INSTALLED_PACKAGE=""
+INSTALLED_PACKAGE_REL=""
+if [ -e "${STAGE_DIR}/install/node_modules/@future-agi/omega" ] || [ -L "${STAGE_DIR}/install/node_modules/@future-agi/omega" ]; then
+  INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@future-agi/omega"
+  INSTALLED_PACKAGE_REL="../@future-agi/omega"
+elif [ -e "${STAGE_DIR}/install/node_modules/@omega/cli" ] || [ -L "${STAGE_DIR}/install/node_modules/@omega/cli" ]; then
+  INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@omega/cli"
+  INSTALLED_PACKAGE_REL="../@omega/cli"
+else
+  die "Packed install did not contain @future-agi/omega or @omega/cli under ${STAGE_DIR}/install/node_modules"
+fi
 [ -d "${INSTALLED_PACKAGE}" ] && [ ! -L "${INSTALLED_PACKAGE}" ] || die "Packed install unexpectedly links to the checkout"
+node -e '
+  const pkg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  if (pkg.name !== "@omega/cli" && pkg.name !== "@future-agi/omega") process.exit(1);
+' "${INSTALLED_PACKAGE}/package.json" >/dev/null 2>&1   || die "Tarball is not the Omega CLI: its package.json is not named @omega/cli or @future-agi/omega"
 if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ] && [ -z "${VERIFIED_TARBALL}" ]; then
   [ -f "${INSTALLED_PACKAGE}/python-bridge/runtimes.js" ] || die "Packed install did not include python-bridge/runtimes.js"
   [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/bootstrap.py" ] || die "Packed install did not include python-bridge/omega_bridge/bootstrap.py"
   [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/adapters/langgraph.py" ] || die "Packed install did not include python-bridge/omega_bridge/adapters/langgraph.py"
+fi
+# Replace npm's symlink with a POSIX `exec node --` launcher so Node stops parsing
+# `--env-file` before script arguments on Linux/Alpine/macOS while keeping `omega-launch.cjs`
+# Windows-launchable (`#!/usr/bin/env node`).
+if [ -f "${INSTALLED_PACKAGE}/omega-launch.cjs" ]; then
+  rm -f "${BIN}"
+  cat > "${BIN}" <<EOF
+#!/bin/sh
+set -eu
+_omega_self="\$0"
+while [ -L "\$_omega_self" ]; do
+  _omega_link="\$(readlink "\$_omega_self")"
+  case "\$_omega_link" in
+    /*) _omega_self="\$_omega_link" ;;
+    *) _omega_self="\$(dirname "\$_omega_self")/\$_omega_link" ;;
+  esac
+done
+_omega_dir="\$(CDPATH= cd -- "\$(dirname "\$_omega_self")" && pwd -P)"
+exec node -- "\${_omega_dir}/${INSTALLED_PACKAGE_REL}/omega-launch.cjs" "\$@"
+EOF
+  chmod 0755 "${BIN}"
 fi
 # Prove the staged executable before it can affect a working install or PATH
 # command. This also catches packed chunks missing from the artifact.

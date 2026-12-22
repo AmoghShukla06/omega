@@ -1,5 +1,5 @@
 /**
- * OME-531 (fi-security's missing tests): every first-hop refusal of `fetch_url` and the runHop refusal of a connection to
+ * (fi-security's missing tests): every first-hop refusal of `fetch_url` and the runHop refusal of a connection to
  * an unexpected address reach the model through the untrusted-result screen and the secret screen. The refused URL
  * carries two tainting phrases and a secret-shaped span; a scripted two-turn provider reads the model-bound error from
  * its SECOND request. The first hop is refused for its scheme, for a loopback answer and for a private answer of a host
@@ -187,7 +187,7 @@ const REFUSALS: readonly {
   }
 ];
 
-describe("OME-531: fetch_url first-hop and connected-address refusals", () => {
+describe("fetch_url first-hop and connected-address refusals", () => {
   for (const { name, reason, base, detail, commandCount } of REFUSALS) {
     const url = `${base}/${ENCODED_PAYLOAD}?k=${FAKE_OPENAI_KEY}`;
     const prefix = `FetchUrlRefusedError (${reason}): fetch_url refused `;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Studio step 3 (OME-40): starting a run shows one line at the top of its turn, "Run started", and in that same place the
+// Studio step 3: starting a run shows one line at the top of its turn, "Run started", and in that same place the
 // result once the run settles: its status and the answer's first line ("Run started → Done: Hi there!"), or the error
 // ("Run started → Failed: …"), or the step that waits ("Run started → Waiting for you: Warehouse check"). The line is
 // the run's own words, read from its status: it stays on screen past the 3 s a toast fades in, while the turn is shown.

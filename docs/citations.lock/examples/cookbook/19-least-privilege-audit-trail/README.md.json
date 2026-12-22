@@ -14,17 +14,17 @@
       "packages/core/src/audit-log-store.ts:279-306": [{ "text": "async verifyChain(): Promise<OmegaAuditLogChainVerification> {", "sha": "9ee85c5c2c2a" }],
       "packages/core/src/audit-log-store.ts:334-357": [{ "text": "/**", "sha": "b2207670ac91" }],
       "packages/core/src/baseline-bash-tools.ts:237-239": [{ "text": "destructive: true,", "sha": "4d193b77ff4a" }],
-      "packages/core/src/baseline-bash-tools.ts:537": [{ "text": "annotations: withBuiltInToolIdentity(\"edit_file\", {", "sha": "a072c9abdbc7" }],
+      "packages/core/src/baseline-bash-tools.ts:538": [{ "text": "annotations: withBuiltInToolIdentity(\"edit_file\", {", "sha": "a072c9abdbc7" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:18-50": [{ "text": "/** The operator / full-trust capability set — holds every capability (maps to `*` on `*`). */", "sha": "e26cfdfe32f6" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
       "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
-      "packages/core/src/runtime.ts:10044-10047": [{ "text": "return response;", "sha": "7683db8213e9" }],
-      "packages/core/src/runtime.ts:10925-10958": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
-      "packages/core/src/runtime.ts:6106-6165": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
-      "packages/core/src/runtime.ts:7581-7585": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
-      "packages/core/src/runtime.ts:7667": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/runtime.ts:7707-7755": [{ "text": "journalStepId: existing.stepId,", "sha": "693b49615ac3" }],
-      "packages/core/src/types.ts:1863-1894": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
+      "packages/core/src/runtime.ts:10846": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11724-11757": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:7678-7682": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7764": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:7827-7878": [{ "text": "journalStepId: existing.stepId,", "sha": "5b274c9125ac" }],
+      "packages/core/src/types.ts:1865-1896": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }
 }

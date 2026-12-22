@@ -22,10 +22,10 @@ function finished(id: string, data: Record<string, unknown>) {
   };
 }
 
-// OME-2461: a headless correction turn whose only tool call (a file write) the REDUCED-trust run refused
+// a headless correction turn whose only tool call (a file write) the REDUCED-trust run refused
 // was saved as "Action Episode [FAILURE]", and recalling that episode made the next session answer the
 // value the user had just corrected.
-describe("policy refusals never turn a chat turn into a FAILURE episode (OME-2461)", () => {
+describe("policy refusals never turn a chat turn into a FAILURE episode", () => {
   const tenant = {
     scope: "workspace" as const,
     workspaceId: "ws-2461",
@@ -133,7 +133,7 @@ describe("policy refusals never turn a chat turn into a FAILURE episode (OME-246
     expect(deriveClosedLoopOutcome(undefined, traceEvents)).toBe("partial");
   });
 
-  it("still records genuine tool failures as FAILURE (OME-2006 unchanged)", () => {
+  it("still records genuine tool failures as FAILURE (unchanged)", () => {
     expect(deriveClosedLoopOutcome([{ name: "file_read", ok: false, error: "EACCES" }])).toBe(
       "failure",
     );
@@ -145,7 +145,7 @@ describe("policy refusals never turn a chat turn into a FAILURE episode (OME-246
   });
 });
 
-describe("headless one-shot chat can store a fact when asked to (OME-2461)", () => {
+describe("headless one-shot chat can store a fact when asked to", () => {
   it("shows remember and recall on the lean one-shot surface", () => {
     expect(CHAT_LEAN_TOOL_NAMES).toEqual(expect.arrayContaining(["remember", "recall"]));
     const tools = [

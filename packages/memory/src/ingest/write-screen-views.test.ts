@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizedSecretViews, viewBound } from "./write-screen.js";
 
-/** OME-963 (b): the normalized views stay inside their bound for ordinary text, and report past it. */
+/** (b): the normalized views stay inside their bound for ordinary text, and report past it. */
 describe("normalizedSecretViews bound", () => {
   it("the views of ordinary text stay inside the bound", () => {
     const text = ["The deploy job runs nightly.", "name,age\nAna,34\nBea,29", "Commit 3f2a9c1e4b7d8a6f0e5c2b1a9d8e7f6a5b4c3d2e shipped."].join("\n").repeat(500);

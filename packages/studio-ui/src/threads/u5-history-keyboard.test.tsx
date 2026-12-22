@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Thread state history by keyboard (OME-40 U5, grade C S7 and grade B S1): the checkpoints are one roving list (one item
+// Thread state history by keyboard (U5, grade C S7 and grade B S1): the checkpoints are one roving list (one item
 // in the Tab order; ArrowUp, ArrowDown, Home and End move through every item of every turn; Enter and Space open the
 // focused one), each item is named by its turn and step, and every button in the panel has a name that says which
 // checkpoint it acts on. Tab leaves the list instead of sticking on it: the buttons inside a closed checkpoint are not

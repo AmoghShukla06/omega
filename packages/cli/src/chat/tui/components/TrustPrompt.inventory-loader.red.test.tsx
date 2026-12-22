@@ -1,5 +1,5 @@
 /**
- * RED (OME-1184, invfix): the full-screen trust card lists the instruction files the layered loader loads: a
+ * RED (invfix): the full-screen trust card lists the instruction files the layered loader loads: a
  * GEMINI.md the loader reads is on the card, and one linked outside the folder (the loader refuses it) is not.
  * Main's L4f finding: the card counted GEMINI.md where its cells left it out. At 01863981 the card listed the
  * loader's untrusted receipts, so a GEMINI.md linked outside was counted.

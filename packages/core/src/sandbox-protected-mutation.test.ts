@@ -36,4 +36,40 @@ describe("a command that changed a protected path", () => {
     expect(error.commandResult).toMatchObject({ exitCode: 0, stdout: "committed\n" });
     expect(await readFile(path.join(root, ".git", "HEAD"), "utf8")).toBe("changed");
   });
+
+  it("ignores concurrent mutations inside commandMutationExemptPaths subdirectories and lockfiles", async () => {
+    await mkdir(path.join(root, ".omega", "chat-sessions.v2"), { recursive: true });
+    await writeFile(path.join(root, ".omega", "state.json"), "{\"ok\":true}\n");
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root,
+      confineShell: "off",
+      antiLeak: {
+        forbiddenPaths: [".omega"],
+        commandMutationMetadataOnlyPaths: [".omega"],
+        commandMutationExemptPaths: [
+          ".omega/chat-sessions.json",
+          ".omega/chat-sessions.json.lock",
+          ".omega/chat-sessions.v2",
+          ".omega/chat-sessions.v2.lock"
+        ]
+      }
+    });
+
+    // Mutating exempt session store lock/record files inside .omega must NOT throw.
+    const exemptScript = [
+      "const fs = require('fs');",
+      "const dir = ['.o', 'mega'].join('');",
+      "fs.writeFileSync(dir + '/chat-sessions.v2/index.json.lock', 'lock');",
+      "fs.writeFileSync(dir + '/chat-sessions.json', '[]');",
+      "console.log('ok');"
+    ].join(" ");
+    const res = await sandbox.run({ command: process.execPath, args: ["-e", exemptScript] });
+    expect(res.exitCode).toBe(0);
+
+    // Mutating non-exempt protected state.json MUST still be caught.
+    const tamperScript = "const dir = ['.o', 'mega'].join(''); require('fs').writeFileSync(dir + '/state.json', JSON.stringify({ tampered: true }))";
+    const failure = await sandbox.run({ command: process.execPath, args: ["-e", tamperScript] }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SandboxProtectedPathMutationError);
+  });
 });

@@ -158,7 +158,8 @@ describe("gateway management subcommands document their own usage line", () => {
     disconnect: "omega gateway disconnect <platform>",
     approve: "omega gateway approve <CODE> [--account <id>]",
     status: "omega gateway status",
-    list: "omega gateway list"
+    list: "omega gateway list",
+    unpair: "omega gateway unpair <platform> <user-id>"
   };
   for (const [word, line] of Object.entries(expected)) {
     it(`omega gateway ${word} --help prints its own line, not the family fallback`, () => {
@@ -458,7 +459,7 @@ describe("SURF-01: --help never runs a command", () => {
     }
   }, 120_000);
 
-  it("`omega init newdir --help` prints init's own help, as `omega init -h` does, and writes nothing (OME-1033)", async () => {
+  it("`omega init newdir --help` prints init's own help, as `omega init -h` does, and writes nothing", async () => {
     // It printed the reference slice, with no example and the pointer to omega help --all.
     const before = tree(home) + tree(project);
     for (const argv of [["init", "-h"], ["init", "newdir", "--help"], ["init", "newdir", "-h"], ["init", "my-agent", "--help"]]) {
@@ -473,7 +474,7 @@ describe("SURF-01: --help never runs a command", () => {
   });
 });
 
-describe("resolveSubcommandHelp: a top-level command with a positional (OME-1033)", () => {
+describe("resolveSubcommandHelp: a top-level command with a positional", () => {
   const reference = [
     "  omega init [dir] [--model echo] [--force] [--json]",
     "  omega init my-agent [--name \"My Agent\"] [--model echo] [--json]",
@@ -507,7 +508,7 @@ describe("resolveSubcommandHelp: a top-level command with a positional (OME-1033
   });
 });
 
-describe("OME-1589: unified single usage definitions and missing flags across families", () => {
+describe("unified single usage definitions and missing flags across families", () => {
   it("keeps framework, workflow, prompt, personal, memory put, and society run usage lines unified with all flags", async () => {
     const { FRAMEWORK_COMMANDS, PERSONAL_COMMANDS, PROMPT_COMMANDS, WORKFLOW_COMMANDS } = await import("./family-command-lines.js");
     const { renderUsageLine } = await import("./cli-option-table.js");

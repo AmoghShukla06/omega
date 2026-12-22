@@ -1,6 +1,6 @@
-// OME-1286: omega.studio.json `build`, entry, env and langgraph.json validation messages on the deploy path name the
+// omega.studio.json `build`, entry, env and langgraph.json validation messages on the deploy path name the
 // field and the shape it expects. A key, name or value that failed its check, or that looks like a credential, is shown
-// only by its length or kind: never its text. Every bad key and value below holds the marker OME1286.
+// only by its length or kind: never its text. Every bad key and value below holds the marker.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,7 +9,7 @@ import { parseBuildConfig } from "./build-config.js";
 import { shownPackageName, shownSpec, specProblem } from "./deps/package-manifest.js";
 import { checkDeployProject } from "./project-check.js";
 
-const MARK = "OME1286";
+const MARK = "REF1286";
 const DOTENV_KEY = `OPENAI_API_KEY=sk-live-${MARK}abcdefghijklmnop`;
 const TOKEN_NAME = `ghp_${MARK}abcdefghijklmnopqrstuvwx`;
 

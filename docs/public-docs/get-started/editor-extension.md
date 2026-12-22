@@ -31,6 +31,18 @@ From an Omega checkout, after `pnpm install`:
 2. Package it: `cp LICENSE integrations/vscode/LICENSE`, then in `integrations/vscode` run `npx @vscode/vsce@3.2.2 package --no-dependencies --out omega-vscode.vsix`.
 3. Install `integrations/vscode/omega-vscode.vsix` as in step 3 above.
 
+## Connect the terminal CLI (`omega ide` and `omega acp`)
+
+The extension starts a workspace loopback bridge and writes `.omega/ide-bridge.json` when a folder opens (disable with `"omega.ideBridge.enabled": false`). From any terminal in that folder:
+
+- `omega ide status` (or `omega ide context [--json]`): read the active file, current selection, and editor diagnostics.
+- `omega ide diff --file <path> --proposed <path> [--title <text>]`: open an inline diff preview in VS Code or Cursor via the extension.
+- `omega ide connect --port <n> --token <t> [--editor vscode|cursor|zed]` and `omega ide disconnect`: manage the bridge descriptor explicitly.
+
+Editors with native Agent Client Protocol (ACP) support (Zed, Neovim, JetBrains, Emacs) can spawn Omega's bundled ACP stdio server directly from the `@future-agi/omega` CLI package without the extension by running `omega acp`.
+
+Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`.
+
 ## Settings
 
 | Setting | Default | What it does |

@@ -1,4 +1,4 @@
-// The WebSocket transport of the LangGraph SDK v3 thread stream (OME-1063): a GET upgrade on `/threads/{id}/stream/events`, as
+// The WebSocket transport of the LangGraph SDK v3 thread stream: a GET upgrade on `/threads/{id}/stream/events`, as
 // `@langchain/langgraph-sdk` 1.17.0 (`ProtocolWebSocketTransportAdapter`: every command and subscription on the socket) and
 // `langgraph_sdk` 0.4.14 (`ProtocolWebSocketTransport`: one `subscription.subscribe` on the socket, commands over HTTP) speak it.
 //

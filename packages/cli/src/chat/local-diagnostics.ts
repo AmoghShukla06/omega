@@ -3,8 +3,6 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { ensurePrivateOmegaDir } from "./config.js";
 import path from "node:path";
 import { connectHomeDir } from "../connect/store.js";
-import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
-import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
 
 /**
  * W3-16 local-first diagnostics — the OPT-IN, machine-local crash/latency ledger + the redaction the
@@ -63,98 +61,8 @@ export interface LocalDiagnosticsSnapshot {
 }
 
 // ── Redaction ────────────────────────────────────────────────────────────────────
-
-/**
- * Ordered redaction rules for every free-text field. Token-shaped rules run FIRST — a `Bearer <tok>` /
- * JWT / known-prefix key is collapsed before the generic `key=value` sweep, so a token a word away from
- * its label (`Authorization: Bearer <tok>`) can't survive as the assignment's "value". Home-path rules
- * run last so `/Users/<name>/…` becomes `~/…` — the username (PII) never leaks.
- */
-/**
- * A VALUE THAT IS A LOCATION — OR A PLACEHOLDER, OR A NUMBER — IS NOT A SECRET.
- *
- * These rules match on the KEY's name, so `GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json` was
- * rewritten to `…=[redacted]` — and that line is the whole instruction. The same name-only verdict
- * turned `/readiness`'s `<answers.json>` placeholders into `[redacted]` and corrupted the signed
- * `/profiles export` payload (`tokenBudget=[redacted]`). `credential-value.ts` owns the shapes now:
- * a rule marked `valueGated` keeps its match whenever the value is provably not key material.
- */
-
-const REDACTION_RULES: ReadonlyArray<{
-  readonly name: string;
-  readonly pattern: RegExp;
-  readonly replace: string;
-  /** When set, a match is kept verbatim unless the VALUE itself must be hidden. */
-  readonly valueGated?: boolean;
-}> = [
-  { name: "bearer-token", pattern: /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, replace: "Bearer [redacted]" },
-  { name: "jwt", pattern: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, replace: "[redacted-jwt]" },
-  {
-    // OpenAI/Anthropic, GitHub, Slack, AWS access-key, Google API/OAuth prefixes.
-    name: "known-key-prefix",
-    pattern: /\b(?:sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+)\b/g,
-    replace: "[redacted-key]"
-  },
-  {
-    // `token=…`, `api_key: "…"`, `"client_secret":"…"`, `PASSWORD=…` — redact the VALUE, keep the key.
-    // M10K-011 — exclude backtick `` ` `` so inline Markdown code fences are never eaten.
-    name: "credential-assignment",
-    valueGated: true,
-    pattern: /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s"'`,}{]+/gi,
-    replace: "$1=[redacted]"
-  },
-  {
-    // The same assignment after a tool result or argv has been JSON-stringified.
-    name: "escaped-credential-assignment",
-    valueGated: true,
-    pattern: /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?[^\s\\"'`,}{]+/gi,
-    replace: "$1=[redacted]"
-  },
-  {
-    // Command receipts frequently preserve argv (--api-key VALUE) instead of key/value syntax.
-    name: "credential-argument",
-    valueGated: true,
-    pattern: /(?<![\w-])(--?[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*[^\S\r\n]+)[^\s]+/gi,
-    replace: "$1[redacted]"
-  },
-  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"']+/g, replace: "~" },
-  { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" }
-];
-
-/** The human-readable names of the redaction rules (for the export's redaction receipt). */
-export const REDACTION_RULE_NAMES: readonly string[] = REDACTION_RULES.map((rule) => rule.name);
-
-/**
- * Strip credentials and home-path usernames from one free-text field. Deterministic and pure — the
- * one place redaction is defined, shared by the ledger recorder and the feedback-pack export so the
- * two can never drift. Returns the input unchanged when it holds nothing sensitive.
- */
-export function redactSensitiveText(text: string): string {
-  let out = text;
-  for (const rule of REDACTION_RULES) {
-    out = rule.valueGated !== true
-      ? out.replace(rule.pattern, rule.replace)
-      : out.replace(rule.pattern, (match: string, key: string, offset: number, whole: string) => {
-          // The value is whatever follows the key and its separator.
-          const separatorAndValue = match.slice(match.indexOf(key) + key.length);
-          // M10K-011 — OCI/Docker image refs (`registry.example.com/auth/auth-token-broker:1.4.2@sha256:...`)
-          // precede the repo segment with `/` and attach a tag/digest directly with `:`. Never mangle them.
-          if (offset > 0 && whole[offset - 1] === "/" && separatorAndValue.startsWith(":")) return match;
-          const value = separatorAndValue.replace(/^\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?/u, "");
-          if (!credentialValueMustBeHidden(value)) return match;
-          // A credential word mid-sentence is not an assignment. Positively secret-shaped material
-          // still goes, so this reads a sentence correctly without lowering the bar for a real key.
-          const prose = credentialAssignmentIsProse({
-            before: whole.slice(0, offset),
-            separatorAndValue,
-            after: whole.slice(offset + match.length)
-          });
-          if (prose && !looksLikeSecretValue(value)) return match;
-          return rule.replace.replace("$1", key);
-        });
-  }
-  return out;
-}
+export { REDACTION_RULE_NAMES, redactSensitiveText, redactApprovalVisibleText, redactApprovalTextWithCount } from "./sensitive-text-redaction.js";
+import { redactSensitiveText } from "./sensitive-text-redaction.js";
 
 // ── Paths + machine-local key ──────────────────────────────────────────────────────
 

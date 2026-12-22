@@ -19,7 +19,7 @@ type NameRefusal = { readonly kind: "name-taken" | "already-available"; readonly
  * a same-name copy or another forge's handle is not this forge's tool.
  */
 function registryRefusal(engine: ChatForgeNameSource, registry: ChatForgeNameRegistry | undefined, capability: string): NameRefusal | undefined {
-  // Core's one tool-name rule (OME-1236); a capability with no usable name is core's forge to refuse (empty-name).
+  // Core's one tool-name rule; a capability with no usable name is core's forge to refuse (empty-name).
   const name = normaliseForgedToolName(capability);
   if (name === undefined) return undefined;
   if (reservedBuiltInToolNameReason(name) !== undefined) return undefined;
@@ -37,7 +37,7 @@ export function chatForgeNameRefusal(engine: ChatForgeNameSource, registry: Chat
   const refusal = registryRefusal(engine, registry, capability);
   const refused = (): ToolForgeResult | undefined => refusal === undefined ? undefined : {
     adopted: false, result: { abandonedReason: refusal.kind, tool: refusal.name }, forgesUsed: engine.forgesUsed, reason: refusal.reason,
-    refused: refusal.kind, toolName: refusal.name // the typed reason and the name, as core's guard reports them (OME-1236)
+    refused: refusal.kind, toolName: refusal.name // the typed reason and the name, as core's guard reports them
   };
   // A foreign registry holder takes precedence, just as in core. Keep the already
   // reviewed chat refusal for stored names (including retired records) unchanged.

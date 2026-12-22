@@ -58,7 +58,7 @@ describe("interrupts and conversations read in words", () => {
         await page.locator('[data-testid="decision"] [data-testid="decision-reason"]').first().fill("Not for this order");
         await page.locator('[data-testid="decision"] [data-testid="decision-reject"]').first().click();
         await page.getByRole("button", { name: /Reject and end the run/ }).click();
-        // OME-1182: a rejection ends the run refused (counted apart from failed); the turn says so.
+        // a rejection ends the run refused (counted apart from failed); the turn says so.
         await page.waitForSelector('[data-testid="turn"][data-status="refused"]', { timeout: 30_000 });
         const story = await page.locator('[data-testid="story"]').innerText();
         expect(story).toMatch(/Withdrawn: cancelled when you rejected /);

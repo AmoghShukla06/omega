@@ -143,7 +143,7 @@ export async function readRunSpecJson(specPath: string, command = "omega run"): 
     throw error;
   }
   try {
-    return JSON.parse(text);
+    return JSON.parse(text.replace(/^\uFEFF/u, "")); // a UTF-8 BOM (Notepad, PowerShell) is not JSON syntax
   } catch (error) {
     throw new Error(`${command}: the agent spec ${specPath} is not valid JSON: ${sanitizeJsonParseError(error)}`);
   }

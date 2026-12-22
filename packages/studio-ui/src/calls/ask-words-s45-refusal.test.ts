@@ -7,7 +7,7 @@ const outcome = (extra: Partial<StudioAskOutcome>): StudioAskOutcome => ({
   sent: null, limit: null, runId: null, open: false, ...extra
 });
 
-describe("OME-72 S5 refusal words", () => {
+describe("S5 refusal words", () => {
   it("known agent unknown-handle says nothing to collect for that agent, never unknown agent", () => {
     const words = askOutcomeWords(outcome({ code: "ask_unknown_handle", agentName: "Travel Desk" }), null, "ask_agent_result");
     expect(words).toBe("Nothing to collect · no open ask to Travel Desk in this thread");

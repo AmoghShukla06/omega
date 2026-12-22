@@ -135,6 +135,6 @@ describe("the cloud refusal notice", () => {
     const notices = written.filter((chunk) => chunk.includes("refused a trace upload"));
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("Check FI_TRACES_URL, FI_BASE_URL and any programmatic URL override.");
-    expect(notices[0]).toContain("Set FI_BASE_URL to your collector's base address without a path");
+    expect(notices[0]).toContain("Set FI_TRACES_URL to your collector's full traces URL");
   });
 });

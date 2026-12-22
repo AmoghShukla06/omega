@@ -493,7 +493,7 @@ function variableNameForm(name: string): boolean {
   return true;
 }
 
-// OME-1286: a refusal names a key, id or name from the file only when it has the safe shape (shown-name.ts); a path
+// a refusal names a key, id or name from the file only when it has the safe shape (shown-name.ts); a path
 // names such a key only when it is shown, else it stops at the object that holds it.
 import { isShownName, shownName } from "./shown-name.js";
 

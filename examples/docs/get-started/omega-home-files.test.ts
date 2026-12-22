@@ -54,7 +54,14 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("providers/provider-store.ts")]: { writes: ["providers.json", "providers.lock"] },
   [cli("chat/custom-providers/path.ts")]: { writes: ["providers.json"] },
   [cli("providers/catalog-registry.ts")]: { writes: [], other: ["models-dev.json"] },
-  [cli("connect/models-dev.ts")]: { writes: ["models-dev.json"] },
+  [cli("connect/models-dev.ts")]: { writes: ["models-dev.json"], other: ["model-list.json"] },
+  [cli("connect/model-list-refresh.ts")]: {
+    writes: [],
+    spelledIn: { file: cli("connect/models-dev.ts"), names: ["model-list.json"] }
+  },
+  [cli("connect/model-registry-overlay.ts")]: { writes: ["models.json"] },
+  // Read-only readers of foreign CLI credential files (~/.codex/auth.json, ~/.local/share/opencode/auth.json).
+  [cli("connect/foreign-readers.ts")]: { writes: [], other: ["auth.json"] },
   [cli("chat/config.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   [cli("mcp-command.ts")]: { writes: ["config.json"], other: ["chat.config.json"] },
   // Reads connect.json (connectStorePath in connect/store.ts) to mask saved keys, and writes nothing.
@@ -64,6 +71,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
+  [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
@@ -114,6 +122,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: ["state-version.json", "backups"],
     other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
   },
+  [cli("user-data-migration-probe.ts")]: {
+    writes: [],
+    other: ["state-version.json", "memory.json", "chat-memory.json", "chat.config.json", "config.json", "connect.json"]
+  },
   [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
   [cli("telemetry/config.ts")]: { writes: ["telemetry.json"], other: ["config.json", "chat.config.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
@@ -123,6 +135,13 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   },
   // Read-only / workspace-scoped / confinement policy readers referencing home or $OMEGA_HOME without writing there.
   [cli("chat-command.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
+  [cli("chat/tui/fast-boot.tsx")]: {
+    writes: [],
+    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json"]
+  },
+  [cli("chat/tui/provider-rebind.ts")]: { writes: [] },
+  [cli("features/feature-catalog.ts")]: { writes: ["config.json", "tui-preferences.json"], other: ["chat.config.json"] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
   [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },

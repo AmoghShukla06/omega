@@ -283,7 +283,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     setRemember(false);
   };
 
-  useInput((input, key) => {
+  useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     if (decisionPending.current) {
       return;
     }
@@ -521,3 +521,4 @@ export function trustCardFooterKeysForWidth(
   if (short.length <= columns) return short;
   return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
 }
+import { asConsentKey } from "../terminal-input-guard.js";

@@ -1,4 +1,4 @@
-// OME-50 adversarial pass: display cuts whose producer transforms the text AFTER the cut, so a spelling the masker did
+// adversarial pass: display cuts whose producer transforms the text AFTER the cut, so a spelling the masker did
 // not match before the cut becomes a registered value's start after it (the uncut text would become the whole value,
 // which the output boundary masks; the cut leaves only its start, which nothing can recognise).
 // - S2 deploy-region.ts wrongRegionMessage: terminalText deletes control characters (C0 including tab and newline, DEL,

@@ -1,4 +1,4 @@
-// Tests for serve-mode walk evaluations (OME-1255): evaluator JSON built from h-closed-keep, exact CLI argument
+// Tests for serve-mode walk evaluations: evaluator JSON built from h-closed-keep, exact CLI argument
 // lists, idempotent add/push, both walked runs evaluated, plain-line output and non-throwing failures,
 // non-serve isolation, and console-walk.ts's optional evaluation check.
 //

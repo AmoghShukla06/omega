@@ -269,6 +269,8 @@ export const TUI_THEME_NAMES: readonly string[] = [
   "matrix",
   "ice"
 ];
+/** Single-source total count of TUI themes selectable via /theme and omega theme. */
+export const TUI_THEME_COUNT = TUI_THEME_NAMES.length;
 
 /**
  * The theme a launch with no saved `theme` opens on (X02): `auto`, which measures the terminal's

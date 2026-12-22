@@ -3,21 +3,21 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/25-multi-tenant-memory/README.md": {
-      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9313": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/runtime.ts:9316": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
-      "packages/core/src/types.ts:1504-1508": [{ "text": "/**", "sha": "d30d60b6af2e" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:9724": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:9727": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
+      "packages/core/src/types.ts:1506-1510": [{ "text": "/**", "sha": "d30d60b6af2e" }],
       "packages/memory/src/memory-deletion.ts:120-124": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "04d63b521d7c" }],
-      "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "3865586d1828" }],
-      "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "aeebf7f6e80f" }],
+      "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "843a6206bc8a" }],
+      "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "f2c5ac445ecc" }],
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
-      "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "2650fe3bb2a9" }],
+      "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11202-11228": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
-      "packages/memory/src/stores/memory.ts:12759-12810": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
-      "packages/memory/src/stores/memory.ts:13005-13010": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
-      "packages/memory/src/stores/memory.ts:13027-13079": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
-      "packages/memory/src/stores/memory.ts:3581-3594": [{ "text": "if (this.embedder === undefined) {", "sha": "994334ec54fc" }]
+      "packages/memory/src/stores/memory.ts:11351-11377": [{ "text": "if (Array.isArray(object)) {", "sha": "05a23a134484" }],
+      "packages/memory/src/stores/memory.ts:12908-12959": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
+      "packages/memory/src/stores/memory.ts:13154-13159": [{ "text": "/** The caller's workspace id. Needed to see `workspace`-scoped records. */", "sha": "8ac40cdd4b77" }],
+      "packages/memory/src/stores/memory.ts:13176-13228": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "678c53f22922" }],
+      "packages/memory/src/stores/memory.ts:3654-3707": [{ "text": "if (this.embedder === undefined) {", "sha": "2c303726a9f4" }]
     }
   }
 }

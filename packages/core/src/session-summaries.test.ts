@@ -4,7 +4,7 @@ import { InMemoryMemoryStore, assembleContextPack, renderContextPack, type Agent
 const recap = "What did we talk about?";
 const workspaceId = "ceramic-studio";
 const budget = 1800;
-// OME-989: a recap row needs an exact owner, so the turns and the run name one (userId "pat").
+// a recap row needs an exact owner, so the turns and the run name one (userId "pat").
 const ownerId = "pat";
 
 async function fixture() {
@@ -110,7 +110,7 @@ describe("session summaries in runtime recall", () => {
     expect(await query({ sessionSummaries: true, mode: "exact" })).toHaveLength(0);
     expect(await query({ sessionSummaries: true, mode: "keyword", minScore: 0.01 })).toHaveLength(0);
     expect((await query({ mode: "keyword", sessionSummaries: true })).length).toBeGreaterThan(0);
-    // OME-989 TEST-MOVE toward withheld: the same recap from a caller that names no owner gets no recap row.
+    // TEST-MOVE toward withheld: the same recap from a caller that names no owner gets no recap row.
     expect(await memory.search({ text: recap, scopes: ["workspace"], workspaceId, retrieval: { mode: "keyword", sessionSummaries: true } })).toHaveLength(0);
   });
 

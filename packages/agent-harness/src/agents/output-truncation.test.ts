@@ -31,7 +31,7 @@ it.each([false, true])("propagates an output-cap stop through public results, su
       yield { kind: "model.stream.delta" as const, content: response.content };
       yield { kind: "model.stream.completed" as const, response };
     } } : {}) };
-  const app = await createOmegaAgent({ provider, workspaceRoot: await workspace(dirs), maxTokens: 30,
+  const app = await createOmegaAgent({ provider, workspaceRoot: await workspace(dirs), maxTokens: 30, maxTurns: 1,
     priceTable: { capped: { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } } });
   try {
     const events = [];
@@ -78,7 +78,7 @@ for (const entry of entries) {
     const { stdout, stderr } = await promisify(execFile)(process.execPath, [...entry, "run", "Explain", "--model", "ollama:cap-fixture", "--workspace", ws, ...(mode === "plain" ? [] : [mode])], {
       env: { PATH: path.dirname(process.execPath), HOME: home, XDG_CONFIG_HOME: home, OLLAMA_HOST: `http://127.0.0.1:${address.port}`, OMEGA_NO_UPDATE_CHECK: "1" }, timeout: 25_000
     });
-    expect(chats).toBe(1);
+    expect(chats).toBe(3);
     expect(stderr).toContain("truncated: output limit");
     if (mode === "plain") expect(stdout).toBe("partial answer\n");
     if (mode === "--json") expect(JSON.parse(stdout)).toMatchObject({ outputTruncation: expected });

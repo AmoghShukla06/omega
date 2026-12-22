@@ -1,4 +1,4 @@
-// Shared React context for saved entry breakpoints (OME-1561).
+// Shared React context for saved entry breakpoints.
 // Lives in its own module so tests that mock `../breakpoints/Breakpoints.js` without providing
 // `BreakpointsProvider` keep working cleanly while rerun/fork controls still read saved pause points.
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
@@ -27,7 +27,7 @@ export interface BreakpointsValue {
 
 export const BreakpointsContext = createContext<BreakpointsValue | undefined>(undefined);
 
-/** Provides the entry's saved pause points to descendant rerun/fork controls without drawing the map bar (OME-1561). */
+/** Provides the entry's saved pause points to descendant rerun/fork controls without drawing the map bar. */
 export function BreakpointsProvider({ value, children }: { readonly value: BreakpointsValue; readonly children: ReactNode }): ReactElement {
   return <BreakpointsContext.Provider value={value}>{children}</BreakpointsContext.Provider>;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// One count of steps on every surface (OME-40 U5 review): a wait for a person that the run then resumed is one step
+// One count of steps on every surface (U5 review): a wait for a person that the run then resumed is one step
 // with the run it resumed, as the map numbers it ("step 2 of 3"), so History, the step panel and Edit state say the
 // same. Edit state reads its run in words, not by its id; a phone's view switch says why a run with no chat has no
 // History; the CLI reference names the busy-thread refusal of a fork.

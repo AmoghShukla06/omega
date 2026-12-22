@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AnthropicMessagesProvider, StructuredResponsesProvider, type AgentSpec, type ModelRequest } from "./index.js";
-import { nativeFormatFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
+import { nativeFormatFallbackFetch, promptCacheKeyFallbackFetch, strictToolsFallbackFetch } from "./structured-output-native-fallback.js";
 import {
   captureOneKeyGatewayEvidence, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, type OneKeyGatewayEvidence
 } from "./one-key-gateway-evidence.js";
@@ -196,5 +196,45 @@ describe("Anthropic send(): 401 retry after onUnauthorized", () => {
     await provider.generate(request());
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe("promptCacheKeyFallbackFetch: second fetch after a 400 naming prompt_cache_key", () => {
+  const namesPromptCacheKey = JSON.stringify({
+    error: { message: "Unknown name \"prompt_cache_key\": Cannot find field." }
+  });
+  const body = JSON.stringify({
+    model: "m",
+    messages: [{ role: "user", content: "hi" }],
+    prompt_cache_key: "omega-sess-test"
+  });
+  for (const kind of FORBIDDEN) {
+    it(`${kind}: a one-key 400 naming prompt_cache_key is sent once and never retried without it`, async () => {
+      const fetchImpl = vi.fn<typeof fetch>(async () => failed(kind, 400, namesPromptCacheKey));
+      const wrapped = promptCacheKeyFallbackFetch(fetchImpl);
+      await wrapped("https://gateway.example.test/v1/chat/completions", { method: "POST", body });
+      await wrapped("https://gateway.example.test/v1/chat/completions", { method: "POST", body });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(fetchImpl.mock.calls.every((call) => String(call[1]?.body).includes("prompt_cache_key"))).toBe(true);
+    });
+  }
+  it("pre-dispatch: a generic 400 naming prompt_cache_key retries once without it and latches off", async () => {
+    const onUnsupported = vi.fn();
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) =>
+      String(init?.body).includes("prompt_cache_key")
+        ? failed("pre-dispatch", 400, namesPromptCacheKey)
+        : Response.json({ choices: [{ message: { content: "ok" } }] }));
+    const wrapped = promptCacheKeyFallbackFetch(fetchImpl, onUnsupported);
+    const first = await wrapped("https://proxy.example.test/v1/chat/completions", { method: "POST", body });
+    const second = await wrapped("https://proxy.example.test/v1/chat/completions", { method: "POST", body });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(onUnsupported).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls.map((call) => String(call[1]?.body).includes("prompt_cache_key"))).toEqual([
+      true,
+      false,
+      false
+    ]);
   });
 });

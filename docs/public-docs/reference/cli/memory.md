@@ -1,4 +1,146 @@
 # omega memory
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
-Synopsis, subcommands, flags, examples and exit codes of `omega memory`.
+[--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>]. See [Full CLI help](../cli.md#omega-memory) for every flag inline.
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/chat/memory-blocks-turn.test.ts -->
+```text
+omega memory
+  omega memory put --content "..." --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>]
+      [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>]
+      [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note "..."]
+      [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]
+  omega memory list [--store .omega/memory.json] [--scope workspace] [--user id] [--project id] [--workspace-id ws] [--org-id org]
+      [--tenancy single-org|multi-tenant] [--provenance] [--json]
+  omega memory search --query "..." [--scope workspace] [--user id] [--project id] [--org-id org] [--kind semantic] [--limit 8]
+      [--strategy auto|focused|entity|relational|temporal|aggregate|off] [--tenancy single-org|multi-tenant] [--include-quarantined] [--json]
+  omega memory delete <memoryId> [--verify|--erase] [--no-cascade] [--reason "..."] [--requested-by who] [--receipt-out receipt.json]
+      [--tenancy single-org|multi-tenant] [--json]
+  omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store .omega/memory.json] [--receipt-dir .omega/erase-receipts]
+      [--reason "..."] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts]
+      [--json]
+  omega memory audit-global --tenancy multi-tenant [--store .omega/memory.json|memory.db] [--json]
+  omega memory repair-tenant-ids [--store .omega/memory.json|memory.db] [--set <memoryId>.<field>=<value>]... [--apply --actor <userId>] [--json]
+  omega memory key export [--store .omega/memory.json]
+  omega memory status [--store <path>] [--json]
+  omega memory quarantine clear --store <path> [--dry-run]
+  omega memory block create --label "core" --content "..." --scope user [--namespace personal] [--agent-id agent] [--limit <n>] [--truncate] [--read-only]
+      [--json]
+  omega memory block list [--workspace-id ws] [--namespace personal] [--json]
+  omega memory block update <blockId> [--content "..."] [--label "core"] [--tag policy] [--limit <n>] [--truncate] [--json]
+  omega memory block attach <blockId> --agent-id agent [--json]
+  omega memory block detach <blockId> --agent-id agent [--json]
+  omega memory block delete <blockId> | --label <label> [--workspace-id ws | --scope s] [--store <path>] [--receipt-out receipt.json] [--json]
+  omega memory link create --source-id <memoryOrBlockId> --target-id <memoryOrBlockId> --kind updates [--json]
+  omega memory link list [--json]
+  omega memory link delete <linkId> [--json]
+  omega memory conflicts [--workspace-id ws] [--include-resolved] [--json]
+  omega memory conflict policy [--workspace-id ws] [--strict] [--reviewed-cluster <clusterId>] [--json]
+  omega memory conflict resolve <linkId> --action accept-target [--reason "..."] [--json]
+  omega memory operations [--kind snapshot.restore] [--limit 25] [--json]
+  omega memory project [--workspace-id ws] [--namespace personal] [--no-operations] [--json]
+  omega memory snapshot create [--label baseline] [--workspace-id ws] [--json]
+  omega memory snapshot export --out .omega/memory/baseline.json [--label baseline] [--workspace-id ws] [--json]
+  omega memory snapshot diff --from .omega/memory/baseline.json [--to .omega/memory/current.json] [--workspace-id ws] [--json]
+  omega memory snapshot review --from .omega/memory/baseline.json [--to .omega/memory/current.json] [--reviewed-gate high_importance_reviewed] [--json]
+  omega memory snapshot replay --bundle .omega/memory/baseline.json --query "..." [--workspace-id ws] [--shared-block-id block] [--json]
+  omega memory snapshot apply --from .omega/memory/baseline.json --to .omega/memory/candidate.json --reviewed-gate high_importance_reviewed [--json]
+  omega memory snapshot restore --bundle .omega/memory/baseline.json [--replace-operations] [--allow-fingerprint-mismatch]
+      [--allow-org-rehome --actor-user-id <id>] [--json]
+  omega memory export --out bundle.json [--probe "query"] [--seal-key-env VAR [--seal-key-id id]] [--exporter-id id] [--note "..."] [--json]
+  omega memory import --bundle bundle.json [--preserve-ids] [--seal-key-env VAR] [--dry-run] [--json]
+  omega memory consolidation plan [--bundle .omega/memory/baseline.json] [--out .omega/memory/consolidation-plan.json] [--json]
+  omega memory consolidation pressure [--bundle .omega/memory/baseline.json] [--schedule-id nightly-memory] [--out .omega/memory/rest-pressure.json] [--json]
+  omega memory consolidation cycle --schedule-id nightly-memory [--interval-ms 86400000] [--force] [--json]
+  omega memory consolidation receipt create --plan .omega/memory/consolidation-plan.json [--review-status approved] [--eval-ref eval:retrieval] [--json]
+  omega memory consolidation receipt rehearse --receipt <receiptId|receipt.json> [--rehearsal-ref rehearsal:dry-run] [--rehearsed-action all] [--json]
+  omega memory consolidation receipt apply --receipt <receiptId|receipt.json> --bundle .omega/memory/baseline.json [--rehearsal rehearsal.json]
+      [--mode dry_run|apply] [--json]
+  omega memory consolidation receipt list [--receipt-store .omega/memory-consolidation-receipts.json] [--status ready] [--json]
+  omega memory consolidation receipt get <receiptId> [--json]
+  omega memory consolidation rollback rehearse --receipt <receiptId|receipt.json> [--apply-result apply.json] [--rehearsal-ref rehearsal:rollback] [--json]
+  omega memory consolidation rollback apply --receipt <receiptId|receipt.json> --rollback-bundle .omega/memory/baseline.json [--undo-rehearsal undo.json]
+      [--apply-result apply.json] [--mode dry_run|apply] [--approval-ref approval:id] [--proof-out proof.json]
+      [--proof-store .omega/proof-receipts.json|--save-proof] [--json]
+  omega memory consolidation rollback list [--rollback-store .omega/memory-consolidation-rollbacks.json] [--receipt-id id] [--status applied] [--json]
+  omega memory consolidation rollback get <rollbackApplyId> [--json]
+  omega memory rest-cycle --pressure <pressure.json> [--store .omega/memory.json] [--apply --approved-by <reviewer>] [--json]
+  omega memory rest-cycle --watch [--interval-ms 60000] [--store .omega/memory.json] [--json]
+  omega memory event-log verify <events.jsonl> [--json]
+  omega memory event-log repair --store <events.jsonl|events.sqlite> [--dry-run] [--json]
+  omega memory lessons plan [--store .omega/chat-memory.json] [--json]
+  omega memory lessons sweep --agent-id <agent> [--store .omega/chat-memory.json] [--json]
+  omega memory lessons stats [--store .omega/chat-memory.json] [--json]
+  omega memory lessons purge-expired [--apply] [--no-decay-eviction] [--limit n] [--store .omega/chat-memory.json] [--json]
+  omega memory team tree [--root .omega] [--json]
+  omega memory team add <path> [--root .omega] [--as admin] [--json]
+  omega memory team grant <path> <principal> --rights read,write [--no-inherit] [--root .omega] [--as admin] [--json]
+  omega memory team revoke <path> <principal> [--rights write] [--root .omega] [--as admin] [--json]
+  omega memory team grants <path> [--root .omega] [--json]
+  omega memory team access <path> <principal> --right read [--root .omega] [--json]
+  omega memory dream run [--store .omega/memory.json] [--dry-run] [--max-cost <usd>] [--max-tokens <n>] [--scope workspace] [--json]
+  omega memory dream schedule [--store .omega/memory.json] [--cron "0 3 * * *"] [--idle-after <duration>] [--max-cost <usd>] [--max-tokens <n>]
+      [--enable|--disable] [--json]
+  omega memory dream status [--store .omega/memory.json] [--json]
+  omega memory dream history [--store .omega/memory.json] [--limit 20] [--json]
+  omega memory dream rollback <dreamId> [--store .omega/memory.json] [--json]
+```
+
+## Options and usage
+
+Subcommands documented in `omega memory --help`:
+
+- `put`
+- `list`
+- `search`
+- `delete`
+- `erase`
+- `audit-global`
+- `repair-tenant-ids`
+- `key`
+- `status`
+- `quarantine`
+- `block`
+- `link`
+- `conflicts`
+- `conflict`
+- `operations`
+- `project`
+- `snapshot`
+- `export`
+- `import`
+- `consolidation`
+- `rest-cycle`
+- `event-log`
+- `lessons`
+- `team`
+- `dream`
+
+Accepted flags:
+
+- `--content`, `--importance`, `--content-file`, `--scope`, `--kind`, `--workspace-id`, `--agent-id`, `--session-id`
+- `--org-id`, `--owner-id`, `--tag`, `--metadata`, `--provenance-source`, `--provenance-note`, `--no-write-gate`, `--no-redact-pii`
+- `--store`, `--json`, `--user-id`, `--tags`, `--user`, `--project`, `--tenancy`, `--provenance`
+- `--query`, `--limit`, `--strategy`, `--include-quarantined`, `--verify`, `--erase`, `--no-cascade`, `--reason`
+- `--requested-by`, `--receipt-out`, `--sessions`, `--receipt-dir`, `--blocks`, `--transcripts`, `--session-store`, `--dry-run`
+- `--verbose`, `--verify-receipts`, `--set`, `--apply`, `--actor`, `--label`, `--namespace`, `--truncate`
+- `--read-only`, `--source-id`, `--target-id`, `--include-resolved`, `--strict`, `--reviewed-cluster`, `--action`, `--no-operations`
+- `--out`, `--from`, `--to`, `--reviewed-gate`, `--bundle`, `--shared-block-id`, `--replace-operations`, `--allow-fingerprint-mismatch`
+- `--allow-org-rehome`, `--actor-user-id`, `--probe`, `--seal-key-env`, `--seal-key-id`, `--exporter-id`, `--note`, `--preserve-ids`
+- `--schedule-id`, `--interval-ms`, `--force`, `--plan`, `--review-status`, `--eval-ref`, `--receipt`, `--rehearsal-ref`
+- `--rehearsed-action`, `--rehearsal`, `--mode`, `--receipt-store`, `--status`, `--apply-result`, `--rollback-bundle`, `--undo-rehearsal`
+- `--approval-ref`, `--proof-out`, `--proof-store`, `--save-proof`, `--rollback-store`, `--receipt-id`, `--pressure`, `--approved-by`
+- `--watch`, `--no-decay-eviction`, `--root`, `--as`, `--rights`, `--no-inherit`, `--right`, `--max-cost`
+- `--max-tokens`, `--cron`, `--idle-after`, `--enable`, `--disable`, `--agent-ids`, `--scopes`, `--kinds`
+
+Run `omega memory --help` for interactive option descriptions and defaults without performing writes or network calls.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Command or target check failed at runtime. |
+| `2` | Usage error or unknown option on `memory list` or `memory erase` (see [Exit codes](../exit-codes.md)). |

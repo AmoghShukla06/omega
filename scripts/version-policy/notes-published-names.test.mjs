@@ -104,7 +104,7 @@ for (const summary of [
   });
 }
 
-for (const token of ["@omega/unknown", "@omega/*", "@omega/", "@omega/hub", "@omega/corex", "@omega/core-x"]) {
+for (const token of ["@omega/unknown", "@omega/*", "@omega/", "@omega/managed-client", "@omega/corex", "@omega/core-x"]) {
   for (const summary of [
     `Use ***the ${token}** and more*.`,
     `Use ***the ${token}* and more**.`,
@@ -123,7 +123,7 @@ for (const token of ["@omega/unknown", "@omega/*", "@omega/", "@omega/hub", "@om
   }
 }
 
-for (const token of ["@omega/unknown", "@omega/*", "@omega/", "@omega/hub", "@omega/corex", "@omega/core-x"]) {
+for (const token of ["@omega/unknown", "@omega/*", "@omega/", "@omega/managed-client", "@omega/corex", "@omega/core-x"]) {
   for (const summary of [`Use ${token}.`, `Use **the ${token}**.`, `Use **outer _the ${token}_**.`, `Read [*the ${token}*](docs/core.md).`]) {
     test(`emphasis never turns an unknown or unshipped name into a known prefix: ${summary}`, () => {
       assert.throws(() => releaseNotes({ version: "1.0.0" }, [item(summary)]), (error) => {
@@ -182,7 +182,7 @@ for (const name of ["@omega/cli.bad", "@omega/cli_", "@omega/CLI", "@omega/", "@
   });
 }
 
-for (const token of ["@omega/hub", "@omega/agent-server", "@omega/managed-client", "@omega/studio", "@omega/core.bad", "@omega/core_bad", "@omega/core-x", "@omega/corex", "@omega/", "@omega/*"]) {
+for (const token of ["@omega/managed-client", "@omega/unshipped", "@omega/core.bad", "@omega/core_bad", "@omega/core-x", "@omega/corex", "@omega/", "@omega/*"]) {
   test(`maximal name lookup refuses unknown or unshipped mentions: ${token}`, () => {
     assert.throws(() => releaseNotes({ version: "1.0.0" }, [item(`Use ${token}.`)]), (error) => {
       assert.ok(error.message.includes(token));

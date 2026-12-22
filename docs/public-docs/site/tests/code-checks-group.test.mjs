@@ -1,5 +1,5 @@
 /**
- * A recipe output block, as cookbook pages write it under its command (OME-994 r5, spec row 2).
+ * A recipe output block, as cookbook pages write it under its command (r5, spec row 2).
  *
  * An output block says what "Checked in CI" means in visible text under it, so no status is
  * explained by a `title=` tooltip alone. (The line's one visible "Checks:" group under the

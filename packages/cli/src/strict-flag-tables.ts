@@ -30,16 +30,18 @@ export const RUN_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--model-route-policy-store",
     "--mcp",
     "--run-store",
+    "--permission-store",
+    "--approval-wait",
     "--reason", "--retries", "--retry-backoff-ms"
   ]),
-  booleanFlags: Object.freeze(["--strict", "--no-route-policy", "--no-context-repair-policy", "--no-learned-skills", "--no-learning", "--durable", "--queued", "--paused", "--json", "--events", "--no-mcp", "--debug"])
+  booleanFlags: Object.freeze(["--strict", "--no-route-policy", "--no-context-repair-policy", "--no-learned-skills", "--no-learning", "--durable", "--queued", "--paused", "--json", "--events", "--no-mcp", "--debug", "--review"])
 });
 
 /** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */
 export const MEMORY_LIST_FLAG_TABLE: StrictFlagTable = Object.freeze({
   command: "omega memory list",
   valueFlags: Object.freeze([
-    "--store", "--user", "--project", // OME-1160: chat's names for --owner-id and --workspace-id
+    "--store", "--user", "--project", // chat's names for --owner-id and --workspace-id
     "--owner-id",
     "--user-id",
     "--org-id",

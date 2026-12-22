@@ -1625,7 +1625,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
   }
   if (host !== undefined && !isLoopbackBindHost(host)) {
     process.stderr.write(
-      "warning: --allow-remote serves the web GUI over plain HTTP, with no TLS here: put a TLS-terminating proxy in front of it on any network you do not fully control.\n"
+      "warning: --allow-remote exposes the unauthenticated web GUI (authenticates no one) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control.\n"
     );
   }
   const wsIndex = args.indexOf("--workspace");

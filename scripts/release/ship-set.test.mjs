@@ -12,11 +12,10 @@ const distribution = loadDistribution();
 const libraries = distribution.ship.libraries;
 const shipped = new Set([distribution.ship.cli, ...libraries]);
 const sorted = (items) => [...items].sort();
-// Held: new workspace packages that stay unpublished until their walk passes (owner rulings 1650(3)
-// and 1273; RL 1832(B)). Docs say they are coming soon; nothing ships, versions or tiers them.
-const HELD = new Map([['@omega/computer-use-provider', 'new, never published and not yet walked']]);
+// Held: workspace packages temporarily withheld from publishing (empty: all public OSS packages ship).
+const HELD = new Map();
 
-test('ruling 711 projects names only at the release boundary', () => {
+test('published npm names are projected only at the release boundary', () => {
   assert.equal(publishedNpmName(distribution, '@omega/core'), '@future-agi/omega-core');
   assert.equal(publishedNpmName(distribution, '@omega/cli'), '@future-agi/omega');
   assert.equal(Object.hasOwn(distribution.names, 'pypi'), false);
@@ -61,13 +60,22 @@ test('authored public-doc release coordinates agree with names.npm', () => {
   assert.ok(mentions > 0, 'expected authored release coordinates in the starting-path documentation');
 });
 
-test('Omega Agents, its benchmark dependency and its Studio bridge ship together', () => {
-  for (const name of ['@omega/agent-harness', '@omega/bench', '@omega/studio-adapter-omega-agents']) {
+test('all public OSS packages ship together while the hosted-platform managed client stays internal', () => {
+  for (const name of [
+    '@omega/agent-harness',
+    '@omega/bench',
+    '@omega/studio-adapter-omega-agents',
+    '@omega/studio',
+    '@omega/agent-server',
+    '@omega/hub',
+    '@omega/langchain-adapter',
+    '@omega/computer-use-provider',
+    '@omega/bridge-runtime-node',
+    '@omega/studio-adapter-bridge'
+  ]) {
     assert.ok(libraries.includes(name), `${name} must be installable`);
   }
-  for (const name of ['@omega/agent-server', '@omega/studio', '@omega/hub', '@omega/managed-client']) {
-    assert.ok(!libraries.includes(name), `${name} stays inside the CLI bundle`);
-  }
+  assert.ok(!libraries.includes('@omega/managed-client'), '@omega/managed-client stays inside the CLI bundle (public platform users use @future-agi/sdk)');
   assert.equal(shipped.size, libraries.length + 1, 'no duplicate ship entries');
 });
 
@@ -102,7 +110,6 @@ test('every package imported by the frozen launch sweep ships', () => {
 test('held packages are neither shipped, versioned nor tiered', () => {
   const stability = json('release/export-stability.json');
   const versionGroup = json('release/version-policy.json').versionGroup.packages;
-  assert.ok(HELD.size > 0);
   for (const name of HELD.keys()) {
     assert.ok(!shipped.has(name), `${name} is held, but release/distribution.json ships it`);
     assert.ok(!versionGroup.includes(name), `${name} is held, but release/version-policy.json versions it`);

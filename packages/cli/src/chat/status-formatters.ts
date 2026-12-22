@@ -475,7 +475,7 @@ export interface ChatMcpInventory {
 
 export interface ChatMcpServerInventory {
   readonly name: string;
-  readonly transport: "stdio" | "http";
+  readonly transport: "stdio" | "http" | "sse" | "auto";
   readonly trusted: boolean;
   readonly enabled: boolean;
   readonly status: "configured" | "unavailable" | "disabled";
@@ -541,7 +541,7 @@ export type ChatMcpLiveAction =
 
 export interface ChatMcpLiveServerReview {
   readonly name: string;
-  readonly transport: "stdio" | "http";
+  readonly transport: "stdio" | "http" | "sse" | "auto";
   readonly trusted: boolean;
   readonly status: "ok" | "unsupported" | "error";
   readonly bridgedTools: readonly string[];
@@ -963,7 +963,7 @@ export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, "json"> & {
         : toolNames.filter((tool) => tool.startsWith(mcpServerToolPrefix(server.name)));
     return {
       name: server.name,
-      transport: server.url !== undefined ? "http" : "stdio",
+      transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
       trusted,
       enabled,
       status,
@@ -2169,7 +2169,7 @@ export function formatConfigStatus(input: ChatConfigStatusInput): string {
     setupCompletedAt: input.config.setup?.completedAt,
     mcpServers: (input.config.mcpServers ?? []).map((server) => ({
       name: server.name,
-      transport: server.url !== undefined ? "http" : "stdio",
+      transport: server.url !== undefined ? (server.transport === "sse" || server.transport === "auto" ? server.transport : "http") : "stdio",
       trusted: server.trusted === true
     }))
   };
@@ -2312,7 +2312,7 @@ export interface ChatPermissionsStatusInput {
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
-  /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (OME-1577 AC3). */
+  /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (AC3). */
   readonly egressHosts?: readonly string[];
   /** Source-tagged egress hosts (`session_grant`, `one_time_grant`, `env_allowlist`, `contacted`). */
   readonly egressHostEntries?: readonly EgressHostEntry[];
@@ -2334,7 +2334,7 @@ export function permissionModeHeadline(mode: ChatPermissionMode): string {
   }
 }
 
-/** OME-1579: the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
+/** the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
 export const UNCONFINED_SHELL_GATE = "every command asks: this host gives the shell no filesystem isolation (omega doctor sandbox)";
 
 function permissionGatesForMode(mode: ChatPermissionMode): {
@@ -2389,7 +2389,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
-  // OME-1579: without the mount namespace the approval gate holds back even a low-risk command, so say so.
+  // without the mount namespace the approval gate holds back even a low-risk command, so say so.
   const shellGate = (mode === "default" || mode === "auto-edit") && confinementReportUnconfined(confinement) ? UNCONFINED_SHELL_GATE : gates.shell;
   const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
   const mergedEgress = new Map<string, Set<EgressHostSource>>();
@@ -2988,7 +2988,7 @@ export interface ChatContextSnapshotInput {
   readonly operator: ChatOperatorSnapshot;
 }
 
-/** OME-1135: the transcript's turns, under a symbol key so /context --json keeps its bytes; the human history line reads it. */
+/** the transcript's turns, under a symbol key so /context --json keeps its bytes; the human history line reads it. */
 export const CONTEXT_TRANSCRIPT_TURNS: unique symbol = Symbol("omega.context.transcriptTurns");
 
 export interface ChatContextSnapshot {
@@ -3137,14 +3137,14 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
 }
 
 /**
- * OME-70 (b): the memory blocks `/context` lists. `blocks: undefined` means the store has no `listBlocks` (or, with
+ * (b): the memory blocks `/context` lists. `blocks: undefined` means the store has no `listBlocks` (or, with
  * `error`, that reading them threw); omega chat pins no block into the model prompt, so each block reports `inPrompt: false`.
  */
 export interface ChatContextMemoryBlocks {
   readonly projectId: string;
   readonly blocks: readonly MemoryBlock[] | undefined;
   readonly error?: string;
-  /** OME-1160: present when the chat sends the project blocks each turn (or names what turned that off). */
+  /** present when the chat sends the project blocks each turn (or names what turned that off). */
   readonly send?: ChatMemoryBlockSendSetting;
 }
 
@@ -3157,7 +3157,7 @@ export interface ChatContextMemoryBlockView {
   readonly limit?: number;
   readonly content: string;
   readonly inPrompt: boolean;
-  /** OME-1160: the block's estimated tokens in the turn's prompt, when the chat sends blocks. */
+  /** the block's estimated tokens in the turn's prompt, when the chat sends blocks. */
   readonly tokens?: number;
 }
 
@@ -3226,7 +3226,7 @@ function escapeContextControlChars(value: string): string {
   return out;
 }
 
-/** The history line; after a fold it says, in turns, what is written out and what the summary holds (OME-1135). */
+/** The history line; after a fold it says, in turns, what is written out and what the summary holds. */
 function contextHistoryLine(snapshot: ChatContextSnapshot): string {
   const turns = snapshot[CONTEXT_TRANSCRIPT_TURNS];
   if (turns === undefined || turns.summaries === 0) {
@@ -4237,7 +4237,7 @@ function unpricedCostReason(cost: { readonly unpricedReasons?: readonly string[]
   return (cost.unpricedReasons?.length ?? 0) > 0 ? cost.unpricedReasons!.join("; ") : undefined;
 }
 
-// ---- OME-1160 (S4): /context when omega chat sends the project's blocks each turn ----
+// ---- (S4): /context when omega chat sends the project's blocks each turn ----
 import { planChatMemoryBlockSend, type ChatMemoryBlockSendSetting } from "./memory-block-send.js";
 
 function contextMemoryBlockSendViews(blocks: readonly MemoryBlock[], send: ChatMemoryBlockSendSetting): ChatContextMemoryBlockView[] {

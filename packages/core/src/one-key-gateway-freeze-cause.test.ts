@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { oneKeyGatewayFailure, type OneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 
-describe("OME-1296 freeze masked gateway cause", () => {
+describe("freeze masked gateway cause", () => {
   it("attaches a frozen plain-data masked copy as error.cause so later mutation of reason.message does not leak", () => {
     const reason = new Error("initial failure");
     const evidence: OneKeyGatewayEvidence = {

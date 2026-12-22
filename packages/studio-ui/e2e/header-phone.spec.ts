@@ -99,7 +99,7 @@ describe("the header behind omega serve", () => {
 
   // The fixture project's name ("studio-fixture") is 14 characters: at 390 px on Home it shows whole beside the chip.
   for (const [where, entry] of [["Home", undefined]] as const) {
-    it(`on a phone (390 px), ${where} shows the project's whole name in its crumb, the name in its title, on one header row (OME-1283)`, async () => {
+    it(`on a phone (390 px), ${where} shows the project's whole name in its crumb, the name in its title, on one header row`, async () => {
       const name = (JSON.parse(readFileSync(path.join(ws.project, "omega.studio.json"), "utf8")) as { name: string }).name;
       expect(name.length).toBeGreaterThanOrEqual(14);
       const { watched, page } = await open(390, 844, entry);

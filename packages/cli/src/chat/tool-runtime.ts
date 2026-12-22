@@ -30,6 +30,7 @@ import {
   type PlatformAgentTools
 } from "../agent-platform-tools.js";
 import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolationRequested } from "./sandbox-start-line.js";
+import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
@@ -1413,7 +1414,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     const webFetchPort = createHttpWebFetchPort(
       options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
     );
-    // OME-1957: gate web_fetch workspace artifact writes through chat's write-approval policy so
+    // gate web_fetch workspace artifact writes through chat's write-approval policy so
     // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
     const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
       const confirmFn = options.browserConfirm?.() ?? options.io.confirm;
@@ -1582,6 +1583,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
       await platform.browserProvider?.close().catch(() => undefined);
+      // Give the background inventory a short chance to persist, but never let a large workspace
+      // scan hold up teardown. The scan is cancelled on timeout and will be retried next session.
+      await flushWorkspaceInventories(mentionSandbox, { timeoutMs: 2_000 });
       // The session's temp directory goes with the session. The sandbox stays usable: a later command gets a new one.
       if (benchmarkIsolation === undefined && disposeOptions?.keepSessionSandbox !== true) await mentionSandbox.dispose();
     }

@@ -9,7 +9,7 @@ export interface BackgroundContinueToolInput {
 }
 
 /**
- * OME-74 — `continue_background_task`: send a follow-up to an existing background lane. A running lane
+ * `continue_background_task`: send a follow-up to an existing background lane. A running lane
  * receives it at its next tool-result boundary; a settled lane runs again in the same worktree and scope
  * with its own persisted transcript as history. The host frames the message as coming from the main chat
  * agent (never from the user); this tool only validates and forwards.

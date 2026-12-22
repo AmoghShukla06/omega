@@ -22,7 +22,8 @@ const OVERRIDE_KEYS = [
   "propertyIsEnumerable",
   "name",
   "message",
-  "stack"
+  "stack",
+  "bind"
 ] as const;
 
 function preserveOverrideAssignment(proto: object): void {
@@ -104,7 +105,7 @@ function redactFastStderr(text: string): string {
   return out;
 }
 
-/** A hosted family's help page begins with what it needs (hosted-help.ts, OME-2603); cli-main does the same for the rest. */
+/** A hosted family's help page begins with what it needs (hosted-help.ts); cli-main does the same for the rest. */
 async function writeHostedHelpBanner(command: string, rest: readonly string[]): Promise<void> {
   if (!rest.some((arg) => arg === "--help" || arg === "-h") || rest.includes("--json")) return;
   const { hostedHelpBanner } = await import("./hosted-help.js");
@@ -113,10 +114,34 @@ async function writeHostedHelpBanner(command: string, rest: readonly string[]): 
 }
 
 /**
+ * The same closed-pipe rules as the entry point's (`index.ts`), which registers them only after this fast path has
+ * run: a write error is reported on a later tick, so without these a fast command whose reader went away crashed with
+ * an uncaught `write EPIPE` and exit code 1. stdout carries the command's result, so a gone reader ends the command
+ * quietly; stderr carries diagnostics, so the command finishes with its own exit code. Any other error still throws.
+ */
+let closedStdioHandled = false;
+function handleClosedStdio(): void {
+  if (closedStdioHandled) return;
+  closedStdioHandled = true;
+  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") {
+      throw error;
+    }
+    process.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
+  });
+  process.stderr.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") {
+      throw error;
+    }
+  });
+}
+
+/**
  * Attempt to execute `args` on the zero-`@omega/core` fast path.
  * Returns `true` if handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
  */
 export async function tryRunFastCommand(args: readonly string[]): Promise<boolean> {
+  handleClosedStdio();
   const command = args[0];
   if (command === undefined) return false;
   const rest = args.slice(1);
@@ -256,6 +281,64 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
         isTty: interactive
       });
       return true;
+    }
+    return false;
+  }
+
+  if (command === "features" || command === "feature") {
+    hardenIntrinsicsFast();
+    const { featuresCommand } = await import("./features-command.js");
+    process.exitCode = await featuresCommand(rest, {
+      stdout: process.stdout,
+      stderr: stderrProxy,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return true;
+  }
+
+  if (command === "model" || command === "models") {
+    const hasSubcommand = rest.some((arg) => !arg.startsWith("-"));
+    if (!hasSubcommand && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
+      hardenIntrinsicsFast();
+      const [{ modelHelpText }, { wrapHelpText }, { familyHelpFilter }] = await Promise.all([
+        import("./model-help.js"),
+        import("./help-public.js"),
+        import("./help-family-filter.js"),
+      ]);
+      const filter = familyHelpFilter(command);
+      const raw = modelHelpText();
+      process.stdout.write(wrapHelpText(filter !== undefined ? filter(raw) : raw));
+      process.exitCode = 0;
+      return true;
+    }
+    return false;
+  }
+
+  if (command === "chat") {
+    if (rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
+      hardenIntrinsicsFast();
+      const { chatHelpText } = await import("./chat/help-text.js");
+      process.stdout.write(chatHelpText());
+      process.exitCode = 0;
+      return true;
+    }
+    if (
+      interactive &&
+      process.stdout.isTTY === true &&
+      !rest.includes("--classic") &&
+      !rest.includes("--no-tui") &&
+      !rest.includes("--json") &&
+      !rest.includes("--events")
+    ) {
+      hardenIntrinsicsFast();
+      const { shouldStepAsideForChatFastBoot } = await import("./user-data-migration-probe.js");
+      if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
+        return false;
+      }
+      const { loadWithProductionReact } = await import("./chat/tui/react-production-load.js");
+      const { tryRunFastChatTui } = await loadWithProductionReact(() => import("./chat/tui/fast-boot.js"));
+      return await tryRunFastChatTui(rest);
     }
     return false;
   }

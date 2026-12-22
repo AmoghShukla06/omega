@@ -53,7 +53,7 @@ export interface BackgroundLaneSlashCommandsInput {
   /** The delegable roster (built-ins plus admitted workspace specs); default: the built-ins. */
   readonly subagents?: readonly ChatSubAgentDescriptor[];
   /**
-   * OME-74 — send a follow-up to an existing lane (`/continue-task`): steered in while it runs, or run as
+   * send a follow-up to an existing lane (`/continue-task`): steered in while it runs, or run as
    * its next attempt once it settled. Without it (a runtime double that predates it) the command still
    * answers: `not_found` for an unknown id, otherwise `background_runtime_not_ready`.
    */
@@ -288,7 +288,7 @@ function continueRefusalNext(result: Extract<BackgroundContinueReceiptResult, { 
   }
 }
 
-/** OME-74 — the `/continue-task` receipt: `{"continueTask":{protocol, ok, id, mode?, reason?, status?, attempt?, worktree?}}`. */
+/** the `/continue-task` receipt: `{"continueTask":{protocol, ok, id, mode?, reason?, status?, attempt?, worktree?}}`. */
 export function formatBackgroundContinueReceipt(result: BackgroundContinueReceiptResult, json: boolean): string {
   const status = ownField(result, "status");
   const worktree = result.ok && result.mode === "continued" ? ownField(result, "worktree") : undefined;

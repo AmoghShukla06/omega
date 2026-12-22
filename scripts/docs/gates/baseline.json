@@ -800,7 +800,6 @@
     },
     "docs/public-docs/get-started/installation.md": {
       "untested-code/untested-command": {
-        "text: ./install.sh                      # install": 1,
         "text: git clone https://github.com/future-agi/omega.git": 1
       }
     },
@@ -934,11 +933,6 @@
         "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
         "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
         "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
-      }
-    },
-    "docs/public-docs/integrations/memory/kuzu-local.md": {
-      "untested-code/untested-command": {
-        "text: npm install kuzu@0.11.3": 1
       }
     },
     "docs/public-docs/integrations/memory/kuzu.md": {

@@ -648,11 +648,19 @@ describe("runAttempts swarm", () => {
 
   it("counts deadline stops separately from promotion and skips critic checks on canceled tasks", async () => {
     const interrupted: number[] = [];
+    const settled: Promise<void>[] = [];
     const critic = vi.fn(async () => ({ pass: true, failures: [] }));
     const result = await runAttempts(agents(async ({ signal, index }) => {
-      await pauseForStop(signal);
-      if (signal.aborted) interrupted.push(index);
-    }), task(workspace()), { ...limits, budgetMs: 150, selectionReserveMs: 25, swarm: true, critic });
+      let done!: () => void;
+      settled.push(new Promise<void>((resolve) => { done = resolve; }));
+      try {
+        await pauseForStop(signal);
+        if (signal.aborted) interrupted.push(index);
+      } finally {
+        done();
+      }
+    }), task(workspace()), { ...limits, budgetMs: 500, selectionReserveMs: 250, swarm: true, critic });
+    await Promise.all(settled);
     expect(interrupted.sort()).toEqual([0, 1]);
     expect(result.attempts).toMatchObject({ budgetStops: 2, swarm: { promotedIndex: -1, stoppedByPromotion: 0, criticChecksRun: 0 } });
     expect(critic).not.toHaveBeenCalled();

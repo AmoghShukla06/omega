@@ -84,7 +84,7 @@ export function decidedSentence(output: unknown): string | undefined {
 }
 
 /**
- * A person's step record named as the map names its step (OME-40): a record with no label of its own takes `label`
+ * A person's step record named as the map names its step: a record with no label of its own takes `label`
  * (the graph's, graph/node-words.ts nodeName), so the step panel says "You answered Warehouse check", not the id in
  * words. Any other value, or a record that names itself, is returned as it is.
  */

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The view switch and run/thread parity (OME-40 U5 grades B S8 and C S1/S3/S5): a run with no chat says so instead of
+// The view switch and run/thread parity (U5 grades B S8 and C S1/S3/S5): a run with no chat says so instead of
 // naming a History it does not offer; the History choice stays in the Graph view's map head at 1440 while the
 // conversations list is open; "Back to original" sits in the map's head too, so a phone has it on every view; and the
 // checkpoint History opens from the chat's ⋯ menu and from a Runs row's menu, on the chat the run belongs to.

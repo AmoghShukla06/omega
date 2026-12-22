@@ -1,4 +1,4 @@
-// OME-74 step 4: a piped `omega chat --no-tui` session whose input ends while a background lane runs.
+// step 4: a piped `omega chat --no-tui` session whose input ends while a background lane runs.
 // The lane's first model reply is slow (a real model often is). Before the fix, end of input detached
 // the lane at once: it was aborted mid-attempt, `/task bg-1` last showed
 // "attempt 1 (start): in progress · 0 tool results", and the `/continue-task` steer vanished without
@@ -57,7 +57,7 @@ async function session(input: readonly string[], provider: SlowLaneProvider): Pr
   return out.join("");
 }
 
-describe("a lane still running when piped chat input ends (OME-74 step 4 stall)", () => {
+describe("a lane still running when piped chat input ends (step 4 stall)", () => {
   it("settles the lane and delivers the /continue-task steer instead of dropping both at end of input", async () => {
     const provider = new SlowLaneProvider(600);
     const output = await session(["/background researcher read package.json", "/continue-task bg-1 Summarize the risks"], provider);

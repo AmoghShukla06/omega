@@ -28,6 +28,7 @@ export type DeploymentCreateRequest = {
   readonly protocol: typeof OMEGA_DEPLOY_PROTOCOL;
   readonly name: string;
   readonly region?: string;
+  readonly size?: string;
   readonly bundle: DeploymentBundle;
   readonly env: Readonly<Record<string, string>>;
   readonly secretRefs: readonly string[];
@@ -35,8 +36,8 @@ export type DeploymentCreateRequest = {
   readonly secrets?: Readonly<Record<string, string>>;
   readonly serve: { readonly studio: boolean };
 } & (
-  { readonly kind: "project"; readonly image?: never; readonly imageCredential?: never } |
-  { readonly kind: "image"; readonly image: string; readonly imageCredential?: string }
+  | { readonly kind: "project"; readonly image?: never; readonly imageCredential?: never }
+  | { readonly kind: "image"; readonly image: string; readonly imageCredential?: string }
 );
 
 export interface DeploymentView extends DeploymentViewMetadata {
@@ -100,17 +101,34 @@ export const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * code: it calls no RegExp method, which code in the process could replace to choose the answer (no-proto-reads
  * regexp-decision, R57-1). Used where the answer decides a secret's name.
  */
-export function isVariableName(name: string, upperOnly = false, maxLength = Number.POSITIVE_INFINITY): boolean {
+export function isVariableName(
+  name: string,
+  upperOnly = false,
+  maxLength = Number.POSITIVE_INFINITY,
+): boolean {
   if (name.length === 0 || name.length > maxLength) return false;
   for (let index = 0; index < name.length; index += 1) {
     const code = name.charCodeAt(index);
-    const upper = code >= 65 && code <= 90, lower = code >= 97 && code <= 122, digit = code >= 48 && code <= 57;
+    const upper = code >= 65 && code <= 90,
+      lower = code >= 97 && code <= 122,
+      digit = code >= 48 && code <= 57;
     if (!(upper || code === 95 || (!upperOnly && lower) || (index > 0 && digit))) return false;
   }
   return true;
 }
 /** Variables a deployment sets itself (the server token, the deployment stamp, the platform and revision control digests): never a setting or a secret. */
-export const RESERVED_ENV_NAMES: readonly string[] = ["OMEGA_SERVE_TOKEN", "OMEGA_DEPLOY_NAME", "OMEGA_DEPLOY_REVISION", "OMEGA_DEPLOY_PUBLIC_ORIGIN", "OMEGA_RUN_EVENTS_URL", "OMEGA_RUN_EVENTS_KEY_ID", "OMEGA_RUN_EVENTS_SECRET_FILE", "OMEGA_RUN_EVENTS_SECRET", "OMEGA_PLATFORM_CREDENTIAL_DIGEST", "OMEGA_REVISION_CONTROL_DIGEST"];
+export const RESERVED_ENV_NAMES: readonly string[] = [
+  "OMEGA_SERVE_TOKEN",
+  "OMEGA_DEPLOY_NAME",
+  "OMEGA_DEPLOY_REVISION",
+  "OMEGA_DEPLOY_PUBLIC_ORIGIN",
+  "OMEGA_RUN_EVENTS_URL",
+  "OMEGA_RUN_EVENTS_KEY_ID",
+  "OMEGA_RUN_EVENTS_SECRET_FILE",
+  "OMEGA_RUN_EVENTS_SECRET",
+  "OMEGA_PLATFORM_CREDENTIAL_DIGEST",
+  "OMEGA_REVISION_CONTROL_DIGEST",
+];
 
 /**
  * Names the host reads its own configuration from: the platform's proxy names in any case, every OMEGA_BRIDGE_* name (the child uid and gid, the
@@ -119,76 +137,120 @@ export const RESERVED_ENV_NAMES: readonly string[] = ["OMEGA_SERVE_TOKEN", "OMEG
  * with no package imports, so the rule stays here; host-reserved-env-agreement.test.ts holds it equal to @omega/studio-adapter-bridge's
  * isBridgeHostReservedEnvName and its BRIDGE_HOST_RESERVED_ENV_NAMES.
  */
-const HOST_CONFIGURATION_PROXY_NAMES: readonly string[] = ["https_proxy", "http_proxy", "no_proxy", "all_proxy"];
+const HOST_CONFIGURATION_PROXY_NAMES: readonly string[] = [
+  "https_proxy",
+  "http_proxy",
+  "no_proxy",
+  "all_proxy",
+];
 function isHostConfigurationName(name: string): boolean {
-  return HOST_CONFIGURATION_PROXY_NAMES.includes(name.toLowerCase()) || name.startsWith("OMEGA_BRIDGE_") || name === "OMEGA_LAYOUT_H_CHILD_IDENTITY";
+  return (
+    HOST_CONFIGURATION_PROXY_NAMES.includes(name.toLowerCase()) ||
+    name.startsWith("OMEGA_BRIDGE_") ||
+    name === "OMEGA_LAYOUT_H_CHILD_IDENTITY"
+  );
 }
 
 /** The reason a setting or secret name cannot be used, or undefined when it can. */
 export function deployEnvNameProblem(name: string): string | undefined {
-  if (!ENV_NAME_PATTERN.test(name)) return `${JSON.stringify(name)} is not an environment variable name.`;
-  if (RESERVED_ENV_NAMES.includes(name) || isHostConfigurationName(name)) return `${name} is set by the deployment itself; it cannot be a setting or a secret.`;
+  if (!ENV_NAME_PATTERN.test(name))
+    return `${JSON.stringify(name)} is not an environment variable name.`;
+  if (RESERVED_ENV_NAMES.includes(name) || isHostConfigurationName(name))
+    return `${name} is set by the deployment itself; it cannot be a setting or a secret.`;
   return undefined;
 }
 
 export function parseDeploymentView(value: unknown): DeploymentView {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new DeployProtocolError("The control plane did not answer with a deployment object.");
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new DeployProtocolError("The control plane did not answer with a deployment object.");
   const body = value as Record<string, unknown>;
   const text = (field: string): string => {
     const item = ownValue(body, field);
-    if (typeof item !== "string" || item === "") throw new DeployProtocolError(`The control plane's deployment has no ${field}.`);
+    if (typeof item !== "string" || item === "")
+      throw new DeployProtocolError(`The control plane's deployment has no ${field}.`);
     return item;
   };
   const optional = (field: string): string | null => {
     const item = ownValue(body, field);
     if (item === undefined || item === null) return null;
-    if (typeof item !== "string") throw new DeployProtocolError(`The control plane's deployment ${field} is not a string.`);
+    if (typeof item !== "string")
+      throw new DeployProtocolError(`The control plane's deployment ${field} is not a string.`);
     return item;
   };
   const status = text("status");
   if (!(DEPLOYMENT_STATUSES as readonly string[]).includes(status)) {
-    throw new DeployProtocolError(`The control plane answered status ${JSON.stringify(status)}; ${OMEGA_DEPLOY_PROTOCOL} has ${DEPLOYMENT_STATUSES.join(", ")}.`);
+    throw new DeployProtocolError(
+      `The control plane answered status ${JSON.stringify(status)}; ${OMEGA_DEPLOY_PROTOCOL} has ${DEPLOYMENT_STATUSES.join(", ")}.`,
+    );
   }
   const revision = ownValue(body, "revision");
-  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw new DeployProtocolError("The control plane's deployment has no revision.");
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1)
+    throw new DeployProtocolError("The control plane's deployment has no revision.");
   const deletion = ownValue(body, "deletion");
   return {
-    id: text("id"), name: text("name"), revision, status: status as DeploymentStatus,
-    url: optional("url"), studioUrl: optional("studioUrl"), message: optional("message"),
+    id: text("id"),
+    name: text("name"),
+    revision,
+    status: status as DeploymentStatus,
+    url: optional("url"),
+    studioUrl: optional("studioUrl"),
+    message: optional("message"),
     ...deploymentViewMetadata(body),
-    ...(deletion === undefined ? {} : { deletion: deletion === null ? null : deploymentDeletion(deletion) }),
+    ...(deletion === undefined
+      ? {}
+      : { deletion: deletion === null ? null : deploymentDeletion(deletion) }),
     ...secretsStoredField(ownValue(body, "secretsStored")),
-    ...pendingSecretRevokesField(ownValue(body, "pendingSecretRevokes"))
+    ...pendingSecretRevokesField(ownValue(body, "pendingSecretRevokes")),
   };
 }
 
 /** The view's count of earlier secrets pending revocation: a whole number of at least one, else left out. */
 function pendingSecretRevokesField(value: unknown): { pendingSecretRevokes?: number } {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? { pendingSecretRevokes: value } : {};
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
+    ? { pendingSecretRevokes: value }
+    : {};
 }
 
 /** The create answer's stored secret names: variable names only, at most 64; absent when the answer has no list. */
 function secretsStoredField(value: unknown): { secretsStored?: readonly string[] } {
   if (!Array.isArray(value)) return {};
-  const names = value.filter((name): name is string => typeof name === "string" && isVariableName(name)).filter((_, index) => index < 64);
+  const names = value
+    .filter((name): name is string => typeof name === "string" && isVariableName(name))
+    .filter((_, index) => index < 64);
   return { secretsStored: [...new Set(names)].sort() };
 }
 
 function deploymentDeletion(value: unknown): DeploymentDeletion {
-  const invalid = () => new DeployProtocolError("The control plane returned invalid deployment deletion metadata.");
+  const invalid = () =>
+    new DeployProtocolError("The control plane returned invalid deployment deletion metadata.");
   const item = plainObject(value);
   if (item === undefined) throw invalid();
-  const id = ownValue(item, "id"), kind = ownValue(item, "kind"), status = ownValue(item, "status");
+  const id = ownValue(item, "id"),
+    kind = ownValue(item, "kind"),
+    status = ownValue(item, "status");
   const idempotencyKey = ownValue(item, "idempotencyKey");
-  const error = ownValue(item, "error"), errorCode = ownValue(item, "errorCode");
-  if (typeof id !== "string" || id === "" || kind !== "delete" ||
+  const error = ownValue(item, "error"),
+    errorCode = ownValue(item, "errorCode");
+  if (
+    typeof id !== "string" ||
+    id === "" ||
+    kind !== "delete" ||
     (status !== "deleting" && status !== "failed" && status !== "completed") ||
-    typeof idempotencyKey !== "string" || idempotencyKey === "" ||
+    typeof idempotencyKey !== "string" ||
+    idempotencyKey === "" ||
     (error !== undefined && error !== null && typeof error !== "string") ||
-    (errorCode !== undefined && errorCode !== null && typeof errorCode !== "string")) throw invalid();
+    (errorCode !== undefined && errorCode !== null && typeof errorCode !== "string")
+  )
+    throw invalid();
   // Reject unknown/malformed operation state rather than treating it as no deletion and hence healthy.
-  return { id, kind, status, idempotencyKey,
-    ...(error === undefined ? {} : { error }), ...(errorCode === undefined ? {} : { errorCode }) };
+  return {
+    id,
+    kind,
+    status,
+    idempotencyKey,
+    ...(error === undefined ? {} : { error }),
+    ...(errorCode === undefined ? {} : { errorCode }),
+  };
 }
 
 /** Who can reach a deployment's `url`, as a control plane reports it; `unknown` for a value this client does not know. */
@@ -243,13 +305,17 @@ function deploymentViewMetadata(body: object): DeploymentViewMetadata {
   return {
     ...(reach === undefined ? {} : { urlReach: urlReachOf(reach) }),
     ...(note === undefined ? {} : { urlNote: textOrNull(note) }),
-    ...(observe === undefined ? {} : { observe: observe === null ? null : observeMetadata(plainObject(observe) ?? {}) })
+    ...(observe === undefined
+      ? {}
+      : { observe: observe === null ? null : observeMetadata(plainObject(observe) ?? {}) }),
   };
 }
 
 function urlReachOf(value: unknown): DeploymentUrlReach | null {
   if (value === null) return null;
-  return typeof value === "string" && URL_REACHES.includes(value) ? value as DeploymentUrlReach : "unknown";
+  return typeof value === "string" && URL_REACHES.includes(value)
+    ? (value as DeploymentUrlReach)
+    : "unknown";
 }
 
 function observeMetadata(value: object): DeploymentObserve {
@@ -264,9 +330,12 @@ function observeMetadata(value: object): DeploymentObserve {
     projectName: textOrNull(ownValue(value, "projectName")),
     captureContent: typeof captureContent === "boolean" ? captureContent : null,
     projectId: textOrNull(ownValue(value, "projectId")),
-    link: typeof link === "string" && OBSERVE_LINKS.includes(link) ? link as DeploymentObserveLink : "unknown",
+    link:
+      typeof link === "string" && OBSERVE_LINKS.includes(link)
+        ? (link as DeploymentObserveLink)
+        : "unknown",
     linkError: typeof code === "string" && typeof message === "string" ? { code, message } : null,
-    alertsDeferred: typeof reason === "string" ? { reason } : null
+    alertsDeferred: typeof reason === "string" ? { reason } : null,
   };
 }
 
@@ -276,15 +345,25 @@ function observeMetadata(value: object): DeploymentObserve {
  */
 export function controlPlaneBase(value: string): URL {
   let url: URL;
-  try { url = new URL(value); } catch { throw new DeployProtocolError(`--control-plane ${JSON.stringify(value)} is not a URL.`); }
+  try {
+    url = new URL(value);
+  } catch {
+    throw new DeployProtocolError(`--control-plane ${JSON.stringify(value)} is not a URL.`);
+  }
   // Loopback is localhost, [::1] or a dotted-quad 127 address; the URL parser has already lowercased the name and
   // normalized short IPv4 forms such as 127.1.
-  const loopback = ["localhost", "[::1]"].includes(url.hostname) || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
+  const loopback =
+    ["localhost", "[::1]"].includes(url.hostname) ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
-    throw new DeployProtocolError(`--control-plane must use https (plain http only to this machine), got ${url.origin}.`);
+    throw new DeployProtocolError(
+      `--control-plane must use https (plain http only to this machine), got ${url.origin}.`,
+    );
   }
   if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
-    throw new DeployProtocolError("--control-plane takes a base URL without credentials, query or fragment.");
+    throw new DeployProtocolError(
+      "--control-plane takes a base URL without credentials, query or fragment.",
+    );
   }
   url.pathname = url.pathname.replace(/\/+$/, "");
   return url;

@@ -1,5 +1,5 @@
 /**
- * OME-2320 item 2 — a turn that wrote files through the shell carries no diff, so /undo cannot revert it. /undo
+ * item 2 — a turn that wrote files through the shell carries no diff, so /undo cannot revert it. /undo
  * must say so and revert nothing, never revert the older file-tool turn while saying "from the last turn".
  * Drives the full-screen controller's `undoEdits` over two real turns: turn 1 writes `a.txt` with `file_write`,
  * turn 2 writes `b.txt` with a shell heredoc whose result carries the runtime's argv `evidence.commandLine`.
@@ -189,7 +189,7 @@ async function twoTurns(git: boolean) {
   return { controller, workspace, messages };
 }
 
-describe("OME-2320: /undo after a turn that wrote files through the shell", () => {
+describe("/undo after a turn that wrote files through the shell", () => {
   for (const git of [true, false]) {
     it(`${git ? "in a Git repo" : "outside Git"}: says it cannot revert the shell turn and leaves turn 1's file alone`, async () => {
       const { controller, workspace, messages } = await twoTurns(git);
@@ -341,7 +341,7 @@ async function oneTurn(provider: ModelProvider, task: string, session: string) {
   return log;
 }
 
-describe('OME-2320 item 3: a coding turn\'s interim "Fixed" is labelled as progress', () => {
+describe('item 3: a coding turn\'s interim "Fixed" is labelled as progress', () => {
   it("settles the interim answer as its own block, labels it, and the audit's answer follows as the result", async () => {
     const provider = new FixThenAuditProvider();
     const log = await oneTurn(
@@ -422,7 +422,7 @@ class EditExistingProvider implements ModelProvider {
   }
 }
 
-describe("OME-2320 item 3: the turn's diff stat outside Git", () => {
+describe("item 3: the turn's diff stat outside Git", () => {
   it("counts the lines the turn changed in an existing file, not the whole file as added", async () => {
     hermeticOmegaHome();
     const workspace = tempWorkspace(false);

@@ -26,7 +26,7 @@ test("no live step can publish or reach a publishing credential", () => {
 test("the install proof builds, stages and proves against the private registry, keeping its receipts", () => {
   const job = live.slice(live.indexOf("\n  install-proof:"));
   assert.ok(job.length > 20, "release.yml has an install-proof job");
-  for (const command of ["pnpm test:release", "node scripts/release/installer-update-proof.mjs --bundle packages/cli/dist-bundle", "node scripts/release/build-release.mjs", "node scripts/release/hostile-tree-proof.mjs --release", "node scripts/pack-studio-e2e-kit.mjs --check", "node scripts/publish-studio-ui.mjs --release", "node scripts/release/registry-proof.mjs"]) {
+  for (const command of ["pnpm docs:options-check", "pnpm test:release", "node scripts/release/installer-update-proof.mjs --bundle packages/cli/dist-bundle", "node scripts/release/build-release.mjs", "node scripts/release/hostile-tree-proof.mjs --release", "node scripts/pack-studio-e2e-kit.mjs --check", "node scripts/publish-studio-ui.mjs --release", "node scripts/release/registry-proof.mjs"]) {
     assert.ok(job.includes(command), `install-proof runs ${command}`);
   }
   assert.match(job, /permissions:\n\s+contents: read/);
@@ -68,4 +68,12 @@ test("runtime-image-dry-run fails unless the OCI archive's index lists linux/amd
   assert.match(body, /"linux\/arm64"/);
   assert.match(body, /\.manifests\[0\]\.digest/, "the nested index blob is read too: buildx lists its platforms there");
   assert.doesNotMatch(body, /continue-on-error|\|\| true/);
+});
+
+test("package-dry-run checks options tables before building", () => {
+  const start = live.indexOf("\n  package-dry-run:");
+  const rest = live.slice(start + 1);
+  const next = rest.search(/\n {2}[a-z][a-z0-9-]*:\n/);
+  const job = next < 0 ? rest : rest.slice(0, next);
+  assert.ok(job.includes("pnpm docs:options-check"), "package-dry-run runs pnpm docs:options-check");
 });

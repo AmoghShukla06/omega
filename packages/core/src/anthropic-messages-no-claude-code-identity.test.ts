@@ -1,7 +1,5 @@
-// F-L04-03, decision D1: the Anthropic provider never presents itself as Claude Code. No request it
-// sends, in either auth mode, on `generate` or `stream`, carries the Claude Code system block, a
-// `claude-code/` user-agent or the OAuth beta header. A local fake `fetch` records each request;
-// nothing leaves the process.
+// The Anthropic provider adds the subscription OAuth beta only when its caller opts in. It never
+// presents itself as Claude Code. A local fake `fetch` records each request; nothing leaves the process.
 import { describe, expect, it } from "vitest";
 import * as core from "./index.js";
 import { AnthropicMessagesProvider, type AnthropicAuthMode, type ModelRequest } from "./index.js";
@@ -48,6 +46,7 @@ function provider(authMode: AnthropicAuthMode, requests: CapturedRequest[]): Ant
     id: "anthropic",
     model: "claude-test",
     authMode, promptCacheTtl: false, contextManagement: false, serverTools: {},
+    ...(authMode === "oauth" ? { betas: [OLD_BETA_HEADER] } : {}),
     token: () => "test-token",
     // Set on purpose: it used to choose the version in a `claude-code/<version>` user-agent.
     clientVersion: "9.9.9",
@@ -75,9 +74,9 @@ async function sendBoth(authMode: AnthropicAuthMode): Promise<CapturedRequest[]>
 }
 
 describe("Anthropic provider: no request presents itself as Claude Code", () => {
-  it("oauth mode sends no OAuth beta header, on generate or stream", async () => {
+  it("oauth mode sends the caller-selected OAuth beta header, on generate and stream", async () => {
     for (const sent of await sendBoth("oauth")) {
-      expect(sent.headers["anthropic-beta"] ?? "").not.toContain(OLD_BETA_HEADER);
+      expect(sent.headers["anthropic-beta"] ?? "").toContain(OLD_BETA_HEADER);
     }
   });
 
@@ -109,9 +108,8 @@ describe("Anthropic provider: no request presents itself as Claude Code", () => 
     }
   });
 
-  it("@omega/core exports neither the Claude Code system block nor the OAuth beta header", () => {
+  it("@omega/core exports neither the Claude Code system block nor a forced identity", () => {
     const exported = Object.values(core).filter((value): value is string => typeof value === "string");
     expect(exported).not.toContain(OLD_SYSTEM_BLOCK);
-    expect(exported).not.toContain(OLD_BETA_HEADER);
   });
 });

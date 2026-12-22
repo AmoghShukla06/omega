@@ -104,7 +104,7 @@ export function formatSubscribeCliView(data: SubscribeViewData): string {
   const activeId = normalizeFutureAgiPlanId(data.activePlan);
   const lines: string[] = [
     "Ω Future AGI Subscription & Compute Pricing (Pricing V2)",
-    `  Status        : ${data.authenticated ? `Authenticated (${data.accountLabel ?? "account"} · ${data.orgName ?? "Workspace"})` : "Guest (run `omega login --api-key <sk-agentcc-...>` to connect)"}`,
+    `  Status        : ${data.authenticated ? `Authenticated (${data.accountLabel ?? "account"} · ${data.orgName ?? "Workspace"})` : "Guest (run `omega login --device` or `omega login --api-key <key>` to connect)"}`,
     `  Active Plan   : ${activeId.toUpperCase()}`,
     `  Live Balance  : ${data.authenticated ? `${formatUsdBalance(data.balanceUsd)} USD` : "Sign in to view live Gateway credits"}${data.monthlySpendUsd !== undefined ? `  (monthly spend: ${formatUsdBalance(data.monthlySpendUsd)})` : ""}`,
     `  Model Markup  : ${CANONICAL_COMPUTE_PRICING.modelMarkupLabel} (pass-through BYOK & Gateway)`,

@@ -24,7 +24,7 @@ Every field of the workflow runtime providers, the adapter config for any engine
 | `name` | `string` | No | `"Omega local workflow provider"` | — |
 | `tags` | `string[]` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
-| `version` | `string` | No | `"0.1.0"` | — |
+| `version` | `string` | No | — | — |
 | `evidenceRefs` | `string[]` | No | — | — |
 | `capabilities` | `("agent_run" \| "workflow_run" \| "workflow_resume" \| "tool_call" \| "streaming" \| "checkpoint" \| "human_handoff" \| "multimodal_input" \| "multimodal_output" \| "memory_read" \| "memory_write" \| "context_lease" \| "trace_export" \| "metric_export" \| "eval_export" \| "secret_binding" \| "sandbox" \| "rollback" \| "drift_monitor")[]` | No | — | — |
 | `modalities` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | — |
@@ -122,7 +122,7 @@ A `Host` header cannot be set from `fetch`, so the example's test sends the rebi
 
 <details><summary>Source</summary>
 
-The checks and the token (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the codes (`packages/workflow-local-provider/src/request-boundary.ts:32-58`, `packages/workflow-local-provider/src/index.ts:473-483`, `packages/workflow-local-provider/src/index.ts:602-613`); the order they run in, before any route (`packages/workflow-local-provider/src/index.ts:397-451`).
+The checks and the token (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the codes (`packages/workflow-local-provider/src/request-boundary.ts:32-58`, `packages/workflow-local-provider/src/index.ts:488-498`, `packages/workflow-local-provider/src/index.ts:617-628`); the order they run in, before any route (`packages/workflow-local-provider/src/index.ts:412-466`).
 
 </details>
 
@@ -199,7 +199,7 @@ manifest: invoice-batch 1.4.0, family acme-billing
 
 <details><summary>Source</summary>
 
-The defaults (`packages/workflow-local-provider/src/index.ts:162-165`, `packages/workflow-local-provider/src/index.ts:242-268`); the default handler and the filled-in answer (`packages/workflow-local-provider/src/index.ts:539-579`); the `400` and the manifest route (`packages/workflow-local-provider/src/index.ts:414-417`, `packages/workflow-local-provider/src/index.ts:467-470`); a thrown handler becomes a stored `failed` job and a `500` (`packages/workflow-local-provider/src/index.ts:500-513`).
+The defaults (`packages/workflow-local-provider/src/index.ts:177-180`, `packages/workflow-local-provider/src/index.ts:257-283`); the default handler and the filled-in answer (`packages/workflow-local-provider/src/index.ts:554-594`); the `400` and the manifest route (`packages/workflow-local-provider/src/index.ts:429-432`, `packages/workflow-local-provider/src/index.ts:482-485`); a thrown handler becomes a stored `failed` job and a `500` (`packages/workflow-local-provider/src/index.ts:515-528`).
 
 </details>
 
@@ -318,6 +318,7 @@ The recommended value is 24 hours (`86_400_000`). It is longer than the slowest 
 
 - **`allowGraphChange`** lets `workflow_resume` continue a waiting checkpoint even when the workflow definition's graph fingerprint changed. Unset (`false`) by default, so resuming under a changed graph returns a `failed` response (`"The workflow graph changed since this checkpoint was written"`) while leaving the checkpoint resumable; set `true` once completed steps remain compatible. Passing any non-boolean own value throws `TypeError` at construction.
 - **`allowUnfingerprintedCheckpoint`** lets `workflow_resume` accept a legacy checkpoint that carries no `graphFingerprint`, logging a warning on each resume. Unset (`false`) by default, so resuming an unfingerprinted checkpoint returns a `failed` response (`"This workflow checkpoint has no graph fingerprint"`) while leaving the checkpoint resumable; set `true` only when migrating older checkpoints. Passing any non-boolean own value throws `TypeError` at construction.
+- **`maxCachedRuns`** caps the runs a provider keeps in memory, 512 unless set; past it the least recently used run is dropped. A dropped run is read back from `workflowStore` when there is one. Without a store, `workflow_resume` or an approval for that run fails because the provider no longer knows it, so raise the cap when many runs wait at once with no store. A value that is not a whole number of at least 1 falls back to 512.
 
 <details><summary>Source</summary>
 
@@ -1632,7 +1633,7 @@ session smoke: eval passed true
 
 <details><summary>Source</summary>
 
-The package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:789-883`); the smokes (`packages/workflow-local-provider/src/index.ts:277-331`, `packages/workflow-graph-provider/src/index.ts:553-787`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:998-1034`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
+The package kits (`packages/workflow-local-provider/src/index.ts:348-400`, `packages/workflow-graph-provider/src/index.ts:789-883`); the smokes (`packages/workflow-local-provider/src/index.ts:292-346`, `packages/workflow-graph-provider/src/index.ts:553-787`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:998-1034`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
 
 </details>
 

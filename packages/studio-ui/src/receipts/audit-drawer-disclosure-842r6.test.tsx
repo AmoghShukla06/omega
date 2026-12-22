@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 6 (G1): the run record says plainly what local content capture stores and where else the text can be,
+// round 6 (G1): the run record says plainly what local content capture stores and where else the text can be,
 // how to stop capture and what to do about a recorded instruction; with capture off, what its entries keep and leave
 // out. "Chain verified · N entries" agrees with what the drawer shows: how many show here and what the others are.
 // Deterministic fixtures only.

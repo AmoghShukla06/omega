@@ -47,7 +47,7 @@ export function draftValue(field: FormField, draft: Draft): Json {
 /**
  * What the draft holds as the person typed it, keeping each value the schema refuses where it can be read (a number
  * over its maximum stays that number, text that is no number stays that text), so a switch to "Raw JSON" carries an
- * edit that does not check (OME-842); empty fields are left out.
+ * edit that does not check; empty fields are left out.
  */
 export function editedDraftValue(field: FormField, draft: Draft): Json {
   return build(field, draft, true, [], true) ?? (field.kind === "object" ? {} : null);
@@ -110,7 +110,7 @@ export function draftFromValue(field: FormField, value: Json): Draft | undefined
 
 /**
  * The draft that holds exactly `value` as typed, also a value the schema refuses that the form can hold (a number over its
- * maximum), so a switch from "Raw JSON" keeps that edit and its problem in the form (OME-842); else undefined.
+ * maximum), so a switch from "Raw JSON" keeps that edit and its problem in the form; else undefined.
  */
 export function draftHolding(field: FormField, value: Json): Draft | undefined {
   const draft = toDraft(field, value);

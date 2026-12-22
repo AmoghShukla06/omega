@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// UI regression tests for OME-1561: previewLines and fork/rerun callers forward saved breakpoints.
+// UI regression tests for previewLines and fork/rerun callers forward saved breakpoints.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioForkPlan, StudioForkRequest } from "@omega/studio-protocol/client";
@@ -35,7 +35,7 @@ const basePlan: StudioForkPlan = {
   notRewound: ["sandbox files"]
 };
 
-describe("Studio UI saved breakpoints on fork & replay (OME-1561)", () => {
+describe("Studio UI saved breakpoints on fork & replay", () => {
   it("previewLines surfaces Pauses before and Pauses after lines when the plan has breakpoints", () => {
     const lines = previewLines({ ...basePlan, breakpoints: { before: ["reply"], after: ["final"] } }, (id) => id === "reply" ? "Reply" : id);
     const before = lines.find((line) => line.id === "pause-before");

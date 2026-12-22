@@ -1,4 +1,4 @@
-// OME-842: what the interrupts route refuses before it records anything, on rows whose decision Core would refuse:
+// what the interrupts route refuses before it records anything, on rows whose decision Core would refuse:
 // a handoff gate and an approval inside a subworkflow take approve or reject only; a step's allowedDecisions reads as
 // Core reads it; a tool's own approval allowedDecisions bounds respond and changed edits. Pure: synthetic rows and graphs.
 import { describe, expect, it } from "vitest";

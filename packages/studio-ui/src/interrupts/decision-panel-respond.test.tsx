@@ -1,4 +1,4 @@
-// OME-842: the DECISION panel's approval and tool cards send Respond (a decline with an instruction) through the resolve
+// the DECISION panel's approval and tool cards send Respond (a decline with an instruction) through the resolve
 // route with the instruction as `response`. Real panel hooks on the Node lifecycle host; the connection's transport is stubbed.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

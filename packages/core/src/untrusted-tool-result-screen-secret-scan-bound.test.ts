@@ -1,5 +1,5 @@
 /**
- * OME-82 repair, adversarial finding (RED): the secret pass the injection screen runs around neutralised spans reads
+ * repair, adversarial finding (RED): the secret pass the injection screen runs around neutralised spans reads
  * bounded windows, never a whole long string.
  *
  * `scanSecretsAndPii` has detectors that take time quadratic in the text they read (`basic-auth-url` over

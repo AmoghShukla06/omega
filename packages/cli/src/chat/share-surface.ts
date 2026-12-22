@@ -1,5 +1,5 @@
 /**
- * OME-2200 items 6 and 7: `/share` makes a read-only, redacted page of this chat and a link to it that
+ * items 6 and 7: `/share` makes a read-only, redacted page of this chat and a link to it that
  * `/share revoke <id>` takes back. Feedback is `/feedback` (it no longer answers to `/share`).
  *
  * Local only, with no public endpoint:

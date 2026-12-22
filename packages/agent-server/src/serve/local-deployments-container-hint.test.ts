@@ -1,4 +1,4 @@
-// OME-57, walk depui3 step 8: the local deployments mount reads a live record's container through `runtimeContainer` when its
+// walk depui3 step 8: the local deployments mount reads a live record's container through `runtimeContainer` when its
 // running server did not answer a stop read: an unmanaged record (no running server to ask) and a managed one whose stop read was
 // unreadable. A gone container reads unknown with `container: "gone"`; an unreadable, late or failed read reads unknown with no
 // key; a running one leaves the record live. A managed record whose stop read answered, a held stop and a record that is not live

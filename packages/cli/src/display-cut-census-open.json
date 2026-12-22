@@ -1,5 +1,5 @@
 {
-  "why": "Found by the OME-50 r4 widened census scanner (every slice, substring, substr, subarray, capUtf8, truncate*, toString(enc, start, end) and length-bounded regex cut, multi-line and inside helper bodies, with no display marker required) and not classified in r4: each is a cut whose display reach is not proven either way (many are array slices or cuts of fixed-shape text). Each is moved to ROWS with a class and a reason citing file:line, or fixed; the list may only shrink.",
+  "why": "Found by the r4 widened census scanner (every slice, substring, substr, subarray, capUtf8, truncate*, toString(enc, start, end) and length-bounded regex cut, multi-line and inside helper bodies, with no display marker required) and not classified in r4: each is a cut whose display reach is not proven either way (many are array slices or cuts of fixed-shape text). Each is moved to ROWS with a class and a reason citing file:line, or fixed; the list may only shrink.",
   "entries": [
     ["cli","a2a-command.ts","const commandArgs = args.slice(1);",3],
     ["cli","a2a-command.ts","const target = separator >= 0 ? parsed.value.slice(separator + 1) : undefined;",1],

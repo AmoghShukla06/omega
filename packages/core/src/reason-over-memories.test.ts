@@ -46,7 +46,7 @@ function fixture(searchContents: (query: MemoryQuery) => readonly string[] = () 
   };
 }
 
-/** The automatic partial-answer reply (OME-143 lv7 r2 item 3), read back as the bare reply it replaces (also JSON-escaped). */
+/** The automatic partial-answer reply (lv7 r2 item 3), read back as the bare reply it replaces (also JSON-escaped). */
 const unpartial = (text: string): string => text
   .replaceAll("Answer the part the memories support and name the part they lack (\"I have X; your Y is not in memory.\"). If they support none of it, say exactly: not in memory.", "If the memories do not contain the answer, say exactly: not in memory.")
   .replaceAll("Answer the part the memories support and name the part they lack (\\\"I have X; your Y is not in memory.\\\"). If they support none of it, say exactly: not in memory.", "If the memories do not contain the answer, say exactly: not in memory.");
@@ -361,7 +361,7 @@ describe("reasonOverMemories: an assembly-only retrieval key that never reaches 
     ] as const) {
       const query = await recalled(retrieval);
       expect(query.retrieval).toStrictEqual(expected);
-      expect(query.limit).toBe(10);
+      expect(query.limit).toBe(12);
     }
   });
 
@@ -369,7 +369,7 @@ describe("reasonOverMemories: an assembly-only retrieval key that never reaches 
     const getter = vi.fn(() => { throw new Error("reasonOverMemories getter ran"); });
     const query = await recalled(Object.defineProperty({ ...agentArm }, "reasonOverMemories", { enumerable: true, get: getter }));
     expect(query.retrieval).toStrictEqual(STORE_PROFILE); // W-ON-1: the default profile already carries the ON arm
-    expect(query.limit).toBe(10);
+    expect(query.limit).toBe(12);
     expect(getter).not.toHaveBeenCalled();
   });
 

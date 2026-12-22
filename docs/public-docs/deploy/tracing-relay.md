@@ -1,7 +1,7 @@
 # Python tracing relay
 <!-- page: type=reference status=ready applies-to=cli -->
 
-A deployed bridge process can export Python OTLP traces through its trusted TypeScript parent without giving the agent Future AGI credentials. Configure `FI_API_KEY` and `FI_SECRET_KEY` in the parent's environment; `FI_BASE_URL` selects the collector base, with `/tracer/v1/traces` appended while preserving a path prefix. HTTPS is supported, with literal loopback HTTP allowed for a local collector. URL credentials, query strings, fragments and redirects are refused.
+A deployed bridge process can export Python OTLP traces through its trusted TypeScript parent without giving the agent Future AGI credentials. Configure `FI_API_KEY` and `FI_SECRET_KEY` in the parent's environment; `FI_TRACES_URL` selects the collector's full traces URL, and `FI_BASE_URL` remains the Future AGI API address. HTTPS is supported, with literal loopback HTTP allowed for a local collector. URL credentials, query strings, fragments and redirects are refused.
 
 The bridge starts a receiver bound to `127.0.0.1` and gives its child standard `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, HTTP/protobuf protocol settings, and a fresh per-child `x-bridge-trace-token` capability in the standard OTEL header variables. These settings replace named OTEL endpoint/header overrides when automatic Future AGI relay mode is active. The parent constructs the upstream `X-Api-Key` and `X-Secret-Key` headers; those values are not copied into the child environment or forwarded from child headers.
 

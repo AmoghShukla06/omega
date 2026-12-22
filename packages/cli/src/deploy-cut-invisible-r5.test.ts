@@ -1,4 +1,4 @@
-// OME-50 r5 (fi-security ADDENDUM-4, R1/R2): a value split by a control or invisible character is not found by a
+// r5 (fi-security ADDENDUM-4, R1/R2): a value split by a control or invisible character is not found by a
 // whole-value mask, and a later step that deletes that character rejoins the value. The display order must be:
 // normalise, then mask whole, then cut. Each site gets a value with \r, \n, \t, \x01, U+200B, U+00AD or U+202E inside.
 // - C4a deploy-cron.ts serverText: a cron refusal message and a run response line.

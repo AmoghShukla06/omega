@@ -63,7 +63,7 @@ export const GUIDES = tab("Guides", [
       ...["self-hosting", "self-hosting-check-and-network", "encrypted-stores", "docker", "docker-image", "run-the-image", "web-gui", "gateway-bot", "multinode"],
       ["multinode-options", "Lease plane options"],
       ...["remote-control-and-github", "portable-artifacts-and-clients"],
-      ...["kubernetes", "framework-bundles"],
+      ...["kubernetes", "kubernetes-serve", "framework-bundles"],
       ...["embed-in-a-node-server", "memory-operations", "managed-offering", "frameworks/*", "*"]
     ])
   },

@@ -16,9 +16,15 @@ import { StudioWorkerHost } from "./host.js";
 const installedRuntime = fileURLToPath(new URL("../../../studio-adapter-bridge/dist/node_runtime/runtime.mjs", import.meta.url));
 const explicitSdkProject = process.env.ROW13_SDK_PROJECT;
 const sdkProject = explicitSdkProject ?? fileURLToPath(new URL("../../../bridge-runtime-node/fixtures/langgraph-js-zero-wrap/project", import.meta.url));
-// An explicit ROW13_SDK_PROJECT always runs (and fails loudly); without it the suite runs only if the pinned SDK resolves.
+// An explicit ROW13_SDK_PROJECT always runs (and fails loudly); without it the suite runs only if the pinned SDK resolves
+// from the zero-wrap fixture's own install. A workspace package's LangGraph peer, reachable through pnpm's NODE_PATH, is
+// not that image and does not start the suite.
 const sdkReady = explicitSdkProject !== undefined || (() => {
-  try { createRequire(path.join(sdkProject, "package.json")).resolve("@langchain/langgraph/package.json"); return true; }
+  try {
+    const resolved = realpathSync(createRequire(path.join(sdkProject, "package.json")).resolve("@langchain/langgraph/package.json"));
+    const inside = path.relative(realpathSync(path.dirname(sdkProject)), resolved);
+    return inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside);
+  }
   catch { return false; }
 })();
 const NOT_RUN_REASON = "NOT_RUN: ROW13_SDK_PROJECT is unset and the pinned @langchain/langgraph image project is not installed; this cloud integration needs that image";

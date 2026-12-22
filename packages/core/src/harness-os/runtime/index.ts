@@ -153,6 +153,7 @@ export {
   type SocietySqliteStoreErrorCode,
   type SocietySqliteStoreOptions
 } from "./society-sqlite-store.js";
+export { PostgresQueryTimeoutError } from "./psql-bridge.js";
 export {
   SocietyPostgresStoreError,
   createSocietyPostgresStore,

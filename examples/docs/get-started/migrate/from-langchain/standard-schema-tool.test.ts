@@ -1,6 +1,6 @@
 // "Migrate from LangChain": a tool that keeps its Zod schema, passed as `schema`. The page says tool() derives the JSON Schema when
 // you call it. The repo pins a Zod with the Standard JSON Schema hook (zod 4), so the example must load and derive its schema; a Zod
-// without the hook (3.25) makes tool() throw a TypeError, which this test now reports as a failure instead of accepting (OME-1267).
+// without the hook (3.25) makes tool() throw a TypeError, which this test now reports as a failure instead of accepting.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ToolRegistry, type ToolExecutionContext } from "@omega/core";

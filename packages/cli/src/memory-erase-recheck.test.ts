@@ -5,7 +5,7 @@ import { FileMemoryStore, type MemoryRecord } from "@omega/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-// OME-1160 S8: `omega memory erase` re-checks a verified=false receipt ONCE in the same command, after the whole set is erased,
+// S8: `omega memory erase` re-checks a verified=false receipt ONCE in the same command, after the whole set is erased,
 // and its header line says what the matched records are, by kind. Evidence class: deterministic fixtures through the public CLI
 // entry (memoryCommand) on the default sealed FileMemoryStore (its data key, so the verify compares keyed digests). The records
 // carry the fields `omega chat` writes (memory-tools.ts remember, turn-checkpoint.ts, the runtime's automatic turn writes).
@@ -17,7 +17,7 @@ const dirs: string[] = [];
 afterAll(async () => { await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 async function scratch(): Promise<{ readonly file: string; readonly receipts: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-recheck-")); dirs.push(dir);
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-recheck-")); dirs.push(dir);
   return { file: path.join(dir, "memory.json"), receipts: path.join(dir, "receipts") };
 }
 
@@ -62,7 +62,7 @@ async function readReceipt(dir: string, id: string): Promise<Record<string, unkn
   return JSON.parse(await readFile(path.join(dir, `${id}.json`), "utf8")) as Record<string, unknown>;
 }
 
-describe("OME-1160 S8 omega memory erase: one re-check of a verified=false receipt after the set, and the records by kind", () => {
+describe("S8 omega memory erase: one re-check of a verified=false receipt after the set, and the records by kind", () => {
   it("(a) the copy is inside the set: the fact's first-pass receipt reads verified=false, the re-check after the set verifies, exit 0", { timeout: 60_000 }, async () => {
     const { file, receipts } = await scratch();
     const store = new FileMemoryStore(file);

@@ -37,11 +37,11 @@ export function buildWorkflowCockpitSummary(receipt: ChatWorkflowTurnReceipt | u
 }
 
 export function formatWorkflowCockpitSummary(summary: ChatWorkflowCockpitSummary): string {
-  return noteDebugReceiptText(`${summary.summary} | inspect=${summary.inspect} | control=${summary.control}`); // OME-2613: only this text is ever filtered
+  return noteDebugReceiptText(`${summary.summary} | inspect=${summary.inspect} | control=${summary.control}`); // only this text is ever filtered
 }
 
 /**
- * OME-1135: the cockpit line as a terminal user reads it in human (non --json) receipts. Internal runtime
+ * the cockpit line as a terminal user reads it in human (non --json) receipts. Internal runtime
  * words become user terms and the route control points at the plain `/route` command; the --json receipts
  * keep the raw `summary`/`control` values.
  */
@@ -49,7 +49,7 @@ export function formatWorkflowCockpitSummaryForUser(summary: ChatWorkflowCockpit
   return `${toUserTerms(userFacingSummaryLine(summary))} | details=${summary.inspect} | change=/route`;
 }
 
-/** OME-1135: a task-tree diagnostics line ("task-tree: expected no; called no; direct 3") reads as the route line instead. */
+/** a task-tree diagnostics line ("task-tree: expected no; called no; direct 3") reads as the route line instead. */
 function userFacingSummaryLine(summary: ChatWorkflowCockpitSummary): string {
   if (!/^task-tree\b/u.test(summary.summary)) return summary.summary;
   return summary.last?.summary.find((line) => line.startsWith("route: ")) ?? summary.summary;
@@ -73,7 +73,7 @@ const USER_TERM_REWRITES: ReadonlyArray<readonly [RegExp, string]> = ([
   ["task-tree", "task plan"],
 ] as const).map(([word, replacement]) => [new RegExp(`${WORD_START}${word}${WORD_END}`, "giu"), replacement] as const);
 
-// OME-1135 S5: route modes and the source that picked them, in the words a terminal user reads.
+// S5: route modes and the source that picked them, in the words a terminal user reads.
 const ROUTE_MODE_TERMS: Readonly<Record<string, string>> = {
   direct: "one reply",
   auto: "chosen per turn",

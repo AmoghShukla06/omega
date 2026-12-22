@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:278-280`
+- `packages/agent-server/src/serve/front-server.ts:280-282`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
 - `packages/agent-server/src/serve/mounts/a2a.ts:905-906`
 - `packages/agent-server/src/serve/mounts/a2a.ts:988-998`
@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5194-5203`
-- `packages/core/src/models.ts:10120-10125`
+- `packages/core/src/models.ts:5284-5293`
+- `packages/core/src/models.ts:10335-10340`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -177,8 +177,8 @@ Keywords the API refuses are left out of the copy sent on the wire. Left out: `m
 Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
-- `packages/core/src/structured-output-native-fallback.ts:101-131`
-- `packages/core/src/models.ts:4513-4513`
+- `packages/core/src/structured-output-native-fallback.ts:102-132`
+- `packages/core/src/models.ts:4598-4598`
 
 </details>
 
@@ -192,7 +192,7 @@ An agent with no own `memory.retrieval` policy recalls with the runtime default 
 
 Source:
 
-- `packages/core/src/contexts.ts:150-178`
+- `packages/core/src/contexts.ts:151-179`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3299-3300`
-- `packages/memory/src/stores/memory.ts:3372-3382`
+- `packages/memory/src/stores/memory.ts:3354-3355`
+- `packages/memory/src/stores/memory.ts:3427-3437`
 
 </details>
 
@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:45-54`
-- `packages/cli/src/society-run-command.ts:237-345`
+- `packages/cli/src/society-run-command.ts:238-346`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1306`
+- `packages/cli/src/cli-main.ts:1330`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:457-469`
-- `packages/core/src/sandbox.ts:607-614`
+- `packages/core/src/sandbox.ts:466-483`
+- `packages/core/src/sandbox.ts:628-638`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6667-6738`
+- `packages/core/src/sandbox.ts:6765-6836`
 
 </details>
 

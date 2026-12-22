@@ -23,7 +23,7 @@
 
 /**
  * Who a steer is aimed at: the whole active turn, one society member by role, or one running
- * background lane (OME-74: `/continue-task <id> <message>` or the `continue_background_task` tool
+ * background lane (`/continue-task <id> <message>` or the `continue_background_task` tool
  * on a running lane). `source` records who sent a lane steer so the frame never presents a
  * model-issued message as coming from the user.
  */

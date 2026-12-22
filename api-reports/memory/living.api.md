@@ -886,7 +886,11 @@ interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+    readonly erasedByDreamRecordIds?: readonly string[];
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
+    readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
     readonly priorRecords: readonly MemoryRecord[];
@@ -894,6 +898,7 @@ interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 

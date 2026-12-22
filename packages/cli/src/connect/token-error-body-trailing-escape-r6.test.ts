@@ -1,4 +1,4 @@
-// OME-50 r6 item 1 CONTROL: connect/token-error-body.ts's capped cut-tail drop (cappedRegisteredMasked and
+// r6 item 1 CONTROL: connect/token-error-body.ts's capped cut-tail drop (cappedRegisteredMasked and
 // withoutCutTail, for a read that reaches TOKEN_ERROR_BODY_READ_LIMIT) keeps the output recorded at 8dc6b133. The
 // trailing partial CSI that environment-variable-name.ts normalisedForDisplay keeps for this caller is what the drop
 // reads; the item 1 change deletes it for uncapped text elsewhere (deploy-trailing-escape-r6.test.ts) and keeps it here.

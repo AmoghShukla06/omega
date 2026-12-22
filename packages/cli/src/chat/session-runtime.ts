@@ -15,10 +15,13 @@ import { chatWelcome } from "./welcome-surface.js";
 import { resolveChatColor } from "./theme.js";
 import {
   openChatSessionStore,
+  persistTranscriptToRecord,
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
-  restoreTranscript
+  restoreTranscript,
+  restoreChatUsageAccounting,
+  type ChatUsageAccounting
 } from "./session-controls.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
@@ -26,6 +29,8 @@ import {
   resolveChatUserId,
   resolveProjectId
 } from "./agent-runtime.js";
+
+export { persistTranscriptToRecord, restoreChatUsageAccounting };
 import { restoreRsiAgentSpec } from "./rsi-session.js";
 import { countTranscriptTurns, summarizedTurnsFields, type TranscriptTurnCount } from "./transcript-turns.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
@@ -70,12 +75,12 @@ export interface ChatSessionRuntimeOptions {
 export interface ChatSessionRuntime {
   readonly sessionId: string;
   readonly projectId: string;
-  /** The chat's user (`--user <id>`, OME-1160); absent for a chat with no user. */
+  /** The chat's user (`--user <id>`); absent for a chat with no user. */
   readonly userId?: string;
   readonly sessionStore: DurableRunStore;
   readonly sessionRecord: DurableRunRecord;
   readonly history: Message[];
-  /** Turns restored as messages; a `/compact` summary row is not one of them (OME-989 S7). */
+  /** Turns restored as messages; a `/compact` summary row is not one of them (S7). */
   readonly restoredTurns: number;
   /** The restored transcript's turns as the user sees them: message turns, and turns held in `/compact` summaries. */
   readonly restoredTurnCount: TranscriptTurnCount;
@@ -84,6 +89,8 @@ export interface ChatSessionRuntime {
   readonly restoredRsiSpec?: AgentSpec;
   /** The persisted `/title` of the resumed session, if any — apply to `operatorState.title` (QA #9). */
   readonly restoredTitle?: string;
+  /** Additive cumulative spend restored from the session record, when valid. */
+  readonly restoredUsage?: ChatUsageAccounting;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -121,6 +128,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     .map((message) => message.content);
   const restoredRsiSpec = options.rsiEnabled ? restoreRsiAgentSpec(sessionRecord, options.agent.id) : undefined;
   const restoredTitle = restoreSessionTitle(sessionRecord);
+  const restoredUsage = restoreChatUsageAccounting(sessionRecord);
   const restoredCount = countTranscriptTurns(restored);
 
   return {
@@ -135,7 +143,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     restoredInputHistory,
     lastAssistantMessage: latestAssistantMessageText(history),
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
-    ...(restoredTitle !== undefined ? { restoredTitle } : {})
+    ...(restoredTitle !== undefined ? { restoredTitle } : {}),
+    ...(restoredUsage !== undefined ? { restoredUsage } : {})
   };
 }
 

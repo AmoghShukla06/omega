@@ -9,7 +9,7 @@
 .tool-tag[data-tag="writes"] { background: var(--warning-soft); color: var(--warning); }
 .tool-edited { margin: 0; font-size: 13px; color: var(--text-2); }
 .tool-edited code { font-size: 12px; text-decoration: underline dotted; cursor: help; }
-/* The arguments as the model sent them, read-only (OME-842): each by its schema title, an edited one with the model's value. */
+/* The arguments as the model sent them, read-only: each by its schema title, an edited one with the model's value. */
 .tool-call-line .tool-edit { margin-left: auto; font-size: 13px; }
 .tool-arguments { margin: 0; display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
 .tool-argument { display: contents; }

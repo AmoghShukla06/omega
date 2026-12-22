@@ -1,4 +1,4 @@
-// STEP 3 of 5 - Tune the instructions with omega optimize --generate (OME-1163). Generate mode
+// STEP 3 of 5 - Tune the instructions with omega optimize --generate. Generate mode
 // (packages/cli/src/optimize-generate-command.ts, packages/core/src/optimization-generate.ts
 // generateOptimizationCandidates) WRITES new instruction versions: each round, a proposer model reads the current
 // best instructions, the fit cases they fail and each failing judge's feedback, and proposes improved instructions

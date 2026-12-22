@@ -110,7 +110,7 @@ export interface StudioServerOptions {
    */
   readonly trustedRunBodyBytes?: number;
   /**
-   * OME-1160: the project memory store the operator named at startup (`omega serve --memory-store <path>`), which
+   * the project memory store the operator named at startup (`omega serve --memory-store <path>`), which
    * GET /studio/v1/memory/records, GET /studio/v1/memory/blocks and POST /studio/v1/memory/erase read and erase. Absent,
    * those routes answer 404 memory_store_not_configured. A request cannot name another store.
    */

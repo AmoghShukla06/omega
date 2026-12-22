@@ -210,7 +210,7 @@ function markVerifies(metadata: JsonObject | undefined, digester: MemoryErasedDi
   return digester.tagMatches(new Map(Object.entries(metadata).filter(([key]) => digestKeys.has(key))), metadata[KEYED_DIGESTS_MARK]);
 }
 
-// OME-69 v3.2 RCPT-1: the receipt's provenance pseudonyms. At the end so that no line above moves.
+// v3.2 RCPT-1: the receipt's provenance pseudonyms. At the end so that no line above moves.
 
 /** The purpose label of the erasure subkey the receipt's provenance pseudonyms are keyed under. */
 export const ERASURE_PROVENANCE_ID_LABEL = "omega.memory.erasure-provenance-id.v1";
@@ -219,7 +219,7 @@ export const ERASURE_PROVENANCE_ID_LABEL = "omega.memory.erasure-provenance-id.v
  * @internal The function that gives the receipt's pseudonym of a provenance id of an erase of `wrapper` (through every tenant view): the hex HMAC-SHA256, under
  * a subkey of the store's data key derived with {@link ERASURE_PROVENANCE_ID_LABEL}, of the field name and the id. `undefined` for a store with no data key (and for
  * an object this package did not make): the receipt then carries no id. Throws {@link MemoryErasedDigestResolutionError} for a wrapper chain it cannot follow.
- * OME-69 v3.4 (bar5-C1): `orgId` is the erased RECORD's own organization, never the caller's. A record that has one is keyed under a further subkey derived from that
+ * v3.4 (bar5-C1): `orgId` is the erased RECORD's own organization, never the caller's. A record that has one is keyed under a further subkey derived from that
  * subkey and the organization, so a value written in another organization's record gives another pseudonym for the same id: no tenant can select (or confirm a guess
  * of) the pseudonym of another organization's record. A record with no organization (an `orgId` absent, `null` or empty, the store's own rule) keeps the subkey itself (the v3.2 value).
  */

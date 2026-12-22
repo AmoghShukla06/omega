@@ -1,4 +1,4 @@
-// Studio step 3 (OME-40): the shown turn's one line at its top, "Run started", and in that same place what the run gave
+// Studio step 3: the shown turn's one line at its top, "Run started", and in that same place what the run gave
 // once it settles: its status with the answer's first line ("Run started → Done: Hi there!"), the step's error as the
 // failure card says it ("Run started → Failed: …"), or the step that waits for a person ("Run started → Waiting for you:
 // Warehouse check"). It is read from the run's status, so it stays while the turn is shown: no toast, no timer. It is one

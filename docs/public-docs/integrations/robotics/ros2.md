@@ -26,7 +26,7 @@ Check a ROS 2 robot's wiring. You describe the robot, wrap your own ROS 2 client
 
 <details><summary>Source</summary>
 
-The provider and its defaults (`packages/robotics-ros2-provider/src/index.ts:121-207`); it imports no ROS 2 library and calls only the functions you pass (`packages/robotics-ros2-provider/src/index.ts:1-22`, `packages/robotics-ros2-provider/src/index.ts:288-329`). The kit bin (`packages/robotics-adapter/package.json:9-11`). Both packages are private workspace packages (`packages/robotics-ros2-provider/package.json:4`, `packages/robotics-adapter/package.json:4`).
+The provider and its defaults (`packages/robotics-ros2-provider/src/index.ts:121-207`); it imports no ROS 2 library and calls only the functions you pass (`packages/robotics-ros2-provider/src/index.ts:1-22`, `packages/robotics-ros2-provider/src/index.ts:288-329`). The kit bin (`packages/robotics-adapter/package.json:12-14`). Both packages are private workspace packages (`packages/robotics-ros2-provider/package.json:4`, `packages/robotics-adapter/package.json:4`).
 
 </details>
 
@@ -302,7 +302,7 @@ A model that asks for a tool the agent was not given, such as `navigate_to_pose`
 
 <details><summary>Source</summary>
 
-The runtime refuses a tool outside the agent's list (`packages/core/src/runtime.ts:7045-7075`, `packages/core/src/runtime.ts:4873-4886`). Cookbook 68's test has a model ask for `navigate_to_pose` and checks that the robot received nothing.
+The runtime refuses a tool outside the agent's list (`packages/core/src/runtime.ts:7136-7166`, `packages/core/src/runtime.ts:4901-4914`). Cookbook 68's test has a model ask for `navigate_to_pose` and checks that the robot received nothing.
 
 </details>
 

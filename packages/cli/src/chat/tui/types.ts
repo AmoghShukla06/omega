@@ -11,7 +11,7 @@ import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
 import type { ScheduledTask, ScheduleTrigger } from "../scheduler.js";
-import type { ChatSessionSummary } from "../session-controls.js";
+import type { ChatFailedTurnRecord, ChatSessionSummary } from "../session-controls.js";
 import type { ChatCompletionListPathEntries } from "../input-completion.js";
 import type { SocietyTree } from "../../society/contract.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -42,6 +42,8 @@ export interface TuiToolCard {
   readonly diffTruncated?: boolean;
   /** Total line count of the full diff before truncation. */
   readonly diffTotalLines?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export interface TuiCompactionSummary {
@@ -58,10 +60,12 @@ export interface TuiMessage {
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;
   /**
-   * A restored `/compact` summary row (OME-1102): its label (`summary (turns 1–2)`) and the summary
+   * A restored `/compact` summary row: its label (`summary (turns 1–2)`) and the summary
    * text exactly as the session store holds it. Painted as a muted system block, not as a user turn.
    */
   readonly compactionSummary?: TuiCompactionSummary;
+  /** A durable failed-turn card, with bounded evidence available to the pager/copy surface. */
+  readonly failedTurn?: ChatFailedTurnRecord;
   /** For a `tool` card: the tool that ran and its outcome (persisted into the transcript). */
   readonly tool?: TuiToolCard;
   /** Consecutive successful read-only tools, coalesced into one transcript entry. */
@@ -101,6 +105,8 @@ export interface TuiTool {
   /** Short human-readable result summary for compact transcript rows. */
   readonly summary?: string;
   readonly elapsedMs?: number;
+  /** Trusted controller-provided host where this tool executed. */
+  readonly executionTarget?: string;
 }
 
 export type TuiWorkflowMode = ChatWorkflowMode;
@@ -124,7 +130,7 @@ export interface TuiStatus {
   readonly vendor?: string;
   /**
    * True only when chat silently fell back to the offline echo provider because NOTHING requested a
-   * backend (no flag, no config, no login) — the HUD renders that as "no model — /login". An EXPLICIT
+   * backend (no flag, no config, no login) — the HUD renders that as "offline echo — /login". An EXPLICIT
    * `--backend echo` run keeps this false and shows "echo" honestly. Mirrors
    * `ChatBackendResolution.keylessFallback` (backend-resolution.ts).
    */
@@ -221,6 +227,8 @@ export interface TuiStatus {
   };
   /** Number of available tools (Gateway + MCP + local) shown in the TUI HUD. */
   readonly toolCount?: number;
+  /** True when opt-in automatic per-turn model selection is enabled. */
+  readonly autoModel?: boolean;
 }
 
 /** A server-authoritative resource associated with a managed conversation. */
@@ -319,10 +327,14 @@ export type TuiApprovalDenyCause = "interrupted" | "timed_out";
 export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
+  /** Display-only count of sensitive spans masked when sanitizing this card for terminal display. */
+  readonly maskedSpanCount?: number;
   readonly id: string;
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */
   readonly origin?: string;
+  /** Trusted controller-provided host where this approval will execute. */
+  readonly executionTarget?: string;
   readonly risk: string;
   readonly factor?: string;
   /** Server or gate context that supplements the actionable command preview. */
@@ -478,6 +490,8 @@ export interface ChatTuiController {
   selectModel?(vendor: string): void;
   /** Switch to a concrete vendor/model pair in this live session. */
   switchModel?(vendor: string, modelId?: string, requestedName?: string): Promise<TuiModelSwitchResult>;
+  /** Opt-in per-turn automatic model selection toggle. */
+  setAutoModel?(enabled: boolean): void;
   /**
    * Ask each local model server (Ollama, LM Studio) whether it is running and which models it has, then push
    * the model options again (`onModelOptions`). The App calls it when the model picker or the first-run
@@ -512,6 +526,8 @@ export interface ChatTuiController {
    * without a credential, with `reason` as the one line to show.
    */
   loginOAuth?(vendor: string, hooks?: TuiOAuthLoginWaitHooks): Promise<TuiOAuthLoginResult>;
+  /** Phase AUTH — import the current official Azure CLI Entra token read-only. */
+  loginAzureCli?(): Promise<{ ok: boolean; vendor?: string; reason?: string }>;
   /**
    * Stop the browser or device login that is waiting: its callback listener closes (or polling stops), nothing
    * is stored, and its `loginOAuth` settles with `cancelled`. `cancelled: false` when no login was waiting.
@@ -573,7 +589,7 @@ export interface ChatTuiController {
   onScheduledFire?(cb: (prompt: string, origin: "scheduled") => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
-  /** OME-2200: the id of the session this controller runs now (local controllers), for the live session view. */
+  /** the id of the session this controller runs now (local controllers), for the live session view. */
   currentSessionId?(): string;
   /** Load a session's transcript as TUI messages (for resume reload, SE1b). */
   loadSessionTranscript?(id: string): Promise<readonly TuiMessage[]>;

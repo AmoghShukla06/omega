@@ -1,4 +1,4 @@
-// `omega hub check`: ONE entry, ci-release-gate, has a 240 s keyless limit (RL ruling, fi-cli fix set 7); every
+// `omega hub check`: ONE entry, ci-release-gate, has a 240 s keyless limit (to accommodate its measured 183.5 s cold-start runtime); every
 // other entry keeps the format's 180 s. The runner is injected (this file's own module mock), so a "200 s" run is
 // simulated and nothing waits: the fake reports a timeout when its simulated duration passes the limit it was given.
 import { afterEach, describe, expect, it, vi } from "vitest";

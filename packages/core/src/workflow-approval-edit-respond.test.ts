@@ -1,5 +1,5 @@
 /**
- * OME-842 A2: edit and respond decisions on a durable workflow approval step. Run 1 parks at the gate and is saved to an
+ * A2: edit and respond decisions on a durable workflow approval step. Run 1 parks at the gate and is saved to an
  * `InMemoryWorkflowRunStore`; a FRESH `OmegaApp` resumes the stored run with `metadata.workflowApprovals.release`, and
  * `continueWorkflowRunRecord` writes the continuation back onto the stored run. Function models only.
  *

@@ -16,6 +16,7 @@
  */
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { chatFailedTurnOf } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
 const STEERING_HEADER_EXACT = new Set([
@@ -63,9 +64,9 @@ export function compactionSummaryLabel(span: ResumedSummarySpan | undefined): st
 
 /**
  * The operator-facing repaint of a persisted conversation: the user/assistant exchange, without the
- * controller's steering rows. A compaction summary is a summary row (OME-1102): a system block
+ * controller's steering rows. A compaction summary is a summary row: a system block
  * labelled with the turns it folded (`rowTurns[index]`, from `transcriptRowTurns`). A fenced summary shows its decoded
- * text under one short label (OME-1135); `compactionSummary.text` keeps the stored text. It is not a user turn.
+ * text under one short label; `compactionSummary.text` keeps the stored text. It is not a user turn.
  */
 export function resumedConversationMessages(messages: readonly Message[], rowTurns?: readonly ResumedSummarySpan[]): TuiMessage[] {
   const out: TuiMessage[] = [];
@@ -82,7 +83,8 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
       return;
     }
     if (message.role === "user" && isRuntimeSteeringText(message.content)) return;
-    out.push({ id, role: message.role, text: message.content });
+    const failedTurn = chatFailedTurnOf(message);
+    out.push({ id, role: message.role, text: message.content, ...(failedTurn !== undefined ? { failedTurn } : {}) });
   });
   return out;
 }

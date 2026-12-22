@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-57: a deployment stopped through its running server (a Studio or token stop, POST /studio/v1/deployment/stop) reads as
+// a deployment stopped through its running server (a Studio or token stop, POST /studio/v1/deployment/stop) reads as
 // stopped on GET /studio/v1/deployments with who stopped it as `stoppedBy`; the record holds no stop event for it. Its row reads
 // "Stopped by <who>" from that actor, not "Live" and not "an unrecorded operator". Deterministic component interactions in jsdom with
 // a stand-in client; not browser evidence (e2e/deployments-sheet.spec.ts drives a real omega serve in Chromium).
@@ -82,7 +82,7 @@ async function openDeployments(): Promise<HTMLElement> {
   return waitFor(() => find('[data-testid="deployments-sheet"]:not([aria-busy="true"])'), "the Deployments sheet");
 }
 
-describe("OME-57 the Deployments sheet with a runtime stop", () => {
+describe("the Deployments sheet with a runtime stop", () => {
   it("reads a Studio or token stop as Stopped, by the actor the list names", async () => {
     await openDeployments();
     const walk = await waitFor(() => find('[data-testid="deployment-row"][data-name="walk"]'), "walk's row");

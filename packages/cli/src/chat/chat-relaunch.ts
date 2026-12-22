@@ -1,5 +1,5 @@
 /**
- * OME-2200 item 3: the hand-off `/cd` uses to move a chat to another folder.
+ * item 3: the hand-off `/cd` uses to move a chat to another folder.
  *
  * A chat's folder is fixed for the life of its process: the tool sandbox, directory trust, project
  * instructions, memory and session stores are all built from it at launch. `/cd` therefore carries the

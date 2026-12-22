@@ -1,4 +1,4 @@
-// OME-72 blind grade r4, step 4 (04b): a timed-out ask that a later ask_agent_result call collected reads collected in
+// blind grade r4, step 4 (04b): a timed-out ask that a later ask_agent_result call collected reads collected in
 // its shown result too, not only in its status line. collectedResult keeps the result's status and code, and its
 // message says the ask stayed open after the timeout and who collected the answer, in which call and when (the
 // asking agent's name from the message the model was told, the collecting call's id and its `afterMs`, one decimal
@@ -14,7 +14,7 @@ const PENDING = [
 const OPEN = { askId: "ask_1", status: "timed_out", agent: { id: "travel-desk", name: "Travel Desk" }, code: "ask_timeout", message: PENDING, asks: { sent: 1, limit: 2 }, open: true };
 const BY = { callId: "collect-1", afterMs: 9_278, status: "done" } as const;
 
-describe("OME-72 step 4: a collected timeout's shown message", () => {
+describe("step 4: a collected timeout's shown message", () => {
   it("step 4: reads 'The ask stayed open after the timeout. Trip Planner collected the answer in collect-1, 9.3 s after the ask.' and drops the pending-only sentence", () => {
     const shown = collectedResult(OPEN, BY) as Record<string, unknown>;
     expect(shown).toMatchObject({ status: "timed_out", code: "ask_timeout", open: false, collectedBy: BY });

@@ -4,6 +4,7 @@ import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { keyBindingGlyph } from "../keybindings.js";
 import type { TuiKeymap, TuiKeymapAction } from "../keymap.js";
+import { truncateText } from "../../utils.js";
 
 /**
  * W2-13 — the `?`-on-an-empty-composer quick-help sheet. A bare `?` typed into an empty composer
@@ -45,7 +46,7 @@ export interface QuickHelpSheet {
 /**
  * IDLE keys, written with their DEFAULT chords. A row `/keymap` can rebind names its action, and
  * {@link resolveQuickHelpKeys} swaps in the ACTIVE chord, so after `/keymap set palette ctrl+o` the
- * sheet says ⌃O, as `/keys` does (OME-2202).
+ * sheet says ⌃O, as `/keys` does.
  */
 export const QUICK_HELP_IDLE_KEYS: readonly QuickHelpKeyRow[] = [
   { keys: "⏎", label: "send  ·  ⌥⏎ · ⇧⏎ for a newline" },
@@ -279,11 +280,15 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
     if (action.kind === "type") { onType?.(action.text); }
   });
 
-  const width = columns !== undefined ? Math.min(columns, 88) : undefined;
+  const width = columns !== undefined ? Math.max(20, Math.min(columns, 88)) : undefined;
   const keyWidth = Math.min(Math.max(...sheet.keys.map((row) => row.keys.length), 6), 12);
   const nameWidth = sheet.commands.length > 0
     ? Math.min(Math.max(...sheet.commands.map((command) => command.name.length), 6), 16)
     : 0;
+  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
+  const rowLabelWidth = contentWidth === undefined ? undefined : Math.max(1, contentWidth - keyWidth - 2);
+  const commandSummaryWidth = contentWidth === undefined ? undefined : Math.max(1, contentWidth - nameWidth - 2);
+  const footer = "keys act at the prompt — any key closes this  ·  keep typing, it goes to your message  ·  / browse commands";
 
   return (
     <Box
@@ -304,7 +309,7 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
         {sheet.keys.map((row) => (
           <Box key={row.keys}>
             <Text color={theme.accent}>{row.keys.padEnd(keyWidth)}</Text>
-            <Text color={theme.text}>{`  ${row.label}`}</Text>
+            <Text color={theme.text}>{`  ${rowLabelWidth === undefined ? row.label : truncateText(row.label, rowLabelWidth)}`}</Text>
           </Box>
         ))}
       </Box>
@@ -321,14 +326,14 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
           {sheet.commands.map((command) => (
             <Box key={command.name}>
               <Text color={theme.accentBright}>{command.name.padEnd(nameWidth)}</Text>
-              <Text color={theme.muted}>{`  ${command.summary}`}</Text>
+              <Text color={theme.muted}>{`  ${commandSummaryWidth === undefined ? command.summary : truncateText(command.summary, commandSummaryWidth)}`}</Text>
             </Box>
           ))}
         </Box>
       ) : null}
 
       <Box marginTop={1}>
-        <Text color={theme.muted}>{"keys act at the prompt — any key closes this  ·  keep typing, it goes to your message  ·  / browse commands"}</Text>
+        <Text color={theme.muted}>{contentWidth === undefined ? footer : truncateText(footer, contentWidth)}</Text>
       </Box>
     </Box>
   );

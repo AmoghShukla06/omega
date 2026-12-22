@@ -32,7 +32,7 @@ describe.each(["in-memory", "file"] as const)("an imported entry that reuses a t
     const imported = (await store.listOperations()).find((o) => o.actorUserId === ERASURE_CANARY);
     expect(imported, "the imported entry is in the log").toBeDefined();
     expect(imported!.id, "the imported entry has a fresh id").not.toBe(own.id);
-    // OME-69 v3.8 (V4, fi-security record 0537f419): an entry an import appended to a store that holds a log is not attributed to the record by its
+    // v3.8 (V4, fi-security record 0537f419): an entry an import appended to a store that holds a log is not attributed to the record by its
     // position, so the erase does not write it; it stays and the verify counts it.
     expect(await verifiablyDeleteMemory(store, record.id, { verifyAttempts: 1 })).toMatchObject({ verified: false });
     expect(JSON.stringify(await store.listOperations())).toContain(ERASURE_CANARY);

@@ -1,5 +1,5 @@
 /**
- * OME-1160: the chat-only reader of `--no-memory-blocks` (and of the chat config's `"memoryBlocks": false`).
+ * the chat-only reader of `--no-memory-blocks` (and of the chat config's `"memoryBlocks": false`).
  *
  * Memory blocks are a chat feature: `omega chat` reads this flag, and `omega code-worker` reads none of it. So the
  * reader lives here, in a module that chat-command.ts, chat/tui/live-controller.ts and chat/startup-runtime.ts load and

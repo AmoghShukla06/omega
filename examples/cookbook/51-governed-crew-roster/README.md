@@ -63,7 +63,7 @@ This recipe calls no model, so it has no live run. `OMEGA_LIVE_MODEL` changes no
 
 ### 1. The crew and the handle
 
-<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L25-L42 -->
+<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L24-L41 -->
 ```js
 // 1. The crew. `capacity` is how many open assignments a member may hold (default 1); `assign` refuses
 //    a full member unless told to over-subscribe. The member `name` becomes the roster `role`.
@@ -97,7 +97,7 @@ One process per member, spawned, started and admitted (`packages/core/src/harnes
 
 ### 2. Assign, then rebalance
 
-<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L63-L73 -->
+<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L62-L72 -->
 ```js
   // The lead explicitly over-subscribes the implementer to demonstrate rebalancing.
   const pinned = ["fix login timeout", "fix CSV export", "fix flaky upload test"].map((description) =>
@@ -124,7 +124,7 @@ The least-loaded pick and its tie-break (`packages/core/src/harness-os/society/m
 
 ### 3. The lifecycle, evidence and due times
 
-<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L75-L89 -->
+<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L74-L88 -->
 ```js
   // complete() only performs in_progress -> completed. Straight after assign it throws.
   const researcherItem = moves.find((move) => move.to === "researcher").workItem;
@@ -155,7 +155,7 @@ The legal transitions (`packages/core/src/harness-os/society/assignments.ts:42-4
 
 ### 4. Reboot on the same rootDir, then descale
 
-<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L96-L115 -->
+<!-- include: examples/cookbook/51-governed-crew-roster/index.mjs#L95-L114 -->
 ```js
 // 3. Boot 2: the same definition, the same rootDir. The roster, open work and ledger come back.
 export async function bootTwo(rootDir) {

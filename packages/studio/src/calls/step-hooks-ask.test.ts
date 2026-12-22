@@ -126,7 +126,7 @@ describe("the Calls list and the trace tree copy ask onto the call", () => {
   });
 });
 
-describe("OME-72 step 4: the Calls list and the trace tree mark a collected ask whatever order its events came in", () => {
+describe("step 4: the Calls list and the trace tree mark a collected ask whatever order its events came in", () => {
   const outcome = (extra: Partial<StudioAskOutcome>): StudioAskOutcome => ({
     status: "done", code: null, agentId: "travel-desk", agentName: "Travel Desk", sent: 1, limit: 2, runId: "run_desk_1", open: false, ...extra
   });

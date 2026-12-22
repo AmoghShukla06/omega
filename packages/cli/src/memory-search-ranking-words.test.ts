@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { memoryCommand } from "./memory-command.js";
 
 /**
- * OME-1160: `omega memory search` names the ranking in user terms. The raw strategy label (`law focused (auto)`) is
+ * `omega memory search` names the ranking in user terms. The raw strategy label (`law focused (auto)`) is
  * jargon on screen; `--json` keeps the strategy fields as they are. Synthetic records only.
  */
 
@@ -29,7 +29,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe("OME-1160: memory search names its ranking in user terms", () => {
+describe("memory search names its ranking in user terms", () => {
   it("an automatic ranking reads as a question shape, with no raw strategy label", async () => {
     const text = await run(["search", "--store", store, "--query", "staging smoke", "--workspace-id", "acme"]);
     const [first] = text.split("\n");

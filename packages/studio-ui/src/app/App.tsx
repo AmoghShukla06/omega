@@ -25,6 +25,7 @@ import { useScreen } from "../router/useScreen.js";
 import { useTheme } from "../theme/theme.js";
 import { EntryScreen } from "./entry-screen-chunk.js";
 import { DeployAction } from "./DeployAction.js";
+import { DeployMenu } from "./DeployMenu.js";
 import { DeploymentStopReader } from "../deployment/DeploymentStopNotice.js";
 import { StopAction } from "./StopAction.js";
 import { SchedulesAction } from "../schedules/SchedulesAction.js";
@@ -155,7 +156,7 @@ export function App(): ReactElement {
   const title = pageTitle({ run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
   // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
-  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus (OME-1547).
+  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus.
   useEffect(() => {
     if (!seen || !ready || modal || typeof window === "undefined") return;
     const onKey = (event: KeyboardEvent) => {
@@ -174,7 +175,7 @@ export function App(): ReactElement {
       {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={shown.runs.map((item) => item.id).join("\n")} onName={nameRun} />}
       {seen && (
         <Header project={project} entry={entry} thread={thread} turn={turn} run={run} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
-          theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />
+          theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />{entry !== undefined && <DeployMenu />}
             {screen.kind === "graph" && <StopAction />}{listsSchedules && <SchedulesAction />}<MonitorAction /></> : offline ? undefined : <ChangesStatus held />} />
       )}
       {/* Right after the header, so connection notices are read and tabbed to before the view. */}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A run's map and the graph it is drawn on (OME-40, walk-lead gd48 S6). The page reads only the entry's current graph
+// A run's map and the graph it is drawn on (walk-lead gd48 S6). The page reads only the entry's current graph
 // (GET .../entries/{id}/graph): Studio records a run's node fingerprints (studio_run_graphs), not a graph the map can draw.
 // So a shown run whose code changed since it ran (its drift says `older`) says so on the map in one short line, and a
 // run on the current graph, or another run's drift, adds nothing. EntryView draws the line in the map's place. Real

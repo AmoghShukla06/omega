@@ -1,4 +1,4 @@
-// OME-1340 multi-hop context assembly (MH-1..MH-5), F4 leftover-budget basis rows,
+// multi-hop context assembly (MH-1..MH-5), F4 leftover-budget basis rows,
 // hierarchical session-digest reflector assembly, and unified observationalMemory preset tests.
 // Synthetic fixtures only, zero benchmark names, deterministic clocks and extractors.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +43,7 @@ function makeContext(agent: AgentSpec, sessionId = "sess-live"): RuntimeContext 
   return { runId: "run-sota", traceId: "trace-sota", sessionId, userId: "u1", agent };
 }
 
-describe("OME-1340 assembled multi-hop, F4 leftover basis, MH-4 gate & MH-5 diagnostics", () => {
+describe("assembled multi-hop, F4 leftover basis, MH-4 gate & MH-5 diagnostics", () => {
   it("T7: budgetFirstRecall with no maxEntries + tight tokenBudget + strictAnswerSupport keeps [step2Primary, step1Primary], attaches 2-step resolvedFacts, avoids false refusal, defers basis rows to leftover tokens, and makes 0 Hop-2 selector calls", async () => {
     const memory = new InMemoryMemoryStore({
       embedder: null,

@@ -37,7 +37,7 @@ export interface InputEditor {
   readonly value: JsonRecord | undefined;
   /** The person changed the value, also while it does not check (then `changed` is empty). */
   readonly edited: boolean;
-  /** The first problem the editor shows, with the field it names: Approve is blocked while there is one (OME-842). */
+  /** The first problem the editor shows, with the field it names: Approve is blocked while there is one. */
   readonly blocked: ApprovalBlock | undefined;
   /** The value to approve with, or undefined when it is refused here (its problems are then shown). */
   read(): JsonRecord | undefined;
@@ -59,7 +59,7 @@ export function useInputEditor({ noun, testId, id, scope, schema, original, busy
   const [local, setLocal] = useState<ReadonlyMap<string, string>>();
   const shown = local ?? problems;
   // A field the person changes drops the problems at it, inside it and above it: they were about a value it holds no
-  // more. The new value is checked against the schema as it is typed (OME-842), so a value the schema refuses says so
+  // more. The new value is checked against the schema as it is typed, so a value the schema refuses says so
   // under its field before any Approve; `checked` holds those problems (none while the JSON does not parse).
   const notObject = `The ${noun} ${noun === "input" ? "is" : "are"} not a JSON object.`;
   const touch = (at: string, checked: readonly (readonly [string, string])[] = []) =>
@@ -69,7 +69,7 @@ export function useInputEditor({ noun, testId, id, scope, schema, original, busy
     const result = formValue(field, value);
     return result.ok ? [] : result.problems.map((problem) => [problem.path, problem.message] as const);
   };
-  // Raw JSON is checked against the same schema (OME-842): a value the form could hold is checked as the form checks
+  // Raw JSON is checked against the same schema: a value the form could hold is checked as the form checks
   // it, and any other (one the schema refuses, so the form cannot hold it) by the schema's fields, each problem named
   // by its field's title ("Amount (EUR) must be at most 100.").
   // JSON that does not parse, or that is no object, is a problem of the whole value: Approve is blocked before the click.
@@ -102,7 +102,7 @@ export function useInputEditor({ noun, testId, id, scope, schema, original, busy
   const [blockedAt] = shown;
   const blocked = blockedAt === undefined ? undefined : { path: blockedAt[0], message: blockedAt[1], field: fieldAtPath(field, blockedAt[0]) };
   const refuse = (message: string) => setLocal(new Map([["", message]]));
-  // The problems a switch of view leaves shown: the value's own, so an edit that does not check stays blocked (OME-842).
+  // The problems a switch of view leaves shown: the value's own, so an edit that does not check stays blocked.
   const keepProblems = (checked: readonly (readonly [string, string])[]) => setLocal(checked.length > 0 ? new Map(checked) : undefined);
 
   const read = (): JsonRecord | undefined => {

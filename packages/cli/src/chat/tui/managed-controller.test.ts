@@ -343,6 +343,35 @@ describe("managed TUI controller", () => {
     controller.stop();
   });
 
+  it("restores an idle saved conversation without clearing its pointer or opening SSE", async () => {
+    const saved = { conversationId: CONVERSATION.id, sequence: 7, updatedAt: "2026-07-15T00:00:00.000Z" };
+    const store = memoryStore(saved);
+    const streamEvents = vi.fn(() => frames([]));
+    const sdk = client({
+      streamEvents,
+      get: async () => ({
+        conversation: { id: CONVERSATION.id, status: "done" as const, title: "Finished run" },
+        messages: [
+          { id: "idle-user", role: "user" as const, text: "Keep this transcript" },
+          { id: "idle-agent", role: "agent" as const, text: "Finished answer" }
+        ],
+        artifacts: []
+      })
+    });
+    const sink = handlers();
+    const controller = createManagedTuiController({ client: sdk, workspaceRoot: "/tmp/project", stateStore: store });
+
+    await controller.start(sink.value);
+    await flush();
+
+    expect(streamEvents).not.toHaveBeenCalled();
+    expect(sink.messages).toContainEqual(expect.objectContaining({ role: "user", text: "Keep this transcript" }));
+    expect(sink.messages).toContainEqual(expect.objectContaining({ role: "assistant", text: "Finished answer" }));
+    expect(store.load()).toMatchObject({ conversationId: saved.conversationId, sequence: saved.sequence });
+    expect(store.saves.at(-1)).toMatchObject({ conversationId: saved.conversationId, sequence: saved.sequence });
+    controller.stop();
+  });
+
   it("creates and attaches a new conversation from the initial durable cursor", async () => {
     const after: number[] = [];
     const store = memoryStore();
@@ -474,6 +503,7 @@ describe("managed TUI controller", () => {
     expect(sink.deltas).toEqual([]);
     expect(sink.messages.some((message) => message.text.includes("late answer"))).toBe(false);
     expect(sink.statuses.some((status) => status.busy === false && status.managed?.runStatus === "canceled")).toBe(true);
+    expect(sink.statuses.some((status) => status.statusLabel === "managed cancel confirmed from authoritative status")).toBe(true);
     controller.stop();
   });
 

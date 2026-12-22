@@ -66,7 +66,7 @@ const KEEP_PERSONAL_DATA = { redactPii: false } as const;
 const AGENTS_KEEP_PERSONAL_DATA = "The operator can set memory.redactPii: false (CLI --memory-no-redact-pii) to keep personal data as written; a detected secret pattern is still refused.";
 
 /**
- * The note as core's gated fact writer admits it (L08-11, OME-848 fi-security ruling 12-01): screens both content and
+ * The note as core's gated fact writer admits it (L08-11, fi-security ruling 12-01): screens both content and
  * conversation fact metadata (`screenMemoryRecordFactWrite`), masking personal data unless `memory.redactPii` is false
  * and refusing any detected secret unwritten.
  */

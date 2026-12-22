@@ -1,7 +1,7 @@
 /**
- * Code citations (`path:n` and `path:n-m` in a code span) link to their lines (OME-1218): in an
+ * Code citations (`path:n` and `path:n-m` in a code span) link to their lines: in an
  * internal or preview build they point at the repository at the built commit; a release build of a
- * repository that is not public keeps them as text (OME-994). A citation whose file or range does
+ * repository that is not public keeps them as text. A citation whose file or range does
  * not exist stays text and is counted as a warning, and never fails the build.
  *
  *   node --test docs/public-docs/site/tests/cite-links.test.mjs

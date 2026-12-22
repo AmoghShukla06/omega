@@ -38,7 +38,7 @@ button.waiting-badge { border: 0; cursor: pointer; font: inherit; font-weight: 6
 .decision-foot { display: flex; flex-direction: column; gap: 8px; }
 .decision-foot > .decision-actions { margin-top: 0; }
 .decision-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; }
-/* Approve while the edited value shows a problem (OME-842): plainly off, not the filled primary, with the reason above it. */
+/* Approve while the edited value shows a problem: plainly off, not the filled primary, with the reason above it. */
 .decision-actions .button[data-blocked]:disabled { background: var(--surface-2); border-color: var(--border-strong); color: var(--text-2); opacity: 1; cursor: not-allowed; }
 .decision-blocked { margin: 0; }
 .answer-problems { margin: 0; padding-left: 18px; color: var(--error); font-size: 13px; }

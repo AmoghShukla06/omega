@@ -15,9 +15,9 @@ import {
   createEnvironmentOmegaSecretProvider,
   createRealtimeRoomDataChannelAdapter,
   encodeRealtimeDataChannelCommand
-} from "@omega/core";
-import { scriptedModel } from "@omega/core/testing";
-import { createOmegaRealtimeDataChannelProbe, createOmegaRealtimeMediaFrameProbe } from "../../../packages/realtime-adapter/dist/index.js";
+} from "@future-agi/omega-core";
+import { scriptedModel } from "@future-agi/omega-core/testing";
+import { createOmegaRealtimeDataChannelProbe, createOmegaRealtimeMediaFrameProbe } from "@future-agi/omega-realtime-adapter";
 import { FakeMicTrack, FakeRoom, createRoomProvider } from "./index.mjs";
 
 // text: one text input sent over the data channel reaches the session (then is cleared again).

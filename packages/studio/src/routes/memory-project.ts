@@ -1,4 +1,4 @@
-// OME-1160: the project memory routes over the store the operator named at startup (`omega serve --memory-store <path>`,
+// the project memory routes over the store the operator named at startup (`omega serve --memory-store <path>`,
 // the file `omega chat --memory-store <path>` writes): GET /studio/v1/memory/records, GET /studio/v1/memory/blocks and
 // POST /studio/v1/memory/erase (a set erase that answers one deletion receipt per record). A request selects records by
 // owner, workspace or session; it cannot name a store or a path. Without a store each route answers 404
@@ -137,7 +137,7 @@ export const projectMemoryRoutes: readonly StudioRoute[] = [{
     if (limit > MAX_LIMIT) throw invalid(`limit must be a whole number from 1 to ${MAX_LIMIT}.`);
     const store = projectStore(context);
     const listed = await guarded(() => store.list());
-    // OME-1160: a correction marks both records, counted over the whole store but only between records of one tenant (same
+    // a correction marks both records, counted over the whole store but only between records of one tenant (same
     // scope, owner, organization, workspace and agent), so a mark names only a record of the same tenant.
     const marks = memorySupersessionMarks(listed);
     const records = listed.map((record) => ({ ...wireRecord(record, marks.get(record.id)), ...memoryKindOf(record) }))

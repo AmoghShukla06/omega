@@ -367,7 +367,7 @@ describe.runIf(LINUX)("supplementary groups: helpers clear them, otherwise a ris
     const root = await scratch("omega-sockgrp-root-");
     await mkdir(path.join(root, ".git"));
     const sentinel = path.join(await scratch("omega-sockgrp-sentinel-"), "ran");
-    const sandbox = new LocalSandbox({ mode: "local", root, network: "full", confineShell: "required", antiLeak: { forbiddenPaths: [".git"] } });
+    const sandbox = new LocalSandbox({ mode: "local", root, network: "full", confineShell: "required", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] } });
     sandboxes.push(sandbox);
     const report = reportOf(sandbox);
     expect(report.groupIsolation).toBe("refused-groups");
@@ -419,7 +419,7 @@ describe.runIf(LINUX)("the dedicated-parent test seam is unreachable from env, C
     const { dir, socketPath } = await fixture();
     (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(FAKE_TOOLS);
     setGroupProbe({ helpers: true, gids: [MY_GID], uid: MY_UID });
-    const policy = { mode: "local", root: await scratch("omega-sockgrp-root-"), confineShell: "auto", dedicatedSocketParents: [dir], setLinuxMountDedicatedSocketParentsForTests: [dir], linuxMountDedicatedSocketParents: [dir] } as unknown as LocalSandboxPolicy;
+    const policy = { mode: "local", root: await scratch("omega-sockgrp-root-"), confineShell: "auto", tempDirectory: "shared", dedicatedSocketParents: [dir], setLinuxMountDedicatedSocketParentsForTests: [dir], linuxMountDedicatedSocketParents: [dir] } as unknown as LocalSandboxPolicy;
     const sandbox = new LocalSandbox(policy);
     sandboxes.push(sandbox);
     expect(reportOf(sandbox).socketMechanisms).toEqual(expect.arrayContaining([{ path: socketPath, mechanism: "bind" }]));
@@ -496,7 +496,7 @@ async function liveSandbox(policy: Partial<LocalSandboxPolicy> = {}): Promise<{ 
   const root = await scratch("omega-sockgrp-live-");
   await mkdir(path.join(root, ".git"));
   await writeFile(path.join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
-  const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { forbiddenPaths: [".git"] }, network: runtimeAbstract ? "none" : "full", ...policy });
+  const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] }, network: runtimeAbstract ? "none" : "full", ...policy });
   sandboxes.push(sandbox);
   return { sandbox, root };
 }

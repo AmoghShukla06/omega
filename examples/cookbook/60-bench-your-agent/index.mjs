@@ -2,7 +2,7 @@
  * Cookbook 60: bench your agent. Score it against agents that know nothing before you trust the number.
  *
  * To the bench harness an agent is one function: task in, evidence-backed result out. This recipe
- * runs four of them on the seven-task smoke bench from @omega/agent-harness. Three are adversaries
+ * runs four of them on the seven-task smoke bench from @future-agi/omega-agent-harness. Three are adversaries
  * that do no work: a parrot that repeats the task, a silent one and a wrong one. The fourth is a
  * real Omega agent with two file tools confined to the task's workspace. The parrot passes three
  * tasks, because those tasks' graders look for a string the task text already contains. So the
@@ -20,10 +20,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent, tool } from "@omega/core";
-import { buildFailureReport, createSmokeAdapter, runBench, scoreRun, writeReport } from "../../../packages/agent-harness/dist/index.js";
+import { runAgent, tool } from "@future-agi/omega-core";
+import { buildFailureReport, createSmokeAdapter, runBench, scoreRun, writeReport } from "@future-agi/omega-agent-harness";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
-import { isLive, lastToolOutputs, liveOrScripted } from "@omega/core/testing";
+import { isLive, lastToolOutputs, liveOrScripted } from "@future-agi/omega-core/testing";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS_CLI = join(HERE, "../../../packages/agent-harness/dist/cli.js");

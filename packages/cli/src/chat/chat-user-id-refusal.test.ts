@@ -6,7 +6,7 @@ import { chatLaunchError, maybeRunChatTui } from "../chat-command/tui-routing.js
 import { MEMORY_CHAT_USER_ID_CONFLICT, MEMORY_CHAT_USER_ID_INVALID, type ChatRefusal } from "./chat-user-id.js";
 import type { ChatCommandIo } from "./types.js";
 
-// OME-1160: each `--user` launch refusal carries the envelope (code, cause, next, kind) and exits 2 (usage). Kind "input" (refusal spec r3).
+// each `--user` launch refusal carries the envelope (code, cause, next, kind) and exits 2 (usage). Kind "input" (refusal spec r3).
 
 const words = (text: string): number => text.trim().split(/\s+/u).length;
 

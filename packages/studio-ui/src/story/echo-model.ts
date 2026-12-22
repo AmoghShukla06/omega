@@ -1,4 +1,4 @@
-// Offline echo model identification and real-model switching catalog (OME-1553).
+// Offline echo model identification and real-model switching catalog.
 
 export function isEchoModel(model: string | null | undefined): boolean {
   return typeof model === "string" && model.trim().toLowerCase() === "echo";
@@ -15,7 +15,7 @@ export interface RealModelOption {
 export const REAL_MODEL_OPTIONS: readonly RealModelOption[] = [
   { provider: "openai", label: "OpenAI", model: "openai:gpt-4o-mini", envVar: "OPENAI_API_KEY" },
   { provider: "anthropic", label: "Anthropic", model: "anthropic:claude-sonnet-4-5", envVar: "ANTHROPIC_API_KEY" },
-  { provider: "google", label: "Google Gemini", model: "google:gemini-2.5-flash", envVar: "GEMINI_API_KEY" },
+  { provider: "google", label: "Google Gemini", model: "google:gemini-3.5-flash-lite", envVar: "GEMINI_API_KEY" },
   { provider: "openrouter", label: "OpenRouter", model: "openrouter:openai/gpt-4o-mini", envVar: "OPENROUTER_API_KEY" }
 ];
 

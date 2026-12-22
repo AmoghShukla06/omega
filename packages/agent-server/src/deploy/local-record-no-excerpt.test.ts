@@ -1,4 +1,4 @@
-// OME-1286: malformed deployment.json in readLocalRecord must name the file and never quote its content.
+// malformed deployment.json in readLocalRecord must name the file and never quote its content.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

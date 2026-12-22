@@ -309,7 +309,7 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
   });
 });
 
-describe("OME-2695 — enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to-end", () => {
+describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to-end", () => {
   it("enables enhanced keyboard modes on TTY mount and disables them on unmount (balanced 1:1 push/pop)", async () => {
     const originalIsTTY = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
     const originalFd = Object.getOwnPropertyDescriptor(process.stdout, "fd");

@@ -62,7 +62,7 @@ export function sqliteMemoryLegs(options: SqliteMemoryStoreOptions): SqliteMemor
   const candidateLimit = given === null ? Infinity
     : typeof given === "number" && Number.isInteger(given) && given > 0 ? given : DEFAULT_SQLITE_RECALL_CANDIDATE_LIMIT;
   const lexical = resolveStoreLexicalRecall(options.lexical);
-  const selector = resolveStoreSelector(options.selector); const seqOption = Object.getOwnPropertyDescriptor(options, "ingestSeq"), ingestSeq = seqOption !== undefined && Object.hasOwn(seqOption, "value") && seqOption.value === true; // OME-1341
+  const selector = resolveStoreSelector(options.selector); const seqOption = Object.getOwnPropertyDescriptor(options, "ingestSeq"), ingestSeq = seqOption !== undefined && Object.hasOwn(seqOption, "value") && seqOption.value === true;
   return {
     candidateLimit, ...(ingestSeq ? { ingestSeq: true as const } : {}),
     ...(lexical !== undefined ? { lexical } : {}),
@@ -88,7 +88,7 @@ export async function searchSqliteMemory(
   });
 }
 
-// ---- OME-1341: the opt-in ingest sequence, declared at the end so that no line above moves ----
+// ---- the opt-in ingest sequence, declared at the end so that no line above moves ----
 
 export interface SqliteMemoryStoreOptions {
   /**

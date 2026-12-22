@@ -6,7 +6,7 @@ import { buildContextPack, renderContextPack, type ContextPackOptions, type Memo
 import type { MemoryRecord } from "./types.js";
 
 /**
- * OME-991: per-record times in the source-evidence pack (`recordTimes`). Synthetic records only. A user moves Lisbon -> Porto ->
+ * per-record times in the source-evidence pack (`recordTimes`). Synthetic records only. A user moves Lisbon -> Porto ->
  * Braga in three dated records served by rank; the pack shows each record's own date as `t=` and keeps rank order. Rows that give
  * different values for one validated fact run oldest to newest among their own positions. Only ISO-8601 values give a date. The
  * dates are the lowest priority part: the selection is the one without them, and they are added only when the whole pack fits.
@@ -43,7 +43,7 @@ const rows = (text: string) => text.split("\n").filter((line) => line.startsWith
 const times = (text: string) => rows(text).map((line) => / t=(\S+)/u.exec(line)?.[1]);
 const ids = (text: string) => rows(text).map((line) => /^- \[mem:([^\]]+)\]/u.exec(line)?.[1]);
 
-describe("OME-991 recordTimes: each record's own date, rank order kept", () => {
+describe("recordTimes: each record's own date, rank order kept", () => {
   it("shows three dated moves with their times in rank order, with the times line under the memory header", () => {
     const text = renderContextPack(buildContextPack(hits(SERVED), evidence({ recordTimes: true })));
     expect(ids(text)).toEqual(["mem_braga", "mem_lisbon", "mem_porto"]);

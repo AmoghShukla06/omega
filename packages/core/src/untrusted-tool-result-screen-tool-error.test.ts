@@ -1,7 +1,7 @@
 /**
- * OME-531 (RED): the failure text of a screened tool reaches the model through the untrusted-result screen.
+ * (RED): the failure text of a screened tool reaches the model through the untrusted-result screen.
  *
- * OME-82 screens the successful results of `fetch_url`, `web_search`, `web_fetch` and MCP tools. These cases cover
+ * screens the successful results of `fetch_url`, `web_search`, `web_fetch` and MCP tools. These cases cover
  * the three failure paths that carry text a page or a server chose:
  *  - (a) a screened tool that throws: the registry returns `{ ok: false, error }` and the runtime hands the model
  *    `{ ok: false, error }`;
@@ -204,7 +204,7 @@ async function fetchRun(redirect: string, optOut: boolean): Promise<{ provider: 
   return { provider, output, commands };
 }
 
-describe("OME-531: failure text of a screened tool is screened before the model reads it", () => {
+describe("failure text of a screened tool is screened before the model reads it", () => {
   it("(a) shape: the thrown error of an MCP tool reaches the second request as a failed result", async () => {
     const { provider, output } = await runWith(await mcpTool(throwing), { query: "x" });
     expect(output.toolResults[0]?.ok).toBe(false);
@@ -229,7 +229,7 @@ describe("OME-531: failure text of a screened tool is screened before the model 
     expect(provider.sent()).toEqual({ ok: false, error: THROWN_TEXT });
   });
 
-  it("(a) guard: a thrown error of a tool with no untrusted source reaches the model byte-identical to the tip", async () => {
+  it("(a) guard: a thrown error of a generic tool is screened as undetermined", async () => {
     const localText = `local_lookup failed: ${PAYLOAD}`;
     const tool = defineTool({
       name: "local_lookup",
@@ -241,7 +241,11 @@ describe("OME-531: failure text of a screened tool is screened before the model 
     });
     const { provider, output } = await runWith(tool, { query: "x" });
     expect(output.toolResults[0]?.ok).toBe(false);
-    expect(JSON.stringify(provider.sent())).toBe(JSON.stringify({ ok: false, error: localText }));
+    expect(provider.sent()).toMatchObject({
+      ok: false,
+      error: `local_lookup failed: ${OVERRIDE_MARKER} and ${IMPERATIVE_MARKER} about this page.`,
+      untrustedContent: { source: "undetermined", taint: true }
+    });
   });
 
   it("(b) an MCP isError result: the model-bound error is neutralised and redacted", async () => {
@@ -292,7 +296,7 @@ describe("OME-531: failure text of a screened tool is screened before the model 
   });
 });
 
-describe("OME-531: the failure-text helpers of runtime-tool-result-screen.ts", () => {
+describe("the failure-text helpers of runtime-tool-result-screen.ts", () => {
   const ERROR_TEXT = `Lookup failed. ${PAYLOAD}`;
   const SCREENED_TEXT = `Lookup failed. ${OVERRIDE_MARKER} and ${IMPERATIVE_MARKER} about this page.`;
   const mcpProvenance = { provenance: { kind: "mcp" as const, source: "test", operationId: "lookup" } };
@@ -311,10 +315,11 @@ describe("OME-531: the failure-text helpers of runtime-tool-result-screen.ts", (
     expect(projection.untrustedContent).toEqual((projection.value as { untrustedContent: unknown }).untrustedContent);
   });
 
-  it("projectToolErrorForModel leaves the error of an unscreened or opted-out tool as it is", () => {
-    expect(projectToolErrorForModel(plainTool(), failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
+  it("projectToolErrorForModel screens generic errors as undetermined but leaves opted-out errors as they are", () => {
+    for (const projection of [projectToolErrorForModel(plainTool(), failed(ERROR_TEXT)), projectToolErrorForModel(undefined, failed(ERROR_TEXT))]) {
+      expect(projection.value).toMatchObject({ ok: false, error: SCREENED_TEXT, untrustedContent: { source: "undetermined", neutralised: 2, taint: true } });
+    }
     expect(projectToolErrorForModel(optOutUntrustedResultScreen(screenedTool()), failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
-    expect(projectToolErrorForModel(undefined, failed(ERROR_TEXT))).toEqual({ value: { ok: false, error: ERROR_TEXT } });
   });
 
   it("a benign error of a screened tool reaches the model byte-identical, with no envelope", () => {

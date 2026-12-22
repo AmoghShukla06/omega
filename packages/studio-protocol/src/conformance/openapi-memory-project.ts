@@ -1,4 +1,4 @@
-// The project memory routes (OME-1160, src/memory-project.ts): the store `omega serve --memory-store <path>` opened at
+// The project memory routes (src/memory-project.ts): the store `omega serve --memory-store <path>` opened at
 // startup, read as records and blocks and erased as a set with one deletion receipt per record. Without the flag each
 // route answers 404 memory_store_not_configured. Under omega serve all three are operator-only (openapi-voice.ts).
 

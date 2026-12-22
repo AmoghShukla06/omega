@@ -1,4 +1,4 @@
-// OME-1286: @omega/studio-protocol and @omega/core cannot import @omega/studio, so each keeps a copy of the shown-name
+// @omega/studio-protocol and @omega/core cannot import @omega/studio, so each keeps a copy of the shown-name
 // predicate. The copies must stay identical to project/parse-error.ts's, from its SHOWN_NAME_SHAPE to the end.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

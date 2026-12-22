@@ -5,7 +5,7 @@ import { ToolRegistry, defineTool } from "./tools.js";
 import { InMemoryOmegaDurableTaskJournalStore } from "./durable-task-journal-store.js";
 import type { AgentSpec, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
-describe("OME-961 per-run HMAC-SHA256 keyed toolFingerprint", () => {
+describe("per-run HMAC-SHA256 keyed toolFingerprint", () => {
   it("produces identical toolFingerprint for identical args within one run and different fingerprints across two runs", async () => {
     const echoTool = defineTool({
       name: "echo_val",

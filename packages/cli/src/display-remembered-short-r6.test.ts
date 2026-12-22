@@ -1,4 +1,4 @@
-// OME-50 r6 item 2: a REMEMBERED value (a deploy token, a --token-file token, a project secret: display-cut.ts
+// r6 item 2: a REMEMBERED value (a deploy token, a --token-file token, a project secret: display-cut.ts
 // displayText's `remembered`) of DISPLAY_CUT_PREFIX_MIN (3) to 7 characters, split by an ESC, a C1 introducer, a C0
 // control or an invisible character, shows no start of 3+ characters. Whole-sequence deletion can eat the value's own
 // characters (ESC E, CSI 9 f, a DCS or OSC string to the end), so the exact mask that follows misses it; the pre-mask

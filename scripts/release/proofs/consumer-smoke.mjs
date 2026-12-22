@@ -40,7 +40,8 @@ export const MAIN_EXPORTS = Object.freeze({
   'workflow-runtime-adapter': 'createOmegaWorkflowRuntimeProviderAdapter',
   'workflow-local-provider': 'startOmegaLocalWorkflowRuntimeProvider',
   'workflow-graph-provider': 'createOmegaGraphWorkflowRuntimeHandler',
-  'studio-adapter-omega-agents': 'omegaAgentEntry'
+  'studio-adapter-omega-agents': 'omegaAgentEntry',
+  'langchain-adapter': 'fromLangChainTool'
 });
 
 export function publicSubpaths(manifest) {

@@ -70,7 +70,7 @@ const GROUPS: readonly Group[] = [
 const ALL = GROUPS.flatMap((group) => group.operations);
 // Stopping, resuming and erasing the deployment are operator-only too; serve-deployment-control.test.ts exercises them (the real server here would stop itself).
 const DEPLOYMENT_CONTROL = ["stopDeployment", "resumeDeployment", "eraseDeploymentData"];
-// The project memory store (--memory-store, OME-1160) is the operator's too; cli serve-command.memory-store.test.ts exercises it over a real server.
+// The project memory store (--memory-store) is the operator's too; cli serve-command.memory-store.test.ts exercises it over a real server.
 const PROJECT_MEMORY = ["listProjectMemoryRecords", "listProjectMemoryBlocks", "eraseProjectMemory"];
 
 describe("decideServeRequest: the operator-only operations", () => {

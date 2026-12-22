@@ -25,11 +25,31 @@ interface Ran {
   readonly stderr: string;
 }
 
+function textOf(message: { content?: unknown }): string {
+  if (typeof message.content === "string") return message.content;
+  return Array.isArray(message.content)
+    ? message.content.map((part: { text?: unknown }) => (typeof part?.text === "string" ? part.text : "")).join(" ")
+    : "";
+}
+
+function isInlineReminderMessage(message: { role?: string; content?: unknown }): boolean {
+  if (message.role !== "user") return false;
+  const text = textOf(message).trim();
+  return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+}
+
 /** The fake model: a tool call for the user's question, then an answer that quotes the tool's result. */
 function answer(body: Record<string, unknown>, n: number): FakeOpenAITurn {
   const messages = Array.isArray(body.messages) ? (body.messages as { role?: string; content?: unknown }[]) : [];
   const tools = Array.isArray(body.tools) ? (body.tools as { function?: { name?: string } }[]).map((tool) => tool.function?.name) : [];
-  const lastUser = messages.map((message) => message.role).lastIndexOf("user");
+  let lastUser = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]!;
+    if (message.role === "user" && !isInlineReminderMessage(message)) {
+      lastUser = index;
+      break;
+    }
+  }
   const toolResult = messages.slice(lastUser + 1).reverse().find((message) => message.role === "tool");
   if (toolResult !== undefined) {
     const text = typeof toolResult.content === "string" ? toolResult.content : JSON.stringify(toolResult.content);

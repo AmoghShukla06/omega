@@ -15,7 +15,7 @@ test("two runs in one directory: each answers only the operator, stops cleanly, 
     "omega gateway — stopped.",
     'sent to 42: I have 1 message(s) from you. The first: "My order number is 1042.".',
     "exit code 0",
-    "state in .omega/: chat-memory.json, chat-memory.json.key, chat-memory.json.tombstones.json, chat-sessions.v2", // OME-1037: a sealed store keeps no read log
+    "state in .omega/: chat-memory.json, chat-memory.json.key, chat-memory.json.tombstones.json, chat-sessions.v2", // a sealed store keeps no read log
     "$ omega gateway --platform telegram --allow 42 --backend gateway   (run 2, same directory)",
     "✓ live on telegram as my-model · allowlist: 42",
     "↳ replied to 42",

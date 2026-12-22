@@ -28,10 +28,12 @@ function modelCommands(input: {
   readonly backend?: string;
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly workflowReceipt?: ChatWorkflowTurnReceipt;
+  readonly initialAutoModel?: boolean;
 } = {}) {
   const out = capture();
   let currentModel = "fixture-capture";
   let currentProvider = "fixture-capture";
+  let autoMode = input.initialAutoModel ?? false;
   const switchCalls: string[] = [];
   const commands = createModelSlashCommands({
     io: { stdout: out.stdout },
@@ -40,6 +42,10 @@ function modelCommands(input: {
     getProviderId: () => currentProvider,
     getBackend: () => input.backend ?? "echo",
     isSwitchable: () => input.switchable ?? false,
+    autoModel: {
+      get: () => autoMode,
+      set: (next) => { autoMode = next; }
+    },
     switchModel: async (target) => {
       switchCalls.push(target);
       currentModel = target;
@@ -49,7 +55,7 @@ function modelCommands(input: {
     ...(input.catalog !== undefined ? { catalog: input.catalog } : {}),
     ...(input.workflowReceipt !== undefined ? { getLastWorkflowReceipt: () => input.workflowReceipt } : {})
   });
-  return { commands, out, switchCalls };
+  return { commands, out, switchCalls, isAutoMode: () => autoMode };
 }
 
 describe("model chat surface", () => {
@@ -427,6 +433,25 @@ describe("model chat surface", () => {
         args: "claude-test-model extra --json"
       })
     });
+  });
+
+  it("supports opt-in /model auto on, status, off and disables auto on explicit model switch", async () => {
+    const { commands, out, isAutoMode } = modelCommands({ switchable: true });
+    expect(isAutoMode()).toBe(false);
+
+    await commands.model.run("/model auto --json", undefined as never);
+    expect(isAutoMode()).toBe(true);
+    await commands.model.run("/model auto status --json", undefined as never);
+    await commands.model.run("/model claude-sonnet-4-6 --json", undefined as never);
+    expect(isAutoMode()).toBe(false);
+    await commands.model.run("/model auto off --json", undefined as never);
+    expect(isAutoMode()).toBe(false);
+
+    const lines = out.text().trim().split("\n").map((line) => JSON.parse(line) as { model: { autoMode?: boolean; reason?: string; status: string } });
+    expect(lines[0]!.model.autoMode).toBe(true);
+    expect(lines[1]!.model.autoMode).toBe(true);
+    expect(lines[2]!.model.autoMode).toBe(false);
+    expect(lines[3]!.model.autoMode).toBe(false);
   });
 });
 

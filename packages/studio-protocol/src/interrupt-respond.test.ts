@@ -1,4 +1,4 @@
-// OME-842: an interrupt takes the `respond` decision with a `response` instruction (approval and tool rows), and the
+// an interrupt takes the `respond` decision with a `response` instruction (approval and tool rows), and the
 // parser, the decision lists, the conformance components and the generated OpenAPI agree on it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

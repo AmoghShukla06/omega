@@ -145,7 +145,7 @@ export function createRevisionRuntime(
       return { runtime: identity, leaseSequence: sequence, committedAdmissionGeneration: committedGeneration,
         currentIdentity: row?.identity, currentAdmissionGeneration: row?.generation };
     },
-    /** `carriedStop`: this boot serves stopped (OME-57), so a stopped deployment's stop does not refuse its re-election. */
+    /** `carriedStop`: this boot serves stopped, so a stopped deployment's stop does not refuse its re-election. */
     compensate(given: RevisionCompensationRequest, carriedStop = false): RevisionActivationReceipt {
       const request = copyRevisionCompensation(given), key = JSON.stringify(request);
       if (JSON.stringify(request.runtime) !== JSON.stringify(identity)) throw new Error("Revision ownership lost");
@@ -213,8 +213,13 @@ export function createRevisionRuntime(
       if (launchBinding !== undefined && binding !== launchBinding) throw new Error("Activation binding differs from this boot's launch binding");
       started = true;
       const target = store.revisionLedger;
-      committedGeneration = await exclusive(() => target.ownership.activate(identity, expectedGeneration, 1, leaseMs,
-        { ...election, ...(operationId === undefined ? {} : { operationId }), ...(binding === undefined ? {} : { binding }) }));
+      try {
+        committedGeneration = await exclusive(() => target.ownership.activate(identity, expectedGeneration, 1, leaseMs,
+          { ...election, ...(operationId === undefined ? {} : { operationId }), ...(binding === undefined ? {} : { binding }) }));
+      } catch (error) {
+        started = false;
+        throw error;
+      }
       sequence = 1;
       ledger = target;
       lost = onLost;
@@ -267,8 +272,13 @@ export function createRevisionRuntime(
       if (launchBinding !== undefined && binding !== launchBinding) throw new Error("Activation binding differs from this boot's launch binding");
       started = true;
       const ownership = store.revisionOwnership;
-      committedGeneration = ownership.activate(identity, expectedGeneration, 1, leaseMs,
-        { ...election, ...(operationId === undefined ? {} : { operationId }), ...(binding === undefined ? {} : { binding }) });
+      try {
+        committedGeneration = ownership.activate(identity, expectedGeneration, 1, leaseMs,
+          { ...election, ...(operationId === undefined ? {} : { operationId }), ...(binding === undefined ? {} : { binding }) });
+      } catch (error) {
+        started = false;
+        throw error;
+      }
       sequence = 1;
       authority = ownership;
       sqlite = store.sqlite;

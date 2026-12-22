@@ -13,7 +13,7 @@ import { StudioDevStore } from "./store/dev-store.js";
 import { StudioWorkerExited } from "./worker/dev-control.js";
 import { remoteProject, type StudioRemoteExecute } from "./worker/remote-project.js";
 
-// OME-842 r6 (H): a reviewer decision is used once per gate instance. When the worker stops after the approved
+// r6 (H): a reviewer decision is used once per gate instance. When the worker stops after the approved
 // superstep started (the receiving agent ran) and before the next checkpoint was saved, Continue must not send the
 // same decision again: the receiving agent runs 0 more times and the gate is shown again. When the worker stops
 // before the approved superstep started, Continue sends the recorded decision and the agent runs once.

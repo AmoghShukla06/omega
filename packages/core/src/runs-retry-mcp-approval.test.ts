@@ -11,7 +11,7 @@ import { ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider } from "./types.js";
 
-// OME-51 finding 4: a remote-MCP approval-required error is terminal for a durable run. The approved mcp_calls of
+// finding 4: a remote-MCP approval-required error is terminal for a durable run. The approved mcp_calls of
 // the failed attempt already ran on the remote server, so re-queueing the run would run them again. The terminal
 // mark must also win when the error is the cause of an otherwise retryable error (a 429 or a Retryable).
 

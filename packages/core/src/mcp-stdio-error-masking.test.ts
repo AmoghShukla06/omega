@@ -1,5 +1,5 @@
 /**
- * OME-1009 (RED): what a stdio MCP server can echo back through the client's error text.
+ * (RED): what a stdio MCP server can echo back through the client's error text.
  *
  * The stdio client masks the values it knows in a JSON-RPC error's text whole, then cuts it at 512 characters
  * (mcp-stdio-error-cap.test.ts). These cases cover the masking itself:
@@ -164,7 +164,7 @@ async function modelBoundToolMessage(client: McpStdioClient): Promise<string> {
 
 const INVALID_LINE = "Invalid MCP JSON-RPC message: a line on the server's stdout is not JSON.";
 
-describe("OME-1009 (f): a stdout line that is not JSON rejects pending requests with no excerpt of the line", () => {
+describe("(f): a stdout line that is not JSON rejects pending requests with no excerpt of the line", () => {
   const line = `${VALUE} ${filler(40)}`;
 
   it("the client's rejection holds no 3-character piece of a known value the line carries", async () => {
@@ -197,7 +197,7 @@ describe("OME-1009 (f): a stdout line that is not JSON rejects pending requests 
   });
 });
 
-describe("OME-1009 (a): known values that overlap in the text are masked as one span", () => {
+describe("(a): known values that overlap in the text are masked as one span", () => {
   /** Two 16-character values; the last four characters of the first are the first four of the second. */
   const FIRST = "zqvxjwkqzjvx1234";
   const SECOND = "1234wkzjqxvwzqjx";
@@ -225,7 +225,7 @@ describe("OME-1009 (a): known values that overlap in the text are masked as one 
   });
 });
 
-describe("OME-1009 (b): the Python json and URLSearchParams spellings of a known value are masked", () => {
+describe("(b): the Python json and URLSearchParams spellings of a known value are masked", () => {
   /** Non-ASCII: Python's json.dumps (ensure_ascii, its default) spells it with a lower-case `é` escape. */
   const ACCENTED = "zqvxjwkéqzjvxwkz";
   const PYTHON_JSON = "zqvxjwk\\u00e9qzjvxwkz";
@@ -290,7 +290,7 @@ describe("OME-1009 (b): the Python json and URLSearchParams spellings of a known
   });
 });
 
-describe("OME-1009 (d): a known value rotated between the request's send and the reply is masked", () => {
+describe("(d): a known value rotated between the request's send and the reply is masked", () => {
   it("the value known when the request was sent is masked in the reply's error text", async () => {
     const rotated = "qxzvwjkqxzvjwkqzxvjw";
     const gate = path.join(dir, "gate-rotate");
@@ -315,7 +315,7 @@ describe("OME-1009 (d): a known value rotated between the request's send and the
   }, 15_000);
 });
 
-describe("OME-1009 (d): a credential source incomplete when the request was sent withholds the reply's error text", () => {
+describe("(d): a credential source incomplete when the request was sent withholds the reply's error text", () => {
   it("the error text is withheld though the source reads complete at the reply", async () => {
     const gate = path.join(dir, "gate-incomplete");
     let complete = false;
@@ -379,7 +379,7 @@ describe("OME-1009 (d): a credential source incomplete when the request was sent
   });
 });
 
-describe("OME-1009 (c): spellings under 8 characters are not matched", () => {
+describe("(c): spellings under 8 characters are not matched", () => {
   it("a 7-character client env value stays as written and an 8-character one is masked", async () => {
     const seven = "qjzkxwv";
     const eight = "vxwkzjqx";
@@ -391,7 +391,7 @@ describe("OME-1009 (c): spellings under 8 characters are not matched", () => {
   });
 });
 
-describe("OME-1009 (e): a client env value replaced after spawn is masked as spawned", () => {
+describe("(e): a client env value replaced after spawn is masked as spawned", () => {
   it("the value the server was spawned with is masked after the caller's env object changes", async () => {
     const env: Record<string, string> = { FIXTURE_SETTING: VALUE };
     const client = new McpStdioClient({ command: process.execPath, args: serverArgs("", "env"), env, requestTimeoutMs: 10_000 });

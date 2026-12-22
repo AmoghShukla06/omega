@@ -42,6 +42,10 @@ export interface TuiPreferences {
   readonly verbose?: boolean;
   /** W2-12 — animation motion level (one of {@link MOTION_LEVELS}). `off` = the `/access` calm surface. */
   readonly motion?: string;
+  /** Compact grouped tool progress blocks in the TUI (default true). */
+  readonly progressGrouping?: boolean;
+  /** Rotating footer tips strip in interactive chat (default true). */
+  readonly tips?: boolean;
   /**
    * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so screen
    * magnifiers and readers that follow the cursor can track typing. `/access on` turns it on.
@@ -87,7 +91,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; motion?: string;
+    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
     hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
@@ -107,6 +111,12 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.motion === "string" && MOTION_LEVELS.includes(input.motion.toLowerCase() as MotionLevel)) {
     out.motion = input.motion.toLowerCase();
+  }
+  if (typeof input.progressGrouping === "boolean") {
+    out.progressGrouping = input.progressGrouping;
+  }
+  if (typeof input.tips === "boolean") {
+    out.tips = input.tips;
   }
   if (typeof input.hardwareCursor === "boolean") {
     out.hardwareCursor = input.hardwareCursor;
@@ -196,6 +206,8 @@ export interface SeededTuiAppearance {
   readonly verbose: boolean;
   /** W2-12 — the saved animation motion level (default full). */
   readonly motionLevel: MotionLevel;
+  readonly progressGrouping: boolean;
+  readonly tips: boolean;
   /** Whether the hardware cursor is kept visible at the composer's insertion point (default off). */
   readonly hardwareCursor: boolean;
 }
@@ -237,6 +249,8 @@ export function seedTuiAppearance(
     vimEnabled: (sane.vim ?? options.configVim?.()) === true,
     verbose: sane.verbose === true,
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
+    progressGrouping: sane.progressGrouping !== false,
+    tips: sane.tips !== false,
     hardwareCursor: sane.hardwareCursor === true,
   };
 }

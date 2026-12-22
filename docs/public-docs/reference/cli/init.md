@@ -1,8 +1,17 @@
 # omega init
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega init`.
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/init-command-declared.test.ts -->
+```text
+omega init [dir] [--model echo] [--category enterprise|personal|realtime|engineering|research] [--force] [--json]
+```
+
+See [Full CLI help](../cli.md#omega-init) for the full help screen.
 ## What it prints
 
 Without `--json`, `omega init` prints a short summary of about eleven lines:
@@ -59,3 +68,12 @@ The template and its six files are in `packages/cli/src/init-langgraph-python.ts
 The refusal outside a clone is `initRefusesOutsideCheckout` and `initNeedsOmegaPackages` in `packages/cli/src/init-command.ts`, held by `packages/cli/src/init-command-outside-checkout.test.ts`. The declared agent is `initDeclaredAgent` in the same file, held by `packages/cli/src/init-command-declared.test.ts`. The `link:` rule is `localPackageSpec` in `packages/cli/src/scaffold-dependencies.ts`.
 
 </details>
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

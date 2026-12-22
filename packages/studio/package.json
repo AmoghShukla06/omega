@@ -1,6 +1,6 @@
 {
   "name": "@omega/studio",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "engines": {
     "node": ">=22.18.0"
   },
@@ -34,10 +34,27 @@
     "@omega/studio-adapter-omega-agents": "workspace:*",
     "@omega/studio-protocol": "workspace:*",
     "@omega/studio-ui": "workspace:*",
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@omega/agent-harness": "workspace:*"
-  }
+  },
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "studio",
+    "agent-studio",
+    "workflows",
+    "debugging",
+    "visual-debugger",
+    "typescript"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ]
 }

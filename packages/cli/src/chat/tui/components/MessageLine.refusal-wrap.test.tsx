@@ -12,7 +12,7 @@ import { LOAD_SKILL_TRUST_HINT } from "../../learned-skills-loader.js";
 import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK } from "../../approval-decline-copy.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../../operator-state.js";
 
-// OME-85 / OME-1076: a refusal or failure card is prose the operator acts on. Its body lines were cut at the
+// a refusal or failure card is prose the operator acts on. Its body lines were cut at the
 // right edge ("… Type /trust to trust this fold…"), so the one step that helps was off screen. Every card the
 // tool-error path produces (TUI-TOOL-001 to TUI-TOOL-008) goes through the same card body, so each is checked:
 // the card fits the terminal, its frame is intact, and every character of the card text is on screen.

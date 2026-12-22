@@ -72,7 +72,7 @@ describe("runtime default recall: aggregateExpansion", () => {
     expect(museumsIn(on.pack as never)).toBe(5);
     // OFF precondition: the opt-out (profile spread without limit, key false, topK 10) serves at most three.
     const { limit: _limit, ...profile } = RUNTIME_DEFAULT_RECALL;
-    const off = await assemble({ ...base, topK: 10, retrieval: { ...profile, aggregateExpansion: false } as never }, { input: COUNT, memory: store, mock: false });
+    const off = await assemble({ ...base, topK: RUNTIME_DEFAULT_RECALL.limit, retrieval: { ...profile, aggregateExpansion: false } as never }, { input: COUNT, memory: store, mock: false });
     expect(museumsIn(off.pack as never)).toBeLessThanOrEqual(3);
   });
 
@@ -110,7 +110,7 @@ describe("runtime default recall: aggregateExpansion controls", () => {
     const { limit: _limit, ...profile } = RUNTIME_DEFAULT_RECALL;
     for (const input of ["When did I go to the Louvre?", "How many in total?"]) {
       const on = await assemble(base, { input, memory: store, mock: false });
-      const off = await assemble({ ...base, topK: 10, retrieval: { ...profile, aggregateExpansion: false } as never }, { input, memory: store, mock: false });
+      const off = await assemble({ ...base, topK: RUNTIME_DEFAULT_RECALL.limit, retrieval: { ...profile, aggregateExpansion: false } as never }, { input, memory: store, mock: false });
       expect(on.pack.entries.map(({ record }) => record.id)).toEqual(off.pack.entries.map(({ record }) => record.id));
     }
   });

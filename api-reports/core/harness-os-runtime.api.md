@@ -1977,6 +1977,7 @@ interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
 
 // @public (undocumented)
@@ -2611,6 +2612,12 @@ export interface OsStateSourceDeps {
 // @public (undocumented)
 export interface PersistenceWriteOptions {
     readonly durable?: boolean;
+}
+
+// @public
+export class PostgresQueryTimeoutError extends Error {
+    constructor(timeoutMs: number);
+    readonly timeoutMs: number;
 }
 
 // @public

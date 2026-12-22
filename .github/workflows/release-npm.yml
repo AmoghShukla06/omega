@@ -33,7 +33,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 45
+      actions: read # verify-green-checks reads the release commit's workflow runs
+    timeout-minutes: 165 # a new major waits up to 120 for its commit's required CI, then the build
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +65,15 @@ jobs:
             echo "::error::$VERSION is not <major>.<minor>.<patch>[-<pre>]"; exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # The dry run follows the release's own rule: a new major (N.0.0) waits up to 120 minutes for its
+      # commit's required CI, then refuses unless it is green; any other version only reports that CI.
+      - name: Check the release commit's required CI (a new major needs it green)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --version "$VERSION" --wait-minutes 120
 
       - name: Install
         run: pnpm install --frozen-lockfile

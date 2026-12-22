@@ -1,5 +1,5 @@
 /**
- * PER-RECORD TIMES in the source-evidence pack (`recordTimes`, OME-991).
+ * PER-RECORD TIMES in the source-evidence pack (`recordTimes`).
  *
  * Each rendered memory row carries `t=<date>`: the record's own date, read from that record's own fields only (its fact
  * event time, else its source utterance time, else its stored valid time, else the time it was written). Only ISO-8601
@@ -130,12 +130,12 @@ export function orderMemoryRowsByRecordTime<T extends TimedRow>(rows: readonly T
 }
 
 /** The first sentence of MEMORY_RECORD_TIMES_LINE, alone: what a pack with record times prints when no fact family among its rows was
- * reordered, so it does not claim an order it did not apply (OME-1126). */
+ * reordered, so it does not claim an order it did not apply. */
 export const MEMORY_RECORD_TIMES_DATES_LINE = "t= is each record's own date (its event or source date, else the date it was written).";
 
 /**
  * Whether `orderMemoryRowsByRecordTime` changes the order of these rows' conflicting facts: true when, with the same units and family key,
- * at least one fact family gives two or more distinct values (OME-1126). Rows without a validated conversation fact form no family.
+ * at least one fact family gives two or more distinct values. Rows without a validated conversation fact form no family.
  */
 export function memoryRowsHaveFactConflict<T extends TimedRow>(rows: readonly T[]): boolean {
   const units: T[][] = [];

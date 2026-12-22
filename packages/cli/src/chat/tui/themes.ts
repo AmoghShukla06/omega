@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { ensurePrivateOmegaDir } from "../config.js";
+import { ensurePrivateOmegaDir } from "../omega-dir.js";
 import os from "node:os";
 import path from "node:path";
 import type { TuiTheme } from "./theme.js";
@@ -473,6 +473,7 @@ export interface ThemeCliIo {
  * Persists the chosen theme in `~/.omega/config.json` and reports the active palette.
  */
 export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): Promise<number> {
+  const { resolveTuiTheme, TUI_THEME_NAMES } = await import("./theme.js");
   const env = io.env ?? process.env;
   const json = args.includes("--json");
 
@@ -481,8 +482,9 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
       [
         "Usage: omega theme [list | set <name> | reset | <name>] [--json]",
         "",
-        "Switch Omega's Designer TUI TrueColor theme (persisted in ~/.omega/config.json):",
+        `Switch Omega's TUI theme (${TUI_THEME_NAMES.length} total, persisted in ~/.omega/config.json):`,
         ...DESIGNER_THEME_LIST.map((t) => `  ${t.id.padEnd(20)} ${t.description}`),
+        `Built-in modes/palettes: ${TUI_THEME_NAMES.filter((name) => !isDesignerThemeId(name)).join(", ")}`,
         ""
       ].join("\n")
     );
@@ -508,19 +510,22 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
   const current = loadPersistedThemeFromConfig(env) ?? DEFAULT_DESIGNER_THEME_ID;
 
   if (firstPositional === "set" && (!positional || positional.length === 0)) {
-    const msg = `Missing theme name after "set". Choose one of: ${DESIGNER_THEME_IDS.join(", ")}`;
+    const msg = `Missing theme name after "set". Choose one of: ${TUI_THEME_NAMES.join(", ")}`;
     if (json) io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
     else (io.stderr ?? io.stdout).write(`${msg}\n`);
     return 2;
   }
 
   if (!positional || positional === "list" || positional === "current") {
+    const builtInThemeNames = TUI_THEME_NAMES.filter((name) => !isDesignerThemeId(name));
     if (json) {
       io.stdout.write(
         `${JSON.stringify(
           {
             ok: true,
             current,
+            count: TUI_THEME_NAMES.length,
+            availableThemes: TUI_THEME_NAMES,
             configPath: resolveOmegaConfigPath(env),
             themes: DESIGNER_THEME_LIST.map((t) => ({
               id: t.id,
@@ -529,6 +534,10 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
               description: t.description,
               swatches: t.swatches,
               active: t.id === current
+            })),
+            builtInModes: builtInThemeNames.map((name) => ({
+              id: name,
+              active: name === current
             }))
           },
           null,
@@ -539,7 +548,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
     }
 
     const lines = [
-      `Ω Omega Designer TUI Themes (active: ${current})`,
+      `Ω Omega TUI Themes (${TUI_THEME_NAMES.length} total; active: ${current})`,
       ""
     ];
     for (const t of DESIGNER_THEME_LIST) {
@@ -547,14 +556,26 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
       const badge = t.appearance === "light" ? "[light]" : "[dark ]";
       lines.push(`  ${marker} ${t.id.padEnd(19)} ${badge}  ${t.description}`);
     }
+    lines.push("", `  Built-in modes (${builtInThemeNames.length}): ${builtInThemeNames.join(", ")}`);
     lines.push("", "Switch theme: `omega theme <name>` or `/theme` inside `omega chat`.", "");
     io.stdout.write(lines.join("\n"));
     return 0;
   }
 
-  const resolved = resolveDesignerTheme(positional);
+  const designerResolved = resolveDesignerTheme(positional);
+  const resolved = designerResolved ?? (TUI_THEME_NAMES.includes(positional)
+    ? (() => {
+        const pal = resolveTuiTheme(positional);
+        return {
+          id: positional as DesignerThemeId,
+          label: positional,
+          description: `Built-in ${positional} palette`,
+          swatches: [pal.panel ?? "#111318", pal.brand, pal.accent, pal.highlight, pal.success] as const
+        };
+      })()
+    : undefined);
   if (!resolved) {
-    const msg = `Unknown theme "${positional}". Choose one of: ${DESIGNER_THEME_IDS.join(", ")}`;
+    const msg = `Unknown theme "${positional}". Choose one of: ${TUI_THEME_NAMES.join(", ")}`;
     if (json) {
       io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
     } else {
@@ -563,6 +584,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
     return 1;
   }
 
+  const resolvedAppearance = "appearance" in resolved ? resolved.appearance : resolved.id.includes("light") ? "light" : "dark";
   const saved = savePersistedThemeToConfig(resolved.id, env);
   if (json) {
     io.stdout.write(
@@ -571,7 +593,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
           ok: saved.ok,
           theme: resolved.id,
           label: resolved.label,
-          appearance: resolved.appearance,
+          appearance: resolvedAppearance,
           configPath: saved.configPath,
           swatches: resolved.swatches,
           ...(saved.ok ? {} : { error: saved.error ?? `Failed to save theme to ${saved.configPath}` })
@@ -593,7 +615,7 @@ export async function themeCliCommand(args: readonly string[], io: ThemeCliIo): 
 
   io.stdout.write(
     [
-      `✓ Theme set to ${resolved.label} (${resolved.id}) [${resolved.appearance}]`,
+      `✓ Theme set to ${resolved.label} (${resolved.id}) [${resolvedAppearance}]`,
       `  Palette : ${resolved.swatches.join("  ")}`,
       `  Saved   : ${saved.configPath}`,
       ""

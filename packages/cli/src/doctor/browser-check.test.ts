@@ -25,7 +25,7 @@ vi.mock("@omega/browser-tools-provider", async (importOriginal) => ({
 const repoFile = (rel: string) =>
   readFileSync(new URL(`../../../../${rel}`, import.meta.url), "utf8");
 
-describe("browser tools readiness (OME-2602)", () => {
+describe("browser tools readiness", () => {
   it("pins the Playwright version the browser tools are built against", () => {
     const pkg = JSON.parse(repoFile("packages/browser-tools-provider/package.json")) as {
       dependencies: Record<string, string>;

@@ -131,7 +131,7 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
           "autoEventTime is not a boolean or a recognised off word; event-time inference is off for memory_remember.",
           AUTO_EVENT_TIME_WARNING
         );
-      } const held = replaced.length === 0 ? await heldFactResult(options.store, scope, id, contextScopeId(context, "orgId", remember.name), fact) : undefined; if (held !== undefined) return held; // OME-1160: a live identical fact of this binding is not stored twice
+      } const held = replaced.length === 0 ? await heldFactResult(options.store, scope, id, contextScopeId(context, "orgId", remember.name), fact) : undefined; if (held !== undefined) return held; // a live identical fact of this binding is not stored twice
       const envelope = eventTime === "on" && fact.length <= MAX_EVENT_TIME_FACT_CHARS ? proposeEventTimeEnvelope(fact, new Date().toISOString()) : undefined;
       const supersedes = replaced.length > 0 ? { [MEMORY_SUPERSEDES_METADATA_KEY]: replaced } : undefined;
       const metadata = envelope === undefined ? supersedes : withBitemporalEnvelope(supersedes, envelope);
@@ -237,7 +237,7 @@ function autoEventTimeSwitch(options: object): "on" | "off" | "warn" {
   return typeof value === "string" && AUTO_EVENT_TIME_OFF_WORDS.has(value.trim().toLowerCase()) ? "off" : "warn";
 }
 
-// OME-1160: a re-save of a fact this binding holds LIVE writes nothing. At the end so that no line above it moves (the docs
+// a re-save of a fact this binding holds LIVE writes nothing. At the end so that no line above it moves (the docs
 // cite this file by line number).
 import { MEMORY_TEMPORAL_METADATA_KEY } from "@omega/memory";
 import { supersededMemoryIds } from "@omega/memory/machinery";

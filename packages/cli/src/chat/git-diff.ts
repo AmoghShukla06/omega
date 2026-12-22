@@ -52,6 +52,8 @@ export function parseReviewScope(body: string): ReviewScope {
         ref = next;
         i += 1;
       }
+    } else if (token === "--json") {
+      // Output-format flag stays on the same review scope and is not freeform focus text.
     } else {
       rest.push(token as string);
     }
@@ -139,6 +141,27 @@ export async function computeReviewDiff(
     const stat = computeStat(diff);
     return { ok: true, command: `git ${args.join(" ")}`, diff, stat };
   } catch {
+    // In a newly initialized repository with no commits yet, HEAD is unborn: diff against git's empty tree.
+    if (effectiveScope.mode === "uncommitted") {
+      let hasHead = false;
+      try {
+        await run(["rev-parse", "--verify", "--quiet", "HEAD"], workspaceRoot);
+        hasHead = true;
+      } catch {
+        hasHead = false;
+      }
+      if (!hasHead) {
+        try {
+          await run(["rev-parse", "--is-inside-work-tree"], workspaceRoot);
+          const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+          const diff = await run(["diff", EMPTY_TREE], workspaceRoot);
+          const stat = computeStat(diff);
+          return { ok: true, command: `git diff ${EMPTY_TREE}`, diff, stat };
+        } catch {
+          // Fall through to normal failure classification.
+        }
+      }
+    }
     // The runner discards stderr, so establish the cause by probing rather than guessing.
     const cause = await classifyGitRunFailure(workspaceRoot, run);
     return { ok: false, cause, command: `git ${args.join(" ")}`, reason: `git ${args.join(" ")} failed` };

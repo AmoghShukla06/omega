@@ -579,7 +579,7 @@ describe("McpHttpClient (remote MCP over Streamable HTTP)", () => {
     expect(failure.message).toBe("MCP HTTP request failed.");
     expect(failure.cause).toEqual({ code: "UND_ERR_SOCKET" });
     expect(failure.server).toBe("https://mcp.example:8443");
-    // The operator-facing text names the server and the socket cause (OME-2443), never the path, query or userinfo.
+    // The operator-facing text names the server and the socket cause, never the path, query or userinfo.
     expect(describeMcpError(error)).toBe("MCP HTTP request failed (https://mcp.example:8443, UND_ERR_SOCKET).");
     expect(describeMcpError(error)).not.toContain(secret);
     expect(`${failure.message}\n${failure.stack ?? ""}\n${JSON.stringify(failure)}\n${JSON.stringify(failure.cause)}`).not.toContain(secret);

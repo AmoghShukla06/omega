@@ -494,7 +494,7 @@ export async function gatedRuntimeStop(docker: DockerRunner, root: string, name:
     // The gate comes first for both reads: a remote Docker endpoint, a serve port bound elsewhere or a stopped boot is unreadable, and
     // neither the control credential nor the serve token is sent.
     if (!await loopbackBearerGate(docker, managed.containerId, port, state)) return unknown;
-    // OME-1246: then the revision control endpoint, with the control-only credential (as stop and resume go), so a project auth
+    // then the revision control endpoint, with the control-only credential (as stop and resume go), so a project auth
     // policy that refuses a bearer-only serve request does not hide the stop. A boot without that route (older) or a failed read
     // falls back to the serve read below.
     const credential = readControlCredential(root, name, current);
@@ -513,7 +513,7 @@ export async function gatedRuntimeStop(docker: DockerRunner, root: string, name:
 }
 
 /**
- * The managed live boot's runtime stop for a read that has only the record (omega serve's deployments list, OME-57): that boot's
+ * The managed live boot's runtime stop for a read that has only the record (omega serve's deployments list): that boot's
  * {{.State.Status}}, read by its exact recorded id (bounded in time, as the gate's own Docker reads are), then gatedRuntimeStop with all its checks. Not managed, an id that is not a full
  * Docker id, a failed inspect or any throw: `{ readable: false }`, with no token read.
  */

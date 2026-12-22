@@ -10,7 +10,7 @@ import {
 /**
  * The ranges of `text` that hold a credential value known at the call (one collection, the same values and spellings
  * as {@link maskKnownCredentialValues}, matched leftmost-longest as it masks them), sorted and disjoint; undefined when
- * the collection is incomplete. For a caller that cuts `text` itself and must keep no piece of a known value (OME-50
+ * the collection is incomplete. For a caller that cuts `text` itself and must keep no piece of a known value (
  * r9: the untrusted-result screen's neutralise redacts each range whole in the text it keeps around its markers).
  * @internal
  */

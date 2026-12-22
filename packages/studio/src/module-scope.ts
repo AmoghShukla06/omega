@@ -460,7 +460,28 @@ export function runRegistryRollbackNpm(
   if (!path.isAbsolute(prefix) || prefix.includes("\0")) throw new ModuleScopeError("A registry rollback needs an absolute npm prefix.");
   if (!/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u.test(packageName)) throw new ModuleScopeError("A registry rollback needs a plain package name.");
   if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/u.test(version)) throw new ModuleScopeError("A registry rollback needs an exact version.");
-  const result = spawnSync("npm", ["i", "-g", "--prefix", prefix, `${packageName}@${version}`], { ...options, shell: false, encoding: "utf8", cwd: prefix });
+  return runGlobalNpmInstall(prefix, `${packageName}@${version}`, options);
+}
+
+/**
+ * The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@latest`,
+ * as an argument list with no shell, with the checks {@link runRegistryRollbackNpm} makes and the `latest` tag in
+ * place of a version. Returns npm's exit status, its stderr (empty when `options.stdio` sends it elsewhere) and a
+ * launch error code, never throwing for a failed install.
+ */
+export function runRegistryUpdateNpm(
+  prefix: string, packageName: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding"> = {}
+): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
+  refusePublicHelperInWorker("runRegistryUpdateNpm");
+  if (!path.isAbsolute(prefix) || prefix.includes("\0")) throw new ModuleScopeError("A registry update needs an absolute npm prefix.");
+  if (!/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u.test(packageName)) throw new ModuleScopeError("A registry update needs a plain package name.");
+  return runGlobalNpmInstall(prefix, `${packageName}@latest`, options);
+}
+
+function runGlobalNpmInstall(
+  prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
+): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
+  const result = spawnSync("npm", ["i", "-g", "--prefix", prefix, spec], { ...options, shell: false, encoding: "utf8", cwd: prefix });
   const code = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code ?? "failed";
   return { status: result.status, stderr: result.stderr ?? "", ...(code === undefined ? {} : { errorCode: code }) };
 }

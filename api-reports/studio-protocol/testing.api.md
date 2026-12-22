@@ -4,7 +4,7 @@
 
 ```ts
 
-import { AgentWorkflowRunStatus } from '@omega/core';
+import type { AgentWorkflowRunStatus } from '@omega/core';
 
 // @public (undocumented)
 interface JsonObject {

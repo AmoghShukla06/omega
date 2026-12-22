@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-40 step 1 (token): behind omega serve, the first token card, before anything is pasted, names where the server token
+// step 1 (token): behind omega serve, the first token card, before anything is pasted, names where the server token
 // is, as docs/studio/serve.md says and as the rejected card does (KeyFacts.tsx ServeTokenWhere): the file given to
 // --token-file, relative to the project, with a command that prints it and a copy button; or the OMEGA_SERVE_TOKEN
 // variable, with no command. A page that names no source keeps the card's own words. Deterministic component
@@ -52,7 +52,7 @@ const where = (page: HTMLElement) => page.querySelector('[data-testid="gate-key-
 const command = (page: HTMLElement) => page.querySelector('[data-testid="gate-key-where"] [data-testid="token-command"]')?.textContent ?? null;
 const copy = (page: HTMLElement) => page.querySelector('[data-testid="gate-key-where"] [data-testid="copy-token-command"]');
 
-describe("OME-40 step 1: the first omega serve token card names where the token is", () => {
+describe("step 1: the first omega serve token card names where the token is", () => {
   it("served with --token-file .omega/serve/token: names the file, the cat command and its copy button, before anything is pasted", async () => {
     servedWith("file:.omega/serve/token");
     const page = await firstCard();

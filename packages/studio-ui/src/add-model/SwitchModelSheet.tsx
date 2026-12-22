@@ -1,4 +1,4 @@
-// Switch an entry off the offline echo stub onto a real model/provider (OME-1553).
+// Switch an entry off the offline echo stub onto a real model/provider.
 // Lets the user switch in one click to any available real model, or paste a provider API key for this session
 // (via POST /studio/v1/model-keys) and immediately select that provider's model for subsequent runs.
 

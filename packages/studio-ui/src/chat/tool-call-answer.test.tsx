@@ -111,7 +111,7 @@ describe("chat.css: a tool call row's labels wrap rather than clip", () => {
   });
 });
 
-describe("OME-72: an answer over the server's size limit", () => {
+describe("an answer over the server's size limit", () => {
   const PREFIX = "Take the 09:12 to Lyon. ".repeat(9);
   const CUT = call({ ask: outcome({}), result: { studioTruncated: true, preview: '{"askId":"ask_1","status":"done"', characters: 18_204, answer: PREFIX } });
   it("reads as the answer's first characters, from the call's done outcome", () => {

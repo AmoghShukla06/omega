@@ -23,7 +23,7 @@ export interface EditHistorySlashCommandsInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /**
    * Re-applies the workspace state a `/rewind --files|--both` restore overwrote or deleted.
-   * Used by `/redo` when the edit redo stack is empty (OME-2316).
+   * Used by `/redo` when the edit redo stack is empty.
    */
   readonly redoRewindRestore?: () => Promise<{ readonly restored: boolean; readonly paths?: readonly string[]; readonly error?: string }>;
 }

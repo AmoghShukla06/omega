@@ -1,4 +1,4 @@
-// OME-1047: `omega serve` tells its Studio page where it read the token, for the key card: the built page's
+// `omega serve` tells its Studio page where it read the token, for the key card: the built page's
 // `studio-serve-token` meta holds the --token-file path relative to the project when the file is in it, else ~/<path>
 // under the home folder or outside:<file name>, or `env` for OMEGA_SERVE_TOKEN, and is empty when no source is given.
 // The page holds no token and no digest. Deterministic: the serve fixture, a loopback port, the built Studio page.
@@ -38,7 +38,7 @@ async function servedPage(tokenSource: AgentServerOptions["tokenSource"]): Promi
 }
 const serveTokenMeta = (html: string) => /<meta name="studio-serve-token" content="([^"]*)">/.exec(html)?.[1];
 
-describe("OME-1047: omega serve names its token source on the Studio page", () => {
+describe("omega serve names its token source on the Studio page", () => {
   it.each([
     { name: "--token-file .omega/studio.token in the project", source: { kind: "file", file: path.join(FIXTURE, ".omega", "studio.token") }, meta: `file:${path.join(".omega", "studio.token")}` },
     { name: "the default token file", source: { kind: "file", file: path.join(FIXTURE, ".omega", "serve", "token") }, meta: `file:${path.join(".omega", "serve", "token")}` },

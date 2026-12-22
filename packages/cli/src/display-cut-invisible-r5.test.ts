@@ -1,4 +1,4 @@
-// OME-50 r5 (fi-security ADDENDUM-4, R1/R2) for the S1-S5 and os-command display sites: a registered value split by
+// r5 (fi-security ADDENDUM-4, R1/R2) for the S1-S5 and os-command display sites: a registered value split by
 // \r, \n, \t, \x01, U+200B, U+00AD or U+202E shows no start of 3+ characters, and none rejoins once those characters
 // (and their JSON escapes) are removed. Order required: normalise, then mask whole, then cut.
 // - S1 connect/token-error-body.ts screenedTokenErrorText; S3 the `omega run --debug` Cause: line; S5 vendorReplyReason and

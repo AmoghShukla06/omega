@@ -1,5 +1,5 @@
 /**
- * OME-1135, refusal envelope spec r3: the too-broad lookup refusal of `session_search` and `recall` carries the envelope
+ * refusal envelope spec r3: the too-broad lookup refusal of `session_search` and `recall` carries the envelope
  * fields, is scrubbed and stripped of terminal sequences, shows as a neutral refusal card, and is not counted as a failed
  * call. Only Omega's own envelope marks a refusal: tool text that merely says "refused" stays a failure.
  */

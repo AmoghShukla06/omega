@@ -1,5 +1,5 @@
 /**
- * OME-1160 (S8): the block erasure that `omega memory block delete` and `omega memory erase --blocks` share. Each block goes
+ * (S8): the block erasure that `omega memory block delete` and `omega memory erase --blocks` share. Each block goes
  * through the memory package's verifiablyEraseMemoryBlock (the block erased, its `block.*` log entries redacted, the store
  * read back), and the screen shows one value-free line per receipt: the short id, the scope and label, the redaction count
  * and the verdict. The block text is on no line and in no receipt.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SEPARATORS, separatorSweep } from "./ingest-secret-screen-round5.test-support.js";
 
 /**
- * OME-963 round 5 (fi-security ca58011a, the N-1 class): round 4's sweep re-run with each separator the join reads
+ * round 5 (fi-security ca58011a, the N-1 class): round 4's sweep re-run with each separator the join reads
  * across. A real-size JWT is wrapped at 76 and its lines joined by the separator; one ZWSP is placed at every 16th
  * position from -600 to +600 around each join. Every cell is refused. (The full step-8 sweep, both widths, is in the
  * round-5 RESULT.) A `+` glued between two pieces is left out: the join reads `a+b` as one piece, so that layout

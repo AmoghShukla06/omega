@@ -1,5 +1,5 @@
 import { Box, Text, useStdout } from "ink";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
@@ -194,7 +194,7 @@ const BOX_DRAWING_RE = /[─-▟]/u;
  * + the bare URL shown — nothing is fetched). Inline `$…$` and display `$$…$$` math render as
  * LaTeX→unicode (W4-07); currency and other non-math `$` stay literal.
  */
-export function Markdown({ theme, text, columns }: MarkdownProps) {
+export const Markdown = memo(function Markdown({ theme, text, columns }: MarkdownProps) {
   const { stdout } = useStdout();
   // Width for responsive tables (W2-14). Floor of 20 keeps degenerate widths renderable.
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
@@ -401,4 +401,4 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
   }
 
   return <Box flexDirection="column">{rows}</Box>;
-}
+});

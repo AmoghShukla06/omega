@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (verifier, timing actor): reading who made a decision is an extra read beside the trace. Timing shows
+// round 7 (verifier, timing actor): reading who made a decision is an extra read beside the trace. Timing shows
 // the trace as soon as the trace read lands, with the decision words alone ("Declined with an instruction"), and adds
 // the actor when the run's interrupts are read. A slow interrupts read does not hold the panel on "Reading the timing…"
 // nor stop a live run's trace from being read again, and a failed one leaves the panel as it was. Deterministic fixtures only.
@@ -51,7 +51,7 @@ function held<T>() {
   return { promise, land, fail };
 }
 
-describe("OME-842 r7: Timing does not wait on who decided", () => {
+describe("r7: Timing does not wait on who decided", () => {
   let root: Root, host: HTMLDivElement;
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

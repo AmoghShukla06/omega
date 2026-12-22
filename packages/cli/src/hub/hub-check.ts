@@ -22,7 +22,7 @@ import { keylessEnv, runnerArgv, scrubOptions, spawnCapture, testArgv, withPrelo
 export const TEST_TIMEOUT_MS = LIMITS.testTimeoutMs!;
 
 /**
- * The ONE exception to TEST_TIMEOUT_MS, by entry id (RL ruling, fi-cli fix set 7): ci-release-gate measured 183.5 s,
+ * The ONE exception to TEST_TIMEOUT_MS, by entry id: ci-release-gate measured 183.5 s,
  * so 240 s is that plus about 30% headroom. Remove the row (back to 180 s) once the CLI startup fix lands on the
  * release candidate. A Map, so an id reads only its own row.
  */

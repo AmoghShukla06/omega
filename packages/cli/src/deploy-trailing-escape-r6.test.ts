@@ -1,4 +1,4 @@
-// OME-50 r6 item 1: a trailing partial escape (ESC, ESC [, ESC [ with parameters and no final byte, a lone C1 CSI)
+// r6 item 1: a trailing partial escape (ESC, ESC [, ESC [ with parameters and no final byte, a lone C1 CSI)
 // at the very end of UNCAPPED server text leaves no raw control character in what the CLI prints. The trailing
 // partial CSI is kept only for connect/token-error-body.ts's capped cut-tail drop (its own control test is
 // connect/token-error-body-trailing-escape-r6.test.ts); every other displayText caller deletes it.

@@ -142,7 +142,7 @@ describe("file names go through one sanitizer", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const S4_NOTICE = "Not attached: lakeside-export-archive\u200b.zip (ZIP archive, 21.0 MB). It is over this app's 20 MB limit for one file. Ask me for a smaller or split copy.";
   const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(21 * 1024 * 1024 - 4, 7)]).toString("base64");
   async function run(parts: unknown[], uploadUrlAnswer: Record<string, unknown> = { ok: true, upload_url: "https://files.slack.com/upload/v1/ABC", file_id: "F1" }, preview?: string, deleteAnswer?: Response) {
@@ -247,7 +247,7 @@ describe("OME-74 polish", () => {
 });
 
 // Blind grade t13: s4 gets a bridge naming what is attached; a failed or cancelled run with no file parts drops the clause about files.
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const S4_NOTICE = "Not attached: lakeside-export-archive\u200b.zip (ZIP archive, 21.0 MB). It is over this app's 20 MB limit for one file. Ask me for a smaller or split copy.";
   const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(21 * 1024 * 1024 - 4, 7)]).toString("base64");
   async function run(output: unknown, status = "succeeded", failure?: unknown) {
@@ -279,7 +279,7 @@ describe("OME-74 t13-fix", () => {
     return { methods: calls.map(call => call.method), texts };
   }
 
-  describe("OME-74 round 4 RED", () => {
+  describe("round 4 RED", () => {
     it("r4 s8: the failed Slack reply has no rewording advice", async () => {
       const files = [{ type: "text", text: "Partial analysis before the error." }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "half-done-chart.png" }];
       const r = await run(files, "failed", { kind: "step" });
@@ -287,7 +287,7 @@ describe("OME-74 t13-fix", () => {
     });
   });
 
-  it("OME-74 grade r1 fix c: s8 slack: a failed run names the cause class its failure records and the chart that was not sent", async () => {
+  it("grade r1 fix c: s8 slack: a failed run names the cause class its failure records and the chart that was not sent", async () => {
     const files = [{ type: "text", text: "Partial analysis before the error." }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "half-done-chart.png" }];
     const tool = await run(files, "failed", { kind: "tool" });
     expect(tool.texts).toEqual(["I could not finish this request because one of my tools failed, so half-done-chart\u200b.png was not sent. Send your message again the same way to retry.\n\nStudio shows the failed step and its error in run run-1."]);
@@ -301,7 +301,7 @@ describe("OME-74 t13-fix", () => {
     }
   });
 
-  it("OME-74 grade r1 fix b: s4 slack: one post leads with what arrived, folds in the Not attached notice, drops the agent's claim, and carries the image", async () => {
+  it("grade r1 fix b: s4 slack: one post leads with what arrived, folds in the Not attached notice, drops the agent's claim, and carries the image", async () => {
     const r = await run([{ type: "text", text: "Here is the export and its chart." },
       { type: "file", data: zip, mimeType: "application/zip", filename: "lakeside-export-archive.zip" },
       { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "export-volume.png" }]);
@@ -312,7 +312,7 @@ describe("OME-74 t13-fix", () => {
     expect(r.methods).toEqual(["files.getUploadURLExternal", "https://files.slack.com/upload/v1/ABC", "files.completeUploadExternal"]);
   });
 
-  it("OME-74 grade r1 fix b: s4 slack: agent text that does not claim the held file follows the note in the same post", async () => {
+  it("grade r1 fix b: s4 slack: agent text that does not claim the held file follows the note in the same post", async () => {
     const r = await run([{ type: "text", text: "Last night's export had 4,210 rows." },
       { type: "file", data: zip, mimeType: "application/zip", filename: "lakeside-export-archive.zip" },
       { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "export-volume.png" }]);
@@ -320,7 +320,7 @@ describe("OME-74 t13-fix", () => {
     expect(r.methods.filter(method => method === "chat.postMessage")).toEqual([]);
   });
 
-  it("OME-74 t13-fix B: a failed or cancelled slack run with no file parts gives its sentence with no clause about files", async () => {
+  it("t13-fix B: a failed or cancelled slack run with no file parts gives its sentence with no clause about files", async () => {
     for (const [status, output] of [["failed", { error: "private Studio error" }], ["failed", null], ["cancelled", "partial private text"]] as const) {
       const r = await run(output, status);
       expect(r.texts, `${status} ${JSON.stringify(output)}`).toHaveLength(1);
@@ -332,7 +332,7 @@ describe("OME-74 t13-fix", () => {
     }
   });
 
-  it("OME-74 t13-fix B: a failed or cancelled slack run that returned files names the file that was not sent and sends no file (s8, guard)", async () => {
+  it("t13-fix B: a failed or cancelled slack run that returned files names the file that was not sent and sends no file (s8, guard)", async () => {
     const files = [{ type: "text", text: "private draft" }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "queue-chart.png" }];
     for (const [status, expected] of [
       ["failed", "I could not finish this request because something failed partway through, so queue-chart\u200b.png was not sent. Send your message again the same way to retry."],
@@ -399,7 +399,7 @@ it.each([false, true])("slack: a restart with Markdown does not repeat a file po
   expect(calls.slice(before).map(call => JSON.parse(call.body).ts)).toEqual(withPreview ? ["1700000000.900", "1700000000.900"] : []);
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   type Format = "plain" | "markdown";
   type WireCall = { method: string; body: Record<string, unknown> };
   const image = (filename: string) => ({ type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename });

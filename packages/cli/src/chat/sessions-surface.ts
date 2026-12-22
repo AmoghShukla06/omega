@@ -14,11 +14,11 @@ export interface SessionsSlashCommandInput {
   readonly json: boolean;
   readonly projectId: string;
   readonly sessionId: string;
-  /** The chat's user (OME-1160): only that user's sessions are listed. */
+  /** The chat's user: only that user's sessions are listed. */
   readonly userId?: string;
   readonly listSessions: () => Promise<readonly DurableRunRecord[]>;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
-  /** OME-2200: `/sessions live` reads the running chats from the Omega home of this environment. */
+  /** `/sessions live` reads the running chats from the Omega home of this environment. */
   readonly env?: NodeJS.ProcessEnv;
 }
 

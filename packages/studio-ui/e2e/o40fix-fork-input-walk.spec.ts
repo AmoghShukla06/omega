@@ -1,4 +1,4 @@
-// OME-40 walk: a fork that edits the entry input step asks about the edited order (built omega dev, Chromium).
+// walk: a fork that edits the entry input step asks about the edited order (built omega dev, Chromium).
 // The workflow is the docs refund workflow (examples/docs/orchestration/workflows/tool-interrupt-studio.ts), added to
 // this spec's copy of the Studio fixture project as the entry `refund`: input -> refund (a tool step reading
 // {{input.order}} whose tool asks "Refund 40 USD for <order>?") -> final. No model, keyless, loopback only.
@@ -52,7 +52,7 @@ const SIZES: ReadonlyArray<{ readonly width: number; readonly height: number; re
   { width: 390, height: 844, options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" } }
 ];
 
-describe("OME-40 walk: Edit state on the input step, Fork from here, the fork asks about the edited order (Chromium, built omega dev)", () => {
+describe("walk: Edit state on the input step, Fork from here, the fork asks about the edited order (Chromium, built omega dev)", () => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
   let browser: Browser;

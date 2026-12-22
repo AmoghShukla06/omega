@@ -1,4 +1,4 @@
-// OME-1719: Verify Python bridge launcher paths in runtimes built from the packed CLI (@future-agi/omega) vs checkout.
+// Verify Python bridge launcher paths in runtimes built from the packed CLI (@future-agi/omega) vs checkout.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -24,7 +24,7 @@ function put(file: string, content = "export {};\n"): void {
   writeFileSync(file, content);
 }
 
-describe("OME-1719: Python bridge launcher path in packed CLI vs checkout runtimes", () => {
+describe("Python bridge launcher path in packed CLI vs checkout runtimes", () => {
   it("maps checkout vs packed-CLI launcher paths cleanly", () => {
     expect(pythonBridgeRuntimeEntry("checkout")).toBe("node_modules/@omega/studio-adapter-bridge/dist/runtimes.js");
     expect(pythonBridgeRuntimeEntry("package")).toBe("python-bridge/runtimes.js");

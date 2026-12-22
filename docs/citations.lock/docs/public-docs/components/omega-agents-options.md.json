@@ -32,8 +32,8 @@
       "packages/agent-harness/src/agents/create.ts:73-75": [{ "text": "const sessionToolLimit = Object.hasOwn(options, \"maxSessionToolCalls\") ? options.maxSessionToolCalls : undefined;", "sha": "3e8bb4f1a168" }],
       "packages/agent-harness/src/agents/create.ts:86-88": [{ "text": "const explicitDelegated = Object.hasOwn(options, \"delegatedApprovals\") ? options.delegatedApprovals : undefined;", "sha": "8b4ed8228ecd" }],
       "packages/agent-harness/src/agents/decision-types.ts:12-17": [{ "text": "/**", "sha": "d2dc31d4ca55" }],
-      "packages/agent-harness/src/agents/mcp.ts:128-131": [{ "text": "const recording: McpClient = { listTools: async () => (listed = await client.listTools()) as Awaited<ReturnType<McpClient[\"listTools\"]>>,", "sha": "16b2edff20c9" }],
-      "packages/agent-harness/src/agents/mcp.ts:61-67": [{ "text": "const defer: unknown = Object.hasOwn(server, \"deferLoading\") ? server.deferLoading : undefined;", "sha": "b1adbe816b1b" }],
+      "packages/agent-harness/src/agents/mcp.ts:143-146": [{ "text": "const recording: McpClient = { listTools: async () => (listed = await client.listTools()) as Awaited<ReturnType<McpClient[\"listTools\"]>>,", "sha": "16b2edff20c9" }],
+      "packages/agent-harness/src/agents/mcp.ts:76-82": [{ "text": "const defer: unknown = Object.hasOwn(server, \"deferLoading\") ? server.deferLoading : undefined;", "sha": "b1adbe816b1b" }],
       "packages/agent-harness/src/agents/memory-options.ts:125-153": [{ "text": "export function resolveMemoryOptions(options: MemoryOptionsInput | false | undefined): ResolvedMemory | undefined {", "sha": "13a53298fbea" }],
       "packages/agent-harness/src/agents/memory-options.ts:156-175": [{ "text": "/** Hard ceiling on the per-intent recall window, whatever a retrieval plan asks for (LMS-1). */", "sha": "9ee74a709ca2" }],
       "packages/agent-harness/src/agents/memory.ts:195-208": [{ "text": "async recall(query: string, limit: number, maxChars: number, auto = false,", "sha": "fa31aafb5573" }],
@@ -53,11 +53,11 @@
       "packages/browser-tools-provider/src/index.ts:7899-7924": [{ "text": "const target = control?.getAttribute('formtarget') || form?.getAttribute('target') || baseTarget();", "sha": "a7ae4dd694a9" }],
       "packages/core/src/context-budget.ts:304-316": [{ "text": "const header = input.summaryHeader ?? ORGANIZED_COMPACTION_SUMMARY_HEADER;", "sha": "78ef51a300c5" }],
       "packages/core/src/mcp.ts:4278-4294": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
-      "packages/core/src/models.ts:3045-3046": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
-      "packages/core/src/models.ts:5132-5137": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
+      "packages/core/src/models.ts:3126-3127": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
+      "packages/core/src/models.ts:5222-5227": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1449": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
       "packages/core/src/runtime-context-manager.ts:1465-1469": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:8907-8915": [{ "text": ");", "sha": "25fdd30b0747" }]
+      "packages/core/src/runtime.ts:9317-9325": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }

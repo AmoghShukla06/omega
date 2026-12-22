@@ -9,7 +9,7 @@ import { functionModel } from "./testing/scripted-model.js";
 import type { AgentSpec, MemoryRecord, ModelRequest } from "./types.js";
 
 /**
- * OME-143 lv7 r3, F3. A fact that changes three times (Lisbon, Porto, Braga, Faro) in a conversation whose assistant
+ * lv7 r3, F3. A fact that changes three times (Lisbon, Porto, Braga, Faro) in a conversation whose assistant
  * confirms every turn, with ten confirmation wordings written for this test (none of them is in
  * `memory-echo-demotion.test.ts`). The newest value must be among the five records recalled for the question.
  * Synthetic data only.

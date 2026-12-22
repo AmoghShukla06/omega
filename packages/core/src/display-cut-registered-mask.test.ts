@@ -12,7 +12,7 @@ import {
 } from "./model-stream-stall.js";
 import type { AgentSpec } from "./types.js";
 
-// OME-589: two Core cuts of free text (the display-cut census, display-cut-census-rule.test.ts) must mask registered
+// two Core cuts of free text (the display-cut census, display-cut-census-rule.test.ts) must mask registered
 // values WHOLE before they cut, so neither a registered value nor the start of one is ever shown or persisted.
 
 // A synthetic value, registered as a credential-named environment value for each test (never a real credential).
@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("agent-self-modification quoteError masks registered values before its cut (OME-589)", () => {
+describe("agent-self-modification quoteError masks registered values before its cut", () => {
   const registry: readonly AgentSpecAvailableTool[] = [
     {
       name: "search",
@@ -73,7 +73,7 @@ describe("agent-self-modification quoteError masks registered values before its 
   });
 });
 
-describe("model-stream-stall safeProviderId masks registered values before its cut (OME-589)", () => {
+describe("model-stream-stall safeProviderId masks registered values before its cut", () => {
   function stall(providerId: string): ModelStreamStalledError {
     return new ModelStreamStalledError({ phase: "idle", afterMs: 45_000, providerId });
   }

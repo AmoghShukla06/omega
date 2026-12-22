@@ -44,7 +44,7 @@ export async function main() {
     cli.run(["erase", "--user", "dana", "--sessions", "dana-2", "--requested-by", "dpo@acme.example"]);
     const afterErase = { store: cli.readJson<StoreFile>(), receipts: receiptFiles(receiptDir) };
     cli.run(["list"]);
-    // OME-1254: the copy counts because the erasure could own it: a record with no owner in Fay's own workspace (front-desk).
+    // the copy counts because the erasure could own it: a record with no owner in Fay's own workspace (front-desk).
     cli.run(["put", "--content", "Fay's badge number is 0042.", "--importance", "0.5", "--scope", "user", "--owner-id", "fay", "--workspace-id", "front-desk"]);
     cli.run(["put", "--content", "Fay's badge number is 0042.", "--importance", "0.5", "--workspace-id", "front-desk"]);
     cli.run(["erase", "--user", "fay"]);

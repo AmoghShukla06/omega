@@ -217,7 +217,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
     expect(controller.dispatched).toEqual(["/resume s-old"]);
   });
 
-  it("/resume <n> of a /compact-folded session counts turns, and the summary row is no turn (OME-1102)", async () => {
+  it("/resume <n> of a /compact-folded session counts turns, and the summary row is no turn", async () => {
     const stored = `${COMPACT_SUMMARY_HEADER}\nsynthetic summary of q1 and q2`;
     const controller = scriptedController({
       sessions: [

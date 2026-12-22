@@ -30,6 +30,7 @@ import {
   agentMailboxSessionIdFromArgs,
   agentMessageIntentFromCli
 } from "./agent-mailbox-command.js";
+import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 import {
   createDelegatedWorkMailboxWorkerEventStreamParser,
   type DelegatedWorkMailboxWorkerEvent
@@ -397,29 +398,31 @@ export async function delegatedWorkMailboxRunCommand(
     const ackStatus = valueAfter(args, "--ack-status") !== undefined
       ? agentMailboxAcknowledgementStatusFromCli(valueAfter(args, "--ack-status")!)
       : defaultAckStatus;
-    const acknowledged = await mailboxStore.acknowledgeDelivery(delivery.id, {
-      by: agentMailboxReference(claimerId, claimerKind),
-      status: ackStatus,
-      ...(valueAfter(args, "--ack-at") !== undefined ? { at: valueAfter(args, "--ack-at")! } : {}),
-      summary: valueAfter(args, "--ack-summary") ??
-        `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`,
-      evidenceRefs: uniqueCliStrings([
-        `omega://delegated-work-artifact-records/${record.id}`,
-        ...valuesAfter(args, "--ack-evidence-ref")
-      ]),
-      artifactRefs: uniqueCliStrings([
-        `omega://subagent-sessions/${subagentSession.id}/replay`,
-        ...valuesAfter(args, "--ack-artifact-ref")
-      ]),
-      metadata: {
-        subagentSessionId: subagentSession.id,
-        delegatedWorkRecordId: record.id,
-        mailboxSessionId: session.id,
-        mailboxDeliveryId: delivery.id,
-        ...(worker.manifest !== undefined ? { workerAdapterId: worker.manifest.adapterId } : {}),
-        ...(worker.workerAdapterRouteSource !== undefined ? { workerAdapterRouteSource: worker.workerAdapterRouteSource } : {})
-      }
-    });
+    const acknowledged = await acknowledgeMailboxWithLockRetry(() =>
+      mailboxStore.acknowledgeDelivery(delivery.id, {
+        by: agentMailboxReference(claimerId, claimerKind),
+        status: ackStatus,
+        ...(valueAfter(args, "--ack-at") !== undefined ? { at: valueAfter(args, "--ack-at")! } : {}),
+        summary: valueAfter(args, "--ack-summary") ??
+          `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`,
+        evidenceRefs: uniqueCliStrings([
+          `omega://delegated-work-artifact-records/${record.id}`,
+          ...valuesAfter(args, "--ack-evidence-ref")
+        ]),
+        artifactRefs: uniqueCliStrings([
+          `omega://subagent-sessions/${subagentSession.id}/replay`,
+          ...valuesAfter(args, "--ack-artifact-ref")
+        ]),
+        metadata: {
+          subagentSessionId: subagentSession.id,
+          delegatedWorkRecordId: record.id,
+          mailboxSessionId: session.id,
+          mailboxDeliveryId: delivery.id,
+          ...(worker.manifest !== undefined ? { workerAdapterId: worker.manifest.adapterId } : {}),
+          ...(worker.workerAdapterRouteSource !== undefined ? { workerAdapterRouteSource: worker.workerAdapterRouteSource } : {})
+        }
+      })
+    );
     const workerEventParseResult = workerEventParser !== undefined
       ? { events: workerEventParser.events, errors: workerEventParser.errors }
       : { events: [], errors: [] };

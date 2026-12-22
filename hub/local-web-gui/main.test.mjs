@@ -266,7 +266,7 @@ test("a bad --port exits 1, a non-loopback --host needs --allow-remote and warns
   assert.doesNotMatch(refused.stderr, /running at/);
   // 192.0.2.1 is a documentation address (RFC 5737): the warning prints, then the bind fails, so nothing is exposed.
   const exposed = runWeb(["--host", "192.0.2.1", "--allow-remote", "--port", "0"]);
-  assert.match(ownStderr(exposed), /^warning: --allow-remote serves the web GUI over plain HTTP, with no TLS here: put a TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
+  assert.match(ownStderr(exposed), /^warning: --allow-remote exposes the unauthenticated web GUI \(authenticates no one\) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
   assert.equal(ownStderr(exposed).split("\n").filter((line) => line.startsWith("warning:")).length, 1);
   assert.equal(exposed.status, 1);
 

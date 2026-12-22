@@ -169,7 +169,7 @@ function memoryCallerOwnsRecord(record: MemoryRecord, identity: MemoryScopeIdent
     fields.length > 0 && !memoryRecordHoldsNonPrimitiveTenantId(record) && // S4c round 2: a held scope or tenant id that is not a primitive owns nothing
     (acrossTenants || tenancy === "single-org" || memoryNamesOrganization(orgId)) &&
     bound.every((field) => ownField(identity, field) != null && ownField(record, field) != null && ownField(record, field) === ownField(identity, field)) &&
-    memoryRecordVisibleToScopeIdentityAcrossTenants(record, identity, acrossTenants) // OME-174: the internal variant; the public export takes no flag
+    memoryRecordVisibleToScopeIdentityAcrossTenants(record, identity, acrossTenants) // the internal variant; the public export takes no flag
   );
 }
 
@@ -220,7 +220,7 @@ export async function memoryCallerList<T extends MemoryRecord>(options: MemoryLi
   } else if (identity !== undefined) memoryTenantFilterIds(identity, "list", multiTenant); // S4c: a filter's ids, or a single-org caller's
   const records = reportMemoryHeldTenantIds(await load()) as T[]; // S4c round 2: held records reported
   // Pass only the validated administrator option, never a field from the identity or a search query.
-  return identity === undefined ? records : records.filter((record) => memoryRecordVisibleToScopeIdentityAcrossTenants(record, identity, allTenants === true) && !(multiTenant && allTenants !== true && memoryOrgLessRecordWithheld(record, ownField(identity, "orgId"), ownField(identity, "ownerId")))); // OME-1045: an org-less record is no organization's
+  return identity === undefined ? records : records.filter((record) => memoryRecordVisibleToScopeIdentityAcrossTenants(record, identity, allTenants === true) && !(multiTenant && allTenants !== true && memoryOrgLessRecordWithheld(record, ownField(identity, "orgId"), ownField(identity, "ownerId")))); // an org-less record is no organization's
 }
 
 /**
@@ -233,8 +233,8 @@ export function memoryCallerQuery<Q extends MemoryQuery>(query: Q, tenancy?: Mem
   const caller = predicatePairCaller(query); // Before the ordinary admission copy materializes enumerable getters.
   const multiTenant = resolveMemoryTenancy(tenancy) === "multi-tenant", copy: Record<string, unknown> = nodeTypes.isProxy(query) ? ownCopy(query as object) as Record<string, unknown> : { ...(query as object) }, scopes: unknown = copy["scopes"]; // a Proxy query: its own properties, never a get trap's answer (P-POLL B2 close-out repair)
   if (Array.isArray(scopes)) copy["scopes"] = Array.from(scopes, (scope: unknown) => memoryTenantFilter(scope, "the query's scope", "search", multiTenant)); else assertMemoryQuery((query !== null && typeof query === "object" ? copy : query) as unknown as MemoryQuery); // S4c repair: before the read
-  inheritMultiTenantMemorySearch(scopes, copy); if (multiTenant) { requireMemoryTenant(copy, "search"); markMultiTenantMemorySearch(copy); } else memoryTenantFilterIds(copy, "search", false); // OME-1045: the admission law withholds org-less records from this copy
-  pairCallers.set(copy, { caller, admitted: true }); const recapTenancy = memoryRecapTenancyOf(query, tenancy === undefined ? undefined : resolveMemoryTenancy(tenancy)); if (recapTenancy !== undefined) callerTenancies.set(copy, recapTenancy); // Keep negative verdicts too: another admission cannot upgrade one. OME-989: the store's own tenancy, for its recap rows (round 2: a view's stricter one carries over).
+  inheritMultiTenantMemorySearch(scopes, copy); if (multiTenant) { requireMemoryTenant(copy, "search"); markMultiTenantMemorySearch(copy); } else memoryTenantFilterIds(copy, "search", false); // the admission law withholds org-less records from this copy
+  pairCallers.set(copy, { caller, admitted: true }); const recapTenancy = memoryRecapTenancyOf(query, tenancy === undefined ? undefined : resolveMemoryTenancy(tenancy)); if (recapTenancy !== undefined) callerTenancies.set(copy, recapTenancy); // Keep negative verdicts too: another admission cannot upgrade one. the store's own tenancy, for its recap rows (round 2: a view's stricter one carries over).
   return copy as unknown as Q;
 }
 
@@ -530,13 +530,13 @@ export function memoryRecordWithDeclaredIds<R>(record: R): R {
   return declaredCopy(record, MEMORY_RECORD_TENANCY_FIELDS, "The memory record");
 }
 
-/** OME-989: the tenancy of the store whose `search` admitted this very query object; a copy or another object has none. */
+/** the tenancy of the store whose `search` admitted this very query object; a copy or another object has none. */
 const callerTenancies = new WeakMap<object, MemoryTenancy>();
 export function memoryCallerQueryTenancy(query: MemoryQuery): MemoryTenancy | undefined {
   return callerTenancies.get(query);
 }
 /**
- * OME-989 round 2 (review #18970 R1): the tenancy a recap (session-summary) row is held to, the stricter of `tenancy` (the
+ * round 2 (review #18970 R1): the tenancy a recap (session-summary) row is held to, the stricter of `tenancy` (the
  * searching store's, when it states it) and the one a `search` before it gave this very query object: a tenant view over
  * a store passes its own checked query on, so a `"multi-tenant"` view over a `"single-org"` store holds its recap rows to
  * `"multi-tenant"`. Only `"multi-tenant"` carries over; recap rows only, the admission law is the store's.
@@ -544,13 +544,13 @@ export function memoryCallerQueryTenancy(query: MemoryQuery): MemoryTenancy | un
 export function memoryRecapTenancyOf(query: unknown, tenancy: MemoryTenancy | undefined): MemoryTenancy | undefined {
   return query !== null && typeof query === "object" && callerTenancies.get(query) === "multi-tenant" ? "multi-tenant" : tenancy;
 }
-/** OME-989 round 2: `to`, a copy of the checked query `from` (a pinned clock), keeps `from`'s recap tenancy. */
+/** round 2: `to`, a copy of the checked query `from` (a pinned clock), keeps `from`'s recap tenancy. */
 export function memoryCallerQueryCopy<Q extends object>(from: object, to: Q): Q {
   const tenancy = callerTenancies.get(from);
   if (tenancy !== undefined) callerTenancies.set(to, tenancy);
   return to;
 }
-// OME-1045: an org-less record in a multi-tenant store is no organization's (`memory-org-less-records.ts`). At the end, so that no line above moves.
+// an org-less record in a multi-tenant store is no organization's (`memory-org-less-records.ts`). At the end, so that no line above moves.
 import { inheritMultiTenantMemorySearch, markMultiTenantMemorySearch, memoryOrgLessRecordWithheld } from "./memory-org-less-records.js";
-// OME-174 (security-0219): the administrator's three-argument visibility predicate, internal to the package (no entry point exports it). At the end, so that no line above moves.
+// (security-0219): the administrator's three-argument visibility predicate, internal to the package (no entry point exports it). At the end, so that no line above moves.
 import { memoryRecordVisibleToScopeIdentityAcrossTenants } from "../internal/scope-visibility-across-tenants.js";

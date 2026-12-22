@@ -1,4 +1,4 @@
-// OME-2437: a model call must not walk the whole environment through the credential-name check, with or without a
+// a model call must not walk the whole environment through the credential-name check, with or without a
 // registered secret source (the CLI always registers one), and the cheaper collection must mask exactly what a full
 // collection masks, on the very next call after any change.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +54,7 @@ function systemText(masked: ModelRequest): string {
   return typeof content === "string" ? content : JSON.stringify(content);
 }
 
-describe("provider dispatch secret collection (OME-2437)", () => {
+describe("provider dispatch secret collection", () => {
   it("does not classify the environment's names again on each model call while a source is registered", () => {
     process.env.OME2437_FIRST_API_KEY = "env-secret-value-aaaaaaaaaaaa";
     registerKnownSecretValuesSource(() => ["source-secret-value-bbbbbbbbbbbb"]);

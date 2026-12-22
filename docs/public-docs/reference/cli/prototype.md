@@ -1,4 +1,62 @@
 # omega prototype
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
-Synopsis, subcommands, flags, examples and exit codes of `omega prototype`.
+Readiness checks for prototype work. Their options and output change between releases. See [Full CLI help](../cli.md#omega-prototype) for every flag inline.
+
+Experimental CLI surface: Prototype commands whose shapes change between releases.
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/prototype-command.test.ts -->
+```text
+omega prototype
+  omega prototype readiness [--sandbox-root .] [--code-worker-proof .omega/code-worker-proof.json]
+      [--proof-release-evidence .omega/code-worker-proof-release-evidence.json] [--require-no-ui-prototype-ready] [--require-code-worker-repl-session-ready]
+      [--require-code-worker-patch-integration-ready] [--require-code-worker-patch-lifecycle-ready] [--bench-dashboard .omega/bench-dashboard.json]
+      [--benchmark-top5-priority-plan .omega/bench-dashboard.top5-priority-plan.json]
+      [--benchmark-top5-priority-run-next-receipt .omega/bench-dashboard.top5-priority-run-next.receipt.json] [--benchmark-env-file .env]
+      [--benchmark-omega-cli packages/cli/dist/index.js] [--benchmark-score-ladder-run-chain-receipt .omega/bench-score-ladder-run-chain.receipt.json]
+      [--benchmark-score-ladder-cycle-run-receipt .omega/bench-score-ladder-cycle-run.receipt.json]
+      [--benchmark-score-loop-run-next-receipt .omega/bench-score-loop-run-next.receipt.json]
+      [--benchmark-score-loop-run-chain-receipt .omega/bench-score-loop-run-chain.receipt.json]
+      [--benchmark-score-loop-repair-chain-receipt .omega/bench-score-loop-repair-chain.receipt.json]
+      [--benchmark-score-loop-repair-cycle-run-receipt .omega/bench-score-loop-repair-cycle-run.receipt.json]
+      [--benchmark-score-loop-repair-cycle-compare-receipt .omega/bench-score-loop-repair-cycle-compare.receipt.json]
+      [--benchmark-score-loop-cycle-run-receipt .omega/bench-score-loop-cycle-run.receipt.json] [--require-benchmark-ready]
+      [--require-benchmark-leaderboard-ready] [--agent-orchestration-receipt .omega/agent-orchestration.receipt.json] [--require-agent-orchestration-ready]
+      [--dispatch-run-eval .omega/dispatch-run.eval.json] [--require-dispatch-run-eval-ready] [--worker-pool-eval .omega/worker-pool.eval.json]
+      [--require-worker-pool-eval-ready] [--worker-recovery-execution .omega/worker-recovery-execution.json] [--require-worker-recovery-execution-ready]
+      [--require-realtime-speech --speech-provider audio-compatible --speech-base-url url --speech-api-key-env OMEGA_SPEECH_API_KEY]
+      [--speech-provider-conformance .omega/speech-provider-conformance.json] [--require-speech-provider-conformance-ready]
+      [--out .omega/no-ui-prototype-readiness.json] [--release-server http://127.0.0.1:8787] [--release-server-api-key-env OMEGA_RELEASE_API_KEY]
+      [--code-worker-server-api-key-env OMEGA_CODE_WORKER_API_KEY] [--check] [--json]
+  omega prototype artifact-plan [--readiness .omega/no-ui-prototype-readiness.json] [--out .omega/no-ui-artifact-plan-summary.json]
+      [--commands-out .omega/no-ui-artifact-plan.commands.sh] [--next-command-out .omega/no-ui-next-command.sh] [--check] [--json]
+```
+
+## Options and usage
+
+Subcommands documented in `omega prototype --help`:
+
+- `readiness`
+- `artifact-plan`
+
+Accepted flags:
+
+- `--sandbox-root`, `--code-worker-proof`, `--proof-release-evidence`, `--require-no-ui-prototype-ready`, `--require-code-worker-repl-session-ready`, `--require-code-worker-patch-integration-ready`, `--require-code-worker-patch-lifecycle-ready`, `--bench-dashboard`
+- `--benchmark-top5-priority-plan`, `--benchmark-top5-priority-run-next-receipt`, `--benchmark-env-file`, `--benchmark-omega-cli`, `--benchmark-score-ladder-run-chain-receipt`, `--benchmark-score-ladder-cycle-run-receipt`, `--benchmark-score-loop-run-next-receipt`, `--benchmark-score-loop-run-chain-receipt`
+- `--benchmark-score-loop-repair-chain-receipt`, `--benchmark-score-loop-repair-cycle-run-receipt`, `--benchmark-score-loop-repair-cycle-compare-receipt`, `--benchmark-score-loop-cycle-run-receipt`, `--require-benchmark-ready`, `--require-benchmark-leaderboard-ready`, `--agent-orchestration-receipt`, `--require-agent-orchestration-ready`
+- `--dispatch-run-eval`, `--require-dispatch-run-eval-ready`, `--worker-pool-eval`, `--require-worker-pool-eval-ready`, `--worker-recovery-execution`, `--require-worker-recovery-execution-ready`, `--require-realtime-speech`, `--speech-provider`
+- `--speech-base-url`, `--speech-api-key-env`, `--speech-provider-conformance`, `--require-speech-provider-conformance-ready`, `--out`, `--release-server`, `--release-server-api-key-env`, `--code-worker-server-api-key-env`
+- `--check`, `--json`, `--readiness`, `--commands-out`, `--next-command-out`
+
+Run `omega prototype --help` for interactive option descriptions and defaults without performing writes or network calls.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Command or target check failed at runtime. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

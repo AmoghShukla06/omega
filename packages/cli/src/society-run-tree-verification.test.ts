@@ -31,7 +31,7 @@ function resolverFor(provider: ModelProvider): SocietyModelResolver {
   return async () => ({ ok: true, provider, model: provider.id });
 }
 
-describe("OME-1582: omega society run --route tree verification reporting", () => {
+describe("omega society run --route tree verification reporting", () => {
   it("documents confinement and unverified behavior honestly in --help", async () => {
     const io = capture();
     const code = await societyCommand(["run", "--help"], { stdout: io.stdout, stderr: io.stderr });

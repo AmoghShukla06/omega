@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Box, Text } from "ink";
 import { homedir } from "node:os";
 import type { WithTheme } from "../types.js";
@@ -57,7 +58,7 @@ export function prettyPath(p: string, home: string = homedir()): string {
  * the transcript scrollback (it scrolls away as the chat grows), so it can be a real first-impression without
  * crowding the live region. Model/sandbox stay in the always-on bottom HUD.
  */
-export function Branding({ theme, branch, cwd, columns, tips = true, quickStart = true, mark = "Ω ", wordmark = "OMEGA" }: BrandingProps) {
+export const Branding = memo(function Branding({ theme, branch, cwd, columns, tips = true, quickStart = true, mark = "Ω ", wordmark = "OMEGA" }: BrandingProps) {
   const where = [
     ...(cwd !== undefined && cwd.length > 0 ? [prettyPath(cwd)] : []),
     ...(branch !== undefined && branch.length > 0 ? [branch] : [])
@@ -113,4 +114,4 @@ export function Branding({ theme, branch, cwd, columns, tips = true, quickStart 
       ) : null}
     </Box>
   );
-}
+});

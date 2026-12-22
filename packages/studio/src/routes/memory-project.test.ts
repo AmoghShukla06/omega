@@ -1,4 +1,4 @@
-// OME-1160: the project memory routes on a Studio server given a store (startStudioServer's projectMemory): answers match the
+// the project memory routes on a Studio server given a store (startStudioServer's projectMemory): answers match the
 // OpenAPI document, a store that fails part way through a set erase answers counts to finish it, and no store answers 404.
 // Deterministic fixture: an in-memory store with synthetic records, real HTTP.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -40,7 +40,7 @@ async function serve(projectMemory?: MemoryStore) {
   };
 }
 
-describe("project memory routes (OME-1160)", () => {
+describe("project memory routes", () => {
   it("answer records, blocks and a set erase in the documented shapes", async () => {
     const store = new InMemoryMemoryStore();
     await store.put({ scope: "session", ownerId: "owner-a", sessionId: "s1", content: "Synthetic turn.", tags: ["conversation"], importance: 0.3, metadata: { turnRole: "user" } });
@@ -87,7 +87,7 @@ describe("project memory routes (OME-1160)", () => {
 });
 
 // The record's own kind (MemoryRecord.kind) reaches the wire as memoryKind, a property of its own beside `kind`.
-describe("project memory records carry the record's memory kind (OME-1160)", () => {
+describe("project memory records carry the record's memory kind", () => {
   const owned = { scope: "user", ownerId: "owner-k", importance: 0.5 } as const;
   const byContent = (body: Record<string, unknown>) =>
     Object.fromEntries((body.records as Array<Record<string, unknown>>).map((record) => [record.content, record]));

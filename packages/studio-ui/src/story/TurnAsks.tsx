@@ -1,4 +1,4 @@
-// The asks a turn's run made, under its steps group (OME-1139): one concern, read-only. A row per ask_agent or
+// The asks a turn's run made, under its steps group: one concern, read-only. A row per ask_agent or
 // ask_agent_result call of the turn's agent steps, as Chat words it (chatAskRows, chat/ChatAskState.tsx AskRow): how
 // the ask went ("Answered by Reviewer", "Asked Reviewer · waiting", "No answer from Reviewer"), its question, the
 

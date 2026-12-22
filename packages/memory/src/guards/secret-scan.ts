@@ -609,6 +609,6 @@ function isBenignStructuredValue(value: string): boolean {
 
 /**
  * The names the assigned-value detector reads as naming a credential (its `SECRET_NAME`), for the ingest screen's
- * name anchor (OME-963), so the anchor and the detector read the same names. Internal: the guards index does not export it.
+ * name anchor, so the anchor and the detector read the same names. Internal: the guards index does not export it.
  */
 export const SECRET_NAME_SOURCE = SECRET_NAME;

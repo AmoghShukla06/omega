@@ -80,6 +80,8 @@ export interface ComposerProps {
   readonly inspecting?: boolean;
   /** Stops the running turn and puts the conversation back to before it (a native LangGraph thread turn); absent where it cannot. */
   readonly onStopAndUndo?: (() => void | Promise<void>) | undefined;
+  /** Opens Edit state and fork from a paused turn when available. */
+  readonly onEditStateAndFork?: (() => void) | undefined;
   /**
    * A chat agent's conversation with earlier messages: a message goes with them (the chat's next message), any other input
    * starts a fresh run that does not see them, and the box says so before Run.

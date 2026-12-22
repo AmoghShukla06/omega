@@ -78,7 +78,7 @@ describe("file globs — path semantics, not basenames", () => {
   it("anchors a pattern that contains a separator", () => {
     expect(filterPathsByGlob(tree, "src/**/*.ts", ".")).toEqual(["./src/b.ts", "./src/deep/c.ts"]);
     expect(filterPathsByGlob(tree, "src/*.ts", ".")).toEqual(["./src/b.ts"]);
-    // OME-1581: leading `./` and trailing `/` on searchPath (and BSD find double slashes) still strip cleanly.
+    // leading `./` and trailing `/` on searchPath (and BSD find double slashes) still strip cleanly.
     expect(filterPathsByGlob(["./src/b.ts", "./src/deep/c.ts"], "deep/*.ts", "./src")).toEqual(["./src/deep/c.ts"]);
     expect(filterPathsByGlob(["src//b.ts", "src//deep/c.ts"], "deep/*.ts", "src/")).toEqual(["src//deep/c.ts"]);
   });

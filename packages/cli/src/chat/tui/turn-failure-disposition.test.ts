@@ -57,7 +57,7 @@ describe("formatTuiTurnFailure", () => {
     expect(turnFailureHeadline(card)).toBe("omega did not accept the draft answer, so it was withheld.");
   });
 
-  it("OME-74: after a deny of the script card the withheld answer says the script was declined and how to ask again", () => {
+  it("after a deny of the script card the withheld answer says the script was declined and how to ask again", () => {
     const turn = {};
     noteScriptDeclined(turn, { name: "run_orchestration_script", error: approvalDeclineReason("the orchestration script (sha256 0123456789ab)", "denied", "Declined.") });
     const error = exactAnswerWithheldError(turn);
@@ -73,7 +73,7 @@ describe("formatTuiTurnFailure", () => {
     expect(turnFailureHeadline(card)).toBe(SCRIPT_DECLINED_ANSWER_HEADLINE);
   });
 
-  it("OME-74: a no-answer decline, another tool's deny or a fresh turn keeps the withheld-draft card", () => {
+  it("a no-answer decline, another tool's deny or a fresh turn keeps the withheld-draft card", () => {
     const noAnswer = {};
     noteScriptDeclined(noAnswer, { name: "run_orchestration_script", error: approvalDeclineReason("the orchestration script", "timed_out", "Declined.") });
     const otherTool = {};

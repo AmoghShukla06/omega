@@ -26,7 +26,7 @@ async function captureStreams(run: () => Promise<number>): Promise<{ code: numbe
   }
 }
 
-describe("omega gaia fetch (OME-2087)", () => {
+describe("omega gaia fetch", () => {
   const savedToken = process.env.HF_TOKEN;
   afterEach(() => {
     if (savedToken === undefined) delete process.env.HF_TOKEN;

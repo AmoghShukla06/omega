@@ -117,7 +117,7 @@ function EvaluatorRegistry(props: SheetProps): ReactElement {
           {Object.hasOwn(row, "description") && <span className="quiet preset-row-detail">{row.description}</span>}
           <EvaluatorWhen className="quiet preset-row-detail" iso={row.createdAt} />
         </button></li>)}</ul>
-      {/* What the read came to takes the loading line's place, beside the list, so the list keeps its place (OME-925). */}
+      {/* What the read came to takes the loading line's place, beside the list, so the list keeps its place. */}
       <div className="preset-main">{list.state === "loading" && <EvaluatorsLine text={EVALUATORS_LOADING} />}
         {list.state === "failed" && <p className="form-problem" role="alert">{list.message}</p>}
         {list.state === "ready" && rows.length === 0 && <p className="muted">No evaluators yet.</p>}{draft !== undefined ?

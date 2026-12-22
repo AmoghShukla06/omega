@@ -1,4 +1,4 @@
-// OME-842 round 7b (walk): with content capture off, a call approved with an edited amount read
+// round 7b (walk): with content capture off, a call approved with an edited amount read
 // "Amount (EUR) reviewer note withheld (edited; was 80)" in its ARGUMENTS block, the instruction mask standing in for a
 // number. An edited value the view withholds reads "Edited value withheld (content capture off)"; with capture on, the value shows as
 // recorded. Deterministic fixtures only.
@@ -22,7 +22,7 @@ const approvedWith = (edits: unknown): StudioInterrupt => ({
   resolution: { decision: "approve", reason: null, answer: null, edits, actor: "local", resolvedAt: "2026-11-27T22:13:30.000Z", receiptId: "rc-3" }
 }) as unknown as StudioInterrupt;
 
-describe("OME-842 r7b: an edited argument value with capture off", () => {
+describe("r7b: an edited argument value with capture off", () => {
   it("reads Edited value withheld (content capture off), with the value it was", () => {
     const html = text(renderToStaticMarkup(<ToolCallRow call={call} review={approvedWith({ order: "A-1043", amount: "reviewer note withheld" })} captureOff />));
     expect(html).toContain("Amount (EUR) Edited value withheld (content capture off) (edited; was 80)");

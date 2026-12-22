@@ -453,7 +453,7 @@ describe("a library function that calls list or delete with no identity is refus
     expect(await readFile(file, "utf8"), "the file is unchanged").toBe(bytes);
     // The administrator's handle: the same file opened single-org.
     const single = new FileMemoryStore(file, NO_LEGS);
-    expect(await verifiablyDeleteMemory(single, ids["SHARED"]!, { verifyAttempts: 1 })).toMatchObject({ found: true, deleted: true, verified: false }); // OME-69 v3.8b (V5; fi-security 0537f419 and 7d30adbf (1)): the store holds records with an orgId, so the org-less SHARED copy the administrator's restore logged is of an organization that cannot be proven: left and counted, not written
+    expect(await verifiablyDeleteMemory(single, ids["SHARED"]!, { verifyAttempts: 1 })).toMatchObject({ found: true, deleted: true, verified: false }); // v3.8b (V5; fi-security 0537f419 and 7d30adbf (1)): the store holds records with an orgId, so the org-less SHARED copy the administrator's restore logged is of an organization that cannot be proven: left and counted, not written
     expect((await recordOperationalLesson(single, { content: "AVOID: retrying a refused delete", tags: [], importance: 0.5, agentId: "bot" })).outcome).toBe("stored");
   });
 });

@@ -1,4 +1,4 @@
-// OME-1047: what `omega serve` tells the Studio page about its token, from the token it resolved: the --token-file
+// what `omega serve` tells the Studio page about its token, from the token it resolved: the --token-file
 // file or OMEGA_SERVE_TOKEN when that source holds the token itself; nothing when it holds only the sha256: digest
 // (the card's command would print the digest, which opens no page, so the card keeps its general words).
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -12,7 +12,7 @@ let dir = "";
 beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), "omega-serve-token-source-")); });
 afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
 
-describe("OME-1047: the token source omega serve hands the Studio page", () => {
+describe("the token source omega serve hands the Studio page", () => {
   it("a token file that holds the token: the file, as an absolute path", async () => {
     const file = path.join(dir, "studio.token");
     await writeFile(file, `${mintServeToken()}\n`, { mode: 0o600 });

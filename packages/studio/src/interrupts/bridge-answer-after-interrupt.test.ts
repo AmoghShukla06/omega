@@ -228,7 +228,7 @@ describe("answering a bridged question after an interrupted attempt", () => {
     expect(requests).toHaveLength(dispatched);
   });
 
-  it("a never-interrupted waiting run checks the native-head anchor and succeeds when it matches (OME-676)", async () => {
+  it("a never-interrupted waiting run checks the native-head anchor and succeeds when it matches", async () => {
     const { client, first, requests, asked, thread } = await serve();
     expect(first.status).toBe("waiting");
     await decide(client, first.id, "yes");
@@ -237,7 +237,7 @@ describe("answering a bridged question after an interrupted attempt", () => {
     expect(await client.getRun(first.id)).toMatchObject({ status: "succeeded" });
   });
 
-  it("OME-676: plain /resume rejects stale native checkpointId and missing interruptIds with 409", async () => {
+  it("plain /resume rejects stale native checkpointId and missing interruptIds with 409", async () => {
     const moved = await serve({ pending: { checkpointId: "sdk-99", interruptIds: ["i-1"] } });
     const movedErr = await refusal(resume(moved.client, moved.first.id, moved.first.lastCheckpointId));
     expect(movedErr).toMatchObject({ status: 409, code: "invalid_run" });
@@ -252,7 +252,7 @@ describe("answering a bridged question after an interrupted attempt", () => {
     expect(missingId.requests).toHaveLength(1);
   });
 
-  it("OME-676: waiting-run decision resolve rejects stale native checkpointId and missing interruptIds with 409", async () => {
+  it("waiting-run decision resolve rejects stale native checkpointId and missing interruptIds with 409", async () => {
     const moved = await serve({ pending: { checkpointId: "sdk-99", interruptIds: ["i-1"] } });
     const movedErr = await refusal(decide(moved.client, moved.first.id, "yes"));
     expect(movedErr).toMatchObject({ status: 409, code: "invalid_run" });
@@ -264,7 +264,7 @@ describe("answering a bridged question after an interrupted attempt", () => {
     expect(missingId.requests).toHaveLength(1);
   });
 
-  it("OME-676: batch interrupt resolve rejects stale native checkpointId and missing interruptIds with 409", async () => {
+  it("batch interrupt resolve rejects stale native checkpointId and missing interruptIds with 409", async () => {
     const moved = await serve({ pending: { checkpointId: "sdk-99", interruptIds: ["i-1"] } });
     const list = await moved.client.send<{ interrupts: Array<{ id: string }> }>("GET", `/studio/v1/interrupts?runId=${encodeURIComponent(moved.first.id)}`);
     const movedErr = await refusal(moved.client.send("POST", "/studio/v1/interrupts/resolve", {

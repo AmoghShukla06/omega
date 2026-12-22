@@ -405,10 +405,13 @@ describe("Staged-diff card full totals and truncation notice through state reduc
     expect(fullDiff.length).toBeGreaterThan(MAX_SETTLED_TOOL_CARD_CHARS);
 
     const s0 = initialTuiState({ model: "echo", mode: "default", sandbox: false, turn: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready" });
-    const s1 = applyTuiEvent(s0, {
-      type: "tool",
-      tool: { id: "diff-1", name: "diff", state: "ok", detail: "staged", output: fullDiff }
-    });
+    const s1 = applyTuiEvent(
+      applyTuiEvent(s0, {
+        type: "tool",
+        tool: { id: "diff-1", name: "diff", state: "ok", detail: "staged", output: fullDiff }
+      }),
+      { type: "streamEnd" }
+    );
     const toolMsg = s1.messages.find((m) => m.role === "tool");
     expect(toolMsg?.tool?.diffTruncated).toBe(true);
     expect(toolMsg?.tool?.diffSummary?.files.map((f) => f.path)).toEqual(["src/long.ts", "src/sum.ts"]);
@@ -441,9 +444,10 @@ describe("omega update channel classification and npm/Homebrew --check", () => {
     const brewMethod = classifyInstall({
       entryPath: "/opt/homebrew/Cellar/omega/1.0.0/libexec/lib/node_modules/@future-agi/omega/omega.mjs",
       nearestPackage: { name: "@future-agi/omega", version: "1.0.0", bin: { omega: "./omega.mjs" }, publishedAs: "@future-agi/omega" },
-      ownedByInstaller: false
+      ownedByInstaller: false,
+      homebrewKeg: { prefix: "/opt/homebrew", kegVersion: "1.0.0" }
     });
-    expect(brewMethod).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.0" });
+    expect(brewMethod).toEqual({ kind: "homebrew", formula: "future-agi/tap/omega", version: "1.0.0", prefix: "/opt/homebrew" });
     expect(updateInstructionFor(brewMethod)).toContain("brew upgrade future-agi/tap/omega");
   });
 
@@ -468,7 +472,7 @@ describe("omega update channel classification and npm/Homebrew --check", () => {
       await runUpdateCommand(
         ["--check"],
         npmOutdatedIo,
-        { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.0" },
+        { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.0", prefix: "/usr/local" },
         { fetchLatestVersion: async () => "1.0.1" }
       )
     ).toBe(0);

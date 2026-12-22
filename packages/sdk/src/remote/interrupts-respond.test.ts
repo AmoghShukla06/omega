@@ -1,4 +1,4 @@
-// OME-842: interrupts.resolve and resolveMany send a respond decision (with its `response`) and an approval's `edits`
+// interrupts.resolve and resolveMany send a respond decision (with its `response`) and an approval's `edits`
 // exactly as given; the server checks decision semantics (fetch stub, no network). The SDK passes bodies through, so the
 // runtime assertions hold on BASE as well; the typed fixtures (`satisfies`, the decision list) compile only with
 // `respond` in RemoteInterruptDecision and `response` in RemoteInterruptResolveRequest.

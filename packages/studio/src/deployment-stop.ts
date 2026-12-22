@@ -936,6 +936,7 @@ export class StudioDeploymentStop {
             { refusal: runControlRefusal("RUNCTL_VERSION_STALE", `The deployment control changed (version ${this.controlVersion}); read GET /studio/v1/deployment/stop and resume again.`), version: this.controlVersion });
         }
         if (this.stopped === null) {
+          await this.settleOwed();
           this.stopping = false;
           return this.answer("resume", requested, call, this.clock().toISOString(), { status: "noop" }, false);
         }

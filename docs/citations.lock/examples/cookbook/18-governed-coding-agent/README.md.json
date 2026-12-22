@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/18-governed-coding-agent/README.md": {
-      "packages/core/src/harness-os/process/kernel.ts:367": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "51f30935efab" }],
+      "packages/core/src/harness-os/process/kernel.ts:374": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "51f30935efab" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62": [{ "text": "if (!info.isDirectory() || info.isSymbolicLink()) {", "sha": "8742f6b15a52" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:192": [{ "text": "workspace = await provider.createWorkspace({ label: definition.name });", "sha": "f255cbf5847b" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:294": [{ "text": "append: (content, options) => {", "sha": "5d9f5fbe26c3" }],
@@ -11,9 +11,9 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:342": [{ "text": "recordSpend: (delta) => {", "sha": "94918b0e9937" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:402": [{ "text": "await provider.destroyWorkspace(workspace);", "sha": "a69ff27ce453" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
-      "packages/core/src/runtime.ts:10951-10955": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
-      "packages/core/src/runtime.ts:6106-6165": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
-      "packages/core/src/runtime.ts:8498-8500": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "b383ece0dca5" }],
+      "packages/core/src/runtime.ts:11750-11754": [{ "text": "if (!policy && (annotationField(annotations, \"destructive\") || isRiskAtLeast(annotationField(annotations, \"risk\"), threshold))) {", "sha": "428e7277ad19" }],
+      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:8882": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
       "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }]
     }
   }

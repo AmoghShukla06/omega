@@ -381,7 +381,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/types.ts:84-217`, `packages/core/src/harness-os/process-queue/queue.ts:391-444`, `packages/core/src/harness-os/process-queue/queue.ts:567-598`.
+`packages/core/src/harness-os/process-queue/types.ts:84-217`, `packages/core/src/harness-os/process-queue/queue.ts:446-499`, `packages/core/src/harness-os/process-queue/queue.ts:622-653`.
 
 </details>
 
@@ -411,11 +411,12 @@ export async function main() {
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `connectionString` | `string` | No | — | PostgreSQL connection string used by the default `psql` bridge. |
+| `connectionString` | `string` | No | — | PostgreSQL connection string for the default client: one warm connection held by a worker thread (`psql` per statement only with `OMEGA_POSTGRES_BRIDGE=psql`, a custom `psqlCommand`, or settings the worker cannot use, such as PG* environment, certificate verification or a socket). |
 | `client` | `WorkQueuePostgresQueryClient` | No | — | Optional sync query client for tests or embedders that provide their own bridge. |
 | `schema` | `string` | No | `public` | Schema for the event table. Defaults to `public`. |
 | `table` | `string` | No | `omega_work_queue_events` | Table name for the event table. Defaults to `omega_work_queue_events`. |
 | `psqlCommand` | `string` | No | `psql` | `psql` binary path/name. Defaults to `psql`. |
+| `queryTimeoutMs` | `number` | No | `10000` | How long the default client waits for one statement. The queue's caller waits that long, so a stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`. |
 
 <!-- /fields -->
 
@@ -451,14 +452,15 @@ export async function main() {
 2. The events go to `"ops"."queue_events"`; the store creates the schema and the table when it opens, in one transaction under an advisory lock, so workers that open it at the same moment do not race.
 3. A queue opened again reads every event back, in order.
 
-- `client` runs the store's SQL synchronously. Without one, the store runs `psql` (`psqlCommand`, default `psql`) against `connectionString`, which is then required.
+- `client` runs the store's SQL synchronously. Without one, the default client runs it over one warm connection to `connectionString`, which is then required, held by a worker thread. It runs `psql` (`psqlCommand`, default `psql`) per statement instead with `OMEGA_POSTGRES_BRIDGE=psql`, with a `psqlCommand` of your own, or for a connection the worker cannot open (PG* environment, `.pgpass` or service file, certificate verification, a socket). [Throughput on PostgreSQL](scheduling-and-queues.md#throughput-on-postgresql) gives the figures.
+- `queryTimeoutMs` (default 10000) bounds each statement of the default client; past it the call throws `PostgresQueryTimeoutError` (exported from `@omega/core/harness-os-runtime`), and the statement may still have committed. It is ignored with `client`.
 - `schema` (default `public`) and `table` (default `omega_work_queue_events`) name the table. Each must be a plain identifier (letters, digits and `_`, not starting with a digit), or opening the store throws.
 
 CI's `postgres` job runs this store through `psql` against PostgreSQL 16 (`packages/core/src/harness-os-process-queue.postgres.integration.test.ts`); the test is skipped when `OMEGA_TEST_POSTGRES_URL` is unset.
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-60`, `packages/core/src/harness-os/process-queue/postgres-store.ts:16-66`, `packages/core/src/harness-os/process-queue/postgres-store.ts:248-254`.
+`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-60`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`, `packages/core/src/harness-os/process-queue/postgres-store.ts:357-363`.
 
 </details>
 

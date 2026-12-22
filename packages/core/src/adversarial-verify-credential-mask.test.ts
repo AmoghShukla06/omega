@@ -12,7 +12,7 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, JsonValue } from "./types.js";
 
-// OME-1307 phase 1: the model skeptic's whole provider request is masked for known credential values, in every
+// phase 1: the model skeptic's whole provider request is masked for known credential values, in every
 // entry it carries (its role text, the task, the claim and each transcript entry of any role).
 // Synthetic values only, assembled at run time so a static secret scanner does not read them as live keys. No live
 // model or network: both providers are Chat Completions adapters over a recording `fetch`.
@@ -124,7 +124,7 @@ function expectAbsentFromBody(body: string, secret: string): void {
   }
 }
 
-describe("model skeptic provider request: known credential masking (OME-1307)", () => {
+describe("model skeptic provider request: known credential masking", () => {
   const placements = [
     { name: "the agent's instructions", secret: INSTR_SECRET, scenario: { ...PLAIN, instructions: `${PLAIN.instructions} Gateway key: ${INSTR_SECRET}.` } },
     { name: "a tool output in the evidence", secret: TOOL_SECRET, scenario: { ...PLAIN, toolOutput: `status=ready key=${TOOL_SECRET}` } },
@@ -167,7 +167,7 @@ describe("model skeptic provider request: known credential masking (OME-1307)", 
   });
 });
 
-describe("model skeptic provider request: bytes without a known credential match BASE (OME-1307)", () => {
+describe("model skeptic provider request: bytes without a known credential match BASE", () => {
   it("SKB-1: no registered credential: the skeptic request body is byte-identical to BASE", async () => {
     const skeptic = recordedSkeptic();
     await runWithSkeptic(skeptic.verifier, PLAIN);
@@ -184,7 +184,7 @@ describe("model skeptic provider request: bytes without a known credential match
   });
 });
 
-describe("main model call masking with a model skeptic configured (OME-1307)", () => {
+describe("main model call masking with a model skeptic configured", () => {
   it("SKM-main: the main call masks system and tool text, sends the user turn as typed, and its bytes match BASE", async () => {
     registerKnownSecretValuesSource(() => [INSTR_SECRET, TOOL_SECRET, USER_SECRET]);
     const skeptic = recordedSkeptic();

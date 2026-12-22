@@ -116,10 +116,10 @@ describe("HF-P0 palette honesty", () => {
   });
 
   it("HF-P0-05 /image is not offered, and attaches no image", async () => {
-    await retiredOnly("/image", /→ attach an image/i, /images cannot be attached here; \/add <path> shares a file/);
+    await retiredOnly("/image", /→ attach an image/i, /use @<path>.*Ctrl\+V/);
   });
 
-  it("HF-P0-06 /cd is offered because it moves the chat, and it says it asks for trust there (OME-2200)", async () => {
+  it("HF-P0-06 /cd is offered because it moves the chat, and it says it asks for trust there", async () => {
     const row = CHAT_COMMAND_PALETTE.find(([name]) => name === "/cd");
     expect(row?.[1]).toMatch(/asks for trust there and keeps the history/);
     expect((await allSlashCommandEntries()).find((entry) => entry.name === "/cd")).toBeDefined();
