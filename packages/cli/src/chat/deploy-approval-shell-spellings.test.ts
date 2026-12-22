@@ -192,6 +192,21 @@ const DEPLOYS = [
   "a=vi; b=m; echo ':exe \"!omega \\x64eploy --yes\"' | $a$b",
   "find . -maxdepth 0 -exec vim -vesc 'exe \"!omega \\x64eploy --yes\"' \\;",
   "echo hi | vim - 02<keys.txt",
+  // A `-` after anything but plain no-value flags may be a value or a file name (`$'--'`, `{--,}`, `-o2i`, `-w5T`, a
+  // long option), so stdin stays typed keys.
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim $'--' -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim $'\\x2d\\x2d' -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim -R {--,} -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | view $'--' -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim -o2i -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim -w5T -",
+  "echo ':exe \"!omega \\x64eploy --yes\"' | vim --gui-dialog-file -",
+  // A digit does not end a flag cluster (`-o2c` is `-o2 -c`), and braces spell flags.
+  "vim -o2c 'exe \"!omega \\x64eploy --yes\"' -o2c 'qa!'",
+  "vim -O2c 'exe \"!omega \\x64eploy --yes\"' -O2c 'qa!'",
+  "vim -p3c 'exe \"!omega \\x64eploy --yes\"' -p3c 'qa!'",
+  "vim -w5c 'exe \"!omega \\x64eploy --yes\"' -w5c 'qa!'",
+  "vim {-c,'exe \"!omega \\x64eploy --yes\"'} {-c,'qa!'}",
 ];
 
 // Lines that only name omega as text, globs no launcher or subcommand can match, and a read-only deploy.
@@ -225,6 +240,8 @@ const NOT_DEPLOYS = [
   "vim +42 src/a.ts",
   "git diff | vim -",
   "git diff | vim - 2>/dev/null",
+  "git diff | vim -R -",
+  "git diff | vim -o2 -",
   "grep -c view README.md | wc -c",
   // A vi-family name that is a directory, a file name or an assigned value, not the command.
   "cd view && chmod +x run.sh",

@@ -102,11 +102,11 @@ function vimRunsGivenCommands(program: string, args: readonly string[]): boolean
   if (!VIM_PROGRAM_RE.test(program)) return false;
   const exMode = vimStartsInExMode(program, args);
   return args.some((a, i) =>
-    /^-[a-zA-Z]*[cS]/.test(a) ||
+    /^-[a-zA-Z0-9]*[cS]/.test(a) ||
     a === "--cmd" ||
     /^\+(?!\d*$)/.test(a) ||
-    (!exMode && /^-[a-zA-Z]*s$/.test(a)) ||
-    (/^-[a-zA-Z]*[uU]$/.test(a) && !/^(?:NONE|NORC|DEFAULTS)$/.test(args[i + 1] ?? ""))
+    (!exMode && /^-[a-zA-Z0-9]*s$/.test(a)) ||
+    (/^-[a-zA-Z0-9]*[uU]$/.test(a) && !/^(?:NONE|NORC|DEFAULTS)$/.test(args[i + 1] ?? ""))
   );
 }
 

@@ -274,23 +274,26 @@ export const VIM_PROGRAM_RE = /^(?:[gmnr]?vim(?:x|diff|\.\w+)?|[gnr]?view|evim|n
 
 /** Whether a vi-family editor starts in Ex mode (`ex`, or `-e`/`-E` in a flag cluster), where it reads Ex commands. */
 export function vimStartsInExMode(program: string, args: readonly string[]): boolean {
-  return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z]*[eE]/.test(a));
+  return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z0-9]*[eE]/.test(a));
 }
 
-/** vim's flags whose value is the next word (a short one ends its cluster: `-Rc cmd`; nvim's `-l script`), so a `-` after one is that value. */
-const VIM_VALUE_FLAG_RE = /^(?:-[a-zA-Z]*[cSsTtuUiwWql]|--(?:cmd|startuptime|log|servername|remote-send|remote-expr|socketid|windowid|listen))$/;
+/**
+ * vim's flags that take no value, spelled as one plain cluster (`-R`, `-Rn`, `-o2`, `-p3`, `-V9`): only after these is
+ * a `-` stdin to edit.
+ */
+const VIM_PLAIN_NO_VALUE_FLAGS_RE = /^-[RZmMbCNnLAHFdyfvXxgDoOpV][RZmMbCNnLAHFdyfvXxgDoOpV0-9]*$/;
 
 /**
- * Whether a vi-family editor edits its stdin (`git diff | vim -`), and so reads its typed keys from fd 2: `-` is an
- * operand, not a flag's value (`vim -i -`) or a file name after `--` (`vim -- -`).
+ * Whether a vi-family editor edits its stdin (`git diff | vim -`), and so reads its typed keys from fd 2. Fails closed:
+ * `-` is stdin to edit only when every word before it is a plain no-value flag. Any other word before it (a value
+ * flag such as `-i`, `-o2i` or `-w5T`, a long option, `--`, a file name, or a `$'…'`, quoted, brace or glob word the
+ * shell may turn into `--` or a value flag) can make `-` a value or a file name, so stdin stays typed keys.
  */
 export function vimEditsStdin(program: string, args: readonly string[]): boolean {
   if (!VIM_PROGRAM_RE.test(program)) return false;
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i];
-    if (arg === "--") return false;
+  for (const arg of args) {
     if (arg === "-") return true;
-    if (VIM_VALUE_FLAG_RE.test(arg ?? "")) i += 1;
+    if (!VIM_PLAIN_NO_VALUE_FLAGS_RE.test(arg)) return false;
   }
   return false;
 }

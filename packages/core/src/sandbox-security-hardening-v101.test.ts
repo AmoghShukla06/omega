@@ -399,7 +399,18 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "echo ':!id' | vim -T -",
       "echo ':!id' | vim --log -",
       "echo 'os.execute(\"id\")' | nvim -l -",
-      "echo hi | vim - 02<keys.txt"
+      "echo hi | vim - 02<keys.txt",
+      // Only plain no-value flags may come before a `-` that is stdin to edit; any other word may make it a value or a file name.
+      "echo ':!id' | vim $'--' -",
+      "echo ':!id' | vim $'\\x2d\\x2d' -",
+      "echo ':!id' | vim -R {--,} -",
+      "echo ':!id' | view $'--' -",
+      "echo ':!id' | vim -o2i -",
+      "echo ':!id' | vim -w5T -",
+      "echo ':!id' | vim --gui-dialog-file -",
+      // A digit does not end a flag cluster: `-o2c` is `-o2 -c`.
+      "vim -o2c 'exe \"!id\"' -o2c 'qa!'",
+      "vim -w5c 'exe \"!id\"' -w5c 'qa!'"
     ];
 
     for (const command of riskyCommands) {
@@ -427,6 +438,8 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "git diff | vim -",
       "git diff | vim - 2>/dev/null",
       "git diff | vim - -- notes.md",
+      "git diff | vim -R -",
+      "git diff | vim -o2 -",
       "vim -u NONE a.txt",
       "gh pr view 12 -c"
     ];
