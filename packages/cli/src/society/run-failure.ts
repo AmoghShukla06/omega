@@ -73,9 +73,17 @@ export async function societyModelFailureText(
   if (unreachable !== undefined) return maskForDisplay(unreachable);
   const backend = run.spec?.split(":")[0]?.trim();
   const failure = buildOneShotTurnFailure({
-    message: error instanceof Error ? error.message : String(error),
+    message: messageWithCause(error),
     model: run.model,
     ...(backend !== undefined && backend !== "" ? { backend } : {}),
   });
   return maskForDisplay(`${failure.cause.detail.replace(/[.\s]+$/u, "")}. ${failure.fix}`);
+}
+
+/** The error's message, with the reason Node keeps on the cause of a bare "fetch failed". */
+function messageWithCause(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  return error.message === "fetch failed" && error.cause instanceof Error
+    ? `${error.message}: ${error.cause.message}`
+    : error.message;
 }

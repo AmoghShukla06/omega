@@ -117,6 +117,16 @@ describe("omega society run: no member got an answer from the model", { timeout:
     },
   );
 
+  it("a fetch failure with no network code keeps the reason Node gives, such as a port fetch refuses", async () => {
+    const { out } = await run(
+      "fixed",
+      failing(() => Object.assign(new TypeError("fetch failed"), { cause: new Error("bad port") })),
+    );
+    expect((JSON.parse(out) as SocietyRunReport).error).toMatch(
+      /^fetch failed: bad port\. Omega could not reach openai\./u,
+    );
+  });
+
   it("control: a run whose members answer has no error", async () => {
     const provider: ModelProvider = {
       ...failing(unreachable),
