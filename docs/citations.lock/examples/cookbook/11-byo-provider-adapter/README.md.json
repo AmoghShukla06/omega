@@ -34,8 +34,8 @@
       "packages/model-provider-adapter/src/cli.ts:78": [{ "text": "const exitCode = result.ready || hasFlag(commandArgs, \"--allow-failed\") ? 0 : 1;", "sha": "ff4039e9018f" }],
       "packages/model-provider-adapter/src/index.ts:125-134": [{ "text": "if (config.stream !== undefined) {", "sha": "b001bfdd5b73" }],
       "packages/model-provider-adapter/src/index.ts:206": [{ "text": "export async function runOmegaModelProviderConformanceKit(", "sha": "9b6af25ffeed" }],
-      "packages/model-provider-adapter/src/index.ts:41-51": [{ "text": "/**", "sha": "9997e2100c8a" }],
-      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "f64a69a90619" }]
+      "packages/model-provider-adapter/src/index.ts:41-51": [{ "text": "/**", "sha": "cce2e9c3ddd1" }],
+      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "4315f7cf1fc9" }]
     }
   }
 }

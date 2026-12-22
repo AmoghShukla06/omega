@@ -346,7 +346,7 @@ export function withSemanticResponseCache(
   const physicalMap = hasPhysicalMap ? physicalProviderMap(provider) : undefined;
   const stream = ownField(provider, "stream");
   const declared = {} as Record<string, unknown>;
-  for (const key of ["capabilities", "limits", "route", "billingSource", "cacheWriteTtl", "honorsMaxOutputTokens", "hardBudget", "billing", "smokeContract"] as const) {
+  for (const key of ["capabilities", "limits", "route", "billingSource", "cacheWriteTtl", "holdsConversation", "honorsMaxOutputTokens", "hardBudget", "billing", "smokeContract"] as const) {
     const value = ownField(provider, key);
     if (value !== undefined) declared[key] = value;
   }

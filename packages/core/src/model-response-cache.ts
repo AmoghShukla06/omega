@@ -116,6 +116,7 @@ export function withModelResponseCache(
   const route = ownField(provider, "route");
   const billingSource = ownField(provider, "billingSource");
   const cacheWriteTtl = ownField(provider, "cacheWriteTtl");
+  const holdsConversation = ownField(provider, "holdsConversation");
   const honorsMaxOutputTokens = ownField(provider, "honorsMaxOutputTokens");
   const hardBudget = ownField(provider, "hardBudget");
   const billing = ownField(provider, "billing");
@@ -128,6 +129,7 @@ export function withModelResponseCache(
     ...(route !== undefined ? { route } : {}),
     ...(billingSource !== undefined ? { billingSource } : {}),
     ...(cacheWriteTtl !== undefined ? { cacheWriteTtl } : {}),
+    ...(holdsConversation !== undefined ? { holdsConversation } : {}),
     ...(honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens } : {}),
     ...(hardBudget !== undefined ? { hardBudget } : {}),
     ...(billing !== undefined ? { billing } : {}),

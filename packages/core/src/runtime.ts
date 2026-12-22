@@ -5129,11 +5129,11 @@ export class OmegaRuntime {
             recalled: assembled.recalled.length
           }));
         }
-        // Baseline length of this turn's request BEFORE any transient hint appends —
-        // everything past this index in the final turnMessages is transient (embodiment
-        // addendum, forge/curiosity/foraging/pressure hints, budget warning). Measured
-        // after the appends and added to reviewTurn's prompt overhead so the budget sees
-        // the FULL request the model actually read.
+        // Imported or restored history can hold a tool call or result without its partner; providers refuse such a request.
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, "holdsConversation") === true);
+        // Baseline length of this turn's request BEFORE any transient hint appends — everything past this index in the
+        // final turnMessages is transient (embodiment addendum, forge/curiosity/foraging/pressure hints, budget warning).
+        // Measured after the appends and added to reviewTurn's prompt overhead so the budget sees the FULL request.
         let cmTurnBaseLen = turnMessages.length;
         // ── /Context-manager: assemble ──────────────────────────────────────
 
@@ -14127,3 +14127,6 @@ function withTurnRecallBlock(messages: readonly Message[], kept: Message[]): Mes
   if (last === undefined) return [{ role: "user", content: block }];
   return [...kept.slice(0, -1), { ...last, content: `${block}\n\n${conversationTurnText(last.content)}` }];
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { pairToolMessages } from "./tool-message-pairs.js";

@@ -905,10 +905,9 @@ export interface ModelProvider {
   /** The canonical `provider/endpoint/model` this provider was built for, when known. */
   readonly route?: ModelRouteIdentity;
   /**
-   * The model id this provider names on the wire (the `model` its requests send), which can differ from the
-   * registry `id` agents select it by. Traces record it as the request model (`model.requested.requestModel`, OTel
-   * `gen_ai.request.model`) when no `route` is declared; `route.modelId` still wins. Every provider projection
-   * forwards it via `modelProviderDeclaration`.
+   * The model id this provider names on the wire (the `model` its requests send), which can differ from the registry `id` agents
+   * select it by. Traces record it as the request model (`model.requested.requestModel`, OTel `gen_ai.request.model`) when no
+   * `route` is declared; `route.modelId` still wins. Every provider projection forwards it via `modelProviderDeclaration`.
    */
   readonly requestModel?: string;
   /** Provider-owned hard-budget input estimator; absent means hard mode must fail closed. */
@@ -923,11 +922,12 @@ export interface ModelProvider {
   /** Funding source, independent of free/paid posture. Omission is unknown; wrappers must preserve a known declaration. */
   readonly billingSource?: ModelProviderBillingSource;
   /**
-   * True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on).
-   * The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`.
-   * Every provider projection forwards this declaration via `modelProviderDeclaration`.
+   * True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on). The runtime records them
+   * in the transcript, marking system/developer hints with `metadata.omegaTurnHint`. Every provider projection forwards this declaration via `modelProviderDeclaration`.
    */
   readonly keepsTurnHints?: boolean;
+  /** True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. */
+  readonly holdsConversation?: boolean;
   /**
    * The exact text this provider promises to return for a smoke-test prompt, for a provider whose
    * output is deterministic by design. When it is absent (every real model route), the smoke test
@@ -2786,9 +2786,9 @@ export interface ModelRequest {
     /**
      * Anthropic ephemeral breakpoints: last system block, last tool, or last message's final content block.
      * Replaces the provider's `promptCaching` default; [] disables it. Omit to retain that default.
-     * Direct OpenRouter chat marks the requested breakpoints (all three when omitted with tools or an assistant turn)
-     * that the primary and all serialized fallbacks support: anthropic/* all; google/gemini* only lastMessage; others none.
-     * Missing targets are skipped; [] or agent.promptCaching: false disables routed markers.
+     * Direct OpenRouter chat marks the breakpoints the primary and every serialized fallback support: anthropic/* all; google/gemini* only
+     * lastMessage (non-system text); others none. Omitted, a request with tools or an assistant turn gets every supported one, unless a
+     * preset or the Auto Router can choose other models. Missing targets are skipped; [] or agent.promptCaching: false disables routed markers.
      * On Bedrock, Claude and Nova models send a `cachePoint` for each requested breakpoint (Nova takes none on tools).
      */
     readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];

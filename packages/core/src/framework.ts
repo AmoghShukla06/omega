@@ -4520,7 +4520,7 @@ export function modelRouter(options: OmegaModelRouterOptions): ModelProvider {
   }
   const router: ModelProvider = {
     id,
-    ...modelProviderTurnHintsDeclaration(routes.map((route) => route.provider)),
+    ...modelProviderTranscriptDeclaration(routes.map((route) => route.provider)),
     get supports() { return modelRouterSupportedModalities(routes); },
     get toolResultMedia() {
       const media = modelRouterToolResultMedia(routes);
@@ -8400,7 +8400,7 @@ function refuseSessionJournal(options: OmegaSessionOptions): void {
 
 // The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite this file by line number).
 import { ownCopy, ownField, ownJsonCopy, regExpTest } from "./own-fields.js";
-import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
+import { modelProviderTranscriptDeclaration } from "./model-provider-turn-hints.js";
 
 // ---------------------------------------------------------------------------
 // The tools each registered agent brought and `agent({ tools: "all" })`

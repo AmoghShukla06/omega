@@ -28,7 +28,7 @@
 
 import { isTransientModelError } from "../../model-retry.js";
 import { chainCacheWriteTtl } from "../../model-provider-declaration.js";
-import { modelProviderTurnHintsDeclaration } from "../../model-provider-turn-hints.js";
+import { modelProviderTranscriptDeclaration } from "../../model-provider-turn-hints.js";
 import { projectModelRequestForProviderToolResultMedia } from "../../models.js";
 import {
   OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
@@ -351,7 +351,7 @@ function projectProviderFailover(options: ProviderFailoverOptions, breakers: Map
     && providers.every((provider) => provider.billingSource === billingSource) ? billingSource : undefined;
   const failover: ProviderFailover = {
     id: primary.id,
-    ...modelProviderTurnHintsDeclaration(providers),
+    ...modelProviderTranscriptDeclaration(providers),
     ...chainCacheWriteTtl(primary, providers),
     ...(sharedBillingSource !== undefined ? { billingSource: sharedBillingSource } : {}),
     get supports() { return primary.supports; },

@@ -44,9 +44,9 @@
       "packages/model-provider-adapter/src/index.ts:142-200": [{ "text": "export function createOmegaModelProviderConformanceKitOptions(", "sha": "416d5b28e480" }],
       "packages/model-provider-adapter/src/index.ts:142-215": [{ "text": "export function createOmegaModelProviderConformanceKitOptions(", "sha": "0d6b460902f1" }],
       "packages/model-provider-adapter/src/index.ts:213-215": [{ "text": "export function isOmegaModelProviderAdapter(value: ModelProvider): value is OmegaModelProviderAdapter {", "sha": "badfd498db5b" }],
-      "packages/model-provider-adapter/src/index.ts:41-63": [{ "text": "/**", "sha": "0bf2a5e898b9" }],
+      "packages/model-provider-adapter/src/index.ts:41-63": [{ "text": "/**", "sha": "4552821caa30" }],
       "packages/model-provider-adapter/src/index.ts:69-83": [{ "text": "export interface OmegaModelProviderConformanceKitOptions extends Omit<", "sha": "d1b1d04e2f89" }],
-      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "f64a69a90619" }, { "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "f64a69a90619" }],
+      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "4315f7cf1fc9" }, { "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "4315f7cf1fc9" }],
       "packages/model-response-provider/src/index.ts:70-114": [{ "text": "export function createOmegaResponseModelProvider(config: OmegaResponseModelProviderConfig): OmegaModelProviderAdapter {", "sha": "10bad8818386" }]
     }
   }

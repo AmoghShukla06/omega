@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:1563-1567": [{ "text": "export type OmegaModelRouterPolicyPreset =", "sha": "5e4f644d2d5b" }],
       "packages/core/src/framework.ts:4500-4506": [{ "text": "/**", "sha": "b1657eefdbfd" }],
       "packages/core/src/framework.ts:4513-4516": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "4ddbe4c2eb6e" }],
-      "packages/core/src/framework.ts:4513-4540": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "bdef5471f606" }],
+      "packages/core/src/framework.ts:4513-4540": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "b38306c3c4ec" }],
       "packages/core/src/framework.ts:4533-4535": [{ "text": "...options,", "sha": "8cb636943675" }],
       "packages/core/src/framework.ts:4541-4544": [{ "text": "},", "sha": "034ece872422" }],
       "packages/core/src/framework.ts:4553-4593": [{ "text": ");", "sha": "26b1aeebbf1b" }],

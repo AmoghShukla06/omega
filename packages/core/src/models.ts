@@ -1159,9 +1159,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
-    if (options.keepsTurnHints === true) {
-      Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
-    }
+    if (options.keepsTurnHints === true) Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
+    // Decided once, here: the OpenRouter Anthropic prompt-cache default and its 5-minute write lifetime (end of the file).
+    declareOpenRouterAnthropicCacheDefault(this, options, Object.hasOwn(this.options, "baseUrl") && this.isDirectOpenRouter());
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "response_format");
@@ -1697,7 +1697,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
               : { stream_options: this.options.streamOptions ?? { include_usage: true } })
           }
         : {})
-    }, defaultPromptCacheBreakpoints);
+    }, defaultPromptCacheBreakpoints, openRouterAnthropicCacheDefaults.has(this));
   }
 }
 
@@ -2436,7 +2436,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (serviceTier !== undefined && serviceTier !== false && !(typeof serviceTier === "string" && RESPONSES_SERVICE_TIERS.has(serviceTier))) {
       throw new TypeError(`Model provider ${options.id} serviceTier must be one of auto, default, flex, priority, fast or scale (or false) when set.`);
     }
-    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation"));
+    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation")); if (this.conversation !== undefined) Object.defineProperty(this, "holdsConversation", { value: true, enumerable: true, configurable: true });
     this.promptTemplate = readResponsesPrompt(options.id, ownField(options, "prompt"));
     if (this.conversation !== undefined && options.store === false) {
       throw new TypeError(`Model provider ${options.id} cannot use a conversation with store: false: the API keeps no conversation to extend.`);
@@ -10570,4 +10570,36 @@ async function* readChatCompletionsSseData(
     }
     throw caught;
   }
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * True for a Chat Completions provider whose requests get the OpenRouter Anthropic prompt-cache default: the direct
+ * route (`direct`, the provider's own exact `https://openrouter.ai/api/v1` test, so another spelling of the URL gets no
+ * default), an `anthropic/*` model with only `anthropic/*` fallbacks, and no `openRouter.preset` (sent or not), `@preset/`
+ * model or Auto Router, any of which can choose other models.
+ */
+function openRouterAnthropicCacheDefaultRoute(options: ChatCompletionsCompatibleOptions, direct: boolean): boolean {
+  if (!direct) return false;
+  const routing: unknown = ownField(options, "openRouter");
+  if (isObject(routing) && (ownField(routing, "preset") !== undefined || ownField(routing, "autoRouter") !== undefined)) return false;
+  const fallbacks = isObject(routing) ? ownField(routing, "models") : undefined;
+  return [options.model, ...(Array.isArray(fallbacks) ? fallbacks : [])]
+    .every((id) => typeof id === "string" && id.startsWith("anthropic/") && !id.includes("@preset/"));
+}
+
+/** The providers built with the OpenRouter Anthropic default; `chatBody` passes membership to `withOpenRouterCacheBreakpoints`, which marks an all-`anthropic/*` request by default only for a member. */
+const openRouterAnthropicCacheDefaults = new WeakSet<ChatCompletionsCompatibleProvider>();
+
+/**
+ * Decides, once when the provider is built, whether its requests get the OpenRouter Anthropic default, and on such a
+ * provider declares `cacheWriteTtl: "5m"` (the default's markers are `{ type: "ephemeral" }`), so a hard budget prices
+ * cache writes at 1.25 times input even under a caller's price table with no write rate, as it does for Bedrock Claude.
+ * The markers follow the same decision, so a request never gets default markers from a provider that declared no write
+ * lifetime. Turn hints are left alone: `keepsTurnHints` is the caller's option, as on any other Chat Completions route.
+ */
+function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompatibleProvider, options: ChatCompletionsCompatibleOptions, direct: boolean): void {
+  if (!openRouterAnthropicCacheDefaultRoute(options, direct)) return;
+  openRouterAnthropicCacheDefaults.add(provider);
+  Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }

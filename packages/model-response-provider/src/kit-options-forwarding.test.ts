@@ -2,6 +2,7 @@
  * The conformance-kit builder must build its provider from EVERY provider option it accepts, not from a
  * fixed list: a kit run with only `token` used to send no Authorization header.
  */
+import { OmegaRuntime, ProviderRegistry, ToolRegistry, type AgentSpec } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import {
   createOmegaResponseModelProvider,
@@ -106,5 +107,23 @@ describe("responses conformance-kit builder forwards provider options", () => {
     expect(options.streamIntegrity).toBe(streamIntegrity);
     const result = await runOmegaResponseModelProviderConformanceKit({ baseUrl: "http://127.0.0.1/v1", model: "m", streamIntegrity, fetch: responsesFetch([]) });
     expect(result.report.gates.find((gate) => gate.id === "model_provider_stream_integrity")?.status).toBe("passed");
+  });
+});
+
+describe("a stored conversation through the packaged provider", () => {
+  it("sends a tool result whose call only the conversation holds", async () => {
+    const calls: WireCall[] = [];
+    const provider = createOmegaResponseModelProvider({
+      id: "stored", model: "m", baseUrl: "https://example.test/v1", conversation: "conv_1", fetch: responsesFetch(calls)
+    });
+    const agent = { id: "a", name: "A", instructions: "Help.", model: "stored" } as AgentSpec;
+    await new OmegaRuntime({ providers: new ProviderRegistry().register(provider), tools: new ToolRegistry(), streaming: "off" })
+      .run(agent, { input: "Continue.", history: [{ role: "tool", toolCallId: "call_1", content: "FOUND" }] });
+    expect(calls[0]!.body.input).toContainEqual({ type: "function_call_output", call_id: "call_1", output: "FOUND" });
+  });
+
+  it("does not claim a stored conversation when none is set", () => {
+    const provider = createOmegaResponseModelProvider({ id: "plain", model: "m", baseUrl: "https://example.test/v1" });
+    expect(provider).not.toHaveProperty("holdsConversation");
   });
 });
