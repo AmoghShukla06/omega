@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { resolveOneKeyGateway } from "@omega/core";
 import { loadAuthKeyring, normalizeProviderId } from "../../auth/keyring.js";
 import { API_KEY_ENV, CONNECT_VENDORS, VENDOR_PROFILES, vendorEnvApiKey } from "../../connect/backend.js";
 import { readProviderKeyFile } from "../../connect/key-file.js";
@@ -7,7 +8,7 @@ import { overlayProviderKey } from "../../connect/model-registry-providers.js";
 import { ollamaHostBaseUrl } from "../../connect/ollama-host.js";
 import { resolveOAuthProviderConfig } from "../../connect/providers.js";
 import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
-import { loadGatewayAuth } from "../../gateway-auth-store.js";
+import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { loadCustomProviders } from "../custom-providers/with-overlay.js";
 import {
@@ -55,6 +56,32 @@ function registerSafeSecrets(values: readonly string[]): void {
   }
 }
 
+/** Map OMEGA_GATEWAY_URL onto AGENTCC_BASE_URL when AGENTCC_BASE_URL is unset (parity with backend-resolution.ts). */
+function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env["AGENTCC_BASE_URL"]?.trim()) return env;
+  const gwUrl = env["OMEGA_GATEWAY_URL"]?.trim();
+  if (!gwUrl) return env;
+  return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
+}
+
+/**
+ * Snapshot for one-key gateway authentication (`AGENTCC_API_KEY` + `AGENTCC_BASE_URL` / `OMEGA_GATEWAY_URL`
+ * or default gateway URL), matching `tryCreateOneKeyGatewayProvider` in `backend-resolution.ts`.
+ */
+function resolveOneKeyGatewaySnapshot(env: NodeJS.ProcessEnv): LiveCredentialSnapshot | undefined {
+  const oneKeyEnv = withOneKeyGatewayUrl(env);
+  const oneKey = resolveOneKeyGateway(oneKeyEnv);
+  if (!oneKey.configured) return undefined;
+  const apiKey = oneKeyEnv["AGENTCC_API_KEY"]?.trim();
+  if (!apiKey) return undefined;
+  registerSafeSecrets([apiKey]);
+  return {
+    present: true,
+    fingerprint: hashFingerprint(["onekey-gateway", oneKey.baseUrl ?? "", apiKey]),
+    source: "gateway",
+  };
+}
+
 /**
  * Inspect current disk and environment credentials for `vendor` and return a secret-free
  * fingerprint representing the active credential material, following the exact source
@@ -94,6 +121,8 @@ export async function resolveLiveCredentialSnapshot(
         source: "gateway",
       };
     }
+    const oneKeySnap = resolveOneKeyGatewaySnapshot(env);
+    if (oneKeySnap !== undefined) return oneKeySnap;
     return { present: false, fingerprint: "none", source: "none" };
   }
 
@@ -259,6 +288,10 @@ export async function resolveLiveCredentialSnapshot(
         source: "local",
       };
     }
+
+    // Tier 6: one-key gateway fallback (`AGENTCC_API_KEY`), matching `tryCreateOneKeyGatewayProvider`.
+    const oneKeySnap = resolveOneKeyGatewaySnapshot(env);
+    if (oneKeySnap !== undefined) return oneKeySnap;
 
     return { present: false, fingerprint: "none", source: "none" };
   }

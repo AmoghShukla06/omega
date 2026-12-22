@@ -65,10 +65,14 @@ export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): P
     return [gw.accessToken];
   }).catch(() => [] as string[]);
   const environment = environmentSecretValues(env);
+  const storeSecrets = [...stored, ...providerSecrets, ...keyringSecrets, ...gatewaySecrets];
   // Rotation/removal must not declassify content this process already handled. Reuse the
   // bounded held-value registry (including its trimmed forms and fail-closed capacity check).
-  const collected = [...environment, ...stored, ...providerSecrets, ...keyringSecrets, ...gatewaySecrets];
-  registerHeldSecretValues(collected);
+  // Track Omega store secrets separately from ambient env vars so live terminal masking always
+  // hides Omega's own stored keys while leaving non-secret env paths/URLs/labels intact.
+  registerHeldSecretValues(storeSecrets);
+  registerAmbientEnvSecretValues(environment);
+  const collected = [...environment, ...storeSecrets];
   return [...new Set([...collected, ...heldSecretValues()])];
 }
 
@@ -89,12 +93,15 @@ const capturedMapKeys = Map.prototype.keys;
 const capturedMapSize = Object.getOwnPropertyDescriptor(Map.prototype, "size")!.get!;
 const capturedArrayFrom = Array.from;
 const heldSecretValueMap = new Map<string, true>(); let heldAdmissionRefused = false; // NT03: set before every refusal below; never reset
+const heldStoreSecretValueMap = new Map<string, true>();
 
-/** Registers credential values the process holds outside env and the connect store (see {@link knownSecretValues}). */
-export function registerHeldSecretValues(values: Iterable<string>): void {
+function recordHeldValuesInto(values: Iterable<string>, markStoreOrigin: boolean): void {
   for (const value of values) {
     if (typeof value !== "string") { heldAdmissionRefused = true; const error = new TypeError("omega: a held credential value must be a string; it was not registered."); markMcpCredentialAdmissionError(error); throw error; }
     for (const held of heldForms(value)) {
+      if (markStoreOrigin) {
+        capturedApply(capturedMapSet, heldStoreSecretValueMap, [held, true]);
+      }
       if (capturedApply(capturedMapHas, heldSecretValueMap, [held]) === true) continue;
       if ((capturedApply(capturedMapSize, heldSecretValueMap, []) as number) >= MAX_HELD_SECRET_VALUES) {
         heldAdmissionRefused = true; const error = new Error(`omega: more than ${MAX_HELD_SECRET_VALUES} held credential values; refused rather than persist one unmasked.`); markMcpCredentialAdmissionError(error); throw error;
@@ -102,6 +109,15 @@ export function registerHeldSecretValues(values: Iterable<string>): void {
       capturedApply(capturedMapSet, heldSecretValueMap, [held, true]);
     }
   }
+}
+
+function registerAmbientEnvSecretValues(values: Iterable<string>): void {
+  recordHeldValuesInto(values, false);
+}
+
+/** Registers credential values the process holds outside env and the connect store (see {@link knownSecretValues}). */
+export function registerHeldSecretValues(values: Iterable<string>): void {
+  recordHeldValuesInto(values, true);
 }
 
 /** The registered held values (see {@link registerHeldSecretValues}). */
@@ -116,6 +132,14 @@ function heldSecretValues(): string[] {
  */
 export function currentHeldSecretValues(): readonly string[] {
   return capturedArrayFrom(capturedApply(capturedMapKeys, heldSecretValueMap, []) as Iterable<string>);
+}
+
+/**
+ * Synchronous read-only snapshot of held secret values sourced from Omega's own credential stores
+ * or explicitly registered via {@link registerHeldSecretValues} (excludes ambient environment values).
+ */
+export function currentHeldStoreSecretValues(): readonly string[] {
+  return capturedArrayFrom(capturedApply(capturedMapKeys, heldStoreSecretValueMap, []) as Iterable<string>);
 }
 
 /**

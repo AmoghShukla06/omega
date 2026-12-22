@@ -41,6 +41,8 @@ export type ChatBackendResolution =
       readonly ok: true;
       readonly provider: ModelProvider;
       readonly model?: string;
+      /** Real vendor or gateway identifier whose credentials back this resolved provider (e.g. `"gateway"`, `"mistral"`). */
+      readonly resolvedCredentialVendor?: string;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
     }
@@ -264,7 +266,7 @@ export async function resolveChatBackend(
         ...stallOptions,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
       });
-      return { ok: true, provider, model: modelId };
+      return { ok: true, provider, model: modelId, resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -284,7 +286,7 @@ export async function resolveChatBackend(
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
       const gatewayContextWindow = options?.config?.gateway?.contextWindow;
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...stallOptions, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model, resolvedCredentialVendor: "gateway" };
     }
   }
 
@@ -354,11 +356,11 @@ export async function resolveChatBackend(
       );
       const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch, stallOptions);
       if (oneKeyProvider !== undefined) {
-        return { ok: true, provider: oneKeyProvider, model: effectiveModel };
+        return { ok: true, provider: oneKeyProvider, model: effectiveModel, resolvedCredentialVendor: vendor };
       }
       return { ok: false, message: resolution.reason };
     }
-    return { ok: true, provider: resolution.provider, model: resolution.model };
+    return { ok: true, provider: resolution.provider, model: resolution.model, resolvedCredentialVendor: vendor };
   }
 
   // THE HOUSE MODEL IS THE DEFAULT WHEN ITS CREDENTIAL IS SITTING RIGHT THERE.
@@ -388,7 +390,7 @@ export async function resolveChatBackend(
     // the start: the operator gets the normal remediation for whatever they actually configured.
     if (resolution.ok) {
       writeStderrNotice(vertexHouseDefaultNotice(io.env ?? process.env, resolution.model));
-      return { ok: true, provider: resolution.provider, model: resolution.model };
+      return { ok: true, provider: resolution.provider, model: resolution.model, resolvedCredentialVendor: "vertex" };
     }
   }
 
@@ -436,7 +438,8 @@ export async function resolveChatBackend(
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
-      model
+      model,
+      resolvedCredentialVendor: "gateway"
     }; // priced at what the gateway billed, not by name
   }
   if (backendId === "vertex") {
@@ -478,7 +481,7 @@ export async function resolveChatBackend(
             ...stallOptions,
           });
           if (autoResolution.ok) {
-            return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
+            return { ok: true, provider: autoResolution.provider, model: autoResolution.model, resolvedCredentialVendor: autoVendor };
           }
           return {
             ok: false,
@@ -518,7 +521,7 @@ export async function resolveChatBackend(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   return custom.ok
-    ? { ok: true, provider: custom.provider, model: custom.model }
+    ? { ok: true, provider: custom.provider, model: custom.model, resolvedCredentialVendor: backendId }
     : { ok: false, message: custom.reason };
 }
 
@@ -590,7 +593,8 @@ async function resolveCanonicalModelSelection(
       return {
         ok: true,
         provider: oneKeyProvider,
-        model: parsed.ref.modelId
+        model: parsed.ref.modelId,
+        resolvedCredentialVendor: parsed.ref.providerId
       };
     }
     return { ok: false, message: `${resolution.code}: ${resolution.message}` };
@@ -599,6 +603,7 @@ async function resolveCanonicalModelSelection(
     ok: true,
     provider: resolution.provider,
     model: resolution.route.ref.modelId,
+    resolvedCredentialVendor: parsed.ref.providerId,
   };
 }
 

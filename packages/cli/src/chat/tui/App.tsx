@@ -2202,7 +2202,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
   // barrier that spends the first non-text key on handing the keys over.
   const approvalOverOtherOverlay = approvalShown && (state.showCommandPalette || state.showModelPicker || sessionPickerOpen
-    || processPanelOpen || configurator !== undefined || authOverlayOpen || termsCard !== undefined || elicitation !== undefined || pagerOpen
+    || processPanelOpen || configurator !== undefined || authOverlayOpen || pendingLogoutConfirm !== undefined || termsCard !== undefined || elicitation !== undefined || pagerOpen
     || quickHelpOpen || societyWatchOpen || (trustCeremonyOpen && trustCeremony !== undefined));
   // Only the FIRST card of a takeover is behind the barrier. The overlay underneath stays open (so it
   // comes back after the cards), and without this every card queued behind the first also opened
@@ -2906,8 +2906,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           await loadGatewayClient()
             .then((gw) => gw.logoutGatewaySession({ gatewayUrl: plan.currentGateway!.gatewayUrl, accessToken: plan.currentGateway!.accessToken }))
             .catch(() => undefined);
-          clearGatewayAuth(env);
-          removeProviderCredential("future-agi", env);
+          const otherKeyringProviders = Object.keys(loadAuthKeyring(env).providers).filter((id) => id !== "future-agi");
+          if (otherKeyringProviders.length > 0) {
+            removeProviderCredential("future-agi", env);
+          } else {
+            clearGatewayAuth(env);
+          }
           setGatewayAuth(undefined);
           setCreditsOverlay(undefined);
           setInsufficientCredits(undefined);

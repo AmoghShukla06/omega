@@ -15,8 +15,12 @@ import {
 } from "../../connect/known-secret-values.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { OmegaConnectStore } from "../../connect/store.js";
+import { getProviderCredential, saveProviderCredential } from "../../auth/keyring.js";
+import { clearGatewayAuth, loadGatewayAuth, saveGatewayAuth } from "../../gateway-auth-store.js";
 import { OmegaProviderStore } from "../../providers/provider-store.js";
 import { ChatApp } from "./App.js";
+import { createLiveTuiController } from "./live-controller.js";
+import { resolveTuiProviderRebind } from "./provider-rebind.js";
 import {
   createStreamTerminalSanitizer,
   isSafeForLiveTerminalMasking,
@@ -466,6 +470,409 @@ describe("live session credential invalidation, redaction, and logout hardening"
       expect(invalidate).toHaveBeenCalled();
     }, { timeout: 5_000 });
     expect(inst.lastFrame()).not.toContain("Not logged in to any stored provider");
+    inst.unmount();
+  });
+
+  it("accepts AGENTCC_API_KEY one-key gateway credentials on gateway, openai, and anthropic routes", async () => {
+    const omegaHome = makeTempDir("omega-pr-c-onekey-");
+    const oneKey = ["sk", "agentcc", "test", "onekey", "99887766"].join("-");
+    const env: NodeJS.ProcessEnv = {
+      OMEGA_HOME: omegaHome,
+      AGENTCC_API_KEY: oneKey,
+      AGENTCC_BASE_URL: "http://127.0.0.1:49999/v1",
+    };
+
+    for (const vendor of ["gateway", "openai", "anthropic"] as const) {
+      const snap = await resolveLiveCredentialSnapshot(vendor, env);
+      expect(snap.present, `expected one-key snapshot present for ${vendor}`).toBe(true);
+      expect(snap.source).toBe("gateway");
+      const check = await checkLiveCredentialBeforeTurn({
+        vendor,
+        previousSnapshot: snap,
+        env,
+      });
+      expect(check.status).toBe("unchanged");
+    }
+
+    const gwRebind = await resolveTuiProviderRebind({
+      vendor: "gateway",
+      model: "openai/gpt-5-mini",
+      env,
+    });
+    expect(gwRebind.ok).toBe(true);
+
+    // Real controller turn on `--backend gateway` and `--backend openai` with AGENTCC_API_KEY only.
+    const makeStubFetch = (hits: string[], replyText: string) =>
+      (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        hits.push(url);
+        if (url.endsWith("/models") || url.includes("/models?")) {
+          return new Response(
+            JSON.stringify({
+              object: "list",
+              data: [
+                { id: "openai/gpt-5-mini" },
+                { id: "openai/gpt-5.4" },
+                { id: "anthropic/claude-sonnet-4-6" },
+                { id: "mistral/mistral-large-latest" },
+              ],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        const rawBody = typeof init?.body === "string" ? init.body : "";
+        const parsed = rawBody.length > 0 ? (JSON.parse(rawBody) as { stream?: boolean }) : {};
+        if (url.includes("/responses")) {
+          if (parsed.stream === true) {
+            const sse =
+              `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: replyText })}\n\n` +
+              `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-1", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: replyText }] }] } })}\n\n`;
+            return new Response(sse, {
+              status: 200,
+              headers: { "content-type": "text/event-stream" },
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              id: "resp-1",
+              status: "completed",
+              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: replyText }] }],
+              output_text: replyText,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (parsed.stream === true) {
+          const sse =
+            `data: ${JSON.stringify({ id: "cmpl-1", model: "openai/gpt-5-mini", choices: [{ index: 0, delta: { content: replyText }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+          return new Response(sse, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "cmpl-1",
+            model: "openai/gpt-5-mini",
+            choices: [{ index: 0, message: { role: "assistant", content: replyText }, finish_reason: "stop" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch;
+
+    for (const [backend, model] of [
+      ["gateway", "openai/gpt-5-mini"],
+      ["openai", "gpt-5-mini"],
+    ] as const) {
+      const workspace = makeTempDir(`omega-pr-c-onekey-ws-${backend}-`);
+      const hits: string[] = [];
+      const errors: string[] = [];
+      const deltas: string[] = [];
+      const messages: string[] = [];
+      const controller = createLiveTuiController({
+        args: ["--no-society-auto", "--backend", backend, "--model", model],
+        workspaceRoot: workspace,
+        io: {
+          env: {
+            ...env,
+            OMEGA_MODELS_DEV_REFRESH: "0",
+            OMEGA_NO_UPDATE_CHECK: "1",
+          } as NodeJS.ProcessEnv,
+          fetch: makeStubFetch(hits, "one-key-ok"),
+        },
+      });
+      await controller.start({
+        onMessage: (m) => {
+          messages.push(m.text);
+          if (m.role === "system" && /signed out|removed|credentials|failed|error/i.test(m.text)) {
+            errors.push(m.text);
+          }
+        },
+        onStreamDelta: (t) => {
+          deltas.push(t);
+        },
+        onStreamEnd: () => {},
+        onTool: () => {},
+        onThinking: () => {},
+        onStatus: () => {},
+        onApproval: () => {},
+        onModelOptions: () => {},
+        onExit: () => {},
+      });
+      controller.submit("ping one-key");
+      await vi.waitFor(
+        () => expect([...deltas, ...messages].join("\n")).toContain("one-key-ok"),
+        { timeout: 15_000 },
+      );
+      expect(errors).toEqual([]);
+      expect(hits.length).toBeGreaterThanOrEqual(1);
+      controller.stop();
+    }
+  }, 30_000);
+
+  it("invalidates default gateway route (plain omega chat) on /logout gateway and canonical --model mistral/... on key removal", async () => {
+    const makeChatFetch = (hits: string[]) =>
+      (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input instanceof Request ? input.url : input);
+        hits.push(url);
+        if (url.endsWith("/models") || url.includes("/models?")) {
+          return new Response(
+            JSON.stringify({ object: "list", data: [{ id: "openai/gpt-5-mini" }, { id: "mistral/mistral-large-latest" }] }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        const rawBody = typeof init?.body === "string" ? init.body : "";
+        const parsed = rawBody.length > 0 ? (JSON.parse(rawBody) as { stream?: boolean }) : {};
+        if (url.includes("/responses")) {
+          if (parsed.stream === true) {
+            const sse =
+              `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "turn-ok" })}\n\n` +
+              `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp-2", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "turn-ok" }] }] } })}\n\n`;
+            return new Response(sse, {
+              status: 200,
+              headers: { "content-type": "text/event-stream" },
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              id: "resp-2",
+              status: "completed",
+              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "turn-ok" }] }],
+              output_text: "turn-ok",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (parsed.stream === true) {
+          const sse =
+            `data: ${JSON.stringify({ id: "cmpl-2", model: "test-model", choices: [{ index: 0, delta: { content: "turn-ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+          return new Response(sse, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "cmpl-2",
+            model: "test-model",
+            choices: [{ index: 0, message: { role: "assistant", content: "turn-ok" }, finish_reason: "stop" }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch;
+
+    // 1. Plain `omega chat` (no --backend) routed via stored Gateway auth.
+    const gwHome = makeTempDir("omega-pr-c-default-gw-");
+    const gwWs = makeTempDir("omega-pr-c-default-gw-ws-");
+    const gwEnv: NodeJS.ProcessEnv = {
+      OMEGA_HOME: gwHome,
+      OMEGA_MODELS_DEV_REFRESH: "0",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+    saveGatewayAuth(
+      {
+        gatewayUrl: "http://127.0.0.1:49998",
+        authMode: "device",
+        accessToken: ["gw", "default", "route", "token", "11223344"].join("-"),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      gwEnv,
+    );
+    const gwHits: string[] = [];
+    const gwErrors: string[] = [];
+    const gwDeltas: string[] = [];
+    const gwMessages: string[] = [];
+    const gwCtrl = createLiveTuiController({
+      args: ["--no-society-auto"],
+      workspaceRoot: gwWs,
+      io: { env: gwEnv, fetch: makeChatFetch(gwHits) },
+    });
+    await gwCtrl.start({
+      onMessage: (m) => {
+        gwMessages.push(m.text);
+        if (m.role === "system" && /credential|signed out|removed|TUI-TURN-001/i.test(m.text)) {
+          gwErrors.push(m.text);
+        }
+      },
+      onStreamDelta: (t) => {
+        gwDeltas.push(t);
+      },
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onExit: () => {},
+    });
+    gwCtrl.submit("first message");
+    await vi.waitFor(
+      () => expect([...gwDeltas, ...gwMessages].join("\n")).toContain("turn-ok"),
+      { timeout: 15_000 },
+    );
+    const hitsBeforeLogout = gwHits.length;
+    expect(hitsBeforeLogout).toBeGreaterThanOrEqual(1);
+
+    clearGatewayAuth(gwEnv);
+    const inv = await gwCtrl.invalidateCredentials?.(["gateway", "future-agi"]);
+    expect(inv?.invalidatedActive).toBe(true);
+
+    gwCtrl.submit("second message after logout");
+    await vi.waitFor(() => expect(gwErrors.length).toBeGreaterThanOrEqual(1), { timeout: 15_000 });
+    expect(gwHits.length).toBe(hitsBeforeLogout);
+    gwCtrl.stop();
+
+    // 2. Canonical `--model mistral/...` (no --backend): removing the mistral key refuses the next turn.
+    const mistralHome = makeTempDir("omega-pr-c-canon-mistral-");
+    const mistralWs = makeTempDir("omega-pr-c-canon-mistral-ws-");
+    const mistralEnv: NodeJS.ProcessEnv = {
+      OMEGA_HOME: mistralHome,
+      OMEGA_MODELS_DEV_REFRESH: "0",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+    const provStore = new OmegaProviderStore({ env: mistralEnv });
+    const acct = await provStore.addAccount({
+      providerId: "mistral",
+      label: "Mistral",
+      authMethod: "api-key",
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret(["mistral", "canon", "key", "55667788"].join("-")),
+      },
+      makeDefault: true,
+    });
+    const mHits: string[] = [];
+    const mErrors: string[] = [];
+    const mDeltas: string[] = [];
+    const mMessages: string[] = [];
+    const mCtrl = createLiveTuiController({
+      args: ["--no-society-auto", "--model", "mistral/mistral-large-latest"],
+      workspaceRoot: mistralWs,
+      io: { env: mistralEnv, fetch: makeChatFetch(mHits) },
+    });
+    await mCtrl.start({
+      onMessage: (m) => {
+        mMessages.push(m.text);
+        if (m.role === "system" && /credential|signed out|removed|TUI-TURN-001/i.test(m.text)) {
+          mErrors.push(m.text);
+        }
+      },
+      onStreamDelta: (t) => {
+        mDeltas.push(t);
+      },
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onExit: () => {},
+    });
+    mCtrl.submit("first mistral message");
+    await vi.waitFor(
+      () => expect([...mDeltas, ...mMessages].join("\n")).toContain("turn-ok"),
+      { timeout: 15_000 },
+    );
+    const mHitsBeforeRemove = mHits.length;
+    expect(mHitsBeforeRemove).toBeGreaterThanOrEqual(1);
+
+    await provStore.removeAccount(acct.id);
+    mCtrl.submit("second mistral message");
+    await vi.waitFor(() => expect(mErrors.length).toBeGreaterThanOrEqual(1), { timeout: 15_000 });
+    expect(mHits.length).toBe(mHitsBeforeRemove);
+    mCtrl.stop();
+  }, 30_000);
+
+  it("never masks env filesystem paths, credential-free URLs, or plain dev identifiers on screen or approval cards", async () => {
+    const omegaHome = makeTempDir("omega-pr-c-env-safe-");
+    const nonSecrets = {
+      TLS_PRIVATE_KEY: "./certs/server-key.pem",
+      SSH_PRIVATE_KEY: "/home/dev/.ssh/id_ed25519",
+      OAUTH_TOKEN: "https://auth.example.com/oauth/token",
+      DB_PASSWORD: "my-local-development-db",
+      REDIS_PASSWORD: "redis_dev_01",
+    };
+    const urlWithCreds = "https://user:supersecretpass99@auth.example.com/oauth";
+    await knownSecretValues({
+      OMEGA_HOME: omegaHome,
+      ...nonSecrets,
+      AUTH_SECRET_URL: urlWithCreds,
+    });
+
+    for (const value of Object.values(nonSecrets)) {
+      expect(isSafeForLiveTerminalMasking(value), `should not mask ${value}`).toBe(false);
+    }
+    expect(isSafeForLiveTerminalMasking(urlWithCreds)).toBe(true);
+
+    expect(safeTuiText("openssl x509 -in ./certs/server-key.pem")).toContain("./certs/server-key.pem");
+    expect(safeTuiText("Using /home/dev/.ssh/id_ed25519 and https://auth.example.com/oauth/token")).toContain(
+      "https://auth.example.com/oauth/token",
+    );
+    expect(safeTuiText("db=my-local-development-db redis=redis_dev_01")).toBe(
+      "db=my-local-development-db redis=redis_dev_01",
+    );
+    expect(safeTuiText(`Leak ${urlWithCreds}`)).not.toContain("supersecretpass99");
+
+    const approvals: string[] = [];
+    const wrapped = safeTuiHandlers({
+      onMessage: () => {},
+      onStreamDelta: () => {},
+      onStreamEnd: () => {},
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: (req) => approvals.push(req.command),
+      onModelOptions: () => {},
+      onExit: () => {},
+    });
+    wrapped.onApproval({
+      id: "appr-paths",
+      command:
+        "openssl x509 -in ./certs/server-key.pem && ssh -i /home/dev/.ssh/id_ed25519 host && curl https://auth.example.com/oauth/token",
+      risk: "medium",
+    });
+    expect(approvals[0]).toContain("./certs/server-key.pem");
+    expect(approvals[0]).toContain("/home/dev/.ssh/id_ed25519");
+    expect(approvals[0]).toContain("https://auth.example.com/oauth/token");
+  });
+
+  it("preserves non-gateway provider keys in auth.json on /logout gateway", async () => {
+    const omegaHome = makeTempDir("omega-pr-c-gw-preserve-");
+    const workspace = makeTempDir("omega-pr-c-gw-preserve-ws-");
+    const env: NodeJS.ProcessEnv = { OMEGA_HOME: omegaHome };
+    const openaiKey = ["openai", "keep", "tui", "logout", "55667788"].join("-");
+    saveProviderCredential(
+      { provider: "openai", authMethod: "api_key", accessToken: openaiKey },
+      env,
+    );
+    saveGatewayAuth(
+      {
+        gatewayUrl: "https://gateway.example.com",
+        authMode: "device",
+        accessToken: ["gw", "tui", "logout", "99001122"].join("-"),
+        user: { id: "u1", email: "user@example.com", name: "User" },
+        org: { id: "o1", name: "Org", plan: "pro" },
+      },
+      env,
+    );
+
+    const invalidate = vi.fn(async () => ({ invalidatedActive: true }));
+    const inst = render(
+      React.createElement(ChatApp, {
+        controller: createStubController(invalidate),
+        initialStatus: makeInitialStatus({ vendor: "gateway" }),
+        workspaceRoot: workspace,
+        env,
+        initialSubmits: [{ text: "/logout gateway --yes" }],
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(loadGatewayAuth(env)).toBeUndefined();
+      expect(invalidate).toHaveBeenCalledWith(["gateway", "future-agi"]);
+    }, { timeout: 5_000 });
+    expect(getProviderCredential("openai", env)?.accessToken).toBe(openaiKey);
     inst.unmount();
   });
 });

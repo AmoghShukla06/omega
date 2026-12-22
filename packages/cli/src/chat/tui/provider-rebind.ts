@@ -1,4 +1,4 @@
-import { EchoModelProvider } from "@omega/core";
+import { EchoModelProvider, createProviderFromModel, resolveOneKeyGateway } from "@omega/core";
 import type {
   ModelProvider,
   OmegaAgent,
@@ -101,6 +101,13 @@ export function isTuiClaudeCodeBackend(vendor: string): boolean {
   return normalized === CLAUDE_CODE_BACKEND || normalized === "claude-sub" || normalized === "claude-subscription";
 }
 
+function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env["AGENTCC_BASE_URL"]?.trim()) return env;
+  const gwUrl = env["OMEGA_GATEWAY_URL"]?.trim();
+  if (!gwUrl) return env;
+  return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
+}
+
 export async function resolveTuiConnectProviderRebind(
   options: ResolveTuiConnectProviderRebindOptions,
 ): Promise<TuiProviderRebindResolution> {
@@ -118,6 +125,28 @@ export async function resolveTuiConnectProviderRebind(
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
   });
   if (!resolved.ok) {
+    const env = options.env ?? process.env;
+    const oneKeyEnv = withOneKeyGatewayUrl(env);
+    if (options.resolveBackend === undefined && resolveOneKeyGateway(oneKeyEnv).configured) {
+      try {
+        const provider = createProviderFromModel(`${options.vendor}:${options.model}`, {
+          env: oneKeyEnv,
+          ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+        });
+        return {
+          ok: true,
+          rebind: {
+            vendor: options.vendor,
+            model: options.model,
+            providerId: provider.id,
+            provider,
+            source: "connect",
+          },
+        };
+      } catch {
+        // Fall through to the Connect refusal below.
+      }
+    }
     return { ok: false, reason: resolved.reason };
   }
   return {
@@ -187,11 +216,16 @@ export async function resolveTuiProviderRebind(
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
   }
-  // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL or stored gateway auth).
+  // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL, stored gateway auth, or AGENTCC_API_KEY one-key gateway).
   if (options.vendor === "gateway") {
     const gatewayEnv = options.env ?? process.env;
     const storedGateway = !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
-    if (!gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined) {
+    const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
+    const oneKey =
+      !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined
+        ? resolveOneKeyGateway(oneKeyEnv)
+        : undefined;
+    if (!gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, reason: "The gateway backend needs OMEGA_MODEL_BASE_URL or a signed-in gateway session." };
     }
     const effectiveEnv: NodeJS.ProcessEnv = storedGateway !== undefined
@@ -200,7 +234,13 @@ export async function resolveTuiProviderRebind(
           OMEGA_MODEL_BASE_URL: gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
           OMEGA_MODEL_API_KEY: storedGateway.accessToken,
         }
-      : gatewayEnv;
+      : oneKey?.configured && oneKey.baseUrl !== undefined && oneKeyEnv["AGENTCC_API_KEY"]?.trim()
+        ? {
+            ...gatewayEnv,
+            OMEGA_MODEL_BASE_URL: oneKey.baseUrl,
+            OMEGA_MODEL_API_KEY: oneKeyEnv["AGENTCC_API_KEY"]!.trim(),
+          }
+        : gatewayEnv;
     const resolvedModel = resolveGatewayModelId(effectiveEnv, options.model.trim().replace(/^gateway[/:]/iu, ""));
     const gatewayContextWindow =
       options.workspaceRoot !== undefined || gatewayEnv.OMEGA_HOME !== undefined || gatewayEnv.HOME !== undefined
