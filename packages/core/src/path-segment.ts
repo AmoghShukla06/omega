@@ -18,8 +18,13 @@ export function pathSegment(value: string, label: string): string {
 
 /**
  * `projects/<project>/locations/<location>` for a Vertex AI URL, each one path segment. A domain-scoped project id
- * keeps its ":" (`example.com:my-project`).
+ * keeps its ":" (`example.com:my-project`). Tabs and line breaks are dropped first, as a URL parser drops them: a value
+ * read from a file often ends in one.
  */
 export function vertexPath(project: string, location: string): string {
-  return `projects/${pathSegment(project, "project").replaceAll("%3A", ":")}/locations/${pathSegment(location, "location")}`;
+  const [projectId, place] = [project, location].map((value) => value.replace(/[\t\n\r]/g, "")) as [
+    string,
+    string,
+  ];
+  return `projects/${pathSegment(projectId, "project").replaceAll("%3A", ":")}/locations/${pathSegment(place, "location")}`;
 }

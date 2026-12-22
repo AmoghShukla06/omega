@@ -543,10 +543,21 @@ describe("Vertex AI project and location", () => {
     for (const project of ["my-project-1", "example.com:my-project"])
       expect((await sentBy(call, project, "us-east1")).sent[0]).toBe(url.replace("P", project));
   });
+  it.each(calls.filter(([name]) => !name.startsWith("Anthropic")))(
+    "%s: a tab or line break is dropped, as a URL parser drops it",
+    async (name, url, call) => {
+      const places = name === "multimodal embedder" ? ["us-east1"] : ["us-east1", "us-east1\r\n"]; // it has its own pattern
+      for (const project of ["my-project-1\n", "my-project-1\r", "\tmy-project-1\r\n"])
+        for (const location of places) {
+          const { sent } = await sentBy(call, project, location);
+          expect(new URL(sent[0]!).href).toBe(url.replace("P", "my-project-1"));
+        }
+    },
+  );
   it.each(calls)(
     "%s: refuses a project or location that is no segment",
     async (_name, _url, call) => {
-      for (const bad of ["", ".", ".."])
+      for (const bad of ["", ".", "..", "\n", "..\r\n"])
         for (const [project, location] of [
           [bad, "us-east1"],
           ["my-project-1", bad],
