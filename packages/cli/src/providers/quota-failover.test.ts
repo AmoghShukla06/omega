@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { ModelProvider } from "@omega/core";
 import type { ProviderAccount } from "./account.js";
 import { decorateTurnError } from "../chat/auth-error-hint.js";
+import { createModelCallMeter, type ModelCallPricing } from "../chat/model-call-meter.js";
 import {
   availableQuotaAccounts,
   isCredentialQuotaExhaustion,
+  MAX_QUOTA_COOLDOWN_MS,
   quotaAccountsToTry,
   quotaExhaustedUntil,
   withQuotaAccountFallback,
@@ -168,18 +170,52 @@ describe("quota-aware provider accounts", () => {
     expect(second).toHaveBeenCalledTimes(2);
   });
 
-  it("tries the account whose cooldown ends first when every account is cooling down", () => {
+  it("tries accounts still cooling down last, the soonest reset first", () => {
+    const order = (accounts: readonly ProviderAccount[]) =>
+      quotaAccountsToTry(accounts, 1_000).map((item) => item.id);
+    expect(order([account("late", 9_000), account("soon", 3_000)])).toEqual(["soon", "late"]);
+    expect(order([account("late", 9_000), account("ready"), account("soon", 3_000)])).toEqual([
+      "ready",
+      "soon",
+      "late",
+    ]);
     expect(
-      quotaAccountsToTry([account("late", 9_000), account("soon", 3_000)], 1_000).map(
-        (item) => item.id,
-      ),
-    ).toEqual(["soon"]);
-    expect(
-      quotaAccountsToTry([account("late", 9_000), account("ready")], 1_000).map((item) => item.id),
+      order([{ ...account("revoked"), status: "revoked" as never }, account("ready")]),
     ).toEqual(["ready"]);
   });
 
-  it("tries the soonest account again once every account is out of credit, and reaches it after a top-up", async () => {
+  it("uses a topped-up account before its stored cooldown ends when the others are out of credit", async () => {
+    const markExhausted = vi.fn();
+    const spent = Object.assign(new Error("insufficient_quota"), { status: 429 });
+    const calls: string[] = [];
+    const fallback = withQuotaAccountFallback({
+      candidates: [
+        {
+          account: account("topped-up", Date.now() + 3_600_000),
+          provider: provider("model", async () => {
+            calls.push("topped-up");
+            return { content: "ok from topped-up" };
+          }),
+        },
+        {
+          account: account("ready"),
+          provider: provider("model", async () => {
+            calls.push("ready");
+            throw spent;
+          }),
+        },
+      ],
+      markExhausted,
+    });
+    await expect(fallback.generate(request)).resolves.toEqual({ content: "ok from topped-up" });
+    expect(calls).toEqual(["ready", "topped-up"]);
+    // It answered, so it is ready again and keeps its place as the first account.
+    await expect(fallback.generate(request)).resolves.toEqual({ content: "ok from topped-up" });
+    expect(calls).toEqual(["ready", "topped-up", "topped-up"]);
+    expect(markExhausted.mock.calls.map(([id]) => id)).toEqual(["ready"]);
+  });
+
+  it("asks every account again while all are out of credit, records each cooldown once, and recovers after a top-up", async () => {
     const markExhausted = vi.fn();
     let toppedUp = false;
     const calls = { a: 0, b: 0 };
@@ -197,28 +233,21 @@ describe("quota-aware provider accounts", () => {
       ],
       markExhausted,
     });
-    const first = await fallback.generate(request).catch((caught: unknown) => caught);
-    expect((first as Error).message).toBe("insufficient_quota (b)");
-    expect(markExhausted).toHaveBeenCalledTimes(2);
-
-    // Still out of credit: a provider is asked, its own diagnosis reaches the turn, and no cooldown is re-written.
-    const again = await fallback.generate(request).catch((caught: unknown) => caught);
-    expect(decorateTurnError((again as Error).message)).toContain("out of credit");
-    expect((again as Error).message).toMatch(/^insufficient_quota \((a|b)\)$/u);
-    expect(calls.a + calls.b).toBe(3);
-    expect(markExhausted).toHaveBeenCalledTimes(2);
-
+    for (const asked of [1, 2]) {
+      const error = await fallback.generate(request).catch((caught: unknown) => caught);
+      expect((error as Error).message).toMatch(/^insufficient_quota \((a|b)\)$/u);
+      expect(decorateTurnError((error as Error).message)).toContain("out of credit");
+      expect(calls).toEqual({ a: asked, b: asked });
+      expect(markExhausted).toHaveBeenCalledTimes(2);
+    }
     toppedUp = true;
-    await expect(fallback.generate(request)).resolves.toEqual({
-      content: expect.stringMatching(/^ok from (a|b)$/u),
-    });
     await expect(fallback.generate(request)).resolves.toEqual({
       content: expect.stringMatching(/^ok from (a|b)$/u),
     });
     expect(markExhausted).toHaveBeenCalledTimes(2);
   });
 
-  it("streams through the soonest account once every account is out of credit", async () => {
+  it("streams again after a top-up once every account is out of credit", async () => {
     let toppedUp = false;
     const streaming = (id: string): ModelProvider => ({
       id: "model",
@@ -251,21 +280,107 @@ describe("quota-aware provider accounts", () => {
     expect(markExhausted).toHaveBeenCalledTimes(2);
   });
 
-  it("reads a cooldown refusal as out of credit", () => {
-    // Every account cooling down with no provider error kept: the refusal itself must still read as credit.
-    expect(
-      isCredentialQuotaExhaustion({
-        message: "Provider account is out of credit until its quota resets.",
-      }),
-    ).toBe(true);
-    expect(
-      decorateTurnError("Provider account is out of credit until its quota resets."),
-    ).toContain("out of credit");
-  });
-
   it("uses the default cooldown when a provider gives no reset hint", () => {
     expect(quotaExhaustedUntil({ status: 429, message: "insufficient_quota" }, 10)).toBe(
       10 + 60 * 60 * 1000,
     );
+  });
+
+  it("caps the recorded cooldown, whatever reset the provider names", () => {
+    const year = 365 * 24 * 60 * 60 * 1000;
+    const spent = { status: 429, message: "insufficient_quota", retryAfterMs: year };
+    expect(quotaExhaustedUntil(spent, 10)).toBe(10 + MAX_QUOTA_COOLDOWN_MS);
+    expect(MAX_QUOTA_COOLDOWN_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it("gives a per-minute limit a short cooldown, and a daily limit the usual one", () => {
+    const gemini = (metric: string, rest = "") => ({
+      status: 429,
+      message: `429 You exceeded your current quota, please check your plan. Quota exceeded for metric: ${metric}${rest}`,
+    });
+    expect(quotaExhaustedUntil(gemini("GenerateRequestsPerMinutePerProject"), 0)).toBe(60_000);
+    expect(
+      quotaExhaustedUntil(gemini("GenerateRequestsPerMinute", " Please retry in 22.5s."), 0),
+    ).toBe(22_500);
+    expect(
+      quotaExhaustedUntil(gemini("GenerateRequestsPerDay", " Please retry in 22.5s."), 0),
+    ).toBe(60 * 60 * 1000);
+  });
+
+  it("reads Anthropic's low credit balance as an account out of credit", () => {
+    expect(
+      isCredentialQuotaExhaustion({
+        status: 400,
+        message: "400 Your credit balance is too low to access the Anthropic API.",
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("quota-aware provider accounts behind the call meter", () => {
+  // What the meter does to a chat's provider: rebuild it around each physical provider and price that by its id.
+  const usage = { inputTokens: 10, outputTokens: 5 };
+  const spent = () => Object.assign(new Error("insufficient_quota (first)"), { status: 429 });
+  function metered(first: ModelProvider, second: ModelProvider) {
+    const asked: ModelCallPricing[] = [];
+    const counted: (ModelCallPricing | undefined)[] = [];
+    const markExhausted = vi.fn();
+    const meter = createModelCallMeter({
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
+      beforeCall: (pricing) => asked.push(pricing),
+      onCall: (call) => counted.push(call),
+    });
+    const wrapped = meter.wrapProvider(
+      withQuotaAccountFallback({
+        candidates: [
+          { account: account("acct_first"), provider: first },
+          { account: account("acct_second"), provider: second },
+        ],
+        markExhausted,
+      }),
+    );
+    return { wrapped, asked, counted, markExhausted };
+  }
+
+  it("keeps the public model id and prices each account's call by it", async () => {
+    const { wrapped, asked, counted, markExhausted } = metered(
+      provider("gpt-4o", async () => {
+        throw spent();
+      }),
+      provider("gpt-4o", async () => ({ content: "ok", usage })),
+    );
+    expect(wrapped.id).toBe("gpt-4o");
+    await expect(wrapped.generate(request)).resolves.toMatchObject({ content: "ok" });
+    const lead = { providerId: "gpt-4o", model: "gpt-4o" };
+    expect(asked).toEqual([lead, lead]);
+    expect(counted).toEqual([expect.objectContaining(lead)]);
+    expect(counted[0]).not.toHaveProperty("otherProvider");
+    expect(markExhausted).toHaveBeenCalledWith("acct_first", expect.any(Number));
+  });
+
+  it("keeps the last account's own error and the streamed reply after the rebuild", async () => {
+    let toppedUp = false;
+    const streaming = (id: string): ModelProvider => ({
+      id: "gpt-4o",
+      supports: ["text"],
+      requestModel: "gpt-4o-wire",
+      generate: async () => {
+        throw Object.assign(new Error(`insufficient_quota (${id})`), { status: 429 });
+      },
+      async *stream() {
+        if (!toppedUp)
+          throw Object.assign(new Error(`insufficient_quota (${id})`), { status: 429 });
+        yield { kind: "model.stream.completed", response: { content: `ok from ${id}`, usage } };
+      },
+    });
+    const { wrapped, counted } = metered(streaming("first"), streaming("second"));
+    expect(wrapped.requestModel).toBe("gpt-4o-wire");
+    const failed = await wrapped.generate(request).catch((caught: unknown) => caught);
+    expect((failed as Error).message).toBe("insufficient_quota (second)");
+    toppedUp = true;
+    const events: unknown[] = [];
+    for await (const event of wrapped.stream!(request)) events.push(event);
+    expect(events).toHaveLength(1);
+    expect(counted).toHaveLength(1);
   });
 });

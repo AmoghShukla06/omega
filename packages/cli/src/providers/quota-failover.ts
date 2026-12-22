@@ -1,70 +1,45 @@
 /**
  * Same-provider credential failover for quota exhaustion.
  *
- * A provider account is deliberately gated in memory as soon as it returns a quota error. The
- * persistent callback records the same reset deadline in providers.json, so a new Omega process
- * starts with the exhausted account skipped until its reset instead of rediscovering the outage.
+ * An account that reports it is out of credit goes to the end of the chain until its reset, in this process and, through
+ * the persistent callback that records the deadline in providers.json, in the next one. It is still tried when no other
+ * account can answer, so an account topped up early is found without waiting for the reset.
  */
-import { ModelFallbackError, withModelFallbacks, type ModelProvider } from "@omega/core";
+import {
+  carryModelProviderDefaults,
+  keepInternalCallsOnGenerate,
+  ModelFallbackError,
+  modelProviderDeclaration,
+  OMEGA_MODEL_PROVIDER_PHYSICAL_MAP,
+  withModelFallbacks,
+  type ModelProvider,
+} from "@omega/core";
 import type { ProviderAccount } from "./account.js";
 import { ownField } from "../own-fields.js";
 
 /** A missing provider reset hint gets a bounded cooldown rather than a permanent lockout. */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
+/** The longest cooldown recorded, whatever reset the provider names: a plan can be renewed or topped up before it. */
+export const MAX_QUOTA_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+/** The cooldown for a per-minute limit reported without a wait of its own. */
+export const RATE_LIMIT_COOLDOWN_MS = 60 * 1000;
 
 // Explicit account-credit signals only. A bare "quota" or "usage limit" is also how per-minute rate limits read
 // (Gemini's "Quota exceeded for metric ... per minute"), and those must not cool an account down for an hour.
 const QUOTA_TEXT =
-  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|plan[_ -]?limit/iu;
-
-/** The refusal for an account still inside its quota cooldown; the chain moves past it to the next account. */
-class QuotaAccountCoolingDownError extends Error {
-  readonly status = 429;
-  constructor(readonly retryAfterMs: number) {
-    super("Provider account is out of credit until its quota resets.");
-    this.name = "QuotaAccountCoolingDownError";
-  }
-}
+  /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|credit balance is too low|plan[_ -]?limit/iu;
+// Gemini words its per-minute limit as a spent quota too; the metric it names, or the wait it asks for, tells them apart.
+const PER_MINUTE_TEXT = /per[ _-]?(?:second|minute)/iu;
+const PER_DAY_TEXT = /per[ _-]?(?:day|week|month)/iu;
+const RETRY_IN_TEXT = /retry in (\d{1,6}(?:\.\d{1,9})?) ?s/iu;
 
 export interface QuotaAccountProvider {
   readonly account: ProviderAccount;
   readonly provider: ModelProvider;
 }
 
-/** True for an account-level quota/credit exhaustion, not a temporary burst rate limit. */
-export function isCredentialQuotaExhaustion(error: unknown): boolean {
-  const entries: unknown[] = [error];
-  const seen = new Set<object>();
-  for (let index = 0; index < entries.length && index < 8; index += 1) {
-    const entry = entries[index];
-    if (entry === null || (typeof entry !== "object" && typeof entry !== "function")) continue;
-    if (seen.has(entry)) continue;
-    seen.add(entry);
-    const record = entry as {
-      message?: unknown;
-      status?: unknown;
-      cause?: unknown;
-      errors?: unknown;
-    };
-    const message = typeof record.message === "string" ? record.message : "";
-    const recordStatus = ownField(record, "status");
-    const status = typeof recordStatus === "number" ? recordStatus : undefined;
-    if (entry instanceof QuotaAccountCoolingDownError || QUOTA_TEXT.test(message) || status === 402)
-      return true;
-    if (record.cause !== undefined) entries.push(record.cause);
-    if (Array.isArray(record.errors)) entries.push(...record.errors.slice(0, 8));
-  }
-  return false;
-}
-
-/** Compute the persisted cooldown from provider retry metadata, falling back to one hour. */
-export function quotaExhaustedUntil(error: unknown, now = Date.now()): number {
-  const retryAfterMs = findRetryAfterMs(error);
-  const delay = retryAfterMs === undefined ? DEFAULT_QUOTA_COOLDOWN_MS : retryAfterMs;
-  return now + Math.max(0, delay);
-}
-
-function findRetryAfterMs(error: unknown): number | undefined {
+/** `error` with the causes and aggregated errors under it, nearest first and bounded. */
+function errorEntries(error: unknown): readonly object[] {
   const pending: unknown[] = [error];
   const seen = new Set<object>();
   for (let index = 0; index < pending.length && index < 8; index += 1) {
@@ -72,29 +47,63 @@ function findRetryAfterMs(error: unknown): number | undefined {
     if (entry === null || (typeof entry !== "object" && typeof entry !== "function")) continue;
     if (seen.has(entry)) continue;
     seen.add(entry);
-    const retryAfterMs = (entry as { retryAfterMs?: unknown }).retryAfterMs;
-    if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs >= 0)
-      return retryAfterMs;
-    const cause = (entry as { cause?: unknown }).cause;
+    const { cause, errors } = entry as { cause?: unknown; errors?: unknown };
     if (cause !== undefined) pending.push(cause);
+    if (Array.isArray(errors)) pending.push(...errors.slice(0, 8));
   }
-  return undefined;
+  return [...seen];
+}
+
+function messageOf(entry: object): string {
+  const message = (entry as { message?: unknown }).message;
+  return typeof message === "string" ? message : "";
+}
+
+/** True for an account-level quota/credit exhaustion, not a temporary burst rate limit. */
+export function isCredentialQuotaExhaustion(error: unknown): boolean {
+  return errorEntries(error).some(
+    (entry) =>
+      QUOTA_TEXT.test(messageOf(entry)) ||
+      ownField(entry as { status?: unknown }, "status") === 402,
+  );
+}
+
+/** The persisted cooldown's end: the provider's own wait, else a minute for a per-minute limit and an hour otherwise. */
+export function quotaExhaustedUntil(error: unknown, now = Date.now()): number {
+  const delay = retryAfterMs(error) ?? DEFAULT_QUOTA_COOLDOWN_MS;
+  return now + Math.min(MAX_QUOTA_COOLDOWN_MS, Math.max(0, delay));
+}
+
+function retryAfterMs(error: unknown): number | undefined {
+  const entries = errorEntries(error);
+  for (const entry of entries) {
+    const stated = (entry as { retryAfterMs?: unknown }).retryAfterMs;
+    if (typeof stated === "number" && Number.isFinite(stated) && stated >= 0) return stated;
+  }
+  const messages = entries.map(messageOf);
+  // A daily limit can also say "retry in 12s"; its account is spent for longer than that.
+  if (messages.some((message) => PER_DAY_TEXT.test(message))) return undefined;
+  for (const message of messages) {
+    const seconds = RETRY_IN_TEXT.exec(message)?.[1];
+    if (seconds !== undefined) return Math.ceil(Number(seconds) * 1000);
+  }
+  return messages.some((message) => PER_MINUTE_TEXT.test(message))
+    ? RATE_LIMIT_COOLDOWN_MS
+    : undefined;
 }
 
 /**
- * The accounts to try for one request: every account out of its cooldown, in the store's default-first order, or,
- * when all of them are cooling down, the one whose reset comes first, so a request is never refused unseen.
+ * The accounts to try for one request: every account out of its cooldown, in the store's default-first order, then the
+ * ones still cooling down, soonest reset first, so an account topped up early answers before the request is refused.
  */
 export function quotaAccountsToTry(
   accounts: readonly ProviderAccount[],
   now = Date.now(),
 ): readonly ProviderAccount[] {
-  const ready = availableQuotaAccounts(accounts, now);
-  if (ready.length > 0) return ready;
-  const soonest = accounts
-    .filter((account) => account.status === "active" || account.status === "unverified")
-    .sort((a, b) => (a.quotaExhaustedUntil ?? 0) - (b.quotaExhaustedUntil ?? 0))[0];
-  return soonest === undefined ? [] : [soonest];
+  const usable = accounts.filter(
+    (account) => account.status === "active" || account.status === "unverified",
+  );
+  return readyFirst(usable, (account) => account.quotaExhaustedUntil ?? 0, now);
 }
 
 /** Accounts that can be tried now, preserving the provider store's default-first order. */
@@ -109,14 +118,29 @@ export function availableQuotaAccounts(
   );
 }
 
+function readyFirst<T>(items: readonly T[], until: (item: T) => number, now: number): readonly T[] {
+  return [
+    ...items.filter((item) => until(item) <= now),
+    ...items.filter((item) => until(item) > now).sort((a, b) => until(a) - until(b)),
+  ];
+}
+
 export interface QuotaAccountFallbackOptions {
   readonly candidates: readonly QuotaAccountProvider[];
   readonly markExhausted: (accountId: string, until: number) => void | Promise<void>;
 }
 
+/** One account of the chain. `cooldown` is shared by every rebuild of the chain around its physical providers. */
+interface ChainAccount {
+  readonly accountId: string;
+  readonly cooldown: { until: number };
+  readonly provider: ModelProvider;
+}
+
 /**
- * Build one provider that tries each eligible account in order. The external id remains the primary
- * model id; account ids are internal to the fallback chain and never reach provider error text.
+ * Build one provider that tries each account in order. Its id is the primary's model id, and so is the id of every
+ * account's provider that {@link OMEGA_MODEL_PROVIDER_PHYSICAL_MAP} hands out, so a meter prices each account's call by
+ * that model. Account ids stay inside one request's chain and never reach provider error text.
  * A single account is returned as it is: with nothing to rotate to, its own error reaches the user
  * and no cooldown is recorded.
  */
@@ -124,106 +148,120 @@ export function withQuotaAccountFallback(options: QuotaAccountFallbackOptions): 
   if (options.candidates.length === 0)
     throw new Error("Cannot build a quota fallback with no accounts.");
   if (options.candidates.length === 1) return options.candidates[0]!.provider;
-  const states = options.candidates.map((candidate) => ({
-    accountId: candidate.account.id,
-    until: 0,
-    // The account's last own provider error, reported when a request is refused only by cooldowns.
-    lastError: undefined as unknown,
-    providerId: `${candidate.provider.id}\u001f${candidate.account.id}`,
-    provider: candidate.provider,
-  }));
-  const byProviderId = new Map(states.map((state) => [state.providerId, state]));
-  const soonestCoolingState = () =>
-    states.reduce((soonest, state) => (state.until < soonest.until ? state : soonest));
-  const gated = states.map((state) => {
-    const provider = state.provider;
-    const gate = (): void => {
-      const now = Date.now();
-      if (state.until <= now) return;
-      // Every account cooling down: the one whose reset comes first is still tried, so a topped-up
-      // account is found instead of every request being refused unseen until the cooldowns lapse.
-      if (states.every((other) => other.until > now) && soonestCoolingState() === state) return;
-      throw new QuotaAccountCoolingDownError(state.until - now);
-    };
-    const succeeded = (): void => {
-      state.until = 0;
-      state.lastError = undefined;
-    };
-    return {
-      ...provider,
-      id: state.providerId,
-      generate: async (request: Parameters<ModelProvider["generate"]>[0]) => {
-        gate();
-        const response = await provider.generate(request);
-        succeeded();
-        return response;
-      },
-      ...(provider.stream !== undefined
-        ? {
-            async *stream(request: Parameters<NonNullable<ModelProvider["stream"]>>[0]) {
-              gate();
-              yield* provider.stream!(request);
-              succeeded();
-            },
-          }
-        : {}),
-    } as ModelProvider;
-  });
-  const composite = withModelFallbacks(gated[0]!, gated.slice(1), {
-    shouldFallback: isCredentialQuotaExhaustion,
-    onFailure: ({ providerId, error }) => {
-      const state = byProviderId.get(providerId);
-      // A refusal by the gate is not a provider answer: it neither extends nor re-persists the cooldown.
-      if (state === undefined || error instanceof QuotaAccountCoolingDownError) return;
-      state.lastError = error;
-      if (!isCredentialQuotaExhaustion(error)) return;
-      // An account already cooling down (the soonest one, tried again) keeps its reset and its persisted record.
-      if (state.until > Date.now()) return;
-      state.until = quotaExhaustedUntil(error);
-      void Promise.resolve(options.markExhausted(state.accountId, state.until)).catch(
-        () => undefined,
-      );
-    },
-  });
-  // withModelFallbacks takes its public id from the primary. Restore the route's original model id
-  // after using internal ids to identify each account in the failure callback.
-  Object.defineProperty(composite, "id", {
-    value: options.candidates[0]!.provider.id,
-    writable: true,
-    configurable: true,
-    enumerable: true,
-  });
-  // When every account fails, report the last provider's own error ("out of credit", its status), not the chain's
-  // generic aggregate, so the turn's diagnosis still reads it.
-  const generate = composite.generate;
-  composite.generate = async (request) => {
-    try {
-      return await generate(request);
-    } catch (error) {
-      throw lastAccountError(error, states);
-    }
-  };
-  const stream = composite.stream;
-  if (stream !== undefined) {
-    composite.stream = async function* (request) {
-      try {
-        yield* stream(request);
-      } catch (error) {
-        throw lastAccountError(error, states);
-      }
-    };
-  }
-  return composite;
+  return accountChain(
+    options.candidates.map(({ account, provider }) => ({
+      accountId: account.id,
+      cooldown: { until: account.quotaExhaustedUntil ?? 0 },
+      provider,
+    })),
+    options.markExhausted,
+  );
 }
 
-function lastAccountError(
-  error: unknown,
-  states: readonly { readonly lastError: unknown }[],
-): unknown {
-  if (!(error instanceof ModelFallbackError)) return error;
-  const errors = error.failures.map((failure) => failure.error);
-  const providerErrors = errors.filter((entry) => !(entry instanceof QuotaAccountCoolingDownError));
-  // Refused only by cooldowns: the accounts' own last errors still say why (out of credit, and its status).
-  const remembered = states.map((state) => state.lastError).filter((entry) => entry !== undefined);
-  return providerErrors.at(-1) ?? remembered.at(-1) ?? errors.at(-1) ?? error;
+function accountChain(
+  accounts: readonly ChainAccount[],
+  markExhausted: QuotaAccountFallbackOptions["markExhausted"],
+): ModelProvider {
+  const primary = accounts[0]!.provider;
+  const chain = (): ModelProvider => requestChain(accounts, markExhausted);
+  const composite: ModelProvider = {
+    id: primary.id,
+    get supports() {
+      return primary.supports;
+    },
+    get toolResultMedia() {
+      return primary.toolResultMedia;
+    },
+    // Every account serves the same model over the same route, so the primary's claims hold for all of them.
+    ...modelProviderDeclaration(primary),
+    ...(primary.honorsMaxOutputTokens !== undefined
+      ? { honorsMaxOutputTokens: primary.honorsMaxOutputTokens }
+      : {}),
+    ...(primary.hardBudget !== undefined ? { hardBudget: primary.hardBudget } : {}),
+    ...(primary.billing !== undefined ? { billing: primary.billing } : {}),
+    ...(primary.smokeContract !== undefined ? { smokeContract: primary.smokeContract } : {}),
+    ...(primary.countTokens !== undefined
+      ? { countTokens: primary.countTokens.bind(primary) }
+      : {}),
+    [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) =>
+      accountChain(
+        accounts.map((account) => ({ ...account, provider: map(account.provider) })),
+        markExhausted,
+      ),
+    async generate(request) {
+      try {
+        return await chain().generate(request);
+      } catch (error) {
+        throw lastAccountError(error);
+      }
+    },
+    ...(primary.stream !== undefined
+      ? {
+          async *stream(request: Parameters<NonNullable<ModelProvider["stream"]>>[0]) {
+            try {
+              yield* chain().stream!(request);
+            } catch (error) {
+              throw lastAccountError(error);
+            }
+          },
+        }
+      : {}),
+  };
+  carryModelProviderDefaults(primary, composite);
+  return keepInternalCallsOnGenerate(primary, composite);
+}
+
+/** The chain for one request, in the order the cooldowns give now. Only its ids carry the account, for `onFailure`. */
+function requestChain(
+  accounts: readonly ChainAccount[],
+  markExhausted: QuotaAccountFallbackOptions["markExhausted"],
+): ModelProvider {
+  const members = readyFirst(accounts, (account) => account.cooldown.until, Date.now()).map(
+    (account) => ({ account, provider: chainMember(account) }),
+  );
+  return withModelFallbacks(
+    members[0]!.provider,
+    members.slice(1).map((member) => member.provider),
+    {
+      shouldFallback: isCredentialQuotaExhaustion,
+      onFailure: ({ providerId, error }) => {
+        const account = members.find((member) => member.provider.id === providerId)?.account;
+        // An account already cooling down, tried because no other could answer, keeps its reset and persisted record.
+        if (account === undefined || account.cooldown.until > Date.now()) return;
+        account.cooldown.until = quotaExhaustedUntil(error);
+        void Promise.resolve(markExhausted(account.accountId, account.cooldown.until)).catch(
+          () => undefined,
+        );
+      },
+    },
+  );
+}
+
+function chainMember({ accountId, cooldown, provider }: ChainAccount): ModelProvider {
+  return {
+    id: `${provider.id}\u001f${accountId}`,
+    supports: provider.supports,
+    ...(provider.toolResultMedia !== undefined
+      ? { toolResultMedia: provider.toolResultMedia }
+      : {}),
+    ...modelProviderDeclaration(provider),
+    async generate(request) {
+      const response = await provider.generate(request);
+      cooldown.until = 0;
+      return response;
+    },
+    ...(provider.stream !== undefined
+      ? {
+          async *stream(request: Parameters<NonNullable<ModelProvider["stream"]>>[0]) {
+            yield* provider.stream!(request);
+            cooldown.until = 0;
+          },
+        }
+      : {}),
+  };
+}
+
+/** When every account fails: the last one's own error ("out of credit", its status), not the chain's aggregate. */
+function lastAccountError(error: unknown): unknown {
+  return error instanceof ModelFallbackError ? (error.failures.at(-1)?.error ?? error) : error;
 }
