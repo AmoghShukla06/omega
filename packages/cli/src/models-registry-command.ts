@@ -32,7 +32,7 @@ import { isConnectVendor } from "./connect/store.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { CONNECT_VENDORS } from "./connect/backend.js";
 import { loadCustomProviders } from "./chat/custom-providers/load.js";
-import { regExpTest } from "./own-fields.js";
+import { regExpReplace, regExpTest } from "./own-fields.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { isEnvironmentVariableName } from "./environment-variable-name.js";
 import {
@@ -50,6 +50,7 @@ import {
   loadModelRegistry,
   modelKey,
   openOverlayForEdit,
+  overlayUseOfStoredKey,
   readOverlayFile,
   writeOverlay,
   type CompactionSettings,
@@ -1148,15 +1149,24 @@ async function settleStoredKey(
   const kept = (why: string): SettledKey => ({ removed: false, kept: { account: account.id, why } });
   const howToDelete = `omega providers remove ${account.id} deletes it`;
   if (layer === "project") {
-    const own = readOverlayFile("global", locationOf(io)).doc?.providers?.[id]?.auth;
-    return own !== undefined && "credential" in own && own.credential === account.id
-      ? kept(`your own provider ${id} uses it`)
-      : kept(`a project's entry only names a key; ${howToDelete}`);
+    const own = readOverlayFile("global", locationOf(io)).path;
+    const use = overlayUseOfStoredKey(path.dirname(own), id, account.id);
+    if (use === "used") return kept(`your own provider ${id} uses it`);
+    if (use === "unreadable")
+      return kept(
+        `your own ${printedText(own)} could not be read, so your own provider ${id} may still use it (omega models validate)`,
+      );
+    return kept(`a project's entry only names a key; ${howToDelete}`);
   }
   const owner = account.meta?.overlayPath;
   if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath))
     return kept(`it was stored for ${owner}; ${howToDelete}`);
   return { removed: await store.removeAccount(account.id) };
+}
+
+/** A path or an error's text on a terminal line: no control, bidi or invisible characters. */
+function printedText(text: string): string {
+  return regExpReplace(text, /[\p{C}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ");
 }
 
 function keptKeyLine({ account, why }: NonNullable<SettledKey["kept"]>): string {

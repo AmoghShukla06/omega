@@ -35,6 +35,7 @@ import {
   chmodSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
@@ -893,12 +894,43 @@ export function parseOverlayText(
   }
 }
 
+/**
+ * Whether the model registry in `dir` says that its provider `id` uses the stored key `account`: "unreadable" when that
+ * cannot be told, "missing" when there is no file. For what a command says about a key before anyone deletes it.
+ */
+export function overlayUseOfStoredKey(
+  dir: string,
+  id: string,
+  account: string,
+): "used" | "unused" | "missing" | "unreadable" {
+  const file = readOverlayIn(dir, "global");
+  if (file.errors.length > 0) return "unreadable";
+  if (!file.exists) {
+    try {
+      // A folder that may not be looked into has no visible file either.
+      return readdirSync(dir).some((name) => MODEL_REGISTRY_FILE_NAMES.some((own) => own === name))
+        ? "unreadable"
+        : "missing";
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      return code === "ENOENT" || code === "ENOTDIR" ? "missing" : "unreadable";
+    }
+  }
+  const auth = file.doc?.providers?.[id]?.auth;
+  return auth !== undefined && "credential" in auth && auth.credential === account
+    ? "used"
+    : "unused";
+}
+
 /** Read one layer's file (or report its absence). Never throws. */
 export function readOverlayFile(
   layer: OverlayLayer,
   options: OverlayLocationOptions = {},
 ): OverlayFileState {
-  const dir = overlayDirectory(layer, options);
+  return readOverlayIn(overlayDirectory(layer, options), layer);
+}
+
+function readOverlayIn(dir: string, layer: OverlayLayer): OverlayFileState {
   const present = MODEL_REGISTRY_FILE_NAMES.filter((name) => statKey(path.join(dir, name)) !== "-");
   if (present.length === 0) {
     return {
