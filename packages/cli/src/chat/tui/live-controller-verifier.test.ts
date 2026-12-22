@@ -109,7 +109,32 @@ afterEach(async () => {
   }
 });
 
-async function runOneTurn(provider: RefutingSkepticProvider, prompt: string) {
+/** Edits a file, then answers; the skeptic's call never answers and ends only when its signal aborts. */
+class HangingSkepticProvider extends RefutingSkepticProvider {
+  skepticSignal: AbortSignal | undefined;
+  callsAfterAbort = 0;
+
+  constructor() {
+    super("file_write", "Added the line to notes.txt.");
+  }
+
+  override async generate(request: ModelRequest): Promise<ModelResponse> {
+    if (this.skepticSignal?.aborted === true) this.callsAfterAbort += 1;
+    if (request.agent.id !== SKEPTIC_ID) return super.generate(request);
+    this.skepticCalls += 1;
+    this.skepticSignal = request.signal ?? new AbortController().signal;
+    return new Promise((_resolve, reject) => {
+      this.skepticSignal!.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    });
+  }
+
+  override async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (this.skepticSignal?.aborted === true) this.callsAfterAbort += 1;
+    yield* super.stream(request);
+  }
+}
+
+async function startTurn(provider: RefutingSkepticProvider, prompt: string) {
   const workspaceRoot = await createGitTestWorkspace("omega-tui-verifier-");
   const c = collector();
   const controller = createLiveTuiController({
@@ -127,6 +152,11 @@ async function runOneTurn(provider: RefutingSkepticProvider, prompt: string) {
   await controller.start(c.handlers);
   controller.setWorkflowMode?.("direct");
   controller.submit(prompt);
+  return { c, workspaceRoot, controller };
+}
+
+async function runOneTurn(provider: RefutingSkepticProvider, prompt: string) {
+  const { c, workspaceRoot } = await startTurn(provider, prompt);
   await vi.waitFor(() => {
     expect(c.status.some((status) => status.settledTurn === true)).toBe(true);
   }, { timeout: 20_000 });
@@ -165,5 +195,19 @@ describe("TUI turns and the interactive adversarial verifier", () => {
     expect(transcript).toContain("The README is empty.");
     expect(transcript).not.toContain("could not confirm");
     expect(transcript).not.toContain("Message failed");
+  }, 60_000);
+
+  it("stops the skeptic's model call when the user interrupts the turn", async () => {
+    const provider = new HangingSkepticProvider();
+    const { c, controller } = await startTurn(provider, "add a hello line to notes.txt");
+    await vi.waitFor(() => expect(provider.skepticCalls).toBe(1), { timeout: 20_000 });
+
+    await controller.interrupt();
+    await vi.waitFor(() => expect(provider.skepticSignal?.aborted).toBe(true), { timeout: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    // Nothing is asked after the stop: no repair round and no second check.
+    expect([provider.skepticCalls, provider.callsAfterAbort]).toEqual([1, 0]);
+    expect(c.messages.map((message) => message.text).join("\n")).not.toContain("independent check");
   }, 60_000);
 });

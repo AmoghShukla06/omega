@@ -771,7 +771,7 @@ function bindChatRuntimeRunSignal(
   const runtime = app.runtime;
   const run = runtime.run.bind(runtime);
   runtime.run = ((agent, input, runOptions) => activeRunSignal.run(
-    input.signal,
+    input.signal ?? runOptions?.signal, // both chat surfaces pass theirs in the run options
     () => activeRunIdentity.run(
       { input, signal: input.signal ?? runOptions?.signal },
       () => withGatewayRunBilling(() => run(agent, input, runOptions)), // each run's gateway calls priced as its own
