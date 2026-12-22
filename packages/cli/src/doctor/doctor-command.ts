@@ -50,7 +50,7 @@ function readJsonFile(file: string): DoctorJsonFile {
     }
     return { exists: true, parseError: "not a JSON object" };
   } catch (error) {
-    return { exists: true, parseError: error instanceof Error ? error.message : String(error) };
+    return { exists: true, parseError: jsonReadErrorText(error) };
   }
 }
 
@@ -330,7 +330,7 @@ async function runDoctorMachineOrServer(
 
 const TOKEN_FILE_VARIABLE = "OMEGA_RUNS_TOKEN_FILE";
 
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { jsonReadErrorText } from "../json-read-error.js";
 import { UsageError } from "../runs-remote.js";
 import { formatServerReport, runServerChecks, splitServerArguments, timeoutSeconds, type ServerArguments } from "./server-checks.js";
 

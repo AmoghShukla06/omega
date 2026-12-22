@@ -108,7 +108,7 @@
       "packages/cli/src/connect/providers.ts:130-495": [{ "text": "export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {", "sha": "22a38209974c" }],
       "packages/cli/src/connect/setup-provider-flag.ts:33-120": [{ "text": "export function setupProviderFlag(args: readonly string[]): SetupProviderFlag {", "sha": "36e22d75dd02" }],
       "packages/cli/src/connect/store.ts:132-135": [{ "text": "const STORE_FILE = \"connect.json\";", "sha": "e861d0a6ff32" }],
-      "packages/cli/src/connect/store.ts:341-365": [{ "text": "/**", "sha": "5afcc20f380e" }],
+      "packages/cli/src/connect/store.ts:341-365": [{ "text": "/**", "sha": "0c4cc1beb5cd" }],
       "packages/cli/src/connect/store.ts:593-596": [{ "text": "/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */", "sha": "76f4059bc2c6" }, { "text": "/** OAuth credentials for Anthropic are valid subscription credentials imported from Claude Code or OAuth login. */", "sha": "76f4059bc2c6" }],
       "packages/cli/src/connect/store.ts:598-603": [{ "text": "/** Whether the store holds a credential Omega can use. */", "sha": "d201fed2db99" }],
       "packages/cli/src/connect/vendor-argument.ts:96-115": [{ "text": "/**", "sha": "6ed0547afabb" }],

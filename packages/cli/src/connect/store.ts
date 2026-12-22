@@ -261,7 +261,7 @@ export class OmegaConnectStore {
       }
       throw error;
     }
-    return parseConfig(raw);
+    return parseConfig(raw, this.file);
   }
 
   /** Persist the config atomically (temp file 0600 → rename) inside a 0700 dir. */
@@ -351,7 +351,7 @@ export class OmegaConnectStore {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
         throw error;
       }
-      const parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
+      const parsed = parseStoreText(raw, this.file) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
         !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
@@ -507,8 +507,8 @@ function serializeConfig(config: ConnectConfig): string {
 }
 
 /** Parse on-disk JSON into a config, wrapping every secret field in a RedactedSecret. */
-function parseConfig(raw: string): ConnectConfig {
-  const parsed = JSON.parse(raw) as {
+function parseConfig(raw: string, file: string): ConnectConfig {
+  const parsed = parseStoreText(raw, file) as {
     version?: number;
     tosAcknowledged?: boolean;
     tosAcknowledgedAt?: string;
@@ -615,4 +615,13 @@ function credentialStateMatches(current: ConnectConfig, expected: ConnectConfig,
     return serializeConfig({ ...config, credentials: credential === undefined ? {} : { [vendor]: credential } });
   };
   return state(current) === state(expected);
+}
+
+/** The store file as JSON. One that does not parse is named without the parser's message, which quotes the file. */
+function parseStoreText(raw: string, file: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`Could not read ${file}: it is not valid JSON. Fix or remove the file to recover.`);
+  }
 }

@@ -16,7 +16,7 @@ import {
 } from "../connect/store.js";
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
 import type { ChatProfileSelection } from "./types.js";
-import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js"; import { jsonReadErrorText } from "../json-read-error.js";
 
 export interface ChatMcpServerConfig {
   readonly name: string;
@@ -220,7 +220,7 @@ function readJsonFileWithDiagnostics(
       }]
     };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = jsonReadErrorText(error);
     return {
       raw: undefined,
       diagnostics: [{

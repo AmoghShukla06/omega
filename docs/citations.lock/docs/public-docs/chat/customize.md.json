@@ -5,7 +5,7 @@
     "docs/public-docs/chat/customize.md": {
       "packages/cli/src/chat-command.ts:2384": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/chat/config.ts:1181-1209": [{ "text": "function pickChatTerminalPreferencesConfig(raw: unknown): ChatTerminalPreferencesConfig | undefined {", "sha": "9ed4214ea141" }],
-      "packages/cli/src/chat/config.ts:201-234": [{ "text": "function readJsonFileWithDiagnostics(", "sha": "a5b86e7c83d3" }],
+      "packages/cli/src/chat/config.ts:201-234": [{ "text": "function readJsonFileWithDiagnostics(", "sha": "3a8744ffd2bc" }],
       "packages/cli/src/chat/config.ts:321-454": [{ "text": "export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {", "sha": "295866ba0a40" }],
       "packages/cli/src/chat/config.ts:461-463": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "e52b4a5e733f" }],
       "packages/cli/src/chat/config.ts:461-619": [{ "text": "/** Absolute path of the user-scope chat config (`<omega home>/config.json`, honoring `OMEGA_HOME`). */", "sha": "361950e894ff" }],

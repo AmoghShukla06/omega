@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { API_KEY_ENV, CONNECT_VENDORS, vendorForBackend } from "../connect/backend.js";
 import { connectStorePath, isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
+import { jsonReadErrorText } from "../json-read-error.js";
 import type {
   ChatSetupSmoke,
   ChatSetupSmokeCheck
@@ -57,7 +58,7 @@ export async function inspectSetupStoredCredentials(
       backends: vendors
     };
   } catch (error) {
-    return credentialStoreFailure(`credential store metadata is unreadable: ${safeErrorMessage(error)}`);
+    return credentialStoreFailure(`credential store metadata is unreadable: ${redactCredentialLikeText(jsonReadErrorText(error))}`);
   }
 }
 

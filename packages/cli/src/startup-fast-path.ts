@@ -11,7 +11,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } fr
 import os from "node:os";
 import path from "node:path";
 import { redactPreview } from "./connect/redacted-secret.js";
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { jsonReadErrorText } from "./json-read-error.js";
 
 export interface FastPathIo {
   readonly stdout: { write(chunk: string): boolean };
@@ -311,7 +311,7 @@ function readJsonFileChecked(
     }
     return { error: "not a JSON object" };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = jsonReadErrorText(err);
     return { error: detail.slice(0, 120) };
   } finally {
     try {
