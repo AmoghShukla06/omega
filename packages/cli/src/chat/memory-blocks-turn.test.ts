@@ -165,7 +165,9 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // TTY, so its requests carry no "# Interactive turns" block. These bytes with that block put back into both requests hash to 21a7cee2.
 // Re-recorded (was 5b0e7250) on the base request main sends today, with the browser state canonical too; it still
 // carries no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "08f80ceb5d810210ee7cfd8c004d7789480cdb33a644df8400631fe50fed239f";
+// Re-recorded (was 08f80ceb) once the chat got `create_visualization` and names video transcripts among the tools it
+// loads on demand, which cuts the end of that list to a count. Nothing else in the requests changed; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "fd4cfdad7ad227843d77f16c67d8da57a51a1c5e50d03eaa12b70005a733cbc4";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

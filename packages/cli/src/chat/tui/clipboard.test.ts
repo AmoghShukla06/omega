@@ -131,6 +131,7 @@ describe("readSystemClipboard (I6)", () => {
     expect(await readSystemClipboard({
       run,
       platform: "win32",
+      env: {},
       imageTargetPath: "C:\\Temp\\shot.png",
       writeFile: async (_path, data) => { writes.push(data); },
     })).toEqual({ kind: "image", path: "C:\\Temp\\shot.png" });
