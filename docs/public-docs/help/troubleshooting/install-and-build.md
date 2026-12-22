@@ -55,6 +55,22 @@ npm install -g pnpm@10.12.1
 
 </details>
 
+## `npm error code ENOTEMPTY` from `npm i -g @future-agi/omega`
+
+**What you see.** `npm i -g @future-agi/omega` stops with `npm error code ENOTEMPTY` and `npm error syscall rename`, each time you run it.
+
+**Why.** An earlier `npm i -g` failed part way, for example on a full disk. It left the old copy beside the package, in a folder named `.omega-` and eight characters, and npm cannot move the installed copy to that name again. `omega update` works with the folder there and removes it once it is an hour old. It leaves a newer one, because an npm that is still running may own it.
+
+**Fix.** Check that no npm is running, then remove the folders with `rm -rf "$(npm root -g)"/@future-agi/.omega-*` and install again.
+
+**Related:** [Upgrading](../upgrading.md)
+
+<details><summary>Source</summary>
+
+`npmRetiredPath` and `clearLeftovers` in `packages/cli/src/update/staged-install.ts`.
+
+</details>
+
 ## A workspace command says it is not built
 
 **What you see.** `pnpm exec omega --version` (or another workspace command) exits 1 and says: `Omega command is not built. Run "pnpm build" from the Omega workspace root, then retry.`
