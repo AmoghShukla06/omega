@@ -19,7 +19,7 @@ import {
   CHAT_BACKGROUND_ARTIFACT_PROVENANCE_PROTOCOL,
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
-} from "./session-controls.js";
+} from "./session-controls.js"; import { CHAT_DIFF_LEFT_OUT } from "./diff-exclusions.js";
 
 export const BACKGROUND_LANE_PROTOCOL = "omega-chat-background-lane/v0";
 
@@ -1029,7 +1029,7 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
             : []),
           `Status:\n${artifact.worktree.status ?? "(clean)"}`,
           `Diff stat:\n${artifact.worktree.diffStat ?? "(none)"}`,
-          `Diff excerpt:\n${artifact.worktree.diffSummary ?? "(none)"}`
+          `Diff excerpt (changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}):\n${artifact.worktree.diffSummary ?? "(none)"}`
         ]
       : []),
     "",

@@ -258,7 +258,7 @@ Agents can bring different tools under existing names. The app registry retains 
 
 <details><summary>Source</summary>
 
-The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:528-531`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3124`, `packages/core/src/models.ts:3237-3251`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1644-1656`, `packages/core/src/models.ts:5285-5293`, `packages/core/src/models.ts:10336-10341`).
+The app registers each tool once and throws on a different tool under a taken name (`packages/core/src/framework-tool-registration.ts:17-30`); `registerAgent` throws only for a name from the app's `tools` or a clash inside the agent, otherwise keeps the first in the registry, and records the tools the agent brought (`packages/core/src/framework.ts:1785-1824`), which its app runs and the workflow steps that name it scope over the registry (`packages/core/src/framework.ts:8398-8400`, `packages/core/src/framework.ts:8408-8435`). A workflow run scopes the tools it brings onto the app's registry for that run (`packages/core/src/framework-tool-registration.ts:58-95`, `packages/core/src/tool-scope.ts:34-48`). `ToolRegistry.register` throws on a duplicate (`packages/core/src/tools.ts:528-531`). The OpenAI Responses provider sends a tool's `name`, `description` and `parameters` (`format` in place of `parameters` for a tool that sets it), with the name sanitized, plus its own flags such as `strict` (`packages/core/src/models.ts:3130`, `packages/core/src/models.ts:3243-3257`); the Chat Completions and Anthropic providers send the same fields, Anthropic with the schema as `input_schema`, plus their own flags such as `strict` and `cache_control`, and Anthropic sends a typed client tool (`clientTools`, such as `shell` as `bash_20250124`) with only its type and name (`packages/core/src/models.ts:1650-1662`, `packages/core/src/models.ts:5291-5299`, `packages/core/src/models.ts:10342-10347`).
 
 </details>
 
@@ -498,7 +498,7 @@ Selection defaults on unless the agent's retrieval policy disables it or selects
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:248-270`).
+Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:250-272`).
 
 </details>
 
@@ -506,7 +506,7 @@ Declaration (`packages/core/src/types.ts:1788-1789`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:251-270`).
+Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:253-272`).
 
 </details>
 
@@ -514,7 +514,7 @@ Declaration (`packages/core/src/types.ts:1790-1791`); default, validation and co
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1792-1796`); runtime propagation (`packages/core/src/runtime.ts:8143-8144`) and separate result screening (`packages/core/src/runtime.ts:10830-10844`); shell reader (`packages/core/src/baseline-bash-tools.ts:275-285`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
+Declaration (`packages/core/src/types.ts:1792-1796`); runtime propagation (`packages/core/src/runtime.ts:8143-8144`) and separate result screening (`packages/core/src/runtime.ts:10830-10844`); shell reader (`packages/core/src/baseline-bash-tools.ts:277-287`), saved-copy redaction and write failure (`packages/core/src/command-output-spill.ts:153-175`), and failure notice (`packages/core/src/command-output-spill.ts:105-118`).
 
 </details>
 
@@ -546,7 +546,7 @@ The run rejects an invalid selection before its first model call with `OmegaSuba
 
 <details><summary>Source</summary>
 
-`runContext`: `packages/core/src/types.ts:2824-2828`, `packages/core/src/runtime.ts:2493-2494`, `packages/core/src/runtime.ts:3045-3047`, `packages/core/src/runtime.ts:7756-7758`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2829-2832`, `packages/core/src/runtime.ts:7756-7758`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2833-2839`, `packages/core/src/runtime.ts:6629-6631`, `packages/core/src/runtime.ts:7822-7824`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7174`, `packages/core/src/runtime.ts:8552`.
+`runContext`: `packages/core/src/types.ts:2825-2829`, `packages/core/src/runtime.ts:2493-2494`, `packages/core/src/runtime.ts:3045-3047`, `packages/core/src/runtime.ts:7756-7758`, `packages/core/src/runtime-run-context.ts:8-20`. `toolCallId`: `packages/core/src/types.ts:2830-2833`, `packages/core/src/runtime.ts:7756-7758`, `packages/core/src/tools.ts:325-334`, `packages/core/src/tools.ts:776-778`, `packages/core/src/nested-tool-call.ts:155-157`, `packages/core/src/nested-tool-call.ts:211-216`. `messages`: `packages/core/src/types.ts:2834-2840`, `packages/core/src/runtime.ts:6629-6631`, `packages/core/src/runtime.ts:7822-7824`, `packages/core/src/tools.ts:814-815`, `packages/core/src/runtime-run-context.ts:22-73`, `packages/core/src/runtime.ts:7174`, `packages/core/src/runtime.ts:8552`.
 
 </details>
 

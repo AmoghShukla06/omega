@@ -29,6 +29,7 @@
  * Over-detection is the safe failure: an extra target makes the gate ASK. Under-detection is the
  * failure that ships a bypass, so ambiguous shapes resolve toward reporting a target.
  */
+import { shellLineRedirects } from "./shell-redirects.js";
 
 /**
  * Shell-like tools whose `command` string is EVALUATED by a shell, so redirect syntax in it really
@@ -80,22 +81,27 @@ function collect(into: string[], found: readonly string[]): void {
 }
 
 /**
- * `>`/`>>` (optionally fd-qualified: `1>`, `2>>`, `&>`), and the `<< EOF > file` heredoc form, which
- * needs no special case because its write is an ordinary redirect.
+ * `>`/`>>` (optionally fd-qualified: `1>`, `2>>`, `&>`), `>|`, `<>` (opens read-write, creating the file), `>&FILE`,
+ * and the `<< EOF > file` heredoc form, which needs no special case because its write is an ordinary redirect.
+ * Operators are found the way bash finds them ({@link shellLineRedirects}): glued to a word, a closing quote or a
+ * parenthesis too (`echo "1">out.txt`), never inside quotes.
  *
- * Excluded on purpose: `2>&1` and friends — `>&` duplicates a descriptor, it does not name a file —
+ * Excluded on purpose: `2>&1` and friends — `>&` with a descriptor duplicates it, it does not name a file —
  * and writes to standard output sinks (`/dev/null`, `/dev/stdout`). Other /dev spellings must be
  * resolved normally: `/dev/../tmp/file` can name an ordinary file.
  */
 function redirectTargets(command: string): readonly string[] {
   const targets: string[] = [];
-  // (fd digits | &)? then > or >>, then a target that is NOT a `&fd` duplication.
+  for (const { op, target } of shellLineRedirects(command)) {
+    if (!op.includes(">") || (op === ">&" && /^(?:\d+-?|-)$/u.test(target))) continue;
+    if (target.length > 0 && !isDevicePath(target)) targets.push(target);
+  }
+  // The earlier spacing-based reading as well, so this never reports less than it did (it also reports `>` inside
+  // quotes, which only makes a gate ask).
   const pattern = /(?:^|[\s;|&(])(?:[0-9]+|&)?(?:>>|>\||>)\s*(?!&)("[^"]*"|'[^']*'|[^\s;|&<>()]+)/gu;
   for (const match of command.matchAll(pattern)) {
     const target = unquote(match[1] ?? "");
-    if (target.length > 0 && !isDevicePath(target)) {
-      targets.push(target);
-    }
+    if (target.length > 0 && !isDevicePath(target)) targets.push(target);
   }
   return targets;
 }
@@ -205,7 +211,8 @@ function simpleShellWords(command: string, shellEvaluated: boolean): readonly st
       quoted = char; active = true;
     } else if (shellEvaluated && /[$`~*?\[\]{};|&()\n<>]/u.test(char)) {
       if (char !== ">" && char !== "<") return undefined;
-      if (active && !/^\d+$/u.test(word)) return undefined;
+      // Only unquoted digits name a descriptor: `echo "1">f` passes `1` to echo and writes f.
+      if (active && (closedQuote || !/^\d+$/u.test(word))) return undefined;
       word = ""; active = false;
       // Only a final ordinary file redirect is provable. Chains, descriptor tricks and heredocs
       // are refused with an active decline, even when a heuristic also found a literal target.

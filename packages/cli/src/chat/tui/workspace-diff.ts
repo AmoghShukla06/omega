@@ -22,8 +22,8 @@
  * from the diff; and a git that does not answer within the timeout yields the one-line account.
  */
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { LocalSandbox } from "@omega/core";
+import { chatSandboxPolicy } from "../sandbox-policy.js"; import { CHAT_DIFF_LEFT_OUT, chatDiffExclusions } from "../diff-exclusions.js";
 import { safeTuiText } from "./error-safety.js";
 import { isTestVerdictPath } from "./red-green-mutation.js";
 
@@ -39,9 +39,9 @@ const GIT_MAX_BUFFER = 8 * 1024 * 1024;
 const LISTED_PATHS_MAX = 60;
 /**
  * Omega's own workspace state (`.omega/`: chat memory, session records, diagnostics) is never the
- * turn's work and must not be shipped into a prompt.
+ * turn's work, and it and the other protected paths (`.env`, `.ssh`, `secrets`) must not be shipped into a prompt.
  */
-const PATHSPEC = [".", ":(exclude).omega"] as const;
+const pathspec = (root: string): string[] => [".", ...chatDiffExclusions(root)];
 
 export interface WorkspaceDiffOptions {
   readonly maxChars?: number;
@@ -96,17 +96,19 @@ async function untrackedFileDiffs(
   root: string,
   rank: (file: string) => number,
 ): Promise<{ readonly diffs: FileDiff[]; readonly unshown: number }> {
-  const listed = (await git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...PATHSPEC]))
+  const listed = (await git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspec(root)]))
     .split("\0").filter((entry) => entry.length > 0)
     // Ranked BEFORE the cap, so a new conftest.py or snapshot is never the 21st file left unread.
     .map((file, index) => ({ file, index }))
     .sort((left, right) => rank(left.file) - rank(right.file) || left.index - right.index)
     .map(({ file }) => file);
   const diffs: FileDiff[] = [];
+  // Read as `file_read` reads, so an untracked link to a protected path or out of the workspace shows no contents.
+  const sandbox = new LocalSandbox(chatSandboxPolicy(root));
   for (const file of listed.slice(0, UNTRACKED_MAX_FILES)) {
     let body: string;
     try {
-      const bytes = await readFile(path.join(root, file));
+      const bytes = Buffer.from(await sandbox.readFileBytes(file));
       body = bytes.includes(0)
         ? "(binary file)"
         : bytes.subarray(0, UNTRACKED_FILE_MAX_BYTES).toString("utf8").split("\n").map((line) => `+${line}`).join("\n")
@@ -189,7 +191,7 @@ export async function readWorkspaceDiff(root: string | undefined, options: Works
   let tracked: FileDiff[];
   let untracked: { readonly diffs: FileDiff[]; readonly unshown: number };
   try {
-    tracked = trackedFileDiffs(await git(root, ["diff", base, "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "-M", "--", ...PATHSPEC]));
+    tracked = trackedFileDiffs(await git(root, ["diff", base, "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "-M", "--", ...pathspec(root)]));
     untracked = await untrackedFileDiffs(root, rankPath);
   } catch {
     return unavailable("git could not produce it (no commit yet, or the diff is too large)");
@@ -218,6 +220,7 @@ export async function readWorkspaceDiff(root: string | undefined, options: Works
       ? "Changes against the last commit (HEAD); edits made before this turn can appear here too."
       : `Changes against the commit the turn started from (${shortRevision(options.baseRevision)}); uncommitted edits made before this turn can appear here too.`,
     ...(headMovedLine !== undefined ? [headMovedLine] : []),
+    `Changes under protected paths are left out: ${CHAT_DIFF_LEFT_OUT}.`,
     `Changed paths (M modified, A added, D deleted, R renamed, ? untracked): ${listing}`,
     ...(touched.size > 0 ? [`Paths this turn's tools wrote: ${[...touched].slice(0, LISTED_PATHS_MAX).join(", ")}`] : []),
     ...(writtenButAbsent.length > 0

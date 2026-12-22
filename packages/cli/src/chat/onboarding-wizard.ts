@@ -407,6 +407,32 @@ async function applyProvider(input: OnboardingWizardInput, vendor: string, json:
   const profileLabel = profile.label;
   const profileKeyEnv = profile.apiKeyEnv;
   const model = profile.defaultModel;
+  // Checked before anything is saved or switched. Claude Code answers to both names: its own backend and Anthropic.
+  const refusal = [match, ...(isClaudeCode ? ["anthropic"] : [])]
+    .map((provider) => checkCurrentModelPolicy(input.env ?? process.env, model, provider))
+    .find((check) => !check.allowed);
+  if (refusal !== undefined && !refusal.allowed) {
+    writeOut(input.io, json
+      ? `${JSON.stringify({
+          onboarding: {
+            protocol: CHAT_ONBOARDING_PROTOCOL,
+            status: "blocked-by-policy",
+            backend: match,
+            model,
+            reason: refusal.reason,
+            persisted: false,
+            modelTurn: false,
+            ...(workflow !== undefined ? { workflow } : {})
+          }
+        })}\n`
+      : [
+          "",
+          `  ${s.danger(`${profileLabel} was not selected.`)} ${refusal.reason}`,
+          `  ${s.muted(`Nothing was saved; this chat stays on ${input.currentModel}. Pick another provider: /getstarted 3`)}`,
+          ""
+        ].join("\n"));
+    return;
+  }
   // Detect the credential BEFORE persisting so a keyless choice is recorded as pending, never "complete".
   const configured = isClaudeCode
     ? claudeCodeBinaryPresent(input.env ?? process.env)
@@ -617,3 +643,6 @@ export function createOnboardingSlashCommands<Ctx>(input: OnboardingWizardInput)
     }
   ];
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { checkCurrentModelPolicy } from "./managed-settings.js";

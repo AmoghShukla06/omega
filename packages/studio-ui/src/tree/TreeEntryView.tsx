@@ -13,7 +13,14 @@ import "./tree.css";
 
 const TREE: FoldedKind<StudioTreeEvent, ReturnType<typeof foldStudioTree>> = {
   kind: "tree",
-  useItems: (runId, follow) => useFrameItems({ runId, follow, mode: "custom", read: studioTreeEventOfFrame, same: (a, b) => a.tree === b.tree && a.seq === b.seq }),
+  useItems: (runId, follow) => useFrameItems({
+    runId,
+    follow,
+    mode: "custom",
+    read: studioTreeEventOfFrame,
+    key: (item) => `${item.tree}:${item.seq}`,
+    same: (a, b) => a.tree === b.tree && a.seq === b.seq,
+  }),
   fold: foldStudioTree,
   order: (fold) => fold.nodes.map((node) => node.id),
   words: { start: "Run the tree to watch it grow, task by task.", stopped: "The tree's event stream stopped.", waiting: "Waiting for the first task…", none: "This run sent no tree events." },
