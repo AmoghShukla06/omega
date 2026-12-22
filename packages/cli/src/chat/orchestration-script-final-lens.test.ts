@@ -158,12 +158,24 @@ it("denies timed POSIX message queue operations in both Linux sandbox profiles",
     for (const syscall of ["mq_timedsend", "mq_timedreceive"]) {
       expect(profile.syscalls.flatMap((rule) => rule.names)).not.toContain(syscall);
     }
+    // The bwrap program's decision for each call, by a minimal classic-BPF walk (no argument reads reach these calls).
     const bytes = Buffer.from(orchestrationBwrapSeccompProgram(arch));
-    const compared: number[] = [];
-    for (let offset = 0; offset < bytes.length; offset += 8) {
-      if (bytes.readUInt16LE(offset) === 0x15) compared.push(bytes.readUInt32LE(offset + 4));
-    }
-    expect.soft(syscalls[arch].filter((nr) => !compared.includes(nr)), arch).toEqual([]);
+    const decide = (nr: number): number => {
+      let acc = 0;
+      for (let pc = 0; pc * 8 < bytes.length; pc += 1) {
+        const offset = pc * 8, k = bytes.readUInt32LE(offset + 4);
+        switch (bytes.readUInt16LE(offset)) {
+          case 0x20: acc = k === 4 ? (arch === "x64" ? 0xc000_003e : 0xc000_00b7) : k === 0 ? nr : 0; break;
+          case 0x15: pc += bytes.readUInt8(offset + (acc === k ? 2 : 3)); break;
+          case 0x35: pc += bytes.readUInt8(offset + (acc >= k ? 2 : 3)); break;
+          case 0x54: acc = (acc & k) >>> 0; break;
+          case 0x06: return k;
+          default: throw new Error(`unexpected BPF opcode at instruction ${pc}`);
+        }
+      }
+      throw new Error("the BPF program returned no decision");
+    };
+    expect.soft(syscalls[arch].filter((nr) => decide(nr) !== 0x0005_0001), arch).toEqual([]);
   }
 });
 

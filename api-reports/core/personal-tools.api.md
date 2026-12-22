@@ -188,6 +188,7 @@ export interface CorePersonalToolOptions {
     readonly permissionController?: PermissionController;
     // (undocumented)
     readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
+    readonly shell?: ResolvedShell;
     // (undocumented)
     readonly terminalApproval?: ToolApprovalPolicy;
     readonly terminalExecShellLines?: "refuse" | "shell";
@@ -696,6 +697,15 @@ export function registerCorePersonalTools(registry?: ToolRegistry, options?: Cor
 // @public (undocumented)
 export function requiredPermissionsForBuiltInTools(toolNames: readonly ToolName[]): ToolPermissionRequirement[];
 
+// @public (undocumented)
+interface ResolvedShell {
+    readonly executable: string;
+    // (undocumented)
+    readonly name: SupportedShellName;
+    // (undocumented)
+    readonly source: ShellResolutionSource;
+}
+
 // @public
 interface RuntimeContext {
     readonly agent: AgentSpec;
@@ -731,6 +741,7 @@ interface Sandbox {
     readFileBytes?(path: string, maxBytes?: number): Promise<Uint8Array>;
     realPath?(path: string): Promise<string>;
     run(command: SandboxRunCommand): Promise<SandboxCommandResult>;
+    searchProtection?(path: string): Promise<SandboxSearchProtection | undefined>;
     suggestReadPaths?(path: string): Promise<readonly string[]>;
     readonly toolOutputDir?: string;
     writeFile(path: string, content: string): Promise<void>;
@@ -847,6 +858,13 @@ interface SandboxPolicy {
 }
 
 // @public
+interface SandboxProtectedSearchPath {
+    readonly fromRoot: string;
+    readonly fromSearch: string;
+    readonly name: string;
+}
+
+// @public
 interface SandboxRunCommand {
     readonly args?: string[];
     readonly command: string;
@@ -858,6 +876,13 @@ interface SandboxRunCommand {
     readonly signal?: AbortSignal;
     readonly stdin?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+interface SandboxSearchProtection {
+    readonly excluded: readonly SandboxProtectedSearchPath[];
+    readonly protectedPathOf: (path: string) => Promise<string | undefined>;
+    readonly readAllowed?: boolean;
 }
 
 // @public
@@ -892,6 +917,9 @@ interface SearchResultPart extends ContentPartBase {
 }
 
 // @public (undocumented)
+type ShellResolutionSource = "OMEGA_SHELL" | "SHELL" | "default";
+
+// @public (undocumented)
 type SkillName = string;
 
 // @public
@@ -905,10 +933,16 @@ interface SubagentModelSelection {
 }
 
 // @public (undocumented)
+const SUPPORTED_SHELL_NAMES: readonly ["bash", "zsh"];
+
+// @public (undocumented)
 export type SupportedImageMime = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
 
 // @public
 export function supportedImageMime(bytes: Uint8Array): SupportedImageMime | undefined;
+
+// @public (undocumented)
+type SupportedShellName = (typeof SUPPORTED_SHELL_NAMES)[number];
 
 // @public
 interface TextPart extends ContentPartBase {

@@ -18,7 +18,9 @@ test("a read-only researcher reads the tracker; the main agent's write asks and 
   assert.deepEqual(byRule.get("main agent comments on ISS-101"), [
     "tracker_comment_on_issue",
     "tracker_get_issue",
-    "tracker_list_issues"
+    "tracker_list_issues",
+    "tracker_mcp_prompts",
+    "tracker_mcp_resources"
   ]);
   assert.ok(run.offered.every((entry) => !entry.tools.includes("tracker_close_issue")), "close_issue is kept out");
 
@@ -41,7 +43,7 @@ test("a read-only researcher reads the tracker; the main agent's write asks and 
     "  tracker tools offered to the researcher: tracker_get_issue, tracker_list_issues",
     "  said: Two blockers are open: ISS-101 has no fix yet, and ISS-103 has a fix in PR #88. RELEASE.md says 2.4 ships when both are closed.",
     "you: Comment on ISS-101 that it blocks release 2.4",
-    "  tracker tools offered to the main agent: tracker_comment_on_issue, tracker_get_issue, tracker_list_issues",
+    "  tracker tools offered to the main agent: tracker_comment_on_issue, tracker_get_issue, tracker_list_issues, tracker_mcp_prompts, tracker_mcp_resources",
     "  tracker_comment_on_issue: refused, no_interactive_channel: no interactive channel was available to approve this high-risk tool request (destructive_tool).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
     "  said: The comment needs your approval and was not approved, so ISS-101 is unchanged.",
     "tracker.json: ISS-101 has 0 comments"

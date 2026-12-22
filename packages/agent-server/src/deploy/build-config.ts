@@ -19,6 +19,7 @@ import path from "node:path";
 import { STUDIO_PROJECT_MANIFEST_FILE } from "@omega/studio-protocol";
 import { deployEnvNameProblem, ENV_NAME_PATTERN } from "./protocol.js";
 import { isShownName, looksLikeCredential, shownName } from "@omega/studio";
+import { textSecretShape } from "./secret-shapes.js";
 
 /** The Node.js majors a deployment image can run: Omega's packages need Node 22.18 or later, on an LTS line. */
 export const SUPPORTED_NODE_MAJORS = [22, 24] as const;
@@ -228,12 +229,13 @@ export function dockerfileLineProblem(line: string): string | undefined {
   return undefined;
 }
 
-/** The same secret-value check applies to extra Dockerfile lines and exec-form build arguments. */
+/**
+ * The same secret-value check applies to extra Dockerfile lines and exec-form build arguments: these shapes, and every
+ * shape the bundle scan refuses in a project file (secret-shapes.ts), since a build override ships in the bundled manifest.
+ */
 function secretValueProblem(value: string): string | undefined {
-  for (const [pattern, what] of SECRET_VALUES) {
-    if (pattern.test(value)) return `it holds what looks like ${what}. An image layer is readable by anyone who can pull the image; pass secrets at deploy time with --secret NAME.`;
-  }
-  return undefined;
+  const what = SECRET_VALUES.find(([pattern]) => pattern.test(value))?.[1] ?? textSecretShape(value);
+  return what === undefined ? undefined : `it holds what looks like ${what}. An image layer is readable by anyone who can pull the image; pass secrets at deploy time with --secret NAME.`;
 }
 
 /** An ADD source that is not in the build context: a URL, or a git repository. */

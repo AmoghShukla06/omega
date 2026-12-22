@@ -105,6 +105,35 @@ it("returns the supported claim, exact command, and evidence for a standalone FA
   expect(verdict).toMatchObject({ pass: false, status: "fail", failures: [finding], executionMode: "readonly-fallback" });
 });
 
+it("answers the probes of a shell tool that resolved bash or zsh by path", async () => {
+  // The shell tool spawns the shell OMEGA_SHELL/SHELL resolves (`/bin/zsh` on a default Mac), not the word `bash`.
+  const bin = await mkdtemp(join(tmpdir(), "critic-login-shell-"));
+  roots.push(bin);
+  try {
+    for (const name of ["bash", "zsh"]) {
+      const loginShell = join(bin, name);
+      await writeFile(loginShell, "#!/bin/sh\n", { mode: 0o755 });
+      vi.stubEnv("OMEGA_SHELL", "");
+      vi.stubEnv("SHELL", loginShell);
+      const { verdict } = await scripted(shell(finding.command), fail);
+      expect(verdict, name).toMatchObject({ pass: false, status: "fail", failures: [finding], executionMode: "readonly-fallback" });
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("the read-only view answers a probe sent through any resolved bash or zsh, and no other program", async () => {
+  const { criticSandbox } = await load();
+  const view = criticSandbox({ ...changeSet, files: new Map([[filename, `${marker}\n`]]), listed: new Set([filename]) });
+  for (const command of ["bash", "/bin/bash", "/usr/bin/zsh", "C:\\Program Files\\Git\\bin\\bash.exe"]) {
+    await expect(view.run({ command, args: ["-lc", `cat ${filename}`] }), command).resolves.toMatchObject({ exitCode: 0, stdout: `${marker}\n` });
+  }
+  for (const command of ["sh", "/bin/dash", "python3", "/tmp/bash/node"]) {
+    await expect(view.run({ command, args: ["-lc", `cat ${filename}`] }), command).rejects.toThrow();
+  }
+});
+
 it("returns inconclusive rather than pass or fail for an unexecuted allegation", async () => {
   const { verdict } = await scripted(fail);
   expect(verdict).toMatchObject({ pass: false, status: "inconclusive", failures: [] });

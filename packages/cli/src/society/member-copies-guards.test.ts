@@ -49,7 +49,7 @@ describe("member copies hold no repository", () => {
       for (const args of [["branch", "member-branch"], ["tag", "member-tag"], ["config", "core.fsmonitor", "true"], ["status"]]) {
         const ran = spawnSync("git", args, { cwd, encoding: "utf8" });
         expect(ran.status, `git ${args.join(" ")} in ${cwd}`).not.toBe(0);
-        expect(ran.stderr).toContain("not a git repository");
+        expect(ran.stderr).toMatch(/not a git repository|gitfile does not point to a/i);
       }
     }
     expect(git(workspace, "for-each-ref")).toBe(refsBefore);
@@ -80,6 +80,30 @@ describe("member copies: a team grown after its parent's turn", () => {
     expect(outcome.applied).toEqual(["helper.txt"]);
     expect(readFileSync(join(workspace, "helper.txt"), "utf8")).toBe("from the helper\n");
     expect(outcome.status).toMatch(/^Merged 1 member copy\. No conflicts\./u);
+  });
+});
+
+describe("member copies: the one change card decides", () => {
+  it("a declined card leaves the workspace as it was, even with no member reports", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "base.txt"), "base\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-declined" });
+    writeFileSync(join(run.stagingRoot, "new.txt"), "staged\n");
+    let asked = 0;
+    const outcome = await run.settle({ reports: [], confirm: async () => { asked += 1; return false; } });
+    expect(asked).toBe(1);
+    expect(outcome).toMatchObject({ asked: true, approved: false, applied: [] });
+    expect(existsSync(join(workspace, "new.txt"))).toBe(false);
+  });
+
+  it("a run that changed nothing shows no card", async () => {
+    const workspace = scratch();
+    writeFileSync(join(workspace, "base.txt"), "base\n");
+    const run = await startSocietyMemberCopies({ workspaceRoot: workspace, runId: "run-unchanged" });
+    let asked = 0;
+    const outcome = await run.settle({ reports: [], confirm: async () => { asked += 1; return true; } });
+    expect(asked).toBe(0);
+    expect(outcome).toMatchObject({ asked: false, approved: false, applied: [] });
   });
 });
 

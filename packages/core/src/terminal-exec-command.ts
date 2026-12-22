@@ -166,12 +166,13 @@ export function planTerminalExecCommand(
 
 /**
  * What a plan spawns: a word list runs as its own argv (no shell); a shell line runs exactly the way
- * the `shell` tool runs it, `bash -lc <line>`. The one place that decides, shared by `terminal_exec`
+ * the `shell` tool runs it, `<shell> -lc <line>`. The one place that decides, shared by `terminal_exec`
  * and the operator's `!` quick shell (F32), so a line typed after `!` and the same line sent by the
- * model reach the sandbox as the same process.
+ * model reach the sandbox as the same process. Callers resolve the shell once for their surface; the
+ * default keeps this pure helper backwards-compatible for non-chat consumers.
  */
-export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan): readonly string[] {
-  return plan.kind === "shell" ? ["bash", "-lc", plan.line] : plan.argv;
+export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan, shellExecutable = "bash"): readonly string[] {
+  return plan.kind === "shell" ? [shellExecutable, "-lc", plan.line] : plan.argv;
 }
 
 /**

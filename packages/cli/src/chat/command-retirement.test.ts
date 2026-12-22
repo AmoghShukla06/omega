@@ -22,6 +22,9 @@ describe("retired commands answer in one line with the real way", () => {
     expect(formatRetiredChatCommandLine("/desktop", "/app")).toBe(
       "  /app → there is no desktop app; /export saves this chat as markdown\n"
     );
+    expect(formatRetiredChatCommandLine("/mobile")).toBe(
+      "  /mobile → phone chat uses a Telegram, Slack or WhatsApp gateway bot; start it with `omega gateway` after setup\n"
+    );
     expect(formatRetiredChatCommandLine("/model")).toBeUndefined();
     for (const name of Object.keys(CHAT_RETIRED_COMMANDS)) {
       const line = formatRetiredChatCommandLine(name)!;

@@ -70,6 +70,8 @@ export interface StudioServerState {
   readonly serveTokenSource?: StudioUiServeTokenSource;
   /** Who this server is: `omega dev` (the default), or `omega serve` and the deployment it answers for. */
   readonly identity: StudioDocumentIdentity;
+  /** Named principals allowed to control a society. Empty fails closed. */
+  readonly societyApprovers: readonly string[];
   /** Use only the authenticated front's private ask-principal stamp. */
   readonly privateAskPrincipal?: boolean;
   /** The host's environment as it was when this server started: what a child the server starts for a deployment-wide step (the data erase) receives, never the live process.env that project code can change. */

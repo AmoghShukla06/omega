@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { routeWslProcess } from "@omega/core";
 
 /**
  * Run `git` OFF the event loop, with a hard deadline.
@@ -43,12 +44,16 @@ export function execGit(args: readonly string[], options: GitExecOptions): Promi
   return new Promise((resolve, reject) => {
     const detached = process.platform !== "win32";
     const maxBufferBytes = options.maxBufferBytes ?? DEFAULT_MAX_BUFFER_BYTES;
-    const child = spawn("git", [...args], {
-      cwd: options.cwd,
+    // Windows cannot give a Linux process a `\\wsl$` cwd. Route Git through the matching
+    // distribution and translate path arguments at the process boundary instead.
+    const env = { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" };
+    const routed = routeWslProcess("git", args, options.cwd, env);
+    const child = spawn(routed?.command ?? "git", routed === undefined ? [...args] : [...routed.args], {
+      cwd: routed?.cwd ?? options.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       detached,
       // Never stop to ask for credentials: nobody can answer a prompt from here.
-      env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" }
+      env: routed?.env ?? env
     });
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;

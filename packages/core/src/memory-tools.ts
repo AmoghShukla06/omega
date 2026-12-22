@@ -16,9 +16,9 @@ export interface MemoryToolsOptions {
   readonly store: MemoryStore;
   /**
    * Scope of a saved fact: `user` (the default) keys it by the run's `userId`; `workspace` by its
-   * `workspaceId`. A run without that id gets an error and nothing is stored.
+   * `workspaceId`; `agent` by the running agent's id. A run without that id gets an error and nothing is stored.
    */
-  readonly scope?: "user" | "workspace";
+  readonly scope?: "user" | "workspace" | "agent";
   /** Kind of a saved fact. Default `semantic`. */
   readonly kind?: MemoryKind;
   /** Importance of a saved fact, 0 to 1. Default 0.8. */
@@ -76,9 +76,9 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
   const scope = ownField(options, "scope") ?? "user"; // own options and the run context's own ids only (P-POLL B2)
   const searchScopes = [...(options.searchScopes ?? [scope, "session"])];
   const limit = options.limit ?? 5;
-  const identityFor = (context: { readonly userId?: string; readonly workspaceId?: string }) =>
-    scope === "user" ? ownField(context, "userId") : ownField(context, "workspaceId");
-  const missing = scope === "user" ? "No signed-in user" : "No workspace";
+  const identityFor = (context: { readonly userId?: string; readonly workspaceId?: string; readonly agent: { readonly id?: string } }) =>
+    scope === "user" ? ownField(context, "userId") : scope === "workspace" ? ownField(context, "workspaceId") : ownField(context.agent, "id");
+  const missing = scope === "user" ? "No signed-in user" : scope === "workspace" ? "No workspace" : "No agent";
   const answerFromRecalledEvidence = ownDataBoolean(options, "answerFromRecalledEvidence") === true;
   const queryMorphologyOff = ownDataBoolean(options, "queryMorphology") === false;
   const echoDemotionOff = ownDataBoolean(options, "echoDemotion") === false;
@@ -90,7 +90,7 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
   const remember = tool({
     name: options.names?.remember ?? "memory_remember", mutating: true,
     description:
-      `Save a lasting fact about the ${scope === "user" ? "signed-in user" : "workspace"} for later conversations. ` +
+      `Save a lasting fact about the ${scope === "user" ? "signed-in user" : scope === "workspace" ? "workspace" : "agent"} for later conversations. ` +
       "If the fact changes or corrects something saved earlier (a preference, a person, a date, a number), " +
       "call memory_search first and pass the old fact's id in `replaces`, so the old fact stops being recalled." +
       (answerFromRecalledEvidence
@@ -114,12 +114,12 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
         // Read through the tenant view: the owner id alone is not a tenant (two organizations can both have
         // a user "ada"), so the run's organization and workspace bound the list as well.
         const view = createTenantScopedMemoryStore(options.store, {
-          ...(scope === "user" ? { ownerId: id } : { workspaceId: id }),
+          ...(scope === "user" ? { ownerId: id } : scope === "workspace" ? { workspaceId: id } : { agentId: id }),
           ...(contextScopeId(context, "orgId", remember.name) !== undefined ? { orgId: contextScopeId(context, "orgId", remember.name)! } : {})
         });
         const mine = new Set(
           (await view.list(scope))
-            .filter((record) => (scope === "user" ? ownField(record, "ownerId") === id : ownField(record, "workspaceId") === id))
+            .filter((record) => scope === "user" ? ownField(record, "ownerId") === id : scope === "workspace" ? ownField(record, "workspaceId") === id : ownField(record, "agentId") === id)
             .map((record) => record.id)
         );
         const unknown = replaced.filter((value) => !mine.has(value));
@@ -137,7 +137,7 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
       const metadata = envelope === undefined ? supersedes : withBitemporalEnvelope(supersedes, envelope);
       const record = await context.remember({
         scope,
-        ...(scope === "user" ? { ownerId: id } : { workspaceId: id }),
+        ...(scope === "user" ? { ownerId: id } : scope === "workspace" ? { workspaceId: id } : { agentId: id }),
         ...(contextScopeId(context, "orgId", remember.name) !== undefined ? { orgId: contextScopeId(context, "orgId", remember.name)! } : {}),
         kind: options.kind ?? "semantic",
         content: fact,
@@ -163,7 +163,7 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
   const search = tool({
     name: options.names?.search ?? "memory_search",
     description:
-      `Search what you know about the ${scope === "user" ? "signed-in user" : "workspace"}. Each result has an id, usable in memory_remember's \`replaces\`. ` +
+      `Search what you know about the ${scope === "user" ? "signed-in user" : scope === "workspace" ? "workspace" : "agent"}. Each result has an id, usable in memory_remember's \`replaces\`. ` +
       (answerFromRecalledEvidence
         ? "Nonempty results are related evidence, not a guarantee that the live question is answered. " +
           "Use the returned note and records' source/assertion basis; empty recall does not mean the store is empty."
@@ -178,6 +178,7 @@ export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolD
         scopes: searchScopes,
         ...(contextScopeId(context, "userId", search.name) !== undefined ? { ownerId: contextScopeId(context, "userId", search.name)! } : {}),
         ...(contextScopeId(context, "workspaceId", search.name) !== undefined ? { workspaceId: contextScopeId(context, "workspaceId", search.name)! } : {}),
+        ...(scope === "agent" ? { agentId: id } : {}),
         ...(contextScopeId(context, "orgId", search.name) !== undefined ? { orgId: contextScopeId(context, "orgId", search.name)! } : {}),
         sessionId: ownField(context, "sessionId")!, // required by the type; a direct caller without one searches no session, as before
         limit
@@ -251,12 +252,12 @@ import { regExpReplace } from "./own-fields.js";
  * case are folded. The list reads through the caller's tenant view, so another owner's record is not read. A match whose
  * read-back fails, or a list that fails, means no match: the fact is stored as a new record.
  */
-async function heldFactResult(store: MemoryStore, scope: "user" | "workspace", id: string, orgId: string | undefined, fact: string): Promise<JsonObject | undefined> {
+async function heldFactResult(store: MemoryStore, scope: "user" | "workspace" | "agent", id: string, orgId: string | undefined, fact: string): Promise<JsonObject | undefined> {
   try {
-    const view = createTenantScopedMemoryStore(store, { ...(scope === "user" ? { ownerId: id } : { workspaceId: id }), ...(orgId !== undefined ? { orgId } : {}) });
+    const view = createTenantScopedMemoryStore(store, { ...(scope === "user" ? { ownerId: id } : scope === "workspace" ? { workspaceId: id } : { agentId: id }), ...(orgId !== undefined ? { orgId } : {}) });
     const bound = (await view.list(scope)).filter((record) =>
       ownField(record, "scope") === scope && ownField(record, "ownerId") === (scope === "user" ? id : undefined) &&
-      ownField(record, "workspaceId") === (scope === "workspace" ? id : undefined) && ownField(record, "orgId") === orgId &&
+      ownField(record, "workspaceId") === (scope === "workspace" ? id : undefined) && ownField(record, "agentId") === (scope === "agent" ? id : undefined) && ownField(record, "orgId") === orgId &&
       ownField(record, "sessionId") === undefined);
     const replaced = supersededMemoryIds(bound), wanted = foldedFact(fact), checkedAtMs = new Date().getTime();
     const match = bound.find((record) => !replaced.has(record.id) && liveFact(record, checkedAtMs) && foldedFact(record.content) === wanted);
