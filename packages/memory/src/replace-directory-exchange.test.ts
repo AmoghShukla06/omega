@@ -570,7 +570,7 @@ describe.skipIf(process.platform !== "linux")(
       });
     }
 
-    it("event log: a log opened again while Bo's directory has its path is refused, and serves none of his events", () => {
+    it("event log: a log stays in its own directory after another one is opened over Bo's, which took its path", () => {
       const { log, contracts } = loaded;
       const scope = contracts.createMemoryScopeRef({
         id: "scope-a",
@@ -579,20 +579,27 @@ describe.skipIf(process.platform !== "linux")(
         agentId: "a",
       });
       const file = path.join(ana, "events.jsonl");
-      log
-        .createMemoryEventLog({ filePath: file, fsync: false })
-        .append({ kind: "claim", scope, producer, content: { text: "Ana's event" } });
+      const own = log.createMemoryEventLog({ filePath: file, fsync: false });
+      own.append({ kind: "claim", scope, producer, content: { text: "Ana's event" } });
       log
         .createMemoryEventLog({ filePath: path.join(bo, "events.jsonl"), fsync: false })
         .append({ kind: "claim", scope, producer, content: { text: "Bo's event" } });
       exchangeNow();
-      expect(() => log.createMemoryEventLog({ filePath: file, fsync: false })).toThrow(
+      const bos = log.createMemoryEventLog({ filePath: file, fsync: false }); // opened now: the directory that is there now
+      expect(JSON.stringify(bos.list())).toContain("Bo's event");
+      const more = (text: string) =>
+        ({ kind: "claim", scope, producer, content: { text } }) as const;
+      expect(() => own.append(more("Ana's second event"))).toThrow(
         expect.objectContaining({ code: "MEM_STORE_FILE_REFUSED" }) as never,
       );
+      bos.append(more("Bo's second event"));
       exchangeNow();
-      expect(
-        JSON.stringify(log.createMemoryEventLog({ filePath: file, fsync: false }).list()),
-      ).toContain("Ana's event");
+      own.append(more("Ana's third event"));
+      expect(() => bos.append(more("Bo's third event"))).toThrow(
+        expect.objectContaining({ code: "MEM_STORE_FILE_REFUSED" }) as never,
+      );
+      expect(readFileSync(file, "utf8")).not.toContain("Bo's");
+      expect(readFileSync(path.join(bo, "events.jsonl"), "utf8")).not.toContain("Ana's");
     });
   },
 );

@@ -10,13 +10,13 @@
 
 import { copyFileSync, constants, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import type { HeldStoreDirectory } from "../store-file-write.js";
+import type { HeldStoreDirectory, StoreDirectoryPin } from "../store-file-write.js";
 
 import { anchorFilePath, anchorFor, readAnchorFile, verifyAgainstAnchor, writeAnchorFile, type MemoryEventLogAnchor } from "./anchor.js";
 import { fail } from "./errors.js";
 import type { MemoryEventStore } from "./event-log.js";
 import { verifyMemoryChain, type MemoryChainVerification } from "./hash-chain.js";
-import { appendEventLogRepairSync, holdEventLogDirectorySync, hydrateMemoryLog, replaceEventLogFileSync } from "./persistence.js";
+import { appendEventLogRepairSync, holdEventLogDirectorySync, hydrateMemoryLog, pinEventLogDirectory, replaceEventLogFileSync } from "./persistence.js";
 import type { MemoryEvent } from "./types.js";
 import { createId, nowIso } from "../internal/id.js";
 import { ownField } from "../internal/own-fields.js";
@@ -140,7 +140,7 @@ function keptThrough(plan: Plan): number {
 }
 
 /** What a file log and its anchor hold, and the repair they call for. `at` is the log's path, or its name in a held directory. */
-function readFileLog(at: string, filePath: string, run: Run): { readonly fileExists: boolean; readonly original: Buffer; readonly plan: Plan; readonly base: Pick<MemoryEventLogRepairResult, "dryRun" | "before" | "keptThroughSeq" | "dropped"> } {
+function readFileLog(at: string, filePath: string, run: Run, own?: StoreDirectoryPin): { readonly fileExists: boolean; readonly original: Buffer; readonly plan: Plan; readonly base: Pick<MemoryEventLogRepairResult, "dryRun" | "before" | "keptThroughSeq" | "dropped"> } {
   const fileExists = existsSync(at);
   const anchorBefore = run.useAnchor ? readAnchorFile(at) : undefined;
   if (!fileExists && anchorBefore === undefined) {
@@ -149,14 +149,15 @@ function readFileLog(at: string, filePath: string, run: Run): { readonly fileExi
   const original = fileExists ? readStoreFileBytesNoFollowSync(at) : Buffer.alloc(0); // a link at the log name is refused before a byte is read or backed up
   const events: MemoryEvent[] = [];
   if (fileExists) {
-    hydrateMemoryLog(at, false, (event) => void events.push(event), () => events.length);
+    hydrateMemoryLog(at, false, (event) => void events.push(event), () => events.length, true, own);
   }
   const plan = planRepair(events, anchorBefore, run.useAnchor);
   return { fileExists, original, plan, base: { dryRun: run.dryRun, before: plan.before, keptThroughSeq: keptThrough(plan), dropped: describeDropped(plan) } };
 }
 
 function repairFile(filePath: string, run: Run): MemoryEventLogRepairResult {
-  const { base } = readFileLog(filePath, filePath, run);
+  const own = pinEventLogDirectory(filePath); // a repair opens the log: it works on the directory that is there now, and stays in it
+  const { base } = readFileLog(filePath, filePath, run, own);
   if (base.before.ok) {
     return { status: "healthy", ...base };
   }
@@ -164,11 +165,11 @@ function repairFile(filePath: string, run: Run): MemoryEventLogRepairResult {
     return { status: "would_repair", ...base };
   }
   // The repair reads the log again, in the log's pinned directory, and stays there: a directory exchanged meanwhile is not read, backed up or cut.
-  const held = holdEventLogDirectorySync(filePath);
-  try { return repairHeldFile(held, filePath, run); } finally { held.closeSync(); }
+  const held = holdEventLogDirectorySync(filePath, own);
+  try { return repairHeldFile(held, filePath, run, own); } finally { held.closeSync(); }
 }
 
-function repairHeldFile(held: HeldStoreDirectory, filePath: string, run: Run): MemoryEventLogRepairResult {
+function repairHeldFile(held: HeldStoreDirectory, filePath: string, run: Run, own: StoreDirectoryPin | undefined): MemoryEventLogRepairResult {
   const heldLog = held.entry(path.basename(filePath));
   const { fileExists, original, plan, base } = readFileLog(heldLog, filePath, run);
   if (plan.before.ok) {
@@ -183,7 +184,7 @@ function repairHeldFile(held: HeldStoreDirectory, filePath: string, run: Run): M
 
   const keptBytes = keptPrefix(original, new Set(plan.kept.map((event) => event.id)));
   if (fileExists) {
-    replaceEventLogFileSync(filePath, keptBytes, run.doFsync); // a temp in the pinned log directory, flushed, then renamed over the log; a link is refused
+    replaceEventLogFileSync(filePath, keptBytes, run.doFsync, undefined, undefined, own); // a temp in the pinned log directory, flushed, then renamed over the log; a link is refused
   }
   let newAnchor: MemoryEventLogAnchor | undefined;
   if (run.useAnchor) {
@@ -192,7 +193,7 @@ function repairHeldFile(held: HeldStoreDirectory, filePath: string, run: Run): M
       rmSync(heldAnchor, { force: true });
     } else {
       newAnchor = anchorFor(head, at);
-      writeAnchorFile(filePath, newAnchor, run.doFsync);
+      writeAnchorFile(filePath, newAnchor, run.doFsync, own);
     }
   }
   const record: MemoryEventLogChainRepairRecord = {
@@ -209,7 +210,7 @@ function repairHeldFile(held: HeldStoreDirectory, filePath: string, run: Run): M
     ...(anchorBackupPath === undefined ? {} : { anchorBackupPath }),
     ...(plan.previousAnchor === undefined ? {} : { previousAnchor: plan.previousAnchor })
   };
-  appendEventLogRepairSync(filePath, `${JSON.stringify(record)}\n`);
+  appendEventLogRepairSync(filePath, `${JSON.stringify(record)}\n`, own);
   if (newAnchor !== undefined) {
     try {
       run.sink?.(newAnchor);

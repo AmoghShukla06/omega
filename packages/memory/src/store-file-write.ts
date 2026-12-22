@@ -18,7 +18,7 @@ import path from "node:path";
 export class StoreFileRefusedError extends Error {
   readonly code = "MEM_STORE_FILE_REFUSED";
   constructor(readonly reason: "target_is_symlink" | "parent_is_symlink" | "target_is_not_a_file" | "target_is_hardlinked" | "outside_store_root", readonly operation: "write" | "read" | "replace" | "confirm" = "write") {
-    super(operation === "replace" ? REPLACE_ELSEWHERE : operation === "confirm" ? REPLACE_NOT_CONFIRMED : operation === "read" ? `A read in the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was read.` : `A write into the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was written.`);
+    super(reason === "outside_store_root" && (operation === "write" || operation === "read") ? DIRECTORY_REPLACED : operation === "replace" ? REPLACE_ELSEWHERE : operation === "confirm" ? REPLACE_NOT_CONFIRMED : operation === "read" ? `A read in the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was read.` : `A write into the memory store directory was refused: ${reason.replaceAll("_", " ")}. Nothing was written.`);
     this.name = "StoreFileRefusedError";
   }
 }
@@ -310,6 +310,7 @@ export class StoreDirectoryPin {
   private identities: ReadonlyArray<{ readonly dev: number; readonly ino: number }> | undefined;
   private readonly chain: readonly string[];
   private dirFd: number | undefined;
+  private birth: bigint | undefined;
 
   /** `root` is the store root (default: the directory itself); the chain runs from the directory up to it. The root itself may be a symlink. */
   constructor(readonly directory: string, root: string = directory) {
@@ -364,17 +365,32 @@ export class StoreDirectoryPin {
     return relative === undefined ? path.join(this.chain[0]!, name) : `${relative}/${name}`;
   }
 
-  /** The pinned directory's own identity. */
+  /**
+   * The pinned directory's own identity, with the directory held open: the file system gives the inode number of a removed directory to a new one, but
+   * not while a descriptor keeps it, so an equal number then means the same directory. A directory this process may not open for reading is known by
+   * its number only.
+   */
   identitySync(): StoreEntryIdentity {
     const pinned = this.identities ?? (this.identities = this.read());
     if (pinned === undefined) throw missingDirectory();
+    try { this.handle(pinned); } catch (error) { if (!cannotOpenDirectory(error)) throw error; }
     return pinned[0]!;
+  }
+  /** Hold the directory open from now on, when it is there and can be opened; the next use reports what is wrong otherwise. */
+  holdSync(): void {
+    try { this.identitySync(); } catch { /* the next use refuses it, or pins it once it exists */ }
+  }
+  /** Whether the path still names the pinned directory (true while there was none to pin). */
+  isCurrentSync(): boolean {
+    if (this.identities === undefined) return true;
+    try { return sameIdentity(pinStatSync(this.directory), this.identitySync()); } catch { return false; }
   }
 
   /** Close the held directory descriptor (the next open reopens it and checks it against the pin). */
   release(): void {
     if (this.dirFd === undefined) return;
     const fd = this.dirFd;
+    this.birth ??= directoryBirth(fd);
     this.dirFd = undefined;
     try { closeSync(fd); } catch { /* the descriptor is gone either way */ }
   }
@@ -390,12 +406,18 @@ export class StoreDirectoryPin {
       throw error;
     }
     let same = false;
-    try { same = sameIdentity(fstatSync(fd), pinned[0]!); } finally { if (!same) closeSync(fd); }
+    try { same = sameIdentity(fstatSync(fd), pinned[0]!) && this.bornAsPinned(fd); } finally { if (!same) closeSync(fd); }
     if (!same) throw new StoreFileRefusedError("outside_store_root");
     this.dirFd = fd;
     return fd;
   }
 
+  /** Whether the directory `fd` holds has the creation time the pin noted, where the file system keeps one: a released pin has only that to tell its own directory from a new one that was given the same inode number. */
+  private bornAsPinned(fd: number): boolean {
+    if (this.birth !== undefined) return fstatSync(fd, { bigint: true }).birthtimeNs === this.birth;
+    this.birth = directoryBirth(fd);
+    return true;
+  }
   private verifyOpened(fd: number, relative: string | undefined, name: string, pinned: ReadonlyArray<{ readonly dev: number; readonly ino: number }>): void {
     const opened = relative === undefined ? fstatSync(fd) : pinStatSync(`/proc/self/fd/${fd}`); // the descriptor's own identity
     if (opened.dev !== pinned[0]!.dev) throw new StoreFileRefusedError("outside_store_root");
@@ -480,6 +502,7 @@ export function registerStoreRootPin(resolved: string): string {
   const directory = path.dirname(resolved);
   ROOT_PINS.get(directory)?.release();
   ROOT_PINS.set(directory, new StoreDirectoryPin(directory));
+  storeRootPin(directory)?.holdSync(); // from the construction on, not from the first use
   return resolved;
 }
 
@@ -496,7 +519,7 @@ const HELD_ROOT_PIN_DESCRIPTORS = 64;
 
 /**
  * Mark the root pin of `directory` as most recently used and release the descriptor of the oldest past the bound. A released pin keeps its (dev, ino):
- * its next use reopens the directory and checks it against the pin. The pin's methods use its descriptor only within one synchronous call, and a
+ * and, where it is fixed, the creation time: its next use reopens the directory and checks it against both. The pin's methods use its descriptor only within one synchronous call, and a
  * release runs only here, between calls.
  */
 function heldRootPin(directory: string, pin: StoreDirectoryPin | undefined): StoreDirectoryPin | undefined {
@@ -513,6 +536,8 @@ function heldRootPin(directory: string, pin: StoreDirectoryPin | undefined): Sto
 
 // ---- every replace runs inside one held directory ----
 
+/** A read or a write refused because the directory at the store's path is not the one that was opened. */
+const DIRECTORY_REPLACED = "The memory store directory was moved or replaced after it was opened, so this read or write was refused: the directory at that path now is another one. Open the store or event log again to use the directory that is there now, or move the original directory back.";
 /** A replace that did not land in the store directory (possible only where a rename has to go by path). */
 const REPLACE_ELSEWHERE = "The memory store directory moved while a file in it was replaced, and the new file did not land in it, so the write is not reported as saved. Check the directory that took its place: a file with the same name there may have been replaced.";
 /** A replace that landed in the store directory, whose path names another directory now. */
@@ -570,7 +595,7 @@ export class HeldStoreDirectory {
     try { fd = openSync(directory, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)); } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "ELOOP" || (code === "ENOTDIR" && isLink(directory))) throw new StoreFileRefusedError("parent_is_symlink");
-      if (code !== "EACCES" && code !== "EPERM" && code !== "EISDIR") throw error;
+      if (!cannotOpenDirectory(error)) throw error;
     }
     try {
       const stats = fd === undefined ? pinStatSync(directory) : fstatSync(fd);
@@ -644,6 +669,29 @@ export class HeldStoreDirectory {
   }
 }
 
+/** Whether an open of a directory failed because this process or platform may not open it (its files may still be reachable by path). */
+function cannotOpenDirectory(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "EACCES" || code === "EPERM" || code === "EISDIR";
+}
+/** `statfs` types whose directories keep one creation time for life: ext2/3/4, XFS, Btrfs. An overlay is not one: it reports another time once the directory is copied up. */
+const FIXED_BIRTH_FILE_SYSTEMS: ReadonlySet<number> = new Set([0xef53, 0x58465342, 0x9123683e]);
+/**
+ * The creation time of the directory `fd` holds; undefined where it is not known to be fixed. Where Node cannot read creation times it reports the change
+ * time, which moves with every change: a time equal to the change time counts only once this process has read one that differs.
+ */
+let birthTimesRead = false;
+function directoryBirth(fd: number): bigint | undefined {
+  const route = procDirectory(fd);
+  if (route === undefined) return undefined;
+  try {
+    if (!FIXED_BIRTH_FILE_SYSTEMS.has(pinStatfsSync(`${route}/.`).type)) return undefined;
+    const { birthtimeNs, ctimeNs } = fstatSync(fd, { bigint: true });
+    if (birthtimeNs !== 0n && birthtimeNs !== ctimeNs) birthTimesRead = true;
+    return birthTimesRead && birthtimeNs !== 0n ? birthtimeNs : undefined;
+  } catch { return undefined; }
+}
+import { statfsSync as pinStatfsSync } from "node:fs";
 function isLink(entry: string): boolean {
   try { return lstatSync(entry).isSymbolicLink(); } catch { return false; }
 }

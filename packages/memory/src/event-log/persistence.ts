@@ -69,17 +69,17 @@ export interface MemoryEventLogRepair {
  * Cut an un-terminated trailing fragment off `filePath` (the append path's WAL-style tail recovery). Returns what it
  * cut, or `undefined` when the file already ends cleanly.
  */
-export function repairTornTail(filePath: string, at: string): MemoryEventLogRepair | undefined {
+export function repairTornTail(filePath: string, at: string, own?: StoreDirectoryPin): MemoryEventLogRepair | undefined {
   const raw = readStoreFileNoFollowSync(filePath);
   if (raw.length === 0 || raw.endsWith("\n")) return undefined;
   const lastNewline = raw.lastIndexOf("\n");
   const keepBytes = lastNewline < 0 ? 0 : Buffer.byteLength(raw.slice(0, lastNewline + 1), "utf8");
   const droppedBytes = Buffer.byteLength(raw, "utf8") - keepBytes;
   const line = raw.slice(0, lastNewline + 1).split("\n").length;
-  refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, raw); // inside the pinned directory, and only the file that was read
+  refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, raw, own); // inside the pinned directory, and only the file that was read
   const repair: MemoryEventLogRepair = { kind: "torn_tail_truncated", at, droppedBytes, line };
   try {
-    appendEventLogRepairSync(filePath, `${JSON.stringify(repair)}\n`); // inside the pinned log directory (r8 P1-a)
+    appendEventLogRepairSync(filePath, `${JSON.stringify(repair)}\n`, own); // inside the pinned log directory (r8 P1-a)
   } catch {
     // The repair itself stands; the report still carries it.
   }
@@ -87,9 +87,9 @@ export function repairTornTail(filePath: string, at: string): MemoryEventLogRepa
 }
 
 /** Append one event as a single fsync-flushed JSONL line (fsync gated by `doFsync`); a failure attempts a rollback. */
-export function persistEvent(filePath: string, event: MemoryEvent, doFsync: boolean, onUnrestored: () => void): void {
+export function persistEvent(filePath: string, event: MemoryEvent, doFsync: boolean, onUnrestored: () => void, own?: StoreDirectoryPin): void {
   const line = `${JSON.stringify(event)}\n`; try { mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 }); } catch (error) { throw valueFreeEventLogError(error); } // serialised before any descriptor is opened
-  refuseLinkedEventLogPath(filePath); const fd = openEventLogSync(filePath, STORE_READ_APPEND_FLAGS, 0o600); // a link at the name or at the parent directory is refused; the open follows none and lands in the pinned directory (r8 P1-a)
+  refuseLinkedEventLogPath(filePath); const fd = openEventLogSync(filePath, STORE_READ_APPEND_FLAGS, 0o600, own); // a link at the name or at the parent directory is refused; the open follows none and lands in the pinned directory (r8 P1-a)
   try {
     refuseUnsafeEventLog(fstatSync(fd)); // a regular file with one name only, as the service log: checked before the mode or a byte changes
     fchmodSync(fd, 0o600);
@@ -107,7 +107,7 @@ export function persistEvent(filePath: string, event: MemoryEvent, doFsync: bool
   }
   // Closes `fd`. A write, fsync or close that throws attempts to cut the file back to its length before this
   // append; when that cut fails or cannot be confirmed, `onUnrestored` runs. The original error is rethrown.
-  appendLineOrRollBack(fd, filePath, line, doFsync, onUnrestored);
+  appendLineOrRollBack(fd, filePath, line, doFsync, onUnrestored, own);
 }
 
 /**
@@ -122,9 +122,9 @@ export function hydrateMemoryLog(
   strict: boolean,
   commit: (event: MemoryEvent) => void,
   loadedCount: () => number,
-  readOnly = true
+  readOnly = true, own?: StoreDirectoryPin
 ): MemoryEventLogLoadReport {
-  const raw = readEventLogFileValueFree(filePath); // a link at the log name is refused, not read through (r9 P2-3b: an errno is value-free)
+  const raw = readEventLogFileValueFree(filePath, own); // a link at the log name is refused, not read through (r9 P2-3b: an errno is value-free)
   const quarantined: QuarantinedLine[] = [];
   let truncatedTornTail = false;
 
@@ -196,7 +196,7 @@ export function hydrateMemoryLog(
     // WAL-style tail recovery: drop the un-terminated fragment so future appends stay clean.
     const lastNewline = raw.lastIndexOf("\n");
     const keepBytes = lastNewline < 0 ? 0 : Buffer.byteLength(raw.slice(0, lastNewline + 1), "utf8");
-    refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, raw);
+    refuseLinkedStorePath(filePath); truncateEventLogSync(filePath, keepBytes, raw, own);
   }
 
   return {
@@ -256,7 +256,7 @@ function truncateRaw(line: string): string {
  * swallowed; the rollback's own flush is best effort. {@link hydrateMemoryLog}'s torn-tail recovery stays the
  * backstop for a crash. One writer per file is assumed, as everywhere in this module.
  */
-function appendLineOrRollBack(fd: number, filePath: string, line: string, doFsync: boolean, onUnrestored: () => void): void {
+function appendLineOrRollBack(fd: number, filePath: string, line: string, doFsync: boolean, onUnrestored: () => void, own?: StoreDirectoryPin): void {
   let sizeBefore: number | undefined;
   let closed = false;
   try {
@@ -277,7 +277,7 @@ function appendLineOrRollBack(fd: number, filePath: string, line: string, doFsyn
           fsyncSync(fd); // best effort: only the confirmed length decides `restored`
         }
       } else if (sizeBefore !== undefined) {
-        refuseLinkedStorePath(filePath); restored = truncateEventLogSync(filePath, sizeBefore) === sizeBefore; // the close failed and the descriptor is gone: cut back inside the pinned directory
+        refuseLinkedStorePath(filePath); restored = truncateEventLogSync(filePath, sizeBefore, undefined, own) === sizeBefore; // the close failed and the descriptor is gone: cut back inside the pinned directory
         // confirmed by the cut descriptor's own fstat, not by a path stat
       }
     } catch {
@@ -337,8 +337,8 @@ import { constants as eventLogConstants } from "node:fs";
  * link to a file outside the store directory (one inode) is not cut. With `expected` (the text the caller read and measured `length` from), the file
  * the descriptor names must still hold exactly that text, or nothing is cut. Returns the size after the cut. Refusals are value-free.
  */
-function truncateEventLogSync(filePath: string, length: number, expected?: string): number {
-  const fd = openEventLogSync(filePath, (expected === undefined ? eventLogConstants.O_WRONLY : eventLogConstants.O_RDWR) | eventLogConstants.O_NOFOLLOW);
+function truncateEventLogSync(filePath: string, length: number, expected?: string, own?: StoreDirectoryPin): number {
+  const fd = openEventLogSync(filePath, (expected === undefined ? eventLogConstants.O_WRONLY : eventLogConstants.O_RDWR) | eventLogConstants.O_NOFOLLOW, undefined, own);
   try {
     refuseUnsafeEventLog(fstatSync(fd));
     if (expected !== undefined && readDescriptorText(fd) !== expected) fail("MEV_CORRUPT_PERSISTENCE", "Refusing to cut a memory event log that changed since it was read; nothing was cut.");
@@ -349,35 +349,57 @@ function truncateEventLogSync(filePath: string, length: number, expected?: strin
 
 // ---- r8 P1-a (KI-MEM-DUR-R6-2): the event log opens, cuts and appends only inside its pinned directory ----
 
-/** The pins of event log directories (by resolved path): set by the first construction of a log over the directory, else at the first open that succeeds. */
+/**
+ * The pin of each event log directory (by resolved path), for a call that names only a path: the latest open of a log over the directory set it, else the
+ * first call that succeeded. An open log keeps the pin it got and passes it to every call (`own`), so an open after the directory was replaced uses the
+ * directory that is there then, and the logs opened before keep refusing it.
+ */
 const EVENT_LOG_PINS = new Map<string, StoreDirectoryPin>();
 /** The pins that hold a directory descriptor, least recently used first; past the cap the oldest releases it and keeps its identity. */
 const HELD_EVENT_LOG_PINS = new Set<StoreDirectoryPin>();
 const HELD_EVENT_LOG_PIN_DESCRIPTORS = 64;
 
 /**
- * Pin the (dev, ino) of the directory that holds the log at `filePath` (called when a `MemoryEventLog` is constructed over it; the first pin of a
- * directory holds for the process, so a later construction while the directory is swapped does not move it). A directory that does not exist yet is pinned at its first open. Never throws: a pin that cannot be taken here is
- * taken at the first open, which refuses what it must.
+ * Pin the directory that holds the log at `filePath` and return the pin (called when a log is opened over it). While the path names the directory that
+ * is pinned already, that pin is shared; otherwise the directory there now gets a new one. A directory that does not exist yet is pinned at its first
+ * use. Never throws: a directory that cannot be pinned here is refused at the first use.
  */
-export function pinEventLogDirectory(filePath: string): void {
+export function pinEventLogDirectory(filePath: string): StoreDirectoryPin | undefined {
   const directory = path.resolve(path.dirname(filePath));
-  if (EVENT_LOG_PINS.has(directory)) return; // the first pin of a directory holds for the process: a later construction (during a swap) does not move it
-  let pin: StoreDirectoryPin;
-  try { pin = new StoreDirectoryPin(directory); } catch { return; }
-  EVENT_LOG_PINS.set(directory, pin);
+  const known = EVENT_LOG_PINS.get(directory);
+  let pin = known;
+  if (known === undefined || !known.isCurrentSync()) {
+    try { pin = new StoreDirectoryPin(directory); } catch { return known; }
+    EVENT_LOG_PINS.set(directory, pin);
+  }
+  if (pin !== undefined) usePin(pin).holdSync();
+  return pin;
 }
-
+/** Mark `pin` as the most recently used one that may hold a directory descriptor, and release the oldest past the cap. Returns `pin`. */
+function usePin(pin: StoreDirectoryPin): StoreDirectoryPin {
+  HELD_EVENT_LOG_PINS.delete(pin);
+  HELD_EVENT_LOG_PINS.add(pin);
+  if (HELD_EVENT_LOG_PINS.size > HELD_EVENT_LOG_PIN_DESCRIPTORS) {
+    const oldest = HELD_EVENT_LOG_PINS.values().next().value as StoreDirectoryPin;
+    HELD_EVENT_LOG_PINS.delete(oldest);
+    oldest.release();
+  }
+  return pin;
+}
+/** The directory of `filePath`, held; it must be the one `pin` names, when there is a pin. */
+function holdLogDirectory(filePath: string, pin: StoreDirectoryPin | undefined): HeldStoreDirectory {
+  return HeldStoreDirectory.openSync(path.resolve(path.dirname(filePath)), pin === undefined ? null : usePin(pin));
+}
 /**
  * Open the log file at `filePath` inside its pinned directory, verified against the pin before the descriptor is returned (before any byte is read,
  * written or cut). An existing file is opened by path without `O_CREAT` and then verified (a descriptor on a file of a swapped-in directory is closed
  * and refused, untouched); only a missing file is created, and that open goes through the pin's entry path, relative to the held, pin-verified
  * directory descriptor on Linux (`/proc/self/fd/<dir>/<name>`), so no file is created in another directory. A link at the name is refused value-free.
  */
-function openEventLogSync(filePath: string, flags: number, mode?: number): number {
+function openEventLogSync(filePath: string, flags: number, mode?: number, own?: StoreDirectoryPin): number {
   const directory = path.resolve(path.dirname(filePath));
   const name = path.basename(filePath);
-  const known = EVENT_LOG_PINS.get(directory);
+  const known = own ?? EVENT_LOG_PINS.get(directory);
   const pin = known ?? pinForEventLogOpen(directory); // r9 P2-3: a pin that cannot be taken throws value-free
   let fd: number;
   try {
@@ -394,19 +416,13 @@ function openEventLogSync(filePath: string, flags: number, mode?: number): numbe
     throw code === "ELOOP" || code === "EMLINK" ? new StoreFileRefusedError("target_is_symlink") : valueFreeEventLogError(error); // r9 P2-3: no path
   }
   if (known === undefined) EVENT_LOG_PINS.set(directory, pin);
-  HELD_EVENT_LOG_PINS.delete(pin);
-  HELD_EVENT_LOG_PINS.add(pin);
-  if (HELD_EVENT_LOG_PINS.size > HELD_EVENT_LOG_PIN_DESCRIPTORS) {
-    const oldest = HELD_EVENT_LOG_PINS.values().next().value as StoreDirectoryPin;
-    HELD_EVENT_LOG_PINS.delete(oldest);
-    oldest.release();
-  }
+  usePin(pin);
   return fd;
 }
 
 /** Append one repair record to `<filePath>.repairs.jsonl` inside the log's pinned directory (created 0600; a file with more than one name is refused). */
-export function appendEventLogRepairSync(filePath: string, line: string): void {
-  const fd = openEventLogSync(`${filePath}.repairs.jsonl`, eventLogConstants.O_WRONLY | eventLogConstants.O_CREAT | eventLogConstants.O_APPEND | eventLogConstants.O_NOFOLLOW, 0o600);
+export function appendEventLogRepairSync(filePath: string, line: string, own?: StoreDirectoryPin): void {
+  const fd = openEventLogSync(`${filePath}.repairs.jsonl`, eventLogConstants.O_WRONLY | eventLogConstants.O_CREAT | eventLogConstants.O_APPEND | eventLogConstants.O_NOFOLLOW, 0o600, own);
   try {
     refuseUnsafeEventLog(fstatSync(fd));
     fchmodSync(fd, 0o600);
@@ -454,8 +470,8 @@ function pinForEventLogOpen(directory: string): StoreDirectoryPin {
  * The text of the log file at `filePath`, read through a descriptor opened inside the log's pinned directory and verified against the pin before a
  * byte is read: a file of a swapped-in directory (another store's log) is refused, value-free, not read. A link at the name is refused.
  */
-export function readEventLogFilePinnedSync(filePath: string): string {
-  const fd = openEventLogSync(filePath, eventLogConstants.O_RDONLY | eventLogConstants.O_NOFOLLOW);
+export function readEventLogFilePinnedSync(filePath: string, own?: StoreDirectoryPin): string {
+  const fd = openEventLogSync(filePath, eventLogConstants.O_RDONLY | eventLogConstants.O_NOFOLLOW, undefined, own);
   try {
     if (!fstatSync(fd).isFile()) throw new StoreFileRefusedError("target_is_not_a_file", "read");
     return readDescriptorText(fd);
@@ -474,16 +490,15 @@ export function readEventLogFilePinnedSync(filePath: string): string {
  * `onCommittedRefusal` runs (when the file did land) and the call fails closed with a value-free error, so success is reported only for a replace the
  * pinned directory and the path confirm.
  */
-export function replaceEventLogFileSync(target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
-  const held = holdEventLogDirectorySync(target);
+export function replaceEventLogFileSync(target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void, own?: StoreDirectoryPin): void {
+  const held = holdEventLogDirectorySync(target, own);
   try { replaceInHeldLogDirectory(held, target, data, doFsync, beforeCommit, onCommittedRefusal); } finally { held.closeSync(); }
 }
 
-/** The directory of the log file `target`, held and verified against its pin (taken here when the directory has none). Errors are value-free. */
-export function holdEventLogDirectorySync(target: string): HeldStoreDirectory {
-  const directory = path.resolve(path.dirname(target));
-  pinEventLogDirectory(target);
-  try { return HeldStoreDirectory.openSync(directory, EVENT_LOG_PINS.get(directory) ?? null); } catch (error) { throw valueFreeEventLogError(error); }
+/** The directory of the log file `target`, held and verified against its pin (`own`, else the directory's, taken here when it has none). Errors are value-free. */
+export function holdEventLogDirectorySync(target: string, own?: StoreDirectoryPin): HeldStoreDirectory {
+  const pin = own ?? EVENT_LOG_PINS.get(path.resolve(path.dirname(target))) ?? pinEventLogDirectory(target);
+  try { return holdLogDirectory(target, pin); } catch (error) { throw valueFreeEventLogError(error); }
 }
 
 function replaceInHeldLogDirectory(held: HeldStoreDirectory, target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
@@ -562,12 +577,12 @@ function refuseLinkedEventLogPath(filePath: string): void {
 }
 
 /** `readStoreFileNoFollowSync(filePath)` for the hydrate: ENOENT passes through as before; any other errno names no path. */
-function readEventLogFileValueFree(filePath: string): ReturnType<typeof readStoreFileNoFollowSync> {
-  const pin = EVENT_LOG_PINS.get(path.resolve(path.dirname(filePath)));
+function readEventLogFileValueFree(filePath: string, own?: StoreDirectoryPin): ReturnType<typeof readStoreFileNoFollowSync> {
+  const pin = own ?? EVENT_LOG_PINS.get(path.resolve(path.dirname(filePath)));
   let held: HeldStoreDirectory | undefined;
   try {
     if (pin === undefined) return readStoreFileNoFollowSync(filePath);
-    held = HeldStoreDirectory.openSync(path.resolve(path.dirname(filePath)), pin); // the log of the pinned directory: a log that took its place is refused, not served
+    held = holdLogDirectory(filePath, pin); // the log of the pinned directory: a log that took its place is refused, not served
     const text = readStoreFileNoFollowSync(held.entry(path.basename(filePath)));
     held.refuseMovedReadSync();
     return text;
