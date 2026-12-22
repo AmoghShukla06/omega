@@ -27,7 +27,7 @@ The requests below are **illustrative and source-checked**; [Try it on loopback]
 - `packages/agent-server/src/serve/mounts/a2a.ts:890-915`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1237-1238`
 - `packages/agent-server/src/serve/revision-control.ts:9-16`
-- `packages/agent-server/src/serve/mounts/a2a.ts:304-309`, `packages/agent-server/src/serve/front-server.ts:464-488`
+- `packages/agent-server/src/serve/mounts/a2a.ts:304-309`, `packages/agent-server/src/serve/front-server.ts:470-494`
 - `docs/public-docs/deploy/connect-to-a-deployment.md:8-17`
 
 </details>
@@ -128,14 +128,14 @@ This checks the 0.3 card only; the 1.0 card is signed over its own form ([A2A 1.
 
 <details><summary>Source</summary>
 
-The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:793`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:896-910`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:484-488`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:798`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:822-832`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1410`).
+The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:793`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:896-910`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:490-494`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:798`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:822-832`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1410`).
 
 </details>
 
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.ts:305-309`
-- `packages/agent-server/src/serve/front-server.ts:513-517`
+- `packages/agent-server/src/serve/front-server.ts:519-523`
 - `packages/agent-server/src/serve/mounts/a2a.ts:793-832`
 - `packages/agent-server/src/serve/mounts/a2a.ts:896-910`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`
@@ -332,7 +332,7 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.ts:822-857`
-- `packages/agent-server/src/serve/front-server.ts:433-437`
+- `packages/agent-server/src/serve/front-server.ts:439-443`
 - `packages/agent-server/src/serve/auth/actions.ts:67`
 - `packages/agent-server/src/serve/auth/actions.ts:95-98`
 - `packages/agent-server/src/serve/auth/actions.ts:117`
@@ -401,7 +401,7 @@ Multi-turn context: every send runs on a thread of this entry. Omit `message.con
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/front-server.ts:493-518`, `packages/agent-server/src/serve/front-server.ts:394-404`, `packages/agent-server/src/serve/front-server.ts:1533-1535`
+- `packages/agent-server/src/serve/front-server.ts:499-524`, `packages/agent-server/src/serve/front-server.ts:394-404`, `packages/agent-server/src/serve/front-server.ts:1539-1541`
 - `packages/agent-server/src/serve/mounts/a2a.ts:56-61`
 - `packages/agent-server/src/serve/auth/credential-refusal.ts:18-43`, `packages/studio-protocol/src/auth.ts:18`
 - `packages/agent-server/src/serve/mounts/a2a.ts:978-987`

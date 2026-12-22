@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { browserToolsReadiness } from "./index.js";
+import { browserToolsReadiness, chromiumSandboxArgs } from "./index.js";
 
 const missing = (): never => {
   throw Object.assign(new Error("nope"), { code: "MODULE_NOT_FOUND" });
 };
 
 describe("browserToolsReadiness: what omega doctor reports for the browser tools", () => {
+  it("disables Chromium's user namespace sandbox only for root launches", () => {
+    expect(chromiumSandboxArgs(1000)).toEqual([]);
+    expect(chromiumSandboxArgs(undefined)).toEqual([]);
+    expect(chromiumSandboxArgs(0)).toEqual(["--no-sandbox", "--disable-setuid-sandbox"]);
+  });
+
   it("loads the real playwright package from this module, at the version the tools are built against", () => {
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
       dependencies: Record<string, string>;

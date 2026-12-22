@@ -1,7 +1,14 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { mintServeToken, startAgentServer } from "@omega/agent-server";
 import { describe, expect, it } from "vitest";
 import { OmegaCliUsageError } from "../cli-strict-flags.js";
 import { codeWorkerMissingKeyEnvMessage } from "../code-worker-refusal-names.js";
 import { isExpectedCliUserError, sanitizeCliSubcommand } from "./schema.js";
+
+const SERVE_FIXTURE = fileURLToPath(new URL("../../../agent-server/fixtures/serve-fixture", import.meta.url));
 
 describe("isExpectedCliUserError", () => {
   it("classifies unknown commands and usage errors as expected user errors", () => {
@@ -36,6 +43,52 @@ describe("isExpectedCliUserError", () => {
     // A runtime bug that happens to carry the same text is still a crash.
     expect(isExpectedCliUserError(new TypeError(codeWorkerMissingKeyEnvMessage("OPENAI_API_KEY")))).toBe(false);
   });
+
+  it("classifies omega serve's invalid A2A public origin refusal as a configuration error, not a crash", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-serve-origin-filter-"));
+    try {
+      const storePath = path.join(dir, "studio.sqlite");
+      const token = mintServeToken();
+      let flagError: unknown;
+      try {
+        await startAgentServer({
+          projectPath: SERVE_FIXTURE,
+          host: "127.0.0.1",
+          port: 0,
+          token,
+          storePath,
+          publicOrigin: "http://agent.example",
+          suppressRelativeA2aWarning: true,
+        });
+      } catch (error) {
+        flagError = error;
+      }
+      expect(flagError).toBeInstanceOf(Error);
+      expect((flagError as Error).message).toContain("A2A public origin must be an absolute HTTPS origin");
+      expect(isExpectedCliUserError(flagError)).toBe(true);
+      // A runtime bug that happens to carry the same text is still a crash.
+      expect(isExpectedCliUserError(new TypeError((flagError as Error).message))).toBe(false);
+
+      let envError: unknown;
+      try {
+        await startAgentServer({
+          projectPath: SERVE_FIXTURE,
+          host: "127.0.0.1",
+          port: 0,
+          token,
+          storePath,
+          env: { ...process.env, OMEGA_SERVE_PUBLIC_ORIGIN: "https://agent.example/path" },
+          suppressRelativeA2aWarning: true,
+        });
+      } catch (error) {
+        envError = error;
+      }
+      expect(envError).toBeInstanceOf(Error);
+      expect(isExpectedCliUserError(envError)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("classifies missing required CLI flags and missing/invalid spec files as expected user errors", () => {
     expect(

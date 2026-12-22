@@ -18,7 +18,7 @@ Examples on this page are checked against the cited source, not executed during 
 <summary>Source</summary>
 
 - Protocol identity, routes and connection variables: `packages/studio-adapter-bridge/src/protocol.ts:11-31`.
-- Python client's thread/run operations and connection function: `sdks/python/omega_client/src/omega_client/__init__.py:217-261`; `sdks/python/omega_client/src/omega_client/__init__.py:3358-3359`.
+- Python client's thread/run operations and connection function: `sdks/python/omega_client/src/omega_client/__init__.py:238-282`; `sdks/python/omega_client/src/omega_client/__init__.py:3381-3382`.
 
 </details>
 

@@ -67,6 +67,14 @@ describe("formatSlashCommandFailure (failed backend slash copy)", () => {
     expect(text).toContain("Fix: check your internet connection and retry.");
     expect(text).not.toContain("Try /help /login");
   });
+
+  it("localizes the heading and recovery guidance when the host selects Spanish", () => {
+    const text = formatSlashCommandFailure("/login", new Error("401 Bearer sk-ant-locale-secret"), "es");
+    expect(text).toContain("/login encontró un error. [TUI-COMMAND-001]");
+    expect(text).toContain("Solución: escribe /login");
+    expect(text).toContain("Bearer [redacted]");
+    expect(text).not.toContain("sk-ant-locale-secret");
+  });
 });
 
 // X-6 (a) — "no command may look live and do nothing". A bare "(no output)" was the one string that

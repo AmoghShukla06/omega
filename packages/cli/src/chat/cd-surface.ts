@@ -26,7 +26,7 @@ import { writeOut } from "./utils.js";
 export const CD_COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 
 /** Launch flags `/cd` replaces on relaunch; each takes a value. */
-const CD_REPLACED_VALUE_FLAGS = ["--workspace", "--worktree", "--session", "--trust-directory"] as const;
+const CD_REPLACED_VALUE_FLAGS = ["--workspace", "--worktree", "--from", "--branch", "--session", "--trust-directory"] as const;
 
 export interface CdSlashCommandInput {
   readonly io: ChatCommandIo;

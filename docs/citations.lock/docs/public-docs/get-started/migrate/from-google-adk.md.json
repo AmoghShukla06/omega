@@ -12,7 +12,7 @@
       "packages/core/src/remote-a2a-agent.ts:115-121": [{ "text": "", "sha": "0747989b3a84" }],
       "packages/core/src/remote-a2a-agent.ts:115-129": [{ "text": "", "sha": "441d966f5fff" }],
       "packages/core/src/remote-a2a-agent.ts:45-57": [{ "text": "/** {@link remoteA2aAgent} options. Give `client`, or `clientOptions` to build an `A2AHttpClient` (card/url). */", "sha": "efa47a6e6797" }],
-      "packages/core/src/runtime-middleware.ts:125-250": [{ "text": "/**", "sha": "e3db7886028b" }],
+      "packages/core/src/runtime-middleware.ts:125-257": [{ "text": "/**", "sha": "c55e0eb074c5" }],
       "packages/core/src/swarm.ts:72": [{ "text": "export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm {", "sha": "ca82d15b0c7c" }],
       "packages/core/src/workflow-loop-graph.ts:12-20": [{ "text": "export interface AgentWorkflowLoop {", "sha": "2ca19c9f4d39" }],
       "packages/core/src/workflow-loop-graph.ts:12-23": [{ "text": "export interface AgentWorkflowLoop {", "sha": "ef9d03de2ce8" }],

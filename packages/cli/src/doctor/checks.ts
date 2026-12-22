@@ -10,7 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
-import { lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
+import { LIFECYCLE_HOOK_EVENTS, lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -494,13 +494,13 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     id: DOCTOR_HOOKS_CONFIG_ID,
     group: "project" as const,
     label: "lifecycle hooks",
-    expected: "valid JSON object at .omega/hooks.json — fix or remove the malformed file"
+    expected: `valid JSON object at .omega/hooks.json · events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
   };
   if (file.parseError !== undefined || file.parsed === undefined) {
     return {
       ...base,
       status: "fail",
-      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored`
+      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
     };
   }
   const validated = parseLifecycleHooksConfig(file.parsed);
@@ -514,14 +514,14 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
     return {
       ...base,
       status: "fail",
-      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect}`
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect} · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
     };
   }
   const count = validated.totalHooks;
   return {
     ...base,
     status: "ok",
-    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid`
+    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid · supported events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}`
   };
 }
 

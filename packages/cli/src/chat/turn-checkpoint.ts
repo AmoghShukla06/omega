@@ -31,6 +31,8 @@ export interface InterruptedTurnCheckpointInput {
   readonly sessionRecordId: string;
   readonly userContent: string;
   readonly assistantContent: string; readonly userId?: string;
+  /** The user row is already present when replacing an assistant response. */
+  readonly reuseExistingUser?: boolean;
 }
 
 export interface ChatFailedTurnOutput {
@@ -66,6 +68,8 @@ export interface FailedTurnCheckpointInput {
   readonly toolCalls?: readonly ChatToolCallRecord[];
   readonly toolResults?: readonly ToolResult[];
   readonly userId?: string;
+  /** The user row is already present when replacing an assistant response. */
+  readonly reuseExistingUser?: boolean;
 }
 
 export interface CompletedTurnCheckpointInput {
@@ -80,6 +84,8 @@ export interface CompletedTurnCheckpointInput {
   readonly transcriptUserContent: string;
   readonly userInputForMemory: string;
   readonly assistantContent: string;
+  /** The user row is already present when replacing an assistant response. */
+  readonly reuseExistingUser?: boolean;
   readonly correction?: unknown;
   /**
    * the chat's `--user`. With it the owner-less workspace project note is skipped: other users of the
@@ -108,20 +114,25 @@ export interface CompletedTurnCheckpointResult {
   readonly sessionWarning?: string;
 }
 
+function hasReusableUserRow(history: readonly Message[], content: string): boolean {
+  const last = history.at(-1);
+  return last?.role === "user" && last.content === content;
+}
+
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
-  input.history.push(
-    withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
-    { role: "assistant", content: input.assistantContent }
-  );
+  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
+    input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
+  }
+  input.history.push({ role: "assistant", content: input.assistantContent });
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
   const failedTurn = await createFailedTurnRecord(input);
-  input.history.push(
-    withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
-    failedTurnMessage(failedTurn),
-  );
+  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.userContent)) {
+    input.history.push(withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")));
+  }
+  input.history.push(failedTurnMessage(failedTurn));
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 }
 
@@ -218,8 +229,8 @@ async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistan
     error: safe(rawError, FAILED_TURN_ERROR_MAX_CHARS),
     ...(input.cause !== undefined ? { cause: safe(input.cause, FAILED_TURN_ERROR_MAX_CHARS) } : {}),
     toolCalls: (input.toolCalls ?? []).slice(-FAILED_TURN_MAX_TOOL_ROWS).map((call) => {
-      let argumentsValue: JsonObject | undefined;
       const callArguments = ownField(call, "arguments");
+      let argumentsValue: JsonObject | undefined;
       if (callArguments !== undefined) {
         try {
           const screened = screenToolResultSecrets(callArguments).value;
@@ -267,21 +278,16 @@ function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecor
   // Keep the call identity/digest, but never let arguments defeat the durable record cap.
   candidate = {
     ...candidate,
-    toolCalls: candidate.toolCalls.map((call): ChatToolCallRecord => ({
-      id: call.id,
-      name: call.name,
-      argumentKeys: call.argumentKeys,
-      ...(call.argumentDigest !== undefined ? { argumentDigest: call.argumentDigest } : {})
-    }))
+    toolCalls: candidate.toolCalls.map((call) => Object.fromEntries(Object.entries(call).filter(([key]) => key !== "arguments")) as typeof call)
   };
   return candidate;
 }
 
 export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {
-  input.history.push(
-    withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")),
-    { role: "assistant", content: input.assistantContent }
-  );
+  if (input.reuseExistingUser !== true || !hasReusableUserRow(input.history, input.transcriptUserContent)) {
+    input.history.push(withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")));
+  }
+  input.history.push({ role: "assistant", content: input.assistantContent });
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};
 

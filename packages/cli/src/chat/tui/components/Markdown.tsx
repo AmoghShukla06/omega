@@ -4,6 +4,8 @@ import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
+import { detectTerminalImageProtocol, formatTerminalImageFallback, renderTerminalImage } from "../terminal-images.js";
+import { bidiLtrText, bidiVisualText } from "../bidi.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -19,9 +21,9 @@ export interface MarkdownProps extends WithTheme {
 //   3  code   `code`
 //   4  bold   **bold**
 //   5  italic *italic*
-const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+const INLINE_RE = /!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 
-/** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
+/** Parse one line of inline markdown into styled <Text> fragments (images/link/bold/italic/code). */
 function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   const parts: ReactNode[] = [];
   let last = 0;
@@ -29,19 +31,30 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   for (const m of text.matchAll(INLINE_RE)) {
     const i = m.index ?? 0;
     if (i > last) {
-      parts.push(<Text key={parts.length}>{text.slice(last, i)}</Text>);
+      parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last, i))}</Text>);
     }
 
     if (m[1] !== undefined && m[2] !== undefined) {
+      const alt = m[1];
+      const url = m[2];
+      // Ink strips APC sequences from <Text>, so a Kitty image would paint nothing at all: only iTerm2's
+      // OSC image survives Ink's text pipeline. Every other terminal gets the text fallback.
+      const rendered = detectTerminalImageProtocol() === "iterm2" ? renderTerminalImage(url) : undefined;
+      parts.push(
+        <Text key={parts.length} color={theme.accentBright} wrap="truncate-end">
+          {rendered ?? formatTerminalImageFallback(alt, url)}
+        </Text>
+      );
+    } else if (m[3] !== undefined && m[4] !== undefined) {
       // Link: underlined accent label; http/https labels also carry an OSC-8 hyperlink (clickable
       // in supporting terminals — the sequence is zero-width elsewhere). The bare URL stays as a
       // muted suffix when it isn't already the label, so non-supporting terminals lose nothing.
-      const label = m[1];
-      const url = m[2];
+      const label = m[3];
+      const url = m[4];
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
         <Text key={parts.length} color={theme.accent} underline>
-          {safeUrl !== null ? osc8Link(label, safeUrl) : label}
+          {safeUrl !== null ? osc8Link(bidiVisualText(label), safeUrl) : bidiVisualText(label)}
         </Text>
       );
       if (url !== label) {
@@ -51,23 +64,23 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
           </Text>
         );
       }
-    } else if (m[3] !== undefined) {
+    } else if (m[5] !== undefined) {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
         <Text key={parts.length} color={theme.accentBright}>
-          {m[3]}
+          {bidiLtrText(m[5])}
         </Text>
       );
-    } else if (m[4] !== undefined) {
+    } else if (m[6] !== undefined) {
       parts.push(
         <Text key={parts.length} bold>
-          {m[4]}
+          {bidiVisualText(m[6])}
         </Text>
       );
-    } else if (m[5] !== undefined) {
+    } else if (m[7] !== undefined) {
       parts.push(
         <Text key={parts.length} italic>
-          {m[5]}
+          {bidiVisualText(m[7])}
         </Text>
       );
     }
@@ -76,7 +89,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   }
 
   if (last < text.length) {
-    parts.push(<Text key={parts.length}>{text.slice(last)}</Text>);
+    parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last))}</Text>);
   }
 
   // Empty input still needs a child so the row isn't collapsed.
@@ -97,7 +110,7 @@ function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
   }
   const parts: ReactNode[] = segments.map((seg, k) =>
     seg.kind === "math" ? (
-      <Text key={k} color={theme.accentBright}>{seg.value}</Text>
+      <Text key={k} color={theme.accentBright}>{bidiLtrText(seg.value)}</Text>
     ) : (
       <Text key={k}>{renderInline(theme, seg.value)}</Text>
     )

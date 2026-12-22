@@ -17,7 +17,7 @@ afterEach(async () => {
 
 const secret = () => randomBytes(32).toString("hex");
 const config = (): SlackChannelHandlerOptions["config"] => ({
-  deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+  deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
   allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false
 });
 function eventBody(id = "Ev-one") {

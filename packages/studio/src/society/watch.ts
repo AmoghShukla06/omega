@@ -9,6 +9,7 @@
 import {
   createSocietyTreeControl,
   runSocietyTree,
+  societyTreeControlHasTask,
   type Charter, type JsonObject, type RoleBiddingModel, type RunSocietyTreeOptions, type SocietyCandidate, type SocietyNodeDiagnosticInput,
   type SocietyTreeControl, type SocietyTreeResult, type SocietyTreeStreamEvent
 } from "@omega/core";
@@ -36,7 +37,8 @@ export interface StudioSocietyWatchOptions {
 
 /** The live societies of one Studio run. A hold covers the run: every society it has, and each one it starts until a release. */
 interface RunSocieties {
-  readonly controls: Set<SocietyTreeControl>;
+  /** Each live tree's control, by the execution id its frames carry (`society`). */
+  readonly controls: Map<string, SocietyTreeControl>;
   hold?: { readonly note?: string } | undefined;
 }
 
@@ -47,35 +49,42 @@ function societyControls(): Map<string, RunSocieties> {
   return (holder[SOCIETY_CONTROL_REGISTRY] ??= new Map<string, RunSocieties>());
 }
 
-/** Apply a route control in the process that owns the society tree. */
-export async function controlStudioSociety(request: {
+/** A society control as the route sends it to the process that owns the run's societies. */
+export interface StudioSocietyControlCall {
   readonly runId: string;
   readonly scope: "member" | "swarm";
   readonly taskId?: string;
   readonly action: StudioSocietyControlAction;
   readonly note?: string;
-}): Promise<StudioSocietyControlResult> {
+  /** The society a member action is for; without it the task id must belong to one live society only. */
+  readonly society?: string;
+}
+/** What the owning process answers: the control's result, or the live societies that share the task id (nothing was done). */
+export type StudioSocietyControlOutcome = StudioSocietyControlResult | { readonly status: "ambiguous"; readonly societies: readonly string[] };
+/** Apply a route control in the process that owns the society tree. */
+export async function controlStudioSociety(request: StudioSocietyControlCall): Promise<StudioSocietyControlOutcome> {
   const base = { runId: request.runId, scope: request.scope, action: request.action, ...(request.taskId === undefined ? {} : { taskId: request.taskId }) };
   const run = societyControls().get(request.runId);
   if (run === undefined) return { ...base, status: "not_running" };
   if (request.scope === "swarm") {
     if (request.action === "hold") {
       run.hold = { ...(request.note === undefined ? {} : { note: request.note }) };
-      for (const control of run.controls) control.hold(request.note);
+      for (const control of run.controls.values()) control.hold(request.note);
     } else if (request.action === "release") {
       run.hold = undefined;
-      for (const control of run.controls) control.release(request.note);
+      for (const control of run.controls.values()) control.release(request.note);
       if (run.controls.size === 0) societyControls().delete(request.runId);
     } else return { ...base, status: "not_running" };
     return { ...base, status: "delivered" };
   }
-  if (request.taskId === undefined) return { ...base, status: "not_running" };
-  // A member verb takes only a task of one of this run's live trees; any other id is not running here.
-  for (const control of run.controls) {
-    const status = await controlMember(control, request.action, request.taskId, request.note);
-    if (status !== "not_running") return { ...base, status };
-  }
-  return { ...base, status: "not_running" };
+  const { taskId, society } = request;
+  if (taskId === undefined) return { ...base, status: "not_running" };
+  // A member verb takes only a task of one of this run's live trees; any other id is not running here. Trees that run
+  // at once can share task ids (one declared society id), so the trees that know the id are found before any acts.
+  const holders = [...run.controls].filter(([id, control]) => (society === undefined || society === id) && societyTreeControlHasTask(control, taskId));
+  if (holders.length > 1) return { status: "ambiguous", societies: holders.map(([id]) => id) };
+  const control = holders[0]?.[1];
+  return { ...base, status: control === undefined ? "not_running" : await controlMember(control, request.action, taskId, request.note) };
 }
 
 async function controlMember(control: SocietyTreeControl, action: StudioSocietyControlAction, taskId: string, note: string | undefined):
@@ -93,17 +102,17 @@ async function controlMember(control: SocietyTreeControl, action: StudioSocietyC
   return "queued";
 }
 
-function registerSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {
+function registerSocietyControl(runId: string | undefined, control: SocietyTreeControl, society: string): void {
   if (runId === undefined) return;
-  const run = societyControls().get(runId) ?? { controls: new Set<SocietyTreeControl>() };
+  const run = societyControls().get(runId) ?? { controls: new Map<string, SocietyTreeControl>() };
   societyControls().set(runId, run);
-  run.controls.add(control);
+  run.controls.set(society, control);
   if (run.hold !== undefined) control.hold(run.hold.note);
 }
 
-function unregisterSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {
+function unregisterSocietyControl(runId: string | undefined, society: string): void {
   const run = runId === undefined ? undefined : societyControls().get(runId);
-  run?.controls.delete(control);
+  run?.controls.delete(society);
   // A held run stays known, so its next society starts held and a release still reaches it.
   if (run?.controls.size === 0 && run.hold === undefined) societyControls().delete(runId!);
 }
@@ -131,7 +140,7 @@ export class StudioSocietyWatch {
     const execution = new SocietyExecution(society, this.options.emit);
     execution.start(rootCharter.goal, policy?.societyId ?? null, candidates);
     const control = options.control ?? createSocietyTreeControl({ actor: "studio" });
-    registerSocietyControl(this.options.runId, control);
+    registerSocietyControl(this.options.runId, control, society);
     let result: SocietyTreeResult;
     try {
       result = await runSocietyTree(rootCharter, candidates, policy, execution.wrap({ ...options, control }, this.options.signal));
@@ -139,7 +148,7 @@ export class StudioSocietyWatch {
       execution.end(false, `the society stopped: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
     } finally {
-      unregisterSocietyControl(this.options.runId, control);
+      unregisterSocietyControl(this.options.runId, society);
     }
     execution.end(result.rootResult.succeeded, result.rootResult.terminationReason);
     this.watched.set(result, society);

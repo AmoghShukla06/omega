@@ -16,6 +16,7 @@ import { chatAgent } from "./agent-runtime.js";
 import { directoryTrustStorePath, recordDirectoryTrustDecision } from "./directory-trust.js";
 import {
   buildScrubbedHookEnv,
+  createChatLifecycleHooksMiddleware,
   loadWorkspaceLifecycleHooks,
   matchesHookPattern,
   parseLifecycleHooksConfig,
@@ -136,6 +137,68 @@ describe("lifecycle-hooks schema validation and matchers", () => {
     expect(matchesHookPattern(["/^(write|edit)_file$/"], "delete_file")).toBe(false);
     expect(matchesHookPattern(["read_file", "delete_*"], "delete_file")).toBe(true);
     expect(matchesHookPattern(["*"], "anything")).toBe(true);
+  });
+
+  it("supports prompt/session hook events and injects bounded context into the model request", async () => {
+    const workspace = makeTempDir("omega-hooks-prompt-");
+    writeHooksConfig(workspace, {
+      hooks: {
+        SessionStart: [{ command: [process.execPath, "-e", 'process.stdout.write(JSON.stringify({ context: "session context" }))'] }],
+        UserPromptSubmit: [{ command: [process.execPath, "-e", 'process.stdout.write(JSON.stringify({ context: "prompt context" }))'] }]
+      }
+    });
+
+    const session = await runWorkspaceLifecycleHooks({ workspaceRoot: workspace, event: "SessionStart", trusted: true, reason: "startup" });
+    const prompt = await runWorkspaceLifecycleHooks({
+      workspaceRoot: workspace,
+      event: "UserPromptSubmit",
+      trusted: true,
+      reason: "prompt",
+      prompt: "ship it"
+    });
+    expect(session.context).toBe("session context");
+    expect(prompt.context).toBe("prompt context");
+    expect(parseLifecycleHooksConfig({ hooks: { SessionStart: [{ command: "echo ok" }], UserPromptSubmit: [{ command: "echo ok" }], PostToolUseFailure: [{ command: "echo ok" }], FileChanged: [{ command: "echo ok" }] } }).ok).toBe(true);
+
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const request = {
+      agent: { id: "chat", name: "chat", instructions: "", model: "test" },
+      messages: [{ role: "user", content: "ship it" }],
+      tools: [],
+      modalities: ["text"]
+    } as never;
+    const edited = await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state: new Map(), turn: 0 } as never) as { messages: Array<{ content: unknown }> };
+    expect(edited.messages.map((message) => message.content)).toEqual(["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"]);
+  });
+
+  it("keeps hook context on every model call: the session's for the session, the prompt's for its run", async () => {
+    const workspace = makeTempDir("omega-hooks-prompt-repeat-");
+    const counter = path.join(workspace, "runs.txt");
+    const countAndSay = (text: string) =>
+      [process.execPath, "-e", `require("node:fs").appendFileSync(${JSON.stringify(counter)}, ${JSON.stringify(`${text}\n`)}); process.stdout.write(JSON.stringify({ context: ${JSON.stringify(text)} }))`];
+    writeHooksConfig(workspace, {
+      hooks: {
+        SessionStart: [{ command: countAndSay("session context") }],
+        UserPromptSubmit: [{ command: countAndSay("prompt context") }]
+      }
+    });
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const request = {
+      agent: { id: "chat", name: "chat", instructions: "", model: "test" },
+      messages: [{ role: "user", content: "ship it" }],
+      tools: [],
+      modalities: ["text"]
+    } as never;
+    const contents = async (state: Map<string, unknown>, turn: number) =>
+      ((await middleware.beforeModel!(request, { agent: { id: "chat" } as never, state, turn } as never)) as { messages: Array<{ content: unknown }> }).messages.map((message) => message.content);
+    const firstRun = new Map<string, unknown>();
+    const both = ["ship it", "Context from SessionStart hook:\nsession context", "Context from UserPromptSubmit hook:\nprompt context"];
+    expect(await contents(firstRun, 0)).toEqual(both);
+    // The same run's next call (after a tool call) and a later run both still carry the context.
+    expect(await contents(firstRun, 1)).toEqual(both);
+    expect(await contents(new Map(), 0)).toEqual(both);
+    // The hooks themselves ran once per session and once per run.
+    expect(readFileSync(counter, "utf8").split("\n").filter(Boolean)).toEqual(["session context", "prompt context", "prompt context"]);
   });
 });
 
@@ -778,6 +841,23 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     expect(output.content).toBe("Final verified answer.");
   });
 
+  it("fires FileChanged for successful writes and PostToolUseFailure for failed tools", async () => {
+    const workspace = makeTempDir("omega-hooks-file-events-");
+    const logFile = path.join(workspace, "events.jsonl");
+    const command = [process.execPath, "-e", `const fs=require("node:fs"); fs.appendFileSync(${JSON.stringify(logFile)}, JSON.parse(fs.readFileSync(0,"utf8")).event + "\\n");`];
+    writeHooksConfig(workspace, {
+      hooks: {
+        FileChanged: [{ command }],
+        PostToolUseFailure: [{ command }]
+      }
+    });
+    const middleware = createChatLifecycleHooksMiddleware({ workspaceRoot: workspace, trusted: true });
+    const context = { agent: { id: "chat" }, state: new Map(), turn: 0, call: { name: "file_write", arguments: { path: "notes.txt" } } } as never;
+    await middleware.afterTool!({ ok: true, content: "written" } as never, context);
+    await middleware.afterTool!({ ok: false, content: "", error: "disk full" } as never, context);
+    expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(["FileChanged", "PostToolUseFailure"]);
+  });
+
   it("fires Notification hooks via notify router when trusted and skips when untrusted", async () => {
     const workspace = makeTempDir("omega-hooks-notify-");
     const logFile = path.join(workspace, "notify-hook.json");
@@ -830,5 +910,72 @@ describe("lifecycle-hooks end-to-end chat runtime and notification integration",
     expect(received.event).toBe("Notification");
     expect(received.reason).toBe("approval");
     expect(received.message).toContain("npm test");
+  });
+});
+
+describe("chat reads and lifecycle hooks", () => {
+  async function mostReadsTogether(hooks?: Record<string, unknown>): Promise<number> {
+    const workspace = makeTempDir("omega-hooks-reads-");
+    if (hooks !== undefined) writeHooksConfig(workspace, { hooks });
+    const { env } = makeIsolatedEnv();
+    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "reads", env });
+    let running = 0;
+    let most = 0;
+    const readTool: ToolDefinition = {
+      name: "read_note",
+      description: "Read a note.",
+      inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+      annotations: { readOnly: true },
+      async execute() {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        running -= 1;
+        return { ok: true };
+      }
+    };
+    let turn = 0;
+    const provider: ModelProvider = {
+      id: "hooks-reads-provider",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        turn += 1;
+        return turn > 1 ? { content: "Read." } : {
+          content: "Reading.",
+          toolCalls: ["1", "2", "3"].map((id) => ({ id: `tc-${id}`, name: "read_note", arguments: { id } }))
+        };
+      }
+    };
+    const runtime = createChatOmegaRuntime({
+      args: ["--lean"],
+      cfgArgs: [],
+      provider,
+      model: provider.id,
+      tools: [readTool, { ...readTool, name: "remember", annotations: { readOnly: false } }],
+      alwaysVisibleToolNames: [readTool.name],
+      memory: new InMemoryMemoryStore(),
+      approveTool: () => ({ approved: true }),
+      // Chat always sets one; without it calls run together whatever the hooks declare.
+      approvalRequired: () => undefined,
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: false,
+      json: true,
+      io: { env },
+      forgeHost: { workspaceRoot: workspace }
+    });
+    const agent = chatAgent(provider.id, [readTool], undefined, { toolSurface: runtime.toolSurface });
+    runtime.app.registerAgent(agent);
+    expect((await runtime.app.run(agent.spec.id, { input: "Read my notes." })).toolResults.map((result) => result.ok)).toEqual([true, true, true]);
+    return most;
+  }
+
+  it("runs independent reads together when no hook is on tool calls", async () => {
+    expect(await mostReadsTogether()).toBe(3);
+    expect(await mostReadsTogether({ Stop: [{ command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(3);
+  });
+
+  it.each(["PreToolUse", "PostToolUse"])("runs every call alone when a %s hook is configured, also for another tool", async (event) => {
+    expect(await mostReadsTogether({ [event]: [{ matcher: "write_file", command: [process.execPath, "-e", "process.exit(0)"] }] })).toBe(1);
   });
 });

@@ -219,6 +219,21 @@ describe("schedule daemon tick", () => {
     ]);
   });
 
+  it("never sends a scheduled workflow to the model as prompt text; it stays due for a chat surface", async () => {
+    const workflowTask: ScheduledTask = {
+      ...task({ id: "wf", prompt: "workflow /nightly notes", trigger: { kind: "once", at: T0 - 1 } }),
+      workflow: { command: "/nightly", args: "notes" }
+    };
+    const h = harness({ tasks: [workflowTask, task({ id: "plain", trigger: { kind: "once", at: T0 - 1 } })] });
+    const receipt = await h.daemon.tick();
+    expect(h.firedPrompts).toEqual(["prompt for plain"]);
+    expect(receipt.fired.map((fired) => fired.taskId)).toEqual(["plain"]);
+    expect(h.store.load().find((stored) => stored.id === "wf")?.status).toBe("pending");
+    expect(h.notifications).toContainEqual(expect.objectContaining({ kind: "schedule-fired", taskId: "wf", status: "deferred" }));
+    await h.daemon.tick();
+    expect(h.notifications.filter((event) => event.kind === "schedule-fired" && event.taskId === "wf")).toHaveLength(1);
+  });
+
   it("keeps a task due (retry next tick) when the runner throws, without blocking siblings", async () => {
     const h = harness({ tasks: [task({ id: "a", trigger: { kind: "once", at: T0 - 1 } })], runThrows: true });
     const first = await h.daemon.tick();

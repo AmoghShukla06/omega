@@ -39,7 +39,7 @@ function fixture(options: { source?: ChannelRunControlSource; stopped?: () => bo
     resolveApproval: async () => { throw new Error("not used"); }
   };
   const handler = createSlackChannelHandler({
-    config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot",
+    config: { deploymentId: "scope-1", entryId: "agent-1", teamId: "T-fixture", appId: "A-fixture", botUserId: "U-bot", requireMention: false,
       allowedChannels: ["C-fixture"], allowedUsers: ["U-one"], indicators: false, ...options.configExtra },
     secrets: { signingSecret: () => keys.signing, botToken: () => keys.bot }, upstream, inbox: new ChannelInbox(),
     fetch: fetch as unknown as typeof globalThis.fetch, ...(options.stopped === undefined ? {} : { stopped: options.stopped }),
