@@ -478,7 +478,7 @@ import {
 } from "./post-turn-settle.js";
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
-import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { beginTaskPermissionMode, endTaskPermissionMode, type TaskPermissionModeScope } from "./task-permission-mode.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
@@ -558,7 +558,7 @@ import { sanitizeSkillToken } from "../skills-registry.js";
 import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs } from "../../society/run-society.js"; import { chatSocietyMemberCopyTools, resolveSocietyMemberCopiesFromArgs } from "../society-member-copies.js";
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
-import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue, type TuiTurnQueueWaitingItem } from "./turn-queue.js";
+import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue } from "./turn-queue.js"; import { createStartupPermissions, dropWaitingCommands, holdSlashCommand, nameHeldWork, returnUnsentWork } from "./startup-hold.js";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
@@ -4196,13 +4196,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   // The bottom-bar approval/patch mode (B1). Re-derived from the live operator state once start() runs.
   let modeFn: () => string = () => "on-request";
-  // Phase Y — named permission mode get/set, bound to the live operator state in start().
-  let permissionModeFn: () => ChatPermissionMode = () => "default";
+  // Phase Y — named permission mode get/set, bound to the live operator state in start(); until then, what the user chose.
+  const startupPermissions = createStartupPermissions(options.args, (text) => { handlers?.onMessage({ id: `mode-${createIdentifierSuffix()}`, role: "system", text }); }); let permissionModeFn: () => ChatPermissionMode = startupPermissions.mode;
   let setPermissionModeImpl: (mode: ChatPermissionMode) => void = () => {};
   // Browser autonomy uses the same live operator state as approval posture. It remains auto unless
   // explicitly changed through `/browser` or `--browser-approve`.
-  let browserAutonomyFn: () => "auto" | "approve" = () => "auto";
-  let setBrowserAutonomyImpl: (mode: "auto" | "approve") => void = () => {};
+  let browserAutonomyFn: () => "auto" | "approve" = startupPermissions.browser;
+  let setBrowserAutonomyImpl: (mode: "auto" | "approve") => void = startupPermissions.chooseBrowser;
   let runtimeCapabilityManifest: ChatRuntimeCapabilityManifest | undefined;
   // The tool surface the runtime sends (bound at startup), so every rebuilt agent prompt agrees with it.
   let liveToolSurface: ChatToolSurface | undefined;
@@ -4591,10 +4591,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // T8 — messages, slash commands and `!shell` runs submitted before the session finished starting wait
   // in the ONE turn queue, in the order they were sent. Held, never dropped: the App has already echoed
   // them, so discarding here would leave a visible line that never ran.
-  const nameHeldWork = (work: readonly TuiTurnQueueWaitingItem[]): string =>
-    work
-      .map(({ input }) => `“${input.length > 60 ? `${input.slice(0, 57)}…` : input}”`)
-      .join(", ");
+  // What must not wait its turn is in startup-hold.ts: a command that restricts, stops or cancels runs
+  // before every waiting message, `/queue clear` and `/queue remove` act at once on what waits, and a
+  // permission mode chosen now is in force before the first turn. If it cannot be, nothing is sent and
+  // the messages go back into the message box.
   // X-7 — STARTUP FAILED AND THE PROMPT KEPT PROMISING. When `resolveChatStartupRuntime` refuses (or
   // start() throws), `ready` stays false forever — but `submit()`'s only false-`ready` branch is T8's
   // "still starting up — holding your message; it runs as soon as the session is ready", and
@@ -6390,11 +6390,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (displayPreferences !== undefined) { applyTuiDisplayPreferences(operatorState, displayPreferences); }
         };
         applyDisplayPreferencesFn();
-        // Honor a startup flag (e.g. `--mode plan`); ignore an unknown value (stays "default").
-        const modeFlagIdx = options.args.indexOf("--mode");
-        const modeFlagVal = modeFlagIdx >= 0 ? options.args[modeFlagIdx + 1] : undefined;
-        if (modeFlagVal !== undefined && (CHAT_PERMISSION_MODES as readonly string[]).includes(modeFlagVal)) {
-          operatorState.permissionMode = modeFlagVal as ChatPermissionMode;
+        // Honor a startup flag (`--mode plan` or `--mode=plan`): it beats the saved mode. A value that
+        // is no mode is said below (startupPermissions.apply), and nothing is sent until the user
+        // has seen it: the saved mode can be a looser one than the user meant.
+        if (startupPermissions.launchMode !== undefined) {
+          operatorState.permissionMode = startupPermissions.launchMode;
         }
         if (options.args.includes("--browser-approve")) {
           operatorState.browserAutonomy = "approve";
@@ -6414,7 +6414,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         } else if (!checkManagedModePolicy(tuiLaunchPolicy.managed.settings, operatorState.permissionMode).allowed) {
           operatorState.permissionMode = checkManagedModePolicy(tuiLaunchPolicy.managed.settings, "default").allowed ? "default" : "plan";
-        }
+        } startupPermissions.apply({ settings: tuiLaunchPolicy.managed.settings, mode: () => operatorState.permissionMode, setMode: setPermissionModeImpl, setBrowser: setBrowserAutonomyImpl }); // what the user chose meanwhile beats every flag
         // A team's execution check runs bash and python answers outside a container only on OMEGA_SOCIETY_VERIFY_UNCONFINED=1: say so, with the access they get (or that another value is refused).
         const societyVerifyNotice = societyVerifyUnconfinedNotice(options.io.env ?? process.env);
         if (societyVerifyNotice !== undefined) {
@@ -9049,7 +9049,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+        if (startupPermissions.refused()) { returnUnsentWork(turnQueue, (text) => { h.onMessage({ id: `mode-unsent-${createIdentifierSuffix()}`, role: "system", text }); }, h.onTextReturned); } h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
@@ -13007,8 +13007,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
         // T8 parity with submit(): the command was already echoed, so "try again in a moment" +
         // dropping it leaves a visible command that never ran. Hold it; the ready drain runs it.
-        const held = turnQueue.add(line, line, { echoOnDrain: false, run: "slash" });
-        h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: held.accepted ? "still starting up — holding your command; it runs as soon as the session is ready." : formatTuiTurnQueueAddRefusal(held) });
+        const answer = holdSlashCommand(turnQueue, line);
+        h.onMessage({ id: `sys-hold-${createIdentifierSuffix()}`, role: "system", text: answer });
         return;
       }
       // W4-04 — intercept ONLY the standing-loop verbs (`/goal run|start|loop …`, `/goal stop`) before
@@ -13195,7 +13195,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // W1-04 — Esc/Ctrl-C is user input: clear a notification title, including a pending approval's
       // "● action required" (its prompt dies with this turn).
       if (pendingApprovals.size > 0) { notifiedTitlePending = true; }
-      resetNotifiedTitle();
+      resetNotifiedTitle(); const unrun = dropWaitingCommands(turnQueue, { keepFirst: !ready }); if (unrun !== undefined) { handlers?.onMessage({ id: `queue-stop-${createIdentifierSuffix()}`, role: "system", text: unrun }); }
       // An approval belongs to the owning turn; it is not a durable capability. Resolve every
       // parked prompt as denied before aborting/disowning the turn so a stale late click cannot
       // revive an interrupted action into physical execution.
@@ -14165,7 +14165,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     setPermissionMode(mode: ChatPermissionMode) {
       if (startupFailure !== undefined) return;
-      dropTaskPermissionScope();
+      dropTaskPermissionScope(); if (!ready) { startupPermissions.choose(mode); return; }
       setPermissionModeImpl(mode);
     },
 
@@ -14174,13 +14174,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return beginOperatorTaskPermissionMode();
     },
 
-    cyclePermissionMode(): ChatPermissionMode {
+    permissionModePending: () => !ready && startupFailure === undefined, cyclePermissionMode(): ChatPermissionMode | undefined {
       const current = permissionModeFn();
       if (startupFailure !== undefined) return current;
       const idx = CHAT_PERMISSION_CYCLE.indexOf(current);
       // From full-access (not in the cycle) or an unknown state, land on the first cycle entry; else step forward.
       const next = idx < 0 ? CHAT_PERMISSION_CYCLE[0]! : CHAT_PERMISSION_CYCLE[(idx + 1) % CHAT_PERMISSION_CYCLE.length]!;
-      dropTaskPermissionScope();
+      dropTaskPermissionScope(); if (!ready) { startupPermissions.choose(next); return undefined; }
       setPermissionModeImpl(next);
       return next;
     },

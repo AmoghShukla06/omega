@@ -41,6 +41,11 @@ export interface TuiTurnQueueAddOptions {
   readonly echoOnDrain?: boolean;
   /** Queue a command, not a message. The text keeps its leading `/` or `!`. */
   readonly run?: TuiTurnQueueCommand;
+  /**
+   * Run before everything that waits, after other items added this way: a command that restricts or
+   * stops. The queue limits do not refuse it.
+   */
+  readonly first?: boolean;
 }
 
 export const TUI_TURN_QUEUE_MAX_ITEMS = 100;
@@ -94,9 +99,15 @@ export interface TuiTurnQueue {
   readonly popLast: (options?: { readonly messagesOnly?: boolean }) => string | undefined;
   /**
    * Remove + return everything that waits to run, oldest first. Items held from an earlier session
-   * stay: they were not sent in this one.
+   * stay: they were not sent in this one. `keepFirst` leaves the items added with `first` in place;
+   * `commandsOnly` leaves the messages.
    */
-  readonly takeWaiting: () => readonly TuiTurnQueueWaitingItem[];
+  readonly takeWaiting: (options?: { readonly keepFirst?: boolean; readonly commandsOnly?: boolean }) => readonly TuiTurnQueueWaitingItem[];
+  /**
+   * `/queue clear` while the session starts: remove + return all items except those added with `first`.
+   * A saved queue that was not opened yet is dropped too, when its session opens.
+   */
+  readonly clearWaiting: () => readonly TuiTurnQueueWaitingItem[];
   /** What kind of command an item is; undefined for a message. */
   readonly commandOf: (id: number) => TuiTurnQueueCommand | undefined;
   readonly size: () => number;
@@ -142,6 +153,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // next settle; an explicit /queue edit or /queue move releases one.
   const held = new Set<number>();
   const commands = new Map<number, TuiTurnQueueCommand>();
+  const firsts = new Set<number>();
+  let opened = false;
+  let dropSaved = false;
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
   let queuedPayloadBytes = 0;
   let nextId = 1;
@@ -153,6 +167,25 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     suppressDrainEcho.delete(id);
     held.delete(id);
     commands.delete(id);
+    firsts.delete(id);
+  };
+
+  const take = (wanted: (item: ChatActiveTurnQueueItem) => boolean): readonly TuiTurnQueueWaitingItem[] => {
+    const taken = items.filter(wanted);
+    if (taken.length === 0) {
+      return [];
+    }
+    const out = taken.map((item): TuiTurnQueueWaitingItem => {
+      const run = commands.get(item.id);
+      return { input: item.input, ...(run === undefined ? {} : { run }) };
+    });
+    items.splice(0, items.length, ...items.filter((item) => !taken.includes(item)));
+    for (const item of taken) {
+      queuedPayloadBytes -= utf8ByteLength(item.input);
+      forget(item.id);
+    }
+    notify();
+    return out;
   };
 
   const snapshot = (): ChatActiveTurnQueueSnapshot => ({
@@ -203,12 +236,18 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     add(text, display, options) {
       const item = buildTuiQueueItem(nextId, text);
       const payloadBytes = utf8ByteLength(item.input);
-      const reason = queueLimitReason(items.length + 1, queuedPayloadBytes + payloadBytes);
+      const reason = options?.first === true ? undefined : queueLimitReason(items.length + 1, queuedPayloadBytes + payloadBytes);
       if (reason !== undefined) {
         return { accepted: false, reason, payloadBytes };
       }
       nextId += 1;
-      items.push(item);
+      if (options?.first === true) {
+        const next = items.findIndex((waiting) => !held.has(waiting.id) && !firsts.has(waiting.id));
+        items.splice(next < 0 ? items.length : next, 0, item);
+        firsts.add(item.id);
+      } else {
+        items.push(item);
+      }
       queuedPayloadBytes += payloadBytes;
       const displayLine = display?.trim();
       if (displayLine !== undefined && displayLine.length > 0 && displayLine !== item.input) {
@@ -253,22 +292,15 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       notify();
       return item.input;
     },
-    takeWaiting() {
-      const waiting = items.filter((item) => !held.has(item.id));
-      if (waiting.length === 0) {
-        return [];
-      }
-      const taken = waiting.map((item): TuiTurnQueueWaitingItem => {
-        const run = commands.get(item.id);
-        return { input: item.input, ...(run === undefined ? {} : { run }) };
-      });
-      items.splice(0, items.length, ...items.filter((item) => held.has(item.id)));
-      for (const item of waiting) {
-        queuedPayloadBytes -= utf8ByteLength(item.input);
-        forget(item.id);
-      }
-      notify();
-      return taken;
+    takeWaiting(options) {
+      return take((item) =>
+        !held.has(item.id) &&
+        !(options?.keepFirst === true && firsts.has(item.id)) &&
+        !(options?.commandsOnly === true && !commands.has(item.id)));
+    },
+    clearWaiting() {
+      dropSaved = !opened;
+      return take((item) => !firsts.has(item.id));
     },
     commandOf(id) {
       return commands.get(id);
@@ -352,6 +384,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       suppressDrainEcho.clear();
       held.clear();
       commands.clear();
+      firsts.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
       if (removed.length > 0) {
         notify();
@@ -382,7 +415,8 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       return { protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL, items: saved };
     },
     restore(value, options) {
-      const parsed = parsePersistedState(value);
+      const parsed = dropSaved && !opened ? { protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL, items: [] } : parsePersistedState(value);
+      opened = true;
       const waiting = options?.keepWaiting === true ? items.filter((item) => !held.has(item.id)) : [];
       if (parsed === undefined && items.length === waiting.length) {
         return 0;

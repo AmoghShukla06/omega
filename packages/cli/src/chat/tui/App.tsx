@@ -1808,7 +1808,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (unmounted) return; const held = liveInput(); // text not sent yet: each submit empties the message box
           for (const item of initialSubmits) {
             submitRef.current(item.text, item.options);
-          } if (held.length > 0) setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"));
+          } if (held.length > 0) queueMicrotask(() => setInput([liveInput(), held].filter((part) => part.length > 0).join("\n"))); // after what a `/stop` among them puts back
         });
       }
     };
@@ -3465,7 +3465,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const action = line === "/cancel" ? "cancel" : "stop";
         cancelBridgedCommands();
         if (requestManagedControl(action)) { return; }
-        if (!state.status.busy) {
+        if (!state.status.busy && !controllerBusyRef.current) { // the start of the session or of a turn may not be painted yet
           // GATE-RW-205 — /stop only stops the FOREGROUND turn; the next step names what is still
           // running (/tasks) and how to resume a cancelled one (/continue).
           dispatch({ type: "system", text: formatChatEmptyStateReceipt("stop") });
@@ -4308,7 +4308,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const resolved = resolveTuiPermissionModeTarget(target);
         if (resolved.kind === "show") {
-          const current = controller.permissionMode?.();
+          const current = controller.permissionModePending?.() === true ? undefined : controller.permissionMode?.();
           dispatch({
             type: "system",
             text: current !== undefined
@@ -4323,7 +4323,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             return;
           }
           const next = controller.cyclePermissionMode?.();
-          dispatch({ type: "system", text: next !== undefined ? `permission mode → ${describePermissionMode(next)}` : "permission modes unavailable (still starting up)" });
+          if (next !== undefined || controller.permissionModePending?.() !== true) dispatch({ type: "system", text: next !== undefined ? `permission mode → ${describePermissionMode(next)}` : "permission modes unavailable (still starting up)" });
           return;
         }
         if (resolved.kind === "refuse-hidden-full-access") {
@@ -4343,8 +4343,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (!result.ok) dispatch({ type: "system", text: result.reason });
           return;
         }
-        controller.setPermissionMode?.(resolved.mode);
-        dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
+        controller.setPermissionMode?.(resolved.mode); // while the session starts, the controller says what happens to the choice
+        if (controller.permissionModePending?.() !== true) dispatch({ type: "system", text: `permission mode → ${describePermissionMode(resolved.mode)}` });
       },
       browserMode: (target) => {
         // OMEGA-QA-014 — every `/browser` now leaves an echo of what was typed, so scrollback shows

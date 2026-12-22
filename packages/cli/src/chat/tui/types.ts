@@ -697,8 +697,16 @@ export interface ChatTuiController {
    * directory; the string is the reason.
    */
   setTaskPermissionMode?(mode: "full-access"): { readonly ok: true } | { readonly ok: false; readonly reason: string };
-  /** Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode. */
-  cyclePermissionMode?(): ChatPermissionMode;
+  /**
+   * Cycle the permission mode (Phase W, Shift+Tab) through default→auto-edit→plan; returns the new mode.
+   * Undefined while the session starts: the controller then says itself what happened to the choice.
+   */
+  cyclePermissionMode?(): ChatPermissionMode | undefined;
+  /**
+   * True while the session starts. The mode in force is not known yet, and the controller itself says
+   * what happens to a mode chosen now.
+   */
+  permissionModePending?(): boolean;
   /** Current browser-autonomy posture. */
   browserAutonomy?(): "auto" | "approve";
   /** Update browser autonomy without changing file or shell permission policy. */
