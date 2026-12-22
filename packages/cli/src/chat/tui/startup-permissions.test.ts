@@ -231,7 +231,7 @@ function play(lines: readonly string[], first: ChatPermissionMode, cut: Cut) {
           (CHAT_PERMISSION_CYCLE.indexOf(shown) + 1) % CHAT_PERMISSION_CYCLE.length
         ]!;
       const sentLine = line === SHIFT_TAB ? `/mode ${next}` : line;
-      screen = SCREEN[sentLine]!(screen);
+      screen = SCREEN[sentLine]?.(screen) ?? screen; // a refused command changes nothing
       if (index < cut.ready) {
         expect(permissions.hold(sentLine), line).toBe(true);
         if (index >= cut.attach) {
@@ -423,6 +423,29 @@ describe("permission commands around messages while the chat starts", () => {
       /Unknown permission profile "redonly"[\s\S]*Not applied: “\/permission-profile use redonly”/u,
     );
     expect(queue.size()).toBe(0);
+  });
+
+  it.each([
+    ["/add-dir --write /", "the chat cannot get write access to “/”"],
+    ["/add-repo .. --json", "the chat cannot get write access to “..”"],
+    ["/add-dir --write", "“/add-dir --write” names no folder"],
+  ])("%s is refused: the chat names the folder, not the permission mode", (line, why) => {
+    const start = (lines: readonly string[]) => {
+      const end = play(lines, "default", { attach: lines.length, ready: lines.length });
+      expect(end.calls).toEqual([]);
+      expect(end.box).toEqual(lines.filter((text) => !text.startsWith("/")));
+      expect(end.said.join("\n")).not.toMatch(/\/mode|permission mode/u);
+      return end.said;
+    };
+    expect(start([line, "one"])).toEqual(
+      expect.arrayContaining([
+        `Not applied: ${why}. To add a folder: /add-dir --write <path>.`,
+        `Your message was not sent, because ${why}. It is back in the message box: add a folder with /add-dir --write <path> if you need one, then send it.`,
+      ]),
+    );
+    expect(start(["one", line, "two"]).at(-1)).toBe(
+      `Your 2 messages were not sent, because ${why}. They are back in the message box, in order: add a folder with /add-dir --write <path> if you need one, then send them.`,
+    );
   });
 
   it("is not refused by a full queue, survives a stop and `/queue clear`, and is not edited or passed", () => {

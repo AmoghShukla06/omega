@@ -241,6 +241,8 @@ export function returnUnsentWork(
     /** Only what waits before this item. */
     readonly before?: number;
     readonly because?: string;
+    /** What the user can do before sending it again. */
+    readonly check?: string;
   } = {},
 ): void {
   const work = queue.takeWaiting({
@@ -250,16 +252,17 @@ export function returnUnsentWork(
   const returned = giveBack === undefined ? [] : work.filter((item) => item.run === undefined);
   const named = work.filter((item) => !returned.includes(item));
   const because = options.because ?? "because the permission mode you asked for is not in force";
+  const check = options.check ?? "check the permissions with /mode";
   if (named.length > 0) {
     say(
-      `Not run, ${because}: ${nameHeldWork(named)}. Check the permissions with /mode, then send it again.`,
+      `Not run, ${because}: ${nameHeldWork(named)}. ${check[0]!.toUpperCase()}${check.slice(1)}, then send it again.`,
     );
   }
   if (returned.length > 0) {
     say(
       returned.length === 1
-        ? `Your message was not sent, ${because}. It is back in the message box: check the permissions with /mode, then send it.`
-        : `Your ${returned.length} messages were not sent, ${because}. They are back in the message box, in order: check the permissions with /mode, then send them.`,
+        ? `Your message was not sent, ${because}. It is back in the message box: ${check}, then send it.`
+        : `Your ${returned.length} messages were not sent, ${because}. They are back in the message box, in order: ${check}, then send them.`,
     );
     for (const item of returned) {
       giveBack?.(item.input);

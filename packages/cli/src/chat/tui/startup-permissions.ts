@@ -137,6 +137,23 @@ export function createStartupPermissions(
     );
     returnUnsentWork(queue(), say, giveBack());
   };
+  /** The same for a folder the chat may not write to: the permission mode has nothing to do with it. */
+  const refuseFolder = (line: string): void => {
+    const folder = line
+      .trim()
+      .replace(/^\/(?:add-dir\s+--write|add-repo|repo-add)/iu, "")
+      .replace(/\s+--json(?=\s|$)/gu, "")
+      .trim();
+    const why =
+      folder.length === 0
+        ? `“${line.trim()}” names no folder`
+        : `the chat cannot get write access to “${folder}”`;
+    say(`Not applied: ${why}. To add a folder: /add-dir --write <path>.`);
+    returnUnsentWork(queue(), say, giveBack(), {
+      because: `because ${why}`,
+      check: "add a folder with /add-dir --write <path> if you need one",
+    });
+  };
   /** Run one command on the session's own state. */
   const apply = (command: PermissionCommand, to: StartedPermissions): void => {
     const { state } = to;
@@ -165,6 +182,10 @@ export function createStartupPermissions(
       return;
     }
     apply(command, to);
+    if (command.refused && command.parts.includes("writable folders")) {
+      refuseFolder(line);
+      return;
+    }
     if (command.refused || compare(command.after, to.state).size > 0) {
       refuse(`Not applied: “${line.trim()}”.`);
       return;
