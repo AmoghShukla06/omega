@@ -206,14 +206,9 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
           totalRead += n;
         }
         const chunk = buf.subarray(0, totalRead);
-        const lastNewline = chunk.lastIndexOf(0x0a);
-        if (lastNewline < 0) {
-          return; // partial line still being written
-        }
-        const completeText = chunk.subarray(0, lastNewline + 1).toString("utf8");
-        const lines = completeText.split("\n");
+        const lineEnd = chunk.lastIndexOf(0x0a) + 1;
         const parsedRecords: unknown[] = [];
-        for (const rawLine of lines) {
+        for (const rawLine of chunk.subarray(0, lineEnd).toString("utf8").split("\n")) {
           const trimmed = rawLine.trim();
           if (trimmed.length === 0) continue;
           try {
@@ -227,8 +222,13 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
             return;
           }
         }
+        // A last line without its newline is a stored event when the event is whole: its writer stopped one byte
+        // short. A queue that passes over it adds or leases the same job a second time. A line cut any earlier does
+        // not parse and is left out. The position stays at the start of that last line, as in readWholeLog, so it is
+        // read again, and an event already applied is then dropped by its seq.
+        parsedRecords.push(...parseJsonl<unknown>(chunk.subarray(lineEnd).toString("utf8")).records);
         ingest(parsedRecords);
-        lastFileOffset += lastNewline + 1;
+        lastFileOffset += lineEnd;
         return;
       } finally {
         closeSync(fd);

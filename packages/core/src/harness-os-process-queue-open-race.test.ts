@@ -6,6 +6,7 @@ import fs, {
   readFileSync,
   renameSync,
   rmSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
@@ -23,7 +24,7 @@ const eventsIn = (file: string) =>
   readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line.length > 0)
-    .map((line) => JSON.parse(line) as { type: string; item: { idempotencyKey: string } });
+    .map((line) => JSON.parse(line) as { seq: number; type: string; item: { idempotencyKey: string } });
 
 let root: string;
 beforeEach(() => {
@@ -124,12 +125,15 @@ describe("a queue opened on a log another process appends to", () => {
     expect(eventsIn(file)).toHaveLength(1);
   });
 
-  it("reads a log that another file replaced while it opened", () => {
+  it("reads a log that another file of the same size replaced while it opened", () => {
     const file = path.join(root, "work.jsonl");
     const next = path.join(root, "next.jsonl");
     createWorkQueue({ filePath: file }).enqueue(job("first"));
-    writeFileSync(next, readFileSync(file));
+    const first = readFileSync(file, "utf8");
+    writeFileSync(next, first);
     createWorkQueue({ filePath: next }).enqueue(job("same"));
+    // Spaces after the first event: only the inode tells the two files apart.
+    writeFileSync(file, `${first.trimEnd().padEnd(readFileSync(next).length - 1)}\n`);
     const b = openWhile(
       file,
       "read",
@@ -166,6 +170,63 @@ describe("a queue opened on a log another process appends to", () => {
 
     expect(b.enqueue(job("same")).deduped).toBe(true);
     expect(b.list()).toHaveLength(2);
+  });
+
+  /** An open queue `b`, and `write` by another process whose last line then lost its final `bytes`. */
+  function openBeforeCut(bytes: number, write: (a: ReturnType<typeof createWorkQueue>) => void) {
+    const file = path.join(root, "work.jsonl");
+    const a = createWorkQueue({ filePath: file });
+    a.enqueue(job("first"));
+    const b = createWorkQueue({ filePath: file });
+    expect(b.list()).toHaveLength(1);
+    write(a);
+    truncateSync(file, readFileSync(file).length - bytes);
+    return { file, b };
+  }
+
+  it("dedupes against a job whose writer stopped before the newline, after the queue was open", () => {
+    const { file, b } = openBeforeCut(1, (a) => a.enqueue(job("same")));
+
+    expect(b.enqueue(job("same")).deduped).toBe(true);
+    expect(b.enqueue(job("next")).deduped).toBe(false);
+    expect(eventsIn(file).map((event) => [event.seq, event.item.idempotencyKey])).toEqual([
+      [0, "first"],
+      [1, "same"],
+      [2, "next"],
+    ]);
+    expect(createWorkQueue({ filePath: file }).listEvents()).toEqual(b.listEvents());
+  });
+
+  it("does not lease a job again when the lease on it is stored without its newline", () => {
+    let leaseId = "";
+    const { file, b } = openBeforeCut(1, (a) => {
+      leaseId = a.lease("worker-a")!.leaseId;
+    });
+
+    expect(b.lease("worker-b")).toBeUndefined();
+    expect(b.complete(leaseId).state).toBe("done");
+    expect(eventsIn(file).map((event) => event.type)).toEqual(["enqueued", "leased", "completed"]);
+  });
+
+  it("applies every event of one read, also a last one without its newline", () => {
+    const { file, b } = openBeforeCut(1, (a) => {
+      a.enqueue(job("second"));
+      a.enqueue(job("same"));
+    });
+
+    expect(b.enqueue(job("same")).deduped).toBe(true);
+    expect(b.list().map((item) => item.idempotencyKey)).toEqual(["first", "second", "same"]);
+    expect(eventsIn(file)).toHaveLength(3);
+  });
+
+  it("leaves out a last line that was cut inside the event, and goes on after it", () => {
+    const { file, b } = openBeforeCut(2, (a) => a.enqueue(job("lost")));
+
+    expect(b.list().map((item) => item.idempotencyKey)).toEqual(["first"]);
+    expect(b.enqueue(job("next")).deduped).toBe(false);
+    for (const queue of [b, createWorkQueue({ filePath: file })]) {
+      expect(queue.list().map((item) => item.idempotencyKey)).toEqual(["first", "next"]);
+    }
   });
 
   it("opens without the lock: a held lock does not delay it and it leaves none behind", () => {
