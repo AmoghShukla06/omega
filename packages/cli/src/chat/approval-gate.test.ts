@@ -242,7 +242,9 @@ describe("chat approval gate", () => {
     expect((await approve(approval("terminal_exec", { command: "git restore $'-S\\0s' -W ." }))).approved).toBe(false);
     expect(prompts).toHaveLength(15);
     expect(prompts.every((prompt) => prompt.risk === "high")).toBe(true);
-    expect(prompts.every((prompt) => prompt.factor === "git_destructive_local")).toBe(true);
+    // `find -exec <program>` is held earlier, by the shape gate, whatever the program, and `git clean`
+    // carries its own delete factor.
+    expect(prompts.filter((prompt) => prompt.factor !== "git_destructive_local").map((prompt) => prompt.factor)).toEqual(["opaque_or_egress_shape", "git_clean_delete"]);
 
     expect((await approve(approval("terminal_exec", { command: "git", args: ["restore", "--staged", "file.ts"] }))).approved).toBe(true);
     expect((await approve(approval("terminal_exec", { command: "git", args: ["branch", "-d", "merged"] }))).approved).toBe(true);

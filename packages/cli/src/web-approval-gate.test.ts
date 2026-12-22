@@ -91,7 +91,8 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
     for (const line of ["echo -W | xargs git restore -S .", "git restore --staged *", "find . -exec git restore . \\;", "git restore $'-S\\0s' -W .", "git restore -S :!$'\\' -W . #\\''"]) {
       const decision = await approve(shell(line));
       expect(decision.approved, line).toBe(false);
-      expect(decision.reason, line).toMatch(/high-risk/);
+      // `find -exec <program>` is held earlier, by the shape gate, whatever the program.
+      expect(decision.reason, line).toMatch(line.startsWith("find ") ? /opaque_or_egress_shape/ : /high-risk/);
     }
     expect((await approve(shell("git restore --staged f"))).approved).toBe(true);
   });
