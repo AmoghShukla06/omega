@@ -43,7 +43,7 @@ export function anchorFor(event: MemoryEvent, writtenAt: string): MemoryEventLog
 /** Write the anchor with an atomic replace; `doFsync` flushes the temp file and the directory entry. */
 export function writeAnchorFile(filePath: string, anchor: MemoryEventLogAnchor, doFsync: boolean): void {
   const target = anchorFilePath(filePath);
-  replaceEventLogFileSync(target, `${JSON.stringify(anchor)}\n`, doFsync); // random exclusive no-follow temp created through the pinned log directory, fsync, then a rename that takes both names by path (a swap between its two parent lookups can land it in another directory; the landing is checked through the pinned directory), fsync of the pinned directory and of the directory by path (r9 P1-3); refuses a link
+  replaceEventLogFileSync(target, `${JSON.stringify(anchor)}\n`, doFsync); // a random exclusive no-follow temp in the held, pinned log directory, fsync, a rename of both names inside it (by path off Linux: see `HeldStoreDirectory`), a landing check, fsync of that directory and of the directory by path (r9 P1-3); refuses a link
 }
 
 /** Flush the directory entry of `target` (a rename into it). Not available everywhere; the file itself is already flushed then. */

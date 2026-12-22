@@ -12,7 +12,7 @@ import { closeSync, fchmodSync, fstatSync, fsyncSync, ftruncateSync, mkdirSync, 
 
 import { fail } from "./errors.js";
 import type { MemoryChainVerification } from "./hash-chain.js";
-import { EVENT_KINDS, OMEGA_MEMORY_EVENT_PROTOCOL, type MemoryEvent, type MemoryEventKind } from "./types.js"; import { refuseLinkedStorePath, STORE_READ_APPEND_FLAGS, StoreFileRefusedError } from "../store-file-write.js"; import { StoreDirectoryPin } from "../store-file-write.js"; import { MemoryEventLogError as EventLogTypedError } from "./errors.js"; import { randomBytes as eventLogRandomBytes } from "node:crypto"; import { lstatSync as eventLogLstatSync, renameSync as eventLogRenameSync, unlinkSync as eventLogUnlinkSync } from "node:fs"; import { holdReplacedStoreFile, holdStoreTemp, releaseStoreTemp, settleReplacedStoreFile } from "../store-file-write.js";
+import { EVENT_KINDS, OMEGA_MEMORY_EVENT_PROTOCOL, type MemoryEvent, type MemoryEventKind } from "./types.js"; import { refuseLinkedStorePath, STORE_READ_APPEND_FLAGS, StoreFileRefusedError } from "../store-file-write.js"; import { StoreDirectoryPin } from "../store-file-write.js"; import { MemoryEventLogError as EventLogTypedError } from "./errors.js"; import { randomBytes as eventLogRandomBytes } from "node:crypto"; import { lstatSync as eventLogLstatSync, renameSync as eventLogRenameSync, unlinkSync as eventLogUnlinkSync } from "node:fs"; import { HeldStoreDirectory, type StoreEntryIdentity, holdReplacedStoreFile, holdStoreTemp, releaseStoreTemp, settleReplacedStoreFile } from "../store-file-write.js";
 
 /** A JSONL line that could not be loaded, retained for operator inspection. */
 export interface QuarantinedLine {
@@ -307,12 +307,16 @@ import { ownField } from "../internal/own-fields.js";
  */
 function writeAll(fd: number, line: string): void {
   const total = Buffer.byteLength(line, "utf8");
-  let written = writeSync(fd, line);
+  const written = writeSync(fd, line);
   if (written >= total) return;
-  const bytes = Buffer.from(line, "utf8");
-  while (written < total) {
-    const more = writeSync(fd, bytes, written, total - written);
-    if (more <= 0) throw Object.assign(new Error(`EIO: a memory event log write made no progress (${written} of ${total} bytes)`), { code: "EIO", syscall: "write" });
+  writeAllBytes(fd, Buffer.from(line, "utf8"), written);
+}
+
+/** Write `bytes` from the byte offset `written` on; a write that makes no progress throws. */
+function writeAllBytes(fd: number, bytes: Uint8Array, written: number): void {
+  while (written < bytes.length) {
+    const more = writeSync(fd, bytes, written, bytes.length - written);
+    if (more <= 0) throw Object.assign(new Error(`EIO: a memory event log write made no progress (${written} of ${bytes.length} bytes)`), { code: "EIO", syscall: "write" });
     written += more;
   }
 }
@@ -401,7 +405,7 @@ function openEventLogSync(filePath: string, flags: number, mode?: number): numbe
 }
 
 /** Append one repair record to `<filePath>.repairs.jsonl` inside the log's pinned directory (created 0600; a file with more than one name is refused). */
-function appendEventLogRepairSync(filePath: string, line: string): void {
+export function appendEventLogRepairSync(filePath: string, line: string): void {
   const fd = openEventLogSync(`${filePath}.repairs.jsonl`, eventLogConstants.O_WRONLY | eventLogConstants.O_CREAT | eventLogConstants.O_APPEND | eventLogConstants.O_NOFOLLOW, 0o600);
   try {
     refuseUnsafeEventLog(fstatSync(fd));
@@ -459,77 +463,76 @@ export function readEventLogFilePinnedSync(filePath: string): string {
 }
 
 /**
- * Replace the file at `target` (the log, or its anchor sidecar) with `data` inside the log's pinned directory: a random exclusive no-follow temp is
- * created through the pin (relative to the held, pin-verified directory descriptor on Linux) and verified, written, flushed when `doFsync`, then
- * `beforeCommit` runs (a throw removes the temp and leaves the target as it was), the path is checked against the pin, and the temp is renamed over
- * the name. The temp exists only in the pinned directory, so a directory swapped in at the path has no temp and the rename finds nothing to move;
- * the residual window is a swap between the kernel's two parent lookups inside the one rename call. After the rename the directory is flushed, and the
- * path must still name the pinned directory with the new file at `target` (read relative to the pinned directory); otherwise `onCommittedRefusal`
- * runs and the call fails closed with a value-free error, so success is reported only for a replace the pinned directory and the path confirm.
- * Elsewhere than Linux the pin's entry paths are plain paths and a swap between the check and the call is the residual window.
+ * Replace the file at `target` (the log, or its anchor sidecar) with `data` inside the log's pinned directory. The directory is held by a descriptor
+ * for the whole replace ({@link HeldStoreDirectory}, refused unless it is the pinned one): a random exclusive no-follow temp is created in it and
+ * verified, written, flushed when `doFsync`, then `beforeCommit` runs (a throw removes the temp and leaves the target as it was), the path is checked
+ * against the held directory, and the temp is renamed over the name. On Linux both names of the rename are looked up in the held directory, so a
+ * directory exchanged at the path at any point redirects neither. Elsewhere both go by path, and an exchange between the kernel's two parent lookups
+ * inside the one rename call can move the temp over a file of the same name in the directory that took its place.
+ *
+ * On every platform the landing is checked after the rename, the directory is flushed, and the path must still name the pinned directory; otherwise
+ * `onCommittedRefusal` runs (when the file did land) and the call fails closed with a value-free error, so success is reported only for a replace the
+ * pinned directory and the path confirm.
  */
-export function replaceEventLogFileSync(target: string, data: string, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
+export function replaceEventLogFileSync(target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
+  const held = holdEventLogDirectorySync(target);
+  try { replaceInHeldLogDirectory(held, target, data, doFsync, beforeCommit, onCommittedRefusal); } finally { held.closeSync(); }
+}
+
+/** The directory of the log file `target`, held and verified against its pin (taken here when the directory has none). Errors are value-free. */
+export function holdEventLogDirectorySync(target: string): HeldStoreDirectory {
+  const directory = path.resolve(path.dirname(target));
+  pinEventLogDirectory(target);
+  try { return HeldStoreDirectory.openSync(directory, EVENT_LOG_PINS.get(directory) ?? null); } catch (error) { throw valueFreeEventLogError(error); }
+}
+
+function replaceInHeldLogDirectory(held: HeldStoreDirectory, target: string, data: string | Uint8Array, doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
   const directory = path.resolve(path.dirname(target));
   const name = path.basename(target);
   const tempName = `${name}.${eventLogRandomBytes(8).toString("hex")}`;
-  holdStoreTemp(tempName);
-  let fd: number;
-  try {
-    fd = openEventLogSync(path.join(directory, tempName), eventLogConstants.O_WRONLY | eventLogConstants.O_CREAT | eventLogConstants.O_EXCL | eventLogConstants.O_NOFOLLOW, 0o600);
-  } catch (error) { releaseStoreTemp(tempName); throw error; }
-  const pin = EVENT_LOG_PINS.get(directory);
   const removeTemp = (): void => {
-    try { if (pin !== undefined) eventLogUnlinkSync(pin.entryPathSync(tempName)); } catch { /* the temp may be gone, or the directory moved: the temp stays inside the pinned directory */ }
+    try { eventLogUnlinkSync(held.entry(tempName)); } catch { /* the temp may be gone */ }
     releaseStoreTemp(tempName);
   };
-  let identity: { readonly dev: number; readonly ino: number };
+  holdStoreTemp(tempName);
+  let fd: number;
+  try { fd = openSync(held.entry(tempName), eventLogConstants.O_WRONLY | eventLogConstants.O_CREAT | eventLogConstants.O_EXCL | eventLogConstants.O_NOFOLLOW, 0o600); } catch (error) { releaseStoreTemp(tempName); throw valueFreeEventLogError(error); }
+  let identity: StoreEntryIdentity;
   try {
-    if (pin === undefined) throw new StoreFileRefusedError("outside_store_root");
-    writeAll(fd, data);
+    identity = held.verifyOpenedSync(fd, tempName); // before a byte is written
+    if (typeof data === "string") writeAll(fd, data); else writeAllBytes(fd, data, 0);
     if (doFsync) fsyncSync(fd);
-    const stats = fstatSync(fd);
-    identity = { dev: stats.dev, ino: stats.ino };
   } catch (error) {
     try { closeSync(fd); } catch { /* closed */ }
     removeTemp();
     throw valueFreeReplaceError(error); // r10 item 7: a write or flush errno names no path
   }
   closeSync(fd);
-  let pinnedDirFd: number;
-  try { pinnedDirFd = openSync(pin.entryPathSync("."), eventLogConstants.O_RDONLY | eventLogConstants.O_DIRECTORY); } catch (error) { removeTemp(); throw valueFreeReplaceError(error); } // the pinned directory itself (checked against the pin)
+  const replaced = holdReplacedStoreFile(target);
+  let before: StoreEntryIdentity | undefined;
   try {
-    const replaced = holdReplacedStoreFile(target);
-    try {
-      beforeCommit?.();
-      try { refuseNonFileEntry(pin.entryPathSync(name)); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: value-free; the path names the pinned directory here (checked against the pin), and the name holds a regular file or nothing
-      // Both names by path: the temp exists only in the pinned directory, so a directory swapped in at the path before the call has no temp (ENOENT,
-      // nothing renamed). The residual window is a swap between the kernel's two parent lookups inside this one rename call.
-      try { eventLogRenameSync(path.join(directory, tempName), path.join(directory, name)); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: no path
-    } catch (error) {
-      settleReplacedStoreFile(target, replaced, false);
-      removeTemp();
-      throw error;
-    }
-    settleReplacedStoreFile(target, replaced, true);
-    releaseStoreTemp(tempName);
-    // Where the rename landed, read relative to the pinned directory: `name` there must be the file just written.
-    const inPinned = (entry: string): string => `${procFdDirectory(pinnedDirFd) ?? directory}/${entry}`;
-    let landed = false;
-    try { const stats = eventLogLstatSync(inPinned(name)); landed = stats.dev === identity.dev && stats.ino === identity.ino; } catch { landed = false; }
-    if (!landed) fail("MEV_CORRUPT_PERSISTENCE", "The memory event log directory moved during a replace; the replace did not land in the log's own directory and was not confirmed. Reopen the log and check it.");
-    try {
-      if (doFsync) { fsyncSync(pinnedDirFd); fsyncPinnedDirectory(directory); } // the pinned directory, and a flush only by path (it writes no byte)
-      pin.verifyEntrySync(name, identity); // the path names the pinned directory and `target` in it is the file just written
-    } catch (error) {
-      onCommittedRefusal?.();
-      failUnconfirmedReplace(error); // r10 item 7: a flush or check errno is named (value-free); a moved directory keeps its message
-    }
-  } finally { closeSync(pinnedDirFd); }
-}
-
-/** `/proc/self/fd/<fd>` on Linux (a lookup relative to the descriptor's directory), else undefined. */
-function procFdDirectory(dirFd: number): string | undefined {
-  return process.platform === "linux" ? `/proc/self/fd/${dirFd}` : undefined;
+    beforeCommit?.();
+    held.refuseMovedSync();
+    try { refuseNonFileEntry(held.entry(name)); before = held.identityOfSync(name); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: value-free; the name holds a regular file or nothing
+    try { eventLogRenameSync(held.entry(tempName), held.entry(name)); } catch (error) { throw valueFreeReplaceError(error); } // r10 item 7: no path
+  } catch (error) {
+    settleReplacedStoreFile(target, replaced, false);
+    removeTemp();
+    throw error;
+  }
+  settleReplacedStoreFile(target, replaced, true);
+  releaseStoreTemp(tempName);
+  // Where the rename landed: `name` in the held directory must be the file just written.
+  let landed = held.holdsSync(name, identity);
+  if (landed) try { held.refuseUnlandedSync(name, before); } catch { landed = false; }
+  if (!landed) fail("MEV_CORRUPT_PERSISTENCE", "The memory event log directory moved during a replace; the replace did not land in the log's own directory and was not confirmed. A file with the same name in the directory that took its place may have been replaced. Reopen the log and check it.");
+  try {
+    if (doFsync) { if (held.descriptor !== undefined) fsyncSync(held.descriptor); fsyncPinnedDirectory(directory); } // the held directory, and a flush only by path (it writes no byte)
+    held.refuseMovedSync(); // the path still names the pinned directory
+  } catch (error) {
+    onCommittedRefusal?.();
+    failUnconfirmedReplace(error); // r10 item 7: a flush or check errno is named (value-free); a moved directory keeps its message
+  }
 }
 
 /** Refuse a name in the pinned directory that holds anything but a regular file (a link, a directory); a missing name is fine. Value-free. */
@@ -560,10 +563,19 @@ function refuseLinkedEventLogPath(filePath: string): void {
 
 /** `readStoreFileNoFollowSync(filePath)` for the hydrate: ENOENT passes through as before; any other errno names no path. */
 function readEventLogFileValueFree(filePath: string): ReturnType<typeof readStoreFileNoFollowSync> {
-  try { return readStoreFileNoFollowSync(filePath); } catch (error) {
+  const pin = EVENT_LOG_PINS.get(path.resolve(path.dirname(filePath)));
+  let held: HeldStoreDirectory | undefined;
+  try {
+    if (pin === undefined) return readStoreFileNoFollowSync(filePath);
+    held = HeldStoreDirectory.openSync(path.resolve(path.dirname(filePath)), pin); // the log of the pinned directory: a log that took its place is refused, not served
+    const text = readStoreFileNoFollowSync(held.entry(path.basename(filePath)));
+    held.refuseMovedReadSync();
+    return text;
+  } catch (error) {
+    if (error instanceof StoreFileRefusedError) throw new StoreFileRefusedError(error.reason, "read");
     // r10 item 7: ENOENT (the log removed after the build saw it) is value-free too
     throw valueFreeEventLogError(error);
-  }
+  } finally { held?.closeSync(); }
 }
 
 // ---- r10 item 7: the replace's pinned steps and the directory flush after it rethrow an errno value-free ----
