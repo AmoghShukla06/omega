@@ -7,8 +7,11 @@ export const SOCIETY_SELECTORS = {
   view: '[data-testid="entry-view"][data-entry-kind="society"]',
   canvas: '[data-testid="society-canvas"]',
   lane: '[data-testid="society-lane"]',
+  memberTable: '[data-testid="society-member-table"]',
+  memberRow: '[data-testid="society-member-row"]',
+  needsYou: '[data-testid="society-needs-you"]',
   member: '[data-testid="society-member"]',
-  memberId: (id: string) => `[data-testid="society-member"][data-member-id="${id}"]`,
+  memberId: (id: string) => `[data-testid="society-member-row"][data-member-id="${id}"]`,
   node: '[data-testid="society-node"]',
   edge: '[data-testid="society-edge"]',
   scrubber: '[data-testid="society-scrubber"]',
@@ -52,10 +55,10 @@ export interface SocietyOnPage {
 export function societyOnPage(page: Page): Promise<SocietyOnPage> {
   return page.evaluate(() => ({
     lanes: [...document.querySelectorAll<HTMLElement>('[data-testid="society-lane"]')].map((lane) => lane.dataset.role ?? ""),
-    members: [...document.querySelectorAll<HTMLElement>('[data-testid="society-member"]')].map((card) => ({
-      memberId: card.dataset.memberId!, role: card.closest<HTMLElement>('[data-testid="society-lane"]')?.dataset.role ?? "",
-      holding: card.dataset.holding ?? "", given: Number(card.dataset.given), completed: Number(card.dataset.completed),
-      bids: Number(card.dataset.bids), messages: Number(card.dataset.messages)
+    members: [...document.querySelectorAll<HTMLElement>('[data-testid="society-member-row"]')].map((card) => ({
+      memberId: card.dataset.memberId!, role: card.dataset.role ?? card.querySelector("td:nth-child(2)")?.textContent ?? "",
+      holding: card.dataset.holding ?? "", given: Number(card.dataset.given ?? 0), completed: Number(card.dataset.completed ?? 0),
+      bids: Number(card.dataset.bids ?? 0), messages: Number(card.dataset.messages ?? 0)
     })),
     nodes: [...document.querySelectorAll<HTMLElement>('[data-testid="society-node"]')].map((chip) => ({
       nodeId: chip.dataset.nodeId!, parentId: chip.dataset.parentId ?? "", status: chip.dataset.status ?? "",

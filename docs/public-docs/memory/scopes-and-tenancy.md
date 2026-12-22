@@ -832,7 +832,7 @@ In `omega chat`, `--user <id>` (alias `--user-id`) writes `remember` facts at us
 
 <details><summary>Source</summary>
 
-The scopes: `packages/memory/src/types.ts:231`. The id `put` requires per scope: `packages/memory/src/stores/memory.ts:11351-11378`. An agent run passes `userId` as `ownerId`, and its own id and session: `packages/core/src/contexts.ts:243-255`. Chat `--user`: `packages/cli/src/chat/memory-tools.ts:288-289` (the `remember` write), `packages/cli/src/chat/agent-runtime.ts:943` (the recall scopes), `packages/cli/src/chat/chat-user-id.ts:69-106` (the flag and its refusals).
+The scopes: `packages/memory/src/types.ts:231`. The id `put` requires per scope: `packages/memory/src/stores/memory.ts:11351-11378`. An agent run passes `userId` as `ownerId`, and its own id and session: `packages/core/src/contexts.ts:242-254`. Chat `--user`: `packages/cli/src/chat/memory-tools.ts:288-289` (the `remember` write), `packages/cli/src/chat/agent-runtime.ts:943` (the recall scopes), `packages/cli/src/chat/chat-user-id.ts:69-106` (the flag and its refusals).
 
 </details>
 

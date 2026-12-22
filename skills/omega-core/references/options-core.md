@@ -770,7 +770,7 @@ Fields: `companyDomain`, `apiKey`, `accessToken`, `getApiKey`, `getAccessToken`,
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/baseline-bash-tools.ts`; reached from `createBaselineBashTools(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxOutputChars`, `salienceCompression`, `fileReadToolName`, `defaultTimeoutMs`, `findFilesTimeoutMs`, `backgroundJobs`, `maxBackgroundJobs`, `cwd`, `loginShell`, `shellApproval`, `editApproval`, `multiFilePatch`, `networkApproval`, `allowNetwork`, `fetchUrlAllow`, `fetchUrlResolve`, `permissionController`, `permissionEnforcement`, `editDiagnostics`, `editFormatter`.
+Fields: `maxOutputChars`, `salienceCompression`, `fileReadToolName`, `defaultTimeoutMs`, `findFilesTimeoutMs`, `backgroundJobs`, `maxBackgroundJobs`, `cwd`, `loginShell`, `shell`, `shellApproval`, `editApproval`, `multiFilePatch`, `networkApproval`, `allowNetwork`, `fetchUrlAllow`, `fetchUrlResolve`, `permissionController`, `permissionEnforcement`, `editDiagnostics`, `editFormatter`.
 
 ## BayesianPopulationImprovementOptions
 
@@ -1472,7 +1472,7 @@ Fields: `generatedAt`, `reviewedActionIds`, `completedActionIds`, `rehearsalEvid
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/personal-tools.ts`; reached from `createCoreAgentToolkit(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxStdoutChars`, `maxStderrChars`, `fileReadToolName`, `maxContentChars`, `maxListEntries`, `defaultTimeoutMs`, `terminalApproval`, `fileWriteApproval`, `fileDeleteApproval`, `permissionController`, `permissionEnforcement`, `enableViewImage`, `terminalExecShellLines`, `maxBinaryWriteBytes`.
+Fields: `maxStdoutChars`, `maxStderrChars`, `fileReadToolName`, `maxContentChars`, `maxListEntries`, `defaultTimeoutMs`, `shell`, `terminalApproval`, `fileWriteApproval`, `fileDeleteApproval`, `permissionController`, `permissionEnforcement`, `enableViewImage`, `terminalExecShellLines`, `maxBinaryWriteBytes`.
 
 ## CountTokensApproximatelyOptions
 
@@ -2018,7 +2018,7 @@ Fields: `profileId`, `profileName`, `task`, `args`, `cwd`, `env`, `timeoutMs`, `
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/delegate-society-tool.ts`; reached from `createDelegateSocietyTool(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `workerProvider`, `emergenceProvider`, `decompositionProvider`, `defaultDepth`, `defaultRoles`, `maxPeerRounds`, `peerReviewExecutorRevision`, `requireChainReason`, `askMember`, `assignmentPolicy`, `debateFanOut`, `debateRounds`, `debateJudge`, `termination`, `sharedMemory`, `minimumMemberResults`, `fanOutAdmission`, `fanOutAdmissionGate`, `memberWorkspaceIsolation`, `workerExecutor`, `workerCriterionVerifier`, `verifyNode`, `workerExecutorSpendLedgerId`, `mesh`, `onSocietyEvent`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `maxConcurrentSubtasks`, `approval`, `memberApproval`, `includeReplayEvents`, `signal`, `clock`, `runId`, `idGen`.
+Fields: `workerProvider`, `emergenceProvider`, `decompositionProvider`, `defaultDepth`, `defaultRoles`, `maxPeerRounds`, `peerReviewExecutorRevision`, `requireChainReason`, `askMember`, `assignmentPolicy`, `debateFanOut`, `debateRounds`, `debateJudge`, `termination`, `sharedMemory`, `minimumMemberResults`, `fanOutAdmission`, `fanOutAdmissionGate`, `memberWorkspaceIsolation`, `workerExecutor`, `workerCriterionVerifier`, `verifyNode`, `workerExecutorSpendLedgerId`, `mesh`, `onSocietyEvent`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `maxConcurrentSubtasks`, `approval`, `memberApproval`, `includeReplayEvents`, `signal`, `clock`, `runId`, `idGen`, `maxDepth (from DelegateSocietyOptions)`, `admissionMaxDepth (from DelegateSocietyOptions)`, `admissionMaxChildren (from DelegateSocietyOptions)`, `maxAgents (from DelegateSocietyOptions)`, `maxRoles (from DelegateSocietyOptions)`.
 
 ## DeliverableGeminiConfig
 
@@ -2336,7 +2336,7 @@ Fields: `retry`, `controller`, `workerId`, `pollIntervalMs`, `idleTimeoutMs`, `m
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/elastic-society.ts`; reached from `runElasticSociety(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `decomposeParallel`, `solveMember`, `collaborate`, `verify`, `maxMembers`, `maxConcurrent`, `minMembers`, `deadlineMs`, `signal`, `circuitBreakerRounds`, `circuitBreakerFailureRatio`, `now`, `onProgress`.
+Fields: `decomposeParallel`, `solveMember`, `collaborate`, `verify`, `maxMembers`, `maxConcurrent`, `minMembers`, `deadlineMs`, `signal`, `circuitBreakerRounds`, `circuitBreakerFailureRatio`, `now`, `onProgress`, `runLimiter (from ElasticSocietyOptions)`, `blockReason (from ElasticSocietyOptions)`.
 
 ## EmailDocumentOptions
 
@@ -2870,7 +2870,7 @@ Fields: `token`, `getToken`, `fetch`, `timeoutMs`, `maxResults`, `maxPages`, `re
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-toolkit.ts`; reached from `createFullAccessAgentToolkit(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `forgedToolStore`, `extraTools`, `fullAccess`, `forgedToolApproval`, `enableForge`, `enableCompose`, `enableToolSearch`, `forgeSandbox`, `attachTo`, `maxStdoutChars (from CorePersonalToolOptions)`, `maxStderrChars (from CorePersonalToolOptions)`, `fileReadToolName (from CorePersonalToolOptions)`, `maxContentChars (from CorePersonalToolOptions)`, `maxListEntries (from CorePersonalToolOptions)`, `defaultTimeoutMs (from CorePersonalToolOptions)`, `terminalApproval (from CorePersonalToolOptions)`, `fileWriteApproval (from CorePersonalToolOptions)`, `fileDeleteApproval (from CorePersonalToolOptions)`, `permissionController (from CorePersonalToolOptions)`, `permissionEnforcement (from CorePersonalToolOptions)`, `enableViewImage (from CorePersonalToolOptions)`, `terminalExecShellLines (from CorePersonalToolOptions)`, `maxBinaryWriteBytes (from CorePersonalToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `salienceCompression (from BaselineBashToolOptions)`, `findFilesTimeoutMs (from BaselineBashToolOptions)`, `backgroundJobs (from BaselineBashToolOptions)`, `maxBackgroundJobs (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `editApproval (from BaselineBashToolOptions)`, `multiFilePatch (from BaselineBashToolOptions)`, `networkApproval (from BaselineBashToolOptions)`, `allowNetwork (from BaselineBashToolOptions)`, `fetchUrlAllow (from BaselineBashToolOptions)`, `fetchUrlResolve (from BaselineBashToolOptions)`, `editDiagnostics (from BaselineBashToolOptions)`, `editFormatter (from BaselineBashToolOptions)`.
+Fields: `forgedToolStore`, `extraTools`, `fullAccess`, `forgedToolApproval`, `enableForge`, `enableCompose`, `enableToolSearch`, `forgeSandbox`, `attachTo`, `maxStdoutChars (from CorePersonalToolOptions)`, `maxStderrChars (from CorePersonalToolOptions)`, `fileReadToolName (from CorePersonalToolOptions)`, `maxContentChars (from CorePersonalToolOptions)`, `maxListEntries (from CorePersonalToolOptions)`, `defaultTimeoutMs (from CorePersonalToolOptions)`, `shell (from CorePersonalToolOptions)`, `terminalApproval (from CorePersonalToolOptions)`, `fileWriteApproval (from CorePersonalToolOptions)`, `fileDeleteApproval (from CorePersonalToolOptions)`, `permissionController (from CorePersonalToolOptions)`, `permissionEnforcement (from CorePersonalToolOptions)`, `enableViewImage (from CorePersonalToolOptions)`, `terminalExecShellLines (from CorePersonalToolOptions)`, `maxBinaryWriteBytes (from CorePersonalToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `salienceCompression (from BaselineBashToolOptions)`, `findFilesTimeoutMs (from BaselineBashToolOptions)`, `backgroundJobs (from BaselineBashToolOptions)`, `maxBackgroundJobs (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `editApproval (from BaselineBashToolOptions)`, `multiFilePatch (from BaselineBashToolOptions)`, `networkApproval (from BaselineBashToolOptions)`, `allowNetwork (from BaselineBashToolOptions)`, `fetchUrlAllow (from BaselineBashToolOptions)`, `fetchUrlResolve (from BaselineBashToolOptions)`, `editDiagnostics (from BaselineBashToolOptions)`, `editFormatter (from BaselineBashToolOptions)`.
 
 ## FunctionalTaskOptions
 
@@ -3866,7 +3866,7 @@ Fields: `name`, `description`, `run`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `seed type`.
 
-Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers (from McpHttpClientOptions)`, `nonSecretHeaders (from McpHttpClientOptions)`, `authToken (from McpHttpClientOptions)`, `redact (from McpHttpClientOptions)`, `authTokenProvider (from McpHttpClientOptions)`, `cacheToolsList (from McpHttpClientOptions)`, `clientInfo (from McpHttpClientOptions)`, `requestTimeoutMs (from McpHttpClientOptions)`, `maxResponseBytes (from McpHttpClientOptions)`, `elicitation (from McpHttpClientOptions)`, `onListChanged (from McpHttpClientOptions)`, `onResourceUpdated (from McpHttpClientOptions)`, `onLog (from McpHttpClientOptions)`, `logLevel (from McpHttpClientOptions)`.
+Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers (from McpHttpClientOptions)`, `nonSecretHeaders (from McpHttpClientOptions)`, `authToken (from McpHttpClientOptions)`, `redact (from McpHttpClientOptions)`, `authTokenProvider (from McpHttpClientOptions)`, `cacheToolsList (from McpHttpClientOptions)`, `clientInfo (from McpHttpClientOptions)`, `requestTimeoutMs (from McpHttpClientOptions)`, `maxResponseBytes (from McpHttpClientOptions)`, `webSocket (from McpHttpClientOptions)`, `elicitation (from McpHttpClientOptions)`, `onListChanged (from McpHttpClientOptions)`, `onResourceUpdated (from McpHttpClientOptions)`, `onLog (from McpHttpClientOptions)`, `logLevel (from McpHttpClientOptions)`.
 
 ## McpCallToolOptions
 
@@ -3890,7 +3890,7 @@ Fields: `ask`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `McpHttpClient(options)`.
 
-Fields: `url`, `headers`, `nonSecretHeaders`, `authToken`, `authQueryParam`, `redact`, `authTokenProvider`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `maxResponseBytes`, `fetch`, `elicitation`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
+Fields: `url`, `headers`, `nonSecretHeaders`, `authToken`, `authQueryParam`, `redact`, `authTokenProvider`, `protocolVersion`, `cacheToolsList`, `clientInfo`, `requestTimeoutMs`, `maxResponseBytes`, `fetch`, `webSocket`, `elicitation`, `onListChanged`, `onResourceUpdated`, `onLog`, `logLevel`.
 
 ## McpHttpServeOptions
 
@@ -3914,7 +3914,7 @@ Fields: `list`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp.ts`; reached from `seed type`.
 
-Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers (from McpHttpClientOptions)`, `nonSecretHeaders (from McpHttpClientOptions)`, `authToken (from McpHttpClientOptions)`, `redact (from McpHttpClientOptions)`, `authTokenProvider (from McpHttpClientOptions)`, `cacheToolsList (from McpHttpClientOptions)`, `clientInfo (from McpHttpClientOptions)`, `requestTimeoutMs (from McpHttpClientOptions)`, `maxResponseBytes (from McpHttpClientOptions)`, `elicitation (from McpHttpClientOptions)`, `onListChanged (from McpHttpClientOptions)`, `onResourceUpdated (from McpHttpClientOptions)`, `onLog (from McpHttpClientOptions)`, `logLevel (from McpHttpClientOptions)`.
+Fields: `url`, `protocolVersion`, `fetch (from McpHttpClientOptions)`, `headers (from McpHttpClientOptions)`, `nonSecretHeaders (from McpHttpClientOptions)`, `authToken (from McpHttpClientOptions)`, `redact (from McpHttpClientOptions)`, `authTokenProvider (from McpHttpClientOptions)`, `cacheToolsList (from McpHttpClientOptions)`, `clientInfo (from McpHttpClientOptions)`, `requestTimeoutMs (from McpHttpClientOptions)`, `maxResponseBytes (from McpHttpClientOptions)`, `webSocket (from McpHttpClientOptions)`, `elicitation (from McpHttpClientOptions)`, `onListChanged (from McpHttpClientOptions)`, `onResourceUpdated (from McpHttpClientOptions)`, `onLog (from McpHttpClientOptions)`, `logLevel (from McpHttpClientOptions)`.
 
 ## McpStdioClientOptions
 
@@ -4382,7 +4382,7 @@ Fields: `id`, `name`, `description`, `members`, `metadata`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/named-team.ts`; reached from `runNamedTeam(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `loadTeam`, `executeMember`, `integrator`, `workerExecutorSpendLedgerId`, `planner`, `signal`, `limits`, `runId`, `recordTo`, `onModelStreamEvent`.
+Fields: `loadTeam`, `executeMember`, `integrator`, `maxConcurrentSubtasks`, `workerExecutorSpendLedgerId`, `planner`, `signal`, `limits`, `runId`, `recordTo`, `onModelStreamEvent`.
 
 ## NamedTeamToolsOptions
 
@@ -5078,7 +5078,7 @@ Fields: `maxConcurrency`, `input (from OmegaWorkflowStepOptions)`, `description 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/mcp-config.ts`; reached from `connectOmegaMcpServers(servers) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `name`, `command`, `args`, `env`, `url`, `transport`, `authTokenEnv`, `headers`, `trusted`, `enabled`, `enabledTools`, `disabledTools`, `deferLoading`.
+Fields: `name`, `command`, `args`, `cwd`, `env`, `url`, `transport`, `authTokenEnv`, `headers`, `trusted`, `enabled`, `enabledTools`, `disabledTools`, `deferLoading`.
 
 ## OmegaModelProviderAdapterConfig
 
@@ -7106,7 +7106,7 @@ Fields: `goal`, `solve`, `certify`, `decompose`, `entropyOf`, `depthPolicyOption
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-tree.ts`; reached from `runSocietyTree(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `runId`, `onNodeDiagnostic`, `spanOfControl`, `maxFlatRoleSlots`, `maxDepth`, `maxWallClockMs`, `getWorkBlockReason`, `clock`, `signal`, `nowIso`, `idGen`, `runtimeOptions`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `mesh`, `traceSink`, `journal`, `onEvent`, `initialSubSocietyCharters`, `childPolicy`, `verifyNode`, `specialistAdmission`, `nodeWorkDirectory (from RunSocietyTreeOptions)`.
+Fields: `runId`, `onNodeDiagnostic`, `spanOfControl`, `maxFlatRoleSlots`, `maxDepth`, `maxWallClockMs`, `getWorkBlockReason`, `control`, `clock`, `signal`, `nowIso`, `idGen`, `runtimeOptions`, `beforeNode`, `afterNode`, `beforeMemberTask`, `afterMemberTask`, `mesh`, `traceSink`, `journal`, `onEvent`, `initialSubSocietyCharters`, `childPolicy`, `verifyNode`, `specialistAdmission`, `nodeWorkDirectory (from RunSocietyTreeOptions)`.
 
 ## RunStreamCommandOptions
 
@@ -7520,7 +7520,7 @@ Fields: `society`, `policy`, `promotionGate`, `conflictPolicy`, `backend`, `cloc
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/shell-session-tool.ts`; reached from `createShellSessionTool(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `maxTimeoutMs`, `carryEnv`, `carryCwd`, `maxEnvVars`, `maxEnvValueChars`, `maxSessions`, `permissionController (from BaselineBashToolOptions)`, `permissionEnforcement (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `defaultTimeoutMs (from BaselineBashToolOptions)`.
+Fields: `maxTimeoutMs`, `carryEnv`, `carryCwd`, `maxEnvVars`, `maxEnvValueChars`, `maxSessions`, `shell (from BaselineBashToolOptions)`, `permissionController (from BaselineBashToolOptions)`, `permissionEnforcement (from BaselineBashToolOptions)`, `cwd (from BaselineBashToolOptions)`, `loginShell (from BaselineBashToolOptions)`, `shellApproval (from BaselineBashToolOptions)`, `maxOutputChars (from BaselineBashToolOptions)`, `defaultTimeoutMs (from BaselineBashToolOptions)`.
 
 ## ShopifyToolsOptions
 
@@ -7682,7 +7682,7 @@ Fields: `process`, `role`, `capacity`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/society-runtime.ts`; reached from `runSociety(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `phaseTrace`, `getWorkBlockReason`, `successCriteria`, `childHandoffs`, `roles`, `roleSource`, `specialistRoles`, `checkExecutionClaims`, `emergenceProvider`, `roleBiddingModel`, `roleBiddingModelId`, `reviewPlan`, `roleBiddingTimeoutMs`, `roleMinimumFitScore`, `workerProvider`, `placeholderWorkers`, `decompositionProvider`, `decompositionAuthority`, `minimumSubtasks`, `assignmentPolicy`, `termination`, `memoryPolicy`, `sharedMemory`, `clock`, `nowIso`, `idGen`, `signal`, `maxPeerRounds`, `peerReviewExecutorRevision`, `askMember`, `maxConcurrentSubtasks`, `workDirectory`, `memberWorkDirectories`, `integrate`, `completionCheck`, `debateFanOut`, `debateRounds`, `debateJudge`, `dissent`, `societyLearning`, `capabilityPlane`, `meshBus`, `meshRoster`, `workerExecutor`, `workerCriterionVerifier`, `checkQuotedCriteria`, `workerExecutorSpendLedgerId`, `memberApproval`, `memberTaskLifecycle`, `onMemberEvent`, `durableDispatch`, `recordTo`, `requireChainReason (from SocietyRuntimeOptions)`, `memberTools (from SocietyRuntimeOptions)`, `integratorMode (from SocietyRuntimeOptions)`, `integrationVerifier (from SocietyRuntimeOptions)`, `debateParallel (from SocietyRuntimeOptions)`, `debateStopOnConsensus (from SocietyRuntimeOptions)`.
+Fields: `phaseTrace`, `getWorkBlockReason`, `successCriteria`, `childHandoffs`, `roles`, `roleSource`, `specialistRoles`, `checkExecutionClaims`, `emergenceProvider`, `roleBiddingModel`, `roleBiddingModelId`, `reviewPlan`, `roleBiddingTimeoutMs`, `roleMinimumFitScore`, `workerProvider`, `placeholderWorkers`, `decompositionProvider`, `decompositionAuthority`, `minimumSubtasks`, `assignmentPolicy`, `termination`, `memoryPolicy`, `sharedMemory`, `clock`, `nowIso`, `idGen`, `signal`, `maxPeerRounds`, `peerReviewExecutorRevision`, `askMember`, `maxConcurrentSubtasks`, `workDirectory`, `memberWorkDirectories`, `integrate`, `completionCheck`, `debateFanOut`, `debateRounds`, `debateJudge`, `dissent`, `societyLearning`, `capabilityPlane`, `meshBus`, `meshRoster`, `workerExecutor`, `workerCriterionVerifier`, `checkQuotedCriteria`, `workerExecutorSpendLedgerId`, `memberApproval`, `memberTaskLifecycle`, `memberTaskControl`, `onMemberEvent`, `durableDispatch`, `recordTo`, `requireChainReason (from SocietyRuntimeOptions)`, `memberTools (from SocietyRuntimeOptions)`, `integratorMode (from SocietyRuntimeOptions)`, `integrationVerifier (from SocietyRuntimeOptions)`, `debateParallel (from SocietyRuntimeOptions)`, `debateStopOnConsensus (from SocietyRuntimeOptions)`, `runLimiter (from SocietyRuntimeOptions)`.
 
 ## SocietyRuntimeSurvivalPressureOptions
 

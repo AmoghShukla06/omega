@@ -150,7 +150,7 @@ A tool name may hold only letters, digits, `_` and `-` on this API. The provider
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6964-6965`, `packages/core/src/models.ts:7216-7217`. The request body and `stream_options`: `packages/core/src/models.ts:1646-1702`. Captured signatures, and sent back: `packages/core/src/models.ts:1327-1329`, `packages/core/src/models.ts:9118-9120`, `packages/core/src/models.ts:8145-8154`. Tool names: `packages/core/src/models.ts:8206-8226`.
+The route and its key variable: `packages/core/src/models.ts:6971-6972`, `packages/core/src/models.ts:7223-7224`. The request body and `stream_options`: `packages/core/src/models.ts:1646-1708`. Captured signatures, and sent back: `packages/core/src/models.ts:1327-1329`, `packages/core/src/models.ts:9125-9127`, `packages/core/src/models.ts:8152-8161`. Tool names: `packages/core/src/models.ts:8213-8233`.
 
 </details>
 
@@ -162,7 +162,7 @@ When a request fails for a missing signature, build the provider with `chatCompl
 
 <details><summary>Source</summary>
 
-Which calls carry a signature, and the fallback: `packages/core/src/models.ts:874-884`. The prefix route sets no fallback: `packages/core/src/models.ts:7238-7254`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
+Which calls carry a signature, and the fallback: `packages/core/src/models.ts:874-884`. The prefix route sets no fallback: `packages/core/src/models.ts:7245-7261`. Vertex AI turns it on: `packages/core/src/vertex-auth.ts:281-285`.
 
 </details>
 
@@ -226,7 +226,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7263-7286`, `packages/core/src/models.ts:7292-7297`, `packages/core/src/models.ts:7242-7248`.
+`packages/core/src/models.ts:7270-7293`, `packages/core/src/models.ts:7299-7304`, `packages/core/src/models.ts:7249-7255`.
 
 </details>
 
@@ -285,7 +285,7 @@ The prefix sets none of these. Build the provider with `chatCompletionsModel({ b
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7200-7217`. The Chat Completions options: `packages/core/src/models.ts:697-950`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10228-10274`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7207-7224`. The Chat Completions options: `packages/core/src/models.ts:697-950`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10235-10281`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

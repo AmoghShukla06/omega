@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/elasticsearch.md": {
-      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10162-10179": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "fc89b8241dba" }],
-      "packages/core/src/runtime.ts:11146": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10164-10181": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "fc89b8241dba" }],
+      "packages/core/src/runtime.ts:11148": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
       "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
       "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "6f8885afec13" }],
       "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],

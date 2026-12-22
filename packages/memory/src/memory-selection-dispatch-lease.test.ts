@@ -20,12 +20,13 @@ const hooks = vi.hoisted(() => ({
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const handlePaths = new WeakMap<object, string>();
   return {
     ...actual,
     async open(...args: Parameters<typeof actual.open>) {
       const handle = await actual.open(...args);
-      handlePaths.set(handle, String(args[0]));
+      handlePaths.set(handle, storePathOf(args[0]));
       return handle;
     },
     async readFile(...args: Parameters<typeof actual.readFile>) {

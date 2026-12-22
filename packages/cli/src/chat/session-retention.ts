@@ -1,6 +1,7 @@
 import type { DurableRunRecord, DurableRunStore } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { ownField } from "../own-fields.js";
+import { CHAT_TUI_TURN_QUEUE_METADATA_KEY } from "./session-controls.js";
 
 export const CHAT_SESSION_RETENTION_PROTOCOL = "omega-chat-session-retention/v1" as const;
 export const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle" as const;
@@ -229,9 +230,14 @@ function isProjectSession(
   );
 }
 
+/** Whether a session holds something the user typed: a message, or a prompt still waiting in its saved queue. */
 function hasMessages(record: DurableRunRecord): boolean {
-  const transcript = record.metadata?.transcript;
-  return Array.isArray(transcript) && transcript.length > 0;
+  const { transcript, [CHAT_TUI_TURN_QUEUE_METADATA_KEY]: queue } = record.metadata ?? {};
+  const queued = (queue as { readonly items?: unknown } | null | undefined)?.items;
+  return (
+    (Array.isArray(transcript) && transcript.length > 0) ||
+    (Array.isArray(queued) && queued.length > 0)
+  );
 }
 
 function isProtectedSession(

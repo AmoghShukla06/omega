@@ -32,7 +32,7 @@ Change the `model` string, for example to `anthropic:claude-sonnet-4-6`, and set
 
 <details><summary>Source</summary>
 
-The routes and their key variables: `packages/core/src/models.ts:6962-6972`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7186-7214`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10077-10132`.
+The routes and their key variables: `packages/core/src/models.ts:6969-6979`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7193-7221`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:10084-10139`.
 
 </details>
 

@@ -198,7 +198,7 @@ Pass `browser: true` or leave it out for the defaults. Without `allowedOrigins`,
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7571-7581`, `packages/browser-tools-provider/src/index.ts:7899-7924`, `packages/browser-tools-provider/src/index.ts:7583-7596`.
+`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7586-7596`, `packages/browser-tools-provider/src/index.ts:7914-7939`, `packages/browser-tools-provider/src/index.ts:7598-7611`.
 
 </details>
 
@@ -281,7 +281,7 @@ In `result.traceEvents`, a fold after a turn appears as a trace event with `kind
 
 <details><summary>Source</summary>
 
-The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:304-316`, `packages/core/src/runtime-context-manager.ts:1449`, `packages/core/src/runtime-context-manager.ts:1465-1469`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9372-9380`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
+The default on with local persistence (`packages/agent-harness/src/agents/context.ts:37`); the progress-summary message and its fence (`packages/core/src/context-budget.ts:304-316`, `packages/core/src/runtime-context-manager.ts:1449`, `packages/core/src/runtime-context-manager.ts:1465-1469`, `packages/agent-harness/src/agents/context.ts:237-246`); the escaped goal and older turns (`packages/agent-harness/src/agents/context.ts:100-105`); the context event and the counter (`packages/agent-harness/src/agents/context.ts:221-229`); the trace event (`packages/core/src/runtime.ts:9374-9382`). The fence is pinned by `packages/agent-harness/src/agents/agent-compaction-fenced-summary.test.ts`.
 
 </details>
 
@@ -332,7 +332,7 @@ The `memory` field: one named scope of this workspace.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:339-356`, `packages/agent-harness/src/agents/create.ts:60-93`.
+`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:209-222`, `packages/agent-harness/src/agents/memory.ts:353-370`, `packages/agent-harness/src/agents/create.ts:60-93`.
 
 </details>
 
@@ -446,7 +446,7 @@ Use `deferLoading` when the provider supports tool search and should load tool d
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4278-4294`, `packages/core/src/models.ts:3143-3144`, `packages/core/src/models.ts:5239-5244`.
+`packages/agent-harness/src/agents/mcp.ts:76-82`, `packages/agent-harness/src/agents/mcp.ts:143-146`, `packages/core/src/mcp.ts:4330-4346`, `packages/core/src/models.ts:3149-3150`, `packages/core/src/models.ts:5245-5250`.
 
 </details>
 

@@ -132,8 +132,7 @@ Getting started:
 
 Build & run agents:
   omega init [dir]                       scaffold an agent project (spec, workflow, eval)
-  omega project export <archive> [--json]  export local chat state as a portable snapshot
-  omega project import <archive> [--json]  import a snapshot into the current workspace
+  omega project export|import <archive> [--json]  move local chat state as a portable snapshot
   omega export --definition <omega-agent.json> --out <dir> [--json]  export an archive as a runnable project
   omega run --spec <file> --input "..."  run an agent spec
   omega validate --spec <file>           validate an agent spec
@@ -275,6 +274,7 @@ Source: `omega help --all`.
 omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
 omega chat [options]
 omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
+omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
 ```
 
 Source: `omega help --all`.
@@ -919,7 +919,7 @@ Source: `omega help --all`.
 ### `omega society`
 
 ```text
-omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]
+omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 ```
@@ -1700,7 +1700,7 @@ Source: `omega help --all`.
 ```text
 omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
 omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-omega mcp list | get <name> | remove <name> | connect <name> | add-json <name> '{…}'
+omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]
 omega mcp test <name> [--scope user|project] [--json]
@@ -1716,7 +1716,8 @@ Source: `omega help --all`.
 Aliases: `omega plugin`.
 
 ```text
-omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
+omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
+omega plugins add <dir|hub:publisher/name> [--registry url] [--yes]   (install a local or reviewed omega.plugin.json extension)
 omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
 ```
 
@@ -1864,6 +1865,10 @@ omega account models
 omega account run "..."
 omega account watch <conversationId>
 omega account usage
+omega account org members [list]
+omega account org members invite EMAIL [--role owner|admin|member]
+omega account org members role ACCOUNT_ID ROLE --yes
+omega account org members remove ACCOUNT_ID --yes
 omega account logout
 ```
 
@@ -1896,13 +1901,14 @@ Source: `omega help --all`.
 
 ### `omega personal`
 
-Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
+Checks and stops a personal Omega process, and removes a service artifact left by hosted personal-service use. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
 
 ```text
 omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--fail-on-degraded] [--json]
-omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
+omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]
 omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
 omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
+omega personal service uninstall [--platform launchd|systemd|windows-task] [--name omega-personal] [--label <label>] [--service-dir <path>] [--activate] [--dry-run] [--json]
 ```
 
 Source: `omega help --all`.

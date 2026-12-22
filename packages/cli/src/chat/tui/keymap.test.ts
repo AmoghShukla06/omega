@@ -6,6 +6,7 @@ import {
   applyKeymapCommand,
   bindingMatches,
   describeTuiKeymap,
+  effortDirectionForKeymap,
   fileTuiKeymapStore,
   formatBinding,
   parseBindingSpec,
@@ -17,6 +18,8 @@ describe("parseBindingSpec (K1)", () => {
   it("parses ctrl/meta chords case- and order-insensitively", () => {
     expect(parseBindingSpec("ctrl+p")).toEqual({ ok: true, binding: { ctrl: true, meta: false, input: "p" } });
     expect(parseBindingSpec("Meta+K")).toEqual({ ok: true, binding: { ctrl: false, meta: true, input: "k" } });
+    expect(parseBindingSpec("ctrl+,")).toEqual({ ok: true, binding: { ctrl: true, meta: false, input: "," } });
+    expect(parseBindingSpec("ctrl+.")).toEqual({ ok: true, binding: { ctrl: true, meta: false, input: "." } });
   });
 
   it("rejects plain keys, unknown modifiers, and reserved chords", () => {
@@ -82,6 +85,17 @@ describe("applyKeymapCommand (K1)", () => {
     const text = describeTuiKeymap(set.keymap);
     expect(text).toContain("ctrl+o");
     expect(text).toContain("history-search");
+    expect(text).toContain("effort-down");
+    expect(text).toContain("ctrl+.");
+  });
+
+  it("matches portable Ctrl punctuation and keeps the legacy Alt fallback", () => {
+    const keymap = resolveTuiKeymap({});
+    if (!keymap.ok) throw new Error(keymap.reason);
+    expect(effortDirectionForKeymap(keymap.keymap, ",", { ctrl: true, meta: false })).toBe("down");
+    expect(effortDirectionForKeymap(keymap.keymap, ".", { ctrl: true, meta: false })).toBe("up");
+    expect(effortDirectionForKeymap(keymap.keymap, ".", { ctrl: false, meta: true })).toBe("up");
+    expect(effortDirectionForKeymap(keymap.keymap, ",", { ctrl: false, meta: false })).toBeUndefined();
   });
 });
 

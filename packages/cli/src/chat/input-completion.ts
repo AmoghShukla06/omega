@@ -608,13 +608,13 @@ function joinCompletionPath(dir: string, entry: string): string {
 }
 
 function splitLineRangeSuffix(rawPath: string): { readonly path: string; readonly suffix: string } | undefined {
-  const match = /^(.*):(\d+)(?:-(\d+))?$/.exec(rawPath);
+  const match = /^(.*?)(?::(\d+)(?:-(\d+))?|#L(\d+)(?:-L?(\d+))?)$/i.exec(rawPath);
   if (match === null) {
     return undefined;
   }
   const pathPart = match[1] ?? "";
-  const start = Number(match[2]);
-  const end = match[3] !== undefined ? Number(match[3]) : start;
+  const start = Number(match[2] ?? match[4]);
+  const end = Number(match[3] ?? match[5] ?? start);
   if (pathPart.length === 0 || start < 1 || end < start) {
     return undefined;
   }

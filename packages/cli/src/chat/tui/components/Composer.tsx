@@ -53,12 +53,15 @@ import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
+  completeSkillMentions,
   splitMentionPath,
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
 } from "../../input-completion.js";
 import {
   collapsePaste,
+  collapsePasteAtCursor,
+  expandPasteAtCursor,
   placeholderSpanAfter,
   placeholderSpanBefore,
   splitPastePlaceholders,
@@ -442,6 +445,8 @@ export interface ComposerProps extends WithTheme {
    * absent, the `@`-mention dropdown is simply never shown — typed `@paths` still attach on submit.
    */
   readonly listPathEntries?: ChatCompletionListPathEntries;
+  /** Bare, slash-safe skill names to offer beside file paths in the `@`-mention menu. */
+  readonly skillMentionNames?: readonly string[];
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
   /**
@@ -475,6 +480,8 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
+  /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
+  readonly pasteLedger?: () => readonly CollapsedPaste[];
   /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
@@ -986,6 +993,7 @@ export const Composer = memo(function Composer({
   argumentChoices,
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   listPathEntries,
+  skillMentionNames = [],
   columns,
   onHistorySearchActive,
   onHistoryDelete,
@@ -994,6 +1002,7 @@ export const Composer = memo(function Composer({
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
+  pasteLedger,
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
@@ -1170,7 +1179,7 @@ export const Composer = memo(function Composer({
 
   // I4 `@`-mention completion. Detect the active `@…` token at the CURSOR (not end-of-value, so a mid-line
   // mention works after the I8 cursor moves). The directory is the fetch key; the base is filtered in-memory.
-  const mention = listPathEntries !== undefined && value.includes("@")
+  const mention = (listPathEntries !== undefined || skillMentionNames.length > 0) && value.includes("@")
     ? activeMentionToken(value.slice(0, curCursor))
     : undefined;
   const mentionDir = mention !== undefined && mention.completable
@@ -1300,9 +1309,12 @@ export const Composer = memo(function Composer({
     ? activeSlashCommandHint(`${slashArg.command} `, commandEntries)
     : undefined;
 
-  // Mention dropdown: candidates for the active `@…` token from the cached directory listing (pure filter).
+  // Mention dropdown: file paths from the cached directory listing plus active learned skills.
   const mentionMatches = mention !== undefined && !mentionDismissed
-    ? completeMentionPathEntries(mention, pathEntries)[0]
+    ? [...new Set([
+        ...completeMentionPathEntries(mention, pathEntries)[0],
+        ...completeSkillMentions(value.slice(0, curCursor), skillMentionNames)[0]
+      ])]
     : [];
   const mentionIndex = Math.min(mentionSel, Math.max(0, mentionMatches.length - 1));
 
@@ -1357,7 +1369,9 @@ export const Composer = memo(function Composer({
       // Say so: a ⌃V that silently does nothing reads as a broken key.
       setFooterNotice(content.kind === "image"
         ? "⌃V — an image is on the clipboard, but this session cannot attach files"
-        : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
+        : content.kind === "empty" && content.reason === "ssh_remote_clipboard"
+          ? "⌃V — remote clipboard is unavailable; use your terminal's paste"
+          : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
       return;
     }
     const next = value.slice(0, curCursor) + insert + value.slice(curCursor);
@@ -1372,6 +1386,26 @@ export const Composer = memo(function Composer({
     const curCursor = Math.min(draftRef.current.cursor, value.length);
     const historyIndex = draftRef.current.historyIndex;
     const vim = liveVim();
+    // A collapsed paste is inspectable in place: Ctrl-L expands the token under the cursor, and
+    // Ctrl-Shift-L collapses an unchanged payload back to its token. The ledger remains intact, so
+    // submit still carries the complete paste after either form.
+    if (key.ctrl && !key.meta && input.toLowerCase() === "l" && pasteLedger !== undefined) {
+      const edit = key.shift
+        ? collapsePasteAtCursor(value, curCursor, pasteLedger())
+        : expandPasteAtCursor(value, curCursor, pasteLedger());
+      if (edit !== undefined) {
+        emitChange(edit.text);
+        setCursor(edit.cursor);
+        setFooterNotice(key.shift
+          ? "paste collapsed — Enter still sends it in full"
+          : "paste expanded — edit it, then Ctrl-Shift-L collapses it again");
+      } else {
+        setFooterNotice(key.shift
+          ? "Ctrl-Shift-L collapses an unchanged expanded paste"
+          : "Ctrl-L expands a paste token under the cursor");
+      }
+      return;
+    }
     const {
       rawMenuMatches,
       slashCategories,
@@ -1411,7 +1445,8 @@ export const Composer = memo(function Composer({
       }
       return;
     }
-    if (bindingMatches(historySearchBinding, input, key) && history.length > 0) {
+    // In Vim NORMAL, Ctrl-R is redo; INSERT keeps the composer's reverse-history search binding.
+    if (bindingMatches(historySearchBinding, input, key) && history.length > 0 && !(vimEnabled && vim.mode === "normal")) {
       setHistorySearch({ query: "", skip: 0 });
       return;
     }
@@ -1727,13 +1762,27 @@ export const Composer = memo(function Composer({
         for (let idx = 0; idx < chars.length; idx += 1) {
           if (v.mode === "insert") {
             const rest = chars.slice(idx).join("");
+            if (rest.length > 0 && suppressRecord.current) { suppressRecord.current = false; }
             val = val.slice(0, cur) + rest + val.slice(cur);
             cur += rest.length;
             break;
           }
           const a = applyVimKey(v, val, cur, chars[idx]!, noFlags);
           if (a.kind === "state") { v = a.vim; }
+          else if (a.kind === "history") {
+            const step = a.direction === "undo"
+              ? undo(editHistory.current, { value: val, cursor: cur })
+              : redo(editHistory.current, { value: val, cursor: cur });
+            if (step !== undefined) {
+              editHistory.current = step.history;
+              suppressRecord.current = true;
+              v = a.vim;
+              val = step.snapshot.value;
+              cur = step.snapshot.cursor;
+            }
+          }
           else if (a.kind === "edit") {
+            if (suppressRecord.current && a.edit.value !== val) { suppressRecord.current = false; }
             v = a.vim;
             val = a.edit.value;
             cur = a.edit.cursor;
@@ -1751,6 +1800,19 @@ export const Composer = memo(function Composer({
       // it as "stop the turn". A second Esc, already in NORMAL, is App's again.
       if (key.escape && (vim.mode === "insert" || vim.pendingOp !== undefined)) { onEscapeConsumed?.(); }
       if (action.kind === "state") { setVim(action.vim); return; }
+      if (action.kind === "history") {
+        const step = action.direction === "undo"
+          ? undo(editHistory.current, { value, cursor: curCursor })
+          : redo(editHistory.current, { value, cursor: curCursor });
+        if (step !== undefined) {
+          editHistory.current = step.history;
+          suppressRecord.current = true;
+          setVim(action.vim);
+          emitChange(step.snapshot.value);
+          setCursor(step.snapshot.cursor);
+        }
+        return;
+      }
       if (action.kind === "swallow") { return; }
       if (action.kind === "edit") {
         setVim(action.vim);
@@ -2131,7 +2193,7 @@ export const Composer = memo(function Composer({
                     ? "↑/↓ pick suggestion · ⇥/⏎ use · ⌫ edit · /commands search · esc dismiss"
                     : "⌫ edit · /commands search · esc dismiss"
                 : vimEnabled
-                ? `${vimModeHint(vim)} · h l w b 0 $ · x D dd dw · i a A I o O · ⏎ send`
+                ? `${vimModeHint(vim)} · h j k l w b e 0 $ gg G · f/t · d c y · v · p/P · u/⌃R · i a A I o O · ⏎ send`
                 : answeringQuestion
                   ? slashQuestionHint()
                 : busy

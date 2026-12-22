@@ -11,12 +11,12 @@
       "packages/core/src/models.ts:1122-1123": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1161": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:1243-1289": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "551f40510c93" }],
-      "packages/core/src/models.ts:1606-1712": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "7e654e07c3e1" }],
-      "packages/core/src/models.ts:1696-1699": [{ "text": "...(() => {", "sha": "ef0e53680c53" }],
-      "packages/core/src/models.ts:8206-8226": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:1606-1718": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "9fae8538e848" }],
+      "packages/core/src/models.ts:1702-1705": [{ "text": "...(() => {", "sha": "ef0e53680c53" }],
+      "packages/core/src/models.ts:8213-8233": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
       "packages/core/src/models.ts:938-949": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:950-955": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5433-5440": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }]
+      "packages/core/src/runtime.ts:5434-5441": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }]
     }
   }
 }

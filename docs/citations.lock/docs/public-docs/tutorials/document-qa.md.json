@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/tutorials/document-qa.md": {
       "packages/core/src/contexts.ts:181-186": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
-      "packages/core/src/contexts.ts:215-255": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
-      "packages/core/src/runtime.ts:10164-10166": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
-      "packages/core/src/runtime.ts:10200": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
-      "packages/core/src/runtime.ts:10285-10287": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
-      "packages/core/src/runtime.ts:11146": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
+      "packages/core/src/contexts.ts:215-254": [{ "text": "const searchLimit = () => {", "sha": "e60d2e1c07fd" }],
+      "packages/core/src/runtime.ts:10166-10168": [{ "text": "const automaticMemoryWrites = agent.memory?.enabled === true;", "sha": "950bc0d164cf" }],
+      "packages/core/src/runtime.ts:10202": [{ "text": "if (automaticMemoryWrites && agent.memory?.writeAssistantMessages && finalResponse) {", "sha": "cc989aaf587c" }],
+      "packages/core/src/runtime.ts:10287-10289": [{ "text": "...(initial.contextPack.entries.length > 0", "sha": "6d04bcf6e147" }],
+      "packages/core/src/runtime.ts:11148": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, recallPlacementIsTurn(agent) && pack === contextPack ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "fe6a0874f957" }],
       "packages/core/src/types.ts:1683-1710": [{ "text": "/** Who and what a run is for: its ids, its agent, and the caller's identity and metadata. */", "sha": "b5095982d87b" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:260-280": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "98eca5d49000" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:345-382": [{ "text": "async indexVectors(): Promise<number> {", "sha": "43825b6c2afc" }],

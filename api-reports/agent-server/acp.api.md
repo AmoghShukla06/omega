@@ -27,6 +27,9 @@ export const ACP_MAX_FRAME_BYTES: number;
 // @public (undocumented)
 export const ACP_PROTOCOL_VERSION = 1;
 
+// @public
+export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES: readonly ["file_list", "file_read", "grep", "find_files"];
+
 // @public (undocumented)
 export interface AcpAgentBackend {
     // (undocumented)

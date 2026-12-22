@@ -148,7 +148,7 @@ Anthropic [wire names](../../components/tools-options.md#provider-wire-names-and
 
 <details><summary>Source</summary>
 
-The headers: `packages/core/src/models.ts:5133-5162`. Usage from the stream: `packages/core/src/models.ts:6397-6508`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5251-5561`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7186-7198`.
+The headers: `packages/core/src/models.ts:5139-5168`. Usage from the stream: `packages/core/src/models.ts:6404-6515`. The request body, `max_tokens` and tool names: `packages/core/src/models.ts:5257-5567`. The output schema as `output_config.format`, and its default: `packages/core/src/structured-output-native.ts:204-227`. `anthropic:` and `claude:` build the provider in API-key mode: `packages/core/src/models.ts:7193-7205`.
 
 </details>
 
@@ -185,7 +185,7 @@ Thinking changes `max_tokens` too: `thinkingBudget` and `thinkingEffort` raise i
 
 <details><summary>Source</summary>
 
-`maxTokens` and its default: `packages/core/src/models.ts:3402-3408`. The token is resolved before every request: `packages/core/src/models.ts:5133-5134`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5350-5365`. No temperature while thinking: `packages/core/src/models.ts:5468`.
+`maxTokens` and its default: `packages/core/src/models.ts:3408-3414`. The token is resolved before every request: `packages/core/src/models.ts:5139-5140`. Thinking raises the cap, and the smaller cap wins: `packages/core/src/models.ts:5356-5371`. No temperature while thinking: `packages/core/src/models.ts:5474`.
 
 </details>
 
@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:388-529`, `packages/cli/src/auth-command.ts:635-664`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-174`, `packages/cli/src/auth-command.ts:468-478`, `packages/cli/src/auth-command.ts:531-604`, `packages/cli/src/auth-command.ts:898-908`. The API-key path: `packages/cli/src/auth-command.ts:957-966`. `omega auth status`: `packages/cli/src/auth-command.ts:705-731`, `packages/cli/src/auth-claude-routes.ts:176-201`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:561-564`, `packages/cli/src/connect/backend.ts:1402-1424`. The store and its mode: `packages/cli/src/connect/store.ts:129-132`, `packages/cli/src/connect/store.ts:173-179`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5269-5276`, `packages/core/src/models.ts:5140-5152`, `packages/core/src/models.ts:3396-3401`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:390-531`, `packages/cli/src/auth-command.ts:637-666`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:69-174`, `packages/cli/src/auth-command.ts:470-480`, `packages/cli/src/auth-command.ts:533-606`, `packages/cli/src/auth-command.ts:901-911`. The API-key path: `packages/cli/src/auth-command.ts:960-969`. `omega auth status`: `packages/cli/src/auth-command.ts:707-733`, `packages/cli/src/auth-claude-routes.ts:176-201`. Native subscription OAuth, and a stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/providers.ts:131-153`, `packages/cli/src/connect/store.ts:571-574`, `packages/cli/src/connect/backend.ts:1402-1424`. The store and its mode: `packages/cli/src/connect/store.ts:130-133`, `packages/cli/src/connect/store.ts:196-202`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5275-5282`, `packages/core/src/models.ts:5146-5158`, `packages/core/src/models.ts:3402-3407`.
 
 </details>
 
@@ -271,7 +271,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7186-7199`, `packages/core/src/models.ts:7243-7248`, `packages/core/src/models.ts:7289-7302`.
+`packages/core/src/models.ts:7193-7206`, `packages/core/src/models.ts:7250-7255`, `packages/core/src/models.ts:7296-7309`.
 
 </details>
 
@@ -350,7 +350,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7186-7198`. The options: `packages/core/src/models.ts:3352-3623`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10228-10274`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7193-7205`. The options: `packages/core/src/models.ts:3358-3629`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10235-10281`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 
@@ -419,7 +419,7 @@ A batch is outside spend budgets; `priceAnthropicBatchUsageUsd` prices a result.
 
 <details><summary>Source</summary>
 
-File parts as document blocks, and the refusal: `packages/core/src/models.ts:5873-5906`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5908-5934`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5392-5398`.
+File parts as document blocks, and the refusal: `packages/core/src/models.ts:5879-5912`. The spend budget's image and PDF bounds: `packages/core/src/models.ts:5914-5940`, `packages/core/src/anthropic-media-token-bound.ts:1-89`. Thinking and `toolChoice: "required"`: `packages/core/src/models.ts:5398-5404`.
 
 </details>
 

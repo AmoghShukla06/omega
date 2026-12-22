@@ -22,6 +22,7 @@ import {
   restoreSessionTitle,
   restoreTranscript,
   restoreChatUsageAccounting,
+  restoreTuiTurnQueue,
   type ChatUsageAccounting
 } from "./session-controls.js";
 import { pruneChatSessionsAtLaunch } from "./session-retention.js";
@@ -98,6 +99,8 @@ export interface ChatSessionRuntime {
   readonly restoredUsage?: ChatUsageAccounting;
   /** Set when the session limits the user set removed saved sessions at this launch. */
   readonly retentionNotice?: string;
+  /** TUI follow-ups held at shutdown, restored as a visible queue. */
+  readonly restoredTuiTurnQueue?: unknown;
 }
 
 export interface RenderChatSessionStartOptions {
@@ -176,7 +179,8 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     ...(restoredRsiSpec !== undefined ? { restoredRsiSpec } : {}),
     ...(restoredTitle !== undefined ? { restoredTitle } : {}),
     ...(restoredUsage !== undefined ? { restoredUsage } : {}),
-    ...(retentionNotice !== undefined ? { retentionNotice } : {})
+    ...(retentionNotice !== undefined ? { retentionNotice } : {}),
+    restoredTuiTurnQueue: restoreTuiTurnQueue(sessionRecord)
   };
 }
 

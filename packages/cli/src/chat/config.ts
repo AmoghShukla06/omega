@@ -17,6 +17,8 @@ export interface ChatMcpServerConfig {
   readonly name: string;
   readonly command?: string;
   readonly args?: readonly string[];
+  /** Working directory for a local stdio server; absent means Omega's current directory. */
+  readonly cwd?: string;
   readonly env?: Record<string, string>;
   readonly url?: string;
   /**
@@ -106,6 +108,14 @@ export interface ChatTerminalPreferencesConfig {
   readonly vimMode?: boolean;
 }
 
+/** Where `omega chat --worktree` creates named checkouts. */
+export interface ChatWorktreeConfig {
+  /** A path relative to the repository, or an absolute path on another drive. */
+  readonly root?: string;
+  /** Directories within which `root` may be created. */
+  readonly allowedRoots?: readonly string[];
+}
+
 /** Which sites the interactive chat's browser may reach; see `browser-origin-policy.ts`. */
 export interface ChatBrowserConfig {
   /** Exact http(s) origins the browser is limited to. Absent: any http(s) origin, private and loopback hosts included. */
@@ -182,6 +192,7 @@ export interface ChatConfig {
   /** Per-MCP-server hard ceilings, keyed by configured server name. */
   readonly mcpMaxTimeoutMsByServer?: Readonly<Record<string, number>>;
   readonly terminalPreferences?: ChatTerminalPreferencesConfig;
+  readonly worktree?: ChatWorktreeConfig;
   readonly setup?: ChatSetupConfig;
   readonly mcpServers?: readonly ChatMcpServerConfig[];
   readonly browser?: ChatBrowserConfig;
@@ -409,6 +420,20 @@ function pickChatMemoryPolicy(raw: unknown): ChatMemoryPolicy | undefined {
   return Object.keys(policy).length > 0 ? policy : undefined;
 }
 
+function pickChatWorktreeConfig(raw: unknown): ChatWorktreeConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const root = typeof record.root === "string" && record.root.trim().length > 0 ? record.root : undefined;
+  const allowedRoots = Array.isArray(record.allowedRoots)
+    ? record.allowedRoots.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    : undefined;
+  if (root === undefined && (allowedRoots === undefined || allowedRoots.length === 0)) return undefined;
+  return {
+    ...(root !== undefined ? { root } : {}),
+    ...(allowedRoots !== undefined && allowedRoots.length > 0 ? { allowedRoots } : {})
+  };
+}
+
 export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatConfig {
   if (raw === undefined) {
     return {};
@@ -491,6 +516,10 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (terminalPreferences !== undefined) {
     out.terminalPreferences = terminalPreferences;
   }
+  const worktree = pickChatWorktreeConfig(chat.worktree);
+  if (worktree !== undefined) {
+    out.worktree = worktree;
+  }
   const setup = pickChatSetupConfig(chat.setup);
   if (setup !== undefined) {
     out.setup = setup;
@@ -522,6 +551,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
             name: e.name,
             ...(typeof e.command === "string" ? { command: e.command } : {}),
             ...(Array.isArray(e.args) ? { args: e.args.filter((a): a is string => typeof a === "string") } : {}),
+            ...(typeof e.cwd === "string" ? { cwd: e.cwd } : {}),
             ...(e.env !== undefined && typeof e.env === "object" ? { env: e.env as Record<string, string> } : {}),
             ...(typeof e.url === "string" ? { url: e.url } : {}),
             ...(Object.hasOwn(e, "url") && typeof e.url === "string" && (e.transport === "http" || e.transport === "sse" || e.transport === "auto") ? { transport: e.transport } : {}),
@@ -765,7 +795,7 @@ export function loadChatConfigWithDiagnostics(
   // The repo's own config text reaches the prompt only in a trusted directory: outside one, the trust-gated setup fields
   // are left out of the merge, so the user's own values apply. The diagnostic names the field and holds no content.
   const dirTrusted =
-    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.memory === undefined) ||
+    (projectAsRead.setup === undefined && projectAsRead.permissionMode === undefined && projectAsRead.memory === undefined && projectAsRead.worktree === undefined) ||
     directoryTrustAllowsRelaxations({ workspaceRoot, env });
   const trustWithheld = dirTrusted
     ? { project: projectAsRead, diagnostics: [] as ChatConfigDiagnostic[] }
@@ -893,6 +923,19 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       message: `Project chat config requested costBudgetUsd=${project.costBudgetUsd}, but user config keeps the tighter $${user.costBudgetUsd} budget.`
     });
     config.costBudgetUsd = user.costBudgetUsd;
+  }
+
+  // A project may choose a root within the user's allowed roots, but it cannot widen that boundary.
+  if (user.worktree?.allowedRoots !== undefined && project.worktree?.allowedRoots !== undefined) {
+    if (project.worktree.allowedRoots.some((root) => !user.worktree!.allowedRoots!.includes(root))) {
+      diagnostics.push({
+        code: "safety-floor",
+        source: "project",
+        path: "worktree.allowedRoots",
+        message: "Project chat config listed worktree roots that user config does not allow; the user's allowed roots remain in force."
+      });
+    }
+    config.worktree = { ...config.worktree, allowedRoots: user.worktree.allowedRoots };
   }
 
   // The project file can narrow the user's browser policy and cannot widen it: its allow list is cut to the user's,
@@ -1246,8 +1289,8 @@ function mergeMemoryPolicy(user: ChatMemoryPolicy | undefined, project: ChatMemo
   };
 }
 
-function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory" | "memoryPolicy"> {
-  const out: Pick<MutableChatConfig, "terminalPreferences" | "setup" | "instructions" | "gateway" | "memory" | "memoryPolicy"> = {};
+function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConfig, "terminalPreferences" | "worktree" | "setup" | "instructions" | "gateway" | "memory" | "memoryPolicy"> {
+  const out: Pick<MutableChatConfig, "terminalPreferences" | "worktree" | "setup" | "instructions" | "gateway" | "memory" | "memoryPolicy"> = {};
   const memoryPolicy = mergeMemoryPolicy(user.memoryPolicy, project.memoryPolicy);
   if (memoryPolicy !== undefined) out.memoryPolicy = memoryPolicy;
   const instructions = mergeOptionalRecord(user.instructions, project.instructions);
@@ -1255,6 +1298,10 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   const terminalPreferences = mergeOptionalRecord(user.terminalPreferences, project.terminalPreferences);
   if (terminalPreferences !== undefined) {
     out.terminalPreferences = terminalPreferences as ChatTerminalPreferencesConfig;
+  }
+  const worktree = mergeOptionalRecord(user.worktree, project.worktree);
+  if (worktree !== undefined) {
+    out.worktree = worktree as ChatWorktreeConfig;
   }
   const gateway = mergeOptionalRecord(user.gateway, project.gateway);
   if (gateway !== undefined) {
@@ -1306,6 +1353,17 @@ function withholdTrustGatedProjectSetup(project: ChatConfig, file: string): { re
       file,
       path: "memory.backends",
       message: "Project chat config memory backends not used: this directory is not trusted, so chat memory stays where your own settings put it."
+    });
+  }
+  if (sanitizedProject.worktree !== undefined) {
+    const { worktree: _withheldWorktree, ...restWorktree } = sanitizedProject;
+    sanitizedProject = restWorktree;
+    diagnostics.push({
+      code: "trust-withheld",
+      source: "project",
+      file,
+      path: "worktree",
+      message: "Project chat config worktree location not used: this directory is not trusted."
     });
   }
   const setup = sanitizedProject.setup;

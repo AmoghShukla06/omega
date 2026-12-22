@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/25-multi-tenant-memory/README.md": {
-      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9779": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/runtime.ts:9782": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:9781": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:9784": [{ "text": "// action, and whether it produced new progress. A proposed exploration (low learning progress", "sha": "8ef783d17213" }],
       "packages/core/src/types.ts:1506-1510": [{ "text": "/**", "sha": "d30d60b6af2e" }],
       "packages/memory/src/memory-deletion.ts:120-124": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "04d63b521d7c" }],
       "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "843a6206bc8a" }],

@@ -36,8 +36,8 @@
       "packages/agent-harness/src/agents/mcp.ts:76-82": [{ "text": "const defer: unknown = Object.hasOwn(server, \"deferLoading\") ? server.deferLoading : undefined;", "sha": "b1adbe816b1b" }],
       "packages/agent-harness/src/agents/memory-options.ts:125-153": [{ "text": "export function resolveMemoryOptions(options: MemoryOptionsInput | false | undefined): ResolvedMemory | undefined {", "sha": "13a53298fbea" }],
       "packages/agent-harness/src/agents/memory-options.ts:156-175": [{ "text": "/** Hard ceiling on the per-intent recall window, whatever a retrieval plan asks for (LMS-1). */", "sha": "9ee74a709ca2" }],
-      "packages/agent-harness/src/agents/memory.ts:195-208": [{ "text": "async recall(query: string, limit: number, maxChars: number, auto = false,", "sha": "fa31aafb5573" }],
-      "packages/agent-harness/src/agents/memory.ts:339-356": [{ "text": "const recall = defineTool({", "sha": "5ad45dc64f8d" }],
+      "packages/agent-harness/src/agents/memory.ts:209-222": [{ "text": "async recall(query: string, limit: number, maxChars: number, auto = false,", "sha": "fa31aafb5573" }],
+      "packages/agent-harness/src/agents/memory.ts:353-370": [{ "text": "const recall = defineTool({", "sha": "5ad45dc64f8d" }],
       "packages/agent-harness/src/agents/search.ts:67-89": [{ "text": "/** Host-only opt-in. No environment variable or model input can enable retrieval v2. */", "sha": "261d4796d7f8" }],
       "packages/agent-harness/src/agents/search.ts:7-10": [{ "text": "/** Literal search over the sandbox file API, not core's shell-backed grep/find tools. */", "sha": "cf5db782d2ed" }],
       "packages/agent-harness/src/agents/session-run.ts:275-290": [{ "text": "const asked = record.requests.filter((r) => r.ask !== undefined);", "sha": "3d7340988295" }],
@@ -48,16 +48,16 @@
       "packages/agent-harness/src/agents/types.ts:337-338": [{ "text": "/** Cumulative named-session model-call cap, including summaries and specialists; nonnegative integer, 0 forbids calls. No session cap when absent; ignored for ephemeral runs. */", "sha": "22161b524c6c" }],
       "packages/agent-harness/src/agents/types.ts:339-340": [{ "text": "/** Cumulative named-session tool executions (including failed/canceled starts and specialists), not planned or denied calls. Positive safe integer; absent means no cap. Persisted across runs/resumes; ignored for ephemeral handles. A final answer may still complete at the cap. */", "sha": "98dae5fa387b" }],
       "packages/agent-harness/src/agents/workspace.ts:49-56": [{ "text": "/** No shell port is exposed. File bytes and mutations reuse core's sandbox APIs. */", "sha": "f54d51088d74" }],
-      "packages/browser-tools-provider/src/index.ts:7571-7581": [{ "text": "canonical.add(`*.${host}`);", "sha": "7971bc145117" }],
-      "packages/browser-tools-provider/src/index.ts:7583-7596": [{ "text": "url.password.length > 0 ||", "sha": "d85a23e73413" }],
-      "packages/browser-tools-provider/src/index.ts:7899-7924": [{ "text": "const target = control?.getAttribute('formtarget') || form?.getAttribute('target') || baseTarget();", "sha": "a7ae4dd694a9" }],
+      "packages/browser-tools-provider/src/index.ts:7586-7596": [{ "text": "canonical.add(`*.${host}`);", "sha": "7971bc145117" }],
+      "packages/browser-tools-provider/src/index.ts:7598-7611": [{ "text": "url.password.length > 0 ||", "sha": "d85a23e73413" }],
+      "packages/browser-tools-provider/src/index.ts:7914-7939": [{ "text": "const target = control?.getAttribute('formtarget') || form?.getAttribute('target') || baseTarget();", "sha": "a7ae4dd694a9" }],
       "packages/core/src/context-budget.ts:304-316": [{ "text": "const header = input.summaryHeader ?? ORGANIZED_COMPACTION_SUMMARY_HEADER;", "sha": "78ef51a300c5" }],
-      "packages/core/src/mcp.ts:4278-4294": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
-      "packages/core/src/models.ts:3143-3144": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
-      "packages/core/src/models.ts:5239-5244": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
+      "packages/core/src/mcp.ts:4330-4346": [{ "text": "/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */", "sha": "7c072512e20e" }],
+      "packages/core/src/models.ts:3149-3150": [{ "text": "const serverSide = tools.filter((entry) => isObject(entry) && typeof ownField(entry, \"type\") === \"string\" && ownField(entry, \"type\") !== \"function\" && ownField(entry, \"type\") !== \"custom\")", "sha": "42c9fe6f026c" }],
+      "packages/core/src/models.ts:5245-5250": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1449": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
       "packages/core/src/runtime-context-manager.ts:1465-1469": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9372-9380": [{ "text": ");", "sha": "25fdd30b0747" }]
+      "packages/core/src/runtime.ts:9374-9382": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }

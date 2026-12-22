@@ -25,13 +25,14 @@ import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentit
 import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
-import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
+import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
+import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
-import type { JsonObject, JsonValue, SandboxRunCommand, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
+import type { JsonObject, JsonValue, SandboxRunCommand, SandboxSearchProtection, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
 export interface BaselineBashToolOptions {
   /**
@@ -58,8 +59,10 @@ export interface BaselineBashToolOptions {
   /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;
-  /** Run bash as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. */
+  /** Run the resolved POSIX shell as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. */
   readonly loginShell?: boolean;
+  /** Internal seam for callers that already resolved the shell; omitted callers resolve OMEGA_SHELL/SHELL/default. */
+  readonly shell?: ResolvedShell;
   /** Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. */
   readonly shellApproval?: ToolApprovalPolicy;
   readonly editApproval?: ToolApprovalPolicy;
@@ -133,11 +136,13 @@ function optPath(input: JsonObject, key: string): string | undefined {
  * this an absolute or ../ path searched outside the workspace: on 2026-10-19 grep and find_files run from a LocalSandbox
  * read another project's files. A sandbox that resolves paths (realPath) refuses a path that escapes its root, or
  * reaches outside it through a symlink, and says when the path does not exist (rg reported that as zero matches).
+ * Returns what the search must leave out: the paths file_read refuses. A search path that is one of them is refused here.
  */
-async function confineSearchPath(context: ToolExecutionContext, searchPath: string): Promise<void> {
-  if (context.sandbox.realPath === undefined) return;
+async function confineSearchPath(context: ToolExecutionContext, searchPath: string, cwd: string): Promise<SandboxSearchProtection | undefined> {
   try {
-    await context.sandbox.realPath(searchPath);
+    const protection = await context.sandbox.searchProtection?.(searchPathFromRoot(cwd, searchPath));
+    await context.sandbox.realPath?.(searchPath);
+    return protection;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/escapes root/u.test(message)) {
@@ -205,7 +210,9 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
   const timeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
   const findFilesTimeoutMs = options.findFilesTimeoutMs ?? timeoutMs;
   const baseCwd = options.cwd ?? ".";
+  const configuredShell = options.shell;
   const bashCommandFlag = options.loginShell === false ? "-c" : "-lc";
+  const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const spill = {
     budget: options.maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS,
     readToolName: options.fileReadToolName ?? "file_read",
@@ -219,12 +226,12 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
-        "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
+        "Run a full POSIX shell command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
         "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
       inputSchema: {
         type: "object",
         properties: {
-          command: { type: "string", description: `The bash command line to run (evaluated by \`bash ${bashCommandFlag}\`).` },
+          command: { type: "string", description: `The POSIX shell command line to run (evaluated with ${bashCommandFlag}).` },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
           timeoutMs: { type: "number" },
           stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
@@ -248,7 +255,11 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         approval: options.shellApproval ?? { mode: "on-risk", reason: "A shell line can mutate files, reach the network, or read secrets." },
       }),
       async execute(input, context): Promise<JsonValue> {
-        const command = reqString(input, "command"); if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
+        const command = reqString(input, "command");
+        const target = shellResolutionTarget(context.sandbox);
+        const selectedShell = resolveConfiguredShell(target);
+        const shellExecutable = shellExecutableForSandbox(selectedShell, target);
+        if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
         const stdin = optString(input, "stdin");
         let effectiveTimeoutMs = optNumber(input, "timeoutMs") ?? timeoutMs;
         if (context.deadlineAtMs !== undefined) {
@@ -259,7 +270,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
         }
         const blockingWatch = observeBlockingShell(context, command); const r = await context.sandbox.run({
-          command: "bash",
+          command: shellExecutable,
           args: [bashCommandFlag, command],
           cwd: optString(input, "cwd") ?? baseCwd,
           timeoutMs: effectiveTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
@@ -289,7 +300,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
           evidence: {
-            commandLine: ["bash", bashCommandFlag, command],
+            commandLine: [shellExecutable, bashCommandFlag, command],
             stdoutPreview: truncate(r.stdout, 2_000),
             ...(stdout.savedTo !== undefined ? { stdoutFile: stdout.savedTo } : {}),
             ...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),
@@ -324,7 +335,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       annotations: withBuiltInToolIdentity("grep", { title: "Grep", readOnly: true, risk: "low", approval: { mode: "never", reason: "Content search is read-only within the sandbox." } }),
       async execute(input, context): Promise<JsonValue> {
         const searchPath = optPath(input, "path") ?? baseCwd;
-        await confineSearchPath(context, searchPath);
+        const protection = await confineSearchPath(context, searchPath, baseCwd);
+        const skipped = protection === undefined ? undefined : new ProtectedPathsSkipped(protection, baseCwd);
         const request: GrepToolRequest = {
           pattern: reqString(input, "pattern"),
           path: searchPath,
@@ -337,7 +349,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(optBool(input, "includeHidden") !== undefined ? { includeHidden: optBool(input, "includeHidden") as boolean } : {}),
           ...(optNumber(input, "maxColumns") !== undefined ? { maxColumns: optNumber(input, "maxColumns") as number } : {}),
         };
-        const plan = buildGrepArgs(request);
+        const plan = buildGrepArgs(request, protection === undefined ? undefined : { ripgrepGlobs: protectedRipgrepGlobs(protection, baseCwd) });
         const cap = String(Math.max(1, optNumber(input, "maxMatches") ?? 500));
         // $1 is the line cap; everything after it is the searcher's own argv, passed positionally so
         // no pattern, glob or path is ever interpolated into a shell string. Preserve real searcher
@@ -345,31 +357,39 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // head's early-close SIGPIPE (141) as clean 0.
         const capped = (binary: string) =>
           `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
+        const named = searchPathArgument(protection, searchPath);
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, capped("rg"), "grep", cap, ...plan.ripgrep],
-          cwd: baseCwd,
+          args: [bashCommandFlag, named.read + capped("rg"), "grep", cap, ...named.without(plan.ripgrep)],
+          cwd: baseCwd, ...named.input,
           timeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
         });
         let engine = "ripgrep";
         if (result.exitCode === 127) {
           engine = "grep";
+          const start = findStart(searchPath);
+          const root = searchPathArgument(protection, start);
+          const walk = protection === undefined ? [] : unprotectedFindTests(protection, start);
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix],
-            cwd: baseCwd,
+            args: protection === undefined
+              ? [bashCommandFlag, capped("grep"), "grep", cap, ...plan.posix]
+              : [bashCommandFlag, root.read + PROTECTED_POSIX_GREP, "grep", cap, String(walk.length), String(plan.posix.length), ...walk, ...plan.posix, ...root.without([start])],
+            cwd: baseCwd, ...root.input,
             timeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
           });
         }
-        const lines = result.stdout.split("\n").filter((line) => line.length > 0);
+        const printed = result.stdout.split("\n").filter((line) => line.length > 0).length;
+        // Checked again here by resolved path, whatever the engine printed.
+        const matches = skipped === undefined ? result.stdout : await allowedGrepOutput(result.stdout, request.mode ?? "content", searchPath, (file) => skipped.allows(file), result.truncated === true);
         return {
-          exitCode: result.exitCode,
+          exitCode: engine === "grep" && protection !== undefined ? posixGrepExitCode(result.exitCode, printed >= Number(cap)) : result.exitCode,
           engine,
-          matches: truncate(result.stdout, maxOut),
-          matchCount: lines.length,
-          truncated: lines.length >= Number(cap),
+          matches: truncate(matches, maxOut),
+          matchCount: matches.split("\n").filter((line) => line.length > 0).length,
+          truncated: printed >= Number(cap), ...skipped?.field(),
           ...(engine === "grep" && plan.posixDropped.length > 0
             ? { degraded: `ripgrep is not installed; this search did not apply: ${plan.posixDropped.join("; ")}` }
             : {}),
@@ -408,7 +428,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       async execute(input, context): Promise<JsonValue> {
         const name = reqString(input, "name");
         const path = optPath(input, "path") ?? baseCwd;
-        await confineSearchPath(context, path);
+        const protection = await confineSearchPath(context, path, baseCwd);
+        const skipped = protection === undefined ? undefined : new ProtectedPathsSkipped(protection, baseCwd);
         const cap = Math.max(1, optNumber(input, "maxResults") ?? 500);
         const search = {
           ...(optBool(input, "includeIgnored") === true ? { includeIgnored: true } : {}),
@@ -421,12 +442,13 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         // Exclude `.git` inside rg itself using `[.]git` (no literal `.git` token to trip anti-leak) so
         // `includeHidden` never traverses or starves `head` on Git internals.
         const safeRgArgs = rgSepIndex >= 0
-          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...rgArgs.slice(rgSepIndex)]
+          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...(protection === undefined ? [] : protectedRipgrepGlobs(protection, baseCwd)).flatMap((glob) => ["--glob", glob]), ...rgArgs.slice(rgSepIndex)]
           : rgArgs;
+        const named = searchPathArgument(protection, path);
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, capped("rg"), "find", String(cap), ...safeRgArgs],
-          cwd: baseCwd,
+          args: [bashCommandFlag, named.read + capped("rg"), "find", String(cap), ...named.without(safeRgArgs)],
+          cwd: baseCwd, ...named.input,
           timeoutMs: findFilesTimeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
         });
@@ -439,29 +461,31 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           // so `head` is not starved by `.git` / `node_modules` / `.venv` / `.cache` / build trees.
           engine = "find";
           const findTarget = path.replace(/\/+$/u, "") || ".";
+          const root = searchPathArgument(protection, findTarget);
           // Unconditionally prune `.git` metadata in every search mode (using `[.]git` so no literal `.git`
           // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals.
           const findScript =
             search.includeIgnored === true && search.includeHidden === true
-              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              ? 'cap="$1"; root="${@: -1}"; set -- "${@:2:$#-2}"; find "$root" \\( -name "[.]git" "$@" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
               : search.includeIgnored === true
-              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              ? 'cap="$1"; root="${@: -1}"; set -- "${@:2:$#-2}"; find "$root" \\( -name "[.]git" "$@" -o ! -path "$root" -name ".*" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
               : search.includeHidden === true
-              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o -name node_modules -o -name .venv -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
-              : 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
+              ? 'cap="$1"; root="${@: -1}"; set -- "${@:2:$#-2}"; find "$root" \\( -name "[.]git" "$@" -o -name node_modules -o -name .venv -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              : 'cap="$1"; root="${@: -1}"; set -- "${@:2:$#-2}"; find "$root" \\( -name "[.]git" "$@" -o ! -path "$root" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, findScript, "find", String(cap * 40), findTarget],
-            cwd: baseCwd,
+            args: [bashCommandFlag, root.read + findScript, "find", String(cap * 40), ...(protection === undefined ? [] : protectedFindTests(protection, findTarget)), ...root.without([findTarget])],
+            cwd: baseCwd, ...root.input,
             timeoutMs: findFilesTimeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
           });
-          paths = filterPathsByGlob(
+          const listed = filterPathsByGlob(
             result.stdout.split("\n").filter((line) => line.length > 0 && !/(?:^|\/)\.git(?:\/|$)/.test(line)),
             name,
             findTarget,
             search
-          ).slice(0, cap);
+          );
+          paths = skipped === undefined ? listed.slice(0, cap) : await firstAllowed(listed, cap, (file) => skipped.allows(file));
         } else {
           const normalizedSearch = path.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/\/+$/u, "");
           const prefix = normalizedSearch === "." || normalizedSearch === "" ? "." : normalizedSearch.replace(/^\.\//u, "");
@@ -474,12 +498,13 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             }
             return true;
           });
+          if (skipped !== undefined) paths = await firstAllowed(paths, cap, (file) => skipped.allows(file));
         }
         return {
           count: paths.length,
           paths: paths as JsonValue,
           engine,
-          truncated: paths.length >= cap,
+          truncated: paths.length >= cap, ...skipped?.field(),
           ...(result.timedOut
             ? {
                 timedOut: true,
@@ -684,7 +709,8 @@ export function registerBaselineBashTools(registry = new ToolRegistry(), options
 export function createCoreAgentToolkit(
   options: CorePersonalToolOptions & BaselineBashToolOptions = {},
 ): ToolDefinition[] {
-  options = ownOptions(options, "createCoreAgentToolkit options"); const personal = createCorePersonalTools(options); // P-POLL: own options only, failing closed
+  options = ownOptions(options, "createCoreAgentToolkit options");
+  const personal = createCorePersonalTools(options); // P-POLL: own options only, failing closed
   const bash = createBaselineBashTools(options);
   const bashNames = new Set(bash.map((t) => t.name));
   return [...personal.filter((t) => !bashNames.has(t.name)), ...bash];

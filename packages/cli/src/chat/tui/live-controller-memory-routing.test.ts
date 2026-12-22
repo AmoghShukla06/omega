@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { recordDirectoryTrustDecision } from "../directory-trust.js";
 import { createLiveTuiController } from "./live-controller.js";
+import { tuiTurnQueueOf } from "./turn-queue.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 
 const SKEPTIC = {
@@ -123,6 +124,36 @@ describe("the TUI memory store follows chat.memory.backends", () => {
       () => expect(c.messages.some((m) => m.text.includes("session-memory.json"))).toBe(true),
       { timeout: 20_000 },
     );
+  }, 60_000);
+
+  it("saves no queued prompt once the running chat turns incognito", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const c = collector();
+    controller = createLiveTuiController({
+      io: {
+        env: { ...process.env, OMEGA_HOME: brainDir },
+        provider: new ScriptedProvider(),
+        sessionStore,
+        workspace: workspaceRoot,
+      },
+      args: ["--model", "fixture", "--brain-dir", brainDir],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    const queue = tuiTurnQueueOf(controller)!;
+    const saved = async () => JSON.stringify(await sessionStore.list());
+    queue.add("An ordinary follow-up");
+    await vi.waitFor(async () => expect(await saved()).toContain("An ordinary follow-up"));
+
+    controller.dispatchSlash?.("/incognito");
+    await vi.waitFor(
+      () => expect(c.messages.some((m) => m.text.includes("Incognito is on"))).toBe(true),
+      { timeout: 20_000 },
+    );
+    queue.add("A private follow-up");
+    await controller.shutdown?.();
+    controller = undefined;
+    expect(await saved()).not.toContain("A private follow-up");
   }, 60_000);
 
   it("refuses /ingest once the running chat turns incognito, and saves no copy of the file", async () => {

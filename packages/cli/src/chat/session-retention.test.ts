@@ -63,6 +63,30 @@ describe("chat session retention", () => {
     expect(plan.candidateIds).not.toEqual(expect.arrayContaining(["current", "titled", "pinned"]));
   });
 
+  it("counts a session that holds only prompts waiting in its queue", () => {
+    const waiting = { version: 1, items: [{ id: 1, input: "Later, please" }] };
+    const plan = planChatSessionRetention(
+      [
+        record("empty", "empty", "2026-01-01T00:00:00.000Z", { transcript: [] }),
+        record("queued", "queued", "2026-01-02T00:00:00.000Z", {
+          transcript: [],
+          tuiTurnQueue: waiting,
+        }),
+        record("drained", "drained", "2026-01-03T00:00:00.000Z", {
+          transcript: [],
+          tuiTurnQueue: { version: 1, items: [] },
+        }),
+        record("new", "new", "2026-12-19T00:00:00.000Z"),
+      ],
+      "project-a",
+      undefined,
+      undefined,
+      { warningBytes: 1, maxCount: 1 },
+      new Date("2026-12-20T00:00:00.000Z"),
+    );
+    expect(plan.candidateIds).toEqual(["queued"]);
+  });
+
   it("still enforces the count when a protected current session is the oldest record", () => {
     const plan = planChatSessionRetention(
       [

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/build-an-agent-from-a-brief.md": {
-      "packages/cli/src/cli-main.ts:999": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/cli-main.ts:1021": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/core/src/builder-brief-signals.ts:48-58": [{ "text": "export const BRIEF_SIGNAL_KEYWORDS: Readonly<Record<BriefSignal, readonly string[]>> = Object.freeze({", "sha": "7e7b15793489" }],
       "packages/core/src/builder.ts:183-186": [{ "text": "function sandboxForNetworkNoneHost(sandbox: SandboxPolicy, host: SandboxNetworkNoneHostReport | undefined): SandboxPolicy {", "sha": "df80b783791c" }],
       "packages/core/src/builder.ts:2454-2477": [{ "text": "function briefGuardrails(category: AgentBuilderBriefCategory, signals: readonly string[]): GuardrailPolicy[] {", "sha": "8e570e0698e0" }],

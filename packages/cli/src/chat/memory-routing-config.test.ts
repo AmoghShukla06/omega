@@ -75,6 +75,41 @@ describe("chat memory backend config", () => {
     expect(projectOnly.diagnostics).toEqual([]);
   });
 
+  it.each([
+    ["both", { memory: true, worktree: true }],
+    ["the memory routes alone", { memory: true }],
+    ["the worktree location alone", { worktree: true }],
+  ] as const)("withholds %s from an untrusted directory", async (_name, sets) => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-memory-config-"));
+    const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));
+    try {
+      await mkdir(path.join(workspace, ".omega"), { recursive: true });
+      const project = {
+        ...("memory" in sets
+          ? { memory: { backends: [{ type: "file", path: ".omega/project.json" }] } }
+          : {}),
+        ...("worktree" in sets ? { worktree: { root: "../trees" } } : {}),
+      };
+      await writeFile(
+        path.join(workspace, ".omega", "chat.config.json"),
+        JSON.stringify({ model: "fixture", ...project }),
+      );
+      const load = () =>
+        loadChatConfigWithDiagnostics(workspace, { OMEGA_HOME: home }, { migrate: false });
+      const undecided = load();
+      expect(undecided.config).toEqual({ model: "fixture" });
+      expect(undecided.diagnostics.map(({ code, path: field }) => [code, field])).toEqual([
+        ...("memory" in sets ? [["trust-withheld", "memory.backends"]] : []),
+        ...("worktree" in sets ? [["trust-withheld", "worktree"]] : []),
+      ]);
+      trust(workspace, home);
+      expect(load().config).toMatchObject({ model: "fixture", ...project });
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("uses project memory routes only in a trusted directory", async () => {
     const workspace = await mkdtemp(path.join(os.tmpdir(), "omega-memory-config-"));
     const home = await mkdtemp(path.join(os.tmpdir(), "omega-memory-home-"));

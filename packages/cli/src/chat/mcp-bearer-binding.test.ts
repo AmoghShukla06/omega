@@ -90,7 +90,7 @@ async function probe(server: OAuthServer, env: NodeJS.ProcessEnv) {
     return {
       sawAuthorization,
       reachedTarget,
-      imported: diagnostic?.status === "imported" && result.tools.length === 1,
+      imported: diagnostic?.status === "imported" && result.tools.filter((tool) => !/mcp_(resources|prompts)$/u.test(tool.name)).length === 1,
       authorizationRequired: diagnostic?.status === "unavailable" &&
         (diagnostic.failure === "needs-oauth" || classifyMcpReauth(diagnostic.error ?? ""))
     };

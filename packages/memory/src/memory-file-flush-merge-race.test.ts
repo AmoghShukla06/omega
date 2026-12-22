@@ -25,6 +25,7 @@ function arm(target: string): Gate {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const { storePathOf } = await import("./held-directory.test-support.js");
   const gatedReadFile = (async (...args: Parameters<typeof actual.readFile>) => {
     const result = await actual.readFile(...args);
     const gate = armed;
@@ -38,7 +39,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const handlePaths = new WeakMap<object, string>();
   const recordedOpen = (async (...args: Parameters<typeof actual.open>) => {
     const handle = await actual.open(...args);
-    handlePaths.set(handle, String(args[0]));
+    handlePaths.set(handle, storePathOf(args[0]));
     return handle;
   }) as typeof actual.open;
   return { ...actual, default: { ...actual, readFile: gatedReadFile, open: recordedOpen }, readFile: gatedReadFile, open: recordedOpen };

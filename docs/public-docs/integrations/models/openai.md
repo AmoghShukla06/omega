@@ -149,7 +149,7 @@ OpenAI Responses [wire names](../../components/tools-options.md#provider-wire-na
 
 <details><summary>Source</summary>
 
-The request body: `packages/core/src/models.ts:3245-3300`. Tool names: `packages/core/src/models.ts:8233-8249`. Tool calls and results as input items: `packages/core/src/models.ts:8262-8340`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10565`.
+The request body: `packages/core/src/models.ts:3251-3306`. Tool names: `packages/core/src/models.ts:8240-8256`. Tool calls and results as input items: `packages/core/src/models.ts:8269-8347`. The runtime streams when the provider has `stream()`: `packages/core/src/runtime.ts:10567`.
 
 </details>
 
@@ -161,7 +161,7 @@ The route also reads the temperature fact: it leaves the agent's `temperature` o
 
 <details><summary>Source</summary>
 
-The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7218-7234`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3283-3285`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
+The route reads the original-detail and temperature facts: `packages/core/src/models.ts:7225-7241`, `packages/core/src/model-registry/transport-flags.ts:82-102`. Temperature is sent whenever the request carries one and `supportsTemperature` is not `false`: `packages/core/src/models.ts:3289-3291`. The registry's model facts: `packages/core/src/model-registry/builtin-models.ts:46-54`.
 
 </details>
 
@@ -217,7 +217,7 @@ OPENAI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7017-7018`, `packages/core/src/models.ts:7218-7234`, `packages/core/src/models.ts:7238-7243`.
+`packages/core/src/models.ts:7024-7025`, `packages/core/src/models.ts:7225-7241`, `packages/core/src/models.ts:7245-7250`.
 
 </details>
 
@@ -325,7 +325,7 @@ For logprobs, included results and remote MCP servers on the Responses API, see 
 
 <details><summary>Source</summary>
 
-The spend budget's image bound: `packages/core/src/models.ts:2441-2483`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8408-8421`.
+The spend budget's image bound: `packages/core/src/models.ts:2447-2489`, `packages/core/src/image-token-bound.ts:1-60`. The file item: `packages/core/src/models.ts:8415-8428`.
 
 </details>
 

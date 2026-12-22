@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createPersonalServicePlan,
-  formatPersonalServicePlan,
-  personalServiceInstallConflict,
-  personalServiceProbeRegistered
-} from "./personal-service.js";
+import { createPersonalServicePlan, formatPersonalServicePlan } from "./personal-service.js";
 
 describe("personal service helpers", () => {
   it("builds a launchd service artifact over personal supervise", () => {
@@ -21,8 +16,7 @@ describe("personal service helpers", () => {
       "omega.agent.json",
       "--port",
       "8787",
-      "--activate",
-      "--replace"
+      "--activate"
     ], {
       nodePath: "/usr/bin/node",
       cliPath: "/repo/packages/cli/dist/index.js",
@@ -47,10 +41,6 @@ describe("personal service helpers", () => {
       "--port",
       "8787"
     ]);
-    expect(plan.managerProbeCommand).toEqual({
-      command: "launchctl",
-      args: ["print", "gui/" + (process.getuid?.() ?? "$UID") + "/com.omega.omega-personal"]
-    });
     expect(plan.content).toContain("<key>ProgramArguments</key>");
     expect(plan.content).toContain("<string>omega.agent.json</string>");
     expect(plan.activateCommands.map((command) => command.command)).toContain("launchctl");
@@ -69,8 +59,7 @@ describe("personal service helpers", () => {
     expect(plan.scheduleDaemon).toEqual({
       scheduledTaskStorePath: "/repo/.omega/scheduled-tasks.json",
       durableTaskSchedulesPath: "/repo/.omega/durable-task-schedules.json",
-      heartbeatPath: "/repo/.omega/schedule-daemon-heartbeat.json",
-      lockPath: "/repo/.omega/schedule-daemon.lock"
+      heartbeatPath: "/repo/.omega/schedule-daemon-heartbeat.json"
     });
     const rendered = formatPersonalServicePlan(plan);
     expect(rendered).toContain("schedule daemon: drains /repo/.omega/scheduled-tasks.json + durable-task due-run");
@@ -126,47 +115,5 @@ describe("personal service helpers", () => {
     expect(plan.installPath).toBe("C:\\Users\\test\\AppData\\Roaming/Omega/Omega Personal.task.ps1");
     expect(plan.content).toContain("Register-ScheduledTask");
     expect(plan.deactivateCommands[0]?.command).toBe("powershell.exe");
-  });
-
-  it("refuses duplicate artifacts and live daemon locks unless replacement is explicit", () => {
-    const plan = createPersonalServicePlan(["--platform", "systemd"], {
-      nodePath: "/usr/bin/node",
-      cliPath: "/repo/packages/cli/dist/index.js",
-      cwd: "/repo",
-      homeDir: "/home/test",
-      platform: "linux"
-    });
-
-    expect(personalServiceInstallConflict(plan, { artifactExists: true, managerRegistered: false }, false)).toContain("already exists");
-    expect(personalServiceInstallConflict(plan, { artifactExists: true, managerRegistered: true }, true)).toBeUndefined();
-    expect(personalServiceInstallConflict(plan, {
-      artifactExists: false,
-      managerRegistered: false,
-      daemonLock: { pid: 42, alive: true }
-    }, true)).toContain("already running");
-  });
-
-  it("lets a first systemd install proceed when the manager reports the unit as missing", () => {
-    const plan = createPersonalServicePlan(["--platform", "systemd"], {
-      nodePath: "/usr/bin/node",
-      cliPath: "/repo/packages/cli/dist/index.js",
-      cwd: "/repo",
-      homeDir: "/home/test",
-      platform: "linux"
-    });
-
-    expect(plan.managerProbeCommand).toEqual({ command: "systemctl", args: ["--user", "cat", "omega-personal.service"] });
-    for (const result of [
-      { code: 0, stdout: "not-found\n" },
-      { code: 1, stdout: "" },
-      { code: null, stdout: "" }
-    ]) {
-      const managerRegistered = personalServiceProbeRegistered(result);
-      expect(managerRegistered).toBe(false);
-      expect(personalServiceInstallConflict(plan, { artifactExists: false, managerRegistered }, false)).toBeUndefined();
-    }
-    const managerRegistered = personalServiceProbeRegistered({ code: 0, stdout: "[Unit]\nDescription=Omega\n" });
-    expect(managerRegistered).toBe(true);
-    expect(personalServiceInstallConflict(plan, { artifactExists: false, managerRegistered }, false)).toContain("already owns");
   });
 });

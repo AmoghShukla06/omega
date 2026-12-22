@@ -65,7 +65,7 @@ This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega eval` 
 
 <details><summary>Source</summary>
 
-The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:10195-10196`).
+The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:10189-10190`).
 
 </details>
 

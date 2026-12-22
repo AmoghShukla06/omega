@@ -1649,6 +1649,12 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const extraBody = requestEffort === "" && this.options.requestThinkingDisableExtraBody !== undefined
       ? { ...(this.options.extraBody ?? {}), ...this.options.requestThinkingDisableExtraBody }
       : this.options.extraBody;
+    // Direct OpenRouter agent loops have a stable prefix worth caching. Keep one-shot calls opt-in,
+    // and let an explicit request list (including []) override this default in the helper.
+    const defaultPromptCacheBreakpoints = this.isDirectOpenRouter()
+      && (hasTools || request.messages.some((message) => message.role === "assistant"))
+      ? ["system", "tools", "lastMessage"] as const
+      : undefined;
     return withOpenRouterCacheBreakpoints(postUrl, request, {
       model: this.options.model,
       messages: withPdfFileParts(this.options.pdfAsFilePart === true && this.options.pdfAsImageUrl !== true, request.messages, (messages) => messagesToChatCompletionsMessages(
@@ -1708,7 +1714,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
               : { stream_options: this.options.streamOptions ?? { include_usage: true } })
           }
         : {})
-    });
+    }, defaultPromptCacheBreakpoints);
   }
 }
 
@@ -6219,9 +6225,10 @@ function anthropicStoredTurn(
       const call = calls[index]!;
       // A text editor call is kept as the Omega call it was adapted to: adapt the stored block the same way and compare.
       const editor = [...(replay.clientTools ?? [])].find(([name, { type }]) => type === "text_editor_20250728" && toolNameForward?.get(name) === use.name)?.[0];
+      const safeInput = toolCallArguments(isObject(use.input) ? use.input : {});
       const expected = editor !== undefined
-        ? adaptTextEditorCall({ id: String(use.id), name: editor, arguments: (isObject(use.input) ? use.input : {}) as JsonObject }, new Set([call.name]))
-        : { name: (toolNameForward?.get(call.name) ?? sanitizeChatToolName(call.name)), arguments: use.input };
+        ? adaptTextEditorCall({ id: String(use.id), name: editor, arguments: safeInput.arguments }, new Set([call.name]))
+        : { name: (toolNameForward?.get(call.name) ?? sanitizeChatToolName(call.name)), arguments: safeInput.arguments };
       const actual = editor !== undefined ? call : { name: use.name, arguments: call.arguments ?? {} };
       return use.id === call.id && expected.name === actual.name && JSON.stringify(expected.arguments) === JSON.stringify(actual.arguments);
     });
@@ -6362,7 +6369,7 @@ function responseFromAnthropicMessage(raw: JsonObject, toolNameReverse?: Readonl
       toolCalls.push({
         id: typeof block.id === "string" ? block.id : `tool_${toolCalls.length}`,
         name: toolNameReverse?.get(rawName) ?? rawName,
-        arguments: isObject(block.input) ? block.input : {}
+        ...toolCallArguments(isObject(block.input) ? block.input : {})
       });
     }
   }
