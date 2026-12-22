@@ -28,7 +28,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 | Pairing codes for unknown senders | yes | `createPairingGate`, approved with `omega gateway approve` |
 | Stream a reply by editing one message | yes | On platforms whose adapter can edit: Telegram and Slack |
 | Turn timeout | no | A brain that does not settle holds its session |
-| Dedupe that survives a restart | yes, for the local CLI | `omega gateway` persists chat/thread-scoped claims for each bot in `gateway-dedupe.json`; library runners remain in-memory unless given a `dedupeStore` |
+| Dedupe that survives a restart | yes, with a `dedupeStore` | `omega gateway` keeps one in `gateway-dedupe.json`; without it the message ids live in the runner's memory |
 
 - **Import:** `import { createGatewayRunner } from "@omega/gateway"`. The package ships in the Omega repository and is published as `@future-agi/omega-gateway`.
 - **Platforms:** [signed webhooks](signed-webhooks.md) (the generic `echo` platform), [Telegram](telegram.md), [Slack](slack.md) and [WhatsApp](whatsapp.md).
@@ -329,7 +329,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 | `gateway-identity.json` | Links from platform users to accounts | `omega gateway approve`, or `createFsIdentityStore(env).link(...)` |
 | `gateway-salt` | The per-install salt | `gatewayPairingSalt`, the first time a file pairing store needs it |
 | `gateway.json` | Per-platform bot token, webhook secret, verify token and phone number id | `omega gateway connect`, or `saveGatewayPlatform` |
-| `gateway-dedupe.json` | Bounded inbound message claims for the local Telegram gateway | `omega gateway`, through `createFsGatewayDedupeStore` |
+| `gateway-dedupe.json` | The ids of the last 4096 messages whose turn started, per bot | `omega gateway`, through `createFsGatewayDedupeStore` |
 
 Each file is written to a temporary name and renamed, with mode 0600, in a 0700 directory.
 
@@ -996,7 +996,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 - `runner` is the gateway runner. `deliverStreaming` calls `runner.handle` itself, to pass the brain an `onProgress` callback when the adapter can edit. To stream through delivery of your own, call `runner.handle(event, { onProgress })` yourself: the brain receives your callback as its `onProgress`.
 - `event` is the decoded message.
 
-Once the runner admits the sender (its `onAdmitted` hook), it asks the adapter to show typing, so a denied sender, a challenged stranger and a redelivery do not see it. When the adapter can edit, the brain's first `onProgress` call sends a message, later calls edit it, and only the newest text is applied.
+Once the runner admits the sender (its `onAdmitted` hook), it asks the adapter to show typing, so a denied sender, a challenged stranger and a redelivery the runner remembers do not see it. When the adapter can edit, the brain's first `onProgress` call sends a message, later calls edit it, and only the newest text is applied.
 
 The final reply is split with `formatChunks`, which calls `chunkMessage`: whole lines packed up to `maxMessageLength`, and a longer line cut. The streamed message is edited to the first chunk and the rest are sent as new messages. When that final edit fails, every chunk is sent as a new message. A `send` that the platform refuses (its `success` is not `true`) is reported: the result carries `delivered: false` and the first platform error as `deliveryError`.
 
@@ -1155,8 +1155,8 @@ export async function main() {
 | The platform refuses a `send` | `deliverStreaming` returns `delivered: false` with the platform's error; the webhook answers 202 with `ok: false`, `status: "send_failed"` and `error` |
 | The final streaming edit fails | The whole reply is sent again as new messages |
 | A platform redelivers after a timeout | `duplicate`, while the runner remembers the id |
-| The local `omega gateway` process stops or restarts | `gateway-dedupe.json` keeps retained claims, so a redelivery is `duplicate` and the console prints `skipped a message from <id> that was already handled`. A message whose turn the stop cut off is not run again: send it again. Library runners need an injected durable `dedupeStore` |
-| The dedupe store cannot be read, written or locked | The runner emits an `error` event and dedupes that message in memory only, so the message still runs |
+| The process restarts | Without a `dedupeStore` the remembered ids are gone, and a redelivery runs the agent again. With one (`omega gateway`), a message whose turn had started is `duplicate`, even when the stop cut that turn off: send it again. One still waiting runs |
+| The `dedupeStore` throws (the disk is full, a lock was left behind) | An `error` event, and the message runs |
 
 ## Limits
 
@@ -1166,7 +1166,7 @@ export async function main() {
 > - With the default `ackFirst`, a crash, deploy, OOM or serverless freeze after the `202` loses that message: no retry and no durable queue (nothing is redelivered for dedupe to catch). Use `ackFirst: false` or a durable queue in front.
 > - A linked user is allowed in any chat the bot is in. The `echo` platform pairs like every other unless `allowPlatforms` lists it.
 > - Nothing in the open-source repository hosts the webhook registry or the pairing gate for you: you run them in your own server.
-> - The default library dedupe ring and the one-turn-at-a-time order of a session hold within one process. Inject `createFsGatewayDedupeStore(env)` (as the local CLI does) or your own store when claims must survive restarts or span local processes.
+> - Dedupe and the one-turn-at-a-time order of a session hold within one process: route each chat to one instance. For dedupe across restarts or processes, pass a `dedupeStore`: `createFsGatewayDedupeStore(env, { scope })` on one machine, or your own.
 
 <details><summary>Source</summary>
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,14 +108,24 @@ describe("durable local gateway dedupe", () => {
 
     expect(a.claim("telegram:42:10")).toBe(true);
     expect(b.claim("telegram:42:10")).toBe(true);
-    expect(createFsGatewayDedupeStore(env, { scope: "telegram:111" }).claim("telegram:42:10")).toBe(false);
+    expect(createFsGatewayDedupeStore(env, { scope: "telegram:111" }).claim("telegram:42:10")).toBe(
+      false,
+    );
   });
 
   it("does not run again a message whose turn was cut off by a stop", async () => {
     let calls = 0;
     let started!: () => void;
-    const running = new Promise<void>((resolve) => { started = resolve; });
-    const stuck: GatewayBrain = { runTurn: () => { calls += 1; started(); return new Promise<string>(() => undefined); } };
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const stuck: GatewayBrain = {
+      runTurn: () => {
+        calls += 1;
+        started();
+        return new Promise<string>(() => undefined);
+      },
+    };
     void runner(stuck).handle(message("m1"));
     await running;
 
@@ -131,7 +141,12 @@ describe("durable local gateway dedupe", () => {
     const events: GatewayLogEvent[] = [];
     let calls = 0;
     const gateway = createGatewayRunner({
-      brain: { async runTurn() { calls += 1; return "ok"; } },
+      brain: {
+        async runTurn() {
+          calls += 1;
+          return "ok";
+        },
+      },
       authorize: () => true,
       dedupeStore: createFsGatewayDedupeStore(env),
       onEvent: (event) => events.push(event),
@@ -139,23 +154,42 @@ describe("durable local gateway dedupe", () => {
 
     expect((await gateway.handle(message("m1"))).status).toBe("ok");
     expect(calls).toBe(1);
-    expect(events.some((event) => event.kind === "error" && /dedupe store claim failed: Timed out/.test(event.error))).toBe(true);
+    expect(
+      events.some((event) => event.kind === "error" && /dedupe store: Timed out/.test(event.error)),
+    ).toBe(true);
     expect((await gateway.handle(message("m1"))).status).toBe("duplicate");
     expect(calls).toBe(1);
     expect(readFileSync(lock, "utf8")).toBe("abandoned");
   });
 
-  it("rethrows the authorization error when releasing the claim fails too", async () => {
-    const gateway = createGatewayRunner({
-      brain: { async runTurn() { return "ok"; } },
-      authorize: () => { throw new Error("temporarily unavailable"); },
-      dedupeStore: { claim: () => true, release: () => { throw new Error("disk gone"); } },
-    });
+  it("records a message only when its turn starts, so one still waiting at a stop runs after the restart", async () => {
+    const started: string[] = [];
+    const stuck: GatewayBrain = {
+      runTurn: ({ dedupeKey }) => {
+        started.push(dedupeKey!);
+        return new Promise<string>(() => undefined);
+      },
+    };
+    const stopped = runner(stuck);
+    void stopped.handle(message("running"));
+    void stopped.handle(message("waiting"));
+    await vi.waitFor(() => expect(started).toEqual(["running"]));
 
-    await expect(gateway.handle(message("m1"))).rejects.toThrow("temporarily unavailable");
+    const restarted = runner({ runTurn: async () => "ok" });
+    expect((await restarted.handle(message("running"))).status).toBe("duplicate");
+    expect((await restarted.handle(message("waiting"))).status).toBe("ok");
   });
 
-  it("releases a claim when authorization throws so a retry can be admitted", async () => {
+  it("never records a message the bot did not admit", async () => {
+    const denying = createGatewayRunner({
+      brain: { runTurn: async () => "ok" },
+      dedupeStore: createFsGatewayDedupeStore(env),
+    });
+    expect((await denying.handle(message("m1"))).status).toBe("denied");
+    expect(existsSync(path.join(home, "gateway-dedupe.json"))).toBe(false);
+  });
+
+  it("admits a retry of a message whose authorization threw", async () => {
     const first = createGatewayRunner({
       brain: {
         async runTurn() {

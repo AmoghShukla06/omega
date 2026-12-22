@@ -12,7 +12,7 @@
  * server's `WorkspaceService` brain and the CLI's local brain — one code path, no duplicate agent engine.
  */
 import { buildSessionKey, seg } from "./session-key.js";
-import type { Authorize, Gate, GatewayBrain, GatewayLogEvent, MessageEvent, MessageSource, TurnResult } from "./types.js";
+import type { Authorize, Gate, GatewayBrain, GatewayLogEvent, MessageEvent, TurnResult } from "./types.js";
 
 /** The reply a user sees when a turn throws — the failure is emitted, never leaked to the transport. */
 export const ERROR_REPLY = "⚠️ Something went wrong handling that — please try again.";
@@ -20,16 +20,14 @@ export const ERROR_REPLY = "⚠️ Something went wrong handling that — please
 /** How many recent message ids to remember for dedupe (bounded so a long-lived bot never grows unbounded). */
 const DEFAULT_DEDUPE_CAP = 4096;
 
-/**
- * Atomically claims provider message identities. The claim is intentionally synchronous so admission is
- * decided before any async gate or brain work can race another runner. A store that throws never drops a
- * message: the runner reports an `error` event and falls back to its in-memory ring for that message.
- */
+/** A record of the messages whose turn started, kept across restarts and shared by overlapping processes. */
 export interface GatewayDedupeStore {
-  /** Returns true for a new key and false when the key was already retained. */
+  /**
+   * Records a message as its turn starts. True for a new key, false when the key is already recorded. It is
+   * synchronous and must be atomic, so of two processes given one message only one gets true. When it throws,
+   * the runner reports an `error` event and runs the turn: a broken store never drops a message.
+   */
   claim(key: string): boolean;
-  /** Releases a claim when authorization itself throws before a turn is admitted. */
-  release(key: string): void;
 }
 
 /**
@@ -39,8 +37,6 @@ export interface GatewayDedupeStore {
 export interface GatewayRunnerOptions {
   /** The conversation engine that runs each turn. */
   readonly brain: GatewayBrain;
-  /** Optional durable admission ledger. When supplied, claims survive runner restarts and are atomic across processes. */
-  readonly dedupeStore?: GatewayDedupeStore;
   /** Default: DENY everyone. Provide an allowlist to admit senders. Ignored when {@link gate} is set. */
   readonly authorize?: Authorize;
   /**
@@ -56,6 +52,11 @@ export interface GatewayRunnerOptions {
   readonly onEvent?: (event: GatewayLogEvent) => void;
   /** Dedupe ring capacity (default {@link DEFAULT_DEDUPE_CAP}). */
   readonly dedupeCap?: number;
+  /**
+   * A durable record checked as each turn starts, besides the in-memory ring, so a message redelivered after a
+   * restart or to another process does not run twice. Default: none. See `createFsGatewayDedupeStore`.
+   */
+  readonly dedupeStore?: GatewayDedupeStore;
 }
 
 /**
@@ -79,8 +80,8 @@ export interface GatewayHandleOptions {
   readonly onProgress?: (partial: string) => void;
   /**
    * Called once, after dedupe and the gate admitted the sender and just before the brain runs. Never called
-   * for a duplicate, a denied sender or a challenge, so per-turn side effects that a stranger must not see
-   * (the platform's "typing…" indicator) belong here. A throw from it is ignored.
+   * for a message this runner already saw, a denied sender or a challenge, so per-turn side effects that a
+   * stranger must not see (the platform's "typing…" indicator) belong here. A throw from it is ignored.
    */
   readonly onAdmitted?: () => void;
 }
@@ -93,10 +94,10 @@ export interface GatewayHandleOptions {
  * @param options - The brain, and the access control, session mapping and telemetry.
  * @returns The runner.
  *
- * @remarks Security: every sender is denied until you pass `authorize` or `gate`. Without `dedupeStore`,
- * the dedupe ring lives in memory and forgets after `dedupeCap` messages or a restart; pass a durable store
- * for local-gateway replay protection. The sender identity comes from the platform decode, so it is only as
- * trustworthy as the webhook's signature check.
+ * @remarks Security: every sender is denied until you pass `authorize` or `gate`. The dedupe ring lives
+ * in memory, so it forgets after `dedupeCap` messages or a restart (pass a `dedupeStore` to remember across
+ * restarts); it is not replay protection on its own. The sender identity comes from the platform decode, so
+ * it is only as trustworthy as the webhook's signature check.
  *
  * @example
  * ```ts
@@ -117,49 +118,53 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
   const emit = (e: GatewayLogEvent): void => { try { options.onEvent?.(e); } catch { /* telemetry must not break the loop */ } };
 
   // Insertion-ordered dedupe ring: a provider messageId seen once in a chat is a duplicate (in that chat)
-  // until it ages out. A durable store (local `omega gateway`) is consulted too; when it fails, the ring
-  // alone decides, as it does without a store, so a broken store never drops a message.
+  // until it ages out.
   const seen = new Set<string>();
-  const storeFailed = (source: MessageSource, action: string, error: unknown): void =>
-    emit({ kind: "error", source, error: `dedupe store ${action} failed: ${error instanceof Error ? error.message : String(error)}` });
-  const claimDedupe = (id: string, source: MessageSource): boolean => {
-    if (seen.has(id)) return false;
-    if (options.dedupeStore !== undefined) {
-      try {
-        if (!options.dedupeStore.claim(id)) return false;
-      } catch (error) {
-        storeFailed(source, "claim", error);
-      }
-    }
+  const remember = (id: string): void => {
     seen.add(id);
     if (seen.size > cap) {
       const oldest = seen.values().next().value as string | undefined;
       if (oldest !== undefined) { seen.delete(oldest); }
     }
-    return true;
-  };
-  const releaseDedupe = (id: string, source: MessageSource): void => {
-    seen.delete(id);
-    try { options.dedupeStore?.release(id); } catch (error) { storeFailed(source, "release", error); }
   };
 
   // Per-session tail: chain each turn after the prior one for that session (no interleave).
   const tails = new Map<string, Promise<TurnResult>>();
 
-  const runOne = async (event: MessageEvent, sessionKey: string, accountId: string | undefined, onProgress: ((partial: string) => void) | undefined): Promise<TurnResult> => {
-    let reply: string;
+  const dedupeStore = Object.hasOwn(options, "dedupeStore") ? options.dedupeStore : undefined;
+  const queuesTurns = dedupeStore !== undefined && Object.hasOwn(options.brain, "queuesTurns") && options.brain.queuesTurns === true;
+
+  const runOne = async (event: MessageEvent, sessionKey: string, accountId: string | undefined, onProgress: ((partial: string) => void) | undefined, dedupeId: string | undefined): Promise<TurnResult> => {
+    let reply = "";
+    let duplicate = false;
+    // Claimed as the turn starts, not on arrival: a message still waiting when the process stops is not
+    // recorded, so its redelivery runs.
+    const onStart = (): boolean => {
+      if (dedupeStore === undefined || dedupeId === undefined) { return true; }
+      try {
+        duplicate = !dedupeStore.claim(dedupeId);
+      } catch (error) {
+        emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
+      }
+      return !duplicate;
+    };
     try {
-      reply = await options.brain.runTurn({
+      if (queuesTurns || onStart()) reply = await options.brain.runTurn({
         sessionKey,
         source: event.source,
         text: event.text,
         ...(accountId !== undefined ? { accountId } : {}),
         ...(event.messageId !== undefined ? { dedupeKey: event.messageId } : {}),
-        ...(onProgress !== undefined ? { onProgress } : {})
+        ...(onProgress !== undefined ? { onProgress } : {}),
+        ...(queuesTurns ? { onStart } : {})
       });
     } catch (error) {
       emit({ kind: "error", source: event.source, error: error instanceof Error ? error.message : String(error) });
       reply = ERROR_REPLY;
+    }
+    if (duplicate) {
+      emit({ kind: "duplicate", source: event.source });
+      return { status: "duplicate", sessionKey };
     }
     emit({ kind: "replied", source: event.source, chars: reply.length });
     return { status: "ok", sessionKey, reply };
@@ -181,10 +186,11 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
         const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : "";
         // Every segment is percent-encoded so ids holding ':' can never make two different messages collide.
         dedupeId = `${seg(event.source.platform)}:${seg(event.source.chatId)}${thread}:${seg(event.messageId)}`;
-        if (!claimDedupe(dedupeId, event.source)) {
+        if (seen.has(dedupeId)) {
           emit({ kind: "duplicate", source: event.source });
           return { status: "duplicate", sessionKey };
         }
+        remember(dedupeId);
       }
 
       // Gate: the pairing/identity gate (if wired) supersedes the binary authorize. It can allow (with a
@@ -211,7 +217,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
         }
       } catch (error) {
         // A throwing gate, authorize or resolveAccount admitted nothing: let a retry of this message run.
-        if (dedupeId !== undefined) { releaseDedupe(dedupeId, event.source); }
+        if (dedupeId !== undefined) { seen.delete(dedupeId); }
         throw error;
       }
 
@@ -220,7 +226,7 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
 
       // Serialize turns per session; run the tail after any in-flight turn for the same key.
       const prior = tails.get(sessionKey) ?? Promise.resolve<TurnResult>({ status: "ok", sessionKey });
-      const next = prior.then(() => runOne(event, sessionKey, accountId, onProgress), () => runOne(event, sessionKey, accountId, onProgress));
+      const next = prior.then(() => runOne(event, sessionKey, accountId, onProgress, dedupeId), () => runOne(event, sessionKey, accountId, onProgress, dedupeId));
       tails.set(sessionKey, next);
       try {
         return await next;

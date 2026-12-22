@@ -143,13 +143,13 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   const brain: GatewayBrain = sessions.brain;
 
   // The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.
+  const botToken = config.token!;
   let received = 0;
   const runner = createGatewayRunner({
     brain,
-    // The local gateway is restartable and may overlap during a handoff; persist admission claims so a
-    // Telegram retry cannot run the same accepted message twice. Message ids are per bot, so the claims are
-    // scoped by the bot id (the token's public digits before the colon), never by the token itself.
-    dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${/^\d+(?=:)/.exec(config.token!)?.[0] ?? "bot"}` }),
+    // Telegram sends an unconfirmed message again after a restart, or to a second copy of the bot: do not run it
+    // twice. Message ids are per bot, so claims are scoped by the bot id: the token's public part before the colon.
+    dedupeStore: createFsGatewayDedupeStore(env, { scope: `telegram:${botToken.slice(0, Math.max(0, botToken.indexOf(":")))}` }),
     authorize: gatewayIsAllowed(config),
     // A key per message, so the runner does not hold a session's next message until the turn before it ends:
     // the brain sees every waiting message (and bounds each sender's), and its one queue keeps each session in order.
@@ -163,7 +163,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   });
   // Each message's delivery starts without waiting for the one before it, so the brain sees every queued
   // message and can bound each sender's queue; the poller still confirms an update only once it settled.
-  const poller = createTelegramPoller({ botToken: config.token!, runner, concurrentDispatch: true });
+  const poller = createTelegramPoller({ botToken, runner, concurrentDispatch: true });
 
   const connected = await poller.start();
   if (!connected) {

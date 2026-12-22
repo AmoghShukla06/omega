@@ -112,14 +112,14 @@ export function createFsIdentityPersistence(env: NodeJS.ProcessEnv = process.env
   return { ...jsonArrayPersistence<IdentityLink>(file), withLock: (action) => withIdentityLock(file, action) };
 }
 
-/** The default bounded retention for durable inbound message claims. */
+/** How many claims `gateway-dedupe.json` keeps by default. */
 const DEFAULT_GATEWAY_DEDUPE_CAP = 4096;
 
-/** Configuration for the filesystem-backed inbound dedupe ledger. */
+/** Options for `createFsGatewayDedupeStore`. */
 export interface GatewayDedupeStoreOptions {
-  /** Maximum number of retained message identities. Oldest claims are evicted first. */
+  /** How many claims the file keeps, for all scopes together; the oldest go first. Default 4096. */
   readonly cap?: number;
-  /** Clock used for claim timestamps. */
+  /** The clock for claim timestamps. Default `Date.now`. */
   readonly now?: () => number;
   /**
    * The bot whose claims these are, such as `telegram:<bot id>`. Message ids are only unique per bot, so two
@@ -141,9 +141,10 @@ function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
 }
 
 /**
- * A durable, atomically claimed inbound ledger for the local gateway. Every claim holds the same lock across
- * load, duplicate check, bounded pruning and atomic rename, so overlapping local gateway processes admit a
- * provider message to one brain at most once. Damaged files fail soft and are repaired by the next claim.
+ * The durable dedupe store of the local `omega gateway`, in `gateway-dedupe.json` under the gateway home. Each
+ * claim holds a file lock across load, check and atomic rename, so of two overlapping processes only one runs a
+ * message. A damaged file reads as empty and the next claim rewrites it; an abandoned lock makes `claim` throw
+ * after five seconds.
  */
 export function createFsGatewayDedupeStore(
   env: NodeJS.ProcessEnv = process.env,
@@ -154,7 +155,8 @@ export function createFsGatewayDedupeStore(
     ? Math.max(1, Math.floor(options.cap))
     : DEFAULT_GATEWAY_DEDUPE_CAP;
   const now = options.now ?? (() => Date.now());
-  const prefix = options.scope ? `${encodeURIComponent(options.scope)}/` : "";
+  const scope = Object.hasOwn(options, "scope") ? options.scope : undefined;
+  const prefix = scope ? `${encodeURIComponent(scope)}/` : "";
   const load = (): GatewayDedupeRecord[] => {
     const parsed = readJson<{ rows?: readonly unknown[] }>(file, {});
     const rows = Array.isArray(parsed.rows) ? parsed.rows.filter(isGatewayDedupeRecord) : [];
@@ -172,14 +174,6 @@ export function createFsGatewayDedupeStore(
         if (next.length > cap) next.splice(0, next.length - cap);
         save(next);
         return true;
-      });
-    },
-    release(id): void {
-      const key = prefix + id;
-      withFileLock(file, "gateway dedupe store", () => {
-        const rows = load();
-        const next = rows.filter((row) => row.key !== key);
-        if (next.length !== rows.length) save(next);
       });
     }
   };

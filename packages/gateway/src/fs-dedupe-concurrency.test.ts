@@ -60,20 +60,25 @@ beforeEach(() => {
   writeFileSync(path.join(fixture, "package.json"), '{"type":"module"}');
   for (const name of ["fs-stores", "identity-store", "pairing"]) {
     const source = readFileSync(new URL(`./${name}.ts`, import.meta.url), "utf8");
-    writeFileSync(path.join(fixture, `${name}.js`), transpileModule(source, {
-      compilerOptions: { module: ModuleKind.ESNext, target: ScriptTarget.ES2022 }
-    }).outputText);
+    writeFileSync(
+      path.join(fixture, `${name}.js`),
+      transpileModule(source, {
+        compilerOptions: { module: ModuleKind.ESNext, target: ScriptTarget.ES2022 },
+      }).outputText,
+    );
   }
   writeFileSync(path.join(fixture, "claimer.mjs"), claimer);
 });
 
 afterEach(async () => {
-  await Promise.all(children.splice(0).map(async (child) => {
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-    child.kill("SIGKILL");
-    await exited;
-  }));
+  await Promise.all(
+    children.splice(0).map(async (child) => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      child.kill("SIGKILL");
+      await exited;
+    }),
+  );
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -82,11 +87,14 @@ const isClaim = (message: unknown): message is { claimed: boolean } =>
 
 function start(pause: boolean) {
   const child = fork(path.join(fixture, "claimer.mjs"), [home, pause ? "pause" : "run"], {
-    execArgv: [], stdio: ["ignore", "ignore", "pipe", "ipc"]
+    execArgv: [],
+    stdio: ["ignore", "ignore", "pipe", "ipc"],
   });
   children.push(child);
   let stderr = "";
-  child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+  child.stderr?.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
   const received: unknown[] = [];
   child.on("message", (message) => received.push(message));
   return async (match: (message: unknown) => boolean): Promise<unknown> => {
@@ -107,7 +115,7 @@ describe("filesystem dedupe claims across processes", () => {
     // With the lock, B waits on A's claim; without it, B claims on the empty ledger A already read.
     await b((message) => message === "contended" || isClaim(message));
     writeFileSync(path.join(home, "release-a"), "release");
-    const claims = await Promise.all([a(isClaim), b(isClaim)]) as Array<{ claimed: boolean }>;
+    const claims = (await Promise.all([a(isClaim), b(isClaim)])) as Array<{ claimed: boolean }>;
 
     expect(claims.filter((claim) => claim.claimed)).toHaveLength(1);
     expect(existsSync(path.join(home, "gateway-dedupe.json.lock"))).toBe(false);

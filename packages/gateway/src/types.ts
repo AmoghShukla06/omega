@@ -157,6 +157,11 @@ export interface PlatformAdapter {
  */
 export interface GatewayBrain {
   /**
+   * Set by a brain that keeps its own queue: it calls `onStart` as each turn starts, and the runner claims the
+   * message in its `dedupeStore` only then. Without it the runner claims just before it calls `runTurn`.
+   */
+  readonly queuesTurns?: boolean;
+  /**
    * Runs one agent turn for a message and returns the reply text. A throw becomes `ERROR_REPLY` for the
    * user.
    */
@@ -174,6 +179,11 @@ export interface GatewayBrain {
      * complete answer. A brain that can't stream simply never calls it (delivery falls back to one message).
      */
     readonly onProgress?: (partial: string) => void;
+    /**
+     * Given to a brain with `queuesTurns` when the runner has a `dedupeStore`; call it once, as the turn starts.
+     * False means the message already ran: resolve without running it, and the runner reports a `duplicate`.
+     */
+    readonly onStart?: () => boolean;
   }): Promise<string>;
 }
 
