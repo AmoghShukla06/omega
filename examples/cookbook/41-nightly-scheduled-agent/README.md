@@ -129,7 +129,7 @@ export const readSchedule = (dir) => JSON.parse(readFileSync(join(dir, SCHEDULE_
 
 <details><summary>Source</summary>
 
-The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:70`, `packages/core/src/durable-task.ts:2543-2558`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7723-7728`, `packages/cli/src/cli-main.ts:5899-5905`.
+The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:70`, `packages/core/src/durable-task.ts:2543-2558`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7748-7753`, `packages/cli/src/cli-main.ts:5910-5916`.
 
 </details>
 
@@ -195,7 +195,7 @@ Each queued run carries the schedule's due state in its metadata, including `nex
 
 <details><summary>Source</summary>
 
-The one-shot worker: `packages/cli/src/cli-main.ts:5939-5960`, `packages/cli/src/cli-main.ts:5996-6002`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2174-2201`.
+The one-shot worker: `packages/cli/src/cli-main.ts:5964-5985`, `packages/cli/src/cli-main.ts:6021-6027`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2174-2201`.
 
 </details>
 

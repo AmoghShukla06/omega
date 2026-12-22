@@ -125,7 +125,7 @@ The test also checks that the run made exactly two model calls, and that the sec
 
 <details><summary>Source</summary>
 
-`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1696-1704`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5289-5293`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6146-6158`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2991-2995`.
+`maxTurns` and the extra call without tools: `packages/core/src/runtime.ts:1697-1705`; the answer call is sent with `toolChoice: "none"`: `packages/core/src/runtime.ts:5290-5294`; a tool call on that turn is refused, and a second one throws: `packages/core/src/runtime.ts:6147-6159`. With no `providers`, `runAgent` builds the provider from the model string with `providerFromModel`, or `createProviderFromModel` when you pass none: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
@@ -549,7 +549,7 @@ The test also checks that the model saw the transcript as text, not audio, and t
 
 <details><summary>Source</summary>
 
-The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The modality check that refuses audio, and what the OpenAI provider accepts: `packages/core/src/runtime.ts:10504-10507`, `packages/core/src/models.ts:2386-2387`. The runtime's transcription of audio parts, once as the run starts: `packages/core/src/runtime.ts:3966-3968`, `packages/core/src/runtime.ts:10421-10453`. The adapter publishes each message, then awaits your `send`: `packages/core/src/realtime.ts:2822-2825`. `subscribeMediaFrameSource` reads the frames one by one, appends each, and commits a turn on a final frame: `packages/core/src/realtime.ts:3058-3086`; its `closed` promise has no handler of its own: `packages/core/src/realtime.ts:3064-3106`. The interrupt command reaches the interrupt sinks: `packages/core/src/realtime.ts:2659-2672`, `packages/core/src/realtime.ts:2817-2820`, `packages/core/src/realtime.ts:2987-2996`.
+The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The modality check that refuses audio, and what the OpenAI provider accepts: `packages/core/src/runtime.ts:10506-10509`, `packages/core/src/models.ts:2386-2387`. The runtime's transcription of audio parts, once as the run starts: `packages/core/src/runtime.ts:3967-3969`, `packages/core/src/runtime.ts:10423-10455`. The adapter publishes each message, then awaits your `send`: `packages/core/src/realtime.ts:2822-2825`. `subscribeMediaFrameSource` reads the frames one by one, appends each, and commits a turn on a final frame: `packages/core/src/realtime.ts:3058-3086`; its `closed` promise has no handler of its own: `packages/core/src/realtime.ts:3064-3106`. The interrupt command reaches the interrupt sinks: `packages/core/src/realtime.ts:2659-2672`, `packages/core/src/realtime.ts:2817-2820`, `packages/core/src/realtime.ts:2987-2996`.
 
 </details>
 

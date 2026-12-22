@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatReplyForFailedTurn, gatewayControllerArgs, gatewaySenderArgs, gatewaySessionId } from "./gateway-turn-policy.js";
+import { chatReplyForFailedTurn, gatewayControllerArgs, gatewayFreshSessionId, gatewaySenderArgs, gatewaySessionId } from "./gateway-turn-policy.js";
 
 describe("gateway session continuity", () => {
   it("names one stable session per platform and operator", () => {
@@ -12,6 +12,13 @@ describe("gateway session continuity", () => {
     expect(gatewayControllerArgs(base, "gateway-telegram-42")).toEqual([...base, "--session", "gateway-telegram-42"]);
     expect(gatewayControllerArgs([...base, "--session", "mine"], "gateway-telegram-42")).toEqual([...base, "--session", "mine"]);
     expect(gatewayControllerArgs([...base, "--new-session"], "gateway-telegram-42")).toEqual(base);
+  });
+
+  it("keeps a fresh run's session id when a runner is rebuilt", () => {
+    const base = ["--platform", "telegram", "--allow", "42"];
+    const fresh = gatewayFreshSessionId("gateway-telegram-42", "run-1");
+    expect(gatewayControllerArgs([...base, "--new-session"], "gateway-telegram-42", fresh))
+      .toEqual([...base, "--session", fresh]);
   });
 });
 

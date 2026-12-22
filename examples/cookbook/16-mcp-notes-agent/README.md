@@ -74,7 +74,7 @@ The live run gives the model one turn to call the notes tools (`maxTurns: 1`) an
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6146-6210`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6147-6211`).
 
 </details>
 
@@ -133,7 +133,7 @@ A request with no answer fails after `requestTimeoutMs` (30 seconds by default),
 
 <details><summary>Source</summary>
 
-The client: `packages/core/src/mcp.ts:1354`, with its default timeout at `packages/core/src/mcp.ts:1386`. The environment keys: `packages/core/src/mcp.ts:1031`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1693`.
+The client: `packages/core/src/mcp.ts:1379`, with its default timeout at `packages/core/src/mcp.ts:1411`. The environment keys: `packages/core/src/mcp.ts:1039`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1722`.
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3234`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4137`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:439`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3286`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4189`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:601`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:11736-11769`; the denial with no handler: `packages/core/src/runtime.ts:10975-10991`. An `isError` result throws: `packages/core/src/mcp.ts:4799-4837`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:11738-11771`; the denial with no handler: `packages/core/src/runtime.ts:10977-10993`. An `isError` result throws: `packages/core/src/mcp.ts:4851-4889`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:23`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:585`, written with mode `0600` at `packages/cli/src/mcp-command.ts:687`. The masking: `packages/cli/src/mcp-command.ts:645`. The exit code of `test`: `packages/cli/src/mcp-command.ts:427`.
+The command family: `packages/cli/src/mcp-command.ts:24`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:720`, written with mode `0600` at `packages/cli/src/mcp-command.ts:845`. The masking: `packages/cli/src/mcp-command.ts:782`. The exit code of `test`: `packages/cli/src/mcp-command.ts:562`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:23`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:392`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:663`, `packages/cli/src/chat/mcp-bridge.ts:725-758`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:684-702`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:544`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:849`, `packages/cli/src/chat/mcp-bridge.ts:927-960`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:727-745`.
 
 </details>
 

@@ -140,6 +140,29 @@ describe("MCP stdio opt-in form elicitation", () => {
     expect((await fixture.elicit())?.result).toEqual({ action });
   });
 
+  it("holds the parent tools/call timer while a person answers, then gives it its full time back", async () => {
+    let answer: (value: Answer) => void = () => undefined;
+    const fixture = await open({ ask: () => new Promise<Answer>((resolve) => { answer = resolve; }) });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const call = fixture.client.callTool("ask", {});
+      await flush();
+      const callRequest = fixture.writes.find((item) => item.method === "tools/call");
+      expect(callRequest).toBeDefined();
+      fixture.send({ id: "question", method: "elicitation/create", params: params() });
+      await flush();
+      vi.advanceTimersByTime(60_000);
+      answer(accept());
+      await flush();
+      expect(fixture.reply("question")?.result).toEqual(accept());
+      vi.advanceTimersByTime(4_000);
+      fixture.send({ id: callRequest!.id!, result: { content: [{ type: "text", text: "done" }] } });
+      await expect(call).resolves.toMatchObject({ content: [{ type: "text", text: "done" }] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["reject", "throw", "abort"])("maps callback %s to a value-free cancel", async (kind) => {
     const fixture = await open({ ask: () => {
       const error = kind === "abort" ? new DOMException("private answer", "AbortError") : new Error("private answer");

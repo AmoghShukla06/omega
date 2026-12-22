@@ -5929,15 +5929,6 @@
       "fn": "sanitizeChatSessionId",
       "category": "regexp-decision",
       "field": "redaction",
-      "site": "trimmed.replace(/[^a-zA-Z0-9._:-]+/g, \"-\").replace(/^-+|-+$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/session-controls.ts",
-      "fn": "sanitizeChatSessionId",
-      "category": "regexp-decision",
-      "field": "redaction",
       "site": "trimmed.replace(/[^a-zA-Z0-9._:-]+/g, \"-\")",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
@@ -13486,7 +13477,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "url",
       "site": "req.url",
@@ -13495,7 +13486,7 @@
     },
     {
       "file": "packages/cli/src/web-command.ts",
-      "fn": "createWebChatServer.<anonymous>",
+      "fn": "createWebChatServer.requestHandler",
       "category": "proto-read",
       "field": "host",
       "site": "req.headers.host",

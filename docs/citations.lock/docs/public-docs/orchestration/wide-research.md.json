@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/wide-research.md": {
       "packages/cli/src/chat/agent-runtime.ts:114-151": [{ "text": "if (!chatProviderCanViewImages(provider)) return nextTools.filter((tool) => tool.name !== \"view_image\");", "sha": "89d43e915a2a" }],
-      "packages/cli/src/chat/tool-runtime.ts:1346-1351": [{ "text": "const buildBaseTools = options.buildBaseTools", "sha": "363705eebfde" }],
+      "packages/cli/src/chat/tool-runtime.ts:1361-1366": [{ "text": "const buildBaseTools = options.buildBaseTools", "sha": "363705eebfde" }],
       "packages/core/src/fan-out-limits.ts:46": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "a92fa15ea408" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
       "packages/core/src/fan-out-limits.ts:49-52": [{ "text": "/**", "sha": "44bd19190395" }],

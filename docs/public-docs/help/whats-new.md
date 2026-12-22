@@ -64,11 +64,11 @@ When `omega gateway --platform telegram` admits more than one user, each user ge
 
 Source:
 
-- `packages/cli/src/gateway/gateway-turn-policy.ts:62-77`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:81-97`
-- `packages/cli/src/gateway/gateway-turn-policy.ts:116-138`
-- `packages/cli/src/gateway/gateway-command.ts:60-82`
-- `packages/cli/src/gateway/gateway-command.ts:114-137`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
+- `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
+- `packages/cli/src/gateway/gateway-command.ts:61-83`
+- `packages/cli/src/gateway/gateway-command.ts:115-141`
 
 </details>
 
@@ -80,8 +80,8 @@ The local Telegram bot keeps a separate conversation for each sender, so two mem
 
 Source:
 
-- `packages/cli/src/gateway/gateway-sessions.ts:1-15`
-- `packages/cli/src/gateway/gateway-sessions.ts:28-38`
+- `packages/cli/src/gateway/gateway-sessions.ts:1-16`
+- `packages/cli/src/gateway/gateway-sessions.ts:29-39`
 
 </details>
 
@@ -112,7 +112,7 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9787-9827`
+- `packages/browser-tools-provider/src/index.ts:9802-9842`
 - `packages/cli/src/agent-platform-tools.ts:167-167`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
@@ -127,8 +127,8 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 Source:
 
 - `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7571-7595`
-- `packages/browser-tools-provider/src/index.ts:7898-7914`
+- `packages/browser-tools-provider/src/index.ts:7586-7610`
+- `packages/browser-tools-provider/src/index.ts:7913-7929`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5329-5338`
-- `packages/core/src/models.ts:10380-10385`
+- `packages/core/src/models.ts:10381-10386`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1330`
+- `packages/cli/src/cli-main.ts:1340`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:466-483`
-- `packages/core/src/sandbox.ts:628-638`
+- `packages/core/src/sandbox.ts:468-485`
+- `packages/core/src/sandbox.ts:630-640`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6765-6836`
+- `packages/core/src/sandbox.ts:6741-6812`
 
 </details>
 
@@ -355,9 +355,9 @@ Source:
 
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2408`
-- `packages/core/src/mcp.ts:2457-2463`
+- `packages/core/src/mcp.ts:1405-1417`
+- `packages/core/src/mcp.ts:2460`
+- `packages/core/src/mcp.ts:2509-2515`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,10 +370,10 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3524-3528`
-- `packages/core/src/mcp.ts:4288-4304`
-- `packages/core/src/mcp-config.ts:135-139`
-- `packages/core/src/mcp-config.ts:184-193`
+- `packages/core/src/mcp.ts:3576-3580`
+- `packages/core/src/mcp.ts:4340-4356`
+- `packages/core/src/mcp-config.ts:139-143`
+- `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`
 
 </details>

@@ -203,7 +203,7 @@ The provider request's schema filter leaves a tool that has annotations but does
 
 <details><summary>Source</summary>
 
-The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7151-7178`), media (`packages/core/src/runtime.ts:7180-7220`), `beforeTool` middleware (`packages/core/src/runtime.ts:7226-7235`), validation (`packages/core/src/runtime.ts:7240-7283`), the repeat policy (`packages/core/src/runtime.ts:7284-7331`), approval (`packages/core/src/runtime.ts:7659-7705`), the pre-action authorizer (`packages/core/src/runtime.ts:7776-7833`), the syscall table (`packages/core/src/runtime.ts:7860-7908`) and `execute` (`packages/core/src/runtime.ts:7567-7579`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8446-8506`).
+The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7152-7179`), media (`packages/core/src/runtime.ts:7181-7221`), `beforeTool` middleware (`packages/core/src/runtime.ts:7227-7236`), validation (`packages/core/src/runtime.ts:7241-7284`), the repeat policy (`packages/core/src/runtime.ts:7285-7332`), approval (`packages/core/src/runtime.ts:7661-7707`), the pre-action authorizer (`packages/core/src/runtime.ts:7778-7835`), the syscall table (`packages/core/src/runtime.ts:7862-7910`) and `execute` (`packages/core/src/runtime.ts:7568-7580`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8448-8508`).
 
 </details>
 
@@ -239,7 +239,7 @@ With `toolForgeEngine`, the model gets `forge_tool`: it names a capability it la
 
 <details><summary>Source</summary>
 
-The OpenAPI importer's risk and policy by method, and the risk extensions, are in `packages/core/src/openapi.ts:2065-2089`; `classifyOperation` replaces them (`packages/core/src/openapi.ts:384-395`). The MCP importer trusts a server's hints only when `trustedServer` is set (`packages/core/src/mcp.ts:4467-4510`). The toolkit's approvals are `never` unless `fullAccess` is `false` (`packages/core/src/agent-toolkit.ts:215-228`).
+The OpenAPI importer's risk and policy by method, and the risk extensions, are in `packages/core/src/openapi.ts:2065-2089`; `classifyOperation` replaces them (`packages/core/src/openapi.ts:384-395`). The MCP importer trusts a server's hints only when `trustedServer` is set (`packages/core/src/mcp.ts:4519-4562`). The toolkit's approvals are `never` unless `fullAccess` is `false` (`packages/core/src/agent-toolkit.ts:215-228`).
 
 </details>
 
@@ -333,7 +333,7 @@ Refusals by the approval gate and the pre-action authorizer are failed calls too
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8562-8571`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8564-8573`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
 
 </details>
 

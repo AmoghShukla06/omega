@@ -124,7 +124,7 @@ describe("chat exploration budget", () => {
       const runtime = new OmegaRuntime({
         providers: new ProviderRegistry().register(provider),
         tools,
-        sandboxFactory: () => new LocalSandbox({ root, allowNetwork: false }),
+        sandboxFactory: () => new LocalSandbox(root),
         maxTurns: 5,
       });
       const budget = createChatExplorationBudget(
