@@ -5129,7 +5129,7 @@ export class OmegaRuntime {
           }));
         }
         // Imported or restored history can hold a tool call or result without its partner; providers refuse such a request.
-        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages);
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, "holdsConversation") === true);
         // Baseline length of this turn's request BEFORE any transient hint appends — everything past this index in the
         // final turnMessages is transient (embodiment addendum, forge/curiosity/foraging/pressure hints, budget warning).
         // Measured after the appends and added to reviewTurn's prompt overhead so the budget sees the FULL request.

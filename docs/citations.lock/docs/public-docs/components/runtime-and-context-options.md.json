@@ -186,7 +186,7 @@
       "packages/core/src/runtime.ts:4521-4530": [{ "text": "let toolForgeNextTurnHint = \"\";", "sha": "03816d2ce228" }],
       "packages/core/src/runtime.ts:4583-4610": [{ "text": "registeredProvider.billing === \"free\" && !hasUnresolvedPhysicalRoute(registeredProvider) &&", "sha": "fc86be258d24" }],
       "packages/core/src/runtime.ts:4705-4710": [{ "text": "", "sha": "c0cbca20db0f" }],
-      "packages/core/src/runtime.ts:4922-5137": [{ "text": "? [...allToolsWithHandoff, omegaSubgoalToolSchema()]", "sha": "ad4565e4e4a2" }],
+      "packages/core/src/runtime.ts:4922-5137": [{ "text": "? [...allToolsWithHandoff, omegaSubgoalToolSchema()]", "sha": "2a1b997d237f" }],
       "packages/core/src/runtime.ts:5046-5086": [{ "text": "? modelCallBudgetGuidance({", "sha": "26a732226b0b" }],
       "packages/core/src/runtime.ts:5053-5056": [{ "text": "})", "sha": "a79062b27e99" }],
       "packages/core/src/runtime.ts:5179": [{ "text": "}", "sha": "d10b36aa74a5" }],

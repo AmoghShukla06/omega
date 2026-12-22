@@ -165,6 +165,8 @@ export function withModelFallbacks(
   // "1h" if any member writes one-hour entries, else the primary's own declaration.
   const cacheWriteTtl = providers.some((member) => ownField(member, "cacheWriteTtl") === "1h") ? "1h" : ownField(primary, "cacheWriteTtl");
   if (cacheWriteTtl !== undefined) Object.defineProperty(wrapped, "cacheWriteTtl", { value: cacheWriteTtl, enumerable: true, configurable: true });
+  // A member whose server holds the conversation needs every tool result, whichever member answers.
+  if (providers.some((member) => ownField(member, "holdsConversation") === true)) Object.defineProperty(wrapped, "holdsConversation", { value: true, enumerable: true, configurable: true });
   if (ownField(primary, "stream") !== undefined) calls.stream = async function* (request, context): AsyncIterable<ModelStreamEvent> {
     request = maskModelRequestForProvider(request);
     const failures: ModelFallbackFailure[] = [];

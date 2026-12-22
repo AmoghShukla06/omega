@@ -328,7 +328,7 @@ A per-call `sessionId`, `userId`, `orgId` or `workspaceId` overrides the session
 2. On `app.session()`: ignored. The request carries only "What is my name?".
 3. `perCall.messages` still starts with the system message, so the model receives the instructions twice: OpenAI's Responses API and Anthropic join every system message into one system prompt, and Chat Completions sends both. Filter out `role: "system"` before you pass a transcript back.
 
-Tool calls and tool results in `history` are sent in the vendor's own format, so a transcript with tool turns can be passed back as it is ([example](#carry-the-conversation-with-history)). If the transcript was cut or a run stopped partway, the request leaves out a tool result with no earlier call, and answers a call that has no result with a note that none was recorded; `result.messages` keeps the history as you passed it.
+Tool calls and tool results in `history` are sent in the vendor's own format, so a transcript with tool turns can be passed back as it is ([example](#carry-the-conversation-with-history)). If the transcript was cut or a run stopped partway, the request leaves out a tool result with no earlier call (unless the provider continues a stored OpenAI [`conversation`](models-and-providers-options.md#conversation-and-prompt-template-conversation-prompt), which can hold that call), and answers a call that has no result with a note that none was recorded; `result.messages` keeps the history as you passed it.
 
 #### `maxHandoffs`
 

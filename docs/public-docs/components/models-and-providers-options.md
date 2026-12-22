@@ -489,7 +489,7 @@ export async function main() {
 
 ### Conversation and prompt template: conversation, prompt
 
-`conversation` names a stored OpenAI conversation, as an id string or `{ id }`, and is sent as `conversation`. The server keeps the history, so nothing is sent unless the option is set. It needs `store` not `false`, and a call that also sets `responsesChain` is a TypeError, because `previous_response_id` and `conversation` exclude each other. `prompt` names a reusable prompt template, `{ id, version?, variables? }` with string values, and is sent as `prompt`. A malformed value for either is a TypeError when the provider is built.
+`conversation` names a stored OpenAI conversation, as an id string or `{ id }`, and is sent as `conversation`. The server keeps the history, so nothing is sent unless the option is set. It needs `store` not `false`, and a call that also sets `responsesChain` is a TypeError, because `previous_response_id` and `conversation` exclude each other. A run on this provider also sends a tool result in `history` whose call only the stored conversation holds; on any other provider that result is left out of the request. `prompt` names a reusable prompt template, `{ id, version?, variables? }` with string values, and is sent as `prompt`. A malformed value for either is a TypeError when the provider is built.
 
 ### Endpoints that accept less
 
@@ -1203,6 +1203,7 @@ A provider you write is an object with these fields. Only `id`, `supports` and `
 | `cacheWriteTtl` | `"5m"` \| `"1h"` | No | — | The lifetime of the prompt-cache entries this provider writes, when it sets one (the Anthropic Messages provider's `promptCacheTtl`). A hard spend budget reserves input tokens at the one-hour write rate when this is `"1h"`. |
 | `billingSource` | `"managed"` \| `"caller"` \| `"unknown"` | No | — | Funding source, independent of free/paid posture. Omission is unknown; wrappers must preserve a known declaration. |
 | `keepsTurnHints` | `boolean` | No | — | True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on). The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`. Every provider projection forwards this declaration via `modelProviderDeclaration`. |
+| `holdsConversation` | `boolean` | No | — | True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. |
 | `smokeContract` | `ModelProviderSmokeContract` | No | — | The exact text this provider promises to return for a smoke-test prompt, for a provider whose output is deterministic by design. When it is absent (every real model route), the smoke test requires an exact match. |
 | `generate` | `(request: ModelRequest) => Promise<ModelResponse>` | Yes | — | Makes one model call and resolves with the whole response: text, tool calls, usage. |
 | `stream` | `(request: ModelRequest) => AsyncIterable<ModelStreamEvent>` | No | — | Makes one model call as a stream of events. Optional; the runtime's `streaming` option decides whether it is used. |
@@ -1222,7 +1223,7 @@ Implement **`countTokens`** if your provider can count a request’s input token
 
 Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
-`packages/core/src/types.ts:907-922`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4595-4596`.
+`packages/core/src/types.ts:907-921`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4595-4596`.
 
 </details>
 
@@ -1234,7 +1235,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10205-10228`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
+Funding declaration and preservation: `packages/core/src/types.ts:922-923`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10205-10228`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
 
 </details>
 
@@ -1242,9 +1243,11 @@ Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `pac
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:925-930`; default and runtime reader: `packages/core/src/models.ts:4674`, `packages/core/src/runtime.ts:12709-12728`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
+Declaration: `packages/core/src/types.ts:924-928`; default and runtime reader: `packages/core/src/models.ts:4674`, `packages/core/src/runtime.ts:12709-12728`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
 
 </details>
+
+`ModelProvider.holdsConversation` tells the runtime that the provider continues a conversation its server stores, so a tool result in `history` can answer a call only the server holds. The runtime then sends that result; without the declaration it leaves out a result whose call is not in the request. The OpenAI Responses provider sets it when `conversation` is set. A retry wrapper forwards it, and a router, failover or fallback chain declares it when any of its providers does.
 
 A spend budget in its default `block` mode calls a provider only when it declares what the budget needs. Without them, the budget refuses the call with `OmegaSpendBudgetExceededError`, `dimension: "capability"`; a missing price under `maxRunUsd` reports `dimension: "usd"`. A budget in `warn` mode reads none of them:
 

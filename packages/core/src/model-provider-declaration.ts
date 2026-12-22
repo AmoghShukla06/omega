@@ -23,13 +23,13 @@
 // added to it later.
 
 import { OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE, modelRouteTakesServerTools, type ModelProvider } from "./types.js";
-import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
+import { modelProviderTranscriptDeclaration } from "./model-provider-turn-hints.js";
 import { memorySelectionStamp } from "./agent-memory-selection-reasoning.js";
 import { toolWireAliasRouteDeclaration, type ToolWireAliasRouteDeclaration } from "./tool-wire-aliases.js";
 export { memorySelectionProviderDeclaration } from "./agent-memory-selection-reasoning.js";
 
 /** The self-description fields a projection must carry, in a shape a wrapper object literal can spread. */
-export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration {
+export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration, Pick<ModelProvider, "holdsConversation"> {
   readonly capabilities?: NonNullable<ModelProvider["capabilities"]>;
   readonly limits?: NonNullable<ModelProvider["limits"]>;
   readonly route?: NonNullable<ModelProvider["route"]>;
@@ -60,7 +60,7 @@ export function modelProviderDeclaration(provider: ModelProvider): ModelProvider
     ...(provider.requestModel !== undefined ? { requestModel: provider.requestModel } : {}),
     ...(provider.billingSource !== undefined ? { billingSource: provider.billingSource } : {}),
     ...(provider.cacheWriteTtl !== undefined ? { cacheWriteTtl: provider.cacheWriteTtl } : {}),
-    ...modelProviderTurnHintsDeclaration([provider]),
+    ...modelProviderTranscriptDeclaration([provider]),
     ...memorySelectionStamp(provider),
     ...toolWireAliasRouteDeclaration(provider),
     ...(modelRouteTakesServerTools(provider) ? { [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE]: true as const } : {})

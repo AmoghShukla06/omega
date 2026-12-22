@@ -1,7 +1,7 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { isTransientModelError } from "./model-retry.js";
 import { chainCacheWriteTtl, modelProviderDeclaration } from "./model-provider-declaration.js";
-import { modelProviderTurnHintsDeclaration } from "./model-provider-turn-hints.js";
+import { modelProviderTranscriptDeclaration } from "./model-provider-turn-hints.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import { isOneKeyReplayForbidden, toolRetryOneKeyForbidden } from "./one-key-gateway-evidence.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
@@ -60,7 +60,7 @@ export function withModelFallback(providers: readonly ModelProvider[], options: 
     id: primary.id,
     ...declaration,
     ...chainCacheWriteTtl(primary, chain),
-    ...modelProviderTurnHintsDeclaration(chain),
+    ...modelProviderTranscriptDeclaration(chain),
     get supports() { return primary.supports.filter(modality => chain.every(provider => provider.supports.includes(modality))); },
     get toolResultMedia() { return primary.toolResultMedia?.filter(modality => chain.every(provider => provider.toolResultMedia?.includes(modality))); },
     honorsMaxOutputTokens: chain.every(provider => provider.honorsMaxOutputTokens === true),

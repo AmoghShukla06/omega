@@ -6,7 +6,7 @@
       "packages/core/src/framework.ts:1534-1551": [{ "text": "/** The API key sent as a bearer token. When absent, `OMEGA_MODEL_API_KEY`, else none. */", "sha": "fa828fb4a29f" }],
       "packages/core/src/framework.ts:1607-1658": [{ "text": "*/", "sha": "d44e34966526" }],
       "packages/core/src/framework.ts:4500-4506": [{ "text": "/**", "sha": "b1657eefdbfd" }],
-      "packages/core/src/framework.ts:4513-4540": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "bdef5471f606" }],
+      "packages/core/src/framework.ts:4513-4540": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "b38306c3c4ec" }],
       "packages/core/src/framework.ts:4594-4615": [{ "text": "for (const held of heldFailures.splice(0)) {", "sha": "2bfa9229a030" }],
       "packages/core/src/framework.ts:4732-4765": [{ "text": "&& \"supports\" in item && Array.isArray(item.supports)", "sha": "92b175994539" }],
       "packages/core/src/framework.ts:4812-4862": [{ "text": "function modelRouterSupportedModalities(routes: readonly NormalizedOmegaModelRouterRoute[]): readonly Modality[] {", "sha": "26efbef31e16" }],

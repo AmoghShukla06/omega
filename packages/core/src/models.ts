@@ -2430,7 +2430,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     if (serviceTier !== undefined && serviceTier !== false && !(typeof serviceTier === "string" && RESPONSES_SERVICE_TIERS.has(serviceTier))) {
       throw new TypeError(`Model provider ${options.id} serviceTier must be one of auto, default, flex, priority, fast or scale (or false) when set.`);
     }
-    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation"));
+    this.conversation = readResponsesConversation(options.id, ownField(options, "conversation")); if (this.conversation !== undefined) Object.defineProperty(this, "holdsConversation", { value: true, enumerable: true, configurable: true });
     this.promptTemplate = readResponsesPrompt(options.id, ownField(options, "prompt"));
     if (this.conversation !== undefined && options.store === false) {
       throw new TypeError(`Model provider ${options.id} cannot use a conversation with store: false: the API keeps no conversation to extend.`);

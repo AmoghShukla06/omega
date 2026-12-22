@@ -6,7 +6,7 @@
       "packages/core/src/image-token-bound.ts:1-60": [{ "text": "/**", "sha": "ce1efb86aff0" }],
       "packages/core/src/model-registry/builtin-models.ts:46-54": [{ "text": "/**", "sha": "f310b3fdb39a" }],
       "packages/core/src/model-registry/transport-flags.ts:82-102": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "18f94472ab06" }],
-      "packages/core/src/models.ts:2424-2466": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "e6cc6a6223fd" }],
+      "packages/core/src/models.ts:2424-2466": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "50cd0788116a" }],
       "packages/core/src/models.ts:3228-3283": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "de0451e80a76" }],
       "packages/core/src/models.ts:3266-3268": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "2f321fb4af28" }],
       "packages/core/src/models.ts:7000-7001": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
