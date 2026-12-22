@@ -2635,7 +2635,7 @@ async function runChatCommand(
     // Hand the test (or SIGINT wiring) a trigger bound to THIS turn's controller.
     io.onTurnStart?.(turn, () => controller.abort());
 
-    let lastCallContextTokens = 0; const callUsage: ModelUsage[] = [], lostUsage: ModelUsage[] = []; // each answered call of the running attempt, and of the attempts that failed
+    let lastCallContextTokens = 0; const callUsage: ModelUsage[] = [], lostUsage: ModelUsage[] = []; let repeatedCall = createRepeatedCallStop(io.env ?? process.env); // callUsage: the answered calls of the running attempt; lostUsage: those of the attempts that failed
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const oneShotPidController = oneShot
@@ -2699,7 +2699,7 @@ async function runChatCommand(
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          lostUsage.push(...callUsage.splice(0)); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          lostUsage.push(...callUsage.splice(0)); repeatedCall = createRepeatedCallStop(io.env ?? process.env); let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           for (;;) {
             const output = await turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
@@ -2721,7 +2721,7 @@ async function runChatCommand(
           },
           onModelStreamEvent: hooks.onModelStreamEvent,
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
-          onToolResult: (result) => {
+          onToolResult: (result, { call }) => {
             hooks.onToolResult(result);
             // DEFECT 2 — capture task-tree dispatch receipts AT THE TOOL BOUNDARY (the TUI's
             // recoverTaskTreeReceipts posture, live-controller.ts). Settlement-time-only capture left
@@ -2731,7 +2731,7 @@ async function runChatCommand(
             appendTaskTreeReceiptsFromToolResults(taskTreeReceipts, [result], {
               turn,
               runId: `${result.name}:${result.id}`,
-            });
+            }); const repeats = repeatedCall.record(call, result); if (!json && repeats !== undefined && repeatedCall.stopped !== undefined) writeOut(io, `  ${repeatedCallStopLine(repeatedCall.stopped)}\n`); return repeats;
           },
             }));
             if (outputSchemaFlag.schema === undefined) return output;
@@ -2955,7 +2955,7 @@ async function runChatCommand(
         emitHardBudgetStop(hardBudgetHit);
         break;
       }
-      const noAnswer = turnWithoutAnswer(runError, cfgArgs); const message = noAnswer?.detail ?? (runError instanceof Error ? runError.message : String(runError));
+      const noAnswer = turnWithoutAnswer(runError, cfgArgs, repeatedCall.stopped); const message = noAnswer?.detail ?? (runError instanceof Error ? runError.message : String(runError));
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
       if (eventStream !== undefined) {
@@ -3692,3 +3692,4 @@ function sumUsage([first, ...rest]: readonly ModelUsage[]): ModelUsage | undefin
 
 import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
 import { turnWithoutAnswer } from "./chat/turn-without-answer.js"; import type { ModelUsage } from "@omega/core";
+import { createRepeatedCallStop, repeatedCallStopLine } from "./chat/repeated-call-stop.js";

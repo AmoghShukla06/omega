@@ -13,6 +13,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { createRepeatedCallStop, repeatedCallStopLine } from "../chat/repeated-call-stop.js";
 import { chatCommand } from "../chat-command.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -139,5 +140,91 @@ describe("a turn that used every round and gave no answer", () => {
     });
     expect(provider.calls).toBe(3);
     expect(text).toContain('"inputTokens":200,"outputTokens":20');
+  });
+});
+
+describe("a model that repeats one call without end", () => {
+  const sameFile = (): string => "f1.txt";
+  const REPEATED =
+    "the model made the same file_read call 15 times with the same result, and called a tool again instead of answering";
+
+  it("is stopped in line mode, with no --max-turns", async () => {
+    const provider = new ToolLoopProvider(sameFile);
+    const text = await chat(["--lean"], provider, { stdin: ["look around", "/cost --json"] });
+    // Fifteen rounds, the answer Omega asks for, and core's one retry of it.
+    expect(provider.calls).toBe(17);
+    expect(text.replace(/\s+/gu, " ")).toContain(`Turn failed: ${REPEATED}.`);
+    expect(text).not.toContain("--max-turns");
+    expect(text).toContain(`"inputTokens":${100 * provider.calls}`);
+  });
+
+  it("is stopped in a one-shot", async () => {
+    const provider = new ToolLoopProvider(sameFile);
+    const text = await chat(["look around"], provider);
+    expect(provider.calls).toBe(17);
+    expect(text).toContain(`The message failed: ${REPEATED}`);
+  });
+
+  it("answers when it heeds the request to stop", async () => {
+    const provider = new ToolLoopProvider(sameFile, 15);
+    const text = await chat(["look around"], provider);
+    expect(provider.calls).toBe(16);
+    expect(text).toContain(
+      "stopped the tools: the model made the same file_read call 15 times with the same result",
+    );
+    expect(text).toContain("ran away");
+    expect(text).not.toContain("failed");
+  });
+
+  it("leaves alone different calls, and a guard that is off or advisory", async () => {
+    const calls = async (
+      pathFor: (call: number) => string,
+      env: Record<string, string> = {},
+    ): Promise<number> => {
+      const provider = new ToolLoopProvider(pathFor, 24);
+      await chat(["--lean", "look around"], provider, { env });
+      return provider.calls;
+    };
+    expect(await calls(everyFile)).toBe(25);
+    expect(await calls(sameFile, { OMEGA_TOOL_REPETITION_GUARD: "off" })).toBe(25);
+    expect(await calls(sameFile, { OMEGA_TOOL_REPETITION_GUARD: "advisory" })).toBe(25);
+  });
+
+  it("counts only while nothing new happens: a check rerun after each edit is no loop, two calls in turn are", () => {
+    const run = (
+      guard: ReturnType<typeof createRepeatedCallStop>,
+      name: string,
+      args: { [key: string]: string },
+    ) =>
+      guard.record({ id: "1", name, arguments: args }, { id: "1", name, ok: true, content: "ok" });
+    const working = createRepeatedCallStop({});
+    for (let i = 0; i < 40; i += 1) {
+      run(working, "file_write", { path: "a.ts", content: `v${i}` });
+      expect(run(working, "shell", { command: "npx tsc --noEmit" })).toBeUndefined();
+    }
+    expect(working.stopped).toBeUndefined();
+    const looping = createRepeatedCallStop({});
+    let calls = 0;
+    while (looping.stopped === undefined && calls < 100) {
+      run(looping, "shell", { command: calls % 2 === 0 ? "git status" : "git diff" });
+      calls += 1;
+    }
+    expect(calls).toBeLessThan(60);
+  });
+
+  it("prints a tool name the model made up without its control characters", () => {
+    const guard = createRepeatedCallStop({});
+    const call = { id: "1", name: "x\u001b]0;title\u0007y", arguments: {} };
+    for (let i = 0; i < 15; i += 1)
+      guard.record(call, {
+        id: "1",
+        name: call.name,
+        ok: false,
+        content: null,
+        error: "no such tool",
+      });
+    expect(guard.stopped?.times).toBe(15);
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the point of the test
+    expect(repeatedCallStopLine(guard.stopped!)).not.toMatch(/[\u0000-\u001f\u007f]/u);
   });
 });
