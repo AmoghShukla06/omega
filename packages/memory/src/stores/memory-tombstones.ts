@@ -603,10 +603,10 @@ function migrateLegacySidecars(store: StoreInternals, read: () => SidecarState, 
   const current = read();
   const adopted: { readonly file: string; readonly state: SidecarState }[] = [];
   for (const old of candidates) {
-    let raw: string;
+    let raw: string; const stamp = fileStampOf(old); // before the read: a file changed after it has another stamp and is looked at again
     try { raw = readFileSync(old, "utf8"); } catch { continue; } // gone since the listing, or not readable by this process: not adopted
     const verdict = openLegacyCandidate(store, old, raw, current);
-    if (verdict === undefined || verdict === null) { noteSkippedSidecar(store, old, verdict === undefined); continue; }
+    if (verdict === undefined || verdict === null) { noteSkippedSidecar(store, old, stamp, verdict === undefined); continue; }
     adopted.push({ file: old, state: verdict });
   }
   if (adopted.length === 0) return;
@@ -1670,9 +1670,9 @@ function skippedAndUnchanged(store: StoreInternals, file: string): boolean {
   return stamp !== undefined && stamp === fileStampOf(file);
 }
 
-/** Remember that `file` was skipped, and say so once with a value-free process warning when `report` (a file that holds no parked id is skipped quietly). */
-function noteSkippedSidecar(store: StoreInternals, file: string, report: boolean): void {
-  const stamp = fileStampOf(file);
+/** Remember that `file` was skipped with the stamp it had before it was read, and say so once with a value-free process warning when `report` (a file that holds no parked id is skipped quietly). */
+function noteSkippedSidecar(store: StoreInternals, file: string, stamp: string | undefined, report: boolean): void {
+  // No stamp: the file came after the listing, so the next look reads it again.
   if (stamp === undefined) return;
   let held = skippedSidecars.get(store);
   if (held === undefined) { held = new Map(); skippedSidecars.set(store, held); }

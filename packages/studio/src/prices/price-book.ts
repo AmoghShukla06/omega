@@ -1,7 +1,8 @@
 // The price table: one concern, storage. Studio's built-in prices are core's (OMEGA_KNOWN_MODEL_PRICES, with the day
 // and page each was read from, below), and the prices you set live in `prices.json` beside the dev store
 // (`.omega/studio/prices.json`), written atomically. A row you set wins over a built-in one for the same model. The
-// file is read again whenever it changed on disk, so a hand edit applies to the next call recorded. A file that is not
+// file is read again whenever it changed on disk, so a hand edit applies to the next call recorded, and each change you
+// make reads and writes it under its lock, so another server on the project keeps the price it just set. A file that is not
 // valid JSON is never overwritten: the table says why, uses the built-in rows only, and a write is refused until the
 // file is fixed or removed. A dev store in memory keeps your rows in memory.
 
@@ -11,6 +12,7 @@ import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES } fr
 import {
   parseStudioPriceModel, parseStudioPriceRates, StudioProtocolError, type StudioModelPrice, type StudioPriceRates, type StudioPriceTable
 } from "@omega/studio-protocol";
+import { withStudioFileLock } from "../datasets/files.js";
 
 const HISTORICAL_AS_OF_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
   "vertex-maas:zai-org/glm-5-maas": "2026-10-19",
@@ -87,18 +89,29 @@ export class StudioPriceBook implements StudioPriceLookup {
   set(model: string, given: unknown, at: Date = new Date()): StudioPriceTable {
     const id = parseStudioPriceModel(model);
     const rates = parseStudioPriceRates(given);
-    const rows = this.writable();
-    rows.set(id, { ...rates, setAt: at.toISOString() });
-    this.save(rows);
-    return this.table();
+    return this.change((rows) => { rows.set(id, { ...rates, setAt: at.toISOString() }); });
   }
 
   /** Removes your price for a model (404 when you set none) and writes the file. */
   remove(model: string): StudioPriceTable {
-    const rows = this.writable();
-    if (!rows.delete(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
-    this.save(rows);
-    return this.table();
+    return this.change((rows) => {
+      if (!rows.delete(model)) throw new StudioProtocolError("not_found", `You set no price for ${model}.`, 404, { model });
+    });
+  }
+
+  /** Applies `edit` to the rows the file holds now and writes them, holding the file's lock from the read to the write. */
+  private change(edit: (rows: Map<string, YourRow>) => void): StudioPriceTable {
+    const apply = (): StudioPriceTable => {
+      const rows = this.writable();
+      edit(rows);
+      this.save(rows);
+      return this.table();
+    };
+    if (this.file === undefined) return apply();
+    return withStudioFileLock(this.file, () => {
+      this.loaded = { ...this.loaded, stamp: "read again" };
+      return apply();
+    });
   }
 
   private writable(): Map<string, YourRow> {
@@ -115,8 +128,9 @@ export class StudioPriceBook implements StudioPriceLookup {
     mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.${process.pid}.tmp`;
     writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 });
+    const stamp = stampOf(temporary); // the rename keeps it; taken after the rename, it could be that of a hand edit made since
     renameSync(temporary, this.file);
-    this.loaded = { rows: new Map(rows), problem: null, stamp: stampOf(this.file) };
+    this.loaded = { rows: new Map(rows), problem: null, stamp };
   }
 
   /** Your rows as the file holds them now (read again when it changed). */
@@ -136,10 +150,10 @@ export class StudioPriceBook implements StudioPriceLookup {
   }
 }
 
-/** The file's identity for change detection (size and modification time), or "" when it does not exist. */
+/** The file's identity for change detection (size, modification time and inode), or "" when it does not exist. */
 function stampOf(file: string): string {
   if (!existsSync(file)) return "";
-  try { const stat = statSync(file); return `${stat.size}:${stat.mtimeMs}`; } catch { return ""; }
+  try { const stat = statSync(file); return `${stat.size}:${stat.mtimeMs}:${stat.ino}`; } catch { return ""; }
 }
 
 function readRows(file: string, shown: string): Omit<Loaded, "stamp"> {
