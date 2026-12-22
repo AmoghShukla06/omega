@@ -38,6 +38,9 @@ const AMOUNT_WORD = /^(?:max|min|num|total|input|output|prompt|completion|contex
 /** `--commit`, `--sha`, `databaseId`: a long hexadecimal value here is an identifier. */
 const HEX_ID_WORD =
   /^(?:commit|sha\d*|rev|revision|ref|digest|hash|checksum|integrity|version|branch|tag|tree|blob|id)$/u;
+/** `--model`, `--repo`: a long value here may be made of words, as in `Qwen2.5-Coder-32B-Instruct`. */
+const WORDY_NAME =
+  /^(?:model|name|repo|repository|project|package|image|title|label|branch|tag|version)$/u;
 /** What `--auth` and `--credentials` take besides a credential. */
 const AUTH_MODE =
   /^(?:yes|no|on|off|auto|default|required|optional|enabled|disabled|anonymous|basic|bearer|digest|oauth2?|oidc|jwt|sso|iam|api-?key|token|password|env|header|include|omit|same-origin)$/iu;
@@ -291,8 +294,9 @@ function isKeyMaterial(value: string, name = ""): boolean {
   if (regExpTest(KEY_PREFIX, value)) return true;
   if (regExpTest(FILE_PATH, value) || regExpTest(/\.[a-z]{1,4}$/iu, value)) return false;
   if (!looksLikeSecretValue(value)) return false;
-  if (/^[A-Fa-f\d]+$/u.test(value)) return !regExpTest(HEX_ID_WORD, nameWords(name).at(-1) ?? "");
-  return /^(?:eyJ|ya29\.)/u.test(value) || isRandom(value);
+  const last = nameWords(name).at(-1) ?? "";
+  if (/^[A-Fa-f\d]+$/u.test(value)) return !regExpTest(HEX_ID_WORD, last);
+  return !regExpTest(WORDY_NAME, last) || isRandom(value);
 }
 
 /** Whether a text is mostly random characters: `meta-llama/Llama-3.3-70B-Instruct` is made of words. */

@@ -7,6 +7,8 @@ import { migrateCommand } from "./command.js";
 // Built from parts, so no scanner takes a made-up value for a real key.
 const KEY = ["sk", "ant", "api03", "FAKEfake1234FAKEfake5678"].join("-");
 const OPAQUE = ["Zm9vYmFy", "QmF6UXV4", "MTIzNDU2", "Nzg5MA"].join("");
+// Random characters with a few runs that read like words.
+const WORDY = ["Grape7Stone", "2Kv9River", "Qx4Maple"].join("");
 const COMMIT = "0123456789abcdef".repeat(3).slice(0, 40);
 
 describe("omega migrate keeps credentials out of what it prints and writes", () => {
@@ -63,6 +65,15 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       ["--header", "Authorization: Bearer ${MY_SRV_AUTHORIZATION}"],
     ],
     ["a bare key", ["srv", KEY], ["srv", "${MY_SRV_ARG}"]],
+    [
+      "a bare key that holds words, alone, under another name and in a URL",
+      [WORDY, `--seed=${WORDY}`, `https://mcp.test/s/${WORDY}/mcp?k=${WORDY}`],
+      [
+        "${MY_SRV_ARG}",
+        "--seed=${MY_SRV_ARG}",
+        "https://mcp.test/s/${MY_SRV_URL_KEY}/mcp?k=${MY_SRV_K}",
+      ],
+    ],
     [
       "a URL with a password",
       ["postgres://user:pwFAKE@db.test/app"],
@@ -164,7 +175,7 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       (await migrate("detect", "--json")) +
       (await migrate("apply", "--json"));
     expect(written()["my-srv"]!.args).toEqual(expected);
-    for (const secret of ["pwFAKE", KEY, OPAQUE]) {
+    for (const secret of ["pwFAKE", KEY, OPAQUE, WORDY]) {
       expect(shown).not.toContain(secret);
       expect(readFileSync(path.join(workspace, ".omega", "mcp.json"), "utf8")).not.toContain(
         secret,
