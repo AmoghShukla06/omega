@@ -1,5 +1,8 @@
 import { Box, Text, useInput } from "ink";
 import { useRef, useState } from "react";
+import { drawnApprovalText, hasUnseenText, sanitizeApprovalText } from "../../approval-visible-text.js";
+import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText } from "../../terminal-text-sanitizer.js";
+import { wrapWords } from "./approval-card-text.js";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
@@ -351,8 +354,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
   const { escalation } = ceremony;
+  const inner = width !== undefined ? (short ? width : width - 4) : undefined;
+  const shown = (text: string): string => cardText(text, inner);
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
   const escWord = current !== undefined ? "esc no change" : "esc decide later";
+  const texts = [ceremony.directory, current, escalation.scopeNote, escalation.reason, ...(inventory?.groups.flatMap((entry) => entry.items) ?? []), ...(preview ?? [])];
+  const hidden = texts.some((text) => text !== undefined && (hasHiddenApprovalText(text) || hasUnseenText(text)));
 
   // UXC-7 / T4 — identical cell shape for active + inactive so the option widths don't jump as you move through,
   // and no bracketed letter: a bare letter does not decide, and advertising one that does nothing is worse than none.
@@ -394,20 +401,21 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
 
   if (short) {
-    const pathBudget = (width ?? 40) * 2;
-    const directory = ceremony.directory.length > pathBudget ? `…${ceremony.directory.slice(1 - pathBudget)}` : ceremony.directory;
+    const pathRows = cardText(ceremony.directory, (width ?? 40) - 2).split("\n");
+    const directory = pathRows.length > 2 ? `…${pathRows.slice(-2).join("\n")}` : pathRows.join("\n");
     return (
       <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
         <Text bold color={theme.warn}>Directory trust check</Text>
         <Box height={2} overflow="hidden"><Text color={theme.text}>{directory}</Text></Box>
-        <Text color={theme.warn} wrap="truncate-end">{escalation.reason ?? escalation.scopeNote}</Text>
+        <Text color={theme.warn} wrap="truncate-end">{cardLine(escalation.reason ?? escalation.scopeNote, inner)}</Text>
+        {hidden ? <Text color={theme.warn}>{shown(APPROVAL_HIDDEN_TEXT_WARNING)}</Text> : null}
         <Text color={theme.warn}>Risk: prompt injection</Text>
         <Text color={theme.success}>Risky shell still requires approval</Text>
         <Text color={theme.muted}>Trust · Run reduced · Preview</Text>
         <Text color={theme.text} bold>{`Selected: ${TRUST_LABELS[selected]}`}</Text>
         <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
         {refusal ? <Text color={theme.warn} wrap="truncate-end">{refusal}</Text> : null}
-        {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
+        {preview && <Text wrap="truncate-end">{cardLine(preview.join(", ") || "No files to load", inner)}</Text>}
         <Text color={theme.muted}>{`↑↓ select · Enter · ${escWord}`}</Text>
       </Box>
     );
@@ -425,17 +433,18 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
         <Text color={theme.warn} bold>{"⚠ "}</Text>
         <Text color={theme.text} bold>{current !== undefined ? "Directory trust check" : "New directory — trust check"}</Text>
       </Box>
-      <Text color={theme.muted}>{`directory  ${ceremony.directory}`}</Text>
-      {current !== undefined ? <Text color={theme.text}>{`now  ${current}`}</Text> : null}
-      <Text color={theme.muted}>{escalation.scopeNote}</Text>
+      <Text color={theme.muted}>{shown(`directory  ${ceremony.directory}`)}</Text>
+      {hidden ? <Text color={theme.warn}>{shown(APPROVAL_HIDDEN_TEXT_WARNING)}</Text> : null}
+      {current !== undefined ? <Text color={theme.text}>{shown(`now  ${current}`)}</Text> : null}
+      <Text color={theme.muted}>{shown(escalation.scopeNote)}</Text>
       {escalation.escalated && escalation.reason !== undefined ? (
-        <Text color={theme.warn}>{`▲ ${escalation.reason}`}</Text>
+        <Text color={theme.warn}>{shown(`▲ ${escalation.reason}`)}</Text>
       ) : null}
       {inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows).map((line, index) => (
         <Text key={`inventory-${index}`} color={index === 0 ? theme.text : theme.muted}>{line}</Text>
       )) : null}
-      <Text color={theme.warn}>{risk}</Text>
-      <Text color={theme.success}>{always}</Text>
+      <Text color={theme.warn}>{shown(risk)}</Text>
+      <Text color={theme.success}>{shown(always)}</Text>
       {options}
       {refusal !== undefined ? (
         <Text color={theme.warn}>{refusal}</Text>
@@ -445,7 +454,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       {preview !== undefined ? (
         <Box flexDirection="column">
           <Text color={theme.text}>{"would load if trusted (names only; nothing runs):"}</Text>
-          {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{`  ${line}`}</Text>)}
+          {preview.map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{shown(`  ${line}`)}</Text>)}
         </Box>
       ) : null}
       <Text color={remember ? theme.warn : theme.muted}>{trustRememberLine({ remember, locked, saved }, compact)}</Text>
@@ -469,18 +478,40 @@ export function trustCardInventoryMoreLine(hidden: number): string {
  */
 export function trustCardInventoryLines(inventory: DirectoryTrustInventory, width: number | undefined, compact: boolean, maxRows?: number): string[] {
   const inner = width !== undefined ? width - 4 : undefined;
-  const lines = compact
-    ? directoryTrustInventoryLines(inventory, { compact }).map((line) => (inner !== undefined && line.length > inner ? `${line.slice(0, Math.max(1, inner - 1))}…` : line))
-    : directoryTrustInventoryLines(inventory, { ...(inner !== undefined ? { width: inner } : {}), compact });
+  const whole = directoryTrustInventoryLines(inventory, { compact });
+  const lines = compact ? whole.map((line) => cardLine(line, inner))
+    : whole.flatMap((line, index) => hangingRows(line, inner, index === 0 ? "  " : "    "));
   const budget = maxRows !== undefined ? Math.max(2, Math.floor(maxRows)) : undefined;
   if (budget === undefined || lines.length <= budget) return lines;
   const kept = lines.slice(0, budget - 1);
   const more = trustCardInventoryMoreLine(lines.length - kept.length);
-  return [...kept, inner !== undefined && more.length > inner ? `${more.slice(0, Math.max(1, inner - 1))}…` : more];
+  return [...kept, cardLine(more, inner)];
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { directoryTrustInventoryLines, type DirectoryTrustInventory } from "../../directory-trust-inventory.js";
+
+/** `text` in rows no terminal draws wider than `width`, with hidden characters written out, as on an approval card. */
+function cardText(text: string, width: number | undefined): string {
+  const drawn = drawnApprovalText(sanitizeApprovalText(text));
+  return width === undefined ? drawn : drawn.split("\n").flatMap((line) => wrapWords(line, width)).join("\n");
+}
+
+/** The same on one row: what does not fit is cut, and an ellipsis says so. */
+function cardLine(text: string, width: number | undefined): string {
+  const line = cardText(text, undefined).replaceAll("\n", " ");
+  const fits = width === undefined || wrapWords(line, width).length === 1;
+  return fits ? line : `${wrapWords(line, Math.max(1, width - 2))[0]}…`;
+}
+
+/** The same with `indent` before each row after the first. */
+function hangingRows(text: string, width: number | undefined, indent: string): string[] {
+  const drawn = drawnApprovalText(sanitizeApprovalText(text));
+  if (width === undefined) return [drawn];
+  const first = wrapWords(drawn, width)[0] ?? "";
+  const rest = drawn.slice(first.length).trimStart();
+  return [first, ...(rest.length > 0 ? wrapWords(rest, Math.max(1, width - indent.length)).map((row) => `${indent}${row}`) : [])];
+}
 
 /**
  * What each key does on the card, for the highlighted row: Enter does what the row says, and one arrow key then Enter

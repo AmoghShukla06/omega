@@ -172,10 +172,9 @@ describe("warning-plus-truncation retains disclosure before consent", () => {
 
     it(`ASWT-PAGES-${probe.id}: c2.4 every safe byte is reachable with removal disclosure on every page before a full-command grant`, async () => {
       const input = fixture(probe);
-      // Independent fixture oracle: the pinned sanitizer drops U+202E but keeps
-      // U+200B. Drop only that known removed code point, not arbitrary hidden text.
-      const safeCommand = probe.point === 0x202e ? input.command.split(input.point).join("") : input.command;
-      expect(Buffer.byteLength(safeCommand, "utf8")).toBe(probe.point === 0x202e ? 959 : 962);
+      // Both hidden characters are written out as codes, so every byte of the command can be read.
+      const safeCommand = input.command;
+      expect(Buffer.byteLength(safeCommand, "utf8")).toBe(962);
       const onDecide = vi.fn();
       const view = render(<ApprovalOverlay theme={defaultTuiTheme} request={request(input.command)}
         columns={100} rows={40} onDecide={onDecide} />);

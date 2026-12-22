@@ -18,7 +18,7 @@
       "packages/cli/src/chat/process-registry.ts:189-207": [{ "text": "/** Compose the truthful `/processes` detail line for a supervised MCP server. */", "sha": "dd4182fc62b6" }],
       "packages/cli/src/chat/status-formatters.ts:141-143": [{ "text": "export const AGENT_CONTROL_PROTOCOL = \"omega-chat-agent-control/v0\";", "sha": "855120222919" }],
       "packages/cli/src/chat/status-formatters.ts:941-963": [{ "text": "export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, \"json\"> & { readonly json?: boolean }): ChatMcpInventory {", "sha": "464243d10686" }],
-      "packages/cli/src/chat/tui/error-safety.ts:75-78": [{ "text": "export function safeTuiError(code: string, action: string, cause?: unknown): string {", "sha": "94ea414dfebe" }],
+      "packages/cli/src/chat/tui/error-safety.ts:76-79": [{ "text": "export function safeTuiError(code: string, action: string, cause?: unknown): string {", "sha": "94ea414dfebe" }],
       "packages/cli/src/chat/tui/live-controller.ts:6864": [{ "text": "fromLocalGate: approvalFromLocalGate(request),", "sha": "8bc785ac4c40" }],
       "packages/cli/src/chat/tui/live-controller.ts:7195-7198": [{ "text": "tools: liveTools.map((tool) => tool.name),", "sha": "94a7c6d908c1" }],
       "packages/cli/src/chat/tui/live-controller.ts:7211-7218": [{ "text": "if (lastComposedBaseInstructions === undefined || liveMemberBaseAgentSpec.instructions === lastComposedBaseInstructions) {", "sha": "c718b2d1689e" }],

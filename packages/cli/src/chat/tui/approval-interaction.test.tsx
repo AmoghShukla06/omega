@@ -192,7 +192,7 @@ describe("ChatApp approval interaction", () => {
 
     stdin.write(ESC); // stop waiting
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("you stopped waiting"));
-    expect(lastFrame() ?? "").toContain("Choose again");
+    expect(lastFrame() ?? "").toMatch(/Choose[\s║]+again/u); // wherever the row wraps
     expect(lastFrame() ?? "").toContain("rm -rf tmp");
     await settleKey();
 
