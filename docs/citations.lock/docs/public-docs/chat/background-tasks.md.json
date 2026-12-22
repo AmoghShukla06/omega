@@ -96,7 +96,7 @@
       "packages/cli/src/chat/tool-surface.ts:113-136": [{ "text": "export const CHAT_LANE_WITHHELD_TOOL_NAMES: readonly string[] = Object.freeze([", "sha": "9231fe20ce41" }],
       "packages/cli/src/chat/tui/App.tsx:3595-3599": [{ "text": "workflowMode: (mode) => {", "sha": "154c13cfec59" }],
       "packages/cli/src/chat/tui/App.tsx:3654-3691": [{ "text": "talk: (target) => {", "sha": "2c9e9efeefe4" }],
-      "packages/cli/src/chat/tui/App.tsx:5646-5654": [{ "text": ") : societyWatchOpen ? (", "sha": "86cb584d4ebe" }],
+      "packages/cli/src/chat/tui/App.tsx:5641-5649": [{ "text": ") : societyWatchOpen ? (", "sha": "86cb584d4ebe" }],
       "packages/cli/src/chat/tui/components/CrewStrip.tsx:2-9": [{ "text": "/**", "sha": "2a9023ccc680" }],
       "packages/cli/src/chat/tui/components/SocietyWatchOverlay.tsx:1-12": [{ "text": "/**", "sha": "d0a6e4dc37f6" }],
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-6": [{ "text": "/**", "sha": "74b2e0b2c0f7" }],
