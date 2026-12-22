@@ -310,6 +310,7 @@ function createFakeBrowserRuntime(
   writeFileSync(runtime, [
     "#!/usr/bin/env node",
     'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
+    'if (process.argv[2] === "--version") { console.log("Docker version 29.1.3, build f52814d"); process.exit(0); }',
     `const statePath = ${JSON.stringify(statePath)};`,
     `const callsPath = ${JSON.stringify(callsPath)};`,
     `const networkStatePath = ${JSON.stringify(networkStatePath)};`,

@@ -396,29 +396,29 @@ import {
 
 import { regExpTest } from "../../own-fields.js";
 import { containerCliHome, PODMAN_STEERING_ENVIRONMENT, refusePodmanHomeInside } from "../../container-runtime-trust.js";
+import type { ContainerRuntimeAnswer } from "../../container-runtime-answer.js";
 
 /** Whether a host variable could point the CLI at another engine than the sandbox's own: Docker's names and Podman's. */
 function namesHostEngine(key: string): boolean {
   return HOST_ENGINE_KEYS.has(key) || regExpTest(PODMAN_STEERING_ENVIRONMENT, key);
 }
 
-/** Podman does not read the sandbox's own engine, so it would run the containers locally instead: refused. */
-export function refusePodmanForOwnEngine(runtime: "docker" | "podman"): void {
+/** Podman does not read the sandbox's own engine, so it would run the containers locally instead: refused, as is a CLI that may be Podman. */
+export function refusePodmanForOwnEngine({ runtime, unsure }: ContainerRuntimeAnswer): void {
   const engine = containerSandboxEngine();
-  if (engine === undefined || runtime !== "podman") return;
+  if (engine === undefined || (runtime === "docker" && unsure === undefined)) return;
   const name = engine.key === "DOCKER_HOST" ? ENGINE_HOST_ENV : ENGINE_CONTEXT_ENV;
   throw new ContainerSandboxError(
     "invalid_config",
-    `${name} names a Docker engine for container sandboxes, but the container CLI here is Podman, which does not use it. ` +
+    `${name} names a Docker engine for container sandboxes, but the container CLI here ${unsure === undefined ? "is Podman" : `may be Podman, as ${unsure}`}, which does not use it. ` +
       `Install the Docker CLI, or unset ${name} to run the containers with Podman on this host.`
   );
 }
 
 /** Refuses Podman when a sandboxed command could change the files it takes its settings, programs and images from. */
-export function refusePodmanHome(runtime: "docker" | "podman", baseDir: string): void {
-  if (runtime !== "podman") return;
+export function refusePodmanHome(answer: ContainerRuntimeAnswer, baseDir: string): void {
   try {
-    refusePodmanHomeInside(baseDir, containerCliHome(hostVariable("HOME")));
+    refusePodmanHomeInside(baseDir, containerCliHome(hostVariable("HOME")), answer);
   } catch (error) {
     throw new ContainerSandboxError("invalid_config", error instanceof Error ? error.message : String(error));
   }
