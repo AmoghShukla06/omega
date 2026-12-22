@@ -1,13 +1,25 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBaselineBashTools } from "./baseline-bash-tools.js";
 import { allowedGrepOutput } from "./protected-search.js";
 import { ProviderRegistry } from "./models.js";
+import { createCorePersonalTools } from "./personal-tools.js";
 import { OmegaRuntime } from "./runtime.js";
 import { DockerSandbox, LocalSandbox, type LocalSandboxPolicy } from "./sandbox.js";
+import { withSearchText, withoutSearchText } from "./sandbox-request.js";
 import { ToolRegistry } from "./tools.js";
 import type { JsonObject, ModelProvider, Sandbox, SandboxRunCommand } from "./types.js";
 
@@ -99,13 +111,14 @@ type Search = {
   stderr?: string;
 };
 async function search(
-  name: "grep" | "find_files",
+  name: "grep" | "find_files" | "shell" | "terminal_exec",
   input: JsonObject,
   sandbox: Sandbox,
 ): Promise<Search> {
-  const tool = createBaselineBashTools({ loginShell: false }).find(
-    (candidate) => candidate.name === name,
-  )!;
+  const tool = [
+    ...createBaselineBashTools({ loginShell: false }),
+    ...createCorePersonalTools(),
+  ].find((candidate) => candidate.name === name)!;
   return (await tool.execute(input, { sandbox } as never)) as unknown as Search;
 }
 /** The files the lines of a content search came from, by what they hold. */
@@ -355,6 +368,51 @@ for (const engine of ["ripgrep", "grep"] as const) {
         }
       });
 
+      it("takes a pattern and a glob that look like options as text", async () => {
+        const { root } = workspace();
+        mkdirSync(path.join(root, "packages/api"), { recursive: true });
+        writeFileSync(path.join(root, "packages/api/.env"), "HIDDEN\n");
+        const words = ["--file=packages/api/.env", "-fpackages/api/.env", "--pre=cat", "-e", "--"];
+        writeFileSync(path.join(root, "docs/setup.md"), `HIDDEN\n${words.join("\n")}\n`);
+        const antiLeak = { forbiddenNames: [".env"] };
+        const sandbox = sandboxFor(root, bin(), { antiLeak, commandApproval: {} });
+        for (const word of words) {
+          const own = words.filter((other) => other.includes(word)).length;
+          const found = await search("grep", { pattern: word, literal: true, ...ALL }, sandbox);
+          expect(found, word).toMatchObject({ exitCode: 0, matchCount: own });
+          const globbed = await search("grep", { pattern: "HIDDEN", glob: word, ...ALL }, sandbox);
+          expect(globbed.matches, word).not.toContain("packages/api");
+          expect((await search("find_files", { name: word, ...ALL }, sandbox)).paths, word).toEqual(
+            [],
+          );
+        }
+      });
+
+      it("refuses the same words in a command that is not its own search", async () => {
+        const { root } = workspace();
+        const sandbox = sandboxFor(root, bin(), { antiLeak: { forbiddenNames: [".env"] } });
+        mkdirSync(path.join(root, "packages/api"), { recursive: true });
+        writeFileSync(path.join(root, "packages/api/.env"), "HIDDEN\n");
+        const run = vi.spyOn(sandbox, "run");
+        await search("grep", { pattern: "see 'packages/api/.env'" }, sandbox);
+        await search("find_files", { name: "packages/api/.env" }, sandbox);
+        const commands = run.mock.calls.map(([command]) => command);
+        expect(commands.length).toBeGreaterThanOrEqual(2);
+        for (const { command, args } of commands) {
+          if (!args!.some((word) => word.includes("packages/api/.env"))) continue;
+          await expect(sandbox.run({ command, args: [...args!] })).rejects.toThrow(
+            "protected path",
+          );
+          await expect(
+            search("terminal_exec", { command, args: [...args!] }, sandbox),
+          ).rejects.toThrow("protected path");
+        }
+        for (const flag of ["--glob", "--regexp", "-e"])
+          await expect(
+            search("shell", { command: `cat ${flag} packages/api/.env` }, sandbox),
+          ).rejects.toThrow("protected path");
+      });
+
       it("refuses a pattern with text the policy forbids in commands", async () => {
         const { root } = workspace();
         const sandbox = sandboxFor(root, bin(), {
@@ -515,6 +573,37 @@ describe("Sandbox.searchProtection", () => {
     expect(await protection!.protectedPathOf("src/.env")).toBeUndefined();
     await expect(docker.searchProtection("secrets")).rejects.toThrow("protected path: secrets");
     expect(await new LocalSandbox(root).searchProtection(".")).toBeUndefined();
+  });
+});
+
+describe("the mark on the text of a search", () => {
+  const args = ["-c", "script", "grep", "9"];
+  const shown = (words: string[]) =>
+    withoutSearchText({ command: "bash", args: withSearchText([...args, ...words]) }, undefined)!
+      .slice(1 + args.length)
+      .join(" ");
+
+  it("covers the value of a pattern or glob option, and never a path", () => {
+    expect(shown(["--glob", "a", "--regexp", "b", "--", "c"])).toBe("--glob  --regexp  -- c");
+    expect(shown(["--include=a", "-e", "b", "--", "--include=c"])).toBe(" -e  -- --include=c");
+    expect(shown(["-e", "-e", "--", "c"])).toBe("-e  -- c");
+    expect(shown(["--regexp", "--", "--", "--glob", "c"])).toBe("--regexp  -- --glob c");
+    expect(shown(["-f", "a", "--file=b", "c"])).toBe("-f a --file=b c");
+  });
+
+  it("is set by the built-in search tools only, and is no part of the package", async () => {
+    const folder = path.dirname(fileURLToPath(import.meta.url));
+    const users = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter(
+      (file) =>
+        file.endsWith(".ts") &&
+        !file.endsWith(".test.ts") &&
+        readFileSync(path.join(folder, file), "utf8").includes("withSearchText("),
+    );
+    expect(users.sort()).toEqual(["baseline-bash-tools.ts", "sandbox-request.ts"]);
+    const manifest = readFileSync(path.join(folder, "../package.json"), "utf8");
+    const exported = JSON.stringify((JSON.parse(manifest) as { exports: unknown }).exports);
+    expect(exported).not.toMatch(/sandbox-request|\*/u);
+    expect(Object.keys(await import("./index.js"))).not.toContain("withSearchText");
   });
 });
 
