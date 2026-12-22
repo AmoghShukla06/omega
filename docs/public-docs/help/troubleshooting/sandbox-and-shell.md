@@ -608,7 +608,7 @@ export async function main(stateDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveLocalWorkspaceBase` (`packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66`) and the default base (`packages/core/src/harness-os/sandbox/local-provider.ts:139`).
+`resolveLocalWorkspaceBase` (`packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66`) and the default base (`packages/core/src/harness-os/sandbox/local-provider.ts:140`).
 
 </details>
 

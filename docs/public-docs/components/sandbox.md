@@ -495,7 +495,7 @@ Asserted by the core seatbelt tests, which run on macOS and are skipped on other
 
 <details><summary>Source</summary>
 
-The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:204-290`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:33-40`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:266-282`, `packages/core/src/sandbox-seatbelt-profile.test.ts:323-357`, `packages/core/src/sandbox-seatbelt-profile.test.ts:368-396` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:227-236`.
+The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:204-291`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:33-40`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:266-282`, `packages/core/src/sandbox-seatbelt-profile.test.ts:323-357`, `packages/core/src/sandbox-seatbelt-profile.test.ts:368-396` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:227-236`.
 
 </details>
 
@@ -647,7 +647,7 @@ The options of each provider are on [Sandbox options](sandbox-options.md#harness
 
 <details><summary>Source</summary>
 
-The contract (`packages/core/src/harness-os/sandbox/types.ts:394-417`), the workspace spec (`packages/core/src/harness-os/sandbox/types.ts:17-30`) and the output observer (`packages/core/src/harness-os/sandbox/types.ts:338-352`); the local provider's `createWorkspace` (`packages/core/src/harness-os/sandbox/local-provider.ts:144-175`); the local provider's threat model (`packages/core/src/harness-os/sandbox/local-provider.ts:1-8`); the container defaults (`packages/core/src/harness-os/sandbox-docker/provider.ts:291-349`); the `HarnessConfig` fields (`packages/core/src/harness-os/sdk/types.ts:139-160`).
+The contract (`packages/core/src/harness-os/sandbox/types.ts:394-417`), the workspace spec (`packages/core/src/harness-os/sandbox/types.ts:17-30`) and the output observer (`packages/core/src/harness-os/sandbox/types.ts:338-352`); the local provider's `createWorkspace` (`packages/core/src/harness-os/sandbox/local-provider.ts:145-176`); the local provider's threat model (`packages/core/src/harness-os/sandbox/local-provider.ts:1-8`); the container defaults (`packages/core/src/harness-os/sandbox-docker/provider.ts:291-349`); the `HarnessConfig` fields (`packages/core/src/harness-os/sdk/types.ts:139-160`).
 
 </details>
 

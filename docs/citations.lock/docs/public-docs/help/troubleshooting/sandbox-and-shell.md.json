@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/sandbox-and-shell.md": {
-      "packages/core/src/harness-os/sandbox/local-provider.ts:139": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:140": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
       "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:48-66": [{ "text": "export async function resolveLocalWorkspaceBase(", "sha": "31d3722e33ec" }],
       "packages/core/src/personal-tools.ts:1240-1243": [{ "text": "const plan = planTerminalExecCommand(requested, optionalStringArray(input, \"args\") ?? []);", "sha": "ccc29bb97ec9" }],
       "packages/core/src/runtime.ts:2389-2393": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],

@@ -6,7 +6,7 @@
       "packages/core/src/default-trace-sink.ts:271-312": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "196d7d178d3c" }],
       "packages/core/src/default-trace-sink.ts:407-416": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "4f0def65af8a" }],
       "packages/core/src/eval-judge-checks.ts:10-38": [{ "text": "/**", "sha": "eb11e45ca84c" }],
-      "packages/core/src/file-trace-sink.ts:45-57": [{ "text": "export class FileTraceSink implements TraceStore {", "sha": "681a66c956b7" }],
+      "packages/core/src/file-trace-sink.ts:47-59": [{ "text": "export class FileTraceSink implements TraceStore {", "sha": "681a66c956b7" }],
       "packages/core/src/framework.ts:1908-1915": [{ "text": "(hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));", "sha": "a7fa58b4d73e" }],
       "packages/core/src/framework.ts:2030-2035": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "f9c9c9b56427" }],
       "packages/core/src/framework.ts:2752-2767": [{ "text": "* would make every user turn read as runtime-authored, so the session drops it.", "sha": "1a3960b2d282" }],
