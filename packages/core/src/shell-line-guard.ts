@@ -43,7 +43,7 @@ import { exclusionOperands, literalShellField, shellFieldInfo, ShellPathTracker,
 import { checkLauncherAssignment, checkShellPrograms, CODE_VARIABLES, LAUNCHER_VARIABLE_ASSIGNMENT, type ShellProgramHost } from "./shell-line-programs.js";
 import { gitTargetIsProtected } from "./shell-line-git-writes.js";
 import { CODE_VARIABLE_MENTION, DIGIT_VARIABLES, QUOTED_SUBSTITUTION, assignmentTargets, collectFunctionNames, collectShellVariableFacts, variablesRead, type ShellVariableFacts } from "./shell-line-variables.js";
-import { SHELL_PROGRAMS, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
+import { isShellProgram, readsLinesLikeBash, scanShellInvocation, shellProgramName } from "./shell-line-wrappers.js";
 import { zshCommandLineDivergence, zshProgramCandidates } from "./shell-line-zsh.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
@@ -111,8 +111,8 @@ interface Frame {
   readonly positional: readonly string[] | undefined;
 }
 
-/** Shells that read a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
-const BASH_READ_SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "dash", "ash", "posh"]);
+/** Whether `shell` reads a `-c` line the way the bash lexer here reads it. zsh is checked by `shell-line-zsh`. */
+const readsLikeTheLexer = (shell: string): boolean => shell === "posh" || readsLinesLikeBash(shell);
 
 const MAX_DEPTH = 8;
 const MAX_UNRESOLVED = 8;
@@ -185,7 +185,7 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
   const processStdin = ownField(policy, "stdin");
   const program = argv[0];
   const shell = program === undefined ? undefined : shellProgramName(program);
-  if (shell !== undefined && SHELL_PROGRAMS.has(shell)) {
+  if (shell !== undefined && isShellProgram(shell)) {
     // zsh runs code this bash-shaped walk cannot see. Only a line in the subset both shells read the same
     // way is vouched for; any other zsh line is unresolved, so a gate asks before it runs.
     const zshDivergence = shell === "zsh" ? zshCommandLineDivergence(argv) : undefined;
@@ -193,7 +193,7 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
     const scan = scanShellInvocation(argv, 1);
     if (scan.command !== undefined) {
       const text = argv[scan.command]!;
-      if (shell !== "zsh" && !BASH_READ_SHELLS.has(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
+      if (shell !== "zsh" && !readsLikeTheLexer(shell)) walk.unresolve("unresolvable_shell_construct", `${shell} does not read command lines the way bash does`);
       await walk.line(text, argv.slice(scan.command + 1));
       if (shell === "zsh") {
         await walk.zshOnlyConstructs(text);
@@ -213,6 +213,8 @@ class ShellLineWalk implements ShellProgramHost {
   private depth = 0;
   /** > 0 while walking a `$(…)`/`<(…)`/`${…}` body: a subshell, whose assignments never replace. */
   private subDepth = 0;
+  /** The command being checked is git itself, at the top of the line. */
+  private gitIsCommand = false;
   private readonly facts: ShellVariableFacts = { unknown: new Set(), all: false };
   /**
    * The values a variable may hold at this point of the walk — `for NAME in …` values, and literal
@@ -232,7 +234,8 @@ class ShellLineWalk implements ShellProgramHost {
     this.gitTargetsProtectedRepository = protectedGit === undefined ? undefined : async (target) => {
       // GIT_DIR / GIT_COMMON_DIR in the command's environment or anywhere in the line point git elsewhere.
       if (policy.env["GIT_DIR"] !== undefined || policy.env["GIT_COMMON_DIR"] !== undefined || /\bGIT_(?:COMMON_)?DIR\b/.test(this.rawAll)) return false;
-      const bases = this.paths.possibleCwds();
+      const bases = this.paths.possibleCwds(this.gitIsCommand);
+      if (bases === undefined) this.unresolve("unresolvable_path_shape", "a git write after a cd the guard cannot follow");
       return bases !== undefined && gitTargetIsProtected(bases, target, protectedGit);
     };
     this.paths = new ShellPathTracker(policy, (factor, detail) => this.unresolve(factor, detail));
@@ -252,6 +255,9 @@ class ShellLineWalk implements ShellProgramHost {
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
   async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+    // That scan resolves from the starting directory only; a program that moves first (`tar -C DIR`) is checked here.
+    if (await this.paths.enterCommand(fields)) for (const field of fields) await this.checkPath(field);
+    this.paths.leaveCommand();
     await checkShellPrograms(this, fields, 0, stdin);
   }
 
@@ -302,7 +308,7 @@ class ShellLineWalk implements ShellProgramHost {
       if (this.denied !== undefined) return;
       combo.forEach(([name, value]) => this.binding.set(name, value));
       try {
-        for (const [name, value] of await this.eventOnce(event, frame)) {
+        for (const [name, value] of await this.eventOnce(event, frame, combos.length === 1)) {
           const seen = assigned.has(name) ? assigned.get(name) : new Set<string>();
           assigned.set(name, value === undefined || seen === undefined ? undefined : seen.add(value));
         }
@@ -327,8 +333,11 @@ class ShellLineWalk implements ShellProgramHost {
     }
   }
 
-  /** One event with the current bindings; returns what it assigns (name, literal value or undefined). */
-  private async eventOnce(event: ShellEvent, frame: Frame): Promise<Array<readonly [string, string | undefined]>> {
+  /**
+   * One event with the current bindings; returns what it assigns (name, literal value or undefined). `single`: the
+   * event is read with one binding only, so its words have one value each.
+   */
+  private async eventOnce(event: ShellEvent, frame: Frame, single = false): Promise<Array<readonly [string, string | undefined]>> {
     const nested: (readonly ShellToken[])[] = [];
     const scope = this.scope(frame, nested);
     if (event.kind === "for") {
@@ -388,13 +397,24 @@ class ShellLineWalk implements ShellProgramHost {
       opened.push(...targets);
     }
     for (const body of nested) await this.body(body, frame);
+    await this.paths.enterCommand(fields);
     for (const field of pathFields) await this.checkPath(field);
     for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
     for (const field of opened) await this.checkPath(field, { opened: true });
+    this.paths.leaveCommand();
     const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
-    await checkShellPrograms(this, fields, 0, effectiveStdin);
+    const outer = this.gitIsCommand;
+    this.gitIsCommand = this.depth === 0 && this.subDepth === 0 && path.basename(fields[0]?.literal ?? "") === "git";
+    try {
+      await checkShellPrograms(this, fields, 0, effectiveStdin);
+    } finally {
+      this.gitIsCommand = outer;
+    }
     const home = this.param("HOME", { positional: undefined });
-    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll));
+    // Only a `cd` that certainly runs here, as bash's own builtin, says where the shell is (`shell-line-paths.ts`).
+    const plain = single && event.certain && this.depth === 0 && this.subDepth === 0 && event.assignments.length === 0 && event.redirects.length === 0
+      && this.functionNames().size === 0 && !/\b(?:alias|enable)\b/.test(this.rawAll);
+    await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll), plain);
     const out: Array<readonly [string, string | undefined]> = [];
     for (const target of assignmentTargets(event, this.functionNames().size > 0).targets) {
       if (!target.trackable || target.word === undefined || this.untracked(target.name)) continue;

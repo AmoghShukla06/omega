@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "@omega/core"; // the store loads it on its first write: loaded here, that wait is not counted against a test
 import * as accountIds from "./account.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";

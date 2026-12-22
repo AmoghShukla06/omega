@@ -9,7 +9,7 @@ import {
   assertDistinctProfileTokenFiles, ProfileTokenFileError, readProfileTokenFile,
   refuseProfileCredentialOverlap, sameProfileTokenFile, type ProfileTokenHome
 } from "./profile-token-file.js";
-import { environmentCredential } from "./store-environment.js";
+import { environmentCredential } from "./store-environment.js"; import { profileSlug } from "./connect/store.js";
 import { DeployConfirmationRequired, requireDeployConfirmation } from "./deploy-confirmation.js";
 
 /**
@@ -137,7 +137,7 @@ export async function resolveDeployProfileConnection<T extends ConnectionDraft>(
     if (selectedTarget || (controlPlane !== undefined && hasCredential)) return;
 
     const pin = Object.hasOwn(draft, "profileOnly") ? ownField(draft, "profileOnly") : undefined;
-    if (pin !== undefined) setOwn(scoped, "OMEGA_PROFILE", pin);
+    if (pin !== undefined) setOwn(scoped, "OMEGA_PROFILE", profileSlug(pin) ?? "default"); // An invalid name never equals "default", so it is refused below as an unknown one is.
     const requester = captureProfileRequester(scoped);
     let connection: ProfileConnection | undefined;
     // A missing/unknown active profile has no fallback, not authority to break explicit credentials.

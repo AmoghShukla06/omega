@@ -10,6 +10,7 @@ import {
   OmegaConnectStore,
   profileHomeDir,
   profileSlug,
+  validateOmegaProfileEnv,
 } from "../connect/store.js";
 
 /**
@@ -156,11 +157,11 @@ function withValidatedConnection(record: ProfileRecord): ProfileRecord {
   }
 }
 
-/** The active profile name: `$OMEGA_PROFILE` (if a valid name) overrides the persisted pointer. */
+/** The active profile name: `$OMEGA_PROFILE` (validated strictly) overrides the persisted pointer. */
 export function resolveActiveProfileName(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env[OMEGA_PROFILE_ENV]?.trim();
-  if (override !== undefined && override.length > 0 && profileSlug(override) !== undefined) {
-    return override.toLowerCase();
+  const override = validateOmegaProfileEnv(env);
+  if (override !== undefined) {
+    return override;
   }
   return loadProfileRegistry(env).activeName;
 }

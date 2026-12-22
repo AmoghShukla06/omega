@@ -9,7 +9,7 @@
  * anchor records that an erasure happened and where the chain was rewritten from. An edit made to the file
  * afterwards still breaks the chain.
  */
-import { readEventLogFilePinnedSync, replaceEventLogFileSync } from "./persistence.js"; // r9 P1-3: the rewrite reads, creates and renames inside the pinned log directory
+import { readEventLogFilePinnedSync, replaceEventLogFileSync } from "./persistence.js"; import type { StoreDirectoryPin } from "../store-file-write.js"; // r9 P1-3: the rewrite reads, creates and renames inside the pinned log directory
 
 
 
@@ -65,8 +65,8 @@ export function sealMemoryEvent(base: Omit<MemoryEvent, "eventHash">): MemoryEve
  * the log is left as it was. After the rename the directory is flushed, so the erasure survives a power cut. A line that is not a readable event fails the erase (`MEV_ERASE_UNPARSEABLE_LINE`, a count only), never kept silently. Written to a
  * sibling file, flushed, and renamed over the log, so a crash leaves the old log or the new one.
  */
-export function rewriteMemoryLogFile(filePath: string, rewritten: ReadonlyMap<string, MemoryEvent>, appended: readonly MemoryEvent[], doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void): void {
-  const raw = readEventLogFilePinnedSync(filePath); // read inside the pinned log directory (r9 P1-3); a link at the log name is refused before a line is read
+export function rewriteMemoryLogFile(filePath: string, rewritten: ReadonlyMap<string, MemoryEvent>, appended: readonly MemoryEvent[], doFsync: boolean, beforeCommit?: () => void, onCommittedRefusal?: () => void, own?: StoreDirectoryPin): void {
+  const raw = readEventLogFilePinnedSync(filePath, own); // read inside the pinned log directory (r9 P1-3); a link at the log name is refused before a line is read
   if (raw.length > 0 && !raw.endsWith("\n")) {
     fail("MEV_CORRUPT_PERSISTENCE", "Refusing to erase from a memory event log with an un-terminated trailing line."); // r10 item 7: no path in the details
   }
@@ -85,7 +85,7 @@ export function rewriteMemoryLogFile(filePath: string, rewritten: ReadonlyMap<st
   });
   for (const event of appended) out.push(JSON.stringify(event));
   // r9 P1-3: no directory is made by path; the log directory exists (the log was read in it) and is the pinned one.
-  replaceEventLogFileSync(filePath, `${out.join("\n")}\n`, doFsync, beforeCommit, onCommittedRefusal); // random exclusive no-follow temp created and renamed inside the pinned log directory; a link is refused
+  replaceEventLogFileSync(filePath, `${out.join("\n")}\n`, doFsync, beforeCommit, onCommittedRefusal, own); // random exclusive no-follow temp created and renamed inside the pinned log directory; a link is refused
 }
 
 /** The id of a line this log loads as an event (the same test a load applies); `undefined` for any other line, which a load quarantines. */
