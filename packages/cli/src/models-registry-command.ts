@@ -1124,14 +1124,15 @@ const RESERVED_PROVIDER_KEYS = new Set(["__proto__", "constructor", "prototype"]
 /** What became of the stored key that a removed or replaced entry named. */
 interface SettledKey {
   readonly removed: boolean;
-  /** The account that stays, and why. */
-  readonly kept?: { readonly account: string; readonly why: string };
+  /** The account that stays, and why; `error` when the key file could not be read or changed. */
+  readonly kept?: { readonly account: string; readonly why: string; readonly error?: string };
 }
 
 /**
  * Settle the stored key of an entry that is gone from `overlayPath`. One stored for the person's own file goes with its
  * entry: a stored key serves only the provider it was stored for, and a project's file cannot use one, so a project that
- * names it has no say. A project's entry only names a key, so nothing is deleted with it.
+ * names it has no say. A project's entry only names a key, so nothing is deleted with it. Never throws: the entry is gone
+ * by now, so a key file that is locked or broken is reported with the account that is still in it.
  */
 async function settleStoredKey(
   input: {
@@ -1144,13 +1145,27 @@ async function settleStoredKey(
   io: ModelRegistryCommandIo,
 ): Promise<SettledKey> {
   const { id, layer, store } = input;
-  const account = await store.account(input.credential);
+  const failed = (account: string, error: unknown, why: (reason: string) => string): SettledKey => {
+    const reason = printedText(error instanceof Error ? error.message : String(error));
+    return { removed: false, kept: { account, why: why(reason), error: reason } };
+  };
+  let account: Awaited<ReturnType<OmegaProviderStore["account"]>>;
+  try {
+    account = await store.account(input.credential);
+  } catch (error) {
+    return failed(
+      input.credential,
+      error,
+      (reason) => `the key file could not be read, so it may still be stored: ${reason}`,
+    );
+  }
   if (account === undefined || account.providerId !== id) return { removed: false };
-  const kept = (why: string): SettledKey => ({ removed: false, kept: { account: account.id, why } });
-  const howToDelete = `omega providers remove ${account.id} deletes it`;
+  const { id: stored } = account;
+  const kept = (why: string): SettledKey => ({ removed: false, kept: { account: stored, why } });
+  const howToDelete = `omega providers remove ${stored} deletes it`;
   if (layer === "project") {
     const own = readOverlayFile("global", locationOf(io)).path;
-    const use = overlayUseOfStoredKey(path.dirname(own), id, account.id);
+    const use = overlayUseOfStoredKey(path.dirname(own), id, stored);
     if (use === "used") return kept(`your own provider ${id} uses it`);
     if (use === "unreadable")
       return kept(
@@ -1159,7 +1174,7 @@ async function settleStoredKey(
   }
   const owner = account.meta?.overlayPath;
   if (owner !== undefined && path.resolve(owner) !== path.resolve(input.overlayPath)) {
-    const use = overlayUseOfStoredKey(path.dirname(owner), id, account.id);
+    const use = overlayUseOfStoredKey(path.dirname(owner), id, stored);
     const storedFor = `it was stored for ${printedText(owner)}, which`;
     // Only a key that nothing names any more comes with the command that deletes it.
     if (use === "used") return kept(`${storedFor} still uses it`);
@@ -1169,7 +1184,23 @@ async function settleStoredKey(
     );
   }
   if (layer === "project") return kept(`a project's entry only names a key; ${howToDelete}`);
-  return { removed: await store.removeAccount(account.id) };
+  try {
+    return { removed: await store.removeAccount(stored) };
+  } catch (error) {
+    return failed(
+      stored,
+      error,
+      (reason) => `it is still stored, because it could not be deleted (${reason}); ${howToDelete}.`,
+    );
+  }
+}
+
+/** The kept key in a JSON receipt. */
+function keptKeyFields({ kept }: SettledKey): Record<string, string> {
+  return {
+    ...(kept !== undefined ? { keptCredential: kept.account } : {}),
+    ...(kept?.error !== undefined ? { credentialError: kept.error } : {}),
+  };
 }
 
 /** A path or an error's text on a terminal line: no control, bidi or invisible characters. */
@@ -1177,8 +1208,12 @@ function printedText(text: string): string {
   return regExpReplace(text, /[\p{C}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, " ");
 }
 
-function keptKeyLine({ account, why }: NonNullable<SettledKey["kept"]>): string {
-  return `  The stored key of the entry was kept (account ${account}): ${why}.`;
+function sayKeptKey({ kept }: SettledKey, out: Out): void {
+  if (kept === undefined) return;
+  const { account, why, error } = kept;
+  if (error === undefined)
+    out.line(`  The stored key of the entry was kept (account ${account}): ${why}.`);
+  else out.warn(`  The stored key of the entry was not deleted (account ${account}): ${why}`);
 }
 
 async function addProvider(
@@ -1288,7 +1323,14 @@ async function addProvider(
   overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
   if (!save(overlay, out)) {
     if (credential !== undefined) {
-      await store.removeAccount(credential).catch(() => false);
+      try {
+        await store.removeAccount(credential);
+      } catch (error) {
+        const reason = printedText(error instanceof Error ? error.message : String(error));
+        out.warn(
+          `  The new key is still stored, because it could not be deleted (${reason}); omega providers remove ${credential} deletes it.`,
+        );
+      }
     }
     return 1;
   }
@@ -1300,7 +1342,7 @@ async function addProvider(
       ? await settleStoredKey(
           { id, credential: previousCredential, layer, overlayPath: overlay.path, store },
           io,
-        ).catch(() => ({ removed: false }))
+        )
       : { removed: false };
   const switchedToKeyless =
     existing !== undefined &&
@@ -1330,7 +1372,7 @@ async function addProvider(
         `  Key stored in plain text (mode 0600) in ${store.file}; pass --auth-env NAME to keep keys in your environment.`,
       );
     }
-    if (previousKey.kept !== undefined) out.line(keptKeyLine(previousKey.kept));
+    sayKeptKey(previousKey, out);
     if (authEnv !== undefined && !env[authEnv]?.trim())
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
     noteUntrustedProject(layer, io, out);
@@ -1348,6 +1390,7 @@ async function addProvider(
               layer,
               path: overlay.path,
               auth: authText,
+              ...keptKeyFields(previousKey),
               discover: { ok: false },
             },
           }),
@@ -1368,7 +1411,7 @@ async function addProvider(
           layer,
           path: overlay.path,
           auth: authText,
-          ...(previousKey.kept !== undefined ? { keptCredential: previousKey.kept.account } : {}),
+          ...keptKeyFields(previousKey),
           ...(discovered !== undefined ? { discover: discovered } : {}),
         },
       }),
@@ -1551,7 +1594,7 @@ async function removeProvider(
           path: overlay.path,
           removedModels,
           removedCredential: key.removed,
-          ...(key.kept !== undefined ? { keptCredential: key.kept.account } : {}),
+          ...keptKeyFields(key),
         },
       }),
     );
@@ -1559,9 +1602,10 @@ async function removeProvider(
     out.line(
       `Removed provider ${id} and ${removedModels} model(s) from ${overlay.path}${key.removed ? "; its stored key was deleted" : ""}.`,
     );
-    if (key.kept !== undefined) out.line(keptKeyLine(key.kept));
+    sayKeptKey(key, out);
   }
-  return 0;
+  // The key had to go with the person's own entry; with a project's entry nothing was left to do.
+  return layer === "global" && key.kept?.error !== undefined ? 1 : 0;
 }
 
 /** One line per project entry that would have changed the person's own provider: it is not used, and theirs is. */

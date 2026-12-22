@@ -153,3 +153,93 @@ describe("the entry's key was stored for another models.json", () => {
     expect(out).toContain(`${path.join(root, "a [31m b c", "models.json")}, which is not there`);
   });
 });
+
+describe("the key file is locked or broken", () => {
+  const LOCKED = "Timed out after 10000ms waiting for the lock providers.json.lock.";
+  class LockedStore extends OmegaProviderStore {
+    override async removeAccount(): Promise<boolean> {
+      throw new Error(LOCKED);
+    }
+  }
+  const spoil = () => writeFileSync(store.file, "{ not json", { mode: 0o600 });
+  const UNREADABLE = "the key file could not be read, so it may still be stored: ";
+
+  it("remove says that the key is still stored, and how to delete it", async () => {
+    const key = await storedFor(ownFile());
+    writeFileSync(ownFile(), naming(key));
+    const locked = new LockedStore({ env });
+    const { code, out, err } = await providers(["remove", "one"], { store: locked });
+    expect(code).toBe(1);
+    expect(out).toContain("Removed provider one");
+    expect(out).not.toContain("its stored key was deleted");
+    expect(err).toBe(
+      `  The stored key of the entry was not deleted (account ${key}): it is still stored, because it could not be deleted (${LOCKED}); omega providers remove ${key} deletes it.\n`,
+    );
+    expect(await accounts()).toEqual([key]);
+  });
+
+  it("remove says that the key may still be stored when the file does not read", async () => {
+    const key = await storedFor(ownFile());
+    writeFileSync(ownFile(), naming(key));
+    spoil();
+    const plain = await providers(["remove", "one"]);
+    expect(plain.code).toBe(1);
+    expect(plain.err).toContain(`(account ${key}): ${UNREADABLE}`);
+    writeFileSync(ownFile(), naming(key));
+    const json = await providers(["remove", "one", "--json"]);
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.out)).toMatchObject({
+      modelRegistry: {
+        action: "provider-remove",
+        removedCredential: false,
+        keptCredential: key,
+        credentialError: expect.stringContaining("invalid JSON"),
+      },
+    });
+  });
+
+  it("a project's entry is removed all the same: its key was never to go", async () => {
+    const key = await storedFor(ownFile());
+    writeFileSync(projectFile(), naming(key));
+    spoil();
+    const { code, err } = await providers(["remove", "one", "--project"]);
+    expect(code).toBe(0);
+    expect(err).toContain(`(account ${key}): ${UNREADABLE}`);
+  });
+
+  it("add --replace says it too, also in JSON when the discovery fails", async () => {
+    const key = await storedFor(ownFile());
+    const args = ["add", "--openai-compatible", BASE_URL, "--id", "one", "--keyless", "--replace"];
+    const locked = new LockedStore({ env });
+    writeFileSync(ownFile(), naming(key));
+    const plain = await providers(args, { store: locked });
+    expect(plain.code).toBe(0);
+    expect(plain.err).toContain(`(account ${key}): it is still stored, because`);
+    writeFileSync(ownFile(), naming(key));
+    const json = await providers([...args, "--discover", "--json"], {
+      store: locked,
+      fetch: async () => new Response("no", { status: 500 }),
+    });
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.out)).toMatchObject({
+      modelRegistry: { keptCredential: key, credentialError: LOCKED, discover: { ok: false } },
+    });
+  });
+
+  it("a new key that could not be deleted again after a failed save is named", async () => {
+    const locked = new LockedStore({ env });
+    // The save is refused because the header carries a key in plain text.
+    const { code, err } = await providers(
+      [
+        ...["add", "--openai-compatible", BASE_URL, "--id", "one", "--key-stdin"],
+        ...["--header", `Authorization=Bearer ${KEY}`],
+      ],
+      { store: locked, readStdin: async () => KEY },
+    );
+    expect(code).toBe(1);
+    const [key] = await accounts();
+    expect(err).toContain("The new key is still stored, because it could not be deleted");
+    expect(err).toContain(`omega providers remove ${key} deletes it.`);
+    expect(err).not.toContain(KEY);
+  });
+});
