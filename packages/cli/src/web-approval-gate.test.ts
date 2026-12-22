@@ -7,10 +7,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
+import { LocalSandbox, classifyOmegaCommandRisk, type ToolApprovalRequest } from "@omega/core";
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { chatSandboxPolicy } from "./chat/sandbox-policy.js";
-import { createWebApprovalHandler } from "./web-approval-gate.js";
+import { createWebApprovalHandler, webApprovalPosture } from "./web-approval-gate.js";
 import { asBuiltInCall } from "./chat/built-in-request.test-helper.js";
 
 const roots: string[] = [];
@@ -219,5 +219,30 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
       expect(decision.approved).toBe(false);
       expect(decision.reason).toMatch(/untrusted_artifact_execution/);
     }
+  });
+});
+
+describe("webApprovalPosture", () => {
+  const commands = { low: "ls -la", moderate: "npm install", high: "git push --force", critical: "rm -rf /" } as const;
+
+  it("names exactly the command risks the gate runs", async () => {
+    const posture = webApprovalPosture(() => true);
+    const approve = createWebApprovalHandler({ trustAllowsAutoApprovals: () => true });
+    for (const [level, command] of Object.entries(commands)) {
+      expect(classifyOmegaCommandRisk(command).level, command).toBe(level);
+      const runs = (await approve(shell(command))).approved;
+      expect(posture.autoApprove.some((entry) => entry === level), command).toBe(runs);
+      expect(posture.denied.some((entry) => entry === level), command).toBe(!runs);
+    }
+    expect(posture.autoApprove).toEqual(["low"]);
+  });
+
+  it("says that a directory with reduced trust runs no command", async () => {
+    const posture = webApprovalPosture(() => false);
+    const approve = createWebApprovalHandler({ trustAllowsAutoApprovals: () => false });
+    for (const command of Object.values(commands)) expect((await approve(shell(command))).approved, command).toBe(false);
+    expect(posture.autoApprove).toEqual([]);
+    expect(posture.denied).toEqual(["low", "moderate", "high", "critical"]);
+    expect(posture.note).toContain("reduced trust");
   });
 });

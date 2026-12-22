@@ -37,7 +37,7 @@ import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
-import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
+import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
@@ -536,7 +536,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/posture") {
-      handlePosture(model, res);
+      handlePosture(model, webApprovalPosture(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env })), res);
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/surface-parity") {
@@ -839,7 +839,7 @@ function handleTools(tools: readonly ToolDefinition[], res: import("node:http").
  * anti-leak + command denylist, the fail-closed approval policy, and governed memory — so the GUI
  * shows how much an agent is allowed to do and where it is stopped, not a decorative badge.
  */
-function handlePosture(model: string, res: import("node:http").ServerResponse): void {
+function handlePosture(model: string, approval: ReturnType<typeof webApprovalPosture>, res: import("node:http").ServerResponse): void {
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({
     posture: {
@@ -850,12 +850,7 @@ function handlePosture(model: string, res: import("node:http").ServerResponse): 
         forbiddenPaths: WEB_FORBIDDEN_PATHS,
         deniedCommands: WEB_DENIED_COMMANDS
       },
-      approval: {
-        policy: "fail-closed",
-        autoApprove: ["low", "moderate"],
-        denied: ["high", "critical"],
-        note: "High/critical commands need interactive approval; this non-interactive web session denies them."
-      },
+      approval,
       memory: { scope: "session", governed: true }
     }
   }));
@@ -1369,7 +1364,7 @@ function renderWebChatPage(model: string, nonce: string): string {
         safety.appendChild(row);
       }
       card("Sandbox", ["root-confined: " + p.sandbox.rootConfined, "inherits host env: " + p.sandbox.inheritEnv, "anti-leak paths: " + p.sandbox.forbiddenPaths.join(", "), "denied commands: " + p.sandbox.deniedCommands.join(", ")]);
-      card("Approval (fail-closed)", ["auto-approve: " + p.approval.autoApprove.join(", "), "denied: " + p.approval.denied.join(", "), p.approval.note]);
+      card("Approval (fail-closed)", ["auto-approve: " + (p.approval.autoApprove.join(", ") || "none"), "denied: " + p.approval.denied.join(", "), p.approval.note]);
       card("Memory", ["scope: " + p.memory.scope, "governed: " + p.memory.governed]);
     } catch (err) { safety.replaceChildren(textElement("div", "meta", "error: " + err)); }
   }

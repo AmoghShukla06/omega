@@ -50,6 +50,28 @@ function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): Ome
   return RISK_RANK[a] >= RISK_RANK[b] ? a : b;
 }
 
+/** The command risk levels `omega web` runs without asking. It cannot ask, so it refuses every other level. */
+const WEB_AUTO_APPROVED_RISKS: readonly OmegaCommandRiskLevel[] = ["low"];
+
+/** What the Safety tab and `GET /api/posture` say about approvals, read from the rules {@link createWebApprovalHandler} applies. */
+export function webApprovalPosture(trustAllowsAutoApprovals: () => boolean): {
+  readonly policy: "fail-closed";
+  readonly autoApprove: readonly OmegaCommandRiskLevel[];
+  readonly denied: readonly OmegaCommandRiskLevel[];
+  readonly note: string;
+} {
+  const trusted = trustAllowsAutoApprovals();
+  const autoApprove = trusted ? WEB_AUTO_APPROVED_RISKS : [];
+  return {
+    policy: "fail-closed",
+    autoApprove,
+    denied: (Object.keys(RISK_RANK) as OmegaCommandRiskLevel[]).filter((level) => !autoApprove.includes(level)),
+    note: trusted
+      ? "Nobody can approve a command here, so every command above low risk is refused, and so is a low-risk one that omega chat would ask about."
+      : "This directory has reduced trust: only tools that read inside the workspace run, and commands, writes and network tools are refused."
+  };
+}
+
 export interface WebApprovalGateOptions {
   /**
    * The directory-trust posture of the workspace THIS SERVER serves, read FRESH on every call so a
@@ -80,8 +102,8 @@ export function webReducedTrustRefusal(toolName: string): string {
 /**
  * Build the web surface's tool-approval handler.
  *
- * Outside a reduced directory: a command line of Omega's own command tools is risk-classified (low/moderate auto-run;
- * high/critical are refused, because a non-interactive session cannot ask), and Omega's other tools are approved (the
+ * Outside a reduced directory: a command line of Omega's own command tools is risk-classified (low risk runs;
+ * anything above it is refused, because a non-interactive session cannot ask), and Omega's other tools are approved (the
  * web sandbox governs them as they run). A tool that is NOT Omega's own, whatever its name, is refused unless its source
  * counts its hints and it declares `readOnly: true`: see {@link webToolNotOmegasDecision}.
  */
@@ -174,7 +196,7 @@ export function createWebApprovalHandler(
         reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.`
       };
     }
-    if (level === "low") {
+    if (WEB_AUTO_APPROVED_RISKS.includes(level)) {
       return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
     }
     // Moderate/high/critical in a non-interactive web session → fail-closed deny.

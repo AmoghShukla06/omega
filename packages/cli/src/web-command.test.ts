@@ -198,7 +198,7 @@ describe("omega web — dependency-free web chat GUI", () => {
     const data = (await (await apiFetch(handle, `/api/posture`)).json()) as {
       posture: {
         sandbox: { rootConfined: boolean; inheritEnv: boolean; forbiddenPaths: string[]; deniedCommands: string[] };
-        approval: { policy: string; denied: string[] };
+        approval: { policy: string; autoApprove: string[]; denied: string[] };
         memory: { scope: string };
       };
     };
@@ -208,6 +208,8 @@ describe("omega web — dependency-free web chat GUI", () => {
     expect(data.posture.sandbox.deniedCommands).toContain("rm");
     expect(data.posture.approval.policy).toBe("fail-closed");
     expect(data.posture.approval.denied).toContain("critical");
+    expect(data.posture.approval.denied).toContain("moderate"); // the gate refuses it, so the tab says so
+    expect(data.posture.approval.autoApprove).not.toContain("moderate");
     expect(data.posture.memory.scope).toBe("session");
   });
 
