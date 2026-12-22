@@ -5,7 +5,7 @@
     "docs/public-docs/help/versioning.md": {
       "packages/cli/src/init-command.ts:170-181": [{ "text": "const smokeEval = stampGeneratedArtifact(createAgentBuilderFirstRunEvalSuite(scaffoldBriefPlan, {", "sha": "c357f1ddc21c" }],
       "packages/cli/src/init-command.ts:367-385": [{ "text": "return stampGeneratedArtifact({", "sha": "8a9bf6c8faa4" }],
-      "packages/cli/src/init-command.ts:388-413": [{ "text": "function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec, name: string, id: string): AgentWorkflow {", "sha": "fd7bc852ddbc" }],
+      "packages/cli/src/init-command.ts:400-435": [{ "text": "function scaffoldWorkflowFromBriefPlan(workflow: AgentWorkflow, agent: AgentSpec, name: string, id: string): AgentWorkflow {", "sha": "3be1ede06b3e" }],
       "packages/core/src/schema-versioning.ts:14-18": [{ "text": "/**", "sha": "619eb085c83c" }],
       "packages/core/src/schema-versioning.ts:265-275": [{ "text": "export const OMEGA_SCHEMA_ARTIFACTS: readonly OmegaSchemaArtifactDefinition[] = [", "sha": "8e031e82a4f5" }],
       "packages/core/src/schema-versioning.ts:52-56": [{ "text": "/**", "sha": "5ee5f4f9400a" }],
