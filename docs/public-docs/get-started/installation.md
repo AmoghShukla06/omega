@@ -174,7 +174,7 @@ npm install -g /tmp/packs/omega-cli-1.8.2.tgz
 
 | Channel | Install | Update | Uninstall |
 | --- | --- | --- | --- |
-| npm | `npm i -g @future-agi/omega` | `npm i -g @future-agi/omega@latest` | `npm uninstall -g @future-agi/omega` |
+| npm | `npm i -g @future-agi/omega` ([`--env-file` note](../help/troubleshooting/install-and-build.md#plain-npm-global-install-exits-9-on-a-missing---env-file)) | `npm i -g @future-agi/omega@latest` | `npm uninstall -g @future-agi/omega` |
 | Homebrew | `brew install future-agi/tap/omega` | `brew upgrade future-agi/tap/omega` | `brew uninstall future-agi/tap/omega` |
 | GitHub one-liner | `scripts/install-remote.sh --github` | `omega update --yes` | `scripts/install-remote.sh --uninstall` or `./install.sh uninstall` |
 | Source checkout | `./install.sh` | `git pull && ./install.sh` | `./install.sh uninstall` (`--purge` deletes `~/.omega`) |

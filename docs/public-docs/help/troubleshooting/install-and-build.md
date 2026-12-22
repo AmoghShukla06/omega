@@ -160,6 +160,20 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 </details>
 
+## Plain npm global install exits 9 on a missing --env-file
+
+**What you see:** running `omega --env-file missing.env ...` from a plain `npm i -g @future-agi/omega` install exits `9` with Node's own error instead of Omega's exit `1` message.
+
+**Why.** The npm bin keeps `#!/usr/bin/env node` so the same launcher works with Windows `cmd-shim` and Alpine/BusyBox (`env` lacks `-S`). On Node 22+, Node's CLI parser reads `--env-file` before the launcher runs.
+
+**Fix.** Install via Homebrew (`brew install future-agi/tap/omega`), `scripts/install-remote.sh`, or `./install.sh`, which invoke `node -- <launcher>` so Omega handles `--env-file` directly.
+
+<details><summary>Source</summary>
+
+`packages/cli/scripts/launcher-env-file.mjs:8-15`.
+
+</details>
+
 ## Related
 
 - [Installation](../../get-started/installation.md): the supported way to build and check a checkout.
