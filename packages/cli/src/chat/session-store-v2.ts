@@ -153,6 +153,24 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
   } as Omit<ChatSessionIndexEntry, "size"> & { readonly size?: number };
 }
 
+/** A folder of the session store is a symbolic link; the message names it relative to the store's parent. */
+export class LinkedChatSessionStoreError extends Error {}
+
+/**
+ * Throws when a folder of the store at `root` is a symbolic link. A checked-in `.omega` can carry one, and the store would
+ * then read, quarantine (rename), chmod and erase files elsewhere: refused before anything is touched.
+ */
+export async function refuseLinkedChatSessionStore(root: string): Promise<void> {
+  for (const dir of [root, path.join(root, "records"), path.join(root, TOOL_OUTPUT_DIRECTORY)]) {
+    const linked = await lstat(dir).then((info) => info.isSymbolicLink(), (error: unknown) => {
+      if (isMissingFileError(error)) return false;
+      throw error;
+    });
+    // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
+    if (linked) throw new LinkedChatSessionStoreError(`chat session store folder ${path.relative(path.dirname(root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
+  }
+}
+
 export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
   private readonly legacyPath: string;
   private readonly root: string;
@@ -337,14 +355,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   private async ensureDirsLocked(): Promise<void> {
     await mkdir(this.recordsDir, { recursive: true, mode: 0o700 });
-    // A store folder that is a symbolic link (a checked-in `.omega` can carry one) would read, quarantine (rename) and
-    // chmod files elsewhere: refused before anything is touched.
-    for (const dir of [this.root, this.recordsDir]) {
-      if ((await lstat(dir)).isSymbolicLink()) {
-        // The folder by its name in `.omega` only: an error message reaches crash reports, a local path never should.
-        throw new Error(`chat session store folder ${path.relative(path.dirname(this.root), dir)} is a symbolic link; refusing to use it. Remove the link to start a fresh store.`);
-      }
-    }
+    await refuseLinkedChatSessionStore(this.root);
     // mkdir's mode is unreliable (umask/recursive quirks) — tighten explicitly (owner-only transcripts).
     for (const dir of [path.dirname(this.root), this.root, this.recordsDir]) {
       // Never through a link: chmod would change the folder it points at.
@@ -796,3 +807,4 @@ function isMissingFileError(error: unknown): boolean {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { readableCompactSummary } from "./auto-compaction.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { TOOL_OUTPUT_DIRECTORY } from "./tui/tool-output-artifacts.js";
