@@ -354,10 +354,10 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 Source:
 
 - `packages/core/src/mcp.ts:61-65`
-- `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1405-1417`
-- `packages/core/src/mcp.ts:2423`
-- `packages/core/src/mcp.ts:2472-2478`
+- `packages/core/src/mcp.ts:761-774`
+- `packages/core/src/mcp.ts:1413-1425`
+- `packages/core/src/mcp.ts:2440`
+- `packages/core/src/mcp.ts:2489-2495`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3526-3530`
-- `packages/core/src/mcp.ts:4290-4306`
+- `packages/core/src/mcp.ts:3553-3557`
+- `packages/core/src/mcp.ts:4317-4333`
 - `packages/core/src/mcp-config.ts:139-143`
 - `packages/core/src/mcp-config.ts:188-197`
 - `packages/core/src/mcp-registry.ts:254-267`

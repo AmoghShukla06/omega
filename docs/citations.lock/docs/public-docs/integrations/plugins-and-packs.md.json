@@ -24,7 +24,7 @@
       "packages/cli/src/plugin-store.ts:95-98": [{ "text": "export function pluginRegistryPath(env: NodeJS.ProcessEnv = process.env): string {", "sha": "9e33de238c4c" }],
       "packages/core/src/capability-packs.ts:460-466": [{ "text": "export async function readCapabilityPackFromDirectory(options: ReadCapabilityPackOptions): Promise<CapabilityPackManifest> {", "sha": "99bc81807f27" }],
       "packages/core/src/capability-packs.ts:863-886": [{ "text": "export async function rollbackCapabilityPackAppliedFiles(", "sha": "4d57a8020139" }],
-      "packages/core/src/mcp.ts:1675-1690": [{ "text": "private start(): void {", "sha": "8e6b052cc9c9" }],
+      "packages/core/src/mcp.ts:1690-1705": [{ "text": "private start(): void {", "sha": "8e6b052cc9c9" }],
       "packages/core/src/plugin-manifest.ts:131-137": [{ "text": "const PLUGIN_ID = /^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9][a-z0-9-]+)+$/u;", "sha": "3fd16b6ae31f" }],
       "packages/core/src/plugin-manifest.ts:169-330": [{ "text": "function checkPlaceholders(value: string, label: string, declared: ReadonlySet<string>, errors: string[]): void {", "sha": "685cc26211eb" }],
       "packages/core/src/plugin-manifest.ts:19-23": [{ "text": "export const OMEGA_PLUGIN_MANIFEST_PROTOCOL = \"omega-plugin/v1\" as const;", "sha": "786c3e7ed2b3" }],

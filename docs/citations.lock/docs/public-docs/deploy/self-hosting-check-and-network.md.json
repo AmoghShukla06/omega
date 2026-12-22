@@ -11,10 +11,10 @@
       "packages/cli/src/update/installer-release-source.ts:54-88": [{ "text": "/** The source recorded beside the install that holds `packageDir`, when an installer owns it and wrote one. */", "sha": "48b471ff671b" }],
       "packages/cli/src/update/release-source.ts:114-121": [{ "text": "export function resolveReleaseBaseUrl(ctx: ReleaseSourceContext = {}): string {", "sha": "314a94cc1e1d" }],
       "packages/cli/src/update/release-source.ts:335-379": [{ "text": "/** Absolute path of the per-user release config (`~/.omega/config.json`; honors OMEGA_HOME/OMEGA_PROFILE). */", "sha": "b9738920a16d" }],
-      "packages/cli/src/update/update-command.ts:347-349": [{ "text": "/** The internal flag the detached chat-launch refresh is spawned with (see {@link maybeShowUpdateNotice}). */", "sha": "d8ba83de56a7" }],
-      "packages/cli/src/update/update-command.ts:408-411": [{ "text": "async function runBundleUpdate(input: {", "sha": "aba8091cf501" }],
-      "packages/cli/src/update/update-command.ts:412-415": [{ "text": "readonly env: NodeJS.ProcessEnv;", "sha": "ddd65dd857cb" }],
-      "packages/cli/src/update/update-command.ts:711-713": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }]
+      "packages/cli/src/update/update-command.ts:359-361": [{ "text": "/** The internal flag the detached chat-launch refresh is spawned with (see {@link maybeShowUpdateNotice}). */", "sha": "d8ba83de56a7" }],
+      "packages/cli/src/update/update-command.ts:420-423": [{ "text": "async function runBundleUpdate(input: {", "sha": "aba8091cf501" }],
+      "packages/cli/src/update/update-command.ts:424-427": [{ "text": "readonly env: NodeJS.ProcessEnv;", "sha": "ddd65dd857cb" }],
+      "packages/cli/src/update/update-command.ts:751-753": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }]
     }
   }
 }

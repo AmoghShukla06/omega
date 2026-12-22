@@ -38,7 +38,7 @@ Two limits apply to `omega run --events`. A stdio MCP server that ignores SIGTER
 
 In the same mode, an error that escapes after a model turn starts and before its record writes the turn's failure record, with `turn`, `input`, `error` and `recovery`, before chat reports the error (`packages/cli/src/chat-command.ts:2500`, `packages/cli/src/chat-command.ts:3491-3499`).
 
-A signal during startup, before `omega run --events` or chat takes over SIGINT and SIGTERM (for example while MCP servers connect), ends the process by that signal with no record. When the signal reaches the `omega` process alone, as from `kill`, a stdio MCP server started by then sees its input end, and one that ignores that keeps running. Ctrl-C in a terminal also signals the server, which runs in the same process group (`packages/cli/src/cli-main.ts:1554`, `packages/cli/src/chat-command.ts:949-951`, `packages/core/src/mcp.ts:1684-1690`).
+A signal during startup, before `omega run --events` or chat takes over SIGINT and SIGTERM (for example while MCP servers connect), ends the process by that signal with no record. When the signal reaches the `omega` process alone, as from `kill`, a stdio MCP server started by then sees its input end, and one that ignores that keeps running. Ctrl-C in a terminal also signals the server, which runs in the same process group (`packages/cli/src/cli-main.ts:1554`, `packages/cli/src/chat-command.ts:949-951`, `packages/core/src/mcp.ts:1699-1705`).
 
 With `omega chat --json --events "prompt"`, the turn's stream exists from the takeover, so a signal from then to the turn's terminal record writes `run.started` and an interrupted `run.finished` (`packages/cli/src/chat-command.ts:1111-1117`).
 
