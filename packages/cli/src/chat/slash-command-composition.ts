@@ -1758,7 +1758,7 @@ export function createChatSlashComposition(
           // A normal agent turn admits a working view of history, not necessarily the messages
           // it was given. Dispatch the complete helper request without that view or a tool loop.
           const dispatchProvider = input.app.runtime.providers.get(provider.id);
-          const response = await generateViaStream(dispatchProvider, {
+          const response = await compactionCacheFork({ dispatchProvider, agentId: agent.id, snapshot, plan, prompt, window, maxOutputTokens, ...(signal !== undefined ? { signal } : {}), stream: spendBudgetLedgerForProvider(provider) === undefined, enabled: effectiveCompactionSettings(input.getModel(), overlayVendor()).cacheFork !== false, addSpend: (usage) => input.getSessionSpend?.()?.add(usage) }) ?? await generateViaStream(dispatchProvider, {
             agent: { id: "chat-compaction", name: "Chat compaction", model: provider.id, instructions },
             messages, tools: [], toolChoice: "none", modalities: ["text"], maxOutputTokens,
             ...(signal !== undefined ? { signal } : {})
@@ -2529,3 +2529,4 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
 import { modelRegistryConfigView } from "./model-registry-config.js";
+import { compactionCacheFork } from "./compaction-fork.js";

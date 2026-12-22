@@ -89,6 +89,11 @@ export interface CompactionSettings {
   readonly strategy?: CompactionStrategy;
   /** Turns kept as written by a fold (`keep-recent`; also honoured by the other strategies when set). */
   readonly keepRecentTurns?: number;
+  /**
+   * False sends an automatic fold's summary request as its own helper request even on a route that
+   * caches prompts, instead of a fork of the session's last request. Default true.
+   */
+  readonly cacheFork?: boolean;
 }
 
 /** The effective compaction settings for one model, with where they came from. */
@@ -98,6 +103,8 @@ export interface ResolvedCompactionSettings {
   readonly strategy: CompactionStrategy;
   /** Undefined: bare `/compact` keeps its default split (the last 4 messages). */
   readonly keepRecentTurns?: number;
+  /** False only when the settings turn the cache-safe summary fork off. */
+  readonly cacheFork?: boolean;
   readonly source: "default" | "overlay" | "model";
 }
 
@@ -254,7 +261,7 @@ function validateCompaction(
   }
   unknownKeys(
     raw,
-    ["autoCompactPercent", "forecastPercent", "strategy", "keepRecentTurns"],
+    ["autoCompactPercent", "forecastPercent", "strategy", "keepRecentTurns", "cacheFork"],
     at,
     errors,
   );
@@ -294,6 +301,11 @@ function validateCompaction(
     if (typeof keep !== "number" || !Number.isSafeInteger(keep) || keep < 0 || keep > 1000) {
       errors.push(`${at}.keepRecentTurns: must be a whole number from 0 to 1000`);
     } else out.keepRecentTurns = keep;
+  }
+  const cacheFork = own(raw, "cacheFork");
+  if (cacheFork !== undefined) {
+    if (typeof cacheFork !== "boolean") errors.push(`${at}.cacheFork: must be true or false`);
+    else out.cacheFork = cacheFork;
   }
   return out;
 }
@@ -1258,6 +1270,7 @@ export function effectiveCompactionSettings(
     forecastPercent: forecast,
     strategy,
     ...(keep !== undefined ? { keepRecentTurns: keep } : {}),
+    ...(merged.cacheFork === false ? { cacheFork: false } : {}),
     source,
   };
 }
