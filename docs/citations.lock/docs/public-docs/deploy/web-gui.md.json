@@ -30,13 +30,13 @@
       "packages/cli/src/web-command.ts:390": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd();", "sha": "30b94b2ccaa7" }],
       "packages/cli/src/web-command.ts:392": [{ "text": "process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92", "sha": "7c0b3735179e" }],
       "packages/cli/src/web-command.ts:425": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/cli/src/web-command.ts:479-589": [{ "text": "const url = new URL(req.url ?? \"/\", `http://${host}`);", "sha": "45d40b11ed09" }],
+      "packages/cli/src/web-command.ts:479-589": [{ "text": "const url = new URL(req.url ?? \"/\", `http://${host}`);", "sha": "b190febc5b73" }],
       "packages/cli/src/web-command.ts:480-494": [{ "text": "const origin = req.headers.origin;", "sha": "b142580bc155" }],
       "packages/cli/src/web-command.ts:514-518": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/api/traces\") {", "sha": "93a5ccdb59df" }],
       "packages/cli/src/web-command.ts:593": [{ "text": "server.listen(options.port ?? 0, host, () => resolve());", "sha": "e5a8ad948d2b" }],
       "packages/cli/src/web-command.ts:62-101": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "27b7936823e1" }],
-      "packages/cli/src/web-command.ts:623-692": [{ "text": "async function handleChat(", "sha": "fedd6a0dc22d" }],
-      "packages/cli/src/web-command.ts:700-794": [{ "text": "async function handleChatStream(", "sha": "fbeac8cf5795" }],
+      "packages/cli/src/web-command.ts:623-692": [{ "text": "async function handleChat(", "sha": "1aff10e569ea" }],
+      "packages/cli/src/web-command.ts:700-794": [{ "text": "async function handleChatStream(", "sha": "abae77632093" }],
       "packages/cli/src/web-command.ts:801-829": [{ "text": "async function handleMemory(memory: MemoryStore, res: import(\"node:http\").ServerResponse): Promise<void> {", "sha": "078a6278be9a" }]
     }
   }
