@@ -39,6 +39,18 @@ describe("isEntitlementError", () => {
     expect(isEntitlementError("Your account is not entitled to use this model")).toBe(true);
     expect(isEntitlementError("license does not include this model")).toBe(true);
     expect(isAuthError("403 Forbidden: Workspace policy does not allow this route")).toBe(false);
+    expect(isEntitlementError("This model is not allowed for your account")).toBe(true);
+  });
+
+  it("shows a refused request parameter as the provider put it, not as an account problem", () => {
+    for (const status of [400, 422]) {
+      const message = `Model provider fixture failed: ${status} {"error":{"message":"'temperature' is not allowed for this request"}}`;
+      expect(isEntitlementError(message)).toBe(false);
+      const out = decorateTurnError(message);
+      expect(out).not.toContain("your account is not allowed");
+      expect(out).toContain("Provider: 'temperature' is not allowed for this request");
+    }
+    expect(isEntitlementError("400 blocked by organization policy")).toBe(true);
   });
 });
 

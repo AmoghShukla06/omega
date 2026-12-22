@@ -54,7 +54,8 @@ export function isEntitlementError(message: string): boolean {
     m.includes("license") ||
     m.includes("licence") ||
     m.includes("entitl") ||
-    m.includes("not allowed") ||
+    // A 400 or 422 that names something "not allowed" refused the request (a parameter), not the account.
+    (m.includes("not allowed") && !hasStatusCode(m, "400") && !hasStatusCode(m, "422")) ||
     m.includes("workspace policy") ||
     m.includes("organization policy") ||
     m.includes("organisation policy") ||
