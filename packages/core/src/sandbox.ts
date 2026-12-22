@@ -2798,7 +2798,7 @@ interface DockerCli {
 }
 
 class ValidatedDockerExecutable {
-  private readonly resolvedPath: string | undefined;
+  private readonly resolvedPath: string | undefined; private readonly linkTarget: string | undefined; // the file a default executable links to
   private readonly expectedSha256: string | undefined;
   private readonly expectedDevice: string | undefined;
   private readonly expectedInode: string | undefined;
@@ -2816,7 +2816,7 @@ class ValidatedDockerExecutable {
         if (!deferDefaultRefusal) throw error;
         this.deferredRefusal = error;
       }
-      this.resolvedPath = resolved?.path;
+      this.resolvedPath = resolved?.path; this.linkTarget = resolved?.resolvedPath;
       this.runtimeValue = resolved?.runtime ?? (runtime === "podman" ? "podman" : "docker");
       this.expectedSha256 = undefined;
       this.expectedDevice = resolved?.device;
@@ -2875,10 +2875,10 @@ class ValidatedDockerExecutable {
   async verifyBeforeInvocation(): Promise<void> {
     let before: BigIntStats;
     // A refusal kept from construction is thrown here, before any check, as the lookup's own error.
-    const executable = this.path;
+    const executable = this.linkTarget ?? this.path; if (this.linkTarget !== undefined && await realpath(this.path).catch(() => undefined) !== this.linkTarget) throw dockerExecutableRefusal.identityChanged(this.path);
     try {
       await access(executable, fsConstants.X_OK);
-      before = await lstat(this.path, { bigint: true });
+      before = await lstat(executable, { bigint: true });
     } catch (error) {
       throw dockerExecutableRefusal.inaccessible(this.path, error);
     }
@@ -2900,7 +2900,7 @@ class ValidatedDockerExecutable {
 }
 
 interface ResolvedDefaultDockerExecutable {
-  readonly path: string;
+  readonly path: string; readonly resolvedPath: string;
   readonly runtime: ContainerRuntime;
   readonly device: string;
   readonly inode: string;
@@ -2908,7 +2908,7 @@ interface ResolvedDefaultDockerExecutable {
 
 function resolveDefaultDockerExecutable(runtime: ContainerRuntimePreference, root?: string): ResolvedDefaultDockerExecutable {
   const resolved = resolveDefaultContainerRuntimeExecutable({ PATH: hostVariable("PATH"), OMEGA_CONTAINER_RUNTIME: runtime }, root === undefined ? {} : { root });
-  return { path: resolved.path, runtime: resolved.runtime, device: resolved.device, inode: resolved.inode };
+  return { path: resolved.path, resolvedPath: resolved.resolvedPath, runtime: resolved.runtime, device: resolved.device, inode: resolved.inode };
 }
 
 function dockerExecutableStatSignature(metadata: BigIntStats): string {
