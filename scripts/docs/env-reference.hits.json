@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5129,
+    "filesScanned": 5134,
     "variables": 660,
     "documented": 527,
     "undocumented": 133,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 140,
-    "readSites": 688,
+    "readSites": 691,
     "namedSites": 858
   },
   "describedButNotFound": [
@@ -235,7 +235,7 @@
       "packages/agent-harness/src/agents/mcp.ts:92"
     ],
     "OMEGA_MCP_HTTP_TRANSPORT": [
-      "packages/core/src/mcp.ts:2202"
+      "packages/core/src/mcp.ts:2217"
     ],
     "OMEGA_MEMORY_AUTO_EVENT_TIME_UNRECOGNISED": [
       "packages/cli/src/chat/memory-tools.ts:58",
@@ -599,7 +599,7 @@
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:421",
         "packages/cli/src/chat/managed-settings.ts:853",
-        "packages/cli/src/mcp-command.ts:267",
+        "packages/cli/src/mcp-command.ts:283",
         "packages/cli/src/startup-fast-path.ts:43",
         "packages/cli/src/startup-fast-path.ts:461",
         "packages/cli/src/startup-fast-path.ts:477",
@@ -2029,7 +2029,7 @@
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:198",
         "packages/core/src/env-proxy-fetch.ts:94",
-        "packages/core/src/mcp.ts:1047",
+        "packages/core/src/mcp.ts:1053",
         "packages/sandbox-hosted-provider/src/shell.ts:35"
       ],
       "literals": [
@@ -2037,7 +2037,7 @@
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:90",
         "packages/cli/src/model-network-error.ts:26",
-        "packages/core/src/mcp.ts:6767",
+        "packages/core/src/mcp.ts:6801",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:316",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
@@ -2059,7 +2059,7 @@
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:197",
         "packages/core/src/env-proxy-fetch.ts:95",
-        "packages/core/src/mcp.ts:1046",
+        "packages/core/src/mcp.ts:1052",
         "packages/sandbox-hosted-provider/src/shell.ts:34"
       ],
       "literals": [
@@ -2067,7 +2067,7 @@
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:89",
         "packages/cli/src/model-network-error.ts:26",
-        "packages/core/src/mcp.ts:6767",
+        "packages/core/src/mcp.ts:6801",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:316",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
@@ -2360,7 +2360,7 @@
       ],
       "named": [
         "packages/core/src/env-proxy-fetch.ts:46",
-        "packages/core/src/mcp.ts:1049",
+        "packages/core/src/mcp.ts:1055",
         "packages/sandbox-hosted-provider/src/shell.ts:37"
       ],
       "literals": [
@@ -2929,8 +2929,9 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/auto-update.ts:70",
-        "packages/cli/src/update/auto-update.ts:85"
+        "packages/cli/src/update/auto-update.ts:83",
+        "packages/cli/src/update/auto-update.ts:95",
+        "packages/cli/src/update/auto-update.ts:111"
       ],
       "named": [
         "packages/cli/src/update/auto-update.ts:19"
@@ -5530,7 +5531,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/auto-update.ts:66"
+        "packages/cli/src/update/auto-update.ts:79"
       ],
       "named": [
         "packages/cli/src/update/auto-update.ts:21"
@@ -5557,8 +5558,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/auto-update.ts:60",
-        "packages/cli/src/update/update-command.ts:789"
+        "packages/cli/src/update/auto-update.ts:73",
+        "packages/cli/src/update/update-command.ts:841"
       ],
       "named": [],
       "literals": []
@@ -5780,7 +5781,7 @@
         "packages/cli/src/model-resolver.ts:261",
         "packages/cli/src/providers/live-key-check.ts:214",
         "packages/cli/src/telemetry/config.ts:244",
-        "packages/cli/src/update/auto-update.ts:51"
+        "packages/cli/src/update/auto-update.ts:55"
       ],
       "named": [],
       "literals": []
@@ -6434,7 +6435,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/release-source.ts:117"
+        "packages/cli/src/update/release-source.ts:117",
+        "packages/cli/src/update/release-source.ts:394"
       ],
       "named": [
         "packages/cli/src/update/release-source.ts:35"
@@ -6448,7 +6450,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/release-source.ts:134"
+        "packages/cli/src/update/release-source.ts:134",
+        "packages/cli/src/update/release-source.ts:395"
       ],
       "named": [
         "packages/cli/src/update/release-source.ts:37"
@@ -6462,7 +6465,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/update/bundle-update.ts:151"
+        "packages/cli/src/update/release-signature.ts:30"
       ],
       "named": [],
       "literals": []

@@ -10,7 +10,7 @@
       "packages/cli/src/chat/approval-gate.ts:698-715": [{ "text": "if (mode === \"full-access\") {", "sha": "1d1a10c557bc" }],
       "packages/cli/src/chat/command-palette.ts:198": [{ "text": "[\"/mode\", \"what Omega can do without asking — /mode [default|auto-edit|plan|full-access]\"],", "sha": "60a526fa650a" }],
       "packages/cli/src/chat/connectors.ts:252-261": [{ "text": "export function withdrawnConnectorNote(connector: WithdrawnConnector): string {", "sha": "2d4e38308762" }],
-      "packages/cli/src/chat/mcp-bridge.ts:549-553": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
+      "packages/cli/src/chat/mcp-bridge.ts:553-557": [{ "text": "importMcpTools(client, {", "sha": "05505d628515" }],
       "packages/cli/src/durable-task-command.ts:67-72": [{ "text": "/**", "sha": "fa618fb67b51" }],
       "packages/cli/src/mcp-command.ts:162-248": [{ "text": "if (sub === \"add\") {", "sha": "8588aa07e70a" }],
       "packages/cli/src/permissions-command.ts:250-259": [{ "text": "", "sha": "d4063e95cc99" }],

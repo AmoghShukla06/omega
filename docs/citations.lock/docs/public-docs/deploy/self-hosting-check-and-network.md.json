@@ -14,7 +14,7 @@
       "packages/cli/src/update/update-command.ts:359-361": [{ "text": "/** The internal flag the detached chat-launch refresh is spawned with (see {@link maybeShowUpdateNotice}). */", "sha": "d8ba83de56a7" }],
       "packages/cli/src/update/update-command.ts:420-423": [{ "text": "async function runBundleUpdate(input: {", "sha": "aba8091cf501" }],
       "packages/cli/src/update/update-command.ts:424-427": [{ "text": "readonly env: NodeJS.ProcessEnv;", "sha": "ddd65dd857cb" }],
-      "packages/cli/src/update/update-command.ts:751-753": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }]
+      "packages/cli/src/update/update-command.ts:759-761": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "4e5b1c028af8" }]
     }
   }
 }

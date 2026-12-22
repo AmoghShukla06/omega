@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/share-your-agent.md": {
       "packages/cli/src/cli-main.ts:1968-2016": [{ "text": "const raw = await (await import(\"./run-spec-file.js\")).readRunSpecJson(specPath, \"omega validate\");", "sha": "a8f2e5ffc6b3" }],
-      "packages/cli/src/plugin-command.ts:584": [{ "text": "out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\\n`);", "sha": "6ac1668100f4" }],
+      "packages/cli/src/plugin-command.ts:601": [{ "text": "out(`  integrity: sha256:${cutShaped(plugin.integrity.fingerprint, 16, HEX_SHAPE)} over ${plugin.integrity.files.length} file(s)\\n`);", "sha": "6ac1668100f4" }],
       "packages/cli/src/plugin-store.ts:158-171": [{ "text": "function digestFile(root: string, abs: string, size: number): OmegaPluginFileDigest | undefined {", "sha": "417656d2839d" }],
       "packages/cli/src/plugin-store.ts:180-294": [{ "text": "/**", "sha": "c7c9331b8746" }],
       "packages/cli/src/plugin-store.ts:327-354": [{ "text": "/**", "sha": "0db571fa918e" }],

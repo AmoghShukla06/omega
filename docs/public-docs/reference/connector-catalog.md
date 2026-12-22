@@ -49,7 +49,7 @@ The header of `packages/core/src/mcp-registry-catalog.generated.ts` lists every 
 
 ## Add a connector
 
-- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:4610-4613`).
+- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:252-264`, `packages/cli/src/chat/tui/App.tsx:4870-4873`).
 - **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:799-801`; `omega mcp add`, `packages/cli/src/mcp-command.ts:162-248`). For Web Fetch:
 
 <!-- verified-by: packages/cli/src/chat/connectors.test.ts -->
