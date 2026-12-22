@@ -46,13 +46,16 @@ export function SocietyPanel({ memberId, fold, board, boardMembers, position, ta
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
         {current === "cost" && <CostTab member={member} boardMember={boardMember} />}
       </PanelTabs>
-      <SocietyControls {...(runId === undefined ? {} : { runId })} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
+      <SocietyControls {...(runId === undefined ? {} : { runId })} society={fold.society} taskId={boardMember?.taskId ?? null} ended={fold.ended} />
     </PanelFrame>
   );
 }
 
-/** The member buttons name the member by its task id, the id the run takes: a member with no task yet has none to act on. */
-function SocietyControls({ runId, taskId, ended }: { readonly runId?: string; readonly taskId: string | null; readonly ended: boolean }): ReactElement | null {
+/**
+ * The member buttons name the member by its task id, the id the run takes, and by the society on screen, because two
+ * societies of one run can share task ids: a member with no task yet has none to act on.
+ */
+function SocietyControls({ runId, society, taskId, ended }: { readonly runId?: string; readonly society: string | null; readonly taskId: string | null; readonly ended: boolean }): ReactElement | null {
   const session = useOptionalConnection();
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<string | undefined>();
@@ -64,7 +67,7 @@ function SocietyControls({ runId, taskId, ended }: { readonly runId?: string; re
       const request = { action, ...(note.trim() === "" ? {} : { note: note.trim() }) };
       const result = swarm || taskId === null
         ? await session.connection.api.societyControl(runId, request)
-        : await session.connection.api.societyMemberControl(runId, taskId, request);
+        : await session.connection.api.societyMemberControl(runId, taskId, society === null ? request : { ...request, society });
       setStatus(result.status);
       if (action === "steer") setNote("");
     } catch (error) {

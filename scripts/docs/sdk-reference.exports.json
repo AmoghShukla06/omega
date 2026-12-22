@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6746,
+      "valueCount": 6747,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -6544,6 +6544,7 @@
         "societyReceiptCarryToJson",
         "societyRequiredOutputsVerifier",
         "societyResourcesOverlap",
+        "societyTreeControlHasTask",
         "societyWorkIdempotencyKey",
         "sortedAgentReleases",
         "sortedAppProofBundleRecords",
