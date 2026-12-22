@@ -96,7 +96,7 @@ describe("safety controls chat surface", () => {
           ...safetyMetadata(true),
           action: "add",
           command: "git push --force",
-          risk: safetyRisk("command-prefix", "high", ["git_force_push"], ["destructive-looking-prefix"]),
+          risk: safetyRisk("command-prefix", "high", ["git_force_push", "git_push"], ["destructive-looking-prefix"]),
           approvals: 2,
           approvedCommands: ["chmod 777", "git push --force"]
         }

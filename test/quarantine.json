@@ -131,29 +131,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/memory-blocks-turn.test.ts",
-      "tests": [
-        "omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail). First failure: omega chat sends the project's memory blocks each turn a chat with no block sends the BASE model request bytes: AssertionError: expected 'd786b6b69e677307bc887868191dece06163c…' to be '5b0e72507d249dcb245b739347a80c827cd58…' /...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/omega-runtime.test.ts",
-      "tests": [
-        "chat omega runtime wiring uses the shared alpha parity organ profile without TUI-owned overrides",
-        "chat omega runtime wiring reports the actual constructed runtime organs and callable tools in its manifest"
-      ],
-      "reason": "Fails on main (2 of 37 tests fail). First failure: chat omega runtime wiring uses the shared alpha parity organ profile without TUI-owned overrides: AssertionError: expected [ 'adversarialVerify', …(7) ] to deeply equal [ 'adversarialVerify', …(8) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/orchestration-script-launcher-darwin.test.ts",
       "tests": [
         "orchestration darwin shell constant passes a hostile -e source to node as data through bash, with the limits applied",
@@ -186,33 +163,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/chat/realtime-panel.test.ts",
-      "tests": [
-        "the /realtime panel (built CLI, keyless) with no server: says what is available and how to get remote realtime, nothing else"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: the /realtime panel (built CLI, keyless) with no server: says what is available and how to get remote realtime, nothing else: AssertionError: expected 194 to be less than or equal to 190",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/chat/route-society-user-plan.test.ts",
       "tests": [
         "SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request"
       ],
       "reason": "Fails on main (1 of 69 tests fail). First failure: SURF-01: /route society answers the user's question with the user's plan runs exactly the planner's 3 nodes for a non-Omega question, and no Omega workstream reaches any request: AssertionError: requests whose messages carry organism_sta...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/safety-controls-surface.test.ts",
-      "tests": [
-        "safety controls chat surface lists, adds, revokes, and clears approval prefixes with JSON receipts"
-      ],
-      "reason": "Fails on main (1 of 13 tests fail). First failure: safety controls chat surface lists, adds, revokes, and clears approval prefixes with JSON receipts: AssertionError: expected [ { approve: { …(10) } }, …(6) ] to deeply equal [ { approve: { …(10) } }, …(6) ]",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -597,49 +552,12 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/memory-dream-command.test.ts",
-      "tests": [
-        "omega memory dream CLI & TUI /dream slash command runs dry-run, live dream, schedule, status, history, and rollback via CLI"
-      ],
-      "reason": "Fails on main (1 of 2 tests fail). First failure: omega memory dream CLI & TUI /dream slash command runs dry-run, live dream, schedule, status, history, and rollback via CLI: AssertionError: expected 1 to be greater than or equal to 2",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/memory-nothing-of-a-value-stored.test.ts",
       "tests": [
         "every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed line mode, a fact the model stores with the chat's remember tool",
         "every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed the TUI, rendered on the live controller with a File store in the workspace: a typed message, a remembered fact and a cleared draft"
       ],
       "reason": "Fails on main (2 of 23 tests fail). First failure: every file omega chat leaves, after its writes, holds nothing of a value but the conversation as typed line mode, a fact the model stores with the chat's remember tool: AssertionError: expected '\\n ▌ omega qwen2.5:3b\\n\\nyou\\n P…' to cont...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-search-user-project.test.ts",
-      "tests": [
-        "frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "frozen 2: omega memory search and list take --user and --project list [\"--user-id\",\"lee\",\"--user\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "frozen 2: omega memory search and list take --user and --project list [\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)",
-        "frozen 2: omega memory search and list take --user and --project search [\"--query\",\"manager\",\"--project\",\"acme\",\"--workspace-id\",\"beta\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line)"
-      ],
-      "reason": "Fails on main (5 of 12 tests fail). First failure: frozen 2: omega memory search and list take --user and --project list [\"--user\",\"lee\",\"--owner-id\",\"dana\"]: two different values for one field are refused (exit 2, MEMORY_ code, Next line): AssertionError: expected { refusal: { ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/memory-selection-default-surfaces.test.ts",
-      "tests": [
-        "direct surfaces stay default-off and byte-identical pins reviewed CLI search and web lookup source bytes"
-      ],
-      "reason": "Fails on main (1 of 3 tests fail): reviewed CLI search and web lookup source sha256 pin diverges from current source bytes.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -677,55 +595,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/run-mcp-gated-refusal.test.ts",
-      "tests": [
-        "omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command"
-      ],
-      "reason": "Fails on main (1 of 7 tests fail). First failure: omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command: AssertionError: expected '[omega] Upgraded local user data to v…' not to conta...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/serve-after-init.e2e.test.ts",
       "tests": [
         "omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200"
       ],
       "reason": "Fails on main (1 of 2 tests fail). First failure: omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200: AssertionError: init printed no omega serve step:",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/serve-project-core-mismatch.test.ts",
-      "tests": [
-        "omega serve: a project whose own @omega/core is not the core this omega runs an installed omega (the bundle) names the core built into it, and for a copy that links no built clone, next removes the copy"
-      ],
-      "reason": "Fails on main (1 of 5 tests fail). First failure: omega serve: a project whose own @omega/core is not the core this omega runs an installed omega (the bundle) names the core built into it, and for a copy that links no built clone, next removes the copy: AssertionError: expected { kind: ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/society-run-budget.test.ts",
-      "tests": [
-        "SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat prices a turn, by the route it runs on refuses, before any call and with the reason, a route whose calls have no USD figure: another vendor's price is never taken"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat prices a turn, by the route it runs on refuses, before any call and with the reason, a route whose calls have no USD figure: another vendor's price is never taken: Assert...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/web-command.test.ts",
-      "tests": [
-        "omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds"
-      ],
-      "reason": "Fails on main (3 of 54 tests fail). First failure: omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds: AssertionError: expected { contextManager: true, …(8) } to match object { contextManager: true, …(6) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
