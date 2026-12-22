@@ -49,7 +49,8 @@ const sessionDir = path.join(__dirname, '.omega-sessions');
 const sessionMarker = path.join(sessionDir, String(process.pid));
 try {
   fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
+  // No other live process has this pid, so a marker already here was left by a killed one; empty it.
+  fs.writeFileSync(sessionMarker, '', { mode: 0o600 });
 } catch {}
 const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
 process.once('exit', cleanupSession);
