@@ -891,7 +891,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   // Refuse an invalid OMEGA_PROFILE before any command reads or writes credentials, config, or state.
-  if (!requestsHelp(args.slice(1))) {
+  const [, ...tailArgs] = args;
+  if (!requestsHelp(tailArgs)) {
     const { validateOmegaProfileEnv } = await import("./connect/store.js");
     try {
       validateOmegaProfileEnv(process.env);

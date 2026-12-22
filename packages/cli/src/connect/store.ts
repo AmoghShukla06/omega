@@ -1,7 +1,8 @@
-import { constants, readFileSync } from "node:fs";
-import { chmod, lstat, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, lstat, mkdir, open, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { withFileLock } from "@omega/core";
 import { RedactedSecret } from "./redacted-secret.js";
 
 /**
@@ -131,8 +132,7 @@ const STORE_DIR = ".omega";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const LOCK_FILE = "connect.lock";
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
 const STALE_LOCK_MS = 15_000;
 
 export class InvalidOmegaProfileError extends Error {
@@ -155,23 +155,6 @@ export function validateOmegaProfileEnv(env: NodeJS.ProcessEnv = process.env): s
     throw new InvalidOmegaProfileError(raw);
   }
   return slug;
-}
-
-function readPersistedActiveProfileName(base: string): string {
-  try {
-    const raw = readFileSync(path.join(base, "profiles.json"), "utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const active = (parsed as Record<string, unknown>)["activeName"];
-      if (typeof active === "string") {
-        const slug = profileSlug(active);
-        if (slug !== undefined) return slug;
-      }
-    }
-  } catch {
-    // Missing or unreadable profiles.json falls back to default.
-  }
-  return DEFAULT_PROFILE_NAME;
 }
 
 /**
@@ -220,29 +203,27 @@ export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string
 }
 
 /**
- * The scoped home for a profile: the base home for `default`, else `<base>/profiles/<slug>`.
- * Rejects invalid profile names rather than silently routing to the default profile.
+ * The scoped home for a profile: the base home for `default` (or an unsafe name — fail-safe, never a
+ * traversal), else `<base>/profiles/<slug>`. Pure; both {@link connectHomeDir} and the profile
+ * registry derive scoped paths through it so they always agree with `@omega/core`'s `omegaUserConfigPath`.
  */
 export function profileHomeDir(base: string, name: string): string {
   const slug = profileSlug(name);
-  if (slug === undefined) {
-    throw new InvalidOmegaProfileError(name);
-  }
-  if (slug === DEFAULT_PROFILE_NAME) {
+  if (slug === undefined || slug === DEFAULT_PROFILE_NAME) {
     return base;
   }
   return path.join(base, "profiles", slug);
 }
 
 /**
- * Resolve the machine-global Connect home, SCOPED to `$OMEGA_PROFILE` (validated strictly) or,
- * when unset, to the persisted active profile written by `omega profiles use`.
+ * Resolve the machine-global Connect home, SCOPED to the active profile named by `$OMEGA_PROFILE`.
+ * CLI entrypoints validate `$OMEGA_PROFILE` strictly via {@link validateOmegaProfileEnv}; this
+ * path helper stays fail-safe so it always matches `@omega/core`'s `omegaUserConfigPath`.
  */
 export function connectHomeDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = connectBaseHomeDir(env);
-  const envSlug = validateOmegaProfileEnv(env);
-  const active = envSlug ?? readPersistedActiveProfileName(base);
-  return active === DEFAULT_PROFILE_NAME ? base : path.join(base, "profiles", active);
+  const active = env[OMEGA_PROFILE_ENV]?.trim();
+  return active ? profileHomeDir(base, active) : base;
 }
 
 /** Absolute path to `connect.json` under the Connect home. */
@@ -406,32 +387,10 @@ export class OmegaConnectStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        await handle.writeFile(
-          `${JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() })}\n`,
-          "utf8"
-        );
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        if (await reclaimStaleLock(this.lockFile)) continue;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) {
-      throw new Error(
-        `Timed out acquiring Connect store lock: ${this.lockFile}. If no other omega process is running, remove ${this.lockFile} and retry.`
-      );
-    }
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse symlinks, FIFOs/non-regular files, and group/other-accessible secret files without blocking. */
@@ -484,46 +443,6 @@ export class OmegaConnectStore {
       await handle.close();
     }
   }
-}
-
-function isPidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-async function reclaimStaleLock(lockFile: string): Promise<boolean> {
-  try {
-    const info = await stat(lockFile);
-    const raw = await readFile(lockFile, "utf8").catch(() => "");
-    let pid: number | undefined;
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const rawPid = (parsed as Record<string, unknown>)["pid"];
-        if (typeof rawPid === "number" && Number.isInteger(rawPid) && rawPid > 0) pid = rawPid;
-      }
-    } catch {
-      pid = undefined;
-    }
-    const ageMs = Date.now() - info.mtimeMs;
-    if (pid !== undefined) {
-      if (pid === process.pid || isPidAlive(pid)) return false;
-      await unlink(lockFile).catch(() => undefined);
-      return true;
-    }
-    if (ageMs >= STALE_LOCK_MS) {
-      await unlink(lockFile).catch(() => undefined);
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
 }
 
 function oauthBindingMatches(

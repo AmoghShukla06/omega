@@ -17,7 +17,7 @@
  */
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
-import type { AuthMethodId } from "@omega/core";
+import { withFileLock, type AuthMethodId } from "@omega/core";
 import { OmegaConnectStore, connectHomeDir } from "../connect/store.js";
 import {
   accountHint,
@@ -35,8 +35,7 @@ const STORE_FILE = "providers.json";
 const LOCK_FILE = "providers.lock";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
-const LOCK_RETRY_MS = 10;
-const LOCK_RETRY_COUNT = 500;
+const LOCK_TIMEOUT_MS = 10_000;
 const STALE_LOCK_MS = 15_000;
 
 export const PROVIDER_STORE_VERSION = 2;
@@ -252,10 +251,9 @@ export class OmegaProviderStore {
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(raw) as Record<string, unknown>;
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+    } catch {
       throw new Error(
-        `Could not read ${this.file}: invalid JSON (${detail}). Fix or remove ${this.file} to recover.`
+        `Could not read ${this.file}: invalid JSON. Fix or remove ${this.file} to recover.`
       );
     }
     const extraFields: Record<string, unknown> = {};
@@ -344,32 +342,10 @@ export class OmegaProviderStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    let handle;
-    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
-      try {
-        handle = await open(this.lockFile, "wx", FILE_MODE);
-        await handle.writeFile(
-          `${JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() })}\n`,
-          "utf8"
-        );
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        if (await reclaimStaleProviderLock(this.lockFile)) continue;
-        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
-      }
-    }
-    if (handle === undefined) {
-      throw new Error(
-        `Timed out acquiring provider store lock: ${this.lockFile}. If no other omega process is running, remove ${this.lockFile} and retry.`
-      );
-    }
-    try {
-      return await operation();
-    } finally {
-      await handle.close().catch(() => undefined);
-      await unlink(this.lockFile).catch(() => undefined);
-    }
+    return withFileLock(this.lockFile, operation, {
+      timeoutMs: LOCK_TIMEOUT_MS,
+      staleMs: STALE_LOCK_MS
+    });
   }
 
   /** Fail-closed: refuse a secret file that is group/other-accessible. */
@@ -419,46 +395,6 @@ function withCurrentHints(accounts: readonly ProviderAccount[], secrets: Readonl
   });
 }
 
-
-function isProviderLockPidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-async function reclaimStaleProviderLock(lockFile: string): Promise<boolean> {
-  try {
-    const info = await stat(lockFile);
-    const raw = await readFile(lockFile, "utf8").catch(() => "");
-    let pid: number | undefined;
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const rawPid = (parsed as Record<string, unknown>)["pid"];
-        if (typeof rawPid === "number" && Number.isInteger(rawPid) && rawPid > 0) pid = rawPid;
-      }
-    } catch {
-      pid = undefined;
-    }
-    const ageMs = Date.now() - info.mtimeMs;
-    if (pid !== undefined) {
-      if (pid === process.pid || isProviderLockPidAlive(pid)) return false;
-      await unlink(lockFile).catch(() => undefined);
-      return true;
-    }
-    if (ageMs >= STALE_LOCK_MS) {
-      await unlink(lockFile).catch(() => undefined);
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
 
 // Allocation is distinct from an explicitly authorized replacement. Check every occupied key under providers.lock.
 function unusedProviderAccountId(input: AddAccountInput, current: OnDiskConfig, legacy: LiftedLegacyAccounts): string {

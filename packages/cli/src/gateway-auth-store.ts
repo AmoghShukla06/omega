@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { connectHomeDir } from "./connect/store.js";
 
 export const DEFAULT_GATEWAY_URL = "https://gateway.futureagi.com";
 export const GATEWAY_AUTH_FILENAME = "auth.json";
@@ -50,7 +50,10 @@ export interface PublicGatewayAuthSummary {
 }
 
 export function resolveGatewayAuthDir(env: NodeJS.ProcessEnv = process.env): string {
-  return connectHomeDir(env);
+  const omegaHome = env["OMEGA_HOME"]?.trim();
+  if (omegaHome) return path.resolve(omegaHome);
+  const home = env["HOME"]?.trim() || env["USERPROFILE"]?.trim() || os.homedir();
+  return path.join(path.resolve(home), ".omega");
 }
 
 export function resolveGatewayAuthPath(env: NodeJS.ProcessEnv = process.env): string {

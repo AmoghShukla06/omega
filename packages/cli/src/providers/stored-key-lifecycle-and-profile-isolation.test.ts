@@ -1,33 +1,60 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { OmegaProviderStore } from "./provider-store.js";
+import { authCommand } from "../auth-command.js";
+import { resolveActiveProfileName } from "../chat/profiles.js";
+import { main as cliMain } from "../cli-main.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
+  type ConnectVendor,
   InvalidOmegaProfileError,
   OmegaConnectStore,
   connectHomeDir,
   profileHomeDir,
   validateOmegaProfileEnv,
 } from "../connect/store.js";
-import { RedactedSecret } from "../connect/redacted-secret.js";
-import { createProfile, resolveActiveProfileName, setActiveProfile } from "../chat/profiles.js";
-import {
-  clearGatewayAuth,
-  loadGatewayAuth,
-  resolveGatewayAuthPath,
-  saveGatewayAuth,
-} from "../gateway-auth-store.js";
-import { ensureOmegaUserDataMigrated, scrubConnectBackups } from "../user-data-migration.js";
 import { providersRegistryCommand } from "../models-registry-command.js";
-import { authCommand } from "../auth-command.js";
+import { ensureOmegaUserDataMigrated, scrubConnectBackups } from "../user-data-migration.js";
+import { OmegaProviderStore } from "./provider-store.js";
 
-describe("stored key lifecycle, lock recovery, and profile isolation", () => {
+const CLI_DIST_DIR = path.resolve(import.meta.dirname, "..", "..", "dist");
+
+function runNodeScript(
+  script: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ code: number; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("close", (code) => {
+      resolve({ code: code ?? 1, stderr });
+    });
+  });
+}
+
+describe("stored key lifecycle, lock recovery, and profile validation", () => {
   let root: string;
   let env: NodeJS.ProcessEnv;
 
   beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "omega-signin-pra-"));
+    root = mkdtempSync(path.join(tmpdir(), "omega-stored-keys-"));
     env = { ...process.env, OMEGA_HOME: path.join(root, "home") };
     delete env.OMEGA_PROFILE;
   });
@@ -63,82 +90,220 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
     expect(readFileSync(store.file, "utf8")).not.toContain(secretA);
   });
 
-  it("reclaims stale providers.json.lock from a dead PID or old lockfile and names path on error", async () => {
-    const store = new OmegaProviderStore({ env });
-    mkdirSync(store.dir, { recursive: true, mode: 0o700 });
-    const lockPath = `${store.file}.lock`;
+  it("reclaims stale providers.json.lock and connect.lock from a dead PID or old lockfile", async () => {
+    const providerStore = new OmegaProviderStore({ env });
+    mkdirSync(providerStore.dir, { recursive: true, mode: 0o700 });
+    const providerLock = `${providerStore.file}.lock`;
     writeFileSync(
-      lockPath,
-      JSON.stringify({ pid: 99999999, createdAt: "2020-01-01T00:00:00.000Z" }),
-      { mode: 0o600 }
+      providerLock,
+      JSON.stringify({ pid: 99999999, token: "dead-owner", at: "2020-01-01T00:00:00.000Z" }),
+      { mode: 0o600 },
     );
-    const created = await store.addAccount({
+    const created = await providerStore.addAccount({
       providerId: "openai",
       label: "After dead pid",
       authMethod: "api-key",
-      material: { kind: "api-key", secret: new RedactedSecret("sk-after-dead-pid-1234567890", "test") },
+      material: {
+        kind: "api-key",
+        secret: new RedactedSecret("sk-after-dead-pid-1234567890", "test"),
+      },
     });
     expect(created.id).toBeTruthy();
-    expect(existsSync(lockPath)).toBe(false);
+    expect(existsSync(providerLock)).toBe(false);
 
     // Legacy empty lockfile older than threshold is also reclaimed.
-    writeFileSync(lockPath, "", { mode: 0o600 });
+    writeFileSync(providerLock, "", { mode: 0o600 });
     const oldDate = new Date(Date.now() - 60_000);
-    utimesSync(lockPath, oldDate, oldDate);
-    expect(await store.removeAccount(created.id)).toBe(true);
-    expect(existsSync(lockPath)).toBe(false);
+    utimesSync(providerLock, oldDate, oldDate);
+    expect(await providerStore.removeAccount(created.id)).toBe(true);
+    expect(existsSync(providerLock)).toBe(false);
+
+    // Same recovery for connect.lock (dead PID and legacy old empty lockfile).
+    const connectStore = new OmegaConnectStore({ env });
+    const connectLock = path.join(connectStore.dir, "connect.lock");
+    writeFileSync(
+      connectLock,
+      JSON.stringify({ pid: 99999999, token: "dead-connect", at: "2020-01-01T00:00:00.000Z" }),
+      { mode: 0o600 },
+    );
+    await connectStore.setCredential({
+      vendor: "openai",
+      authMode: "apiKey",
+      secret: new RedactedSecret("sk-connect-dead-pid-1234567890", "test"),
+      source: "manual",
+    });
+    expect(existsSync(connectLock)).toBe(false);
+    expect((await connectStore.load()).credentials.openai?.secret.reveal()).toBe(
+      "sk-connect-dead-pid-1234567890",
+    );
+
+    writeFileSync(connectLock, "", { mode: 0o600 });
+    utimesSync(connectLock, oldDate, oldDate);
+    await connectStore.clearCredential("openai");
+    expect((await connectStore.load()).credentials.openai).toBeUndefined();
+    expect(existsSync(connectLock)).toBe(false);
   });
 
-  it("reports the file path when providers.json contains invalid JSON", async () => {
+  it("loses zero writes when 8 processes contend over a stale providers.lock or connect.lock", async () => {
+    const providerStoreUrl = pathToFileURL(
+      path.join(CLI_DIST_DIR, "providers", "provider-store.js"),
+    ).href;
+    const connectStoreUrl = pathToFileURL(path.join(CLI_DIST_DIR, "connect", "store.js")).href;
+    const secretUrl = pathToFileURL(path.join(CLI_DIST_DIR, "connect", "redacted-secret.js")).href;
+    const omegaHome = env.OMEGA_HOME!;
+    mkdirSync(omegaHome, { recursive: true, mode: 0o700 });
+    const oldDate = new Date(Date.now() - 60_000);
+
+    // 1. providers.json.lock with 8 concurrent child writers
+    const providerLock = path.join(omegaHome, "providers.json.lock");
+    writeFileSync(providerLock, "", { mode: 0o600 });
+    utimesSync(providerLock, oldDate, oldDate);
+    const providerWriters = Array.from({ length: 8 }, (_, idx) => {
+      const script = `
+        import { OmegaProviderStore } from ${JSON.stringify(providerStoreUrl)};
+        import { RedactedSecret } from ${JSON.stringify(secretUrl)};
+        const store = new OmegaProviderStore({ env: process.env });
+        await store.addAccount({
+          providerId: "openai",
+          label: "writer-${idx}",
+          authMethod: "api-key",
+          material: { kind: "api-key", secret: new RedactedSecret("sk-multi-proc-provider-${idx}-1234567890", "test") },
+        });
+      `;
+      return runNodeScript(script, env);
+    });
+    const providerResults = await Promise.all(providerWriters);
+    expect(providerResults.every((r) => r.code === 0)).toBe(true);
+    const providerView = await new OmegaProviderStore({ env }).list();
+    expect(providerView.accounts).toHaveLength(8);
+    expect(new Set(providerView.accounts.map((a) => a.label)).size).toBe(8);
+    expect(existsSync(providerLock)).toBe(false);
+
+    // 2. connect.lock with 8 concurrent child writers across 8 distinct vendors
+    const vendors: readonly ConnectVendor[] = [
+      "openai",
+      "anthropic",
+      "google",
+      "groq",
+      "openrouter",
+      "xai",
+      "deepseek",
+      "mistral",
+    ];
+    const connectLock = path.join(omegaHome, "connect.lock");
+    writeFileSync(connectLock, "", { mode: 0o600 });
+    utimesSync(connectLock, oldDate, oldDate);
+    const connectWriters = vendors.map((vendor, idx) => {
+      const script = `
+        import { OmegaConnectStore } from ${JSON.stringify(connectStoreUrl)};
+        import { RedactedSecret } from ${JSON.stringify(secretUrl)};
+        const store = new OmegaConnectStore({ env: process.env });
+        await store.setCredential({
+          vendor: ${JSON.stringify(vendor)},
+          authMode: "apiKey",
+          secret: new RedactedSecret("sk-multi-proc-connect-${idx}-1234567890", "test"),
+          source: "manual",
+        });
+      `;
+      return runNodeScript(script, env);
+    });
+    const connectResults = await Promise.all(connectWriters);
+    expect(connectResults.every((r) => r.code === 0)).toBe(true);
+    const connectConfig = await new OmegaConnectStore({ env }).load();
+    for (const [idx, vendor] of vendors.entries()) {
+      expect(connectConfig.credentials[vendor]?.secret.reveal()).toBe(
+        `sk-multi-proc-connect-${idx}-1234567890`,
+      );
+    }
+    expect(existsSync(connectLock)).toBe(false);
+  }, 30_000);
+
+  it("reports only the file path without quoting secret contents when providers.json is invalid JSON", async () => {
     const store = new OmegaProviderStore({ env });
     mkdirSync(store.dir, { recursive: true, mode: 0o700 });
-    writeFileSync(store.file, "{not-valid-json", { mode: 0o600 });
-    await expect(store.list()).rejects.toThrow(store.file);
+    writeFileSync(store.file, "{sk-super-secret-value-must-not-appear", { mode: 0o600 });
+    let errMsg = "";
+    try {
+      await store.list();
+    } catch (error) {
+      errMsg = error instanceof Error ? error.message : String(error);
+    }
+    expect(errMsg).toContain(store.file);
+    expect(errMsg).not.toContain("sk-super-secret-value-must-not-appear");
   });
 
-  it("refuses invalid OMEGA_PROFILE instead of silently falling back to default", () => {
+  it("refuses invalid OMEGA_PROFILE in validators and exits with code 2 from cli-main", async () => {
     const badEnv = { ...env, OMEGA_PROFILE: "../../etc" };
     expect(() => validateOmegaProfileEnv(badEnv)).toThrow(InvalidOmegaProfileError);
-    expect(() => connectHomeDir(badEnv)).toThrow(/OMEGA_PROFILE/);
-    expect(() => profileHomeDir(env.OMEGA_HOME!, "../escape")).toThrow(/OMEGA_PROFILE/);
     expect(() => resolveActiveProfileName(badEnv)).toThrow(/OMEGA_PROFILE/);
+    expect(connectHomeDir(badEnv)).toBe(env.OMEGA_HOME);
+    expect(profileHomeDir(env.OMEGA_HOME!, "../escape")).toBe(env.OMEGA_HOME);
+
+    const prevProfile = process.env.OMEGA_PROFILE;
+    const prevHome = process.env.OMEGA_HOME;
+    const prevExitCode = process.exitCode;
+    let capturedStderr = "";
+    const origWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      capturedStderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      process.env.OMEGA_HOME = env.OMEGA_HOME;
+      process.env.OMEGA_PROFILE = "../escape";
+      process.exitCode = undefined;
+      await cliMain(["auth", "status"]);
+      expect(process.exitCode).toBe(2);
+      expect(capturedStderr).toContain("OMEGA_PROFILE");
+    } finally {
+      process.stderr.write = origWrite;
+      if (prevProfile === undefined) delete process.env.OMEGA_PROFILE;
+      else process.env.OMEGA_PROFILE = prevProfile;
+      if (prevHome === undefined) delete process.env.OMEGA_HOME;
+      else process.env.OMEGA_HOME = prevHome;
+      process.exitCode = prevExitCode;
+    }
   });
 
-  it("honors persisted active profile from omega profiles use in connectHomeDir and gateway auth", async () => {
-    createProfile({ name: "work", env });
-    setActiveProfile(env, "work");
-
-    const workHome = path.join(env.OMEGA_HOME!, "profiles", "work");
-    expect(connectHomeDir(env)).toBe(workHome);
-    expect(resolveGatewayAuthPath(env)).toBe(path.join(workHome, "auth.json"));
-
-    // Explicit OMEGA_PROFILE overrides persisted pointer, and logging out in one profile keeps default intact.
-    const defaultEnv = { ...env, OMEGA_PROFILE: "default" };
-    const workEnv = { ...env, OMEGA_PROFILE: "work" };
-    saveGatewayAuth(
-      {
-        gatewayUrl: "https://gateway.example.test",
-        authMode: "api_key",
-        accessToken: "default-gw-token-123",
-        user: { id: "u1", email: "def@example.com", name: "Def" },
-        org: { id: "o1", name: "Org", plan: "pro" },
-      },
-      defaultEnv
+  it("skips auto-migration when running logout or auth logout through cli-main", async () => {
+    const omegaHome = env.OMEGA_HOME!;
+    mkdirSync(omegaHome, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      path.join(omegaHome, "connect.json"),
+      JSON.stringify({
+        credentials: {
+          openai: {
+            authMode: "apiKey",
+            secret: "sk-pre-logout-no-migrate-123456",
+            source: "manual",
+          },
+        },
+      }),
+      { mode: 0o600 },
     );
-    saveGatewayAuth(
-      {
-        gatewayUrl: "https://gateway.example.test",
-        authMode: "api_key",
-        accessToken: "work-gw-token-456",
-        user: { id: "u2", email: "work@example.com", name: "Work" },
-        org: { id: "o2", name: "WorkOrg", plan: "pro" },
-      },
-      workEnv
-    );
-
-    expect(clearGatewayAuth(workEnv)).toBe(true);
-    expect(loadGatewayAuth(workEnv)).toBeUndefined();
-    expect(loadGatewayAuth(defaultEnv)?.accessToken).toBe("default-gw-token-123");
+    const prevProfile = process.env.OMEGA_PROFILE;
+    const prevHome = process.env.OMEGA_HOME;
+    const prevExitCode = process.exitCode;
+    const origOutWrite = process.stdout.write.bind(process.stdout);
+    const origErrWrite = process.stderr.write.bind(process.stderr);
+    process.stdout.write = (() => true) as typeof process.stdout.write;
+    process.stderr.write = (() => true) as typeof process.stderr.write;
+    try {
+      process.env.OMEGA_HOME = omegaHome;
+      delete process.env.OMEGA_PROFILE;
+      process.exitCode = undefined;
+      await cliMain(["auth", "logout", "--openai"]);
+      expect(process.exitCode).toBe(0);
+      expect(existsSync(path.join(omegaHome, "backups"))).toBe(false);
+    } finally {
+      process.stdout.write = origOutWrite;
+      process.stderr.write = origErrWrite;
+      if (prevProfile === undefined) delete process.env.OMEGA_PROFILE;
+      else process.env.OMEGA_PROFILE = prevProfile;
+      if (prevHome === undefined) delete process.env.OMEGA_HOME;
+      else process.env.OMEGA_HOME = prevHome;
+      process.exitCode = prevExitCode;
+    }
   });
 
   it("scrubs pre-upgrade connect.json backups when logging out", async () => {
@@ -152,7 +317,7 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
           openai: { authMode: "apiKey", secret, source: "manual" },
         },
       }),
-      { mode: 0o600 }
+      { mode: 0o600 },
     );
     const mig = await ensureOmegaUserDataMigrated({ env });
     expect(mig.migrated).toBe(true);
@@ -163,7 +328,11 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
     let out = "";
     const code = await authCommand(["logout", "--openai"], {
       env,
-      stdout: { write: (chunk: string) => { out += chunk; } },
+      stdout: {
+        write: (chunk: string) => {
+          out += chunk;
+        },
+      },
       stderr: { write: () => undefined },
     });
     expect(code).toBe(0);
@@ -174,11 +343,13 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
     expect(after.credentials.openai).toBeUndefined();
   });
 
-  it("cleans replaced keys, strips Bearer prefix, validates id before storing, isolates --project defaults, and preserves copied-project keys", async () => {
+  it("cleans replaced keys, strips Bearer prefix, validates id before storing, rolls back on overlay save failure, isolates --project defaults, and preserves copied-project keys", async () => {
     const projectA = path.join(root, "proj-a");
     const projectB = path.join(root, "proj-b");
+    const brokenProject = path.join(root, "proj-broken");
     mkdirSync(projectA, { recursive: true });
     mkdirSync(projectB, { recursive: true });
+    mkdirSync(path.join(brokenProject, ".omega", "models.json"), { recursive: true });
     const store = new OmegaProviderStore({ env });
 
     const runReg = async (args: string[], opts: { cwd?: string; stdin?: string } = {}) => {
@@ -188,25 +359,56 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
         env,
         cwd: opts.cwd ?? projectA,
         store,
-        stdout: { write: (s: string) => { stdout += s; } },
-        stderr: { write: (s: string) => { stderr += s; } },
+        stdout: {
+          write: (s: string) => {
+            stdout += s;
+          },
+        },
+        stderr: {
+          write: (s: string) => {
+            stderr += s;
+          },
+        },
         readStdin: async () => opts.stdin ?? "",
       });
       return { code, stdout, stderr };
     };
 
-    // 1. Invalid provider id refused BEFORE reading/storing a key (RC-344).
+    // 1. Invalid provider id refused before reading/storing a key.
     const badId = await runReg(
-      ["add", "--openai-compatible", "https://api.example.test/v1", "--id", "bad/id!", "--key-stdin"],
-      { stdin: "sk-must-not-be-stored" }
+      [
+        "add",
+        "--openai-compatible",
+        "https://api.example.test/v1",
+        "--id",
+        "bad/id!",
+        "--key-stdin",
+      ],
+      { stdin: "sk-must-not-be-stored" },
     );
     expect(badId.code).toBe(2);
     expect((await store.list()).accounts).toHaveLength(0);
 
-    // 2. Bearer prefix stripped + plaintext storage notice printed (RC-596, RC-593).
+    // 2. When saving the overlay fails, the newly stored account is rolled back.
+    const failedSave = await runReg(
+      [
+        "add",
+        "--openai-compatible",
+        "https://api.example.test/v1",
+        "--id",
+        "rollback-me",
+        "--key-stdin",
+        "--project",
+      ],
+      { cwd: brokenProject, stdin: "sk-must-be-rolled-back-1234567890" },
+    );
+    expect(failedSave.code).toBe(1);
+    expect(await store.accountsFor("rollback-me")).toHaveLength(0);
+
+    // 3. Bearer prefix stripped and plaintext storage notice printed.
     const first = await runReg(
       ["add", "--openai-compatible", "https://api.example.test/v1", "--id", "acme", "--key-stdin"],
-      { stdin: "Bearer sk-acme-key-one-111122223333" }
+      { stdin: "Bearer sk-acme-key-one-111122223333" },
     );
     expect(first.code).toBe(0);
     expect(first.stderr).toContain("Bearer");
@@ -218,29 +420,45 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
     const firstAcctId = accountsAfterFirst[0]!.id;
     const firstSecret = await store.resolveSecret(firstAcctId);
     expect(firstSecret?.kind === "api-key" ? firstSecret.secret.reveal() : "").toBe(
-      "sk-acme-key-one-111122223333"
+      "sk-acme-key-one-111122223333",
     );
 
-    // 3. --replace deletes the old account instead of orphaning it (RC-017).
+    // 4. --replace deletes the old account instead of orphaning it.
     const replaced = await runReg(
-      ["add", "--openai-compatible", "https://api.example.test/v1", "--id", "acme", "--key-stdin", "--replace"],
-      { stdin: "sk-acme-key-two-444455556666" }
+      [
+        "add",
+        "--openai-compatible",
+        "https://api.example.test/v1",
+        "--id",
+        "acme",
+        "--key-stdin",
+        "--replace",
+      ],
+      { stdin: "sk-acme-key-two-444455556666" },
     );
     expect(replaced.code).toBe(0);
     const accountsAfterReplace = await store.accountsFor("acme");
     expect(accountsAfterReplace).toHaveLength(1);
     expect(accountsAfterReplace[0]!.id).not.toBe(firstAcctId);
-    const globalDefaultId = (await store.list()).defaults["acme"];
+    const globalDefaultId = (await store.list()).defaults.acme;
 
-    // 4. --project does not steal global default (RC-320).
+    // 5. --project does not steal global default.
     const projAdd = await runReg(
-      ["add", "--openai-compatible", "https://api.example.test/v1", "--id", "acme", "--key-stdin", "--project"],
-      { cwd: projectA, stdin: "sk-acme-proj-a-777788889999" }
+      [
+        "add",
+        "--openai-compatible",
+        "https://api.example.test/v1",
+        "--id",
+        "acme",
+        "--key-stdin",
+        "--project",
+      ],
+      { cwd: projectA, stdin: "sk-acme-proj-a-777788889999" },
     );
     expect(projAdd.code).toBe(0);
-    expect((await store.list()).defaults["acme"]).toBe(globalDefaultId);
+    expect((await store.list()).defaults.acme).toBe(globalDefaultId);
 
-    // 5. Removing provider in a copied project does NOT delete the original project's stored key (RC-122).
+    // 6. Removing provider in a copied project does not delete the original project's stored key.
     const projAConfig = path.join(projectA, ".omega", "models.json");
     mkdirSync(path.join(projectB, ".omega"), { recursive: true });
     writeFileSync(path.join(projectB, ".omega", "models.json"), readFileSync(projAConfig, "utf8"));
@@ -251,7 +469,7 @@ describe("stored key lifecycle, lock recovery, and profile isolation", () => {
     const projAccountsStillPresent = await store.accountsFor("acme");
     expect(projAccountsStillPresent).toHaveLength(2);
 
-    // Removing in the original project DOES delete its own stored key.
+    // Removing in the original project deletes its own stored key.
     const projARemove = await runReg(["remove", "acme", "--project"], { cwd: projectA });
     expect(projARemove.code).toBe(0);
     expect(projARemove.stdout).toContain("its stored key was deleted");
