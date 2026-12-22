@@ -250,7 +250,8 @@ export function defaultProbeVersion(omegaBin: string, env: NodeJS.ProcessEnv): s
  * chat with the offline echo backend and no input: every published version prints its start screen and exits 0. An
  * entry file cut short can also exit 0, but prints nothing. The chat gets its own omega home and working directory
  * and none of the user's OMEGA_ settings: the new version must not migrate or write the user's data before it has
- * been accepted.
+ * been accepted. A release that fails this can never be installed by an update: scripts/release/release-installer-proof.mjs
+ * runs the same command.
  */
 export function chatStartProblem(omegaBin: string, env: NodeJS.ProcessEnv): string | undefined {
   let scratch: string | undefined;
