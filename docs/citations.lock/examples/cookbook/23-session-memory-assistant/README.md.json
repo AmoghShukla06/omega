@@ -3,19 +3,19 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/23-session-memory-assistant/README.md": {
-      "packages/core/src/contexts.ts:4104-4188": [{ "text": "const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };", "sha": "8c0166a537a0" }],
+      "packages/core/src/contexts.ts:184-259": [{ "text": "if (!memoryPolicy.enabled || memoryPolicy.scopes.length === 0) {", "sha": "235b0fda30c0" }],
       "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
       "packages/core/src/framework.ts:7665-7667": [{ "text": "let hash = 0xcbf29ce484222325n;", "sha": "55ec635e5103" }],
       "packages/core/src/framework.ts:7677-7688": [{ "text": "if (Array.isArray(value)) {", "sha": "2d0685c8bfe9" }],
       "packages/core/src/framework.ts:8576-8584": [{ "text": "}", "sha": "05be8d7ac495" }],
-      "packages/core/src/runtime.ts:10654-10660": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
-      "packages/core/src/runtime.ts:2752": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
-      "packages/core/src/runtime.ts:9715-9768": [{ "text": "turn,", "sha": "f17967176139" }],
+      "packages/core/src/runtime.ts:10782-10788": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
+      "packages/core/src/runtime.ts:2754": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "e97f44f9a67d" }],
+      "packages/core/src/runtime.ts:9717-9770": [{ "text": "turn,", "sha": "f17967176139" }],
       "packages/memory/src/memory-embedding-default.ts:106-109": [{ "text": "export function resolveDefaultMemoryEmbedder(): MemoryEmbedder | undefined {", "sha": "b72c9039c95d" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
-      "packages/memory/src/stores/memory.ts:13201-13211": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
-      "packages/memory/src/stores/memory.ts:325-336": [{ "text": "* The most records one search scores from each of its three candidate lists once the query admits more than this many:", "sha": "3c5fee85d044" }],
-      "packages/memory/src/stores/memory.ts:5672-5697": [{ "text": "readonly score: number;", "sha": "f79b0e754efd" }],
+      "packages/memory/src/stores/memory.ts:13239-13249": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],
+      "packages/memory/src/stores/memory.ts:358-369": [{ "text": "/**", "sha": "ab4fe4b66cc8" }],
+      "packages/memory/src/stores/memory.ts:5679-5704": [{ "text": "readonly score: number;", "sha": "f79b0e754efd" }],
       "packages/memory/src/types.ts:88-89": [{ "text": "/** Pin an editable block that the agent updates with `update_working_memory`, kept per session (`session`) or per user (`user`) for later runs of the same agent; an enabled policy whose `scopes` list `session` gets a session block by default, and `false` turns it off. The block's `scope` must also be in `scopes`: otherwise the run gets no working-memory block and no update tool, without an error. `validateAgentSpec` warns at `$.memory.workingMemory` only when memory is enabled and an explicit `workingMemory` object names a scope missing from `scopes`. An agent update longer than the block's `limit`, or 8,000 characters when the block sets none, is refused; an operator changes the cap per block with the block API's `limit`. */", "sha": "e05718e5effd" }]
     }
   }

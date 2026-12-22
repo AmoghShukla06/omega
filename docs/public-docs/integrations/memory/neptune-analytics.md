@@ -236,7 +236,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neptune-analytics.ts:357-359`, and `putExact` is `packages/memory/src/backends/memory-neptune-analytics.ts:363-376`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neptune-analytics.ts:357-359`, and `putExact` is `packages/memory/src/backends/memory-neptune-analytics.ts:363-376`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:285-294`).
 
 </details>
 
@@ -280,7 +280,7 @@ Leave `recallCandidateLimit` unset: it does not cap the records this store score
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-neptune-analytics.ts:357-359`, `packages/memory/src/backends/memory-neptune-analytics.ts:401-419`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-neptune-analytics.ts:357-359`, `packages/memory/src/backends/memory-neptune-analytics.ts:401-419`.
 
 </details>
 
@@ -529,7 +529,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The client options are `packages/memory/src/backends/memory-neptune-analytics.ts:104-127` and the store options `packages/memory/src/backends/memory-neptune-analytics.ts:216-250`. `open` refuses a missing transport and `"ann"` without `vectorDimensions` at `packages/memory/src/backends/memory-neptune-analytics.ts:306-316`. `indexVectors` writes index embeddings only in ANN mode and at the right length at `packages/memory/src/backends/memory-neptune-analytics.ts:474-493`, and skips degraded vectors at `packages/memory/src/backends/memory-neptune-analytics.ts:467-471`. The ANN candidates are filtered to the partition, space and admitted set at `packages/memory/src/backends/memory-neptune-analytics.ts:511-518`. The constructor reads `partition`, `retrievalMode`, `annLimit`, `vectorDimensions`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-neptune-analytics.ts:276-302`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-neptune-analytics.ts:358`, `packages/memory/src/stores/memory.ts:11121-11129`); `close` calls the client's `close` at `packages/memory/src/backends/memory-neptune-analytics.ts:548-550`.
+The client options are `packages/memory/src/backends/memory-neptune-analytics.ts:104-127` and the store options `packages/memory/src/backends/memory-neptune-analytics.ts:216-250`. `open` refuses a missing transport and `"ann"` without `vectorDimensions` at `packages/memory/src/backends/memory-neptune-analytics.ts:306-316`. `indexVectors` writes index embeddings only in ANN mode and at the right length at `packages/memory/src/backends/memory-neptune-analytics.ts:474-493`, and skips degraded vectors at `packages/memory/src/backends/memory-neptune-analytics.ts:467-471`. The ANN candidates are filtered to the partition, space and admitted set at `packages/memory/src/backends/memory-neptune-analytics.ts:511-518`. The constructor reads `partition`, `retrievalMode`, `annLimit`, `vectorDimensions`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-neptune-analytics.ts:276-302`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-neptune-analytics.ts:358`, `packages/memory/src/stores/memory.ts:11128-11136`); `close` calls the client's `close` at `packages/memory/src/backends/memory-neptune-analytics.ts:548-550`.
 
 </details>
 

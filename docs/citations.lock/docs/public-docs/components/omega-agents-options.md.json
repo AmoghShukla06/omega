@@ -32,8 +32,8 @@
       "packages/agent-harness/src/agents/create.ts:73-75": [{ "text": "const sessionToolLimit = Object.hasOwn(options, \"maxSessionToolCalls\") ? options.maxSessionToolCalls : undefined;", "sha": "3e8bb4f1a168" }],
       "packages/agent-harness/src/agents/create.ts:86-88": [{ "text": "const explicitDelegated = Object.hasOwn(options, \"delegatedApprovals\") ? options.delegatedApprovals : undefined;", "sha": "8b4ed8228ecd" }],
       "packages/agent-harness/src/agents/decision-types.ts:12-17": [{ "text": "/**", "sha": "d2dc31d4ca55" }],
-      "packages/agent-harness/src/agents/mcp.ts:128-131": [{ "text": "const recording: McpClient = { listTools: async () => (listed = await client.listTools()) as Awaited<ReturnType<McpClient[\"listTools\"]>>,", "sha": "16b2edff20c9" }],
-      "packages/agent-harness/src/agents/mcp.ts:61-67": [{ "text": "const defer: unknown = Object.hasOwn(server, \"deferLoading\") ? server.deferLoading : undefined;", "sha": "b1adbe816b1b" }],
+      "packages/agent-harness/src/agents/mcp.ts:143-146": [{ "text": "const recording: McpClient = { listTools: async () => (listed = await client.listTools()) as Awaited<ReturnType<McpClient[\"listTools\"]>>,", "sha": "16b2edff20c9" }],
+      "packages/agent-harness/src/agents/mcp.ts:76-82": [{ "text": "const defer: unknown = Object.hasOwn(server, \"deferLoading\") ? server.deferLoading : undefined;", "sha": "b1adbe816b1b" }],
       "packages/agent-harness/src/agents/memory-options.ts:125-153": [{ "text": "export function resolveMemoryOptions(options: MemoryOptionsInput | false | undefined): ResolvedMemory | undefined {", "sha": "13a53298fbea" }],
       "packages/agent-harness/src/agents/memory-options.ts:156-175": [{ "text": "/** Hard ceiling on the per-intent recall window, whatever a retrieval plan asks for (LMS-1). */", "sha": "9ee74a709ca2" }],
       "packages/agent-harness/src/agents/memory.ts:195-208": [{ "text": "async recall(query: string, limit: number, maxChars: number, auto = false,", "sha": "fa31aafb5573" }],
@@ -57,7 +57,7 @@
       "packages/core/src/models.ts:5222-5227": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1449": [{ "text": "return repaired.map(fenceProgressSummary);", "sha": "a394508285f2" }],
       "packages/core/src/runtime-context-manager.ts:1465-1469": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9315-9323": [{ "text": ");", "sha": "25fdd30b0747" }]
+      "packages/core/src/runtime.ts:9317-9325": [{ "text": ");", "sha": "25fdd30b0747" }]
     }
   }
 }
