@@ -195,7 +195,8 @@ describe("a request that got no answer says why (real fetch, loopback only)", ()
     samePort = await listen(createServer((_request, response) => response.writeHead(302, { location: `http://127.0.0.2:${samePort}/x` }).end()));
     const cases: readonly (readonly [port: number, reason: RegExp])[] = [
       [await redirectTo(`http://127.0.0.1:${dead}/x`), new RegExp(`^a redirect led to 127\\.0\\.0\\.1:${dead}; 127\\.0\\.0\\.1:${dead} refused the connection \\(ECONNREFUSED\\)$`)],
-      [samePort, new RegExp(`^a redirect led to 127\\.0\\.0\\.2:${samePort}; 127\\.0\\.0\\.2:${samePort} refused the connection \\(ECONNREFUSED\\)$`)],
+      // Only Linux answers for all of 127.0.0.0/8; on macOS a connection to 127.0.0.2 hangs.
+      ...(process.platform === "linux" ? [[samePort, new RegExp(`^a redirect led to 127\\.0\\.0\\.2:${samePort}; 127\\.0\\.0\\.2:${samePort} refused the connection \\(ECONNREFUSED\\)$`)] as const] : []),
       [await redirectTo("https://nope.invalid/x?token=not-for-the-terminal"), /^a redirect led to nope\.invalid; the DNS lookup for nope\.invalid failed \(E\w+\)$/],
       [await redirectTo(`https://127.0.0.1:${tls}/x`), new RegExp(`^a redirect led to 127\\.0\\.0\\.1:${tls}; the TLS handshake with 127\\.0\\.0\\.1:${tls} failed \\(DEPTH_ZERO_SELF_SIGNED_CERT\\).* NODE_EXTRA_CA_CERTS `)]
     ];
