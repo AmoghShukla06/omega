@@ -20,8 +20,13 @@ function setup(honorsMaxOutputTokens: boolean) {
     honorsMaxOutputTokens,
     fetch: async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      const response = { id: "resp_1", model: "gpt-5.5", status: "completed", output_text: "Hello.", output: [] };
-      return new Response(`data: ${JSON.stringify({ type: "response.completed", response })}\n\n`, {
+      const message = { id: "msg_1", type: "message", role: "assistant", content: [{ type: "output_text", text: "Hello." }] };
+      const response = { id: "resp_1", model: "gpt-5.5", status: "completed", output: [message] };
+      const events = [
+        { type: "response.output_text.delta", item_id: "msg_1", output_index: 0, content_index: 0, delta: "Hello." },
+        { type: "response.completed", response }
+      ];
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
         headers: { "content-type": "text/event-stream" }
       });
     }
