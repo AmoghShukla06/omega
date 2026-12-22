@@ -64,6 +64,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   setModelRegistryProjectRoot(undefined);
   resetModelRegistryCache();
   rmSync(root, { recursive: true, force: true });
@@ -92,6 +93,8 @@ async function launch(
       },
     );
   }) as typeof fetch;
+  // One of Omega's own vendors is called with the global fetch, not the one handed in: stub both, so no test leaves here.
+  vi.stubGlobal("fetch", fetchStub);
   const started = await resolveChatStartupRuntime(args, {
     env,
     workspace: project,
