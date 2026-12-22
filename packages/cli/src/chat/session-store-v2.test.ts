@@ -392,6 +392,16 @@ describe("peekChatSessionRecords (read-only listing)", () => {
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it("reports a legacy store it cannot parse, and nothing for a store that is not there", async () => {
+    let unreadable = 0;
+    expect(await peekChatSessionRecords(legacyPath, () => { unreadable += 1; })).toEqual([]);
+    expect(unreadable).toBe(0);
+    await mkdir(path.dirname(legacyPath), { recursive: true });
+    await writeFile(legacyPath, "[{\"id\":");
+    expect(await peekChatSessionRecords(legacyPath, () => { unreadable += 1; })).toEqual([]);
+    expect(unreadable).toBe(1);
+  });
+
   it("reads a missing folder as empty without creating it", async () => {
     const gone = path.join(dir, "deleted-workspace");
     expect(await peekChatSessions([], gone)).toEqual([]);
@@ -417,7 +427,9 @@ describe("peekChatSessionRecords (read-only listing)", () => {
     const expected = (await store.list()).map((record) => record.id);
     await writeFile(path.join(v2Paths(legacyPath).records, "broken.json"), "{not json");
     const before = await tree(dir);
-    expect((await peekChatSessionRecords(legacyPath)).map((record) => record.id)).toEqual(expected);
+    let unreadable = 0;
+    expect((await peekChatSessionRecords(legacyPath, () => { unreadable += 1; })).map((record) => record.id)).toEqual(expected);
+    expect(unreadable).toBe(1);
     expect(await tree(dir)).toEqual(before);
   });
 });

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11599,6 +11599,30 @@ describe("chatCommand (X7 /init + command palette)", () => {
     ]));
     expect(provider.lastUserInput).toBe("first persistent turn");
   });
+
+  it("runs no turn for a --continue word when a saved session cannot be read and no title matches", async () => {
+    const provider = new InputCapturingProvider();
+    const launch = async (args: readonly string[], lines: string[] = ["/exit"]) => {
+      const out = capture();
+      const code = await chatCommand(["--model", "fixture-capture", ...args], {
+        stdout: out.stdout, isTty: false, provider, workspace, memory: new InMemoryMemoryStore(), stdin: scriptedLines(lines)
+      });
+      return { code, text: out.text() };
+    };
+    await launch(["--session", "readable"], ["hello there", "/title docs", "/exit"]);
+    await launch(["--session", "broken"], ["hello again", "/title parser fix", "/exit"]);
+    const records = path.join(workspace, ".omega", "chat-sessions.v2", "records");
+    const file = readdirSync(records).map((name) => path.join(records, name)).find((name) => readFileSync(name, "utf8").includes("parser fix"))!;
+    writeFileSync(file, readFileSync(file, "utf8").slice(0, 200), "utf8");
+    provider.lastUserInput = "";
+    const lost = await launch(["--continue", "parser fix"]);
+    expect(lost.text).toContain("1 saved session could not be read, so it may be a session title or a prompt. No turn ran.");
+    expect(lost.code).toBe(1);
+    expect(provider.lastUserInput).toBe("");
+    // A title that can be read still reopens its session.
+    expect((await launch(["--continue", "docs"])).text).toContain("session readable");
+    expect(provider.lastUserInput).toBe("");
+  }, 60_000);
 
   it("--continue opens the newest session, resolves titles, and lists candidates on ambiguity (W1-12)", async () => {
     const store = new InMemoryDurableRunStore();

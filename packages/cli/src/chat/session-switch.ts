@@ -306,13 +306,14 @@ export type ChatContinueWordChoice =
 /**
  * Whether the word after a bare `--continue` names a session: only when it is the whole prompt and exactly one
  * session's title (letter case aside). It is refused when several sessions have that title, when more prompt words
- * follow it, and when the sessions could not be read (`rows` undefined). A part of a title is a prompt.
+ * follow it, and when no title matches but some sessions could not be read (`unreadable`, or `rows` undefined). A part of a title is a prompt.
  */
-export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, prompt: string): ChatContinueWordChoice {
+export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] | undefined, word: string, prompt: string, unreadable = 0): ChatContinueWordChoice {
   const refused = (reason: Extract<ChatContinueWordChoice, { kind: "refused" }>["reason"], detail: string): ChatContinueWordChoice =>
     ({ kind: "refused", word, reason, detail, prompt });
   if (rows === undefined) return refused("sessions_unreadable", "the saved sessions could not be read, so it may be a session title or a prompt");
   const same = rows.filter((row) => row.title?.trim().toLowerCase() === word.toLowerCase());
+  if (same.length === 0 && unreadable > 0) return refused("sessions_unreadable", `${unreadable} saved session${unreadable === 1 ? "" : "s"} could not be read, so it may be a session title or a prompt`);
   if (same.length === 0) return { kind: "prompt" };
   if (same.length > 1) return refused("ambiguous_title", `${same.length} saved sessions have this title: ${same.map((row) => row.id).join(", ")}`);
   if (prompt !== word) return refused("title_or_prompt", `it is the title of session ${same[0]!.id}, and more words follow it`);

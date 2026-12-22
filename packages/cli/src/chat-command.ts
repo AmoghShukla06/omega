@@ -3573,9 +3573,9 @@ async function resolveContinueSessionArgs(
 }
 
 /** The saved sessions `--continue` chooses from: this project's and this user's. Throws when the store cannot be read. */
-async function continueSessionSummaries(args: readonly string[], io: ChatCommandIo): Promise<ReturnType<typeof chatSessionSummaries>> {
+async function continueSessionSummaries(args: readonly string[], io: ChatCommandIo, onUnreadable?: () => void): Promise<ReturnType<typeof chatSessionSummaries>> {
   const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
-  const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env);
+  const records = io.sessionStore !== undefined ? await io.sessionStore.list() : await peekChatSessions(args, workspaceRoot, io.env ?? process.env, onUnreadable);
   return chatSessionSummaries(records, resolveProjectId(args, workspaceRoot), "", resolveChatUserId(args));
 }
 
@@ -3589,11 +3589,11 @@ async function resolveContinueWord(
 ): Promise<{ readonly args: readonly string[]; readonly exitCode?: number }> {
   const word = chatContinueWord(args);
   if (word === undefined || parseChatContinueFlag(args).title !== undefined || valueAfter(args, "--session") !== undefined) return { args };
-  let summaries: ReturnType<typeof chatSessionSummaries> | undefined;
+  let summaries: ReturnType<typeof chatSessionSummaries> | undefined; let unreadable = 0;
   try {
-    summaries = await continueSessionSummaries(args, io);
+    summaries = await continueSessionSummaries(args, io, () => { unreadable += 1; });
   } catch { /* reported below: whether the word is a title is not known */ }
-  const choice = resolveContinueWordAsTitle(summaries, word, chatPromptArgument(args)?.text ?? word);
+  const choice = resolveContinueWordAsTitle(summaries, word, chatPromptArgument(args)?.text ?? word, unreadable);
   if (choice.kind === "prompt") return { args };
   const json = hasFlag(args, "--json");
   if (choice.kind === "refused") {

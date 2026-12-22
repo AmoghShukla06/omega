@@ -889,9 +889,9 @@ export function openChatSessionStore(
 export function peekChatSessions(
   args: readonly string[],
   workspaceRoot: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env, onUnreadable?: () => void
 ): Promise<DurableRunRecord[]> {
-  return peekChatSessionRecords(resolveSessionStorePath(args, workspaceRoot, env));
+  return peekChatSessionRecords(resolveSessionStorePath(args, workspaceRoot, env), onUnreadable);
 }
 
 /** Usage reported by a remote session, when the server includes it in a list or detail response. */
