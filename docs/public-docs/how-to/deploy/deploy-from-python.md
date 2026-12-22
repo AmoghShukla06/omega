@@ -17,7 +17,7 @@ Create, read and roll back deployments from Python, and choose their region, wit
 
 ## Before you start
 
-- Python 3.10 or newer with the client installed: `pip install omega-client`, or `pip install ./sdks/python/omega_client` from a checkout.
+- Python 3.10 or newer with the client installed from a checkout: `pip install ./sdks/python/omega_client`. From PyPI, use `omega-client` after 1.9.0; older versions do not apply all the upload rules below, so do not deploy a folder with them.
 - A control plane URL and workspace token, read here from `CONTROL_PLANE` and `OMEGA_CONTROL_PLANE_TOKEN`.
 - A project folder that `omega deploy` accepts.
 
@@ -177,16 +177,15 @@ The test runs these functions, with no key, against a local stand-in control pla
 node scripts/docs/run-snippets.mjs --only deploy-from-python
 ```
 
-On your control plane, `show_deployments` lists the deployment as `live` once `deploy_folder` returns.
+`show_deployments` lists the deployment as `live` once `deploy_folder` returns.
 
 ## Limits
 
 > [!WARNING]
 > **Limits.**
-> - A published `omega-client` can be older than this page; the checkout matches it.
 > - Archive bytes can differ from the JavaScript bundler's; `content_sha256` matches, and keys use it.
 > - Nothing is retried, including after a timeout, `Retry-After` or `wrong_region`.
-> - Endpoints come only from `OMEGA_DEPLOY_REGION_ENDPOINTS`; views do not show a deployment's region.
+> - Views do not show a deployment's region.
 > - Synchronous; no health or token rotation.
 
 ## If something goes wrong
