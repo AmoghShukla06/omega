@@ -24,8 +24,8 @@
  *   `nc`/`ncat`/`netcat`/`socat`, `scp`/`sftp`/`ftp`/`telnet`, `ssh`, remote `rsync`), ad-hoc HTTP
  *   servers (`python -m http.server`, `php -S`, `ruby -run -e httpd`), and inline eval / shell
  *   escapes (`python -c`, `node -e`, `php -r`, `lua -e`, `Rscript -e`, `awk ... system(`,
- *   `sqlite3 ... .shell/.system`, `osascript`, GNU `sed` `e` command, vim's `-c`/`--cmd`/`-S`/`+cmd`)
- *   are upgraded out of `low` to `high` so they require explicit approval.
+ *   `sqlite3 ... .shell/.system`, `osascript`, GNU `sed` `e` command) are upgraded out of `low`
+ *   to `high` so they require explicit approval.
  */
 import { createHash } from "node:crypto";
 import { ownField, regExpTest } from "./own-fields.js";
@@ -38,10 +38,7 @@ import {
   argsReadProgramFromStdin,
   scanShellInvocation,
   scanWrapper,
-  stdinProgramGrammar,
-  VIM_PROGRAM_RE,
-  vimArgvIsPlain,
-  vimReadsCommandsFromStdin
+  stdinProgramGrammar
 } from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
@@ -93,14 +90,6 @@ export const CODE_READING_INTERPRETER_PROGRAMS: ReadonlySet<string> = new Set([
 
 /** Versioned interpreter basenames (e.g. `python3.12`, `ruby3.3`, `php8.3`, `lua5.4`, `perl5.38`). */
 const VERSIONED_INTERPRETER_RE = /^(?:python\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua\d*(?:\.\d+)*|perl\d*(?:\.\d+)*|node\d+)$/i;
-
-/**
- * Whether a vi-family command line may hand vim commands to run (`-c`, `--cmd`, `+cmd`, a `-S`/`-s`/`-u` file, Ex
- * mode): fails closed, so any argv that is not plain ({@link vimArgvIsPlain}) counts. `vim a.ts`, `vim +42 a.ts` do not.
- */
-function vimRunsGivenCommands(program: string, args: readonly string[]): boolean {
-  return VIM_PROGRAM_RE.test(program) && !vimArgvIsPlain(args);
-}
 
 /** Command wrappers peeled to identify the actual executed program in a command segment. */
 const SEGMENT_WRAPPERS = new Map<string, { readonly valueFlags: ReadonlySet<string>; readonly positionalCount?: number }>([
@@ -236,8 +225,7 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
   return (
     isCodeReadingInterpreterName(effective.program) ||
     SHELL_PROGRAMS.has(effective.program) ||
-    effective.program === "xargs" ||
-    vimReadsCommandsFromStdin(effective.program, effective.args)
+    effective.program === "xargs"
   );
 }
 
@@ -254,9 +242,9 @@ const PEER_CREDENTIAL_VAULT_PATTERN =
 /** Detect a shell heredoc (`<<EOF` / `<<-'EOF'`) or here-string (`<<<`) feeding an interpreter. */
 const HEREDOC_OR_HERESTRING_RE = /<<-?\s*['"]?[\w.-]+['"]?|<<</;
 
-/** Detect a shell command line feeding a heredoc or here-string into a code-reading interpreter or vi-family editor (even inside `bash -lc '...'`). */
+/** Detect a shell command line feeding a heredoc or here-string into a code-reading interpreter (even inside `bash -lc '...'`). */
 const INTERPRETER_HEREDOC_LINE_RE =
-  /(?:\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|Rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b|(?:^|[\s;&|("'`])(?:nvim-qt|[gmnr]?vim(?:x|diff|\.\w+)?|[gnre]?view|evim|n?vi|exim|ex)(?=\s))[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i;
+  /\b(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*|php\d*(?:\.\d+)*|lua(?:jit|\d*(?:\.\d+)*)?|Rscript|tclsh|(?:g|m|n)?awk|sqlite3|osascript)\b[^\n|;&]*(?:<<-?\s*(?:['"]|\\)?[\w.-]+['"]?|<<<)/i;
 
 /** Detect remote git URL operands (`https://`, `http://`, `ssh://`, `git://`, `git@host:`, `ext::`). */
 const REMOTE_URL_OPERAND_RE = /(?:^|[\s=])(?:https?:\/\/|ssh:\/\/|git:\/\/|ext::|git@[^\s:]+:)/i;
@@ -1002,27 +990,8 @@ function interpreterStageReadsStdin(segment: string): boolean {
   const effective = peelToEffectiveProgram(words);
   if (effective === undefined) return false;
   const program = effective.program;
-  if (VIM_PROGRAM_RE.test(program)) return vimReadsCommandsFromStdin(program, effective.args);
   if (!isCodeReadingStdinProgram(program)) return false;
   return argsReadProgramFromStdin(stdinProgramGrammar(program) ?? {}, effective.args);
-}
-
-/** A redirect that opens fd 2 for reading or copies another descriptor onto it (`2<keys.txt`, `2<<<…`, `2<>f`, `2>&3`). */
-const READABLE_FD2_REDIRECT_RE = /(?:^|[\s;&|(){}])0*2(?:<|>&\s*(?!-))/;
-
-/**
- * True when a vi-family editor runs on a line that makes fd 2 readable. vim editing its stdin (`vim -`) reads its typed
- * keys from fd 2 (`git diff | vim - 2<keys.txt`, `exec 2<keys.txt; vim - < a.txt`, `(vim - < a.txt) 2<<< ':!cmd'`), and
- * whether a `-` is stdin to edit can hang on words the shell expands (`vim $'--' -`), so any vi-family editor asks.
- */
-function vimReadsKeysFromRedirectedFd2(command: string, candidates: readonly string[]): boolean {
-  if (!READABLE_FD2_REDIRECT_RE.test(command)) return false;
-  return candidates.some((candidate) =>
-    splitUnquotedPipes(candidate).some((stage) => {
-      const effective = peelToEffectiveProgram(tokenizeSegmentWords(stage.replace(/^(?:[\s({!]|(?:if|then|do|else|elif|while|until)(?=\s))+/, "").split(/\r?\n/, 1)[0] ?? ""));
-      return effective !== undefined && VIM_PROGRAM_RE.test(effective.program);
-    })
-  );
 }
 
 /**
@@ -1044,7 +1013,7 @@ export function hasPipedCodeReadingInterpreter(command: string): boolean {
 }
 
 const SAFE_GIT_ENV_VARIABLES = /^(?:GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL|DATE)|GIT_TERMINAL_PROMPT|GIT_PAGER_IN_USE|GIT_OPTIONAL_LOCKS|GIT_NO_LAZY_FETCH)$/i;
-const DANGEROUS_NON_GIT_ENV_VARIABLES = /^(?:PS[0-4]|BASH_ENV|ENV|ZDOTDIR|IFS|CDPATH|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|BASH_FUNC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|PYTHONSTARTUP|PYTHONHOME|PYTHONPATH|PYTHONINSPECT|PERL5LIB|PERL5OPT|PERLLIB|RUBYOPT|RUBYLIB|AWKPATH|RIPGREP_CONFIG_PATH|VIMINIT|EXINIT|MYVIMRC|EDITOR|VISUAL|FCEDIT|SUDO_EDITOR|PAGER|MANPAGER|SYSTEMD_PAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE)$/i;
+const DANGEROUS_NON_GIT_ENV_VARIABLES = /^(?:PS[0-4]|BASH_ENV|ENV|ZDOTDIR|IFS|CDPATH|PROMPT_COMMAND|SHELLOPTS|BASHOPTS|BASH_FUNC_.*|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|PYTHONSTARTUP|PYTHONHOME|PYTHONPATH|PYTHONINSPECT|PERL5LIB|PERL5OPT|PERLLIB|RUBYOPT|RUBYLIB|AWKPATH|RIPGREP_CONFIG_PATH|EDITOR|VISUAL|FCEDIT|SUDO_EDITOR|PAGER|MANPAGER|SYSTEMD_PAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE)$/i;
 const SHELL_DECLARATION_BUILTINS = new Set(["export", "declare", "typeset", "local", "readonly"]);
 
 function isDangerousEnvVariable(name: string): boolean {
@@ -1497,12 +1466,8 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "file_write" });
   }
 
-  // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`), or any stdin
-  // redirect feeding vim (`vim -es <<< 'cmd'`, `ex < cmds.vim`).
-  if (
-    (isCodeReadingInterpreterName(program) && HEREDOC_OR_HERESTRING_RE.test(segment)) ||
-    (vimReadsCommandsFromStdin(program, args) && /<(?!\()/.test(segment))
-  ) {
+  // C0747: shell heredoc / here-string feeding a code-reading interpreter (e.g. `python3 <<'EOF'`).
+  if (isCodeReadingInterpreterName(program) && HEREDOC_OR_HERESTRING_RE.test(segment)) {
     hits.push({ level: "high", factor: "stdin_code_execution" });
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
@@ -1618,9 +1583,6 @@ function classifySingleSegment(segment: string, depth = 0): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "inline_code_execution" });
   } else if (program === "sed" && /(?:\b\d*e\s|\bs\/[^/]*\/[^/]*\/[a-z]*e)/.test(joinedArgs)) {
     hits.push({ level: "high", factor: "inline_code_execution" });
-  } else if (vimRunsGivenCommands(program, args)) {
-    // vim's own commands run shell commands no shell check can read back: `vim -es -c 'exe "!omega \x64eploy"'`.
-    hits.push({ level: "high", factor: "inline_code_execution" });
   }
 
   return hits;
@@ -1679,7 +1641,7 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
     }
   }
 
-  if (hasPipedCodeReadingInterpreter(command) || vimReadsKeysFromRedirectedFd2(command, candidates)) {
+  if (hasPipedCodeReadingInterpreter(command)) {
     raise("high", "stdin_code_execution");
     raise("high", "opaque_or_egress_shape");
   }

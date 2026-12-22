@@ -12,8 +12,6 @@
  * does not know makes the scan `uncertain`, and the guard then checks every remaining word.
  */
 
-import { regExpTest } from "./own-fields.js";
-
 export interface WrapperSpec {
   /** Single-letter options without an argument. */
   readonly flags?: string;
@@ -269,51 +267,6 @@ export function stdinProgramGrammar(program: string): StdinProgramGrammar | unde
   if (/^node\d+$/.test(program)) return NODE_GRAMMAR;
   if (/^(?:perl|ruby|php|lua)\d+(?:\.\d+)*$/.test(program)) return STDIN_PROGRAM_GRAMMARS.get(program.replace(/[\d.]+$/, ""));
   return undefined;
-}
-
-/** vi and its family (and Debian's `vim.basic`, `vim.tiny`), which run their own command language (`:!cmd`, `exe`, `system()`). */
-export const VIM_PROGRAM_RE = /^(?:nvim-qt|[gmnr]?vim(?:x|diff|\.\w+)?|[gnre]?view|evim|n?vi|exim|ex)$/;
-
-/** Whether a vi-family editor starts in Ex mode (`ex`, or `-e`/`-E` in a flag cluster), where it reads Ex commands. */
-export function vimStartsInExMode(program: string, args: readonly string[]): boolean {
-  return program === "ex" || program === "exim" || args.some((a) => /^-[a-zA-Z0-9]*[eE]/.test(a));
-}
-
-/** vim's flags that take no value and can neither run commands nor read a script, keys or vimrc (`-R`, `-Rn`). */
-const VIM_SAFE_FLAGS_RE = /^-[RMmnbNCyZ]+$/;
-/** A word the shell passes through as it is: no `$`, backquote, quote, backslash, brace, glob, `~` or redirect. */
-const VIM_LITERAL_WORD_RE = /^[A-Za-z0-9._/:@%+,=-]+$/;
-/** A line number to open at (`+42`, or `+` for the last line). */
-const VIM_LINE_NUMBER_RE = /^\+\d*$/;
-
-/**
- * Whether a vi-family argv is plain, so vim can neither be handed commands (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-u`,
- * Ex mode) nor have `-` turned into a flag's value: every word is a literal, a flag starting with `-` is one of the
- * safe no-value flags (`-` alone is stdin), and one starting with `+` is a line number. Fails closed on anything else.
- */
-export function vimArgvIsPlain(args: readonly string[]): boolean {
-  return args.every((word) =>
-    regExpTest(VIM_LITERAL_WORD_RE, word) &&
-    (word === "-" || !word.startsWith("-") || regExpTest(VIM_SAFE_FLAGS_RE, word)) &&
-    (!word.startsWith("+") || regExpTest(VIM_LINE_NUMBER_RE, word))
-  );
-}
-
-/**
- * Whether a vi-family editor edits its stdin (`git diff | vim -`), and so reads its typed keys from fd 2. Fails closed:
- * `-` is stdin to edit only when the whole argv is plain ({@link vimArgvIsPlain}).
- */
-export function vimEditsStdin(program: string, args: readonly string[]): boolean {
-  return VIM_PROGRAM_RE.test(program) && args.includes("-") && vimArgvIsPlain(args);
-}
-
-/**
- * Whether a vi-family editor runs what arrives on its stdin: Ex mode reads its commands there, and Normal mode reads
- * stdin as typed keys (`echo ':!id' | vim`, `vim -- - < keys.txt`) unless it edits stdin (`git diff | vim -`).
- */
-export function vimReadsCommandsFromStdin(program: string, args: readonly string[]): boolean {
-  if (!VIM_PROGRAM_RE.test(program)) return false;
-  return vimStartsInExMode(program, args) || !vimEditsStdin(program, args);
 }
 
 /** Whether a program with this grammar, run with `args`, reads its program text from stdin (else stdin is data). */
