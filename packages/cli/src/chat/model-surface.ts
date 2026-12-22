@@ -15,7 +15,7 @@ import {
   type ChatProviderCredentialMode
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
-import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { checkLoadedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { truncateText, writeOut } from "./utils.js";
@@ -207,9 +207,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
         const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
-        const managedModelCheck = managed.failClosed
-          ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, canonicalTarget.model, canonicalTarget.provider);
+        const managedModelCheck = checkLoadedModelPolicy(managed, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,

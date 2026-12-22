@@ -203,8 +203,8 @@ function safePlan(plan: SearchPlan): SearchPlan {
 /** One configured, non-streaming call plans the query; only agent names leave the snapshot. */
 async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) => void): Promise<number> {
   try {
-    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }] = await Promise.all([
-      import("./chat/backend-resolution.js"), import("./chat/config.js")
+    const [{ resolveChatBackend }, { augmentArgsWithConfig, loadChatConfig }, { resolvedModelRefusal }] = await Promise.all([
+      import("./chat/backend-resolution.js"), import("./chat/config.js"), import("./model-policy.js")
     ]);
     const env = process.env;
     const config = loadChatConfig(process.cwd(), env);
@@ -214,6 +214,8 @@ async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) 
       out("No model backend is configured yet. Ways to connect:\nRun `omega setup` to configure a model.\n");
       return 2;
     }
+    const refusal = resolvedModelRefusal(env, backend, config);
+    if (refusal !== undefined) { out(`${refusal}\n`); return 2; }
     const result = await withDurableRunStore(options.storePath, async (store) => {
       const records = await store.list();
       const agents = [...new Set(records.map((record) => text(field(field(record, "agent"), "name"))).filter(Boolean))];

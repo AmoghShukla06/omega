@@ -1261,7 +1261,7 @@ export async function resolveClaudeCodeChatBackend(
   if (!managedLogin.allowed) {
     return { ok: false, reason: `Blocked by managed settings: ${managedLogin.reason}` };
   }
-  const managedModel = checkManagedModelPolicy(loadedManaged.settings, model, "anthropic");
+  const managedModel = checkManagedModelPolicy(loadedManaged.settings, model, CLAUDE_CODE_BACKEND);
   if (!managedModel.allowed) {
     return { ok: false, reason: `Blocked by managed settings: ${managedModel.reason}` };
   }

@@ -9,6 +9,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  DEFAULT_GEMINI_MULTIMODAL_MODEL,
+  DEFAULT_OPENROUTER_MULTIMODAL_MODEL,
   FileMemoryStore,
   FileSystemMediaVault,
   createGeminiMultimodalAdapters,
@@ -23,6 +25,7 @@ import {
   type MultimodalAdapterBundle,
   type MultimodalIngestOptions
 } from "@omega/core";
+import { requirePermittedModel } from "./model-policy.js";
 
 const DEFAULT_STORE_PATH = ".omega/memory.json";
 const DEFAULT_VAULT_DIR = ".omega/media-vault";
@@ -124,6 +127,7 @@ function resolveAdaptersFromEnv(
   const model = flagValue(args, "--model");
   const geminiKey = env.GEMINI_API_KEY ?? env.GOOGLE_API_KEY;
   if (typeof geminiKey === "string" && geminiKey.trim().length > 0) {
+    requirePermittedModel(env, model ?? DEFAULT_GEMINI_MULTIMODAL_MODEL, "google");
     return createGeminiMultimodalAdapters({
       apiKey: geminiKey.trim(),
       ...(model !== undefined ? { model } : {})
@@ -131,6 +135,7 @@ function resolveAdaptersFromEnv(
   }
   const openRouterKey = env.OPENROUTER_API_KEY;
   if (typeof openRouterKey === "string" && openRouterKey.trim().length > 0) {
+    requirePermittedModel(env, model ?? DEFAULT_OPENROUTER_MULTIMODAL_MODEL, "openrouter");
     return createOpenRouterMultimodalAdapters({
       apiKey: openRouterKey.trim(),
       ...(model !== undefined ? { model } : {})
