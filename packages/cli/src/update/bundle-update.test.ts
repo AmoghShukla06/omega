@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
@@ -222,6 +223,28 @@ describe("a request that got no answer says why (real fetch, loopback only)", ()
     expect(res).toMatchObject({ kind: "checked", remoteVersion: "0.2.0" });
     for (const location of [`data:application/json,${encodeURIComponent(body)}`, "http://[", "http://user:not-for-the-terminal@127.0.0.1:1/x"]) {
       expect(await reasonFor(`http://127.0.0.1:${await redirectTo(location)}`)).toMatch(/latest\.json: the server redirected to a URL omega does not follow: it must be http or https, without a user name or password$/);
+    }
+  });
+
+  it("follows a Location of raw bytes to the same path fetch does, for the manifest, its signature and the download", async () => {
+    // writeHead sends each character as one byte: UTF-8 for an accented name, then a byte that is no UTF-8, then one already encoded.
+    for (const [name, asked] of [["d\u00c3\u00a9p", "d%C3%A9p"], ["d\u00e9p", "d%EF%BF%BDp"], ["d%C3%A9p", "d%C3%A9p"]]) {
+      const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+      const paths: string[] = [];
+      let port = 0;
+      port = await listen(createServer((request, response) => {
+        paths.push(request.url ?? "");
+        const file = path.posix.basename(request.url ?? "");
+        const body = JSON.stringify(manifest({ url: `http://127.0.0.1:${port}/stable/b.tgz` }));
+        if (request.url?.startsWith("/stable/")) response.writeHead(302, { location: `/${name}/${file}` }).end();
+        else if (request.url !== `/${asked}/${file}`) response.writeHead(404).end();
+        else response.end(file === "b.tgz" ? "tarball" : file === "latest.json" ? body : sign(null, Buffer.from(body), privateKey).toString("base64"));
+      }));
+      const env = { OMEGA_RELEASE_BASE_URL: `http://127.0.0.1:${port}`, OMEGA_RELEASE_PUBLIC_KEY: publicKey.export({ type: "spki", format: "pem" }).toString() };
+      const out = await performBundleUpdate({ currentVersion: "0.0.1", installDir: "/nonexistent/omega", confirmed: true, env, seams: { checkInstallOwner: () => ({ ok: true, installRoot: "/nonexistent" }), computeSha256: () => SHA, applySwap: async () => undefined } });
+      expect(paths.filter((requested) => !requested.startsWith("/stable/"))).toEqual(["latest.json", "latest.json.sig", "b.tgz"].map((file) => `/${asked}/${file}`));
+      expect(out.kind).toBe("swapped");
+      expect((await fetch(`http://127.0.0.1:${port}/stable/latest.json`)).status).toBe(200);
     }
   });
 

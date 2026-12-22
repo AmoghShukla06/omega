@@ -327,8 +327,10 @@ async function fetchFollowing(fetchImpl: typeof fetch, request: ReleaseRequest, 
   const signal = AbortSignal.timeout(timeoutMs);
   for (let redirects = 0; ; redirects += 1) {
     const response = await fetchImpl(request.at, { signal, redirect: "manual" });
-    const location = REDIRECT_STATUS.has(response.status) ? response.headers.get("location") : null;
-    if (location === null) return response;
+    const header = REDIRECT_STATUS.has(response.status) ? response.headers.get("location") : null;
+    if (header === null) return response;
+    // A header's text has one character per byte. fetch reads those bytes as UTF-8 before it resolves the URL, so do the same.
+    const location = Buffer.from(header, "latin1").toString("utf8");
     await response.body?.cancel().catch(() => undefined);
     if (redirects === MAX_REDIRECTS) throw new Error("redirect count exceeded");
     const next = URL.canParse(location, request.at) ? new URL(location, request.at) : undefined;
