@@ -125,7 +125,9 @@ function effectIdOf(input: SwarmDispatchExecutorInput): string {
 
 /** A JSON copy: closures and the abort signal never reach the hub. */
 function json(value: unknown): JsonObject[string] | undefined {
-  return value === undefined ? undefined : (JSON.parse(JSON.stringify(value)) as JsonObject[string]);
+  return value === undefined
+    ? undefined
+    : (JSON.parse(JSON.stringify(value)) as JsonObject[string]);
 }
 
 function payloadOf(input: SwarmDispatchExecutorInput): JsonObject {
@@ -286,7 +288,13 @@ export function createSwarmHubDispatchClient(
   const readerOf = (swarmId: string): SwarmReader => {
     let reader = readers.get(swarmId);
     if (reader === undefined) {
-      reader = { cursor: -1, timer: undefined, open: new Set(), early: new Map(), waiters: new Map() };
+      reader = {
+        cursor: -1,
+        timer: undefined,
+        open: new Set(),
+        early: new Map(),
+        waiters: new Map(),
+      };
       readers.set(swarmId, reader);
     }
     return reader;
@@ -327,7 +335,8 @@ export function createSwarmHubDispatchClient(
       reader.open.add(request.idempotencyKey);
       // A repeat of a key that already settled: its result may sit behind the cursor, so read from the start once.
       const { deduped, item } = (queued ?? {}) as { deduped?: boolean; item?: { state?: string } };
-      if (deduped === true && ["done", "failed", "dead"].includes(item?.state ?? "")) reader.cursor = -1;
+      if (deduped === true && ["done", "failed", "dead"].includes(item?.state ?? ""))
+        reader.cursor = -1;
       return queued;
     },
 

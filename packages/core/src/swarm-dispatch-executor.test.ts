@@ -91,7 +91,11 @@ describe("createSwarmDispatchExecutor", () => {
     ]);
     await execute(inputFor("a"));
 
-    expect(results).toEqual(["artifact of s/node/a", "artifact of s/node/a", "artifact of s/node/b"]);
+    expect(results).toEqual([
+      "artifact of s/node/a",
+      "artifact of s/node/a",
+      "artifact of s/node/b",
+    ]);
     expect(requests.map((request) => request.idempotencyKey)).toEqual(["s/node/a", "s/node/b"]);
   });
 
@@ -143,7 +147,9 @@ describe("createSwarmDispatchExecutor", () => {
   });
 
   it("holds a width above the hard maximum at 10,000 rather than refusing it", () => {
-    expect(() => createSwarmDispatchExecutor(instantHub([]), { maxInFlight: 50_000 })).not.toThrow();
+    expect(() =>
+      createSwarmDispatchExecutor(instantHub([]), { maxInFlight: 50_000 }),
+    ).not.toThrow();
   });
 
   it("lets a failed key run again", async () => {
@@ -212,9 +218,12 @@ describe("createSwarmHubDispatchClient", () => {
 
   it("rejects when the hub reports the item failed for good", async () => {
     const hub = fakeHub();
-    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(hub.port, { pollMs: 1 }), {
-      swarmId: "s",
-    });
+    const execute = createSwarmDispatchExecutor(
+      createSwarmHubDispatchClient(hub.port, { pollMs: 1 }),
+      {
+        swarmId: "s",
+      },
+    );
     const a = execute(inputFor("a"));
     await tick();
     hub.settle("s/node/a", "failed");
@@ -223,9 +232,12 @@ describe("createSwarmHubDispatchClient", () => {
 
   it("stops waiting when the member is stopped", async () => {
     const hub = fakeHub();
-    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(hub.port, { pollMs: 1 }), {
-      swarmId: "s",
-    });
+    const execute = createSwarmDispatchExecutor(
+      createSwarmHubDispatchClient(hub.port, { pollMs: 1 }),
+      {
+        swarmId: "s",
+      },
+    );
     const stop = new AbortController();
     const a = execute(inputFor("a", { signal: stop.signal }));
     await tick();
@@ -235,11 +247,20 @@ describe("createSwarmHubDispatchClient", () => {
 
   it("finds a result that settled before this client read the stream", async () => {
     const hub = fakeHub();
-    hub.port.enqueue({ swarmId: "s", nodeId: "node", subtaskId: "a", kind: "society.subtask", payload: {} });
-    hub.settle("s/node/a", "done", "from an earlier run");
-    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(hub.port, { pollMs: 1 }), {
+    hub.port.enqueue({
       swarmId: "s",
+      nodeId: "node",
+      subtaskId: "a",
+      kind: "society.subtask",
+      payload: {},
     });
+    hub.settle("s/node/a", "done", "from an earlier run");
+    const execute = createSwarmDispatchExecutor(
+      createSwarmHubDispatchClient(hub.port, { pollMs: 1 }),
+      {
+        swarmId: "s",
+      },
+    );
     await expect(execute(inputFor("a"))).resolves.toBe("from an earlier run");
   });
 
@@ -251,26 +272,34 @@ describe("createSwarmHubDispatchClient", () => {
     const a = execute(
       inputFor("a", {
         context: contextFor("a", {
-          askMember: async (memberId, question) => (asked.push(`ask ${memberId}: ${question}`), { memberId, reply: "42" }),
-          delegateToMember: async (memberId, question) => (asked.push(`delegate ${memberId}: ${question}`), { memberId, reply: "ok" }),
+          askMember: async (memberId, question) => (
+            asked.push(`ask ${memberId}: ${question}`), { memberId, reply: "42" }
+          ),
+          delegateToMember: async (memberId, question) => (
+            asked.push(`delegate ${memberId}: ${question}`), { memberId, reply: "ok" }
+          ),
         }),
       }),
     );
     await tick();
 
-    await expect(client.relay("s/node/a", { kind: "ask", memberId: "critic", question: "why?" })).resolves.toEqual({
+    await expect(
+      client.relay("s/node/a", { kind: "ask", memberId: "critic", question: "why?" }),
+    ).resolves.toEqual({
       memberId: "critic",
       reply: "42",
     });
-    await expect(client.relay("s/node/a", { kind: "delegate", memberId: "tester", question: "test it" })).resolves.toEqual({
+    await expect(
+      client.relay("s/node/a", { kind: "delegate", memberId: "tester", question: "test it" }),
+    ).resolves.toEqual({
       memberId: "tester",
       reply: "ok",
     });
     hub.settle("s/node/a", "done", "A");
     await expect(a).resolves.toBe("A");
     expect(asked).toEqual(["ask critic: why?", "delegate tester: test it"]);
-    await expect(client.relay("s/node/a", { kind: "ask", memberId: "critic", question: "late" })).rejects.toThrow(
-      "No running swarm subtask has this key.",
-    );
+    await expect(
+      client.relay("s/node/a", { kind: "ask", memberId: "critic", question: "late" }),
+    ).rejects.toThrow("No running swarm subtask has this key.");
   });
 });
