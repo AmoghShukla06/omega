@@ -500,10 +500,19 @@ function parseDurableRunRecord(value: JsonValue | undefined): DurableRunRecord {
   }
   return {
     ...value,
-    agent: parseAgentSpec(value.agent),
+    agent: parseServerAgentSpec(value.agent),
     input: value.input as unknown as DurableRunRecord["input"],
     checkpoints: Array.isArray(value.checkpoints) ? (value.checkpoints as unknown as DurableRunRecord["checkpoints"]) : []
   } as DurableRunRecord;
+}
+
+/** The agent spec in a server's record: a bad one is the server's fault, so the error says so instead of reading as the user's spec. */
+function parseServerAgentSpec(value: unknown): DurableRunRecord["agent"] {
+  try {
+    return parseAgentSpec(value);
+  } catch (error) {
+    throw new Error(`Omega server returned a run record with an invalid agent spec: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
 }
 
 function parseRemoteWorkflowRun(value: unknown): AgentWorkflowRunOutput {
