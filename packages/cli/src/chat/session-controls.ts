@@ -179,6 +179,8 @@ export interface ChatSessionBackgroundTaskRecord {
   readonly worktreeUnavailableReason?: string;
   /** The lane's own capped conversation (lane-transcript.ts); never the parent chat history. */
   readonly transcript?: ChatBackgroundLaneTranscript;
+  /** The question a /deep-research lane still owes a brief for (deep-research.ts). */
+  readonly briefQuestion?: string;
   /** A saved-workflow lane's run reference (background-workflow-ref.ts). */
   readonly workflowRun?: ChatBackgroundWorkflowRunRef;
   /** The script run and journal step that own this lane's answer. */
@@ -1335,6 +1337,7 @@ function normalizeBackgroundTaskRecords(
     const transcript = parseLaneTranscript(ownField(record, "transcript"));
     const workflowRun = parseBackgroundWorkflowRunRef(ownField(record, "workflowRun"));
     const scriptLane = parseBackgroundScriptLaneRef(ownField(record, "scriptLane"));
+    const briefQuestion = ownField(record, "briefQuestion");
     normalized.push({
       id: record.id,
       target: record.target,
@@ -1354,6 +1357,7 @@ function normalizeBackgroundTaskRecords(
         ? { worktreeUnavailableReason: record.worktreeUnavailableReason }
         : {}),
       ...(transcript !== undefined ? { transcript } : {}),
+      ...(briefQuestion !== undefined ? { briefQuestion } : {}),
       ...(workflowRun !== undefined ? { workflowRun } : {}),
       ...(scriptLane !== undefined ? { scriptLane } : {})
     });
@@ -1384,6 +1388,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
   const transcript = parseLaneTranscript(ownField(entry, "transcript"));
   const workflowRun = parseBackgroundWorkflowRunRef(ownField(entry, "workflowRun"));
   const scriptLane = parseBackgroundScriptLaneRef(ownField(entry, "scriptLane"));
+  const briefQuestion = ownField(entry, "briefQuestion");
   if (
     id === undefined ||
     target === undefined ||
@@ -1411,6 +1416,7 @@ function parseBackgroundTaskRecord(value: unknown): ChatSessionBackgroundTaskRec
     ...(booleanField(entry, "artifactOnly") === true ? { artifactOnly: true } : {}),
     ...(worktreeUnavailableReason !== undefined ? { worktreeUnavailableReason } : {}),
     ...(transcript !== undefined ? { transcript } : {}),
+    ...(typeof briefQuestion === "string" ? { briefQuestion } : {}),
     ...(workflowRun !== undefined ? { workflowRun } : {}),
     ...(scriptLane !== undefined ? { scriptLane } : {})
   };

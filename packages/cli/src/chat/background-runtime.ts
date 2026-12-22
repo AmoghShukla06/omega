@@ -408,7 +408,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   let laneSteerSeq = 0;
   const laneSteerOwners = new Map<string, number>();
   const externalLaneResumers = new Map<string, ChatBackgroundExternalLaneResumer>();
-  const deepResearchPostprocessors = new Map<string, (result: string) => Promise<string>>();
 
   /**
    * The headless line-mode loop historically exited WITHOUT shutting this runtime down, so lanes
@@ -964,13 +963,13 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       // window wins, and the lane never reports done.
       const cancelledMeanwhile = (): boolean => record.status === "cancelled";
       let result = contentToText(run.content).trim();
-      const deepResearchPostprocess = deepResearchPostprocessors.get(record.id);
-      if (deepResearchPostprocess !== undefined) {
-        try {
-          result = await deepResearchPostprocess(result);
-        } finally {
-          deepResearchPostprocessors.delete(record.id);
-        }
+      // A deep-research lane is done only once its brief is on disk. The record owes the brief until then, so a failed
+      // or interrupted lane still writes it after /resume-task, in this session or a later one.
+      const briefQuestion = ownField(record, "briefQuestion");
+      if (briefQuestion !== undefined) {
+        const receipt = await writeDeepResearchBrief({ workspaceRoot: input.workspaceRoot, question: briefQuestion, result });
+        result = `${result}\n\nDeep research file receipt: ${JSON.stringify(receipt)}`;
+        delete record.briefQuestion;
       }
       let completedWorktree: ChatBackgroundArtifact["worktree"];
       if (record.worktree !== undefined) {
@@ -1031,7 +1030,6 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       settleLaneSteers("done");
       void sweepOrphanedWorktrees(); // W2-00 — settle-time housekeeping; self-contained + non-fatal
     }).catch(async (error) => {
-      deepResearchPostprocessors.delete(record.id);
       laneAborts.release(record.id); // settled (incl. by abort) — drop the controller
       executionRecorder.settle();
       record.executionReceipt = executionRecorder.snapshot();
@@ -1119,20 +1117,12 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       status: "running",
       startedAt: new Date().toISOString(),
       carriedTurns: 0,
+      briefQuestion: trimmedQuestion,
       promise: Promise.resolve()
     };
-    deepResearchPostprocessors.set(id, async (result) => {
-      const receipt = await writeDeepResearchBrief({
-        workspaceRoot: input.workspaceRoot,
-        question: trimmedQuestion,
-        result
-      });
-      return `${result.trim()}\n\nDeep research file receipt: ${JSON.stringify(receipt)}`;
-    });
     backgroundTasks.push(record);
     const backgroundDescriptor = await launchBackgroundTask(record, researcher, false);
     if (backgroundDescriptor === undefined) {
-      deepResearchPostprocessors.delete(id);
       if (record.status !== "cancelled") {
         discardUnlaunchedTask(record);
       }
