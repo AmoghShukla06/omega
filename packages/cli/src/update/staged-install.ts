@@ -86,7 +86,11 @@ function codeOf(error: unknown): string {
     : "unknown error";
 }
 
-function manifestOf(dir: string): { readonly name?: unknown; readonly version?: unknown } {
+function manifestOf(dir: string): {
+  readonly name?: unknown;
+  readonly version?: unknown;
+  readonly optionalDependencies?: unknown;
+} {
   try {
     const value = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as unknown;
     return value !== null && typeof value === "object" ? value : {};
@@ -375,6 +379,14 @@ function replaceLink(file: string, target: string): void {
   renameSync(next, file);
 }
 
+/** An optional package the installed copy has and the new one asks for, that npm left out: it does so without an error. */
+function droppedPackage(live: string, staged: string): string | undefined {
+  const { optionalDependencies } = manifestOf(staged);
+  const has = (dir: string, name: string): boolean =>
+    existsSync(path.join(dir, "node_modules", name, "package.json"));
+  return Object.keys(optionalDependencies ?? {}).find((name) => has(live, name) && !has(staged, name));
+}
+
 /** Why the staged copy may not replace the installed one, or undefined when it may. */
 async function stagedCopyProblem(
   stagedDir: string,
@@ -525,6 +537,11 @@ export async function installStagedNpm(input: {
         : !path.resolve(path.dirname(bin), oldTarget).startsWith(live + path.sep)
     )
       return refuse(`${bin} is not the link npm made for this install`);
+    const dropped = droppedPackage(live, staged);
+    if (dropped !== undefined)
+      return refuse(
+        `npm left out ${dropped}, which the installed copy has; it does that when its cache disk is full or the download fails`,
+      );
     const problem = await stagedCopyProblem(
       staged,
       stagedBin,

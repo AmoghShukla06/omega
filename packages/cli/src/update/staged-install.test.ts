@@ -181,6 +181,36 @@ describe("installing a new version beside the installed one", () => {
     expectOldCopy(at);
   });
 
+  it("keeps the installed copy when npm left out an optional package that it has, and not one it never had", async () => {
+    const at = installed();
+    const has = (prefix: string, name: string): void => {
+      const dir = path.join(npmPackageDir(prefix, PACKAGE), "node_modules", name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name }));
+    };
+    const npm =
+      (...names: string[]) =>
+      (staging: string): void => {
+        writeNpmInstall(staging, "1.1.0");
+        writeFileSync(
+          path.join(npmPackageDir(staging, PACKAGE), "package.json"),
+          JSON.stringify({
+            name: PACKAGE,
+            version: "1.1.0",
+            optionalDependencies: { browsers: "1.0.0", other: "1.0.0" },
+          }),
+        );
+        for (const name of names) has(staging, name);
+      };
+    has(at.prefix, "browsers");
+    const refused = await install(at.prefix, npm());
+    expect(refused.ok ? "" : refused.reason).toMatch(
+      /^npm left out browsers, which the installed copy has;/u,
+    );
+    expectOldCopy(at);
+    expect((await install(at.prefix, npm("browsers"))).ok).toBe(true);
+  });
+
   it("puts the old copy back when the new one starts in staging but not from its place", async () => {
     const at = installed();
     const live = npmPackageDir(at.prefix, PACKAGE);
