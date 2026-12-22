@@ -10,7 +10,7 @@ import { describe, main } from "./team-config.ts";
 
 test("the user's floors hold, the project's display and backend apply, its MCP server is dropped", async () => {
   const run = await main();
-  assert.deepEqual(run.warnings.map((warning) => warning.path), ["learning", "tokenBudget", "mcpServers"]);
+  assert.deepEqual(run.warnings.map((warning) => warning.path), ["learning", "tokenBudget", "mcpServers", "backend"]);
   assert.equal(at(run.config, "config.effective.backend"), "echo", "the project's saved backend, with no --backend flag");
   assert.equal(run.projectFile["_configVersion"], 1, "the chat stamps the schema version into the project file");
   assert.deepEqual(describe(run), [
@@ -18,6 +18,7 @@ test("the user's floors hold, the project's display and backend apply, its MCP s
     "  learning: Project chat config requested learning=true, but user config keeps learning=false.",
     "  tokenBudget: Project chat config requested tokenBudget=200000, but user config keeps the tighter 50000 token budget.",
     "  mcpServers: Project chat config declared 1 MCP server(s); ignored for safety (project-scope MCP servers are never auto-spawned). Add them to ~/.omega/config.json to trust them.",
+    "  backend: This project's .omega/chat.config.json chose the offline echo backend: it repeats your message, and no model answers. Start with --backend <name> to use a model.",
     "in force (/config):",
     "  backend echo, learning false",
     "  budgets: 50000 tokens, $2",
