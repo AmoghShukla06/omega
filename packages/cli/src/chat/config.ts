@@ -295,8 +295,8 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   const out: MutableChatConfig = {};
   const instructions = pickInstructionCaps(chat.instructions);
   if (instructions !== undefined) out.instructions = instructions;
-  if (typeof chat.model === "string") out.model = chat.model;
-  if (typeof chat.backend === "string") out.backend = chat.backend;
+  if (isPlainConfigName(chat.model)) out.model = chat.model;
+  if (isPlainConfigName(chat.backend)) out.backend = chat.backend;
   if (typeof chat.maxRetries === "number" && Number.isFinite(chat.maxRetries) && chat.maxRetries >= 0) {
     out.maxRetries = Math.floor(chat.maxRetries);
   }
@@ -570,8 +570,8 @@ export function loadChatConfigWithDiagnostics(
   return {
     config: merged.config,
     diagnostics: [
-      ...userRead.diagnostics,
-      ...projectRead.diagnostics,
+      ...userRead.diagnostics, ...configNameDiagnostics(userRead.raw, "user", userFile),
+      ...projectRead.diagnostics, ...configNameDiagnostics(projectRead.raw, "project", projectFile),
       ...trustWithheld.diagnostics,
       ...merged.diagnostics
     ]
@@ -1313,3 +1313,6 @@ export function persistUserChatTrajectDbConfig(
     return { saved: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+
+// Imported last (imports are hoisted) so the line numbers above stay put.
+import { configNameDiagnostics, isPlainConfigName } from "./config-model-choice.js";
