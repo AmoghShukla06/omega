@@ -191,7 +191,7 @@
       "packages/core/src/model-call-deadline.ts:1-39": [{ "text": "/**", "sha": "16ed6e1d5f98" }],
       "packages/core/src/model-http-fetch.ts:277-293": [{ "text": "get(target, prop) {", "sha": "8c810fba8a92" }],
       "packages/core/src/model-http-fetch.ts:42-275": [{ "text": "/** The default idle limit: far above a long silent model call, low enough that a dead connection still ends. */", "sha": "a2994cc30ccc" }],
-      "packages/core/src/model-retry.ts:270-347": [{ "text": "return (provider as { [RETRY_INNER]?: unknown })[RETRY_INNER] !== undefined;", "sha": "557a0a7ddab4" }],
+      "packages/core/src/model-retry.ts:270-347": [{ "text": "return (provider as { [RETRY_INNER]?: unknown })[RETRY_INNER] !== undefined;", "sha": "6eaa5e24217f" }],
       "packages/core/src/model-stream-integrity.ts:22-87": [{ "text": "/** The `code` of {@link ModelStreamInterruptedError}. */", "sha": "cf9c7a010fed" }],
       "packages/core/src/models.ts:3463-3468": [{ "text": "/**", "sha": "d9fc5c3218c5" }],
       "packages/core/src/models.ts:4823-4826": [{ "text": "/** Always `false`. @deprecated The provider adds no system text in any auth mode. */", "sha": "69b7f26ad81b" }],
