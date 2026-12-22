@@ -149,9 +149,10 @@ const ORCHESTRATION_VERB_PATTERN =
  * Whether one sentence asks: it names the orchestration after the verb that asks for it, before any negation. A mention
  * ahead of the verb, in another sentence or in a question is not an ask ("A task tree is not what I want. Just do it").
  * A sentence this misreads asks the person on the card instead, which is the safe side. `negated`: a negation an earlier
- * sentence left open rules this whole sentence out. `negationOpen`: this sentence leaves one open for the next.
+ * sentence left open rules this whole sentence out. `ruledOut`: what stands after the negation. `negationOpen`: this
+ * sentence leaves one open for the next.
  */
-function sentenceAsks(sentence: string, negated: boolean): { readonly asks: boolean; readonly negationOpen: boolean } {
+function sentenceAsks(sentence: string, negated: boolean): { readonly asks: boolean; readonly ruledOut: string | undefined; readonly negationOpen: boolean } {
   const negation = negated ? null : NEGATION_PATTERN.exec(sentence);
   const asked = negated ? "" : negation === null ? sentence : sentence.slice(0, negation.index);
   const verb = ORCHESTRATION_VERB_PATTERN.exec(asked);
@@ -159,29 +160,71 @@ function sentenceAsks(sentence: string, negated: boolean): { readonly asks: bool
   // A negation with no word after it before its sentence ends ("Do not.", "Don't, e.") has what it rules out after the
   // break, so it rules out the next sentence too; "No rush." ends with what it ruled out.
   const ruledOut = negated ? sentence : negation === null ? undefined : sentence.slice(negation.index + negation[0].length);
-  return { asks, negationOpen: ruledOut !== undefined && !/\p{L}{3}/u.test(ruledOut) };
+  return { asks, ruledOut, negationOpen: ruledOut !== undefined && !/\p{L}{3}/u.test(ruledOut) };
 }
 
 /**
- * The text's sentences. A break followed by a lowercase letter goes on with the same sentence (the `.` of `e.g. use`, a
- * line broken mid-sentence), so it never cuts a negation off from what it rules out.
+ * Where the sentence that starts at `start` ends. A break followed by a lowercase letter goes on with the same sentence
+ * (the `.` of `e.g. use`, a line broken mid-sentence), so it never cuts a negation off from what it rules out.
  */
-function sentencesOf(text: string): string[] {
-  const sentences: string[] = [];
-  for (const piece of text.match(/[^.!?;\n]+[.!?;\n]*/gu) ?? []) {
-    if (sentences.length > 0 && /^\s*\p{Ll}/u.test(piece)) sentences[sentences.length - 1] += piece;
-    else sentences.push(piece);
+function sentenceEnd(text: string, start: number): number {
+  const piece = /[^.!?;\n]*[.!?;\n]*/uy;
+  const goesOn = /[^\S\n]*\p{Ll}/uy;
+  let end = start;
+  do {
+    piece.lastIndex = end;
+    piece.exec(text);
+    end = piece.lastIndex;
+    goesOn.lastIndex = end;
+  } while (goesOn.test(text));
+  return end;
+}
+
+/** A colon that introduces what stands on the next line, or a numbered list on its own line ("Never: 1. Use …"). */
+const LEAD_IN_PATTERN = /:[\s*_]*?(?=\n|\s\(?\d+[.)])/gu;
+const LIST_ITEM_PATTERN = /^\s*(?:[-+•–—]|\*\s|\(?(?:\d+|\p{L})[.)]\s)/u;
+
+/**
+ * Where the text a lead-in introduces ends, read from the end of its colon: the whole list, with its wrapped and
+ * indented lines and the blank lines between items, or, when no list follows, the lines up to a blank one.
+ */
+function introducedEnd(text: string, start: number): number {
+  let end = start;
+  let list: boolean | undefined;
+  let afterBlank = false;
+  for (let from = start; from < text.length; ) {
+    const next = text.indexOf("\n", from) + 1 || text.length;
+    const line = text.slice(from, next);
+    from = next;
+    if (line.trim() === "") {
+      afterBlank = true;
+      continue;
+    }
+    const item = LIST_ITEM_PATTERN.test(line);
+    if (list === undefined) list = item;
+    else if (list ? !item && !(afterBlank ? /^\s/u : /^[\s\p{Ll}]/u).test(line) : afterBlank) break;
+    afterBlank = false;
+    end = next;
   }
-  return sentences;
+  return end;
 }
 
 /** True only when the text asks for orchestration in orchestration words (see {@link ORCHESTRATION_OBJECT}). */
 export function orchestrationVocabularyRequested(text: string): boolean {
   let negated = false;
-  for (const sentence of sentencesOf(text)) {
-    const read = sentenceAsks(sentence, negated);
+  for (let start = 0; start < text.length; ) {
+    let end = sentenceEnd(text, start);
+    const read = sentenceAsks(text.slice(start, end), negated);
     if (read.asks) return true;
     negated = read.negationOpen;
+    // "Do not do the following:" rules out the list or the lines it introduces.
+    const leadIn = read.ruledOut === undefined ? undefined : [...read.ruledOut.matchAll(LEAD_IN_PATTERN)].at(-1);
+    if (leadIn !== undefined) {
+      const introduced = end - read.ruledOut!.length + leadIn.index + leadIn[0].length;
+      negated = false;
+      end = Math.max(end, introducedEnd(text, introduced));
+    }
+    start = end;
   }
   return false;
 }

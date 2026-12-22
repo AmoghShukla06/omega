@@ -212,3 +212,37 @@ describe("orchestrationVocabularyRequested — a break never cuts a negation off
     }
   });
 });
+
+describe("orchestrationVocabularyRequested — a negated lead-in rules out what it introduces", () => {
+  const requested = (text: string): boolean => {
+    const vocabulary = orchestrationVocabularyRequested(text);
+    expect(taskTreeOrchestrationRequested({ route: { routeMode: "organism", source: "classifier" }, text }), text).toBe(vocabulary);
+    return vocabulary;
+  };
+
+  it.each([
+    "Do not do the following:\n- use sub-agents\n- edit package.json",
+    "Never do this:\nLaunch background agents",
+    "Never do any of this:\n\n* Edit package.json\n\n* Launch background agents",
+    "**Do not do the following:**\r\n1. Edit package.json. Ever.\r\n2. Use sub-agents\r\n",
+    "Never do this: 1. Edit package.json 2. Launch background agents",
+    "Do not.\nDo the following:\n- use sub-agents",
+    "Never do this:\nEdit package.json\nLaunch background agents",
+    "Do not do the following:\n- edit package.json:\n  Use a script\n  - Launch background agents"
+  ])("%j is not an ask", (text) => {
+    expect(requested(text)).toBe(false);
+  });
+
+  it.each([
+    "Do not do the following:\n- edit package.json\n- touch the lockfile\n\nRun this as a task tree",
+    "do not do the following:\n- edit package.json\n\nuse a task tree for the rest",
+    "Do not do the following:\n- edit package.json\nRun this as a task tree",
+    "Never do this:\nEdit package.json\n\nRun this as a task tree",
+    "Don't touch these files: package.json. Run this as a task tree",
+    "Don't start before 10:30. Run this as a task tree",
+    "Do the following:\n- use sub-agents\n- edit package.json",
+    "Do the following:\n- don't edit package.json\n- use sub-agents"
+  ])("%j is an ask", (text) => {
+    expect(requested(text)).toBe(true);
+  });
+});
