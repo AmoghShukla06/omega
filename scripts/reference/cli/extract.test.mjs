@@ -240,7 +240,8 @@ test("the front-door commands: no stray values, no parent usage on subcommands, 
   assert.ok(values.every((v) => /[A-Za-z<]/.test(v)), `punctuation-only flag value on omega login: ${values.join(", ")}`);
   assert.match(login.cli.flags.find((f) => f.name === "--reuse").doc.summary, /Claude Code/);
   assert.ok(!/^Reuse the login/m.test(login.doc.markdown), "a flag's note is not the command's description");
-  for (const vendor of ["claude", "openai"]) assert.ok(login.cli.subcommands.some((s) => s.path === `omega login ${vendor}`), vendor);
+  assert.ok(login.cli.subcommands.some((s) => s.path === "omega login claude"), "claude");
+  assert.ok(login.cli.arguments.some((a) => a.name === "vendor"), "vendor");
   for (const slug of ["auth", "completions", "provider", "gateway"]) {
     const family = cmd(slug);
     for (const sub of family.cli.subcommands ?? []) {
