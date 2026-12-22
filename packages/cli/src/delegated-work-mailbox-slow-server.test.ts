@@ -450,6 +450,50 @@ describe("delegated-work mailbox-run with a slow Omega server", () => {
     }, 30_000);
   });
 
+  describe("when the command prints its answer and ends with 0 once its time is up", () => {
+    const flags = [
+      "--worker-control-answer-timeout-ms",
+      "500",
+      "--worker-control-answer-command",
+      "/bin/sh",
+      "--worker-control-answer-arg",
+      "-c",
+      "--worker-control-answer-arg",
+      "trap 'exit 0' TERM; echo yes; sleep 30 & wait",
+      "--json",
+    ];
+
+    it.skipIf(process.platform === "win32")(
+      "delivers the answer",
+      async () => {
+        const { code, err } = await run(askAndEnd, ...flags);
+        expect(delivered).toEqual(["which one?", "yes", "the final answer"]);
+        expect(err).toBe("");
+        expect(code).toBe(0);
+      },
+      30_000,
+    );
+
+    it.skipIf(process.platform === "win32")(
+      "does the same with a local mailbox",
+      async () => {
+        const { code, err, stored } = await runLocal(askAndEnd, ...flags);
+        expect(stored).toEqual(["which one?", "yes", "the final answer"]);
+        expect(err).toBe("");
+        expect(code).toBe(0);
+      },
+      30_000,
+    );
+  });
+
+  it("does not stop an answer command at once when its time limit is longer than a timer can be", async () => {
+    const code = "setTimeout(()=>console.log('this one'),300)";
+    const result = await run(askAndEnd, ...answerWith(code, 99_999_999_999));
+    expect(delivered).toEqual(["which one?", "this one", "the final answer"]);
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+  }, 30_000);
+
   it("reports success when the worker gets an answer from the server and the server is told so", async () => {
     hostedAnswers = true;
     const { code, err } = await run(askOnly, ...pollForAnswer);

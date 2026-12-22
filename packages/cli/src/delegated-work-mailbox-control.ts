@@ -355,7 +355,7 @@ export async function delegatedWorkMailboxWorkerControlAnswerFromCommand(
     timeoutMs: Math.min(command.timeoutMs ?? WORKER_CONTROL_ANSWER_COMMAND_TIMEOUT_MS, 2_147_483_647), // a longer timer would fire at once
     stdin: `${JSON.stringify(payload)}\n`
   });
-  if (result.timedOut) {
+  if (result.timedOut && result.exitCode !== 0) { // one that ends with 0 when it is stopped has given its answer
     throw new Error(`Worker control answer command did not finish within ${delegatedWorkMailboxWorkerControlAnswerCommandMs(input.args, input.responderProfile) / 1000} s.`);
   }
   if (result.exitCode !== 0) {
