@@ -191,6 +191,15 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
     expect(readOnly("find . -name '*.tmp' -delete")).toBe(false);
     expect(readOnly("git checkout -- src")).toBe(false);
     expect(readOnly("git diff --output=patch.diff")).toBe(false);
+    // The shell drops the quotes and expands the braces, so these are the same options.
+    expect(readOnly('git diff "--output=patch.diff"')).toBe(false);
+    expect(readOnly("git diff --out'put'=patch.diff")).toBe(false);
+    expect(readOnly("git diff --output\\=patch.diff")).toBe(false);
+    expect(readOnly("find . '-delete'")).toBe(false);
+    expect(readOnly("find . {-name,x} -d{elete,x}")).toBe(false);
+    expect(readOnly('rg "--pre=./x.sh" needle')).toBe(false);
+    expect(readOnly("rg --hostname-bin=./x.sh needle")).toBe(false);
+    expect(readOnly('grep -rn "needle" src')).toBe(true);
     expect(readOnly("ls $(touch x)")).toBe(false);
     expect(readOnly("git status & rm -rf src")).toBe(false);
     expect(readOnly("ls & touch x")).toBe(false);
