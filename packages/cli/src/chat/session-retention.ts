@@ -46,7 +46,7 @@ export interface ChatSessionRetentionResult extends ChatSessionRetentionPlan {
   readonly unsupported: boolean;
 }
 
-/** The limits set in the environment, over `defaults`. */
+/** The limits set in the environment, over `defaults`. A limit set to 0, or to no whole number, is off. */
 export function chatSessionRetentionPolicy(
   env: NodeJS.ProcessEnv = process.env,
   defaults: ChatSessionRetentionPolicy = DEFAULT_CHAT_SESSION_RETENTION_POLICY,
@@ -56,7 +56,8 @@ export function chatSessionRetentionPolicy(
     maxCount: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_COUNT, defaults.maxCount),
     maxBytes: positiveSetting(env.OMEGA_CHAT_SESSION_MAX_BYTES, defaults.maxBytes),
     warningBytes:
-      positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, undefined) ?? defaults.warningBytes,
+      positiveSetting(env.OMEGA_CHAT_SESSION_WARNING_BYTES, defaults.warningBytes) ??
+      defaults.warningBytes,
   };
 }
 
@@ -70,9 +71,11 @@ export function planChatSessionRetention(
   now = new Date(),
 ): ChatSessionRetentionPlan {
   const scoped = records.filter((record) => isProjectSession(record, projectId, userId));
-  const newestFirst = [...scoped].sort((left, right) =>
-    activity(right).localeCompare(activity(left)),
-  );
+  // Every launch saves a session before its first message. Those hold no chat, so they neither count
+  // toward the count and size limits nor are removed by them; the age limit still removes them.
+  const oldestFirst = scoped
+    .filter(hasMessages)
+    .sort((left, right) => activity(left).localeCompare(activity(right)));
   const protectedIds = new Set(
     scoped
       .filter((record) => isProtectedSession(record, currentSessionId))
@@ -84,9 +87,9 @@ export function planChatSessionRetention(
     if (!protectedIds.has(record.id)) selected.add(record.id);
   };
 
-  if (policy.maxCount !== undefined && newestFirst.length > policy.maxCount) {
-    let excess = newestFirst.length - policy.maxCount;
-    for (const record of [...newestFirst].reverse()) {
+  if (policy.maxCount !== undefined && oldestFirst.length > policy.maxCount) {
+    let excess = oldestFirst.length - policy.maxCount;
+    for (const record of oldestFirst) {
       if (excess === 0) break;
       if (!protectedIds.has(record.id)) {
         select(record);
@@ -104,15 +107,13 @@ export function planChatSessionRetention(
   }
 
   const totalBytes = [...sizes.values()].reduce((sum, value) => sum + value, 0);
-  if (policy.maxBytes !== undefined && totalBytes > policy.maxBytes) {
+  if (policy.maxBytes !== undefined) {
     // Sessions the count and age rules already chose no longer take up space.
-    let remainingBytes = [...sizes].reduce(
-      (sum, [id, bytes]) => (selected.has(id) ? sum : sum + bytes),
+    let remainingBytes = oldestFirst.reduce(
+      (sum, { id }) => (selected.has(id) ? sum : sum + (sizes.get(id) ?? 0)),
       0,
     );
-    for (const record of [...scoped].sort((left, right) =>
-      activity(left).localeCompare(activity(right)),
-    )) {
+    for (const record of oldestFirst) {
       if (remainingBytes <= policy.maxBytes) break;
       if (protectedIds.has(record.id)) continue;
       if (!selected.has(record.id)) {
@@ -228,6 +229,11 @@ function isProjectSession(
   );
 }
 
+function hasMessages(record: DurableRunRecord): boolean {
+  const transcript = record.metadata?.transcript;
+  return Array.isArray(transcript) && transcript.length > 0;
+}
+
 function isProtectedSession(
   record: DurableRunRecord,
   currentSessionId: string | undefined,
@@ -261,7 +267,7 @@ function positiveSetting(
   raw: string | undefined,
   fallback: number | undefined,
 ): number | undefined {
-  if (raw === undefined || raw.trim() === "") return fallback;
+  if (raw === undefined) return fallback;
   const value = Number(raw);
-  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }

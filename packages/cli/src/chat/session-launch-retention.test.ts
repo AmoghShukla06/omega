@@ -113,20 +113,18 @@ describe("saved sessions at launch", () => {
     const cases = [
       { env: { OMEGA_CHAT_SESSION_MAX_AGE_DAYS: "100" }, kept: ["fresh", "mid", "new"] },
       { env: { OMEGA_CHAT_SESSION_MAX_AGE_DAYS: "10" }, kept: ["fresh", "new"] },
-      // The new session has no message yet, but it is the current one and stays.
-      { env: { OMEGA_CHAT_SESSION_MAX_COUNT: "2" }, removed: "old" },
+      { env: { OMEGA_CHAT_SESSION_MAX_COUNT: "2" }, kept: ["fresh", "mid", "new"] },
       {
         env: { OMEGA_CHAT_SESSION_MAX_BYTES: String(size("mid") + size("new") + 5_000) },
         kept: ["fresh", "mid", "new"],
       },
     ];
-    for (const { env, kept, removed } of cases) {
+    for (const { env, kept } of cases) {
       await rm(path.dirname(storePath), { recursive: true, force: true });
       await seed(records);
       const runtime = await launch("fresh", env);
       const left = await onDisk();
-      if (kept !== undefined) expect(left, JSON.stringify(env)).toEqual(kept);
-      if (removed !== undefined) expect(left).not.toContain(removed);
+      expect(left, JSON.stringify(env)).toEqual(kept);
       const count = 4 - left.length;
       expect(runtime.retentionNotice).toBe(
         `Removed ${count} saved session${count === 1 ? "" : "s"} over the limit you set. To keep every session, unset ${Object.keys(env)[0]}.`,
@@ -163,6 +161,59 @@ describe("saved sessions at launch", () => {
     expect(await onDisk()).toEqual(["ancient"]);
   });
 
+  it("does not count sessions without messages, so launches alone never remove a chat", async () => {
+    const chats = [saved("chat-1", 30), saved("chat-2", 20), saved("chat-3", 10)];
+    await seed(chats);
+    const env = {
+      OMEGA_CHAT_SESSION_MAX_COUNT: "3",
+      OMEGA_CHAT_SESSION_MAX_BYTES: String(JSON.stringify(chats).length + 100),
+    };
+    for (let index = 0; index < 5; index += 1) await launch(`empty-${index}`, env);
+    expect(await onDisk()).toEqual([
+      "chat-1",
+      "chat-2",
+      "chat-3",
+      ...Array.from({ length: 5 }, (_, index) => `empty-${index}`),
+    ]);
+
+    // The age limit still clears them.
+    await rm(path.dirname(storePath), { recursive: true, force: true });
+    const old = saved("empty-old", 200);
+    await seed([{ ...old, metadata: { ...old.metadata, transcript: [] } }, ...chats]);
+    await launch("fresh", { OMEGA_CHAT_SESSION_MAX_AGE_DAYS: "100" });
+    expect(await onDisk()).toEqual(["chat-1", "chat-2", "chat-3", "fresh"]);
+  });
+
+  it("takes 0 as no limit in an explicit /sessions prune too", async () => {
+    await seed([
+      ...Array.from({ length: 110 }, (_, index) => saved(`s-${index}`, 1 + index / 100)),
+      saved("old", 200),
+    ]);
+    const runtime = await launch("fresh");
+    const prune = (env: Record<string, string>) =>
+      createSessionsSlashCommand({
+        io: { stdout: { write: () => true } },
+        json: false,
+        projectId: PROJECT,
+        sessionId: runtime.sessionId,
+        listSessions: () => runtime.sessionStore.list(),
+        sessionStore: runtime.sessionStore,
+        env,
+      }).run("/sessions prune", undefined as never);
+
+    await prune({
+      OMEGA_CHAT_SESSION_MAX_AGE_DAYS: "0",
+      OMEGA_CHAT_SESSION_MAX_COUNT: "0",
+      OMEGA_CHAT_SESSION_MAX_BYTES: "0",
+    });
+    expect(await onDisk()).toHaveLength(112);
+
+    // Only the limit set to 0 is off: the built-in age limit still applies.
+    await prune({ OMEGA_CHAT_SESSION_MAX_COUNT: "0" });
+    expect(await onDisk()).toHaveLength(111);
+    expect(await onDisk()).not.toContain("old");
+  }, 60_000);
+
   it("leaves the built-in limits to an explicit /sessions prune", async () => {
     await seed([
       ...Array.from({ length: 110 }, (_, index) => saved(`s-${index}`, 1 + index / 100)),
@@ -195,6 +246,6 @@ describe("saved sessions at launch", () => {
     expect(output).toContain(`Removed ${112 - left.length} session records.`);
     expect(left).toContain("fresh");
     expect(left).not.toContain("old");
-    expect(left.length).toBeLessThanOrEqual(101);
+    expect(left).toHaveLength(101);
   }, 60_000);
 });
