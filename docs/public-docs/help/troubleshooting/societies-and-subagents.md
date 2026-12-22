@@ -92,7 +92,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:1647-1662` and `packages/core/src/society-runtime.ts:3038-3043`.
+`packages/core/src/society-runtime.ts:1647-1662` and `packages/core/src/society-runtime.ts:3039-3044`.
 
 </details>
 
@@ -126,7 +126,7 @@ export function workerErrors(result: SocietyRunResult): string[] {
 
 <details><summary>Source</summary>
 
-`packages/core/src/society-runtime.ts:4439-4447`.
+`packages/core/src/society-runtime.ts:4441-4449`.
 
 </details>
 
@@ -171,7 +171,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:530-537`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6221-6223`) and each member's time (`packages/core/src/society-runtime.ts:6356-6358`).
+The defaults (`packages/core/src/society-runtime.ts:530-537`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6223-6225`) and each member's time (`packages/core/src/society-runtime.ts:6358-6360`).
 
 </details>
 

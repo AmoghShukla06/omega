@@ -341,7 +341,7 @@ export async function executeBridgeRun(
   if (subgraphMark !== undefined && (subgraphFork === undefined || !replay || forkKind !== "replay" || context.entry.subgraphReplay !== "declared-subgraph-v1")) {
     throw new StudioProtocolError("checkpoint_not_forkable", "This agent's process cannot replay that subgraph checkpoint", 409);
   }
-  if (forkKind !== undefined && (!replayCapable || nativeCheckpointId === undefined || from?.pauseAtStart === true
+  if (forkKind !== undefined && (!replayCapable || nativeCheckpointId === undefined || (from?.pauseAtStart === true && forkKind !== "replay")
     || (forkKind !== "replay" && !editContinue))) {
     throw new StudioProtocolError("checkpoint_not_forkable", "This checkpoint cannot be replayed by the agent's process", 409);
   }
@@ -385,6 +385,59 @@ export async function executeBridgeRun(
       workflowRunId: id, traceId, ...fields,
       ...(debugNative ? { metadata: { ...(fields.metadata ?? {}), langgraphDebug: true } } : {}) });
   };
+  // Only a plain replay fork pauses at its start: an edited fork's checkpoint carries its edit marker, which Continue refuses.
+  if (from !== undefined && from.pauseAtStart === true && forkKind === "replay") {
+    const endedAt = new Date().toISOString(), frontier = [...from.checkpoint.nextNodeIds];
+    const beforeList = Array.isArray(runBreakpoints.interruptBefore)
+      ? runBreakpoints.interruptBefore
+      : runBreakpoints.interruptBefore === "*"
+        ? frontier
+        : [];
+    const matchedBefore = frontier.filter((nodeId) => beforeList.includes(nodeId));
+    const pauseBefore = matchedBefore.length > 0 ? matchedBefore : frontier;
+    const pausedBridge: JsonObject = isObject(sourceBridge)
+      ? { ...sourceBridge, entryId: context.entry.id, state: tier }
+      : { entryId: context.entry.id, state: tier };
+    const pausedCheckpoint: AgentWorkflowCheckpoint = {
+      id: randomUUID(),
+      phase: "after_superstep",
+      superstep,
+      createdAt: endedAt,
+      completedNodeIds: [...from.checkpoint.completedNodeIds],
+      scheduledNodeIds: [...from.checkpoint.scheduledNodeIds],
+      matchedEdgeIds: [...from.checkpoint.matchedEdgeIds],
+      nextNodeIds: frontier,
+      state: {
+        ...from.checkpoint.state,
+        input: original,
+        bridge: pausedBridge
+      }
+    };
+    const pause: JsonObject = {
+      kind: "breakpoint",
+      checkpointId: pausedCheckpoint.id,
+      before: pauseBefore,
+      after: [],
+      nextNodeIds: frontier,
+      reason: `Paused before ${pauseBefore.join(", ")}.`
+    };
+    const output: JsonObject = { waiting: pause };
+    await emit("workflow.started", {});
+    await emit("workflow.checkpointed", { checkpoint: pausedCheckpoint });
+    await emit("workflow.waiting", { superstep, checkpoint: pausedCheckpoint, output, metadata: { breakpoint: pause } });
+    return {
+      id,
+      workflowId: workflow.id,
+      traceId,
+      status: "waiting",
+      startedAt,
+      endedAt,
+      supersteps: Math.max(0, ...(from.previousSteps ?? []).map((s) => s.superstep + 1)),
+      output,
+      steps: [...(from.previousSteps ?? [])],
+      checkpoints: [...(from.previousCheckpoints ?? []), pausedCheckpoint]
+    };
+  }
   let outcome: Outcome | undefined;
   let began = false;
   // An ordinary run or a checkpoint replay (a fork too) streams LangGraph's own parts; an update-only state edit or edit

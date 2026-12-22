@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -94,7 +95,14 @@ describe("omega mcp serve", () => {
     input.end();
     expect(await exit).toBe(0);
 
-    expect(lines.find((line) => line.id === 1)?.result).toMatchObject({ serverInfo: { name: "helper" } });
+    const cliPkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    const initResult = lines.find((line) => line.id === 1)?.result as JsonObject | undefined;
+    const serverInfo = initResult?.serverInfo as JsonObject | undefined;
+    expect(initResult).toMatchObject({
+      serverInfo: { name: "helper", version: cliPkg.version }
+    });
+    expect(serverInfo?.version).not.toBe("0.0.1");
+    expect(serverInfo?.version).not.toBe("0.1.0");
     expect(((lines.find((line) => line.id === 2)?.result as JsonObject).tools as JsonObject[]).map((tool) => tool.name)).toEqual(["helper"]);
     expect(call.result).toEqual({ content: [{ type: "text", text: "Echo: ping" }], isError: false });
     expect(stderr.join("")).toContain("serving helper (agent helper) on stdio");

@@ -41,7 +41,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 function fixture(writtenAt: string, requestedAt = writtenAt) {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "rl2203-lt3-")));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "ref2203-lt3-")));
   roots.push(root);
   const project = path.join(root, "project");
   cpSync(

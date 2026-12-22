@@ -6755,6 +6755,16 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     expect(input.history).toEqual(before);
   });
 
+  it("invalidates provider context usage only after /compact adopts the rewritten history", async () => {
+    const out = capture();
+    let invalidations = 0;
+    const base = foldable(fixtureInput({ out }));
+    const input = withRuntime({ ...base, invalidateContextLedger: () => { invalidations += 1; } }, async () => ({ id: "run-summary", content: "SUMMARY-TEXT" }));
+    const runtime = createChatSlashComposition(input);
+    await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
+    expect(invalidations).toBe(1);
+  });
+
   it("/compact --json reports a refusal as a structured receipt, not a generic error", async () => {
     const out = capture();
     const input = withRuntime(foldable(fixtureInput({ out })), async () => ({ id: "run-empty", content: "" }));

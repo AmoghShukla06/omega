@@ -10,7 +10,7 @@ import {
   type JsonObject, type StudioThread, type StudioThreadCount, type StudioThreadList, type StudioThreadSelectedList, type StudioThreadPruneResult, type StudioThreadQuery,
   type StudioReceipt, type StudioThreadPruned
 } from "@omega/studio-protocol";
-import { toolWaitingRunIds } from "../calls/tool-waits.js";
+import { readToolWaitingRunIds } from "../calls/tool-waits.js";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { tombstoneOmegaAgentThread, tombstoneOmegaAgentThreadOnSeam } from "../chat/omega-agent-sessions.js";
 import { BRIDGE_ENTRY_KIND, BridgeThreadConflict, BridgeThreadStore, bridgeDataRoot, forgetBridgeThread, isBridgeWorkflow, type BridgeThreadCopyApp } from "@omega/studio-adapter-bridge";
@@ -47,7 +47,7 @@ async function threadOf(context: StudioRouteContext, threadId: string) {
 export async function threadOfState(state: StudioServerState, threadId: string, isAborted: () => boolean = () => false) {
   const row = await threadFromRecords(state, threadId);
   const summaries = await runSummaries(state, isAborted);
-  return threadView(row, await state.devStore.records.threads.runsOf(row.id), summaries, toolWaitingRunIds(state.controls.interrupts.store),
+  return threadView(row, await state.devStore.records.threads.runsOf(row.id), summaries, await readToolWaitingRunIds(state.controls?.interrupts),
     await state.devStore.lineageRecords.all());
 }
 
@@ -125,7 +125,7 @@ async function matchingThreads(context: StudioRouteContext, scope: Readonly<Reco
   if (filterNamesServerOwnedKey(parsed.metadata)) return { query: parsed, total: 0, page: [] as StudioThread[], values: new Map<string, JsonObject>() };
   const query = scope === undefined ? parsed : { ...parsed, metadata: { ...(parsed.metadata ?? {}), ...scope } };
   const summaries = await runSummaries(state, () => context.req.aborted || context.res.destroyed);
-  const waits = toolWaitingRunIds(state.controls.interrupts.store);
+  const waits = await readToolWaitingRunIds(state.controls?.interrupts);
   const lineage = await state.devStore.lineageRecords.all();
   const { threads } = state.devStore.records;
   const views = await Promise.all((await threads.list()).map(async (row) => threadView(row, await threads.runsOf(row.id), summaries, waits, lineage)));

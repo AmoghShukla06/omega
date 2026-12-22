@@ -29,7 +29,7 @@ function call(id, name, args) {
 }
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   let message; try { message = JSON.parse(line); } catch { return; }
-  if (message.method === "initialize") return send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "records-fixture", version: "1.0.0" } } });
+  if (message.method === "initialize") { log({ kind: "initialize", clientInfo: message.params?.clientInfo ?? null }); return send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "records-fixture", version: "1.0.0" } } }); }
   if (message.method === "tools/list") return send({ jsonrpc: "2.0", id: message.id, result: { tools } });
   if (message.method === "tools/call") return call(message.id, message.params?.name, message.params?.arguments ?? {});
   if (message.method === "notifications/cancelled") { log({ kind: "cancelled", requestId: message.params?.requestId }); clearTimeout(pending.get(message.params?.requestId)); return; }

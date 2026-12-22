@@ -15,8 +15,8 @@
       "packages/cli/src/permissions-command.ts:66-81": [{ "text": "", "sha": "a63d99040505" }],
       "packages/cli/src/permissions-command.ts:83-92": [{ "text": "return permissionsRevoke(commandArgs);", "sha": "197ee5b8e8db" }],
       "packages/cli/src/permissions-command.ts:94-181": [{ "text": "return valueAfter(args, \"--permission-store\") ?? \".omega/tool-permissions.json\";", "sha": "b176ebe51ba1" }],
-      "packages/core/src/permissions.ts:583-589": [{ "text": "const declared = assertDecisionArguments(input); // its argumentScope and arguments as declared; undetermined arguments: refused (PPOLL-GRANTS-b)", "sha": "cc7f4dc092cb" }],
-      "packages/core/src/permissions.ts:627-638": [{ "text": "*/", "sha": "cf7129ae5625" }],
+      "packages/core/src/permissions.ts:679-685": [{ "text": "const declared = assertDecisionArguments(input); // its argumentScope and arguments as declared; undetermined arguments: refused (PPOLL-GRANTS-b)", "sha": "cc7f4dc092cb" }],
+      "packages/core/src/permissions.ts:723-734": [{ "text": "*/", "sha": "cf7129ae5625" }],
       "packages/core/src/store-encryption.ts:25-28": [{ "text": "* The key: `OMEGA_STORE_KEY` (32 random bytes as base64 or 64 hex characters) when it is set; otherwise", "sha": "1c88946215f0" }],
       "packages/core/src/store-encryption.ts:256-266": [{ "text": "/** The operator key from OMEGA_STORE_KEY, else the per-user key file (made when `create` and it is missing). */", "sha": "6a0b7d51c140" }]
     }

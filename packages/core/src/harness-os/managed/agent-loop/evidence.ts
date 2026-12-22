@@ -132,8 +132,11 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
     if (result === undefined) {
       continue; // no result recorded (suspended/never-executed) — nothing durable to commit.
     }
+    const didNotRun = toolDidNotRun(result);
     const evidenceId = durableToolEvidenceId(result);
-    if (evidenceId !== undefined && params.committedEvidenceIds?.has(evidenceId) === true) {
+    const suppliedDedupeKey = evidenceId === undefined ? durableSuppliedDedupeKey(result) : undefined;
+    const dedupeKey = evidenceId ?? suppliedDedupeKey;
+    if (dedupeKey !== undefined && params.committedEvidenceIds?.has(dedupeKey) === true) {
       continue;
     }
     const stepIndex = index;
@@ -149,7 +152,7 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
     // Harvest + independently verify a workspace artifact when a WRITER tool named the file it wrote
     // (`path`, or the destination `to` of a move/copy) and succeeded. The shared receipt path is the one the
     // end-of-turn workspace harvest uses too (`artifact-receipt.ts`).
-    const writtenPath = result.ok && isWriter(call.name) ? writtenPathArg(call.name, call.arguments) : undefined;
+    const writtenPath = !didNotRun && result.ok && isWriter(call.name) ? writtenPathArg(call.name, call.arguments) : undefined;
     if (writtenPath !== undefined && ctx.artifacts !== undefined) {
       artifactRefs = await withSniffedMediaTypes(
         ctx.artifacts,
@@ -174,7 +177,7 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
     // original result object (not a reconstructed projection), then trust its ref only after ArtifactFS
     // integrity verification. A fail-soft `{ ok:false }`, malformed claim, oversize trace, write failure, or
     // failed integrity check makes the governed step fail closed.
-    if (call.name === DELEGATE_SOCIETY_TOOL_NAME && result.ok) {
+    if (!didNotRun && call.name === DELEGATE_SOCIETY_TOOL_NAME && result.ok) {
       if (!isSafeSocietyNoOp(result)) {
         const trace = societyTraceFrom(result);
         if (!trace.ok) {
@@ -202,7 +205,11 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
 
     const capture = captureToolOutput(call.name, result, params.outputBudget);
     const outputTail = capture.tail;
-    const resultMeta = resultMetaFrom(result);
+    const baseResultMeta = resultMetaFrom(result);
+    const resultMeta: JsonObject | undefined =
+      suppliedDedupeKey !== undefined
+        ? { ...(baseResultMeta ?? {}), suppliedDedupeKey }
+        : baseResultMeta;
     const spend = firstOfTurn ? turnSpend : ZERO_SPEND;
     const command = managedToolCommand(call.name, call.arguments);
     const stepResult: TaskStepResult = {
@@ -215,10 +222,11 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
       command,
       status,
       exitCode: executionOutcome.exitCode,
-      durationMs: durationFromResult(result),
+      // Only results that physically executed in a sandbox charge sandbox duration or output bytes.
+      durationMs: didNotRun ? 0 : durationFromResult(result),
       // Only REAL sandbox output charges the host's storage budget — a synthesized tool-result capture
       // reports 0, because no exec ran and the sandbox meter charged nothing for it.
-      outputBytes: capture.execOutputBytes,
+      outputBytes: didNotRun ? 0 : capture.execOutputBytes,
       ...(receiptId !== undefined ? { receiptId } : {}),
       ...(receiptStatus !== undefined ? { receiptStatus } : {}),
       artifactRefs,
@@ -235,7 +243,7 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
         : {})
     };
     await ctx.commitStep(stepResult);
-    if (evidenceId !== undefined) params.committedEvidenceIds?.add(evidenceId);
+    if (dedupeKey !== undefined) params.committedEvidenceIds?.add(dedupeKey);
     committed.push(stepResult);
     firstOfTurn = false;
   }
@@ -243,9 +251,30 @@ export async function commitTurnEvidence(params: CommitTurnEvidenceParams): Prom
   return { committed, nextIndex: index };
 }
 
+/** True when a tool result came from middleware, a wrapper, a reviewer response, or repeat suppression without executing the tool. */
+export function toolDidNotRun(result: ToolResult): boolean {
+  const meta = result.metadata as JsonObject | undefined;
+  if (meta === undefined) return false;
+  return (
+    meta["toolExecuted"] === false ||
+    meta["suppliedByMiddleware"] === true ||
+    meta["wrapAnswered"] === true ||
+    meta["reviewerResponded"] === true ||
+    meta["repeatSuppressed"] === true
+  );
+}
+
+/** Separate de-duplication key for journaled steps whose tool did not run, kept out of `evidenceId`. */
+export function durableSuppliedDedupeKey(result: ToolResult): string | undefined {
+  if (!toolDidNotRun(result) || result.metadata === undefined) return undefined;
+  const key = result.metadata["idempotencyKey"];
+  if (typeof key !== "string" || !/^dtsk-[a-f0-9]{24}$/.test(key)) return undefined;
+  return `supplied:${key}`;
+}
+
 /** Accept only the complete metadata tuple stamped by OmegaRuntime after a journaled success/replay. */
 export function durableToolEvidenceId(result: ToolResult): string | undefined {
-  if (!result.ok || result.metadata === undefined) return undefined;
+  if (!result.ok || result.metadata === undefined || toolDidNotRun(result)) return undefined;
   const key = result.metadata["idempotencyKey"];
   const stepId = result.metadata["journalStepId"];
   const fingerprint = result.metadata["toolFingerprint"];

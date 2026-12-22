@@ -44,7 +44,10 @@ export async function exerciseRunActions(
     const waiting = async () => (await call("POST", "/studio/v1/runs", { body: { entry: approval.entryId, input: run.input } })).body as RunBody | undefined;
     const decide = (body: RunBody | undefined) => ({ checkpointId: body?.lastCheckpointId, approval: { nodeId: approval.nodeId, approved: true } });
     const first = await waiting();
-    if (first?.id !== undefined) await call("POST", `/studio/v1/runs/${enc(first.id)}/resume`, { body: decide(first) });
+    if (first?.id !== undefined) {
+      await call("POST", `/studio/v1/runs/${enc(first.id)}/resume`, { body: { checkpointId: first.lastCheckpointId, approval: { nodeId: approval.nodeId, approved: false } } });
+      await call("POST", `/studio/v1/runs/${enc(first.id)}/resume`, { body: decide(first) });
+    }
     const second = await waiting();
     if (second?.id !== undefined) {
       await call("POST", `/studio/v1/runs/${enc(second.id)}/resume`, { body: { approval: { nodeId: approval.nodeId } } });

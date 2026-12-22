@@ -101,6 +101,8 @@ export interface ContextLedger {
   setCharCounts(counts: ContextLedgerCharCounts): void;
   /** Replace the authoritative prompt-token floor reported by the latest model call. */
   reportTurnPromptTokens(tokens: number): void;
+  /** Forget provider usage from the previous context boundary (compaction/session replacement). */
+  invalidateReportedPromptTokens(): void;
   /**
    * Anchor the estimate to provider-reported usage. `reportedContextTokens` should be the turn's
    * prompt+completion total (the completion joins history, so both fill the next call's context).
@@ -130,6 +132,7 @@ export function createContextLedger(): ContextLedger {
   let warned80 = false;
   let warned95 = false;
   let turnPromptTokensFloor = 0;
+  let modelIdentity: string | undefined;
 
   const rawEstimate = (): number =>
     estimateTokensFromChars(counts.system) +
@@ -160,7 +163,13 @@ export function createContextLedger(): ContextLedger {
 
   return {
     setModel(model: string, provider?: ModelProvider, vendor?: string): void {
-      max = contextWindowForModel(model, provider, vendor);
+      const nextMax = contextWindowForModel(model, provider, vendor);
+      const nextIdentity = `${model}\u0000${provider?.id ?? ""}\u0000${vendor ?? ""}\u0000${nextMax}`;
+      if (modelIdentity !== undefined && modelIdentity !== nextIdentity) {
+        turnPromptTokensFloor = 0;
+      }
+      modelIdentity = nextIdentity;
+      max = nextMax;
     },
     setCharCounts(next: ContextLedgerCharCounts): void {
       counts = next;
@@ -168,6 +177,9 @@ export function createContextLedger(): ContextLedger {
     reportTurnPromptTokens(tokens: number): void {
       if (!Number.isFinite(tokens) || tokens <= 0) return;
       turnPromptTokensFloor = Math.round(tokens);
+    },
+    invalidateReportedPromptTokens(): void {
+      turnPromptTokensFloor = 0;
     },
     reconcile(reportedContextTokens: number, modelCalls: number): void {
       if (modelCalls !== 1 || reportedContextTokens <= 0) { return; }

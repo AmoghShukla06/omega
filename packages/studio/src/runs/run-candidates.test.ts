@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  compareWorkflowRunKeys, InMemoryWorkflowRunStore, type AgentWorkflow, type AgentWorkflowCheckpoint,
+  compareWorkflowRunKeys, InMemoryWorkflowRunStore, listWorkflowRunsOrdered, type AgentWorkflow, type AgentWorkflowCheckpoint,
   type WorkflowRunKey, type WorkflowRunRecord
 } from "@omega/core";
 import type { StudioRunListItem, StudioRunStatus } from "@omega/studio-protocol";
@@ -61,7 +61,13 @@ async function open(native = true) {
   const records = new Map<string, WorkflowRunRecord>();
   const runs = new InMemoryWorkflowRunStore();
   const get = vi.spyOn(runs, "get").mockImplementation(async (id) => records.get(id));
-  if (!native) Object.defineProperty(runs, "listOrdered", { value: undefined });
+  if (native) {
+    vi.spyOn(runs, "listOrdered").mockImplementation((request) =>
+      listWorkflowRunsOrdered({ get: async (id) => records.get(id) }, request)
+    );
+  } else {
+    Object.defineProperty(runs, "listOrdered", { value: undefined });
+  }
   const store = await StudioDevStore.open({ location: ":memory:", runs });
   stores.push(store);
   return { store, records, get, runs };

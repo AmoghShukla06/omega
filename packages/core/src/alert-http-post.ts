@@ -1,8 +1,8 @@
 import { ownField } from "./own-fields.js";
 import { assertPublicHttpUrl } from "./public-url-guard.js";
 import type { JsonObject, JsonValue } from "./types.js";
+import { NATIVE_FETCH } from "./native-fetch.js";
 
-const NATIVE_FETCH = globalThis.fetch;
 const MAX_ALERT_RESPONSE_BYTES = 65_536;
 
 /** One alert sent as a JSON `POST`: what the release-alert and route-drift dispatchers hand to `fetch`. */

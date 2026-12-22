@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/frameworks/langgraph.md": {
-      "packages/agent-server/src/serve/front-server.ts:1534-1572": [{ "text": "return entry;", "sha": "40e8f4804159" }],
+      "packages/agent-server/src/serve/front-server.ts:1578-1616": [{ "text": "return entry;", "sha": "40e8f4804159" }],
       "packages/agent-server/src/serve/mounts/langgraph/mount.ts:379-421": [{ "text": "function pipeThreadStream(answer: IncomingMessage, res: ServerResponse, threadId: string, filter: ThreadStreamFilter, cors: Readonly<Record<string, string>>): Promise<void> {", "sha": "72cf720c855f" }],
       "packages/agent-server/src/serve/mounts/langgraph/mount.ts:871-891": [{ "text": "if (protocol !== undefined && \"resume\" in protocol) {", "sha": "a5920575e951" }],
       "packages/agent-server/src/serve/mounts/langgraph/thread-stream-ws.ts:199-283": [{ "text": "export function createThreadStreamSockets(options: { readonly target: () => ThreadStreamSocketTarget | undefined; readonly origins?: ThreadStreamOrigins }): ThreadStreamSockets {", "sha": "0e2f23805c1c" }],
@@ -41,7 +41,7 @@
       "packages/studio/src/fork/thread-state.ts:82-84": [{ "text": "function noState(threadId: string): StudioProtocolError {", "sha": "5aee9999b875" }],
       "packages/studio/src/fork/thread-state.ts:89-96": [{ "text": "const runIds = await state.devStore.records.threads.runsOf(threadId);", "sha": "bb4dd47d8ddf" }],
       "packages/studio/src/fork/thread-state.ts:90": [{ "text": "if (!allowEmpty && runIds.length === 0) throw noState(threadId);", "sha": "02a4076796b9" }],
-      "packages/studio/src/threads/run-start.ts:67-71": [{ "text": "/** The thread a route names, or 404. */", "sha": "c0d3597f97cc" }],
+      "packages/studio/src/threads/run-start.ts:68-72": [{ "text": "/** The thread a route names, or 404. */", "sha": "c0d3597f97cc" }],
       "packages/studio/src/threads/thread-stamp.ts:19-27": [{ "text": "export function assertThreadWriteInScope(context: Pick<StudioRouteContext, \"req\" | \"state\">, threadId: string, recordedMetadata?: JsonObject): void {", "sha": "74def7c78a3c" }],
       "packages/studio/src/threads/thread-views.ts:88-89": [{ "text": "(query.metadata === undefined || Object.entries(query.metadata).every(([key, value]) =>", "sha": "799cc1562906" }],
       "sdks/python/omega_bridge/adapters/langgraph.py:151": [{ "text": "SCHEMA_BYTES_MAX = 1048576  # Per schema, as compact UTF-8 JSON (1 MiB); Studio refuses a larger one (BRIDGE_SCHEMA_BYTES_MAX).", "sha": "25506ff17885" }],

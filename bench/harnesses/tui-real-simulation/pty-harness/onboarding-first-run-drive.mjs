@@ -15,8 +15,8 @@
  *   firsttask   type a real task with nothing configured — what does a new user get?
  *   persist     after `use`, relaunch in the same HOME and read the backend it starts on
  *
- * Screens are written to $DRIVE_OUT. Nothing here asserts a pass; it prints screens so a human
- * (and the report) reads what the product actually said.
+ * Screens are written to $DRIVE_OUT. Every capture is asserted against a source-derived marker or is
+ * explicitly labelled exploratory; the structured report fails the run when an assertion fails.
  */
 import { spawn } from "node-pty";
 import { createLiveScreen } from "./live-screen.mjs";
@@ -24,6 +24,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildRunReport, classifyCapture, classifyLeg } from "./onboarding-first-run-drive-classifier.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -37,7 +38,22 @@ const ESC = "";
 const CR = "\r";
 const COLS = 110;
 const ROWS = 42;
+const VERTEX_MODEL = "gemini-3.5-flash";
+const VERTEX_SELECTION = new RegExp(
+  `Google Vertex AI[^\\n]*(?:selected \\(model ${VERTEX_MODEL}\\)|set as your provider \\(model ${VERTEX_MODEL}\\))`,
+  "i"
+);
+const VERTEX_RELAUNCH = new RegExp(VERTEX_MODEL, "i");
+const VERTEX_STATUS = new RegExp(`model:\\s*${VERTEX_MODEL}.*provider:\\s*vertex`, "i");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** OnboardingWizard arms skip with uppercase S; Enter confirms the pending action. */
+async function confirmSkip(app, waitMs = 1200) {
+  app.term.write("S");
+  await sleep(250);
+  app.term.write(CR);
+  await sleep(waitMs);
+}
 
 /**
  * A brand-new machine's environment. NOT `...process.env`: this operator's shell can carry
@@ -66,13 +82,8 @@ function newWorkspace() {
 function launch(dir, { args = [], env = {} } = {}) {
   const screen = createLiveScreen({ columns: COLS, rows: ROWS });
   let raw = "";
-  const term = spawn(process.execPath, [
-    join(REPO, "node_modules", "tsx", "dist", "cli.mjs"),
-    "--tsconfig", join(REPO, "packages", "cli", "tsconfig.json"),
-    join(REPO, "packages", "cli", "src", "index.ts"),
-    "chat",
-    ...args
-  ], {
+  const cli = process.env.OMEGA_CLI ?? join(REPO, "packages", "cli", "dist", "index.js");
+  const term = spawn(process.execPath, [cli, "chat", ...args], {
     name: "xterm-256color",
     cols: COLS,
     rows: ROWS,
@@ -125,48 +136,30 @@ function launch(dir, { args = [], env = {} } = {}) {
   };
 }
 
-/** Screens whose capture did not look like what its filename claims. Reported at exit, non-zero. */
-const MISCAPTURES = [];
+const LEG_RESULTS = [];
+let activeCaptures;
 
-/**
- * Write a screen — and, when told what the screen should be, REFUSE to write a lie.
- *
- * This drive has produced four false reports. Three legs recorded the opening chooser under names
- * like `03-model-picker` and `05-picker-with-service-account-set`, because `/getstarted N` does not
- * take a step argument in the default TUI and the digit was landing as an accidental quick-pick; the
- * fourth mis-typed a command under `--classic` and the resulting screen was read as a broken
- * product. Every one of those wrote a file whose NAME asserted something its CONTENT did not
- * support, and each read afterwards as coverage.
- *
- * `expect` is a regex the captured screen must match. A miss is recorded and printed loudly and the
- * process exits non-zero at the end, so a leg that lands on the wrong screen FAILS instead of
- * quietly producing evidence for a screen nobody has seen. Legs that genuinely cannot predict their
- * screen may omit it — but then the filename is the only claim being made, and it is unchecked.
- */
-async function dump(app, name, expect) {
+/** Write and classify a screen. Unchecked captures are rejected by the pure classifier. */
+async function dump(app, name, expectOrOptions) {
   const view = await app.view();
   writeFileSync(join(OUT, `${name}-view.txt`), view);
   writeFileSync(join(OUT, `${name}-raw.txt`), app.raw());
   console.log(`\n================ ${name} ================`);
   console.log(view);
-  if (expect !== undefined && !expect.test(view)) {
-    MISCAPTURES.push({ name, expect: String(expect) });
-    console.log(`\n!! MISCAPTURE: ${name} does not match ${expect} — this file does NOT show what its name says.`);
-  }
+  const options = expectOrOptions instanceof RegExp ? { expect: expectOrOptions } : (expectOrOptions ?? {});
+  const capture = classifyCapture({ name, view, ...options });
+  activeCaptures.push(capture);
+  console.log(`capture result: ${capture.status}${capture.reason ? ` (${capture.reason})` : ""}`);
   return view;
 }
 
-/** Print the miscapture verdict and set the exit code. Called once, after every leg has run. */
-function reportMiscaptures() {
-  if (MISCAPTURES.length === 0) {
-    console.log("\nscreen check: every captured screen matched its expected marker.");
-    return;
+function reportResults() {
+  const report = buildRunReport({ output: OUT, legs: LEG_RESULTS });
+  for (const leg of LEG_RESULTS) {
+    console.log(`leg result: ${leg.leg}=${leg.status}${leg.reason ? ` (${leg.reason})` : ""}`);
   }
-  console.log(`\nscreen check FAILED — ${MISCAPTURES.length} file(s) do not show what their name claims:`);
-  for (const m of MISCAPTURES) {
-    console.log(`  - ${m.name}  expected ${m.expect}`);
-  }
-  process.exitCode = 1;
+  console.log(`\nONBOARDING_RUN_RESULT ${JSON.stringify(report)}`);
+  if (report.exitCode !== 0) process.exitCode = report.exitCode;
 }
 
 /** Answer the trust ceremony with its SAFE outcome so the session can proceed. */
@@ -182,9 +175,12 @@ async function clearTrust(app) {
 async function legColdstart() {
   const dir = newWorkspace();
   const app = launch(dir, {});
-  await app.waitFor(/omega|type a task|setup|getstarted/i, 60_000);
-  await sleep(3500);
-  await dump(app, "01-coldstart-first-screen", /how do you want to start\?/i);
+  // A new directory asks for trust first; setup, and the login menu over it when no model is
+  // connected, open only after that answer.
+  await clearTrust(app);
+  await app.waitFor(/no AI model is connected|log in \/ add a provider/i, 30_000);
+  await sleep(800);
+  await dump(app, "01-coldstart-first-screen", /no AI model is connected yet|log in \/ add a provider/i);
   app.kill();
   await sleep(400);
   console.log(`config written: ${existsSync(join(dir, "work", ".omega", "chat.config.json"))}`);
@@ -219,8 +215,7 @@ async function legSteps() {
   // captured at all while six files sat on disk looking like a complete walk.
   for (const step of ["1", "2", "3", "4", "5", "6"]) {
     await dump(app, `02-getstarted-step-${step}`, new RegExp(`step ${step}/6`));
-    app.term.write("S"); // uppercase: lowercase s is text (see OnboardingWizard hotkeys)
-    await sleep(1500);
+    await confirmSkip(app, 1500);
   }
   app.kill();
 }
@@ -244,10 +239,8 @@ async function legPicker() {
   await sleep(1500);
   app.term.write("2"); // guided
   await sleep(1200);
-  app.term.write("S"); // step 1 -> 2 (login)
-  await sleep(1000);
-  app.term.write("S"); // step 2 -> 3 (model)
-  await sleep(1500);
+  await confirmSkip(app, 1000); // step 1 -> 2 (login)
+  await confirmSkip(app, 1500); // step 2 -> 3 (model)
   await dump(app, "03-model-picker", /step 3\/6|enter use this model/i);
 
   // `/getstarted use <provider>` reaches the TEXT wizard only under `--classic`; in the default TUI
@@ -265,23 +258,24 @@ async function legPicker() {
 
 async function legVertex() {
   const dir = newWorkspace();
-  const app = launch(dir, { args: ["--no-onboarding", "--trust-directory", "trusted"] });
-  await app.waitFor(/type a task|what do you want/i, 60_000);
+  // `/getstarted use <provider>` is the classic/text wizard path; the default TUI owns slash completion.
+  const app = launch(dir, { args: ["--classic", "--no-onboarding", "--trust-directory", "trusted"] });
+  await app.waitFor(/type a task|omega/i, 60_000);
   await sleep(1200);
   await app.submit("/getstarted use vertex");
   await sleep(2500);
-  await dump(app, "04-getstarted-use-vertex");
-  await app.submit("/getstarted use google");
+  await dump(app, "04-getstarted-use-vertex", VERTEX_SELECTION);
+  await app.submit("/getstarted use vertex-ai");
   await sleep(2500);
-  await dump(app, "04b-getstarted-use-google");
+  await dump(app, "04b-getstarted-use-vertex-ai-alias", VERTEX_SELECTION);
   app.kill();
 }
 
 async function legSaTask() {
   const sa = process.env.PROBE_SA_PATH;
   if (sa === undefined || !existsSync(sa)) {
-    console.log(`SKIP satask — PROBE_SA_PATH unset or missing (${sa ?? "unset"})`);
-    return;
+    console.log(`EXPLORATORY satask — PROBE_SA_PATH unset or missing (${sa ?? "unset"})`);
+    return { exploratory: "service-account leg requires an operator-supplied PROBE_SA_PATH" };
   }
   const dir = newWorkspace();
   const app = launch(dir, {
@@ -298,10 +292,8 @@ async function legSaTask() {
   await sleep(1500);
   app.term.write("2"); // guided
   await sleep(1200);
-  app.term.write("S"); // -> login step
-  await sleep(1000);
-  app.term.write("S"); // -> model step
-  await sleep(1500);
+  await confirmSkip(app, 1000); // -> login step
+  await confirmSkip(app, 1500); // -> model step
   await dump(app, "05-picker-with-service-account-set", /via env/i);
   app.kill();
 }
@@ -314,7 +306,7 @@ async function legFirstTask() {
   await dump(app, "06a-firsttask-before", /how do you want to start\?|type a task/i);
   await app.submit("what files are in this folder?");
   await sleep(12_000);
-  await dump(app, "06b-firsttask-after");
+  await dump(app, "06b-firsttask-after", { exploratory: "Keyless task execution depends on the configured backend response; the pre-task screen is asserted above." });
   app.kill();
 }
 
@@ -331,7 +323,7 @@ async function legPersist() {
   await sleep(7000);
   await app.submit("/getstarted use vertex");
   await sleep(3000);
-  await dump(app, "07a-persist-use-vertex");
+  await dump(app, "07a-persist-use-vertex", VERTEX_SELECTION);
   app.kill();
   await sleep(800);
   const cfgPath = join(dir, "work", ".omega", "chat.config.json");
@@ -341,10 +333,10 @@ async function legPersist() {
   const app2 = launch(dir, { args: ["--trust-directory", "trusted"], env: saEnv });
   await app2.waitFor(/type a task|what do you want|how do you want to start/i, 60_000);
   await sleep(5000);
-  await dump(app2, "07b-persist-relaunch");
-  await app2.submit("/status");
+  await dump(app2, "07b-persist-relaunch", VERTEX_RELAUNCH);
+  await app2.submitCommand("/status");
   await sleep(4000);
-  await dump(app2, "07c-persist-status");
+  await dump(app2, "07c-persist-status", VERTEX_STATUS);
   app2.kill();
 }
 
@@ -363,13 +355,12 @@ async function legWizardModelStep() {
   await sleep(1200);
   app.term.write("2");
   await sleep(1500);
-  await dump(app, "08a-wizard-guided-welcome");
-  // `s` = "skip step" (advance). Right-arrow is NOT usable here: on the login step it opens the
-  // auth-method menu instead of advancing, and the menu then swallows every further arrow.
+  await dump(app, "08a-wizard-guided-welcome", /your terminal agent|step 1\/6/i);
+  // `S` arms "skip step" and Enter confirms it. Right-arrow is NOT usable here: on the login step it
+  // opens the auth-method menu instead of advancing, and the menu then swallows every further arrow.
   for (let i = 1; i <= 2; i += 1) {
-    app.term.write("s");
-    await sleep(1200);
-    await dump(app, `08b-wizard-step-plus${i}`);
+    await confirmSkip(app);
+    await dump(app, `08b-wizard-step-plus${i}`, new RegExp(`step ${i + 1}\\/6|${i === 1 ? "no model connected yet" : "choose where your agent thinks"}`, "i"));
   }
   app.kill();
 }
@@ -387,7 +378,7 @@ async function legModelCommand() {
   await sleep(1200);
   await app.submit("/model");
   await sleep(3000);
-  await dump(app, "09-model-command-picker");
+  await dump(app, "09-model-command-picker", /choose where your agent thinks from|no models available|model picker/i);
   app.kill();
 }
 
@@ -403,10 +394,10 @@ async function legPlainWizard() {
   await sleep(6000);
   await app.submit("/getstarted 3");
   await sleep(3000);
-  await dump(app, "10a-plain-getstarted-3");
+  await dump(app, "10a-plain-getstarted-3", /setup 3\/6|pick your AI|Pick your AI/i);
   await app.submit("/getstarted use vertex");
   await sleep(3000);
-  await dump(app, "10b-plain-use-vertex");
+  await dump(app, "10b-plain-use-vertex", VERTEX_SELECTION);
   app.kill();
 }
 
@@ -425,10 +416,24 @@ const LEG_FNS = {
 
 for (const leg of LEGS) {
   const fn = LEG_FNS[leg];
-  if (fn === undefined) { console.log(`unknown leg ${leg}`); continue; }
+  if (fn === undefined) {
+    const result = classifyLeg({ leg, captures: [], error: new Error(`unknown leg ${leg}`) });
+    LEG_RESULTS.push(result);
+    console.log(`leg result: ${leg}=fail (${result.reason})`);
+    continue;
+  }
   console.log(`\n########## LEG ${leg} ##########`);
-  await fn();
+  activeCaptures = [];
+  try {
+    const outcome = await fn();
+    const result = classifyLeg({ leg, captures: activeCaptures, ...outcome });
+    LEG_RESULTS.push(result);
+  } catch (error) {
+    LEG_RESULTS.push(classifyLeg({ leg, captures: activeCaptures, error }));
+  } finally {
+    activeCaptures = undefined;
+  }
 }
 console.log(`\nscreens in ${OUT}`);
-reportMiscaptures();
+reportResults();
 process.exit(process.exitCode ?? 0);

@@ -36,7 +36,7 @@ describe("a complete text's short trailing start of a remembered value", () => {
     expect(displayText(`id ${TOKEN}a`, { remembered: [TOKEN] })).not.toContain(TOKEN.slice(0, 3));
   });
   it("prints the thread id of a cron run when the deployment token starts with the id's last character", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome531-")); directories.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref531-")); directories.push(dir);
     const tokenFile = path.join(dir, "token"); await writeFile(tokenFile, `${TOKEN}\n`, { mode: 0o600 });
     const server = createServer((req, res) => {
       req.resume();

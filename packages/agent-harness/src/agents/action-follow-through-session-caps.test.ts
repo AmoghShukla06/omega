@@ -11,13 +11,15 @@ const dirs: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await cleanup(dirs); });
 
 const isNote = (message: Message | undefined) => message?.metadata?.runtimeContinuation === "action_follow_through";
+const isBudgetHint = (message: Message | undefined) => message?.role === "system" && typeof message.content === "string" && message.content.startsWith("[BUDGET] ");
+const lastTurnMessage = (messages: readonly Message[]) => [...messages].reverse().find((message) => !isBudgetHint(message));
 
 /** Run 1 proposes workspace_edit (after a file_read when `readFirst`); run 2 replies "Yes, go ahead." */
 async function confirm(options: Partial<CreateOmegaAgentOptions>, readFirst = false) {
   const requests: ModelRequest[] = [];
   const provider: ModelProvider = { id: "aft-session-caps", supports: ["text", "tools"], async generate(request) {
     requests.push(request);
-    const last = request.messages.at(-1);
+    const last = lastTurnMessage(request.messages);
     if (isNote(last)) return { content: "", toolCalls: [call("edit", "workspace_edit", { path: "data/east.csv", oldText: "east,55", newText: "east,56" })] };
     if (last?.role === "tool" && last.toolCallId === "edit") return { content: "Done." };
     if (last?.role === "user" && last.content === "Yes, go ahead.") return { content: "Sure, it will be done." };
@@ -32,7 +34,7 @@ async function confirm(options: Partial<CreateOmegaAgentOptions>, readFirst = fa
     const before = requests.length;
     const confirmed = await app.run("Yes, go ahead.");
     const run2 = requests.slice(before);
-    return { requests: run2, notes: run2.filter((r) => isNote(r.messages.at(-1))).length, confirmed,
+    return { requests: run2, notes: run2.filter((r) => isNote(lastTurnMessage(r.messages))).length, confirmed,
       edited: await readFile(path.join(root, "data", "east.csv"), "utf8") !== EAST };
   } finally { await app.close(); }
 }

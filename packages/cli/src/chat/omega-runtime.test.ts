@@ -25,6 +25,7 @@ import {
 } from "@omega/agent-harness/agent";
 import {
   buildChatFlagshipOrgans,
+  buildLocalSurfaceOrgans,
   CHAT_ALPHA_PARITY_PROFILE_ID,
   CHAT_EXECUTED_SPEC_ELIGIBLE_PROFILE_ID,
   CHAT_EXECUTED_SPEC_TASK_ELIGIBILITY_POLICY_ID,
@@ -781,7 +782,7 @@ describe("chat omega runtime wiring", () => {
     expect(writeDecision).toMatchObject({ allowed: false });
   });
 
-  it("Phase N: wires the METACOGNITION organ into the live context manager — it fires on a large turn (flagship on)", async () => {
+  it("Phase N: wires the context manager into the live runtime and runs a large turn (flagship on)", async () => {
     const seen: string[] = [];
     const recProvider: ModelProvider = {
       id: "rec",
@@ -815,14 +816,16 @@ describe("chat omega runtime wiring", () => {
       trace: new InMemoryTraceSink(), isTty: true, json: false, io: {}
     });
     expect(runtime.flagshipOrgans).toBe(true);
-    // A >8000-token turn so the engageMinTokens cost-gate opens and the metacognition model call runs.
-    const bigInput = "context line for the metacognitive monitor. ".repeat(3000);
+    expect(runtime.app.runtime.contextManager).toBeDefined();
+    // A >8000-token, text-only turn past the engageMinTokens cost-gate. It has no tool turn, so the
+    // manager's review (and any metacognition call) does not run here; the interactive-surface and
+    // provider-switch tests below drive trouble turns through the wired manager.
+    const bigInput = "context line for the review. ".repeat(4500);
     await runtime.app.runtime.run(
       { id: "probe", name: "Probe", instructions: "respond briefly", model: "rec", sandbox: { mode: "none" } },
       { input: bigInput }
     );
-    // The metacognition port built a "metacognitive monitor" prompt and called the provider → organ fired live.
-    expect(seen.some((s) => /metacognitive monitor/i.test(s)), `saw ${seen.length} provider calls`).toBe(true);
+    expect(seen.length, `saw ${seen.length} provider calls`).toBeGreaterThan(0);
   }, 30000);
 
   it("does not add chat-specific foraging on top of the alpha profile", () => {
@@ -900,6 +903,8 @@ describe("chat omega runtime wiring", () => {
     const firstProvider = new RecordingProvider("provider-a", "main provider");
     const secondProvider = new RecordingProvider("provider-b", "{\"confidence\":0.5,\"rationale\":\"current provider\"}");
     let currentProvider: ModelProvider = firstProvider;
+    // TTY with --json keeps the monitor consulted (the interactive surface without --json skips the
+    // unread call, see the next test), so the real constructor's provider binding is checked here.
     const runtime = createChatOmegaRuntime({
       args: [],
       cfgArgs: [],
@@ -912,7 +917,7 @@ describe("chat omega runtime wiring", () => {
       sandboxFactory: () => new NoopSandbox(),
       trace: new InMemoryTraceSink(),
       isTty: true,
-      json: false,
+      json: true,
       io: {}
     });
     currentProvider = secondProvider;
@@ -951,6 +956,51 @@ describe("chat omega runtime wiring", () => {
         agentModel: "provider-b",
       })
     ]));
+  }, 30000);
+
+  it("spends no metacognition call on the interactive surface, where no threshold reads the model's confidence", async () => {
+    const provider = new RecordingProvider("provider-meta", "{\"confidence\":0.05,\"rationale\":\"lost\"}");
+    const runtime = createChatOmegaRuntime({
+      args: [],
+      cfgArgs: [],
+      provider,
+      model: provider.id,
+      tools: [],
+      memory: new InMemoryMemoryStore(),
+      approveTool,
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: true,
+      json: false,
+      io: {}
+    });
+    // The web GUI builds its organs from the same seam.
+    const web = buildLocalSurfaceOrgans({ provider, model: provider.id, env: {} });
+    const review = {
+      turn: 1,
+      anchor: { systemPrompt: "respond briefly", goal: "fix the failing build", constraints: [] },
+      messages: [{ role: "user" as const, content: "context line for the review. ".repeat(3000) }],
+      estTokens: 9_000,
+      recallCoverage: 0,
+      rotSignals: [],
+      repeatCount: 0,
+      turnsSinceCoreProgress: 1,
+      sandboxId: "interactive-surface-test",
+    };
+    const troubleTurns = [
+      { ...review, turnsSinceCoreProgress: 3 },
+      { ...review, repeatCount: 2, repeatedToolKey: "run_shell:npm test" },
+      { ...review, estTokens: 110_000 },
+    ];
+    for (const manager of [runtime.app.runtime.contextManager!, web.contextManager!]) {
+      for (const turn of troubleTurns) {
+        const reviewed = await manager.reviewTurn(turn);
+        expect(reviewed.fokSource).toBe("proxy");
+        expect(reviewed.metacognitionTrigger).toBeUndefined();
+        expect(reviewed.decision.action).toBe("continue");
+      }
+    }
+    expect(provider.requests.filter((request) => request.agentId === "chat-metacognition-monitor")).toEqual([]);
   }, 30000);
 
   it("uses the current provider for the local model skeptic verifier", async () => {

@@ -87,6 +87,9 @@ export const STUDIO_DATASET_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> 
     type: "string", pattern: "^[a-z][a-z0-9-]{0,39}(?:@[1-9][0-9]{0,15})?(?![\\s\\S])",
     description: "Registry name (latest version) or name@version; version is a decimal integer from 1 through 9007199254740991, without leading zeros."
   } }),
+  StudioExperimentImportRequest: object({
+    dataset: datasetName, entry: entryId, id: text, name: text, outcome: any, summary: any
+  }, ["id", "name", "summary"]),
   StudioExperimentCreateRequest: object({
     dataset: datasetName, datasetVersion: positiveInt, entry: entryId, preset: ref("StudioPresetRef"),
     evaluators: list({ anyOf: [ref("StudioExperimentEvaluator"), ref("StudioExperimentEvaluatorRef")] }), name: text,

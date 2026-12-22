@@ -286,6 +286,10 @@ export class RevisionOwnership {
         : this.db.prepare("UPDATE studio_admission SET generation = generation + 1, identity = ? WHERE deployment_id = ? AND generation = ?").run(key, identity.deploymentId, generation)));
       this.db.prepare("UPDATE studio_runtime_leases SET phase = 'draining' WHERE deployment_id = ? AND phase = 'active'").run(identity.deploymentId);
       this.db.prepare("UPDATE studio_runtime_leases SET phase = 'active' WHERE identity = ?").run(key);
+      if (revisionOverlapEnabled()) {
+        this.db.prepare("UPDATE studio_revision_barrier SET state = 'released' WHERE deployment_id = ? AND state = 'holding' AND expected_generation = ?")
+          .run(identity.deploymentId, generation);
+      }
       return generation + 1;
     });
   }

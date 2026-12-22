@@ -1568,7 +1568,7 @@ interface StudioChangeSources {
     read(): Promise<StudioProjectState>;
     recover(): void | Promise<void>;
     // (undocumented)
-    settled(id: string): StudioInterrupt | undefined;
+    settled(id: string): StudioInterrupt | undefined | Promise<StudioInterrupt | undefined>;
     // (undocumented)
     signature(): string | Promise<string>;
     watch(wake: () => void): () => void;

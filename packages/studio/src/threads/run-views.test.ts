@@ -7,6 +7,7 @@ import type { StudioRouteContext, StudioServerState } from "../routes/route.js";
 import { runsRoutes } from "../routes/runs.js";
 import { LegacyStudioRuns } from "../runs/legacy-runs.js";
 import { StudioDevStore } from "../store/dev-store.js";
+import { studioRunRecord } from "../summary/run-record.js";
 import { listRunItems, readPlanningRunView, readRunView, runSummaries } from "./run-views.js";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -296,4 +297,34 @@ it.each(["local", "off"] as const)("run GET projects a handle-only finish for in
   const row = { callId: "send-1", toolName: "ask_agent", ask };
   expect(view).toHaveProperty("askCalls", [contentLane === "local" ? { ...row, askId: "ask_exact" } : row]);
   expect(validateStudioJsonSchema({ $ref: "#/components/schemas/StudioRunView" }, view, { components: { schemas: STUDIO_COMPONENT_SCHEMAS } })).toEqual([]);
+});
+
+it.each(["local", "external"] as const)("run GET and studioRunRecord project waiting / waiting_approval while a %s tool interrupt row is pending or resolving", async (backend) => {
+  const { state, registry } = await fixture();
+  const snapshot = { ...record().run, status: "running", endedAt: null, createdAt: AT, updatedAt: AT, executionId: "live-execution", eventOffset: 0, approvals: [], checkpoints: [] };
+  registry.active.set(snapshot.id, { snapshot, events: [] } as unknown as Parameters<typeof registry.active.set>[1]);
+  const baseRow = { id: "int_1", runId: snapshot.id, createdAt: AT, updatedAt: AT, resolution: null, tool: { callId: "call_1", toolName: "write_file", tag: null } };
+  const pendingToolRow = { ...baseRow, kind: "tool", status: "pending" };
+  const resolvingToolRow = { ...baseRow, kind: "tool", status: "resolving" };
+  const resolvedToolRow = { ...baseRow, kind: "tool", status: "resolved" };
+  const resolvingApprovalRow = { ...baseRow, kind: "approval", status: "resolving" };
+  const makeState = (rows: readonly Record<string, unknown>[]) => ({
+    ...state,
+    calls: { contentLane: "off" },
+    controls: {
+      interrupts: backend === "local"
+        ? { store: { forRun: () => [...rows] }, toolReviewNotes: async () => [] }
+        : { store: { forRun: () => [] }, external: { forRun: async () => [...rows] }, toolReviewNotes: async () => [] }
+    }
+  }) as unknown as StudioServerState;
+
+  for (const activeRow of [pendingToolRow, resolvingToolRow]) {
+    const testState = makeState([activeRow]);
+    const view = await runGet(testState);
+    expect(view).toMatchObject({ status: "waiting", recordStatus: "waiting_approval" });
+    const rec = await studioRunRecord(testState, { ...view, status: "running" });
+    expect(rec).toMatchObject({ status: "waiting_approval", approvals: { waiting: 1 } });
+  }
+  expect(await runGet(makeState([resolvedToolRow]))).toMatchObject({ status: "running", recordStatus: "running" });
+  expect(await runGet(makeState([resolvingApprovalRow]))).toMatchObject({ status: "running", recordStatus: "running" });
 });

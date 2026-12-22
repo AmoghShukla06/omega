@@ -596,6 +596,11 @@ const CONTENT_CANARIES = {
     "per RL's G9 " + "ruling it refuses",
     "stripped tracker ref (OME" + "-1234)",
     "short tracker ref (OME" + "-57)",
+    "unhyphenated tracker ref (OME" + "905)",
+    "lowercase tracker ref (ome" + "1160)",
+    "underscored tracker ref (OME" + "_1286)",
+    "unhyphenated rl tracker ref (RL" + "1906)",
+    "lowercase rl tracker ref (rl" + "2203)",
     "denied (IR-" + "CN" + "24pre-5)",
     "(CN24" + "-pre, RV-" + "CN" + "24pre-1)",
     "leaves it out (CN24" + "pre)",
@@ -1011,9 +1016,59 @@ test("public content: non-tracker strings near OME and RL stay clean", () => {
       "const home = process.env.OMEGA_HOME;",
       "// Heavier rungs (distillation, RL, full-retrain) proceed to training.",
       "const readRL = () => ({});",
+      "// Short or embedded tokens: OME12, RL190, some1234, curl1906.",
     ].join("\n")),
     [],
   );
+});
+
+test("public content: hygiene gate fails on injected unhyphenated tracker id fixtures", (t) => {
+  const omeFixture = "OME" + "905";
+  const rlFixture = "RL" + "1906";
+
+  const omeViolations = classifyPublicContent(
+    "packages/demo/src/fixture.test.ts",
+    `describe("${omeFixture} bearer gate", () => {});\n`,
+  );
+  assert.equal(omeViolations.length, 1);
+  assert.equal(omeViolations[0].category, "internal-identifier");
+  assert.match(omeViolations[0].reason, /\[program-ruling-id\]/);
+
+  const rlViolations = classifyPublicContent(
+    "packages/demo/src/fixture.test.ts",
+    `// literal split guard (${rlFixture} r2).\n`,
+  );
+  assert.equal(rlViolations.length, 1);
+  assert.equal(rlViolations[0].category, "internal-identifier");
+  assert.match(rlViolations[0].reason, /\[program-ruling-id\]/);
+
+  const repositoryRoot = temporaryDirectory(t);
+  const write = (file, content) => {
+    mkdirSync(join(repositoryRoot, file, ".."), { recursive: true });
+    writeFileSync(join(repositoryRoot, file), content);
+  };
+  execFileSync("git", ["init", "-q"], { cwd: repositoryRoot });
+  write(
+    ".gitignore",
+    [
+      ...INTERNAL_DIRECTORY_PREFIXES.map((prefix) => `/${prefix}`),
+      "/docs/programs/*/",
+      "!/docs/programs/memory-representation/",
+      "/docs/programs/memory-representation/*",
+      "!/docs/programs/memory-representation/README.md",
+      "**/pty-harness/evidence/",
+      "*.sqlite.evidence/",
+      "",
+    ].join("\n"),
+  );
+  for (const file of PUBLIC_PROGRAM_FILES) write(file, "# published\n");
+  write("notes.md", `injected ${omeFixture}\ninjected ${rlFixture}\n`);
+  execFileSync("git", ["add", "."], { cwd: repositoryRoot });
+
+  const dirty = spawnSync(process.execPath, [checkerPath], { cwd: repositoryRoot, encoding: "utf8" });
+  assert.equal(dirty.status, 1);
+  assert.match(dirty.stderr, /- notes\.md:1: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(dirty.stderr, /- notes\.md:2: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
 });
 
 test("checker flags relative packages/ module imports in cookbooks while allowing published names and CLI binary paths", (t) => {

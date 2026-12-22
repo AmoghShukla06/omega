@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/crons.md": {
-      "packages/agent-server/src/serve/agent-server.ts:459-518": [{ "text": "crons = serveCrons({ ...(cronRevision === undefined ? {} : { revision: cronRevision }), ...(managed === undefined ? {} : { runtime: managed.identity }),", "sha": "19b2fe1e1651" }],
+      "packages/agent-server/src/serve/agent-server.ts:459-518": [{ "text": "crons = serveCrons({ ...(cronRevision === undefined ? {} : { revision: cronRevision }), ...(managed === undefined ? {} : { runtime: managed.identity }),", "sha": "487428ed2325" }],
       "packages/agent-server/src/serve/agent-server.ts:560-576": [{ "text": "const cronLoop = crons;", "sha": "8e36655b2ad4" }],
       "packages/agent-server/src/serve/auth/thread-resources.ts:51-65": [{ "text": "if ([\"getCron\", \"updateCron\", \"deleteCron\", \"runCron\"].includes(request.operationId)) {", "sha": "11640763af84" }],
       "packages/agent-server/src/serve/crons.ts:140-149": [{ "text": "return {", "sha": "abeec32c8c1d" }],
@@ -57,8 +57,8 @@
       "packages/studio/src/threads/idempotency.ts:112-115": [{ "text": "if (row.fingerprint !== fingerprint) {", "sha": "482a317493c1" }],
       "packages/studio/src/threads/idempotency.ts:12-12": [{ "text": "export const STUDIO_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;", "sha": "99fec915c965" }],
       "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
-      "packages/studio/src/threads/run-start.ts:187-307": [{ "text": "throw new StudioProtocolError(\"invalid_run\", \"Omega Agents sessions are append-only; use interrupt instead of rollback\", 409);", "sha": "75b2a53f2ae0" }],
-      "packages/studio/src/threads/run-start.ts:240-247": [{ "text": "if (key !== undefined) {", "sha": "d082e961e4ca" }]
+      "packages/studio/src/threads/run-start.ts:188-310": [{ "text": "throw new StudioProtocolError(\"invalid_run\", \"Omega Agents sessions are append-only; use interrupt instead of rollback\", 409);", "sha": "69dc2cca5f6a" }],
+      "packages/studio/src/threads/run-start.ts:243-250": [{ "text": "if (key !== undefined) {", "sha": "d082e961e4ca" }]
     }
   }
 }

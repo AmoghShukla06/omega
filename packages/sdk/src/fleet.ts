@@ -2013,7 +2013,10 @@ export class FleetClient {
 
     const obj = isRecord(parsed) ? parsed : undefined;
     const nested = obj !== undefined && isRecord(obj.error) ? obj.error : undefined;
-    const serverCode = firstString(nested ?? {}, ["code"]) ?? firstString(obj ?? {}, ["code"]) ?? (obj?.error === ROUTE_NOT_IN_MANIFEST_CODE ? ROUTE_NOT_IN_MANIFEST_CODE : undefined);
+    const serverCode =
+      firstString(nested ?? {}, ["code", "reason"]) ??
+      firstString(obj ?? {}, ["code", "reason"]) ??
+      (obj?.error === ROUTE_NOT_IN_MANIFEST_CODE ? ROUTE_NOT_IN_MANIFEST_CODE : undefined);
     const serverMessage =
       firstString(nested ?? {}, ["message", "detail"]) ??
       firstString(obj ?? {}, ["message", "detail"]) ??

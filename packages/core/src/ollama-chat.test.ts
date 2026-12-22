@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   OLLAMA_DEFAULT_BASE_URL,
   OllamaChatProvider,
@@ -228,6 +228,31 @@ describe("OllamaChatProvider.generate", () => {
 });
 
 describe("OllamaChatProvider.stream", () => {
+  it("uses the longer first-byte default for self-hosted Ollama and the hosted default for Ollama Cloud", async () => {
+    vi.useFakeTimers();
+    try {
+      const silentFetch = (async () => new Response(new ReadableStream<Uint8Array>({ start() {} }), {
+        status: 200,
+        headers: { "content-type": "application/x-ndjson" }
+      })) as typeof fetch;
+      for (const [baseUrl, expected] of [["http://127.0.0.1:11434", 300_000], ["https://ollama.com", 60_000]] as const) {
+        const provider = new OllamaChatProvider({ model: "m", baseUrl, fetch: silentFetch });
+        const pending = (async () => {
+          for await (const _event of provider.stream(request())) {
+            // The endpoint intentionally never yields a body byte.
+          }
+        })();
+        const settled = pending.then(() => undefined, (error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(expected);
+        const error = await settled;
+        expect(error).toMatchObject({ phase: "first-byte", afterMs: expected });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reads NDJSON: content deltas, thinking as reasoning, tool calls, usage from the done line", async () => {
     const wire = recordingFetch([
       ndjson([

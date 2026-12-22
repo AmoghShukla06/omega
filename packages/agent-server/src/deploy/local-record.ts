@@ -906,7 +906,7 @@ export function markRemovedRevisionImages(record: LocalDeploymentRecord, removed
  * the kept generation (admissionFor takes the larger), never lowers it.
  */
 export function consumePendingBootstrap(projectRoot: string, name: string, expectedGeneration: number, givenReceipt?: ActivationReceipt, deadId?: string, neverStarted = false,
-  observedAdmissionGeneration?: number, removedImages?: ReadonlySet<number>): void {
+  observedAdmissionGeneration?: number, removedImages?: ReadonlySet<number>, front?: LocalDeploymentRecord["front"]): void {
   const record = readLocalRecord(projectRoot, name), pending = controlField(record, "pendingBootstrap") as PendingBootstrap | undefined;
   if (!record || !pending || localRecordGeneration(record) !== expectedGeneration) throw new LocalDeployError("Stale bootstrap reservation.");
   if (observedAdmissionGeneration !== undefined && (!Number.isSafeInteger(observedAdmissionGeneration) || observedAdmissionGeneration < 0)) {
@@ -927,6 +927,7 @@ export function consumePendingBootstrap(projectRoot: string, name: string, expec
       expectedAdmissionGeneration: restart && typeof committed === "number" ? committed - 1 : pending.expectedAdmissionGeneration }));
     if (!pending.candidateContainerId || receipt.runtime.deploymentId !== name || receipt.runtime.revision !== pending.revision) throw new LocalDeployError("Invalid bootstrap receipt.");
     next = { ...record, current: pending.revision, managed: { containerId: pending.candidateContainerId, controlUrl: `http://127.0.0.1:${pending.controlPort}`, receipt },
+      ...(front === undefined ? {} : { front }),
       revisions: record.revisions.map((item): LocalRevision => ({ ...item, status: item.revision === pending.revision ? "live" : item.status === "live" ? "replaced" : item.status })) };
     if (removedImages !== undefined) next = markRemovedRevisionImages(next, removedImages);
   } else if (neverStarted) {

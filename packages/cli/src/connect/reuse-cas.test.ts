@@ -22,7 +22,7 @@ function reused(): ConnectCredential {
   };
 }
 async function fixture() {
-  const dir = await mkdtemp(path.join(tmpdir(), "rl2203-b-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "ref2203-b-"));
   roots.push(dir);
   const store = new OmegaConnectStore({ dir });
   await store.acknowledgeTos("2026-01-01T00:00:00Z");

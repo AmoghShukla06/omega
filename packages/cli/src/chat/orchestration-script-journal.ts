@@ -1019,8 +1019,16 @@ export async function readOrchestrationRelaunchScriptHash(
     const bytes = await readApprovalJournal(orchestrationJournalPath(workspaceRoot, runId));
     if (bytes === "too_large") return { kind: "too_large" };
     if (bytes === undefined) return { kind: "unreadable" };
-    const payload: unknown = JSON.parse(bytes.toString("utf8"));
-    const records: unknown = Array.isArray(payload) ? payload : ownField(payload, "records");
+    const text = bytes.toString("utf8");
+    let records: unknown;
+    try {
+      const payload: unknown = JSON.parse(text);
+      records = Array.isArray(payload) ? payload : ownField(payload, "records");
+    } catch {
+      const lines = text.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.length > 0);
+      if (lines.length === 0) return { kind: "unreadable" };
+      records = lines.map((line) => JSON.parse(line) as unknown);
+    }
     if (!Array.isArray(records)) return { kind: "unreadable" };
     const snapshot = new InMemoryOmegaDurableTaskJournalStore();
     for (const record of records) {

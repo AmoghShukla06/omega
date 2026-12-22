@@ -442,14 +442,15 @@ function validateProvider(
     );
     return undefined;
   }
+  // Omega's own backend names (vertex is also a Connect vendor) are refused as reserved first.
+  if (isReservedBackendName(id)) {
+    errors.push(`${at}: ${reservedNameProblem(id)}; pick another id`);
+    return undefined;
+  }
   if (isConnectVendor(id)) {
     errors.push(
       `${at}: "${id}" is a built-in provider; pick another id (models for it go under "models" with "provider": "${id}")`,
     );
-    return undefined;
-  }
-  if (isReservedBackendName(id)) {
-    errors.push(`${at}: ${reservedNameProblem(id)}; pick another id`);
     return undefined;
   }
   if (!isPlainObject(raw)) {

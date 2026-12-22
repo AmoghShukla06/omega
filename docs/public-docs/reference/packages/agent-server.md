@@ -5,14 +5,19 @@
 
 Production Omega agent server (omega serve) for a Studio project, and the project bundle, local Docker and control-plane deploy behind omega deploy.
 
-The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-agent-server@1.8.2` at `https://registry.npmjs.org/` (2026-12-20T09:45:48.765Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-agent-server@1.8.2
+```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 221 |
-| `@omega/agent-server/deploy-client` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 13 |
+| `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 227 |
+| `@omega/agent-server/deploy-client` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 18 |
 | `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 9 |
 
 ## `@omega/agent-server` value exports
@@ -28,6 +33,7 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `DEFAULT_BASE_IMAGE` | const | The base the runtime image starts FROM unless --base-image names another. | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `DEFAULT_BUNDLE_MAX_BYTES` | const | — | `packages/agent-server/src/deploy/bundle.ts` |
 | `DEFAULT_BUNDLE_MAX_FILES` | const | — | `packages/agent-server/src/deploy/bundle.ts` |
+| `DEFAULT_DEPLOYMENT_SIZE_OPTIONS` | const | Offline fallback size catalog matching the control plane's CPU and GPU presets. | `packages/agent-server/src/deploy/client.ts` |
 | `DEFAULT_NODE_MAJOR` | const | — | `packages/agent-server/src/deploy/build-config.ts` |
 | `DEFAULT_RESOURCE_PREFIX` | const | — | `packages/agent-server/src/deploy/local-record.ts` |
 | `DEFAULT_RUNTIME_IMAGE` | const | The tag the local runtime image gets unless --runtime-image names another. | `packages/agent-server/src/deploy/dockerfile.ts` |
@@ -41,7 +47,9 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `DEPLOYMENT_ALERT_METRICS` | const | What an alert rule watches: the request error rate, the request p95 latency, or recorded container restarts. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_ALERT_STATES` | const | An alert rule's evaluation state. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_ALERT_WINDOWS` | const | The windows, in minutes, an alert rule aggregates over. | `packages/agent-server/src/deploy/client.ts` |
+| `DEPLOYMENT_CPU_SIZES` | const | The CPU size classes, smallest first. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES` | const | Certificate statuses a custom domain reports. | `packages/agent-server/src/deploy/client.ts` |
+| `DEPLOYMENT_GPU_SIZES` | const | The GPU size classes, smallest first; GPU sizes require GPU host capacity and never fall back to CPU. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_HEALTH_STATUSES` | const | Health statuses this client recognizes in a control-plane health report. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_MAX_REPLICAS` | const | The most replicas a scale range may name (the contract's bound; a control plane's own cap may be lower). | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_NAME_PATTERN` | const | A deployment name: lowercase letters, digits and dashes, starting with a letter, at most 40 characters. | `packages/agent-server/src/deploy/protocol.ts` |
@@ -49,7 +57,7 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `DEPLOYMENT_RUNS_CURSOR_MAX` | const | The longest cursor the contract accepts or returns. | `packages/agent-server/src/deploy/deployment-runs.ts` |
 | `DEPLOYMENT_RUNS_PAGE_MAX` | const | The most runs one page holds (the contract's maxItems and the limit's maximum). | `packages/agent-server/src/deploy/deployment-runs.ts` |
 | `DEPLOYMENT_RUN_STATUSES` | const | The terminal states the run index records (the contract's enum). | `packages/agent-server/src/deploy/deployment-runs.ts` |
-| `DEPLOYMENT_SIZES` | const | The size classes a size change takes, smallest first. | `packages/agent-server/src/deploy/client.ts` |
+| `DEPLOYMENT_SIZES` | const | All size classes a deployment or size change takes, smallest first. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_STATUSES` | const | — | `packages/agent-server/src/deploy/protocol.ts` |
 | `DEPLOYMENT_VULNERABILITY_SEVERITIES` | const | The contract's severity scale, highest first. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOY_ENVIRONMENT_ENV` | const | The environment variable that names a deployment's environment inside its container. | `packages/agent-server/src/deploy/local-record.ts` |
@@ -90,8 +98,8 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `RUNTIME_IMAGE_ENV` | const | The variable that names the runtime image an exported Dockerfile builds FROM; `local` names omega-serve-runtime:local. | `packages/agent-server/src/deploy/local-runtime.ts` |
 | `RUNTIME_IMAGE_LABEL` | const | The label that marks a runtime image, and the one naming what its `omega serve` understands. | `packages/agent-server/src/deploy/dockerfile.ts` |
 | `RUNTIME_SOURCE_LABEL` | const | The label naming what the runtime was built from: `checkout` (an Omega checkout) or `package` (omega's own installed package). | `packages/agent-server/src/deploy/dockerfile.ts` |
-| `ReleaseCommandFailed` | function | — | — |
-| `ReleaseCommandUnproven` | function | — | — |
+| `ReleaseCommandFailed` | class | A release command that exited non-zero or ran past its timeout: the deploy stopped before any container started or stopped. | `packages/agent-server/src/deploy/local-docker-release.ts` |
+| `ReleaseCommandUnproven` | class | A recorded release command that would run again (a plain deploy, env set, env unset, --release-timeout alone) while the live revision is not proven this machine's own for it (recordedReleaseProvenHere): refused before anything starts or stops. | `packages/agent-server/src/deploy/local-docker-release.ts` |
 | `SBOM_COLLECTOR` | const | The collector, run with Node inside the image (argument: the runtime directory, default /srv/omega): prints the SBOM as JSON. | `packages/agent-server/src/deploy/sbom.ts` |
 | `SBOM_FILE_IN_IMAGE` | const | — | `packages/agent-server/src/deploy/sbom.ts` |
 | `SBOM_FORMAT` | const | — | `packages/agent-server/src/deploy/sbom.ts` |
@@ -125,6 +133,7 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `dependencyImageTag` | function | The tag a deployment's dependency image gets: its repository and the key's first 16 hex digits. | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `deployEnvNameProblem` | function | The reason a setting or secret name cannot be used, or undefined when it can. | `packages/agent-server/src/deploy/protocol.ts` |
 | `deployLocalDocker` | function | — | `packages/agent-server/src/deploy/local-docker.ts` |
+| `deploySizeRefusal` | function | The typed size refusal recorded for an error deployToControlPlane threw, if it was one. | `packages/agent-server/src/deploy/control-plane.ts` |
 | `deployToControlPlane` | function | — | `packages/agent-server/src/deploy/control-plane.ts` |
 | `deploymentIdempotencyKey` | function | The key a retry of the same deploy reuses: the name, the bundle's content, the env, the secret names and whether it serves Studio. | `packages/agent-server/src/deploy/control-plane.ts` |
 | `deploymentLabels` | function | The labels every resource of a deployment carries, plus any extra (a revision, a bundle digest). | `packages/agent-server/src/deploy/local-record.ts` |
@@ -136,7 +145,7 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `dockerOk` | function | Runs docker and returns its stdout, or throws with what it printed when it fails. | `packages/agent-server/src/deploy/docker-runner.ts` |
 | `dockerfileLineProblem` | function | Why one extra Dockerfile line cannot be used, or undefined when it can. | `packages/agent-server/src/deploy/build-config.ts` |
 | `envSetSettingsMalformedMessage` | function | The refusal of a damaged envSetSettings list: what it says, with `command` as the deploy that gets past it (a CLI passes its own, carrying --project, --prefix and the deploy's other scope flags, as its retry lines do). | `packages/agent-server/src/deploy/local-record.ts` |
-| `escapeReleaseCommandForDisplay` | function | — | — |
+| `escapeReleaseCommandForDisplay` | function | A release command as a line shows it (the record is project data, so a cloned repository may carry a planted one): each C0, DEL and C1 control character, and each zero-width or bidi formatting character (U+200B-U+200F, U+202A-U+202E, U+2066-U+2069), shown as \uXXXX, so a recorded newline, ESC or C1 CSI cannot split, restyle or drive the terminal and a planted RLO, isolate or zero-width character cannot reorder or hide what the line shows; masked as the command's own output is (maskRevisionOutput: the deploy's `secretValues` literally, then every known secret shape), once before the escape (a value holding a control character still matches) and once after it; THEN cut to its first 60 characters with an ellipsis. | `packages/agent-server/src/deploy/local-docker-release.ts` |
 | `exportRuntimeImage` | function | The runtime image an exported Dockerfile (`omega deploy dockerfile`, `--compose`) builds FROM, in this order: --runtime-image; OMEGA_RUNTIME_IMAGE (`local` is omega-serve-runtime:local); the published image of this omega, pinned by digest, when omega is an installed release package whose version has a published digest; else omega-serve-runtime:local. | `packages/agent-server/src/deploy/local-runtime.ts` |
 | `fileExclusion` | function | Why a file is never bundled, or undefined when it is. | `packages/agent-server/src/deploy/bundle.ts` |
 | `gzipDeterministic` | function | gzip with a fixed header: mtime 0 (zlib's default) and the OS byte set to 255 ("unknown"). | `packages/agent-server/src/deploy/tar.ts` |
@@ -145,11 +154,13 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `isDeploymentEnvironment` | function | A local environment selector, with the shape used by deployment run-event stamps. | `packages/agent-server/src/deploy/protocol.ts` |
 | `isEnvironmentName` | function | True when `name` is a valid secret environment variable name: ASCII letters, digits and `_`, not starting with a digit, 1 to 255 characters. | `packages/agent-server/src/deploy/environment-name.ts` |
 | `isExcludedFromBundle` | function | True when a project-relative path would be left out of the bundle. | `packages/agent-server/src/deploy/bundle.ts` |
+| `isGpuDeploymentSize` | function | Whether `size` names an explicit GPU preset. | `packages/agent-server/src/deploy/client.ts` |
 | `isPrintableSecretName` | function | Whether a recorded secret NAME may be read from the environment or printed in a command: a variable's name that is no process name. | `packages/agent-server/src/deploy/environment-name.ts` |
 | `isProcessControlName` | function | A process name (above), compared case-insensitively. | `packages/agent-server/src/deploy/environment-name.ts` |
 | `isServeTokenDigest` | function | — | `packages/agent-server/src/serve/token.ts` |
 | `isUncarriedSettingName` | function | A setting name (above) env-set settings are never carried as, compared case-insensitively. | `packages/agent-server/src/deploy/environment-name.ts` |
 | `linkOmegaPackages` | function | Every @omega package in the staged store, linked at the top of node_modules when it is not already, and @omega/core linked under each published core name too, so a core-only project that imports one loads the runtime's own core. | `packages/agent-server/src/deploy/runtime-image.ts` |
+| `listDeploymentSizesWithFallback` | function | Read live deployment sizes from the control plane (`GET sizes?includeGpu=1`), falling back cleanly to the bundled catalog when offline or unavailable. | `packages/agent-server/src/deploy/client.ts` |
 | `localActorKnownName` | function | The plain-words name of an actor Omega itself records (this CLI, the deployment token, a signed-in user, the platform service, a dispatch credential, or a revision-control copy of one), or undefined for free text a stop request sent as its `by`. | `packages/agent-server/src/deploy/local-docker-events.ts` |
 | `localActorName` | function | The name a person reads for a recorded actor: the deployment token (a Studio or API caller holding it) and this CLI are named in plain words, a revision-control copy is named as its actor, and any other actor is shown as it was recorded. | `packages/agent-server/src/deploy/local-docker-events.ts` |
 | `localDeployKeyFile` | function | `local-deploy.key` in the Omega home: `$OMEGA_HOME`, else `~/.omega` (the home `store.key` uses). | `packages/agent-server/src/deploy/local-revision-mac.ts` |
@@ -221,7 +232,7 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 | `serveDevRoutes` | function | Starts the cron loop and returns the handler omega dev runs before Studio's routes. | `packages/agent-server/src/serve/dev-routes.ts` |
 | `serveHealth` | function | — | `packages/agent-server/src/serve/health.ts` |
 | `serveTokenDigest` | function | The digest a server can be given instead of the token: `sha256:` and the SHA-256 of the token in hex. | `packages/agent-server/src/serve/token.ts` |
-| `shortReleaseCommand` | function | — | — |
+| `shortReleaseCommand` | function | escapeReleaseCommandForDisplay, under the name the CLI and the earlier lines import. | `packages/agent-server/src/deploy/local-docker-release.ts` |
 | `spawnDocker` | function | — | `packages/agent-server/src/deploy/docker-runner.ts` |
 | `stageRuntimeContext` | function | Stage the runtime image's build context: the running omega's files in `<dir>/omega` (checked for what the image needs, with every @omega package linked and the runtime-image marker for a checkout) and the Dockerfile in `<dir>`. | `packages/agent-server/src/deploy/runtime-image.ts` |
 | `startAgentServer` | function | — | `packages/agent-server/src/serve/agent-server.ts` |
@@ -245,17 +256,22 @@ The npm coordinate is `@future-agi/omega-agent-server`. This checkout has no pub
 
 | Export | Kind | Summary | Declared in |
 | --- | --- | --- | --- |
+| `DEFAULT_DEPLOYMENT_SIZE_OPTIONS` | const | Offline fallback size catalog matching the control plane's CPU and GPU presets. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_ALERT_METRICS` | const | What an alert rule watches: the request error rate, the request p95 latency, or recorded container restarts. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_ALERT_STATES` | const | An alert rule's evaluation state. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_ALERT_WINDOWS` | const | The windows, in minutes, an alert rule aggregates over. | `packages/agent-server/src/deploy/client.ts` |
+| `DEPLOYMENT_CPU_SIZES` | const | The CPU size classes, smallest first. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_DOMAIN_CERTIFICATE_STATUSES` | const | Certificate statuses a custom domain reports. | `packages/agent-server/src/deploy/client.ts` |
+| `DEPLOYMENT_GPU_SIZES` | const | The GPU size classes, smallest first; GPU sizes require GPU host capacity and never fall back to CPU. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_HEALTH_STATUSES` | const | Health statuses this client recognizes in a control-plane health report. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_MAX_REPLICAS` | const | The most replicas a scale range may name (the contract's bound; a control plane's own cap may be lower). | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_REVISION_STATUSES` | const | Revision statuses this client recognizes: the deployment statuses plus `superseded`. | `packages/agent-server/src/deploy/client.ts` |
-| `DEPLOYMENT_SIZES` | const | The size classes a size change takes, smallest first. | `packages/agent-server/src/deploy/client.ts` |
+| `DEPLOYMENT_SIZES` | const | All size classes a deployment or size change takes, smallest first. | `packages/agent-server/src/deploy/client.ts` |
 | `DEPLOYMENT_VULNERABILITY_SEVERITIES` | const | The contract's severity scale, highest first. | `packages/agent-server/src/deploy/client.ts` |
 | `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `packages/agent-server/src/deploy/client.ts` |
 | `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `packages/agent-server/src/deploy/client.ts` |
+| `isGpuDeploymentSize` | function | Whether `size` names an explicit GPU preset. | `packages/agent-server/src/deploy/client.ts` |
+| `listDeploymentSizesWithFallback` | function | Read live deployment sizes from the control plane (`GET sizes?includeGpu=1`), falling back cleanly to the bundled catalog when offline or unavailable. | `packages/agent-server/src/deploy/client.ts` |
 | `normalizeDeploymentHostname` | function | The hostname a domain route takes, normalized as the control plane does (trimmed, lowercased, one trailing dot removed, an internationalized name in its ASCII form), or a refusal before any request: a public DNS name of at least two labels, without a scheme, user name, path, query, port or wildcard, and not an IP address. | `packages/agent-server/src/deploy/client.ts` |
 | `regionalBaseUrl` | function | The control-plane endpoint for `region`, from the OMEGA_DEPLOY_REGION_ENDPOINTS map in `env` (default: this process's environment), checked as `omega deploy --region` checks it: the whole map, before an endpoint is chosen. | `packages/agent-server/src/deploy/region.ts` |
 

@@ -116,7 +116,7 @@ The agent has three tools: `read_file` is `readOnly`, `save_note` has the policy
 
 <details><summary>Source</summary>
 
-The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10115-10296`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7507-7593`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2399`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8412-8433`, `packages/core/src/runtime.ts:8430`).
+The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10845-10980`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7603-7690`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2454`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8686-8707`, `packages/core/src/runtime.ts:8704`).
 
 </details>
 
@@ -215,7 +215,7 @@ Here the refund is `medium` risk with an `on-risk` policy, so it reaches the han
 
 <details><summary>Source</summary>
 
-The runtime builds the request from the call and the tool (`packages/core/src/runtime.ts:10156-10164`), and the `tool.approval.requested` event records the argument keys, not their values (`packages/core/src/runtime.ts:11051-11061`).
+The runtime builds the request from the call and the tool (`packages/core/src/runtime.ts:10885-10893`), and the `tool.approval.requested` event records the argument keys, not their values (`packages/core/src/runtime.ts:11779-11789`).
 
 </details>
 
@@ -242,7 +242,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2165-2171`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7597-7634`.
+`packages/core/src/types.ts:2165-2171`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7694-7731`.
 
 </details>
 
@@ -250,7 +250,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2141-2150`, `packages/core/src/runtime.ts:9947-9964`, `packages/core/src/models.ts:2678-2688`.
+`packages/core/src/types.ts:2141-2150`, `packages/core/src/runtime.ts:10924-10940`, `packages/core/src/models.ts:2745-2755`.
 
 </details>
 
@@ -294,7 +294,7 @@ A reviewer `response` or `result` requires `approved: false` and no `arguments`,
 
 <details><summary>Source</summary>
 
-The runtime keeps `approved`, `reason`, `reviewerId`, `metadata` and an approval's `arguments`, and nothing else (`packages/core/src/approval-arguments.ts:54-78`, `packages/core/src/runtime.ts:10262-10266`). A refusal's result and the attribution are built in `packages/core/src/runtime.ts:11101-11133`.
+The runtime keeps `approved`, `reason`, `reviewerId`, `metadata` and an approval's `arguments`, and nothing else (`packages/core/src/approval-arguments.ts:54-78`, `packages/core/src/runtime.ts:10995-10997`). A refusal's result and the attribution are built in `packages/core/src/runtime.ts:11829-11861`.
 
 </details>
 
@@ -364,7 +364,7 @@ until-revoked   covered    covered   covered       covered
 
 <details><summary>Source</summary>
 
-A grant takes the shortest duration, and `per-call` when there is none (`packages/core/src/permissions.ts:1136-1141`). A grant covers a call by tool, agent, user, workspace, permission ids, arguments and duration (`packages/core/src/permissions.ts:1070-1100`). The syscall table takes a tool's permissions as its requirements (`packages/core/src/harness-os/syscall/capabilities.ts:57-76`).
+A grant takes the shortest duration, and `per-call` when there is none (`packages/core/src/permissions.ts:1232-1237`). A grant covers a call by tool, agent, user, workspace, permission ids, arguments and duration (`packages/core/src/permissions.ts:1166-1196`). The syscall table takes a tool's permissions as its requirements (`packages/core/src/harness-os/syscall/capabilities.ts:57-76`).
 
 </details>
 
@@ -476,7 +476,7 @@ Past ISO `expiresAt`, grants cover nothing and list as `expired`. An unparseable
 
 <details><summary>Source</summary>
 
-`decide` records the decision on the request and creates the grant (`packages/core/src/permissions.ts:576-612`), and refuses a request that is not pending. `revokeGrant` is at `packages/core/src/permissions.ts:640-646`, and a grant past its `expiresAt` lists as `expired` (`packages/core/src/permissions.ts:1184-1185`).
+`decide` records the decision on the request and creates the grant (`packages/core/src/permissions.ts:672-708`), and refuses a request that is not pending. `revokeGrant` is at `packages/core/src/permissions.ts:736-742`, and a grant past its `expiresAt` lists as `expired` (`packages/core/src/permissions.ts:1280-1281`).
 
 </details>
 
@@ -605,7 +605,7 @@ A permission-guarded tool (`createPermissionGuardedTool`) checks its grant insid
 
 <details><summary>Source</summary>
 
-A grant records its scope and the request's arguments (`packages/core/src/permissions.ts:963-967`), and coverage compares them (`packages/core/src/permissions.ts:1820-1827`) with the request's arguments and the reviewer's edit (`packages/core/src/permissions.ts:1421-1428`); a grant without a scope covers any arguments, and one with an unknown scope is exact (`packages/core/src/permissions.ts:1102-1107`). The controller answers a covered call with the grant's edited arguments (`packages/core/src/permissions.ts:688`), and `decide` refuses an edit it cannot honour (`packages/core/src/permissions.ts:1109-1129`). The guard fails closed on a call that does not carry a grant's edited arguments (`packages/core/src/permissions.ts:796-806`). The CLI flags are read in `packages/cli/src/permissions-command.ts:315-386`.
+A grant records its scope and the request's arguments (`packages/core/src/permissions.ts:1059-1063`), and coverage compares them (`packages/core/src/permissions.ts:1916-1923`) with the request's arguments and the reviewer's edit (`packages/core/src/permissions.ts:1517-1524`); a grant without a scope covers any arguments, and one with an unknown scope is exact (`packages/core/src/permissions.ts:1198-1203`). The controller answers a covered call with the grant's edited arguments (`packages/core/src/permissions.ts:784`), and `decide` refuses an edit it cannot honour (`packages/core/src/permissions.ts:1205-1225`). The guard fails closed on a call that does not carry a grant's edited arguments (`packages/core/src/permissions.ts:892-902`). The CLI flags are read in `packages/cli/src/permissions-command.ts:315-386`.
 
 </details>
 
@@ -689,7 +689,7 @@ A call that is already waiting does not queue a second request when one approval
 
 <details><summary>Source</summary>
 
-`decide` writes only `approved` and `rejected` (`packages/core/src/permissions.ts:593-601`), and `expireStaleRequests` writes `expired` (`packages/core/src/permissions.ts:624-638`). The filters are declared in `packages/core/src/permissions.ts:117-153` and applied in `packages/core/src/permissions.ts:1156-1207`, oldest first (`packages/core/src/permissions.ts:1209-1211`). The store interface is `packages/core/src/permissions.ts:207-227`.
+`decide` writes only `approved` and `rejected` (`packages/core/src/permissions.ts:689-697`), and `expireStaleRequests` writes `expired` (`packages/core/src/permissions.ts:720-734`). The filters are declared in `packages/core/src/permissions.ts:117-153` and applied in `packages/core/src/permissions.ts:1252-1303`, oldest first (`packages/core/src/permissions.ts:1305-1307`). The store interface is `packages/core/src/permissions.ts:207-247`.
 
 </details>
 
@@ -790,7 +790,7 @@ A reviewer's decision and the stored grants are read as [Which arguments a grant
 
 <details><summary>Source</summary>
 
-The guard runs before the tool's body (`packages/core/src/permissions.ts:779-836`), with the mode rules in `packages/core/src/permissions.ts:1227-1267`.
+The guard runs before the tool's body (`packages/core/src/permissions.ts:875-932`), with the mode rules in `packages/core/src/permissions.ts:1323-1363`.
 
 </details>
 

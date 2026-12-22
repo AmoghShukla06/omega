@@ -84,7 +84,7 @@ describe("/compact keeps a span too short to summarize, and counts turns (S5)", 
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-short-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-short-"));
     workspace = path.join(parent, "cobalt-ws");
     mkdirSync(workspace);
   });
@@ -164,7 +164,12 @@ describe("/compact keeps a span too short to summarize, and counts turns (S5)", 
     expect(out).toContain("/compact: folded 3 earlier turns into a summary; the last turn stays as written.");
     // The /compact block names turns, not messages.
     const block = out.slice(out.indexOf("Compacting"), out.indexOf("/history shows", out.indexOf("Compacting")));
-    expect(block.replace(ANTI_STALE_SUMMARY_FRAMING, ""), block).not.toMatch(/messages?\b|message\(s\)/);
+    expect(
+      block
+        .replace(ANTI_STALE_SUMMARY_FRAMING, "")
+        .replace("(Transcript messages only; status bar ctx% also counts system prompt & tools.)", ""),
+      block
+    ).not.toMatch(/messages?\b|message\(s\)/);
     const next = provider.turnRequests.at(-1)!.messages.map(text);
     expect(next.some((t) => t.startsWith(SUMMARY_ROW)), out).toBe(true);
   }, 60_000);

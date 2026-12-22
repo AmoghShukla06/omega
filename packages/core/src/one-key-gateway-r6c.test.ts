@@ -235,7 +235,7 @@ describe("r6c scope controls preserve typed rows and catalogue policy", () => {
       const error = await caught(() => invoke(routed.provider, method));
       expect(error).toBeInstanceOf(gateway.OneKeyGatewayError);
       expect(error).toMatchObject({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE", status, replaySafe: false });
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(status === 408 || status === 429 ? 3 : 1); // a throttled catalogue read is retried twice; 5xx is read once
       expect(retry.onRetry).not.toHaveBeenCalled();
       expect(fallback.generate).not.toHaveBeenCalled();
       expect(routed.isHardFailure).not.toHaveBeenCalled();

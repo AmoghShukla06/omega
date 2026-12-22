@@ -5,6 +5,7 @@ import { ChatCompletionsCompatibleProvider, ProviderRegistry } from "./models.js
 import { OmegaRuntime } from "./runtime.js";
 import { ToolRegistry, defineTool } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
+import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_NUDGE } from "./thinking-only-reask.js";
 import type { AgentSpec, JsonObject } from "./index.js";
 
 type Reply = { readonly content?: string; readonly reasoning?: JsonObject; readonly toolCalls?: JsonObject[] };
@@ -36,8 +37,8 @@ function runtimeFor(replies: readonly Reply[], extra: Partial<ConstructorParamet
   return { runtime, bodies };
 }
 const spec = (tools: string[] = []): AgentSpec => ({ id: "a", name: "A", instructions: "Answer.", model: "cc-model", tools, sandbox: { mode: "none" } });
-const NUDGE = "Reply now: give your answer or call a tool.";
-const nudged = (bodies: JsonObject[]) => bodies.filter((b) => (b.messages as { content: unknown }[]).some((m) => m.content === NUDGE)).length;
+const NUDGES = new Set<unknown>([THINKING_ONLY_NUDGE, THINKING_ONLY_ANSWER_NUDGE]);
+const nudged = (bodies: JsonObject[]) => bodies.filter((b) => (b.messages as { content: unknown }[]).some((m) => NUDGES.has(m.content))).length;
 
 describe("thinking-only re-ask keeps the run's caps", () => {
   it("maxTurns 1: a thinking-only reply is not re-asked; the run ends as without the re-ask, with the answer", async () => {

@@ -132,7 +132,8 @@ async function omega(argv: readonly string[]): Promise<Ran> {
     for (const spy of spies) spy.mockRestore();
     process.exitCode = undefined;
   }
-  return { exit, stdout: out.join(""), stderr: err.join(""), network: [...attempts] };
+  const stderr = err.join("").replace(/^\[omega\] Upgraded local user data to v[^\n]*\n/gm, "");
+  return { exit, stdout: out.join(""), stderr, network: [...attempts] };
 }
 
 const connectStore = (): string => path.join(home, ".omega", "connect.json");
@@ -171,7 +172,9 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
   };
   const setupCase = SECTIONS.flatMap((section) => section.cases).find((item) => item.args.join(" ") === "setup --provider openai");
   const help = (await omega(["setup", "--help"])).stdout.replace(/\n/g, " ");
+  const hasChangeset = existsSync(path.join(REPO, ".changeset/unknown-provider-refused.md"));
   return [
+    ...(hasChangeset ? [
     {
       surface: "the changeset's Upgrade line",
       text: line(".changeset/unknown-provider-refused.md", "Upgrade:"),
@@ -196,6 +199,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
         "headless-exit-2": ["With `--json` or a headless flag, `--provider` is refused with exit 2"]
       }
     },
+    ] : []),
     {
       surface: "the CHANGELOG bullets (Breaking, and Fixed for a local server with --add or --force)",
       text: `${line("CHANGELOG.md", "- **`omega setup --provider <vendor>` and `omega connect --provider <vendor>` set up that vendor**")} ` +

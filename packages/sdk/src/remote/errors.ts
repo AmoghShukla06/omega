@@ -2,7 +2,7 @@
 // carries the token the client was given. Masking reuses core's spellings of a secret value (raw, JSON-escaped and
 // percent-encoded), so a server or a network error that echoes the token in any of them is masked too.
 
-import { maskKnownSecretSpellings, maskKnownSecretSpellingsInJson, secretValueSpellingsOf, type JsonValue } from "@omega/core";
+import { maskKnownSecretSpellings, maskKnownSecretSpellingsInJson, secretValueSpellingsOf } from "@omega/core/leaf-utilities"; import type { JsonValue } from "@omega/core";
 
 /** A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. */
 export class RemoteAgentError extends Error {

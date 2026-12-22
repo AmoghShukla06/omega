@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/contributing/docs-quality.md": {
-      ".github/workflows/ci.yml:122-180": [{ "text": "# `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and", "sha": "7413a60549e5" }],
-      ".github/workflows/ci.yml:275-374": [{ "text": "docs-examples:", "sha": "dcf44f5396c1" }],
-      ".github/workflows/ci.yml:345-358": [{ "text": "env:", "sha": "22215954489b" }],
-      ".github/workflows/ci.yml:376-420": [{ "text": "docs-outputs:", "sha": "fc23e7dfc9bc" }],
+      ".github/workflows/ci.yml:122-185": [{ "text": "# `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and", "sha": "84d5ec007eea" }],
+      ".github/workflows/ci.yml:280-379": [{ "text": "docs-examples:", "sha": "dcf44f5396c1" }],
+      ".github/workflows/ci.yml:350-363": [{ "text": "env:", "sha": "22215954489b" }],
+      ".github/workflows/ci.yml:381-425": [{ "text": "docs-outputs:", "sha": "fc23e7dfc9bc" }],
       "docs/public-docs/site/emit/docs-quality.mjs:1-21": [{ "text": "/**", "sha": "26dd697b76d1" }],
       "docs/public-docs/site/emit/docs-quality.mjs:131-185": [{ "text": "export function docsQuality({ sequence, repoRoot, config, result }) {", "sha": "e29d2519bffe" }],
       "scripts/check-doc-outputs.mjs:13-36": [{ "text": "* Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] [requires=mount-namespace] -->`.", "sha": "a023d36700c6" }],

@@ -78,6 +78,6 @@ Text output prints the server's verdict and summary, then one line counting the 
 
 <details><summary>Source</summary>
 
-`start` options and checks: `packages/cli/src/experiment-start.ts:15-30`. Wait and exit 130: `packages/cli/src/experiment-start.ts:186-199`. The list text: `packages/cli/src/experiment-remote.ts:356`. Exit codes: `packages/cli/src/experiment-command.ts:110`.
+`start` options and checks: `packages/cli/src/experiment-start.ts:15-30`. Wait and exit 130: `packages/cli/src/experiment-start.ts:186-199`. The list text: `packages/cli/src/experiment-remote.ts:358`. Exit codes: `packages/cli/src/experiment-command.ts:112`.
 
 </details>

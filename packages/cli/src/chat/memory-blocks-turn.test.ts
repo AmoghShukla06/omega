@@ -64,7 +64,7 @@ function systemOf(request: ModelRequest): string {
 
 describe("omega chat sends the project's memory blocks each turn", () => {
   let workspace: string;
-  beforeEach(() => { workspace = mkdtempSync(path.join(tmpdir(), "omega-ome1160-chat-blocks-")); });
+  beforeEach(() => { workspace = mkdtempSync(path.join(tmpdir(), "omega-ref1160-chat-blocks-")); });
   afterEach(() => { rmSync(workspace, { recursive: true, force: true }); });
 
   async function chat(memory: InMemoryMemoryStore, provider: CaptureProvider, lines: readonly string[], extra: readonly string[] = []): Promise<string> {

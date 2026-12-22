@@ -2573,8 +2573,8 @@ class FleetClient:
         obj = parsed if isinstance(parsed, Mapping) else {}
         nested = obj.get("error") if isinstance(obj.get("error"), Mapping) else {}
         server_code = (
-            _first_str(nested, ("code",))
-            or _first_str(obj, ("code",))
+            _first_str(nested, ("code", "reason"))
+            or _first_str(obj, ("code", "reason"))
             or (_ROUTE_NOT_IN_MANIFEST_CODE if obj.get("error") == _ROUTE_NOT_IN_MANIFEST_CODE else None)
         )
         server_msg = (

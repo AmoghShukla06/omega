@@ -1,4 +1,25 @@
+import { CHAT_COMMAND_PALETTE } from "../command-palette.js";
+import { DESIGNER_THEME_IDS } from "../tui/themes.js";
 import type { CapabilityInstructionInput } from "./types.js";
+
+const SELF_HELP_REGISTRY_COMMANDS = ["/help", "/theme", "/model", "/login", "/setup", "/status", "/memory"] as const;
+
+/**
+ * Concise "about this app" block derived directly from the active chat command palette and the
+ * built-in designer theme catalogue so chat self-help stays in sync with real commands and themes.
+ */
+export function omegaCliSelfHelpBlock(): string {
+  const registered = new Set(CHAT_COMMAND_PALETTE.map(([name]) => name.split(/\s+/u, 1)[0]));
+  const slashCommands = SELF_HELP_REGISTRY_COMMANDS.filter((cmd) => registered.has(cmd)).map((cmd) => `\`${cmd}\``);
+  const themeNames = DESIGNER_THEME_IDS.map((id) => `\`${id}\``).join(", ");
+  return (
+    "When asked how to configure, inspect, or update Omega itself, answer directly from these real commands: " +
+    `switch themes with \`/theme <name>\` (or \`/theme\` to list; all ${DESIGNER_THEME_IDS.length} built-in themes: ${themeNames}); ` +
+    "switch models or providers with `/model` (alias `/models`) or restart with `omega chat --model <provider:model>`; " +
+    "update or roll back the CLI with `omega update` and `omega update rollback`; " +
+    `common chat slash commands include ${slashCommands.join(", ")}.`
+  );
+}
 
 /**
  * Identity + operating doctrine. ALWAYS present, emitted FIRST — it frames who Omega is and how it
@@ -44,9 +65,7 @@ export function identityCapabilityInstructions(
     "verify it, say so plainly.",
 
     "# Omega CLI self-help",
-    "When asked how to configure or update Omega itself, cite the real commands: switch themes with `/theme <name>` " +
-    "(run `/theme` to list all built-in themes), switch models or providers with `/model`, and update or roll back " +
-    "the CLI with `omega update` and `omega update rollback`.",
+    omegaCliSelfHelpBlock(),
 
     "# How you communicate",
     "Lead with the outcome — the answer or result first, then supporting detail for anyone who wants it. Do not " +
