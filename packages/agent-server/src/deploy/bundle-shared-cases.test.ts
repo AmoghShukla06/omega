@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { bundleProject } from "./bundle.js";
+import { bundleProject, EXCLUDED_DIRECTORIES } from "./bundle.js";
+import { BUNDLE_CONTENT_SECRET_RULES } from "./secret-shapes.js";
 
 // The Python client (sdks/python/omega_client) bundles by the same rules and reads the same two files in its own test.
 // When this fails because a rule changed on purpose, change the Python rule too, then regenerate the vectors:
@@ -15,12 +16,16 @@ interface Case {
   readonly files?: readonly {
     readonly path: string;
     readonly text?: string;
+    /** The text in pieces, so that no made-up key stands in the file as one word. */
+    readonly parts?: readonly string[];
+    readonly encoding?: "utf-16-le" | "utf-16-be";
     readonly base64?: string;
     readonly executable?: boolean;
   }[];
   readonly symlinks?: readonly { readonly path: string; readonly target: string }[];
   readonly max_bytes?: number;
   readonly max_files?: number;
+  readonly allow_secret_files?: readonly string[];
 }
 type Vector = { readonly id: string } & Record<string, unknown>;
 
@@ -33,7 +38,18 @@ function shared(name: string): unknown {
   );
 }
 const { cases } = shared("bundle-vector-cases.json") as { cases: readonly Case[] };
-const { vectors } = shared("bundle-vectors.json") as { vectors: readonly Vector[] };
+const { rules, vectors } = shared("bundle-vectors.json") as {
+  rules: unknown;
+  vectors: readonly Vector[];
+};
+
+function bytes(file: NonNullable<Case["files"]>[number]): Buffer {
+  if (file.base64 !== undefined) return Buffer.from(file.base64, "base64");
+  const text = file.parts?.join("") ?? file.text!;
+  if (file.encoding === undefined) return Buffer.from(text, "utf8");
+  const units = Buffer.from(text, "utf16le");
+  return file.encoding === "utf-16-be" ? units.swap16() : units;
+}
 
 async function outcome(item: Case): Promise<Vector> {
   const root = await mkdtemp(path.join(tmpdir(), "omega-bundle-shared-"));
@@ -42,10 +58,7 @@ async function outcome(item: Case): Promise<Vector> {
     for (const file of item.files ?? []) {
       const target = path.join(root, file.path);
       await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(
-        target,
-        file.base64 === undefined ? file.text! : Buffer.from(file.base64, "base64"),
-      );
+      await writeFile(target, bytes(file));
       await chmod(target, file.executable ? 0o755 : 0o644);
     }
     for (const link of item.symlinks ?? []) {
@@ -55,6 +68,9 @@ async function outcome(item: Case): Promise<Vector> {
     const bundle = bundleProject(root, {
       ...(item.max_bytes === undefined ? {} : { maxBytes: item.max_bytes }),
       ...(item.max_files === undefined ? {} : { maxFiles: item.max_files }),
+      ...(item.allow_secret_files === undefined
+        ? {}
+        : { allowSecretFiles: item.allow_secret_files }),
     });
     return {
       id: item.id,
@@ -69,6 +85,20 @@ async function outcome(item: Case): Promise<Vector> {
     await rm(root, { recursive: true, force: true });
   }
 }
+
+describe("bundle rules shared with the Python client", () => {
+  // A rule added on one side only would pass every recorded case, so the tables themselves are compared.
+  it("has the recorded folder table and content rules", () => {
+    expect({
+      directories: EXCLUDED_DIRECTORIES,
+      content: BUNDLE_CONTENT_SECRET_RULES.map(([pattern, label]) => [
+        pattern.source,
+        pattern.flags,
+        label,
+      ]),
+    }).toEqual(rules);
+  });
+});
 
 // Linux only: the cases hold names that differ in letter case alone, or hold a newline, which other file systems refuse.
 describe.runIf(process.platform === "linux")("bundle cases shared with the Python client", () => {

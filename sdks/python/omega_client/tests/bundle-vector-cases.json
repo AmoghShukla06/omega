@@ -1,11 +1,11 @@
 {
   "schema": {
     "version": 1,
-    "case": "Each case has a unique id; files, dirs and symlinks default to empty arrays. max_bytes and max_files are optional numeric bundler limits.",
+    "case": "Each case has a unique id; files, dirs and symlinks default to empty arrays. max_bytes and max_files are optional numeric bundler limits, and allow_secret_files optional paths whose text is not checked.",
     "paths": "Tree paths are relative POSIX paths with no empty, dot or dot-dot components. Symlink targets are passed verbatim and resolved relative to the link's parent by the OS.",
-    "files": "Each file has path, exactly one of text (UTF-8) or base64 (standard padded Base64), and optional executable (default false). All fixture secret-like files contain only fixture-not-a-secret.",
+    "files": "Each file has path, exactly one of text (UTF-8), parts (the text in pieces to join, UTF-8 or the encoding named) or base64 (standard padded Base64), and optional executable (default false). Every secret-like value is made up.",
     "construction": "In a fresh empty root, create dirs recursively in listed order; then files in listed order, creating parents and chmod to 0755 if executable, otherwise 0644; then symlinks in listed order, creating parents. Never follow fixture links while constructing the tree. No duplicate or conflicting paths.",
-    "vectors": "Successful vectors contain files and excluded in JS traversal order, contentSha256, sha256 and tarBase64. Errors replace every occurrence of the temporary root with <root>."
+    "vectors": "Successful vectors contain files and excluded in JS traversal order, contentSha256, sha256 and tarBase64. rules is the bundler's folder table and content rules. Errors replace every occurrence of the temporary root with <root>."
   },
   "cases": [
     {
@@ -577,6 +577,359 @@
       "max_bytes": 0,
       "max_files": 1,
       "files": [{"path": "empty.txt", "text": "", "executable": true}]
+    },
+    {
+      "id": "folders-named-like-object-properties",
+      "files": [
+        {"path": "__proto__/a.py", "text": "1\n"},
+        {"path": "constructor/a.py", "text": "1\n"},
+        {"path": "hasOwnProperty/a.py", "text": "1\n"},
+        {"path": "toString/a.py", "text": "1\n"},
+        {"path": "valueOf/a.py", "text": "1\n"}
+      ]
+    },
+    {
+      "id": "content-private-key-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["-----BEGIN RSA PRIV", "ATE KEY-----\n"]}
+      ]
+    },
+    {
+      "id": "content-private-key-without-a-kind-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "notes/deploy_key.txt", "parts": ["-----BEGIN PRIV", "ATE KEY-----\n"]}
+      ]
+    },
+    {
+      "id": "content-api-key-ant-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["KEY=sk-ant-", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-api-key-proj-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["KEY=sk-proj-", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-api-key-live-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["KEY=sk-live-", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-api-key-test-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["KEY=sk-test-", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-live-key-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["sk_", "live_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-restricted-live-key-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["rk_", "live_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-webhook-secret-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["whs", "ec_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-ghp-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["ghp", "_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-gho-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["gho", "_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-ghs-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["ghs", "_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-ghu-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["ghu", "_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-ghr-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["ghr", "_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-github-pat-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["github_", "pat_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-gitlab-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["glp", "at-", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-hugging-face-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["h", "f_", "xxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-aws-key-id-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["AK", "IA", "XXXXXXXXXXXXXXXX"]}
+      ]
+    },
+    {
+      "id": "content-aws-session-key-id-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["AS", "IA", "XXXXXXXXXXXXXXXX"]}
+      ]
+    },
+    {
+      "id": "content-google-key-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["AI", "za", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-slack-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["xo", "xb-", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-npm-token-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["np", "m_", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-uri-postgres-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-postgresql-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgresql://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-redis-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["redis://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-rediss-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["rediss://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-mongodb-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["mongodb://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-mongodb-srv-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["mongodb+srv://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-uri-in-another-letter-case-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["PostGres://svc:", "made-up@db.example/0\n"]}
+      ]
+    },
+    {
+      "id": "content-first-rule-names-the-refusal",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n", "sk_", "live_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-after-a-non-ascii-letter-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["\u00e9sk_", "live_", "xxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-with-undecodable-bytes-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "base64": "/8MgcG9zdGdyZXM6Ly9zdmM6bWFkZS11cEBkYi5leGFtcGxlL2FwcAo="}
+      ]
+    },
+    {
+      "id": "content-utf16-le-with-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["\ufeff", "postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-le"}
+      ]
+    },
+    {
+      "id": "content-utf16-be-with-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["\ufeff", "postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-be"}
+      ]
+    },
+    {
+      "id": "content-utf16-le-without-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-le"}
+      ]
+    },
+    {
+      "id": "content-utf16-be-without-mark-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"], "encoding": "utf-16-be"}
+      ]
+    },
+    {
+      "id": "content-utf16-odd-last-byte-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "base64": "cABvAHMAdABnAHIAZQBzADoALwAvAHMAdgBjADoAbQBhAGQAZQAtAHUAcABAAGQAYgAuAGUAeABhAG0AcABsAGUALwBhAHAAcAAKAHg="}
+      ]
+    },
+    {
+      "id": "content-nul-after-the-first-8-kib-refused",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.txt", "parts": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "\u0000\n", "postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-in-other-binary-data-is-not-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "data.bin", "parts": ["\u0000\u0001\u0002", "postgres://svc:", "made-up@db.example/app\n", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]}
+      ]
+    },
+    {
+      "id": "content-near-misses-are-kept",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "src/0.txt", "parts": ["sk-", "ant-", "xxxxxxxxxxxxxxx"]},
+        {"path": "src/1.txt", "parts": ["sk-", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]},
+        {"path": "src/2.txt", "parts": ["ask_", "live_", "xxxxxxxxxxxxxxxx"]},
+        {"path": "src/3.txt", "parts": ["sk_", "LIVE_", "xxxxxxxxxxxxxxxx"]},
+        {"path": "src/4.txt", "parts": ["AK", "IA", "xxxxxxxxxxxxxxxx"]},
+        {"path": "src/5.txt", "parts": ["AK", "IA", "XXXXXXXXXXXXXXXXX"]},
+        {"path": "src/6.txt", "parts": ["AI", "za", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]},
+        {"path": "src/7.txt", "parts": ["np", "m_", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]},
+        {"path": "src/8.txt", "parts": ["postgres://db.example/app\n"]},
+        {"path": "src/9.txt", "parts": ["postgres://svc@db.example/app\n"]},
+        {"path": "src/10.txt", "parts": ["postgres://svc:@db.example/app\n"]},
+        {"path": "src/11.txt", "parts": ["postgres://a b:", "c@db.example\n"]},
+        {"path": "src/12.txt", "parts": ["postgres://a\u00a0b:", "c@db.example\n"]},
+        {"path": "src/13.txt", "parts": ["postgres://a:", "b\ufeffc@db.example\n"]},
+        {"path": "src/14.txt", "parts": ["mysql://svc:", "made-up@db.example/app\n"]},
+        {"path": "src/15.txt", "parts": ["-----BEGIN PUBLIC KEY-----\n"]}
+      ]
+    },
+    {
+      "id": "content-of-example-files-is-not-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": ".env.example", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "a/.ENV.Example", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "config.sample", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "b/Settings.TEMPLATE", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-of-a-file-named-like-an-example-is-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "config.sample.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-allowed-by-path",
+      "allow_secret_files": ["./docs\\uri.txt", "/top.txt"],
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "docs/uri.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "top.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-allowed-path-is-exact",
+      "allow_secret_files": ["uri.txt", "docs"],
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": "docs/uri.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-of-a-left-out-file-is-not-read",
+      "files": [
+        {"path": "agent.py", "text": "print('hi')\n"},
+        {"path": ".omegaignore", "text": "local.txt\n"},
+        {"path": "local.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]},
+        {"path": "dist/a.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}
+      ]
+    },
+    {
+      "id": "content-byte-limit-comes-first",
+      "max_bytes": 4,
+      "files": [{"path": "a.txt", "parts": ["postgres://svc:", "made-up@db.example/app\n"]}]
     }
   ]
 }

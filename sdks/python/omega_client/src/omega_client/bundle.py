@@ -27,8 +27,8 @@ class ProjectBundle:
     content_sha256: str
 
 
-# These tables and rules follow packages/agent-server/src/deploy/bundle.ts, so both clients send the same files.
-# tests/bundle-vector-cases.json holds the shared cases; both clients run them.
+# These tables and rules follow packages/agent-server/src/deploy/bundle.ts and secret-shapes.ts, so both clients send
+# the same files and refuse the same projects. tests/bundle-vector-cases.json holds the shared cases; both clients run them.
 _DIRECTORIES = {
     ".omega": "local-state", ".omega-artifacts": "local-state",
     "node_modules": "dependencies", ".venv": "dependencies", "venv": "dependencies",
@@ -126,6 +126,64 @@ def _langgraph_env_file(root):
 _JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
              "\u2028\u2029\u202f\u205f\u3000\ufeff")
 _JS_DOT = "[^\\n\\r\\u2028\\u2029]"  # JS `.` without /s
+
+
+# The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and
+# flags are the JavaScript client's, character for character; the test compares the two tables.
+_CONTENT_RULES = (
+    (r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", "", "an embedded private key"),
+    (r"\bsk-(?:ant-|proj-|live-|test-)[A-Za-z0-9_-]{16,}", "", "an API key"),
+    (r"\b(?:sk|rk)_live_[A-Za-z0-9]{16,}", "", "a live API key"),
+    (r"\bwhsec_[A-Za-z0-9_-]{16,}", "", "a webhook secret"),
+    (r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}", "", "a GitHub token"),
+    (r"\bgithub_pat_[A-Za-z0-9_]{20,}", "", "a GitHub personal access token"),
+    (r"\bglpat-[A-Za-z0-9_-]{16,}", "", "a GitLab token"),
+    (r"\bhf_[A-Za-z0-9]{20,}", "", "a Hugging Face token"),
+    (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "", "an AWS access key id"),
+    (r"\bAIza[0-9A-Za-z_-]{35}\b", "", "a Google API key"),
+    (r"\bxox[baprs]-[A-Za-z0-9-]{16,}", "", "a Slack token"),
+    (r"\bnpm_[A-Za-z0-9]{36}\b", "", "an npm token"),
+    (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^/\s:@]+:[^/\s@]+@", "i",
+     "a connection URI with an embedded password"),
+)
+# ASCII keeps \b and letter case as JS has them; JS \s also covers the Unicode spaces of _JS_SPACE.
+_CONTENT_PATTERNS = tuple((re.compile(source.replace(r"\s", _JS_SPACE), re.ASCII | (re.IGNORECASE if "i" in flags else 0)), label)
+                          for source, flags, label in _CONTENT_RULES)
+
+
+def _decoded_text(content):
+    """The text of a file: UTF-8, or UTF-16 with a byte-order mark or the NUL bytes of UTF-16 text in its first 8 KiB.
+    None for other binary data."""
+    head = content[:8192]
+    if b"\0" not in head:
+        return content.decode("utf-8", "replace")
+    even = content[:len(content) - len(content) % 2]
+    if head.startswith(b"\xff\xfe"):
+        return even.decode("utf-16-le", "surrogatepass")
+    if head.startswith(b"\xfe\xff"):
+        return even.decode("utf-16-be", "surrogatepass")
+    # ASCII in UTF-16 puts a NUL in every other byte: after the character (little endian) or before it (big endian).
+    units = len(head) // 2
+    first, second = head[:units * 2:2].count(0), head[1:units * 2:2].count(0)
+    if second * 2 > units and first * 8 < units:
+        return even.decode("utf-16-le", "surrogatepass")
+    if first * 2 > units and second * 8 < units:
+        return even.decode("utf-16-be", "surrogatepass")
+    return None
+
+
+def _content_secret(path, content):
+    """The words for the first secret shape in a bundled file's text, or None. Example files are not read."""
+    name = path.rsplit("/", 1)[-1].lower()
+    if name == ".env.example" or name.endswith((".sample", ".template")):
+        return None
+    text = _decoded_text(content)
+    return None if text is None else next((label for pattern, label in _CONTENT_PATTERNS if pattern.search(text)), None)
+
+
+def _allowed_path(path):
+    path = path.replace("\\", "/")
+    return (path[2:] if path.startswith("./") else path).lstrip("/")
 
 
 def _code_units(text):
@@ -279,8 +337,13 @@ def write_tar(entries):
     return b"".join(parts) + b"\0" * 1024
 
 
-def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000) -> ProjectBundle:
+def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:
+    """Bundle the folder. A file whose text looks like it holds a secret raises BundleError; `allow_secret_files` names
+    project-relative paths that are bundled without that check, as `omega deploy --allow-secret-file` does."""
+    if isinstance(allow_secret_files, str):
+        raise BundleError("allow_secret_files is a list of project-relative paths, not one string.")
     absolute = os.path.abspath(root)
+    allowed = {_allowed_path(path) for path in allow_secret_files}
     entries: list[dict] = []
     excluded: list[tuple] = []
     total = 0
@@ -326,7 +389,11 @@ def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000) -> Pro
             if len(entries) + 1 > max_files:
                 raise BundleError(f"The project has more than {max_files} files; a bundle holds source, not data.")
             with open(full, "rb") as source:
-                entries.append({"path": rel, "data": source.read(), "executable": bool(info.st_mode & 0o111)})
+                data = source.read()
+            label = None if _allowed_path(rel) in allowed else _content_secret(rel, data)
+            if label is not None:
+                raise BundleError(f"Refusing to bundle {rel}: it appears to contain {label}. Remove the secret from project files and pass it with --secret NAME or --env-file instead.")
+            entries.append({"path": rel, "data": data, "executable": bool(info.st_mode & 0o111)})
 
     walk(absolute, "")
     if not entries:
