@@ -129,6 +129,7 @@ export function evaluateGates(report, gates = P2_GATES) {
   const checks = {
     noLostItems: report.lostItems === 0,
     noDuplicateDoneEffects: report.duplicateDoneEffects === 0,
+    noMissingDoneEffects: (report.missingDoneEffects ?? 0) === 0,
     leaseP99: report.leaseP99Ms !== null && report.leaseP99Ms < gates.leaseP99Ms,
     boardLagP99: report.boardLagP99Ms !== null && report.boardLagP99Ms < gates.boardLagP99Ms,
     hubRss: rssFraction !== null && rssFraction <= gates.hubRssFraction,
@@ -258,7 +259,7 @@ async function startWorker(options, host, index, swarmToken) {
     `mkdir -p ${runDir}`,
     `printf '%s\\n' ${shellQuote(swarmToken)} > ${runDir}/token`,
     "while :; do",
-    `  ${options.workerCommand} worker --swarm ${shellQuote(options.hubUrl)} --swarm-id p2 --join-token \"$(cat ${runDir}/token)\" --slots ${options.slots} --fake-executor --watch --worker-id ${workerId} --json > ${runDir}/${workerId}.log 2>&1 &`,
+    `  ${options.workerCommand} worker --swarm ${shellQuote(options.hubUrl)} --swarm-id p2 --join-token \"$(cat ${runDir}/token)\" --slots ${options.slots} --labels pool=p2 --fake-executor --watch --worker-id ${workerId} --json > ${runDir}/${workerId}.log 2>&1 &`,
     "  child=$!",
     `  printf '%s\\n' \"$child\" > ${runDir}/${workerId}.pid`,
     "  wait \"$child\" || true",
@@ -376,6 +377,7 @@ async function runLive(options) {
     workerCount: options.workerCount,
     lostItems: 0,
     duplicateDoneEffects: 0,
+    missingDoneEffects: 0,
     leaseP99Ms: null,
     boardLagP99Ms: null,
     failoverMs: null,
@@ -431,10 +433,15 @@ async function runLive(options) {
         resultKeys.add(result.taskId);
         if (result.status === "done") {
           report.settled.done += 1;
-          const effectKey = result.result?.effectKey;
+          let effectKey = result.result?.effectKey;
+          if (typeof effectKey !== "string" && typeof result.result?.artifact === "string") {
+            try { effectKey = JSON.parse(result.result.artifact).effectKey; } catch { /* malformed artifacts are counted as missing effects below */ }
+          }
           if (typeof effectKey === "string") {
             if (doneKeys.has(effectKey)) report.duplicateDoneEffects += 1;
             doneKeys.add(effectKey);
+          } else {
+            report.missingDoneEffects = (report.missingDoneEffects ?? 0) + 1;
           }
         } else if (result.status === "failed" || result.status === "dead") {
           report.settled.failed += 1;

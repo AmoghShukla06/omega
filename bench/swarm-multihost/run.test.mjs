@@ -30,6 +30,7 @@ test("P2 gate evaluation names every threshold and passes a complete report", ()
     workerCount: 20,
     lostItems: 0,
     duplicateDoneEffects: 0,
+    missingDoneEffects: 0,
     leaseP99Ms: P2_GATES.leaseP99Ms - 1,
     boardLagP99Ms: P2_GATES.boardLagP99Ms - 1,
     failoverMs: P2_GATES.failoverMs - 1,
@@ -45,7 +46,7 @@ test("P2 gate evaluation names every threshold and passes a complete report", ()
   assert.equal(verdict.passed, true);
   assert.equal(verdict.rssFraction, 0.2);
   assert.deepEqual(Object.keys(verdict.checks), [
-    "noLostItems", "noDuplicateDoneEffects", "leaseP99", "boardLagP99", "hubRss",
+    "noLostItems", "noDuplicateDoneEffects", "noMissingDoneEffects", "leaseP99", "boardLagP99", "hubRss",
     "failover", "everyWorkerReattached", "subscriberRate",
   ]);
 });
@@ -55,6 +56,7 @@ test("a missing measurement fails closed rather than becoming a pass", () => {
     workerCount: 20,
     lostItems: 0,
     duplicateDoneEffects: 0,
+    missingDoneEffects: 0,
     leaseP99Ms: null,
     boardLagP99Ms: null,
     failoverMs: null,
