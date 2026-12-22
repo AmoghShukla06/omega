@@ -45,7 +45,7 @@ export async function main(): Promise<Step[]> {
     step("omega plugins add ./notes-plugin --disabled   # off a terminal", ["plugins", "add", "./notes-plugin", "--disabled"], {}, 2);
     step("omega plugins add ./notes-plugin --disabled --yes", ["plugins", "add", "./notes-plugin", "--disabled", "--yes"]);
     step("omega plugins verify acme.notes", ["plugins", "verify", "acme.notes"]);
-    step("omega plugins enable acme.notes", ["plugins", "enable", "acme.notes"]);
+    step("omega plugins enable acme.notes --unconfined", ["plugins", "enable", "acme.notes", "--unconfined"]);
     step("omega plugins list", ["plugins", "list"]);
     step("NOTES_FILE=$PWD/notes.json omega plugins list", ["plugins", "list"], configured);
   } finally {

@@ -85,7 +85,7 @@ A plugin is a directory with an `omega.plugin.json`. This one runs [cookbook 16]
 }
 ```
 
-`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. In `omega chat` a plugin's server runs in the sandbox, where it writes only to its own folder and has no network; this one writes a file you choose, so its manifest says `"confine": false`. `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
+`${pluginRoot}` becomes the directory the plugin is installed from, and `${config:NOTES_FILE}` the value of the declared variable `NOTES_FILE` when the server starts. In `omega chat` a plugin's server runs in the sandbox, where it writes only to its own folder and has no network; this one writes a file you choose, so its manifest asks to run without those limits with `"confine": false`. The first `omega chat` asks you before it starts such a server; where nobody can answer, it starts only after `omega plugins enable acme.notes --unconfined`. `commands` here lists names only, so it is recorded and reported, but not acted on; a command with a `prompt` is loaded (see [Options](#options)).
 
 ### Read what it will do, then install it
 
@@ -547,7 +547,7 @@ Plugin failures (`packages/cli/src/plugin-command.ts:357-460`, `packages/core/sr
 > - Plugins install from local directories or reviewed Hub references only; there is no download from an arbitrary URL.
 > - A plugin contributes MCP servers and prompt commands and nothing else; hooks and providers are recorded, not loaded.
 > - Only `omega chat` starts installed plugins by itself. `omega run` and the SDK start them only through your own code.
-> - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. With `"confine": false` it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls, not what the process itself does.
+> - A plugin's stdio server runs in the local sandbox: it writes only to its own state folder and has no network unless its manifest lists hosts in `network`. `"confine": false` in the manifest, or a computer that has no such sandbox (Windows, and Linux without unprivileged user namespaces), makes chat ask you once, with No as the default. After a Yes it is an ordinary process with your user's permissions; Omega then limits its environment and gates its tool calls, not what the process itself does. After a No, and in a run where nobody can answer, it is not started. A changed plugin is asked about again; `omega plugins enable <id> --unconfined` answers in advance and `--confined` takes that back.
 > - A capability pack's fingerprint depends on its path, so a fingerprint from another checkout does not match.
 
 ## Related

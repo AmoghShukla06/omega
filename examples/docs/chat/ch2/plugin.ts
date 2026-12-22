@@ -31,9 +31,10 @@ export async function main() {
   const ws = makeWorkspace();
   try {
     const add = omega(ws, ["plugins", "add", PLUGIN_DIR, "--yes"]);
+    const allow = omega(ws, ["plugins", "enable", "docs.tracker", "--unconfined"]);
     const before = await mcpInventory(ws, {});
     const after = await mcpInventory(ws, { TRACKER_FILE: join(ws.project, "tracker.json") });
-    return { add, before, after };
+    return { add, allow, before, after };
   } finally {
     ws.cleanup();
   }
@@ -47,6 +48,8 @@ export function describe(run: Awaited<ReturnType<typeof main>>): string[] {
   return [
     "$ omega plugins add ./tracker --yes",
     `exit ${run.add.status}; ${status}`,
+    "$ omega plugins enable docs.tracker --unconfined",
+    `exit ${run.allow.status}`,
     "$ omega chat",
     `  startup note: ${run.before.notes.join("; ").trim()}`,
     `  bridged tools: ${((at(run.before.record, "mcp.bridgedTools") ?? []) as string[]).length}`,

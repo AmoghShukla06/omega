@@ -27,6 +27,7 @@ import {
   type InstalledOmegaPlugin
 } from "@omega/core";
 
+import { pluginUnconfinedAnswer, withPluginUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { pluginMcpSandboxReceiptPath } from "./chat/plugin-mcp-servers.js";
 import { ownField, regExpTest } from "./own-fields.js";
 
@@ -73,7 +74,8 @@ const READ_FLAGS = ["--json"] as const;
 const VERIFY_FLAGS = ["--json", "--repin"] as const;
 const NEW_FLAGS = ["--json"] as const;
 const VALIDATE_FLAGS = ["--json"] as const;
-const TOGGLE_FLAGS: readonly string[] = [];
+const ENABLE_FLAGS = ["--unconfined", "--confined"] as const;
+const NO_FLAGS: readonly string[] = [];
 const HUB_PLUGIN_REFERENCE = /^(?:hub:)?[a-z][a-z0-9-]{1,38}\/[a-z][a-z0-9-]{2,39}(?:@[0-9]+\.[0-9]+\.[0-9]+)?$/u;
 
 function unknownFlags(args: readonly string[], known: readonly string[], valueFlags: readonly string[] = []): string[] {
@@ -242,7 +244,7 @@ function contributedCommandNames(plugin: InstalledOmegaPlugin): string[] {
 
 /** What the install approval must show about a local server's sandbox: an opt-out runs with the user's full access. */
 function pluginSandboxPreview(server: { readonly network?: readonly string[]; readonly confine?: boolean }): string {
-  if (ownField(server, "confine") === false) return "sandbox: OFF (confine: false) - runs with your full access unless managed policy confines it";
+  if (ownField(server, "confine") === false) return "sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts";
   const network = ownField(server, "network") ?? [];
   return `sandbox: confined · ${network.length > 0 ? `network only to ${maskForDisplay(network.join(", "))}` : "no network"}`;
 }
@@ -271,6 +273,9 @@ function usage(): string {
     "  omega plugins verify [<id>] [--json] [--repin]  re-digest the plugin on disk and report drift;",
     "                                            --repin re-records a pre-dist/ fingerprint that still matches",
     "  omega plugins enable|disable <id>         enable prompts for missing declared config values",
+    "  omega plugins enable <id> --unconfined    let its servers run without limits, with your full access, where the",
+    "                                            plugin asks for that or this computer cannot limit them; --confined",
+    "                                            takes that back, and the next chat asks again",
     "  omega plugins remove <id>                 uninstall",
     "",
     "A plugin can contribute tools through an MCP server, or safe prompt commands.",
@@ -591,7 +596,12 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
   if (record.enabled && !args.includes("--yes") && !(await promptPluginConfig(record, io, out))) return 1;
   try {
-    await updatePluginRegistry(env, (current) => ({ registry: upsertOmegaPlugin(current, record), result: undefined }));
+    await updatePluginRegistry(env, (current) => {
+      // The same files keep the answer about running without limits; a changed plugin is asked about again.
+      const previous = current.plugins.find((entry) => entry.id === record.id);
+      const answer = previous === undefined || previous.integrity.fingerprint !== record.integrity.fingerprint ? undefined : previous.unconfined;
+      return { registry: upsertOmegaPlugin(current, answer === undefined ? record : { ...record, unconfined: answer }), result: undefined };
+    });
   } catch (error) {
     out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -739,6 +749,7 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
           sandbox: {
             requested: server.confine === false ? "opt-out" as const : "confined" as const,
             network: [...(ownField(server, "network") ?? [])],
+            unconfined: pluginUnconfinedAnswer(plugin, env) ?? "not-asked",
             ...(pluginSandboxReceipt(plugin.id, server.name, env) !== undefined
               ? { receipt: pluginSandboxReceipt(plugin.id, server.name, env) }
               : {})
@@ -797,6 +808,8 @@ function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: st
         : undefined;
       const denials = receiptRecord?.["egressDenials"];
       out(`      sandbox: ${server.sandbox.requested}${server.sandbox.network.length > 0 ? ` · network ${server.sandbox.network.join(", ")}` : " · network none"}\n`);
+      out(`      without limits: ${server.sandbox.unconfined === "allowed" ? "you allowed it, where the plugin asks for that or this computer cannot limit it"
+        : server.sandbox.unconfined === "refused" ? "you refused it" : server.sandbox.requested === "opt-out" ? "it asks for that; the next chat asks you, and until then it does not start" : "not asked"}\n`);
       if (Array.isArray(denials) && denials.length > 0) out(`      egress denials recorded: ${denials.length}\n`);
     }
   }
@@ -926,11 +939,17 @@ async function legacyRecordNotes(
 }
 
 async function togglePlugin(enable: boolean, args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
-  const unknown = unknownFlags(args, TOGGLE_FLAGS);
+  const unknown = unknownFlags(args, enable ? ENABLE_FLAGS : NO_FLAGS);
   if (unknown.length > 0) {
-    out(`Nothing changed: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. 'omega plugins ${maskEchoedSpan(enable ? "enable" : "disable")}' takes no flags.\n`);
+    out(`Nothing changed: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. 'omega plugins ${maskEchoedSpan(enable ? "enable" : "disable")}' takes ${enable ? "--unconfined or --confined" : "no flags"}.\n`);
     return 2;
   }
+  if (args.includes("--unconfined") && args.includes("--confined")) {
+    out("Nothing changed: --unconfined and --confined exclude each other.\n");
+    return 2;
+  }
+  const allowed = args.includes("--unconfined") ? true : undefined;
+  const answers = allowed === true || args.includes("--confined");
   const id = positional(args)[0];
   if (id === undefined) {
     out(`Usage: omega plugins ${maskEchoedSpan(enable ? "enable" : "disable")} <id>\n`);
@@ -942,12 +961,18 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     out(`No plugin named '${maskEchoedSpan(id)}' is installed.\n`);
     return 1;
   }
-  if (enable && !(await promptPluginConfig(currentPlugin, io, out))) return 1;
+  // An answer about running without limits needs no configuration of a plugin that is already on.
+  if (enable && !(answers && currentPlugin.enabled) && !(await promptPluginConfig(currentPlugin, io, out))) return 1;
   let found: boolean;
   try {
     found = await updatePluginRegistry(env, (current) => {
       const next = setOmegaPluginEnabled(current, id, enable);
-      return { registry: next, result: next !== undefined };
+      const plugin = answers ? next?.plugins.find((entry) => entry.id === id) : undefined;
+      return {
+        registry: next === undefined || plugin === undefined ? next
+          : upsertOmegaPlugin(next, withPluginUnconfinedAnswer(plugin, allowed, io.now?.() ?? new Date().toISOString())),
+        result: next !== undefined
+      };
     });
   } catch (error) {
     out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
@@ -958,11 +983,13 @@ async function togglePlugin(enable: boolean, args: readonly string[], io: Plugin
     return 1;
   }
   out(`${enable ? "Enabled" : "Disabled"} ${id}.\n`);
+  if (allowed === true) out("Its servers may now run without limits, with your full access, where the plugin asks for that or this computer cannot limit them. A changed plugin is asked about again.\n");
+  else if (answers) out("Its servers do not run without limits until you allow it again.\n");
   return 0;
 }
 
 async function removePlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
-  const unknown = unknownFlags(args, TOGGLE_FLAGS);
+  const unknown = unknownFlags(args, NO_FLAGS);
   if (unknown.length > 0) {
     out(`Nothing was removed: unknown flag(s) ${unknown.map(maskEchoedValue).join(", ")}. 'omega plugins remove' takes no flags.\n`);
     return 2;

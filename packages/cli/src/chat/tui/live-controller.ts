@@ -432,6 +432,7 @@ import {
 } from "./slash-failure-copy.js";
 import { slashSilentReceiptFor, type ChatSlashResultChannel } from "./slash-result-channel.js";
 import { createSlashQuestionChannel, isSlashQuestionCancelled } from "../slash-question-channel.js";
+import { readUnconfinedAnswer, type AskPluginUnconfined } from "../plugin-confinement.js";
 import { createControlPromptSerializer, createWithControlPrompt, type WithControlPrompt } from "../terminal-io.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "../notify-sinks.js";
 import { createLifecycleHookConfigWarner, runWorkspaceLifecycleHooks } from "../lifecycle-hooks.js";
@@ -4860,6 +4861,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     return scope === undefined || options.headless === true ? Promise.resolve(undefined)
       : withTuiQuestionSession({ ...prompt, signal: scope.signal }, run);
   };
+  // Before a plugin's server runs without limits: one typed question in place of the composer; Esc leaves it unanswered.
+  const askPluginUnconfined: AskPluginUnconfined = (question) => withTuiQuestionSession({}, (session) =>
+    readUnconfinedAnswer(question, (text) => session.readLine(() => { connectorSettingPrompt = text; })));
   let dispatchSlashImpl: ((line: string, autoCompactionSignal?: AbortSignal) => Promise<string | undefined>) | undefined;
   // T5 — the quick shell takes the cancelling signal: `sandbox.run` SIGTERMs (then SIGKILLs) the
   // spawned child's process group when it aborts, which is what makes Esc a real cancel here.
@@ -6255,6 +6259,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const toolRuntime = await createChatToolRuntime({
           provider: startupProvider, browserConfirm: () => scheduleMonitorConfirm, // the overlay's confirmation, once the first turn has one
           elicitation: mcpElicitation,
+          ...(options.headless === true ? {} : { askPluginUnconfined }),
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
           ...(pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot).length > 0 ? { pluginDirectories: pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot) } : {}),

@@ -41,6 +41,7 @@ test("check that it works: refused without --yes, installed disabled, verified, 
     "",
     "  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:",
     "    acme.notes.notes:  node ${pluginRoot}/notes-server.mjs",
+    "      sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts",
     "      tools bridge as acme.notes.notes_<tool>",
     "",
     "  Reads configuration from the environment (values are never stored here):",
@@ -52,8 +53,9 @@ test("check that it works: refused without --yes, installed disabled, verified, 
     "$ omega plugins verify acme.notes",
     "  ok       acme.notes  sha256:<fingerprint>",
     "(exit 0)",
-    "$ omega plugins enable acme.notes",
+    "$ omega plugins enable acme.notes --unconfined",
     "Enabled acme.notes.",
+    "Its servers may now run without limits, with your full access, where the plugin asks for that or this computer cannot limit them. A changed plugin is asked about again.",
     "(exit 0)",
     "$ omega plugins list",
     "Installed plugins (1) — <dir>/home/.omega/plugins.json",
@@ -132,7 +134,8 @@ test("inspect, drift after an edit, re-approval, and the registry's file mode", 
       args: [join(plugin, "notes-server.mjs")],
       envKeys: ["NOTES_FILE"],
       trusted: false,
-      enabledTools: ["add_note", "list_notes"]
+      enabledTools: ["add_note", "list_notes"],
+      sandbox: { requested: "opt-out", network: [], unconfined: "not-asked" }
     });
 
     appendFileSync(join(plugin, "notes-server.mjs"), "\n// changed after it was approved\n");

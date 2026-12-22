@@ -43,6 +43,16 @@ export interface InstalledOmegaPlugin {
   readonly source: OmegaPluginSource;
   readonly manifest: OmegaPluginManifest;
   readonly integrity: OmegaPluginIntegrity;
+  /** The user's answer to running this plugin's servers without limits. Absent: not asked yet. */
+  readonly unconfined?: OmegaPluginUnconfinedAnswer;
+}
+
+/** An answer counts only while both digests equal the plugin's own `integrity`: a changed plugin is asked about again. */
+export interface OmegaPluginUnconfinedAnswer {
+  readonly allowed: boolean;
+  readonly fingerprint: string;
+  readonly manifestSha256: string;
+  readonly answeredAt: string;
 }
 
 export interface OmegaPluginRegistry {
@@ -360,6 +370,7 @@ export function parseOmegaPluginRegistry(
     // dropped rather than loaded on trust, and rather than crashing a later `slice` on `undefined`.
     if (integrity === undefined) continue;
     const source = item["source"];
+    const unconfined = parseUnconfinedAnswer(ownField(item, "unconfined"));
     plugins.push({
       id,
       version: typeof item["version"] === "string" ? item["version"] : manifest.version,
@@ -370,10 +381,23 @@ export function parseOmegaPluginRegistry(
         ? { kind: "local", path: String((source as Record<string, unknown>)["path"] ?? root) }
         : { kind: "local", path: root },
       manifest,
-      integrity
+      integrity,
+      ...(unconfined !== undefined ? { unconfined } : {})
     });
   }
   return { protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL, plugins };
+}
+
+/** Anything but a whole record is no answer, so the question is asked again. */
+function parseUnconfinedAnswer(value: unknown): OmegaPluginUnconfinedAnswer | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const allowed = ownField(record, "allowed");
+  const fingerprint = ownField(record, "fingerprint");
+  const manifestSha256 = ownField(record, "manifestSha256");
+  const answeredAt = ownField(record, "answeredAt");
+  if (typeof allowed !== "boolean" || typeof fingerprint !== "string" || typeof manifestSha256 !== "string") return undefined;
+  return { allowed, fingerprint, manifestSha256, answeredAt: typeof answeredAt === "string" ? answeredAt : "" };
 }
 
 /**

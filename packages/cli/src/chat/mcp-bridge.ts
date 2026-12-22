@@ -5,7 +5,6 @@ import {
   defineTool,
   describeMcpError,
   importMcpTools,
-  LocalSandbox,
   isSensitiveSecretFieldName,
   isMcpCredentialAdmissionError,
   markMcpCredentialAdmissionError,
@@ -43,6 +42,7 @@ import {
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, mcpTokenStorePath, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
+import { managedPluginConfinement, pluginNotStartedLine, pluginServerSandbox, settlePluginConfinement, type AskPluginUnconfined } from "./plugin-confinement.js";
 import { createMcpSurfaceClient, formatMcpSurfaceChange, McpSurfaceStore, type McpSurfaceChange } from "./mcp-surface.js";
 
 /**
@@ -490,6 +490,8 @@ export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
   readonly onResourceUpdated?: (serverName: string, uri: string) => void;
   /** Form answers for interactive MCP elicitation; omitted by line/headless surfaces, which fail closed. */
   readonly elicitation?: McpElicitationOptions;
+  /** Asks the person at this chat before a plugin's server runs without limits; absent, such a server is not started. */
+  readonly askPluginUnconfined?: AskPluginUnconfined;
   /** Per-server startup wait; production defaults to the MCP clients' 30-second request timeout. */
   readonly startupTimeoutMs?: number;
   /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
@@ -625,6 +627,14 @@ async function bridgeChatMcpServer(
       }
     };
   }
+  if (server.pluginSandbox?.unconfined?.allowed === false) {
+    const note = `  · ${pluginNotStartedLine(server, server.pluginSandbox.unconfined.reason, managedPluginConfinement(env))}`;
+    return {
+      kind: "unavailable",
+      note,
+      diagnostic: { name: server.name, transport, trusted, status: "unavailable", toolCount: 0, toolNames: [], note, error: "not started: it would run without limits", failure: "unavailable" }
+    };
+  }
   try {
     options.supervisor?.observeAttempt(server.name);
     let refreshSurface: (() => void) | undefined;
@@ -747,7 +757,7 @@ async function bridgeChatMcpServer(
       options.hintSurface ?? "interactive",
       shown
     );
-    const sandboxHint = pluginMcpSandboxHint(server, env, raw);
+    const sandboxHint = pluginMcpSandboxHint(server, env);
     const note = sandboxHint === undefined ? hint.note : `${hint.note}\n    ${sandboxHint}`;
     return {
       kind: "unavailable",
@@ -813,7 +823,7 @@ export async function loadChatMcpTools(
       error: blocked.reason
     });
   }
-  const activeServers = managedFiltered.allowed;
+  const activeServers = await settlePluginConfinement(managedFiltered.allowed, env, options.askPluginUnconfined);
   // Config reloads, injected factories and disabled servers can bypass client creation. Admit all
   // inline values before any concurrent client or callback can persist them.
   for (const server of activeServers) registerMcpEnvironmentValues(server.env ?? {});
@@ -885,27 +895,17 @@ function registerMcpEnvironmentValues(env: Readonly<Record<string, string>>): vo
  * The one line that says what a confined plugin server may reach and how to widen it. A plugin server
  * that needs the network fails inside the sandbox; this line goes with that failure so it is not silent.
  */
-export function pluginMcpSandboxHint(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv, failure?: string): string | undefined {
+export function pluginMcpSandboxHint(server: ChatMcpServerConfig, env: NodeJS.ProcessEnv): string | undefined {
   const config = server.pluginSandbox;
   if (config === undefined) return undefined;
-  const managedForced = loadManagedSettings(env).settings.sandbox?.confineMcp === true;
-  if (!config.confine && !managedForced) return undefined;
-  if (failure !== undefined && /Sandbox shell confinement is required but unavailable|cannot be enforced for a local command on this host/u.test(failure)) {
-    const host = process.platform === "linux"
-      ? ` Linux needs python3, unprivileged user namespaces (on Ubuntu: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0)${config.network.length > 0 ? " and the ip command (iproute2)" : ""}.`
-      : "";
-    const without = managedForced
-      ? "Managed policy keeps it confined, so it cannot run here without the sandbox."
-      : `To run it without the sandbox, with your full access, add "confine": false to this server in the plugin's manifest, then run omega plugins add again.`;
-    return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' was not started, because this computer cannot make the sandbox it runs in.${host} ${without}`;
-  }
+  const managedForced = managedPluginConfinement(env);
+  if (!managedForced && (!config.confine || config.unconfined !== undefined)) return undefined;
   const reach = config.network.length > 0 ? `network only to ${config.network.join(", ")}` : "no network";
   const widen = managedForced
     ? "managed policy keeps it confined"
-    : `if it needs more, add "network": ["<host>"] or "confine": false to this server in the plugin's manifest, then run omega plugins add again`;
+    : `if it needs more, add "network": ["<host>"] to this server in the plugin's manifest, or "confine": false to have Omega ask you to run it without limits, then run omega plugins add again`;
   return `Plugin ${server.pluginId ?? server.name}: MCP server '${server.name}' runs in the sandbox with ${reach} and writes only to its own folder; ${widen}.`;
 }
-
 /** Append the sandbox line to a failed call's error, keeping the error object (and sync throws) as they were. */
 function withPluginMcpSandboxHint(tool: ToolDefinition, hint: string): ToolDefinition {
   const inner = tool.execute.bind(tool);
@@ -990,30 +990,24 @@ function pluginMcpSandboxClient(
 ): McpStdioClient {
   const config = server.pluginSandbox;
   if (config === undefined) return new McpStdioClient(base);
+  const managedForced = managedPluginConfinement(env);
+  // Without limits only on the user's own answer. The manifest's `confine: false` on its own starts nothing.
+  const unconfined = !managedForced && config.unconfined?.allowed === true;
+  if (!unconfined && !managedForced && !config.confine) throw new Error(pluginNotStartedLine(server, "manifest"));
   mkdirSync(config.root, { recursive: true, mode: 0o700 });
-  const managedForced = loadManagedSettings(env).settings.sandbox?.confineMcp === true;
-  const confined = config.confine || managedForced;
   const initial: PluginMcpSandboxReceipt = {
     protocol: PLUGIN_MCP_SANDBOX_RECEIPT_PROTOCOL,
     server: server.name,
-    confined,
-    optOut: !config.confine && !managedForced,
+    confined: !unconfined,
+    optOut: unconfined,
     managedForced,
     network: [...config.network],
     egressDenials: readPluginMcpSandboxReceipt(config.receiptPath)?.egressDenials ?? [],
     updatedAt: new Date().toISOString()
   };
   writePluginMcpSandboxReceipt(config.receiptPath, initial);
-  if (!confined) return new McpStdioClient({ ...base, cwd: config.root });
-
-  const sandbox = new LocalSandbox({
-    mode: "local",
-    root: config.root,
-    confineShell: "required",
-    network: config.network.length > 0 ? "egress" : "none",
-    ...(config.network.length > 0 ? { egressAllowlist: config.network } : {}),
-    egressDecisionSink: (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision)
-  });
+  if (unconfined) return new McpStdioClient({ ...base, cwd: config.root });
+  const sandbox = pluginServerSandbox(config, (decision) => recordPluginMcpSandboxDecision(config.receiptPath, decision));
   return new McpStdioClient({
     ...base,
     cwd: config.root,

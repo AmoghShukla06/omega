@@ -290,6 +290,7 @@ import { registerChatWorkflowRuntimeProvider } from "./chat/workflow-runtime-pro
 import { isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
 import { profileConnectStore } from "./chat/profiles.js";
 import { createChatToolRuntime } from "./chat/tool-runtime.js";
+import { readUnconfinedAnswer } from "./chat/plugin-confinement.js";
 import { buildChatWorkflowRunInput } from "./chat/workflow-run-input.js";
 import { operatorRouteOptsIntoSignalRouting, organismSignalAutoRouteEnabled } from "./chat/organism-workflow-choice.js";
 import { createChatWorkflowRouteState } from "./chat/workflow-route-state.js";
@@ -975,6 +976,13 @@ async function runChatCommand(
         // REVIEW-33 — this runtime only serves classic/line-mode chat (the TUI returned above),
         // where `/mcp key` / `/mcp reconnect` don't exist: failure hints get the shell/restart fixes.
         mcpHintSurface: "line",
+        ...(lineModeTrustCardAsks(io, { json, oneShot }) ? {
+          askPluginUnconfined: async (question: string) => {
+            startupActivity.stop();
+            const write = (text: string): void => { writeOut(io, text); };
+            return await readUnconfinedAnswer(question, lineModeTrustAnswerReader(io, write));
+          }
+        } : {}),
         getExtraReadDirs: () => operatorState.extraReadDirs,
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,

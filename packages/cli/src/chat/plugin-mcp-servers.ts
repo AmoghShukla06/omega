@@ -16,6 +16,7 @@ import { connectHomeDir } from "../connect/store.js";
 import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
+import { pluginUnconfinedAnswer } from "./plugin-confinement.js";
 import { ownField } from "../own-fields.js";
 
 export interface PluginMcpServersResult {
@@ -108,6 +109,16 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
       ...(options.configuredServerNames !== undefined ? { reservedServerNames: options.configuredServerNames } : {}),
       joinPath: (root, relative) => path.resolve(root, relative)
     });
+    const sandboxAnswer = (pluginId: string): { fingerprint?: string; answer?: "allowed" | "refused"; sessionOnly?: true } => {
+      const plugin = plugins.find((entry) => entry.id === pluginId);
+      if (plugin === undefined) return {};
+      const answer = pluginUnconfinedAnswer(plugin, env);
+      return {
+        fingerprint: plugin.integrity.fingerprint,
+        ...(answer !== undefined ? { answer } : {}),
+        ...(devPlugins.includes(plugin) ? { sessionOnly: true as const } : {})
+      };
+    };
     const servers: ChatMcpServerConfig[] = resolution.servers.map((server) => ({
       name: server.name,
       ...(server.command !== undefined ? { command: server.command } : {}),
@@ -125,7 +136,8 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
               root: pluginMcpSandboxStatePath(server.pluginId, server.name, env),
               receiptPath: pluginMcpSandboxReceiptPath(server.pluginId, server.name, env),
               network: [...(ownField(server, "network") ?? [])],
-              confine: server.confine !== false
+              confine: server.confine !== false,
+              ...sandboxAnswer(server.pluginId)
             }
           }
         : {})

@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   OMEGA_PLUGIN_MANIFEST_PROTOCOL,
@@ -9,7 +9,8 @@ import {
   omegaPluginIntegrity,
   parseOmegaPluginManifest,
   type InstalledOmegaPlugin,
-  type OmegaPluginRegistry
+  type OmegaPluginRegistry,
+  LocalSandbox
 } from "@omega/core";
 
 import { installedPluginRecord, loadPluginFromDirectory } from "../plugin-store.js";
@@ -214,27 +215,15 @@ describe("a confined plugin server that needs the network", () => {
   it("names the plugin, what it may reach and how to declare hosts or opt out", () => {
     const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
     expect(pluginMcpSandboxHint(server({ network: [], confine: true }), env)).toBe(
-      "Plugin acme.wordcount: MCP server 'acme.wordcount.wordcount' runs in the sandbox with no network and writes only to its own folder; if it needs more, add \"network\": [\"<host>\"] or \"confine\": false to this server in the plugin's manifest, then run omega plugins add again."
+      "Plugin acme.wordcount: MCP server 'acme.wordcount.wordcount' runs in the sandbox with no network and writes only to its own folder; if it needs more, add \"network\": [\"<host>\"] to this server in the plugin's manifest, or \"confine\": false to have Omega ask you to run it without limits, then run omega plugins add again."
     );
     expect(pluginMcpSandboxHint(server({ network: ["api.acme.example"], confine: true }), env)).toContain("network only to api.acme.example");
     expect(pluginMcpSandboxHint(server({ network: [], confine: false }), env)).toBeUndefined();
     expect(pluginMcpSandboxHint({ name: "own", command: "node" }, env)).toBeUndefined();
   });
 
-  it("says the server was not started, and how to run it, on a computer that cannot make the sandbox", async () => {
-    const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
-    for (const refusal of [
-      "Sandbox shell confinement is required but unavailable, so the command was refused: no mechanism available.",
-      "Sandbox network 'none' cannot be enforced for a local command on this host, so the command was refused: no user namespace."
-    ]) {
-      const failed = await loadChatMcpTools([server({ network: [], confine: true })], { env, mcpClientFactory: () => { throw new Error(refusal); } });
-      const notes = failed.notes.join("\n");
-      expect(notes).toContain("MCP server 'acme.wordcount.wordcount' was not started, because this computer cannot make the sandbox it runs in.");
-      expect(notes).toContain('To run it without the sandbox, with your full access, add "confine": false to this server');
-      expect(notes).not.toContain("runs in the sandbox with no network");
-    }
-  });
   it("puts that line on a failed start and on a failed call", async () => {
+    const host = vi.spyOn(LocalSandbox.prototype, "inspectCommand").mockResolvedValue({ unresolved: [] }); // a computer that has the sandbox
     const env = { OMEGA_HOME: mkdtempSync(path.join(tmpdir(), "omega-plugin-hint-")) };
     const failed = await loadChatMcpTools([server({ network: [], confine: true })], {
       env,
@@ -250,6 +239,7 @@ describe("a confined plugin server that needs the network", () => {
     const loaded = await loadChatMcpTools([server({ network: [], confine: true })], { env, mcpClientFactory: () => client as never });
     const tool = loaded.tools[0]!;
     await expect(Promise.resolve().then(() => tool.execute({}, {} as never))).rejects.toThrow(/ENOTFOUND[\s\S]*Plugin acme\.wordcount: .*no network/u);
+    host.mockRestore();
   });
 });
 

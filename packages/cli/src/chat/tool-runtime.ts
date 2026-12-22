@@ -45,6 +45,7 @@ import {
   type ChatMcpBridgeResult
 } from "./mcp-bridge.js";
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
+import type { AskPluginUnconfined } from "./plugin-confinement.js";
 import { mergePluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
 import { createReadRootSandbox } from "./read-root-sandbox.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
@@ -115,6 +116,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly loadMcpTools?: typeof loadChatMcpTools;
   /** Interactive MCP form answers; omitted by line/headless surfaces, which fail closed. */
   readonly elicitation?: McpElicitationOptions;
+  /** Asks the person at this chat before a plugin's server runs without limits; absent where nobody can answer. */
+  readonly askPluginUnconfined?: AskPluginUnconfined;
   /**
    * REVIEW-33 — which chat surface prints the MCP failure hints. The TUI (default) advertises its
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
@@ -1375,6 +1378,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {}),
+      ...(options.askPluginUnconfined !== undefined ? { askPluginUnconfined: options.askPluginUnconfined } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );

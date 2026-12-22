@@ -45,7 +45,15 @@ export interface ChatMcpServerConfig {
     readonly root: string;
     readonly receiptPath: string;
     readonly network: readonly string[];
+    /** False when the plugin's manifest asks to run without limits: a request, which the user answers. */
     readonly confine: boolean;
+    /** The plugin state an answer is given for, and the recorded answer for it. */
+    readonly fingerprint?: string;
+    readonly answer?: "allowed" | "refused";
+    /** From `--plugin-dir`: an answer holds for this session only. */
+    readonly sessionOnly?: boolean;
+    /** Set just before the start (`settlePluginConfinement`) for a server that has no sandbox to run in, or asks for none. */
+    readonly unconfined?: { readonly reason: "manifest" | "host"; readonly allowed: boolean };
   };
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];

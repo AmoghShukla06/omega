@@ -271,13 +271,14 @@ A plugin is a directory with an `omega.plugin.json` that declares an MCP server.
 }
 ```
 
-`"confine": false` lets this server write the tracker file you choose. Without it, chat runs a plugin's server in the sandbox, where it writes only to its own folder and reaches only the hosts its `network` list names.
+Chat runs a plugin's server in the sandbox, where it writes only to its own folder and reaches only the hosts its `network` list names. `"confine": false` asks to run this one without those limits, because it writes the tracker file you choose. Chat asks you once before it first starts, with No as the default, and again after the plugin changes. It asks the same where the computer has no such sandbox. A run with nobody to ask does not start the server until you run `omega plugins enable <id> --unconfined`.
 
-Install it, then start the chat before and after its setting is in the environment:
+Install it, allow it to run without limits, then start the chat before and after its setting is in the environment:
 
 <!-- verified-by: examples/docs/chat/ch2/plugin.test.ts -->
 ```bash
 omega plugins add ./examples/docs/chat/ch2/tracker --yes
+omega plugins enable docs.tracker --unconfined
 omega chat
 TRACKER_FILE=$PWD/tracker.json omega chat
 ```

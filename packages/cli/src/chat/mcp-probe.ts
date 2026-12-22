@@ -11,6 +11,7 @@
  * VALUES are never read into copy: auth lines carry env-var NAMES + a set/missing verdict only.
  */
 import { isMcpCredentialAdmissionError, type McpClient } from "@omega/core";
+import { settlePluginConfinement } from "./plugin-confinement.js";
 import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./mcp-bridge.js";
 import {
   classifyMcpFailure,
@@ -102,7 +103,8 @@ export async function probeMcpServer(server: McpProbeTarget, io: McpProbeIo = {}
   let client: McpClient | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
-    client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(server, env);
+    const [settled = server] = await settlePluginConfinement([server], env);
+    client = io.mcpClientFactory !== undefined ? io.mcpClientFactory(server) : createChatMcpClient(settled, env);
     const tools = await Promise.race([
       client.listTools(),
       new Promise<never>((_, reject) => {

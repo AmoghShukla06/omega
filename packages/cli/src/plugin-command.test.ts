@@ -197,7 +197,7 @@ describe("omega plugins add", () => {
     expect(confined.out()).toContain("sandbox: confined · no network");
     const optOut = harness();
     await pluginCommand(["add", writePlugin({ contributes: { mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"], confine: false }] } }), "--yes"], optOut.io);
-    expect(optOut.out()).toContain("sandbox: OFF (confine: false)");
+    expect(optOut.out()).toContain("sandbox: asks to run without limits (confine: false), with your full access - Omega asks you before it first starts");
   });
 
   it("lets an imported plugin's .mcp.json declare the hosts its server needs", async () => {

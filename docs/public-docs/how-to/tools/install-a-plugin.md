@@ -60,7 +60,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 }
 ```
 
-`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` runs the server outside chat's sandbox, because it writes a file you choose; without it a plugin's server writes only to its own folder and reaches only the hosts its `network` list names. Read the program it runs, `notes-server.mjs`, first.
+`${pluginRoot}` is the plugin's directory, and `${config:NOTES_FILE}` the variable's value when the server starts. `tools` lists the server's tools that `omega chat` offers, and leaves the rest out. `"confine": false` asks to run the server outside chat's sandbox, because it writes a file you choose; without it a plugin's server writes only to its own folder and reaches only the hosts its `network` list names. Chat asks you before it first starts such a server, and `omega plugins enable acme.notes --unconfined` says yes in advance. Read the program it runs, `notes-server.mjs`, first.
 
 ### Install it switched off
 
@@ -84,11 +84,11 @@ omega plugins verify acme.notes
 
 <!-- verified-by: examples/docs/how-to/tools/ht1/install-a-plugin.test.ts -->
 ```bash
-omega plugins enable acme.notes
+omega plugins enable acme.notes --unconfined
 NOTES_FILE=$PWD/notes.json omega plugins list
 ```
 
-Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
+`--unconfined` is your yes to the manifest's `"confine": false`; leave it out, and chat asks you before it starts the server. Enabled, the plugin is `available` once its variables are set, `needs-config` before then. `NOTES_FILE=$PWD/notes.json omega plugins inspect acme.notes` shows the command that would start.
 <!-- /steps -->
 
 <details><summary>Source</summary>
