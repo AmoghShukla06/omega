@@ -29,7 +29,7 @@ describe("chat help text", () => {
     }
     expect(text).toContain("Model backend; `/models --json` lists them, with no secrets. Accepted:");
     expect(text).toContain("--continue[=title]");
-    expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active saved-turn session in this project, or unique =title match. omega chat --continue \"<prompt>\" runs one turn in it.");
+    expect(text.replace(/\n\s+/gu, " ")).toContain("Last-active session here or unique =title match; a \"<prompt>\" after it runs.");
     // The old copy promised "default 8; explicit maximum 256" for a flag `omega chat` never even
     // parsed. Chat now honours the flag; the documented default must match what the runtime does.
     expect(text).toContain("whole number >= 1");
