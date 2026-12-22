@@ -91,6 +91,17 @@ export async function prepareBackgroundWorktree(input: {
   };
 }
 
+/** The directory that holds every lane checkout of this repository, or undefined outside a git repository. */
+export async function backgroundWorktreeBucket(workspaceRoot: string): Promise<string | undefined> {
+  const topLevel = await gitOutput(workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  return topLevel === undefined ? undefined : path.join(tmpdir(), "omega-chat-worktrees", hashPath(topLevel));
+}
+
+/** The directory name a session's checkouts sit under, inside the repository's bucket. */
+export function backgroundWorktreeSessionDirName(sessionId: string): string {
+  return sanitizeRefPart(sessionId);
+}
+
 /**
  * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
  * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken

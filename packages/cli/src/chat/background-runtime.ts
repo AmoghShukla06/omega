@@ -59,6 +59,8 @@ import {
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
 import {
+  backgroundWorktreeBucket,
+  backgroundWorktreeSessionDirName,
   prepareBackgroundWorktree,
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
@@ -82,6 +84,7 @@ import {
 } from "./task-tree-node-artifacts.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import {
+  CHAT_SESSION_METADATA_KEY,
   persistBackgroundArtifacts,
   persistBackgroundTaskRecords,
   restoreBackgroundArtifacts,
@@ -461,7 +464,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   // 83GB / 307 checkouts. Conservative: a checkout referenced by ANY durable lane record that is
   // still running or resumable (stale) — including other live sessions sharing this store — is never
   // touched, and neither is anything younger than the age threshold (default 24h,
-  // `OMEGA_WORKTREE_SWEEP_MAX_AGE_H`). Runs at startup and after each lane settles; always non-fatal.
+  // `OMEGA_WORKTREE_SWEEP_MAX_AGE_H`), nor any checkout this store holds no session for: another
+  // repository's, or a chat's with another store. Runs at startup and after each lane settles; always non-fatal.
   // Under --json, stdout carries only turn records: a script reads one JSON record per turn. The sweep's
   // housekeeping record goes to stderr there, so it is never read as the first turn's answer.
   const writeSweepNote = (text: string): void => {
@@ -474,7 +478,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   const sweepOrphanedWorktrees = async (): Promise<void> => {
     try {
       const laneRecords: WorktreeSweepLaneRecord[] = [];
+      const sessions = new Set([backgroundWorktreeSessionDirName(input.sessionId)]);
       for (const record of await input.sessionStore.list()) {
+        for (const sessionId of [record.metadata?.[CHAT_SESSION_METADATA_KEY], record.input?.sessionId]) {
+          if (typeof sessionId === "string") sessions.add(backgroundWorktreeSessionDirName(sessionId));
+        }
         for (const lane of restoreBackgroundTaskRecords(record)) {
           laneRecords.push({
             status: lane.status,
@@ -489,10 +497,15 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           ...(task.worktree !== undefined ? { worktreePath: task.worktree.path } : {})
         });
       }
+      const bucketDir = input.worktreeSweepFs === undefined ? await backgroundWorktreeBucket(input.workspaceRoot) : undefined;
+      const sweepFs = input.worktreeSweepFs ?? (bucketDir === undefined
+        ? undefined
+        : createWorktreeSweepFsIo({ bucketDir, sessions, workspaceRoot: input.workspaceRoot }));
+      if (sweepFs === undefined) return;
       const outcome = runWorktreeSweep({
         records: laneRecords,
         maxAgeMs: resolveWorktreeSweepMaxAgeMs(input.io.env ?? process.env),
-        fs: input.worktreeSweepFs ?? createWorktreeSweepFsIo({ workspaceRoot: input.workspaceRoot })
+        fs: sweepFs
       });
       const receipt = formatWorktreeSweepReceipt(outcome, input.json);
       if (receipt.length > 0) {
