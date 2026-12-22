@@ -6,6 +6,7 @@
  * read, and rows that fit the window. Each function takes the text as it came and applies `maskForDisplay` to the whole of
  * it before it changes or cuts anything.
  */
+import path from "node:path";
 import { printableLine } from "./chat/terminal-text-sanitizer.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
 import { regExpMatch, regExpReplace } from "./own-fields.js";
@@ -104,8 +105,11 @@ function cells(character: string): number {
  * long line itself leaves no sign of it, and the words that land at the start of a row then read as a line of their own.
  */
 export function wrapOutside(text: string, columns: number | undefined): string {
-  if (columns === undefined || columns < 5) return text;
-  return maskForDisplay(text)
+  return columns === undefined || columns < 5 ? text : inRows(maskForDisplay(text), columns);
+}
+
+function inRows(text: string, columns: number): string {
+  return text
     .split("\n")
     .map((line) => {
       const indent = line.slice(0, line.length - line.trimStart().length);
@@ -124,6 +128,30 @@ export function wrapOutside(text: string, columns: number | undefined): string {
       return rows;
     })
     .join("\n");
+}
+
+const CHARACTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * A folder's path for `rows` rows of `columns` cells. The folder's own name is always whole, even when it needs more rows;
+ * a path that is too long loses the middle of what comes before the name, with `…` in its place.
+ */
+export function folderInRows(directory: string, columns: number, rows: number): string {
+  const text = maskForDisplay(directory);
+  const fits = (shown: string): boolean => inRows(shown, columns).split("\n").length <= rows;
+  const whole = printableName(text);
+  const above = Array.from(
+    CHARACTERS.segment(printableName(path.dirname(text))),
+    ({ segment }) => segment,
+  );
+  if (above.length < 2 || fits(whole)) return whole;
+  const name = `${path.sep}${printableName(path.basename(text))}`;
+  for (let kept = Math.min(above.length - 1, columns * rows); kept > 0; kept -= 1) {
+    const end = Math.floor(kept / 2);
+    const shown = `${above.slice(0, kept - end).join("")}…${above.slice(above.length - end).join("")}${name}`;
+    if (fits(shown)) return shown;
+  }
+  return `…${name}`;
 }
 
 /** Lines Omega laid out around outside text, printable and wrapped for the terminal they are printed on. */

@@ -396,12 +396,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
 
   if (short) {
-    const pathBudget = (width ?? 40) * 2 - 3;
-    const directory = shownDirectory.length > pathBudget ? `…${shownDirectory.slice(1 - pathBudget)}` : shownDirectory;
+    const across = width ?? 40;
+    const directory = wrapOutside(folderInRows(ceremony.directory, across, 2), across);
     return (
       <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
         <Text bold color={theme.warn}>Directory trust check</Text>
-        <Box height={2} overflow="hidden"><Text color={theme.text}>{wrapOutside(directory, width)}</Text></Box>
+        <Box height={Math.max(2, directory.split("\n").length)}><Text color={theme.text}>{directory}</Text></Box>
         <Text color={theme.warn} wrap="truncate-end">{printableName(escalation.reason ?? escalation.scopeNote)}</Text>
         <Text color={theme.warn}>Risk: prompt injection</Text>
         <Text color={theme.success}>Risky shell still requires approval</Text>
@@ -522,4 +522,4 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
-import { wrapOutside } from "../../../consent-text.js";
+import { folderInRows, wrapOutside } from "../../../consent-text.js";

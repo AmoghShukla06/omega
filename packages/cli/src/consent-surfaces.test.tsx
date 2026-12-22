@@ -1120,6 +1120,42 @@ describe("a row that continues outside text", () => {
     }
   });
 
+  it.each([
+    ["wide characters", ["\u9879\u76ee".repeat(9), "\u5ba2\u6237".repeat(9), "\u526f\u672c-1"]],
+    ["ASCII", ["clients-of-the-company", "b".repeat(90), "worktree-LEAF1"]],
+    ["a name longer than two rows", ["clients", `${"n".repeat(180)}1`]],
+    ["a name with an unseen character", ["clients", "b".repeat(90), `${"n".repeat(20)}${ZWSP}1`]],
+  ])(
+    "the small trust card shows the folder's own name whole and marks a cut: %s",
+    (_which, names) => {
+      const dir = path.join(tmp(), ...names);
+      mkdirSync(dir, { recursive: true });
+      const ceremony = buildTrustCeremony({ workspaceRoot: dir, gitRoot: dir });
+      for (const columns of [80, 40, 24]) {
+        const view = render(
+          <TrustPrompt
+            theme={defaultTuiTheme}
+            ceremony={ceremony}
+            onDecide={() => {}}
+            columns={columns}
+            rows={16}
+          />,
+        );
+        const rows = withoutColour(view.lastFrame() ?? "").split("\n");
+        view.unmount();
+        const next = rows.findIndex((row, i) => i > 1 && !row.startsWith("\u21b3"));
+        const shown = rows
+          .slice(1, next)
+          .map((row) => row.replace(/^\u21b3 /u, ""))
+          .join("");
+        const name = `/${printableLine(names.at(-1)!)}`;
+        expect(shown.endsWith(name), `${shown} at ${columns}`).toBe(true);
+        expect(shown.startsWith("/tmp") || shown.startsWith("\u2026")).toBe(true);
+        expect(shown === printableLine(dir)).toBe(!shown.includes("\u2026"));
+      }
+    },
+  );
+
   it("keeps every character, colour codes included, and never fills more than the window", () => {
     const text = `  ab${ESC}[1m${"\u6771\u4eac".repeat(30)}${ESC}[0m ${"x".repeat(60)}\nnext`;
     for (const columns of [5, 7, 20, 41, 80]) {
