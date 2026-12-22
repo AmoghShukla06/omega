@@ -32,6 +32,7 @@ import {
 const disk = vi.hoisted(() => ({
   onWrite: undefined as ((file: string) => void) | undefined,
   onSync: undefined as ((file: string) => void) | undefined,
+  onRename: undefined as ((from: string) => void) | undefined,
 }));
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
@@ -39,6 +40,10 @@ vi.mock("node:fs", async (original) => {
     writeFileSync: (...args: Parameters<typeof fs.writeFileSync>): void => {
       disk.onWrite?.(String(args[0]));
       fs.writeFileSync(...args);
+    },
+    renameSync: (...args: Parameters<typeof fs.renameSync>): void => {
+      disk.onRename?.(String(args[0]));
+      fs.renameSync(...args);
     },
   };
   return { ...fs, ...faulty, default: { ...fs, ...faulty } };
@@ -63,6 +68,7 @@ const roots: string[] = [];
 afterEach(() => {
   disk.onWrite = undefined;
   disk.onSync = undefined;
+  disk.onRename = undefined;
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -129,6 +135,39 @@ describe("a power cut soon after an update", () => {
     expect(readdirSync(path.dirname(npmPackageDir(at.prefix, PACKAGE)))).toEqual(["omega"]);
     disk.onSync = () => fail("EINVAL");
     expect((await install(at)).ok).toBe(true);
+  });
+});
+
+describe("an install in a container image's layer, which cannot be renamed", () => {
+  const layer = (at: ReturnType<typeof installed>): string => {
+    const live = npmPackageDir(at.prefix, PACKAGE);
+    disk.onRename = (from) => {
+      if (from === live) fail("EXDEV");
+    };
+    return live;
+  };
+
+  it("is copied aside instead, and the new copy takes its place", async () => {
+    const at = installed();
+    const live = layer(at);
+    expect(await install(at)).toEqual({ ok: true, version: "1.1.0", replaced: true });
+    expect(defaultProbeVersion(at.bin, at.env)).toBe("1.1.0");
+    expect(readdirSync(path.dirname(live))).toEqual(["omega"]);
+  });
+
+  it("stays when there is no room for that copy, and says how much it needs", async () => {
+    const at = installed();
+    const live = layer(at);
+    writeFileSync(path.join(live, "big"), Buffer.alloc(10 * MB, 1));
+    let asked = 0;
+    // Room when the update starts, 5 MB once npm has filled the new copy.
+    const result = await install(at, { freeBytes: () => (asked++ === 0 ? 100 * MB : 5 * MB) });
+    expect(result).toMatchObject({ ok: false, oldCopyKept: true });
+    expect(result.ok ? "" : result.reason).toBe(
+      `the new copy could not be put in place (it needs about 11 MB free on the disk that holds ${path.dirname(live)}, and 5 MB is free)`,
+    );
+    expect(defaultProbeVersion(at.bin, at.env)).toBe("1.0.0");
+    expect(readdirSync(path.dirname(live))).toEqual(["omega"]);
   });
 });
 

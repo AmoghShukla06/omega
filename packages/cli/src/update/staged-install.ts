@@ -163,11 +163,21 @@ export function lowSpaceReason(
     return undefined;
   }
   for (const { dir, bytes } of needs.values()) {
-    const free = freeBytes(dir);
-    if (free !== undefined && free < bytes)
-      return `it needs about ${Math.ceil(bytes / MB)} MB free on the disk that holds ${dir}, and ${Math.floor(free / MB)} MB is free`;
+    const short = shortOf(dir, bytes, freeBytes);
+    if (short !== undefined) return short;
   }
   return undefined;
+}
+
+function shortOf(
+  dir: string,
+  bytes: number,
+  freeBytes: (dir: string) => number | undefined,
+): string | undefined {
+  const free = freeBytes(dir);
+  return free !== undefined && free < bytes
+    ? `it needs about ${Math.ceil(bytes / MB)} MB free on the disk that holds ${dir}, and ${Math.floor(free / MB)} MB is free`
+    : undefined;
 }
 
 /** The `cache` setting of an npmrc file, with npm's `${NAME}` and `~/` filled in; undefined when it sets none. */
@@ -445,8 +455,9 @@ function swapIn(input: {
   readonly previous: string;
   readonly version: string;
   readonly env: NodeJS.ProcessEnv;
+  readonly freeBytes: (dir: string) => number | undefined;
 }): { readonly reason: string; readonly keepStaging: boolean } | undefined {
-  const { live, bin, staged, binTarget, previous, version, env } = input;
+  const { live, bin, staged, binTarget, previous, version, env, freeBytes } = input;
   const oldTarget = linkText(bin);
   /** True once `previous` holds the whole old copy; until then `live` still does. */
   let aside = false;
@@ -458,6 +469,8 @@ function swapIn(input: {
     } catch (error) {
       // An overlay filesystem refuses to rename a directory of a container image's layer. Copy it, then remove it.
       if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+      const short = shortOf(path.dirname(live), treeSize(live).disk * 1.05, freeBytes);
+      if (short !== undefined) throw new Error(short);
       cpSync(live, previous, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
       aside = true;
       rmSync(live, { recursive: true });
@@ -555,7 +568,16 @@ export async function installStagedNpm(input: {
     const notNow = input.beforeSwap?.();
     if (notNow !== undefined) return refuse(notNow);
     const previous = path.join(staging, "previous");
-    const failure = swapIn({ live, bin, staged, binTarget, previous, version, env });
+    const failure = swapIn({
+      live,
+      bin,
+      staged,
+      binTarget,
+      previous,
+      version,
+      env,
+      freeBytes: seams.freeBytes ?? defaultFreeBytes,
+    });
     if (failure === undefined) return { ok: true, version, replaced: true };
     keepStaging = failure.keepStaging;
     return refuse(failure.reason);
