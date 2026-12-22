@@ -145,7 +145,7 @@ const CITES = [
   ["gateway", "The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks`", "packages/agent-server/src/serve/mounts/channel-send.ts:397", "export async function sendReplyChunks("],
   ["gateway", "which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice", "packages/agent-server/src/serve/mounts/channel-send.ts:449-502", "const attempt = async (file: OutboundFile"],
   ["gateway", "passes the Slack adapter's `sendFile` at", "packages/agent-server/src/channels/slack-handler.ts:912-914", "await sendReplyChunks({"],
-  ["gateway", "`@omega/agent-server` exports it at", "packages/agent-server/src/index.ts:46-57", "export {\ncreateSlackChannelHandler,"],
+  ["gateway", "`@omega/agent-server` exports it at", "packages/agent-server/src/index.ts:60-71", "export {\ncreateSlackChannelHandler,"],
   ["gateway", "the `omega serve` Slack channel is built on it", "packages/agent-server/src/serve/mounts/channels-slack.ts:203-205", "handler = createSlackChannelHandler({"],
   ["gateway", "The Teams adapter's `sendFile` calls `fileRefusal` at", "packages/gateway/src/adapters/teams.ts:288-291", "const refused = fileRefusal(file);"],
   ["gateway", "the Teams channel applies `teamsFileRefusal` at", "packages/agent-server/src/serve/mounts/channels-teams.ts:199", "const reply = notice ? inbox.recordNotice(item"],
