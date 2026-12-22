@@ -146,11 +146,14 @@ export function evaluateGates(report, gates = P2_GATES) {
 }
 
 function parseArgs(argv) {
-  const options = { ...DEFAULTS, live: false, provision: false, provisioned: false, hubUrl: undefined, hubHost: undefined, sourceInstance: "tui-batch-p4", operatorToken: undefined, swarmToken: undefined, workerHosts: [], workerCommand: "omega", out: DEFAULTS.report };
+  const options = { ...DEFAULTS, live: false, provision: false, provisioned: false, directSsh: false, sshUser: "nikhil_futureagi_com", sshKey: "~/.ssh/google_compute_engine", hubUrl: undefined, hubHost: undefined, sourceInstance: "tui-batch-p4", operatorToken: undefined, swarmToken: undefined, workerHosts: [], workerCommand: "omega", out: DEFAULTS.report };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     const value = argv[index + 1];
     if (flag === "--live") options.live = true;
+    else if (flag === "--direct-ssh") options.directSsh = true;
+    else if (flag === "--ssh-user") options.sshUser = String(value), index += 1;
+    else if (flag === "--ssh-key") options.sshKey = String(value), index += 1;
     else if (flag === "--provision") options.provision = true, options.provisioned = true;
     else if (flag === "--provisioned") options.provisioned = true;
     else if (flag === "--project") options.project = String(value), index += 1;
@@ -182,6 +185,7 @@ function usage() {
     "  --live --hub-url https://host:port --hub-host name --worker-hosts name,...",
     "  --operator-token value|--operator-token-file path --swarm-token value|--swarm-token-file path",
     "  --project fagi-omega-staging --zone us-central1-a --worker-count 20 --slots 100 --items 4000",
+    "  --direct-ssh uses the controller VM's OS Login key for instance IPs, avoiding a second gcloud control plane.",
     "  --provision creates SPOT e2-standard-8/e2-standard-4 instances from --source-instance and deletes them in finally.",
     "  --provisioned enables deletion of the named hub and workers in the cleanup guard.",
     "  Without --live, prints the deterministic work-item plan and exits without network or cloud calls.",
@@ -212,6 +216,17 @@ async function postJson(url, body, token) {
 }
 
 async function gcloud(options, instance, command) {
+  if (options.directSsh) {
+    const key = options.sshKey.replace(/^~(?=$|\/)/u, process.env.HOME ?? "~");
+    return execFileAsync("ssh", [
+      "-i", key,
+      "-o", "BatchMode=yes",
+      "-o", "StrictHostKeyChecking=no",
+      "-o", "UserKnownHostsFile=/dev/null",
+      `${options.sshUser}@${instance}`,
+      command,
+    ], { maxBuffer: 4 * 1024 * 1024 });
+  }
   const args = ["compute", "ssh", instance, `--project=${options.project}`, `--zone=${options.zone}`, "--tunnel-through-iap", "--quiet", "--command", command];
   return execFileAsync("gcloud", args, { maxBuffer: 4 * 1024 * 1024 });
 }
