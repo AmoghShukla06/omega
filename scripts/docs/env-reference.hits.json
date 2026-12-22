@@ -9,7 +9,7 @@
     "namedOnly": 290,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 140,
+    "literalOnlyNotShown": 141,
     "readSites": 688,
     "namedSites": 858
   },
@@ -334,6 +334,9 @@
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:1823"
+    ],
+    "OMEGA_SANDBOX_IGNORED_PATHS_UNLISTED": [
+      "packages/core/src/sandbox.ts:440"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:200"

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DockerSandbox, SandboxProtectedPathMutationError } from "./sandbox.js";
@@ -88,25 +88,77 @@ describe.skipIf(!live)(
       expect(await contents(root)).toEqual(["before\n", "before\n", "before\n"]);
     });
 
-    it("a folder moved with an ignored file in it is reported, with the file unchanged", async () => {
-      const root = await repository();
-      await writeFile(
-        path.join(root, "m.sh"),
-        "mv app moved; echo x > moved/kept.map; rm -f moved/kept.map; cat moved/kept.map\n",
-      );
-      const docker = sandbox(root, true);
-      const failure = await docker.run(sh("sh ./m.sh")).then(
+    const failureOf = (running: Promise<unknown>): Promise<unknown> =>
+      running.then(
         () => undefined,
         (error: unknown) => error,
       );
+
+    it("an ignored file moved with the folder above it is reported and put back", async () => {
+      const root = await repository();
+      await writeFile(
+        path.join(root, "m.sh"),
+        "mv app moved; echo x > moved/kept.map; mkdir -m 777 app; echo x > app/kept.map\n",
+      );
+      const failure = await failureOf(sandbox(root, true).run(sh("sh ./m.sh")));
       expect(failure).toBeInstanceOf(SandboxProtectedPathMutationError);
       expect(failure).toMatchObject({
         protectedPath: path.join("app", "kept.map"),
-        reverted: false,
+        reverted: true,
       });
       expect(await readFile(path.join(root, "moved", "kept.map"), "utf8")).toBe("before\n");
-      await docker.run(sh("rm -f moved/kept*"));
+      expect(await contents(root)).toEqual(["before\n", "before\n", "before\n"]);
+    });
+
+    it("a folder replaced by a link to itself is reported, and nothing runs until it is back", async () => {
+      const root = await repository();
+      await writeFile(path.join(root, ".gitignore"), "app/kept.map\n");
+      await writeFile(path.join(root, "l.sh"), "mv app moved; ln -s moved app\n");
+      await writeFile(path.join(root, "x.sh"), "echo x > moved/kept.map; rm -f moved/kept.map\n");
+      const docker = sandbox(root, true);
+      expect(await failureOf(docker.run(sh("sh ./l.sh")))).toBeInstanceOf(
+        SandboxProtectedPathMutationError,
+      );
+      expect(await failureOf(docker.run(sh("sh ./x.sh")))).toMatchObject({
+        message: expect.stringMatching(/app\/kept\.map is below a link/u),
+      });
       expect(await readFile(path.join(root, "moved", "kept.map"), "utf8")).toBe("before\n");
+      await rm(path.join(root, "app"));
+      await rename(path.join(root, "moved"), path.join(root, "app"));
+      expect((await docker.run(sh("cat app/kept.map"))).stdout).toBe("before\n");
+    });
+
+    it("holds names with a comma and a double quote, and a tracked file in an ignored folder", async () => {
+      const root = path.join(await repository(), 'with, a "comma"');
+      await mkdir(path.join(root, "settings"), { recursive: true });
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      await writeFile(path.join(root, ".gitignore"), "*.map\nsettings/\n");
+      const names = ["a,b.map", 'a"b.map', "settings/shared.json"];
+      for (const name of names) {
+        await writeFile(path.join(root, name), "before\n");
+        await chmod(path.join(root, name), 0o777);
+      }
+      for (const entry of [".", "settings"]) await chmod(path.join(root, entry), 0o777);
+      execFileSync("git", ["add", "-f", "settings/shared.json"], { cwd: root });
+      const docker = sandbox(root, true);
+      await writeFile(path.join(root, "w.sh"), "for f in a*.map; do echo x > $f; done\n");
+      expect((await docker.run(sh("sh ./w.sh"))).stderr).toMatch(/Read-only file system/u);
+      expect((await docker.run(sh("cat settings/shared.json"))).stdout).toBe("before\n");
+      expect((await docker.run(sh("echo x > settings/shared.json"))).stderr).toMatch(
+        /Read-only file system/u,
+      );
+      for (const name of names)
+        expect(await readFile(path.join(root, name), "utf8"), name).toBe("before\n");
+    });
+
+    it("a build may write the folder it made before", async () => {
+      const root = await repository();
+      await writeFile(path.join(root, ".gitignore"), "dist/\n");
+      await writeFile(path.join(root, "b.sh"), "mkdir -p dist; echo built >> dist/out.js\n");
+      const docker = sandbox(root, true);
+      for (let run = 0; run < 2; run += 1)
+        expect((await docker.run(sh("sh ./b.sh"))).exitCode).toBe(0);
+      expect((await docker.run(sh("cat dist/out.js"))).stdout).toBe("built\nbuilt\n");
     });
 
     it("a verification attempt may write what Git ignores in its own copy", async () => {

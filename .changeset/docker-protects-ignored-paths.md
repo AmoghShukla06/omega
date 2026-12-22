@@ -2,4 +2,8 @@
 "@omega/core": patch
 ---
 
-Fixed: `antiLeak.protectIgnoredPaths` now also holds for the commands of a `DockerSandbox`. Before each command the sandbox asks Git which paths it ignores and mounts them read-only, and it refuses a command that names an ignored path that does not exist yet. When Git cannot list the ignored paths, or there are more than 2,000 separate ones, nothing is run and the error says why.
+Fixed: `antiLeak.protectIgnoredPaths` now also holds for the commands of a `DockerSandbox`. The paths Git ignored when the sandbox was built, and each ignored path a command names, are mounted read-only. A command that names an ignored path that does not exist yet is refused, as in a `LocalSandbox`. When the sandbox cannot cover every ignored path, for example because Git cannot list them or there are more than 2,000 separate ones, nothing is run and the error says why.
+
+Fixed: a `LocalSandbox` with `protectIgnoredPaths` waits up to 10 seconds for Git to list the ignored paths when it is built, instead of 2, and warns once when Git could not list them. Git's system settings, such as `safe.directory`, now count.
+
+Fixed: a `readOnlyPaths` entry with a comma or a double quote in its name, or in the name of the root, no longer stops the commands of a `DockerSandbox`.
