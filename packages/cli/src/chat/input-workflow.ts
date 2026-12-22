@@ -18,6 +18,8 @@ import {
 } from "./decision-surface-envelope.js";
 
 const FILE_MENTION_MAX_LINES = 400;
+/** A minified or generated file has few lines and any size, so a mention is bounded by bytes as well. */
+export const FILE_MENTION_MAX_BYTES = 64 * 1024;
 const DIR_MENTION_MAX_ENTRIES = 60;
 const COMMAND_ERROR_PROTOCOL = "omega-chat-command-error/v0";
 const QUICK_SHELL_VALID = ["! <command>", "! --json <command>"] as const;
@@ -51,14 +53,34 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
 }
 
+/** The first {@link FILE_MENTION_MAX_BYTES} of `text`, whole characters only, and its full size. */
+function clipMentionText(text: string): { readonly text: string; readonly bytes: number; readonly clipped: boolean } {
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= FILE_MENTION_MAX_BYTES) return { text, bytes, clipped: false };
+  const encoded = Buffer.from(text, "utf8");
+  let end = FILE_MENTION_MAX_BYTES;
+  while (end > 0 && (encoded[end]! & 0b1100_0000) === 0b1000_0000) end -= 1;
+  const kilobytes = (size: number): string => `${Math.round(size / 1024)} KB`;
+  return {
+    text: `${encoded.toString("utf8", 0, end)}\n... (first ${kilobytes(end)} of ${kilobytes(bytes)}; read the file for the rest)`,
+    bytes, clipped: true
+  };
+}
+
+/**
+ * Attach the files `prompt` mentions as `@path`. `typed` is the part of the prompt the mentions are read from: a
+ * caller that knows which part of it was pasted passes the rest ({@link typedTextOf} in paste-collapse.ts).
+ */
 export async function resolveFileMentions(
   prompt: string,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  typed: string = prompt
 ): Promise<ResolveFileMentionsResult> {
-  const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
+  const mentions = [...typed.matchAll(/(?:^|\s)@([^\s@]+)/g)]
     .map((m) => m[1])
     .map((p) => (p === undefined ? p : p.replace(/[?!,;:.)\]]+$/, "")))
-    .filter((p): p is string => p !== undefined && p.length > 0);
+    // No path holds a NUL: that is an `@` typed right before a paste that was set aside.
+    .filter((p): p is string => p !== undefined && p.length > 0 && !p.includes("\0"));
   if (mentions.length === 0) {
     return { input: prompt, notices: [] };
   }
@@ -90,15 +112,17 @@ export async function resolveFileMentions(
       const lines = raw.split("\n");
       if (range !== undefined) {
         const end = Math.min(range.end, lines.length, range.start + FILE_MENTION_MAX_LINES - 1);
-        const region = lines.slice(range.start - 1, end);
-        blocks.push(`<file path="${relPath}" lines="${range.start}-${end}">\n${region.join("\n")}\n</file>`);
-        notices.push(`  \u21b3 included ${relPath} (lines ${range.start}-${end})`);
+        const region = clipMentionText(lines.slice(range.start - 1, end).join("\n"));
+        blocks.push(`<file path="${relPath}" lines="${range.start}-${end}">\n${region.text}\n</file>`);
+        notices.push(`  \u21b3 included ${relPath} (lines ${range.start}-${end}${region.clipped ? `, truncated to first ${FILE_MENTION_MAX_BYTES / 1024} KB` : ""})`);
       } else {
         const truncated = lines.length > FILE_MENTION_MAX_LINES;
-        const shown = truncated ? lines.slice(0, FILE_MENTION_MAX_LINES).join("\n") : raw;
-        blocks.push(`<file path="${relPath}">\n${shown}\n</file>`);
+        const shown = clipMentionText(truncated ? lines.slice(0, FILE_MENTION_MAX_LINES).join("\n") : raw);
+        blocks.push(`<file path="${relPath}">\n${shown.text}\n</file>`);
         notices.push(
-          truncated
+          shown.clipped
+            ? `  \u21b3 included ${relPath} (truncated to first ${FILE_MENTION_MAX_BYTES / 1024} KB)`
+            : truncated
             ? `  \u21b3 included ${relPath} (truncated to first ${FILE_MENTION_MAX_LINES} lines)`
             : `  \u21b3 included ${relPath} (${raw.length} B)`
         );

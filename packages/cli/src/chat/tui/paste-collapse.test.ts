@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collapsePaste,
+  typedTextOf,
   collapsePasteAtCursor,
   expandPasteAtCursor,
   expandPastePlaceholders,
@@ -60,6 +61,10 @@ describe("collapsePaste", () => {
     const first = collapsePaste(linesPayload(10), "")!;
     const second = collapsePaste(linesPayload(10), `ctx ${first.placeholder}`)!;
     expect(second.placeholder).toBe("[pasted 10 lines #2 — sent in full]");
+    // A token another paste can still bring back is taken too; the same text again is not a second paste.
+    const other = linesPayload(10).toUpperCase();
+    expect(collapsePaste(other, "", [first])?.placeholder).toBe(second.placeholder);
+    expect(collapsePaste(first.payload, "", [first])?.placeholder).toBe(first.placeholder);
     const third = collapsePaste(linesPayload(10), `${first.placeholder} ${second.placeholder}`)!;
     expect(third.placeholder).toBe("[pasted 10 lines #3 — sent in full]");
   });
@@ -231,5 +236,27 @@ describe("applyComposerKey — W1-13 atomic paste tokens in the reducer", () => 
     expect(left.cursor).toBe(3);
     const right = applyComposerKey({ value, historyIndex: 0, cursor: 3 }, "", { ...noKeys, rightArrow: true }, []);
     expect(right.cursor).toBe(3 + token.length);
+  });
+});
+
+describe("typedTextOf", () => {
+  const first = linesPayload(10);
+  const second = `${linesPayload(12)}\n@notes.txt`;
+
+  it("sets every paste aside and puts each back where it was", () => {
+    const text = `see @a.txt ${first} and ${second} then ${first} done`;
+    const { typed, restore } = typedTextOf(text, [first, second]);
+    expect(typed).toContain("see @a.txt ");
+    expect(typed).not.toContain("@notes.txt");
+    expect(typed.split("\n")).toHaveLength(1);
+    expect(restore(typed)).toBe(text);
+  });
+
+  it("finds a paste whose outer blank lines were trimmed with the message", () => {
+    expect(typedTextOf(second, [`\n${second}\n\n`]).typed).not.toContain("@notes.txt");
+  });
+
+  it("leaves a message without pastes alone", () => {
+    expect(typedTextOf("see @a.txt", [first, "  "]).typed).toBe("see @a.txt");
   });
 });

@@ -75,6 +75,8 @@ export interface TrustPromptProps extends WithTheme {
    * sentence they were writing is destroyed by the prompt that interrupted them. Absent ⇒ stray typing is inert.
    */
   readonly onStrayInput?: (text: string) => void;
+  /** Is a message the person was writing kept on screen under this card? Read at the keypress. */
+  readonly draftKept?: () => boolean;
   /**
    * `/trust` mid-session: one line saying what applies now. Present ⇒ the card was opened on purpose, its title says
    * so, and Esc keeps what applies. Absent ⇒ the launch card, where Esc is "decide later".
@@ -241,7 +243,7 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, draftKept }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -282,9 +284,23 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     rememberRef.current = false;
     setRemember(false);
   };
+  const noteTyping = (): void => {
+    typedRef.current = true;
+    setTypedHint(true);
+    setRefusal(undefined);
+    markStray();
+    // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
+    selRef.current = trustSafeIndex();
+    setSel(trustSafeIndex());
+  };
 
   useInput((input, inkKey) => { const key = asConsentKey(inkKey); // a split Esc's held key stays Alt+key: it never decides
     if (decisionPending.current) {
+      return;
+    }
+    // Backspace (or another editing key) over a kept draft is aimed at that draft, so it is typing too.
+    if (isDraftEditKey(input, key) && draftKept?.() === true) {
+      noteTyping();
       return;
     }
     // A chord is never text and never a choice.
@@ -336,13 +352,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       if (spoken === undefined) {
         return;
       }
-      typedRef.current = true;
-      setTypedHint(true);
-      setRefusal(undefined);
-      markStray();
-      // After prose the option under the cursor is the safe one: only a deliberate ↑ reaches "trust".
-      selRef.current = trustSafeIndex();
-      setSel(trustSafeIndex());
+      noteTyping();
       onStrayInput?.(spoken);
     } else if (action.kind === "refuse") {
       setRefusal(action.reason);
@@ -522,3 +532,4 @@ export function trustCardFooterKeysForWidth(
   return `Enter confirm · ↑/↓/tab · space remember · ${esc}`;
 }
 import { asConsentKey } from "../terminal-input-guard.js";
+import { isDraftEditKey } from "../consent-gesture.js";

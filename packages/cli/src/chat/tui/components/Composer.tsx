@@ -478,6 +478,8 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
+  /** Pastes whose tokens can still come back to the draft: a new paste of the same size gets its own number. */
+  readonly pastesInUse?: () => readonly CollapsedPaste[];
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
   readonly pasteLedger?: () => readonly CollapsedPaste[];
   /**
@@ -738,6 +740,7 @@ export function applyComposerKey(
   commands: readonly string[] = [],
   options: {
     readonly collapsePastes?: boolean;
+    readonly pastesInUse?: readonly CollapsedPaste[];
     readonly forcePaste?: boolean;
   } = {}
 ): ComposerKeyResult {
@@ -769,6 +772,8 @@ function applyComposerKeyStep(
      * and the token's "sent in full" would be a lie, so the fail-safe default inserts verbatim.
      */
     readonly collapsePastes?: boolean;
+    /** Pastes whose tokens can still come back to the draft (see {@link collapsePaste}). */
+    readonly pastesInUse?: readonly CollapsedPaste[];
     /**
      * T2 — the terminal PROVED this input is pasted content (it arrived between bracketed-paste
      * markers), so insert it verbatim without consulting {@link pasteChunkText}. That heuristic can
@@ -804,7 +809,7 @@ function applyComposerKeyStep(
   if (!key.ctrl && !key.meta) {
     const pasted = options.forcePaste === true ? input : pasteChunkText(input);
     if (pasted !== undefined) {
-      const collapsed = collapsePastes ? collapsePaste(pasted, value) : undefined;
+      const collapsed = collapsePastes ? collapsePaste(pasted, value, options.pastesInUse) : undefined;
       const insert = collapsed?.placeholder ?? pasted;
       const next = value.slice(0, cursor) + insert + value.slice(cursor);
       const result: ComposerKeyResult = { value: next, historyIndex: 0, cursor: cursor + insert.length };
@@ -957,7 +962,7 @@ function applyComposerKeyStep(
   // Printable input → insert at the cursor. W1-13 — a huge single-line paste has no newlines/tabs
   // (so it missed pasteChunkText above) and lands here as one multi-char chunk: collapse it too.
   if (isPrintable(input)) {
-    const collapsed = collapsePastes ? collapsePaste(input, value) : undefined;
+    const collapsed = collapsePastes ? collapsePaste(input, value, options.pastesInUse) : undefined;
     if (collapsed !== undefined) {
       const next = value.slice(0, cursor) + collapsed.placeholder + value.slice(cursor);
       return { value: next, historyIndex: 0, cursor: cursor + collapsed.placeholder.length, collapsedPaste: collapsed };
@@ -999,6 +1004,7 @@ export const Composer = memo(function Composer({
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
+  pastesInUse,
   pasteLedger,
   onQuickHelp,
   onEscapeConsumed,
@@ -1353,7 +1359,7 @@ export const Composer = memo(function Composer({
     // W1-13 — a big clipboard paste collapses to an atomic token, exactly like a terminal paste
     // (only when a ledger listener exists — otherwise the payload would have nowhere to live).
     const collapsed = clipText !== undefined && onPasteCollapsed !== undefined
-      ? collapsePaste(clipText, value)
+      ? collapsePaste(clipText, value, pastesInUse?.())
       : undefined;
     const insert = collapsed !== undefined
       ? collapsed.placeholder
@@ -1835,7 +1841,7 @@ export const Composer = memo(function Composer({
       key,
       history,
       commands,
-      { collapsePastes: onPasteCollapsed !== undefined, forcePaste }
+      { collapsePastes: onPasteCollapsed !== undefined, forcePaste, ...(pastesInUse !== undefined ? { pastesInUse: pastesInUse() } : {}) }
     );
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the
     // token in the draft is never without its payload.

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:3119-3120": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
+      "packages/cli/src/chat-command.ts:3133-3134": [{ "text": "...(turnTokens !== undefined ? { tokens: turnTokens } : {}),", "sha": "6be8f075d385" }],
       "packages/cli/src/chat-command.ts:599-618": [{ "text": "const promptArgument = chatPromptArgument(args);", "sha": "4fd763aba87d" }, { "text": "const promptArgument = chatPromptArgument(args);", "sha": "4fd763aba87d" }],
       "packages/cli/src/chat-command.ts:743-744": [{ "text": "keylessFallback", "sha": "7be7d2f8892d" }],
       "packages/cli/src/chat/auto-compaction.ts:71-89": [{ "text": "evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {", "sha": "b6c67366e75f" }],
@@ -12,10 +12,10 @@
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
       "packages/cli/src/chat/session-store-v2.ts:391-401": [{ "text": "}", "sha": "6adc5342cd76" }],
       "packages/cli/src/chat/slash-command-composition.ts:1692-1864": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "11d0768c1166" }],
-      "packages/cli/src/chat/tui/App.tsx:2177-2188": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
-      "packages/cli/src/chat/tui/App.tsx:2763-2771": [{ "text": "const draft = liveInput();", "sha": "9d68bf9f682e" }],
-      "packages/cli/src/chat/tui/App.tsx:781-807": [{ "text": "/**", "sha": "50c8a71c695a" }],
-      "packages/cli/src/chat/tui/App.tsx:808-812": [{ "text": "const clearComposerDraft = (): void => {", "sha": "979e5339cb52" }],
+      "packages/cli/src/chat/tui/App.tsx:2185-2196": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
+      "packages/cli/src/chat/tui/App.tsx:2771-2779": [{ "text": "const draft = liveInput();", "sha": "9d68bf9f682e" }],
+      "packages/cli/src/chat/tui/App.tsx:789-813": [{ "text": "/**", "sha": "6e5a41117f0c" }],
+      "packages/cli/src/chat/tui/App.tsx:814-818": [{ "text": "const clearComposerDraft = (): void => {", "sha": "979e5339cb52" }],
       "packages/cli/src/chat/tui/context-ledger.ts:153-154": [{ "text": "const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas;", "sha": "b929b2c81fce" }],
       "packages/cli/src/chat/tui/input-history-store.ts:110-147": [{ "text": "load: prime,", "sha": "cab6dba5e4b2" }],
       "packages/cli/src/chat/tui/input-history-store.ts:18-22": [{ "text": "", "sha": "247274bdbfd7" }],

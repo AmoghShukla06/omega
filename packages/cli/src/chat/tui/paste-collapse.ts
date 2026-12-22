@@ -40,15 +40,19 @@ function tokenFor(label: string, seq: number): string {
  * Collapse a qualifying paste into its token, or `undefined` when it should insert verbatim.
  * The token is disambiguated against tokens already in `draft`: two same-size pastes must not
  * share a token string (expansion matches by it), so the second gets ` #2`, the third ` #3`, ….
+ * `inUse` are the pastes whose tokens can still come back to the draft (sent lines ↑ recalls, text ⌃Z
+ * restores): a token one of them holds for another payload is taken as well.
  */
-export function collapsePaste(payload: string, draft: string): CollapsedPaste | undefined {
+export function collapsePaste(payload: string, draft: string, inUse: readonly CollapsedPaste[] = []): CollapsedPaste | undefined {
   if (!pasteQualifiesForCollapse(payload)) {
     return undefined;
   }
   const lines = payload.split("\n").length;
   const label = lines >= 2 ? `${lines} lines` : `${payload.length} chars`;
   let seq = 1;
-  while (draft.includes(tokenFor(label, seq))) {
+  const taken = (token: string): boolean => draft.includes(token)
+    || inUse.some((paste) => paste.placeholder === token && paste.payload !== payload);
+  while (taken(tokenFor(label, seq))) {
     seq += 1;
   }
   return { placeholder: tokenFor(label, seq), payload };
@@ -211,4 +215,38 @@ export function expandPastePlaceholders(text: string, ledger: readonly Collapsed
   }
   out += text.slice(at);
   return { text: out, expanded };
+}
+
+/** A message with every collapsed paste taken out of the way, and the way back. */
+export interface TypedText {
+  /** The message with each paste replaced by one opaque word: what the person typed around it. */
+  readonly typed: string;
+  /** Put the pasted text back into `typed`, or into text cut from it. */
+  readonly restore: (text: string) => string;
+}
+
+/** Cannot occur in a message: the composer and the paste decoder both drop control characters. */
+const PASTE_MARK = "\u0000";
+
+/**
+ * Set the collapsed pastes in `text` aside. A collapsed paste shows as one token, so nobody saw an `@path` or an
+ * image path in it before sending: it is data, and only `typed` is read for attachments.
+ */
+export function typedTextOf(text: string, pasted: readonly string[]): TypedText {
+  // A message is trimmed on its way here, so a paste at either end may have lost its outer blank space.
+  const payloads = [...new Set(pasted.map((payload) => payload.trim()))]
+    .filter((payload) => payload.length > 0)
+    .sort((a, b) => b.length - a.length);
+  let typed = text;
+  const found: string[] = [];
+  for (const payload of payloads) {
+    if (!typed.includes(payload)) continue;
+    typed = typed.split(payload).join(`${PASTE_MARK}${found.length}${PASTE_MARK}`);
+    found.push(payload);
+  }
+  return {
+    typed,
+    restore: (cut) => found.reduceRight(
+      (value, payload, index) => value.split(`${PASTE_MARK}${index}${PASTE_MARK}`).join(payload), cut)
+  };
 }

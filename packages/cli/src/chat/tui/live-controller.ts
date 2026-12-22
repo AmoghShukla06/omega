@@ -101,6 +101,7 @@ import { loadApprovalRules, matchApprovalRule, saveApprovalRule } from "../appro
 import { directoryTrustAllowsRelaxations, directoryTrustAutoApprovalGate, directoryTrustWithheldFiles, directoryTrustWithheldLine } from "../directory-trust.js";
 import { cancelElicitation, createTuiElicitationController, openElicitationQueue, type TuiElicitationController } from "../elicitation.js";
 import { handleQuickShell, resolveFileMentions } from "../input-workflow.js";
+import { typedTextOf } from "./paste-collapse.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
@@ -3181,6 +3182,9 @@ function pendingCandidateResolutionReceipt(
   };
 }
 
+/** How many collapsed pastes a live session keeps apart from typed text (a composer line holds at most 32). */
+const PASTED_TEXTS_MAX = 64;
+
 export function createLiveTuiController(options: LiveControllerOptions): ChatTuiController {
   // GATE-CMP-018 — backstop for the surfaces that build a controller WITHOUT passing through
   // `chatCommand`'s launch validation: the gateway's `createChatTurnRunner` (gateway/chat-turn.ts)
@@ -6020,6 +6024,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }
   };
 
+  /** The collapsed pastes of recent lines (see `notePastedText`): a queued line may be submitted much later. */
+  let pastedTexts: readonly string[] = [];
   const controller: ChatTuiController = {
     async start(inputHandlers: TuiEventHandlers) {
       if (stopped) {
@@ -9199,6 +9205,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
     },
 
+    notePastedText(payloads: readonly string[]) {
+      pastedTexts = [...new Set([...pastedTexts.filter((text) => !payloads.includes(text)), ...payloads])].slice(-PASTED_TEXTS_MAX);
+    },
+
     submitExternal(text: string): { readonly accepted: boolean; readonly turnId?: string; readonly error?: string } {
       if (stopped) return { accepted: false, error: "the TUI session is stopping" };
       const h = handlers;
@@ -9313,7 +9323,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // also supersedes any previously-cancelled turn (that resumable is now stale — the user moved on).
       activeTurnInput = text;
       lastInterruptedInput = undefined;
-      const submittedImageInput = detectImageRefs(text);
+      const submittedImageInput = detectImageRefs(text, pastedTexts);
       const persistedTurnText = submittedImageInput.refs.length > 0
         ? imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length)
         : text;
@@ -9321,7 +9331,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       pendingSubmittedTurnRouteText = undefined;
       const routeImageInput = submittedRouteText === text
         ? submittedImageInput
-        : detectImageRefs(submittedRouteText);
+        : detectImageRefs(submittedRouteText, pastedTexts);
       // Routing controls, recovery prompts, the run ledger, and future model turns all consume this
       // sanitized representation. The raw refs remain only in `activeTurnInput` for an explicit
       // interrupt + /continue replay and in this turn's one-shot multimodal payload below.
@@ -9624,10 +9634,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
           // the model sees, before the turn. Anti-leak enforced by the sandbox. Runs on `modelInput` (image
           // refs already stripped) so an `@image.png` isn't double-handled as a text file.
-          if (mentionSandbox !== undefined && /(?:^|\s)@[^\s@]+/.test(modelInput)) {
+          // Read from the typed part only: a word inside a collapsed paste was never on screen as a mention.
+          const typedInput = typedTextOf(modelInput, pastedTexts).typed;
+          if (mentionSandbox !== undefined && /(?:^|\s)@[^\s@]+/.test(typedInput)) {
             // A slow read must not outlive an Esc: stop WAITING the moment the turn is cancelled (the
             // disowned turn then unwinds at the model call instead of after the read finishes).
-            const mentions = await awaitUnlessStopped(resolveFileMentions(modelInput, mentionSandbox), { signal });
+            const mentions = await awaitUnlessStopped(resolveFileMentions(modelInput, mentionSandbox, typedInput), { signal });
             if (mentions.kind === "value") {
               modelInput = mentions.value.input;
               for (const notice of mentions.value.notices) {

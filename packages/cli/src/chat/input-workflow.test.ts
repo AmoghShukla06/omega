@@ -12,7 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatTools } from "./agent-runtime.js";
 import { makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
-import { handleQuickShell } from "./input-workflow.js";
+import { FILE_MENTION_MAX_BYTES, handleQuickShell, resolveFileMentions } from "./input-workflow.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
@@ -432,3 +432,28 @@ function chatTerminalExec(): ToolDefinition {
   const provider: ModelProvider = { id: "fake-provider", supports: ["text"], generate: async () => ({ content: "" }) };
   return chatTools(provider).find((tool) => tool.name === "terminal_exec")!;
 }
+
+describe("the size of a mentioned file", () => {
+  const sandboxOf = (content: string) => ({ readFile: async () => content }) as unknown as LocalSandbox;
+
+  it("sends at most 64 KB of a file with few long lines, and says so", async () => {
+    const { input, notices } = await resolveFileMentions("read @app.min.js", sandboxOf("x".repeat(600_000)));
+    expect(Buffer.byteLength(input)).toBeLessThan(FILE_MENTION_MAX_BYTES + 300);
+    expect(input).toContain("(first 64 KB of 586 KB; read the file for the rest)");
+    expect(notices).toEqual(["  \u21b3 included app.min.js (truncated to first 64 KB)"]);
+  });
+
+  it("cuts between characters, in a line range too", async () => {
+    const { input, notices } = await resolveFileMentions("read @app.min.js:1-2", sandboxOf(`a${"\u00e9".repeat(60_000)}\nlast`));
+    expect(input).not.toContain("\ufffd");
+    expect(Buffer.byteLength(input)).toBeLessThan(FILE_MENTION_MAX_BYTES + 300);
+    expect(notices).toEqual(["  \u21b3 included app.min.js (lines 1-2, truncated to first 64 KB)"]);
+  });
+
+  it("sends a file under the limit whole", async () => {
+    const content = "short line\n".repeat(300);
+    const { input, notices } = await resolveFileMentions("read @a.txt", sandboxOf(content));
+    expect(input).toContain(content);
+    expect(notices).toEqual([`  \u21b3 included a.txt (${content.length} B)`]);
+  });
+});

@@ -732,3 +732,31 @@ describe("TrustPrompt short card (polish #4)", () => {
     expect(lines.length).toBeLessThanOrEqual(15);
   });
 });
+
+describe("editing keys over a kept draft", () => {
+  it.each([
+    ["Backspace", "\u007f"],
+    ["Ctrl-Z", "\u001a"],
+    ["Ctrl-V", "\u0016"],
+    ["End", "\u001b[F"],
+  ])("%s then Enter does not answer the card; with no draft kept, Enter still does", async (_name, key) => {
+    for (const kept of [true, false]) {
+      const onDecide = vi.fn();
+      const { lastFrame, stdin, unmount } = render(
+        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} draftKept={() => kept} />
+      );
+      await sleep(SETTLE);
+      stdin.write(key);
+      await sleep(SETTLE);
+      stdin.write("\r");
+      await sleep(SETTLE);
+      if (kept) {
+        expect(onDecide).not.toHaveBeenCalled();
+        expect(flatten(lastFrame() ?? "")).toContain("you were typing, so Enter did not decide");
+      } else {
+        expect(onDecide).toHaveBeenCalledWith(TRUSTED_SESSION);
+      }
+      unmount();
+    }
+  });
+});

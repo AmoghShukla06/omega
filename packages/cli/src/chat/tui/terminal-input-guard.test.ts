@@ -517,3 +517,74 @@ describe("rule 6 — Esc read together with the next key", () => {
     });
   });
 });
+
+describe("several keys in one read — one event per key", () => {
+  function wired(clock = { t: 1 }) {
+    const emitter = new EventEmitter();
+    const seen: string[] = [];
+    emitter.on("input", (value: string) => { seen.push(value); });
+    const parts = guardAt(clock);
+    installTerminalInputGuard(emitter, parts.guard, () => undefined);
+    return { emitter, seen, ...parts };
+  }
+
+  it.each([
+    ["\u007f\u007f\u007f", ["\u007f", "\u007f", "\u007f"]],
+    ["\u0008\u0008", ["\u0008", "\u0008"]],
+    ["xyz\u007f", ["xyz", "\u007f"]],
+    ["\u007f\u007fnow, then run", ["\u007f", "\u007f", "now, then run"]],
+    ["\u0001Q", ["\u0001", "Q"]],
+    ["\u0005\u0015", ["\u0005", "\u0015"]],
+    ["\u007f\r", ["\u007f", "\r"]],
+  ])("delivers %j key by key", (chunk, keys) => {
+    const { emitter, seen } = wired();
+    emitter.emit("input", chunk);
+    expect(seen).toEqual(keys);
+  });
+
+  it("counts both Ctrl-C bytes: the second exits, and nothing after it is delivered", () => {
+    const { emitter, seen, onExit, onArmed } = wired();
+    emitter.emit("input", "\u0003\u0003typed");
+    expect(onArmed).toHaveBeenCalledTimes(1);
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual(["\u0003"]);
+  });
+
+  it("keeps line breaks and tabs in the text run (an unmarked paste stays one event)", () => {
+    const { emitter, seen } = wired();
+    emitter.emit("input", "line one\rline two\tend\n");
+    expect(seen).toEqual(["line one\rline two\tend\n"]);
+  });
+
+  it("never splits inside a bracketed paste", () => {
+    const { emitter, seen, onArmed } = wired();
+    for (const event of [`${ESC}[200~`, "a\u0003b\u007f", `${ESC}[201~`]) emitter.emit("input", event);
+    expect(seen).toEqual([`${ESC}[200~`, "a\u0003b\u007f", `${ESC}[201~`]);
+    expect(onArmed).not.toHaveBeenCalled();
+  });
+
+  it("still drops a late background answer whose BEL is in the same event", () => {
+    const { emitter, seen } = wired({ t: 0 });
+    emitter.emit("input", "]11;rgb:ffff/ffff/ffff\u0007hi");
+    expect(seen).toEqual(["hi"]);
+  });
+
+  it("a consent surface never reads Enter, Tab or a digit out of a shared read as an answer", () => {
+    const emitter = new EventEmitter();
+    const read: unknown[] = [];
+    emitter.on("input", (value: string) => {
+      read.push([value, asConsentKey({ return: value === "\r", tab: value === "\t", meta: false })]);
+    });
+    installTerminalInputGuard(emitter, guardAt({ t: 1 }).guard, () => undefined);
+    emitter.emit("input", "\u007f\r");
+    emitter.emit("input", "\u007f1");
+    emitter.emit("input", "\r");
+    expect(read).toEqual([
+      ["\u007f", { return: false, tab: false, meta: true }],
+      ["\r", { return: false, tab: false, meta: true }],
+      ["\u007f", { return: false, tab: false, meta: true }],
+      ["1", { return: false, tab: false, meta: true }],
+      ["\r", { return: true, tab: false, meta: false }],
+    ]);
+  });
+});

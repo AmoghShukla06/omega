@@ -467,6 +467,12 @@ export interface ChatTuiController {
   /** User submitted a line (a task or a /slash command). */
   submit(text: string): void;
   /**
+   * The text behind the paste tokens of the line about to be submitted (now, or later from the queue). A controller
+   * that attaches `@path` files or images reads them from the rest of the line only. Optional: absent, the whole line
+   * is read as typed.
+   */
+  notePastedText?(payloads: readonly string[]): void;
+  /**
    * Submit a prompt from a local automation client without touching the visible composer. The reply is
    * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
    */
