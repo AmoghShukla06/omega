@@ -452,7 +452,7 @@ async function runBundleUpdate(input: {
     if (!background) {
       writeOut(io, NO_RELEASE_SERVER_MESSAGE);
     }
-    persistUpdateCheckState({ lastCheck: Date.now() }, env); // cadence honored; no false notice
+    persistUpdateCheckState(withSkipped({ lastCheck: Date.now() }, env), env); // cadence honored; no false notice
     return background ? 0 : 1;
   }
   const currentVersion = currentInstalledVersion(method);
@@ -463,7 +463,7 @@ async function runBundleUpdate(input: {
       writeOut(io, updateInstructionFor(method));
       writeOut(io, `  release source: ${source.baseUrl} (channel ${source.channel}). set OMEGA_RELEASE_BASE_URL or ~/.omega/config.json to change it.\n`);
     }
-    persistUpdateCheckState({ lastCheck: Date.now() }, env);
+    persistUpdateCheckState(withSkipped({ lastCheck: Date.now() }, env), env);
     if (!background) {
       printReleaseProofVerdict(io);
     }
@@ -504,14 +504,15 @@ async function runBundleUpdate(input: {
       if (!background) {
         writeOut(io, `omega update — couldn't reach the release server at ${maskEchoedSpan(result.manifestUrl)}: ${maskEchoedSpan(result.reason)}\n`);
       }
-      persistUpdateCheckState({ lastCheck: Date.now() }, env); // cadence honored; no false notice
+      persistUpdateCheckState(withSkipped({ lastCheck: Date.now() }, env), env); // cadence honored; no false notice
       // The check itself did not complete: say so in the exit code (as the git path does on a failed
       // fetch), except for the detached refresh, whose exit code nobody reads.
       return background ? 0 : 1;
     }
     const updateAvailable = result.plan.kind === "update-available";
     persistUpdateCheckState(
-      { lastCheck: Date.now(), latestVersion: result.remoteVersion, updateAvailable } satisfies UpdateCheckState,
+      // A check must not forget the version a rollback left, or the next background update brings it back.
+      withSkipped({ lastCheck: Date.now(), latestVersion: result.remoteVersion, updateAvailable }, env),
       env
     );
     if (!background) {
@@ -535,7 +536,8 @@ async function runBundleUpdate(input: {
     env,
     ...(seams.bundleSeams !== undefined ? { seams: seams.bundleSeams } : {})
   });
-  persistUpdateCheckState({ lastCheck: Date.now(), ...cacheFromOutcome(outcome) }, env);
+  const checked: UpdateCheckState = { lastCheck: Date.now(), ...cacheFromOutcome(outcome) };
+  persistUpdateCheckState(outcome.kind === "swapped" ? checked : withSkipped(checked, env), env);
   const [line, code] = renderBundleOutcome(outcome);
   writeOut(io, line);
   if (outcome.kind === "swapped") {
@@ -995,6 +997,7 @@ import {
   packageManagerAdvice,
   runPackageManagerUpdate,
   waitForLauncherExit as defaultWaitForLauncherExit,
+  withSkipped,
   type HomebrewKeg,
   type PackageManagerSeams
 } from "./package-manager-update.js";

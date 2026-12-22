@@ -24,7 +24,7 @@ import {
   isGitHubReleasesSource,
   parseGitHubChecksumsManifest
 } from "./github-release-source.js";
-import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, readUpdateCheckState } from "./start-notice.js";
+import { bundleAutoUpdatedNoticeFor, cachedUpdateNotice, persistUpdateCheckState, readUpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate } from "./bundle-update.js";
 import { maybeShowUpdateNotice, runUpdateCommand } from "./update-command.js";
 
@@ -328,6 +328,22 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
       expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
       expect(versionOf(bundle.keptDir)).toBe("0.2.0");
     });
+  });
+
+  it("after a rollback, a check in between (one that works or one that fails) does not let the background update bring the version back", async () => {
+    const bundle = installShBundle("0.1.0");
+    const env = { OMEGA_HOME: scratch("omega-auto-skip-home-"), OMEGA_RELEASE_BASE_URL: "https://r.example" };
+    const method = { kind: "npm-bundle", version: "0.1.0" } as const;
+    persistUpdateCheckState({ latestVersion: "0.2.0", updateAvailable: true, skippedVersion: "0.2.0" }, env); // what `omega update rollback` writes
+    const failing = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+    for (const fetchImpl of [serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")), failing]) {
+      vi.stubGlobal("fetch", fetchImpl);
+      await runUpdateCommand(["--check"], captureIo(env).io, method, { installDir: bundle.pkgDir });
+      expect(readUpdateCheckState(env)?.skippedVersion).toBe("0.2.0");
+    }
+    vi.stubGlobal("fetch", serverFetch("0.2.0", bundleTarball(bundle.root, "0.2.0")));
+    expect(await runUpdateCommand(["--check", "--background"], captureIo(env).io, method, { installDir: bundle.pkgDir, ...noRunningBundleSessions })).toBe(0);
+    expect(versionOf(bundle.pkgDir)).toBe("0.1.0");
   });
 
   it("`omega update --auto --background` works end-to-end against GitHub Releases SHA256SUMS.txt and preserves rollback", async () => {
