@@ -63,7 +63,7 @@ describe.each(["Daytona", "E2B"] as const)("file_write append on %s", (provider)
         expect(await sandbox.readFile("log.txt")).toBe(`${OLD}line 4\n`);
       } finally {
         failure = undefined;
-        await sandbox.dispose();
+        await sandbox.dispose?.();
       }
     },
     60_000,
@@ -75,7 +75,7 @@ describe.each(["Daytona", "E2B"] as const)("file_write append on %s", (provider)
       await append(sandbox, "new.txt");
       expect(await sandbox.readFile("new.txt")).toBe("line 4\n");
     } finally {
-      await sandbox.dispose();
+      await sandbox.dispose?.();
     }
   }, 60_000);
 });
