@@ -4,7 +4,7 @@ import { normalizedSecretViews } from "./write-screen.js";
 import { jwtOf } from "./ingest-secret-screen-round4-sweep.test-support.js";
 
 /**
- * OME-963 round 5 (fi-security ca58011a, the N-1 class): a real-size JWT split by a separator the join reads across
+ * round 5 (fi-security ca58011a, the N-1 class): a real-size JWT split by a separator the join reads across
  * (a blank line, a lone space, a tab, `, `, a pipe, a plus sign, a quote, a bracket) with one invisible character in it.
  * Each cell is the text the ingest screens (the raw text whole and its normalized views); a cell passes when the gate
  * refuses it. Synthetic test keys only.

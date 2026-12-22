@@ -5,11 +5,11 @@ Demonstrates: [Pairing codes](../../../docs/public-docs/integrations/channels/ga
 
 You build a bot that anyone can message but that works only for people you approve. A stranger's first message gets a one-time pairing code instead of an answer, and once you run `omega gateway approve <code> --account <id>`, that user's messages run the agent and each turn is metered to that account.
 
-The gate is `createPairingGate` from `@omega/gateway`, over the same files the CLI reads, so a code your bot process issues can be approved from a terminal. The CLI's help presents `approve` and `status` as configuration for the gateway server in the hosted Future AGI product, because no open-source server issues codes. Here your own process issues them.
+The gate is `createPairingGate` from `@future-agi/omega-gateway`, over the same files the CLI reads, so a code your bot process issues can be approved from a terminal. The CLI's help presents `approve` and `status` as configuration for the gateway server in the hosted Future AGI product, because no open-source server issues codes. Here your own process issues them.
 
 <details><summary>Source</summary>
 
-The help text of the management subcommands (`packages/cli/src/gateway/gateway-manage.ts:66`).
+The help text of the management subcommands (`packages/cli/src/gateway/gateway-manage.ts:72`).
 
 </details>
 
@@ -75,7 +75,7 @@ Only the paired user's message reaches the agent, so the run makes one model cal
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import {
   createFsIdentityStore,
   createFsPairingStore,
@@ -87,9 +87,9 @@ import {
   TELEGRAM_PLATFORM,
   TELEGRAM_SECRET_TOKEN_HEADER,
   verifyTelegramSecretToken
-} from "../../../packages/gateway/dist/index.js";
+} from "@future-agi/omega-gateway";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { liveOrScripted } from "@future-agi/omega-core/testing";
 ```
 
 </details>
@@ -210,7 +210,7 @@ export function omegaGateway(args, gatewayHome) {
 
 <details><summary>Source</summary>
 
-`approve` (`packages/cli/src/gateway/gateway-manage.ts:136-156`); the code wherever it sits (`packages/cli/src/gateway/gateway-manage.ts:51-61`); the default account (`packages/cli/src/gateway/gateway-manage.ts:33`); claiming (`packages/gateway/src/pairing.ts:133-148`).
+`approve` (`packages/cli/src/gateway/gateway-manage.ts:157-177`); the code wherever it sits (`packages/cli/src/gateway/gateway-manage.ts:52-69`); the default account (`packages/cli/src/gateway/gateway-manage.ts:34`); claiming (`packages/gateway/src/pairing.ts:133-148`).
 
 </details>
 
@@ -230,7 +230,7 @@ export function omegaGateway(args, gatewayHome) {
 
 <details><summary>Source</summary>
 
-The default platform list (`packages/gateway/src/gate.ts:77`); a new code replaces the old one (`packages/gateway/src/pairing.ts:126-130`); the gate repeats a live code and goes silent after `maxChallenges` (`packages/gateway/src/gate.ts:95-106`); a link is looked up by platform and user (`packages/gateway/src/gate.ts:67`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`); the typing indicator starts from `onAdmitted` (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:190`); `unlink` (`packages/gateway/src/identity-store.ts:100`); the management subcommands (`packages/cli/src/gateway/gateway-manage.ts:29`); `status` reads pending pairings without the salt (`packages/cli/src/gateway/gateway-manage.ts:162`).
+The default platform list (`packages/gateway/src/gate.ts:77`); a new code replaces the old one (`packages/gateway/src/pairing.ts:126-130`); the gate repeats a live code and goes silent after `maxChallenges` (`packages/gateway/src/gate.ts:95-106`); a link is looked up by platform and user (`packages/gateway/src/gate.ts:67`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`); the typing indicator starts from `onAdmitted` (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:190`); `unlink` (`packages/gateway/src/identity-store.ts:100`); the management subcommands (`packages/cli/src/gateway/gateway-manage.ts:30`); `status` reads pending pairings without the salt (`packages/cli/src/gateway/gateway-manage.ts:183`).
 
 </details>
 

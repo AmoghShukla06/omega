@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Edit output and fork (OME-973): the fork takeover opened on a step's output shows that output's own fields and text,
+// Edit output and fork: the fork takeover opened on a step's output shows that output's own fields and text,
 // as the readable state form does (fork/state-form.ts), not the stored record as JSON. Internal ids and record keys (id,
 // runId, checkpointId, nodeId, createdAt) are neither shown nor asked for, View as JSON shows the JSON, and Preview sends
 // the same fork input that editing the JSON sends: the checkpoint and the patch of the changed fields only. One output is

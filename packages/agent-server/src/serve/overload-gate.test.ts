@@ -155,7 +155,7 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     };
   }
 
-  it("bounds in-flight POST /studio/v1/runs, immediately sheds excess load with 429 + Retry-After, and keeps /health and GET reads fast (OME-1636)", async () => {
+  it("bounds in-flight POST /studio/v1/runs, immediately sheds excess load with 429 + Retry-After, and keeps /health and GET reads fast", async () => {
     const { front, baseUrl, heldResponses, waitForHeldCount, getUpstreamRunCount } = await startControlledFront({
       maxConcurrentRuns: 4,
       overloadRetryAfterSeconds: 2
@@ -322,5 +322,148 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     }
     const fastRatio = results.filter((r) => r.elapsedMs < 1_000).length / totalRuns;
     expect(fastRatio).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it("releases overload slots while parked on a revision switch barrier or ownership loss so steady traffic gets 0 x 429 during cutover", async () => {
+    const upstream = createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ runId: "ok" }));
+    });
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+    const upstreamPort = (upstream.address() as AddressInfo).port;
+    cleanups.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
+
+    let phase: "switching" | "lost" = "switching";
+    let draining = false;
+    let stopping = false;
+    let lostNotifications = 0;
+
+    const front = await startFrontServer({
+      host: "127.0.0.1",
+      port: 0,
+      tokenDigest,
+      upstream: { host: "127.0.0.1", port: upstreamPort, token: "studio-token" },
+      origins: new ServeOriginPolicy([]),
+      health: () => ({ status: 200, body: { status: "ok", worker: "ready", deployment: null } }),
+      draining: () => draining,
+      onAdmissionLost: () => {
+        lostNotifications += 1;
+        draining = true;
+      },
+      stopping: () => stopping,
+      closingHoldMs: 5_000,
+      admission: {
+        issue: async () => {
+          if (phase === "switching") return "switching";
+          throw new Error("Revision ownership lost");
+        },
+        settle: async () => undefined
+      },
+      worker: () => ({ state: "ready", entries: 1, inFlight: 0 }),
+      maxConcurrentRuns: 4,
+      overloadRetryAfterSeconds: 1
+    });
+    cleanups.push(() => front.close(1_000));
+    const baseUrl = `http://127.0.0.1:${front.port}`;
+
+    // Fire 24 concurrent POST /studio/v1/runs (6x maxConcurrentRuns) while the switch barrier holds, then transition to ownership lost and stopping.
+    const burst = Promise.all(
+      Array.from({ length: 24 }, async (_, idx) => {
+        const res = await fetch(`${baseUrl}/studio/v1/runs`, {
+          method: "POST",
+          headers: { ...authHeader, "content-type": "application/json" },
+          body: JSON.stringify({ entryId: "echo", input: { idx } })
+        });
+        await res.text();
+        return { status: res.status, retryAfter: res.headers.get("retry-after") };
+      })
+    );
+
+    // Let requests enter the switching barrier, then commit cutover (ownership lost) and stop after front retarget.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    phase = "lost";
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    stopping = true;
+
+    const results = await burst;
+    const count429 = results.filter((r) => r.status === 429).length;
+    const count503 = results.filter((r) => r.status === 503 && r.retryAfter === "0").length;
+    expect(count429).toBe(0);
+    expect(count503).toBe(24);
+    expect(draining).toBe(true);
+    expect(lostNotifications).toBeGreaterThanOrEqual(1);
+    expect(front.overloadSnapshot?.().rejectedCount).toBe(0);
+    expect(front.overloadSnapshot?.().inFlight).toBe(0);
+  });
+
+  it("does not permanently drain on a transient admission.issue() store error, but still drains on real ownership loss", async () => {
+    const upstream = createServer((req, res) => { req.resume(); res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ runId: "ok" })); });
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+    const upstreamPort = (upstream.address() as AddressInfo).port;
+    cleanups.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
+    let draining = false;
+    let lostNotifications = 0;
+    let issueCalls = 0;
+    let mode: "transient-once" | "ok" | "lost" = "transient-once";
+    const front = await startFrontServer({
+      host: "127.0.0.1",
+      port: 0,
+      tokenDigest,
+      upstream: { host: "127.0.0.1", port: upstreamPort, token: "studio-token" },
+      origins: new ServeOriginPolicy([]),
+      health: () => ({ status: 200, body: { status: "ok", worker: "ready", deployment: null } }),
+      draining: () => draining,
+      onAdmissionLost: () => {
+        lostNotifications += 1;
+        draining = true;
+      },
+      admission: {
+        issue: async () => {
+          issueCalls += 1;
+          if (mode === "transient-once") {
+            mode = "ok";
+            throw new Error("Connection terminated unexpectedly");
+          }
+          if (mode === "lost") throw new Error("Revision ownership lost");
+          return `ticket-${issueCalls}`;
+        },
+        settle: async () => undefined
+      },
+      worker: () => ({ state: "ready", entries: 1, inFlight: 0 }),
+      maxConcurrentRuns: 4,
+      overloadRetryAfterSeconds: 1
+    });
+    cleanups.push(() => front.close(1_000));
+    const baseUrl = `http://127.0.0.1:${front.port}`;
+
+    const postRun = async () => {
+      const res = await fetch(`${baseUrl}/studio/v1/runs`, {
+        method: "POST",
+        headers: { ...authHeader, "content-type": "application/json" },
+        body: JSON.stringify({ entryId: "echo", input: {} })
+      });
+      await res.text();
+      return res.status;
+    };
+
+    // Single transient store blip returns 503 once without draining the live revision.
+    expect(await postRun()).toBe(503);
+    expect(draining).toBe(false);
+    expect(lostNotifications).toBe(0);
+
+    // Subsequent requests recover and return 200.
+    expect([await postRun(), await postRun(), await postRun()]).toEqual([200, 200, 200]);
+    expect(draining).toBe(false);
+    expect(lostNotifications).toBe(0);
+
+    // Real ownership loss still triggers draining immediately.
+    mode = "lost";
+    expect(await postRun()).toBe(503);
+    expect(draining).toBe(true);
+    expect(lostNotifications).toBe(1);
+    const callsAtLoss = issueCalls;
+    expect(await postRun()).toBe(503);
+    expect(issueCalls).toBe(callsAtLoss);
   });
 });

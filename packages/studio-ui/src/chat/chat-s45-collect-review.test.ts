@@ -1,4 +1,4 @@
-// OME-72 S5 review fixes: a live tool row keeps the handle its stream stamped on the call (so Collect shows without a
+// S5 review fixes: a live tool row keeps the handle its stream stamped on the call (so Collect shows without a
 // result body), collection matching reads a call's persisted `askId`, a selector-free ambiguous collection across
 // several agents names no fictitious agent, and Collect waits on a reply a send started before the next view read.
 import { describe, expect, it } from "vitest";

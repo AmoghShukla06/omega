@@ -10,7 +10,7 @@ import {
   compareContextVersionRepair, createContextVersionRepairOptimizationPlan, planContextRepairPolicyPromotion,
   rehearseContextVersionRepairOptimizationPlan, retireContextRepairPolicy
 } from "@omega/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SERVE_STORE_PATH, parseServeArgs, SERVE_FLAGS, serveCommand, serveHelp, serveStartLines } from "./serve-command.js";
 
 const FIXTURE = fileURLToPath(new URL("../../agent-server/fixtures/serve-fixture", import.meta.url));
@@ -430,7 +430,48 @@ describe("omega serve: parent preloads do not cross the worker boundary", () => 
       expect(markers[0]!.pid).toBe(run.pid);
     } finally { rmSync(fixture.root, { recursive: true, force: true }); }
   }, SERVE_STARTUP_TIMEOUT);
+
 });
+
+describe("omega serve relative A2A warning deduplication", () => {
+  it("emits the relative A2A origin warning only once (in banner, not duplicated on stderr) when omega serve binds 0.0.0.0", { timeout: 60_000 }, async () => {
+    const port = await freePort();
+    const lines: string[] = [];
+    const errors: string[] = [];
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      errors.push(String(chunk));
+      return true;
+    });
+    const controller = new AbortController();
+    const token = mintServeToken();
+    const prevToken = process.env.OMEGA_SERVE_TOKEN;
+    process.env.OMEGA_SERVE_TOKEN = token;
+    let storeDir: string | undefined;
+    try {
+      storeDir = mkdtempSync(path.join(tmpdir(), "omega-serve-a2a-"));
+      const exitPromise = serveCommand(["--project", FIXTURE, "--host", "0.0.0.0", "--port", String(port), "--store", path.join(storeDir, "runs.sqlite"), "--no-studio"], {
+        print: (line) => {
+          lines.push(line);
+          if (line.startsWith("Check it:")) controller.abort();
+        },
+        printError: (line) => errors.push(line),
+        stop: controller.signal
+      });
+      await expect(exitPromise).resolves.toBe(0);
+      const sdkWarnLines = lines.filter((line) => line.includes("Request URL is missing an 'http://' or 'https://' protocol"));
+      expect(sdkWarnLines).toHaveLength(1);
+      expect(errors.join("")).not.toContain("A2A Agent Cards list relative interface URLs");
+    } finally {
+      controller.abort();
+      if (storeDir !== undefined) rmSync(storeDir, { recursive: true, force: true });
+      stderrSpy.mockRestore();
+      if (prevToken === undefined) delete process.env.OMEGA_SERVE_TOKEN;
+      else process.env.OMEGA_SERVE_TOKEN = prevToken;
+    }
+  });
+});
+
+
 
 describe("omega serve banner A2A card lines", () => {
   const handle = (a2aCardOrigin: unknown, ids = ["greet"]) => ({

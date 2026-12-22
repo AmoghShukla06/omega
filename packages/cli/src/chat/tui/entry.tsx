@@ -4,7 +4,7 @@ import path from "node:path";
 import { render } from "ink";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
-import { ChatApp } from "./App.js";
+import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { getTelemetryClient } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
@@ -465,7 +465,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
       dispose();
-      (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // OME-2200: /cd restarts the chat in its new folder
+      (options.terminate ?? ((exitCode: number) => process.exit(exitCode === 0 ? relaunchChatAfterTuiExit() ?? exitCode : exitCode)))(code); // /cd restarts the chat in its new folder
     });
   };
   const listeners: Readonly<Record<TuiTerminationSignal, () => void>> = {
@@ -578,7 +578,28 @@ export function shouldOnboard(
  * Launch the Ink chat TUI. `--tui --demo` runs the scripted mock (instant, offline — for seeing the UI);
  * otherwise a real streaming controller drives genuine model turns. Returns the process exit code.
  */
-export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}): Promise<number> {
+export interface PreparedChatTuiLaunch {
+  readonly ChatAppComponent: typeof ChatApp;
+  readonly CrashBoundaryComponent: typeof TuiCrashBoundary;
+  readonly appProps: ChatAppProps;
+  readonly lifecycle: TuiLifecycleCleanup;
+  readonly disposeRejectionHandler: () => void;
+  readonly bindUnmount: (unmount: () => void) => void;
+  readonly openTerminalTitle: () => void;
+  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void;
+}
+
+export interface PrepareChatTuiHooks {
+  readonly alreadyInAltScreen?: boolean;
+  readonly existingUnmount?: () => void;
+  readonly skipOsc11Probe?: boolean;
+}
+
+export async function prepareChatTuiLaunch(
+  args: readonly string[],
+  io: ChatCommandIo = {},
+  hooks?: PrepareChatTuiHooks,
+): Promise<PreparedChatTuiLaunch> {
   // A floating promise that rejects after its caller moved on must not take the session down with
   // Node's default crash dump — log the legible redacted line and keep running (audit finding).
   const disposeRejectionHandler = installTuiUnhandledRejectionHandler();
@@ -612,7 +633,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
-  // `omega login` -> `omega chat` must never fall back to offline `echo` + `no model — /login`).
+  // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
@@ -712,7 +733,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
-    // implicit keyless fallback ("no model — /login"), not a real "echo" run. The live controller
+    // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
     ...(backend === undefined && model === "echo" && !demo && !managedDaemonConfigured ? { keylessFallback: true } : {}),
     ...(managedDaemonConfigured ? { providerId: "managed" } : backend !== undefined ? { providerId: backend } : {}),
@@ -758,7 +779,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
               for (const observer of lifecycleObservers) observer(event);
             } }
           : {}),
-      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // OME-2200: the live view
+      }); if (!demo && remoteWorkspace === undefined && !managedDaemonConfigured && commandOwnsProcess()) trackTuiLiveSession(controller, path.resolve(workspaceRoot), io.env ?? process.env); // the live view
 
   // W2-11 / X02 — resolve the terminal background BEFORE Ink attaches to stdin, so an OSC-11 answer
   // that arrives in time is read here and never reaches the composer as keystrokes (a late one is
@@ -772,7 +793,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     const env = io.env ?? process.env;
     const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env));
     const preferences = preferencesStore.load();
-    const wantsOsc11 = shouldQueryTerminalBackground({
+    const wantsOsc11 = !hooks?.skipOsc11Probe && shouldQueryTerminalBackground({
       theme: preferences.theme,
       env,
       isTTY: process.stdin.isTTY === true && process.stdout.isTTY === true,
@@ -800,7 +821,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const plain = args.includes("--plain");
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
-  if (altScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  if (altScreen && !hooks?.alreadyInAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
   setTuiStdoutNonBlocking(out);
   // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
   // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.
@@ -810,7 +831,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   if (terminalTitle !== undefined) attachTerminalTitle(controller, terminalTitle);
   else silenceTerminalTitle();
   const originalStop = controller.stop.bind(controller);
-  let unmountRenderer: (() => void) | undefined;
+  let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
   let exitText = "";
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
@@ -836,26 +857,25 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     lifecycle.exitProcess(0);
   };
 
-  // GATE-CT-004 — the startup indicator has done its job the moment the UI is about to paint. Erase
-  // it deterministically here rather than relying on the stdout guard, so no frame can contain a
-  // stale elapsed figure above the banner.
-  stopStartupProgress();
-  terminalTitle?.open();
-  const { waitUntilExit, unmount } = render(
-    // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
-    // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
-    createElement(TuiCrashBoundary, {
-      onCrash: (detail, error) => {
-        // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
-        const telemetry = getTelemetryClient({ env: process.env });
-        telemetry.captureCrash("tui_crash", error ?? new Error(detail), { surface: "tui_render" });
-        void telemetry.flushDetached().finally(() => {
-          // The card is committed by the time this fires; give Ink a tick to flush the frame to the
-          // terminal, then take the bounded-exit path with a failure code.
-          setTimeout(() => lifecycle.exitProcess(1), 0);
-        });
-      }
-    }, createElement(ChatApp, {
+  const exitOnCrash = (detail: string, error?: unknown, recoverable = false): void => {
+    // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
+    const telemetry = getTelemetryClient({ env: process.env });
+    telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+    if (recoverable) {
+      void telemetry.flushDetached();
+      return;
+    }
+    void telemetry.flushDetached().finally(() => {
+      // The card is committed by the time this fires; give Ink a tick to flush the frame to the
+      // terminal, then take the bounded-exit path with a failure code.
+      setTimeout(() => lifecycle.exitProcess(1), 0);
+    });
+  };
+
+  return {
+    ChatAppComponent: ChatApp,
+    CrashBoundaryComponent: TuiCrashBoundary,
+    appProps: {
       controller,
       initialStatus,
       theme: launchTheme,
@@ -868,11 +888,33 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
-    })),
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
+      onRenderCrash: exitOnCrash,
+    },
+    lifecycle,
+    disposeRejectionHandler,
+    bindUnmount: (unmount) => { unmountRenderer = unmount; },
+    openTerminalTitle: () => { terminalTitle?.open(); },
+    exitOnCrash,
+  };
+}
+
+export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}): Promise<number> {
+  const prepared = await prepareChatTuiLaunch(args, io);
+  // GATE-CT-004 — the startup indicator has done its job the moment the UI is about to paint. Erase
+  // it deterministically here rather than relying on the stdout guard, so no frame can contain a
+  // stale elapsed figure above the banner.
+  stopStartupProgress();
+  prepared.openTerminalTitle();
+  const { waitUntilExit, unmount } = render(
+    // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
+    // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
+    createElement(prepared.CrashBoundaryComponent, {
+      onCrash: prepared.exitOnCrash
+    }, createElement(prepared.ChatAppComponent, prepared.appProps)),
     { exitOnCtrlC: false }
   );
-  unmountRenderer = unmount;
+  prepared.bindUnmount(unmount);
   let exitCode = 0;
   try {
     await waitUntilExit();
@@ -886,13 +928,13 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       // stderr may already be gone; the non-zero exit still tells the truth.
     }
   } finally {
-    disposeRejectionHandler();
-    lifecycle.exitProcess(exitCode);
+    prepared.disposeRejectionHandler();
+    prepared.lifecycle.exitProcess(exitCode);
   }
   return exitCode;
 }
 
-// OME-2200 (appended so no line above moves): the live session view and the `/cd` relaunch.
+// (appended so no line above moves): the live session view and the `/cd` relaunch.
 import { registerLiveSession } from "../live-sessions.js";
 import { runChatRelaunchSync, takeChatRelaunch } from "../chat-relaunch.js";
 import { commandOwnsProcess } from "../../bin-process.js";

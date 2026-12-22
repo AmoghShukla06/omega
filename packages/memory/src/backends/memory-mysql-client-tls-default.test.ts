@@ -1,4 +1,4 @@
-// OME-378: which connections the built-in MySQL client encrypts when `tls` is left unset.
+// which connections the built-in MySQL client encrypts when `tls` is left unset.
 //
 // fi-security RULING (12-01): "TLS ON (required, with the server certificate verified) by default when
 // the host is not loopback or a unix socket; loopback and socket stay plain by default; plain to a
@@ -148,7 +148,7 @@ const plainRemoteWarnings = () =>
     return typeof options === "object" && options !== null && (options as { code?: unknown }).code === PLAIN_REMOTE_WARNING_CODE;
   });
 
-describe("MySQL client TLS default (OME-378)", () => {
+describe("MySQL client TLS default", () => {
   it.each([
     ["a host name", "db.example.internal", "db.example.internal"],
     ["a name that starts like loopback", "127.0.0.1.example.com", "127.0.0.1.example.com"],

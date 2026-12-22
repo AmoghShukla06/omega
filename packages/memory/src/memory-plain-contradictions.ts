@@ -490,30 +490,58 @@ export function detectPlainLanguageContradictions(
       }
     }
     if (negatingEntries.length > 0 && findings.length < MAX_TOTAL_FINDINGS) {
+      // Index earlier records by their leading subject token and bound per-negator comparisons
+      // so tenants with thousands of negation-phrased records stay linear O(K).
+      const bySubjectToken = new Map<string, Array<{ readonly pos: number; readonly item: (typeof orderedAll)[number] }>>();
+      for (let i = 0; i < orderedAll.length; i += 1) {
+        const item = orderedAll[i]!;
+        const subjectToken = item.normalizedContent.split(/[^a-z0-9]+/)[0];
+        if (!subjectToken || subjectToken.length < 2) continue;
+        let bucket = bySubjectToken.get(subjectToken);
+        if (bucket === undefined) {
+          bucket = [];
+          bySubjectToken.set(subjectToken, bucket);
+        }
+        bucket.push({ pos: i, item });
+      }
+      const MAX_NEGATION_SCAN_PER_SUBJECT = 64;
+      const supersededPositions = new Set<number>();
       for (const { pos, item: newer, negated } of negatingEntries) {
         if (findings.length >= MAX_TOTAL_FINDINGS) break;
-        for (let i = 0; i < pos; i += 1) {
+        const newerTokens = new Set<string>();
+        for (const tok of newer.normalizedContent.split(/[^a-z0-9]+/)) {
+          if (tok.length >= 2) newerTokens.add(tok);
+        }
+        for (const subjectToken of newerTokens) {
           if (findings.length >= MAX_TOTAL_FINDINGS) break;
-          const older = orderedAll[i]!;
-          if (older.normalizedContent === newer.normalizedContent) continue;
-          const pairKey = older.record.id < newer.record.id
-            ? `${older.record.id}:${newer.record.id}`
-            : `${newer.record.id}:${older.record.id}`;
-          if (seenPairs.has(pairKey)) continue;
-          const matchedNeg = negated.find((val) => val.length >= 3 && older.normalizedContent.includes(val));
-          if (matchedNeg === undefined) continue;
-          // Require a shared subject token (first content word of older record appears in newer record).
-          const subjectToken = older.normalizedContent.split(/[^a-z0-9]+/)[0];
-          if (!subjectToken || subjectToken.length < 2 || !newer.normalizedContent.includes(subjectToken)) continue;
-          seenPairs.add(pairKey);
-          findings.push({
-            older: older.record,
-            newer: newer.record,
-            subject: `${subjectToken}::supersession`,
-            kind: "supersession",
-            explicitSupersession: true,
-            reason: `Plain-language supersession: newer record states "${subjectToken}" no longer matches "${matchedNeg}"`
-          });
+          const bucket = bySubjectToken.get(subjectToken);
+          if (bucket === undefined) continue;
+          let scanned = 0;
+          for (let b = bucket.length - 1; b >= 0 && scanned < MAX_NEGATION_SCAN_PER_SUBJECT; b -= 1) {
+            if (findings.length >= MAX_TOTAL_FINDINGS) break;
+            const candidate = bucket[b]!;
+            if (candidate.pos >= pos) continue;
+            if (supersededPositions.has(candidate.pos)) continue;
+            scanned += 1;
+            const older = candidate.item;
+            if (older.normalizedContent === newer.normalizedContent) continue;
+            const pairKey = older.record.id < newer.record.id
+              ? `${older.record.id}:${newer.record.id}`
+              : `${newer.record.id}:${older.record.id}`;
+            if (seenPairs.has(pairKey)) continue;
+            const matchedNeg = negated.find((val) => val.length >= 3 && older.normalizedContent.includes(val));
+            if (matchedNeg === undefined) continue;
+            seenPairs.add(pairKey);
+            supersededPositions.add(candidate.pos);
+            findings.push({
+              older: older.record,
+              newer: newer.record,
+              subject: `${subjectToken}::supersession`,
+              kind: "supersession",
+              explicitSupersession: true,
+              reason: `Plain-language supersession: newer record states "${subjectToken}" no longer matches "${matchedNeg}"`
+            });
+          }
         }
       }
     }

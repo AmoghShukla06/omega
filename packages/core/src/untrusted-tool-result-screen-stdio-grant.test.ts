@@ -1,5 +1,5 @@
 /**
- * OME-531 step 7 (RED): an MCP isError result from a stdio server keeps its text in `toolResults` and on the trace,
+ * step 7 (RED): an MCP isError result from a stdio server keeps its text in `toolResults` and on the trace,
  * with the values the server is granted in its env config (8 or more characters) masked there and in the model input.
  *
  * A local stdio fake answers `read_page` with `isError` and text that holds the value of its granted
@@ -88,7 +88,7 @@ async function run(taint: boolean) {
   }
 }
 
-describe("OME-531 step 7: a stdio server's granted env value is masked in the text the run keeps", () => {
+describe("step 7: a stdio server's granted env value is masked in the text the run keeps", () => {
   for (const taint of [true, false]) {
     it(`isError text ${taint ? "with" : "without"} a tainting phrase: the granted value is in no toolResults, trace event or model input`, async () => {
       const { output, events, model } = await run(taint);

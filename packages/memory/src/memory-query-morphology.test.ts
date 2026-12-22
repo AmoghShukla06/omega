@@ -8,7 +8,7 @@ import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores
 import type { MemoryRetrievalPolicy } from "./types.js";
 
 /**
- * OME-143 lv7r2 item 2: query-side morphology on the keyword leg. The Porter stem keeps `allergies` (`allergi`) apart
+ * lv7r2 item 2: query-side morphology on the keyword leg. The Porter stem keeps `allergies` (`allergi`) apart
  * from `allergic` (`allerg`); the query gains one variant stem, matched only through a record word of the other
  * family, at half the weight of a whole-token match. Record stems are not changed. Synthetic data only.
  */

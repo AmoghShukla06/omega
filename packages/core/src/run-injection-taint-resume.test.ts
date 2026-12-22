@@ -1,4 +1,4 @@
-// OME-151: the run-injection taint carried across a suspension. A pending tool turn's checkpoint and a pending
+// the run-injection taint carried across a suspension. A pending tool turn's checkpoint and a pending
 // handoff record carry a value-free taint record, so a resumed run starts tainted; remote MCP approvals and
 // non-string or prefixed policy reasons keep the escalation. Scripted providers only; hosts are example.test.
 import { describe, expect, it, vi } from "vitest";

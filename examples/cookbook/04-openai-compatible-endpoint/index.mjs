@@ -3,7 +3,7 @@
  *
  * Ollama, LM Studio, vLLM, llama.cpp's server, LiteLLM, internal gateways and many hosted vendors serve
  * the OpenAI Chat Completions API. One provider covers all of them: chatCompletionsModel({ baseUrl,
- * model, apiKey? }) from @omega/core. `ollama:<model>` is Ollama's native /api/chat (not this /v1 route); `lmstudio:` is LM Studio's default address only.
+ * model, apiKey? }) from @future-agi/omega-core. `ollama:<model>` is Ollama's native /api/chat (not this /v1 route); `lmstudio:` is LM Studio's default address only.
  *
  * Keyless by default: the recipe starts a scripted OpenAI-compatible server on 127.0.0.1 and points
  * the provider at it, so every request goes over real HTTP. To use your own server, set
@@ -13,10 +13,10 @@
  *     node examples/cookbook/04-openai-compatible-endpoint/index.mjs
  *     OMEGA_MODEL_BASE_URL=http://127.0.0.1:11434/v1 OMEGA_MODEL=llama3.2 node examples/cookbook/04-openai-compatible-endpoint/index.mjs
  */
-import { chatCompletionsModel, runAgent, tool } from "@omega/core";
-import { createOmegaChatModelProvider } from "../../../packages/model-chat-provider/dist/index.js";
+import { chatCompletionsModel, runAgent, tool } from "@future-agi/omega-core";
+import { createOmegaChatModelProvider } from "@future-agi/omega-model-chat-provider";
 import { isMain } from "../_shared/fixtures.mjs";
-import { createLiveModel, liveModelName, liveModelSpec, startFakeOpenAIServer, withCallBudget } from "@omega/core/testing";
+import { createLiveModel, liveModelName, liveModelSpec, startFakeOpenAIServer, withCallBudget } from "@future-agi/omega-core/testing";
 
 // 1. The tool the agent calls. Nothing here depends on which server answers.
 const ORDERS = { "A-1001": { status: "shipped", eta: "2026-09-26" }, "A-1002": { status: "processing", eta: "2026-09-30" } };
@@ -83,7 +83,7 @@ export async function runOrderAgent({ model, question = "Where is order A-1001?"
   );
 }
 
-// 6. The same endpoint through the @omega/model-chat-provider package. It wraps the same core provider
+// 6. The same endpoint through the @future-agi/omega-model-chat-provider package. It wraps the same core provider
 //    and adds a descriptor (provider kind, model, credential reference) for conformance kits and
 //    `omega model` tooling. Every chatCompletionsModel option reaches the request, including
 //    a per-request `token()` for rotating credentials and `streamOptions: null` for strict servers.

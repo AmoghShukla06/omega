@@ -24,6 +24,7 @@ import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
 export type TuiSlashAction =
   | { readonly kind: "help" }
   | { readonly kind: "modelPicker"; readonly query?: string } | { readonly kind: "modelRegistry"; readonly argv: readonly string[] } // `/model add|edit|remove|import|…`, `/provider …`: the model registry overlay
+  | { readonly kind: "features"; readonly argv: readonly string[] }
   | { readonly kind: "onboarding" }
   /**
    * The view-only clear. `command` names what the user typed when it was not `/clear`: `/cls` is the
@@ -115,6 +116,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/help", summary: "see what you can do here", aliases: ["/?", "/commands"] },
   { name: "/new", summary: "start a fresh chat" },
   { name: "/model", summary: "choose which AI model to use — /model add · edit · import · remove change ~/.omega/models.json", aliases: ["/models"] }, { name: "/provider", summary: "add or list model providers — /provider add (OpenAI-compatible URL) · list · discover · remove", aliases: ["/providers"] },
+  { name: "/features", summary: "list or toggle Omega features live — /features [list|show|set|reset]", aliases: ["/feature"] },
   // `/tour` is NOT an alias of /onboard (W1-11): it routes to the backend capability tour, whose
   // entry (name + real summary) comes from the command palette records. `/onboarding` is NOT an
   // alias either (finding 35): on every surface it is the backend setup STATUS view, never the wizard.
@@ -584,6 +586,9 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       const query = slashArgTail(trimmed);
       return query.length > 0 ? { kind: "modelPicker", query } : { kind: "modelPicker" };
     }
+    case "/features":
+    case "/feature":
+      return { kind: "features", argv: slashArgWords(trimmed) };
     // D12 — `/eff` is the natural short form of `/effort`; `/evidence` is the first-class concept whose real
     // path is `/release evidence`. Both used to dead-end; route them to the real backend command.
     case "/eff":
@@ -639,7 +644,7 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/cancel":
       return { kind: "interrupt" };
     case "/sessions": {
-      // OME-2200: `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
+      // `/sessions live` lists the chats running on this machine (the backend command); any other form opens the picker.
       const words = slashArgWords(trimmed);
       return words.length === 1 && words[0]!.toLowerCase() === "live" ? { kind: "passthrough", text: trimmed } : { kind: "sessions" };
     }
@@ -1016,6 +1021,7 @@ export interface TuiSubmitHandlers {
   readonly help: () => void;
   /** Open the model picker; an unknown `/model <name>` is flagged before the picker opens. */
   readonly modelPicker: (query?: string) => void;
+  readonly features?: (argv: readonly string[]) => void;
   readonly onboarding: () => void;
   /** The view-only clear; `command` is `/cls` when that is what the user typed. */
   readonly clear: (command?: "/cls") => void;
@@ -1150,6 +1156,13 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
   switch (action.kind) {
     case "help": handlers.help(); return "help";
     case "modelPicker": handlers.modelPicker(action.query); return "modelPicker";
+    case "features":
+      if (handlers.features !== undefined) {
+        handlers.features(action.argv);
+        return "features";
+      }
+      handlers.backendSlash(`/features${action.argv.length > 0 ? ` ${action.argv.join(" ")}` : ""}`);
+      return "passthrough";
     case "onboarding": handlers.onboarding(); return "onboarding";
     case "clear": handlers.clear(action.command); return "clear";
     case "newSession": if (handlers.newSession !== undefined) { handlers.newSession(action.command); } else { handlers.clear(); } return "newSession";
@@ -1391,7 +1404,7 @@ function addNativeAliasEntries(entries: Map<string, TuiSlashCommandInfo>, entry:
 }
 
 /**
- * The full-screen TUI's own commands as the backend `/help` lists them (OME-2202). Fullscreen `/help all`
+ * The full-screen TUI's own commands as the backend `/help` lists them. Fullscreen `/help all`
  * and `/help <name>` run in the backend registry, which only knew the line-mode catalog: `/help /skin`
  * said "no commands matched" and `/help /stop` gave the line-mode usage. Each entry carries the usage,
  * category and effect this view uses, and its aliases.
@@ -1447,7 +1460,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/sessions", "/resume", "/continue", "/new", "/clear", "/overview", "/exit"].includes(name)) {
     return "session";
   }
-  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access"].includes(name)) {
+  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access", "/features"].includes(name)) {
     return "operator";
   }
   if (name === "/mcp" || name === "/tools") {
@@ -1460,6 +1473,8 @@ function tuiNativeUsage(name: string): string {
   switch (name) {
     case "/model":
       return "/model [model|refresh]";
+    case "/features":
+      return "/features [list | show <key> | set <key> <value> | reset <key>]";
     case "/onboard":
       return "/onboard | /getstarted";
     case "/verbose":
@@ -1516,6 +1531,7 @@ function tuiNativeUsage(name: string): string {
 function tuiNativeAcceptsArgs(name: string): boolean {
   return [
     "/model",
+    "/features",
     "/verbose",
     "/theme",
     "/skin",

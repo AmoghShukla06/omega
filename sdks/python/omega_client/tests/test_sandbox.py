@@ -749,7 +749,7 @@ class TestSandboxSyncAndAsync(unittest.TestCase):
 
 
 class TestSharedVolumesUnavailable(unittest.TestCase):
-    """OME-2245: deployments without a volume backend get a clear, typed error."""
+    """deployments without a volume backend get a clear, typed error."""
 
     def setUp(self) -> None:
         self.srv = _FakeOmegaSandboxServer(serve_volumes=False)

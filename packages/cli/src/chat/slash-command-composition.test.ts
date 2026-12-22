@@ -69,7 +69,7 @@ describe("/browser shows the policy the tool runtime resolved", () => {
   });
 });
 
-describe("fullscreen /help and the command registry agree (OME-2202)", () => {
+describe("fullscreen /help and the command registry agree", () => {
   // Fullscreen `/help all` and `/help <name>` run in this registry, which only knew the line-mode catalog:
   // `/help /skin` (and 14 more commands the TUI runs) said "no commands matched", and `/help /stop` gave the
   // line-mode usage. The TUI now passes its own commands in; this guard runs in both directions.
@@ -332,7 +332,7 @@ describe("true status: chat surfaces state their true status", () => {
     expect(dispatchBehaviour(runtime, "/background")).toBe("runs");
     expect(receipt.workflowEquivalent).toBe(1);
     expect(receipt.equivalents).toEqual([{ externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" }]);
-    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 40]); // OME-2200: /cd is native now
+    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 40]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
@@ -946,7 +946,7 @@ describe("chat slash-command composition", () => {
     expect(palette.find((entry) => entry.name === "/cancel-task")?.aliases).toEqual(["/stop-task"]);
     expect(palette.find((entry) => entry.name === "/model")?.aliases).toEqual(["/backend"]);
     expect(palette.find((entry) => entry.name === "/memory")?.aliases).toEqual(["/memories", "/learned", "/audit", "/rollback", "/remember", "/recall", "/forget"]);
-	    expect(palette.find((entry) => entry.name === "/feedback")?.aliases).toEqual([]); // OME-2200: /share is its own command
+	    expect(palette.find((entry) => entry.name === "/feedback")?.aliases).toEqual([]); // /share is its own command
 	    expect(palette.find((entry) => entry.name === "/rewind")?.aliases).toEqual(["/checkpoint"]);
 		    expect(palette.find((entry) => entry.name === "/retry")?.aliases).toEqual(["/again", "/rerun", "/regenerate"]);
 	    expect(palette.find((entry) => entry.name === "/last")?.aliases).toEqual(["/last-reply", "/response", "/answer"]);
@@ -976,7 +976,7 @@ describe("chat slash-command composition", () => {
     expect(palette.find((entry) => entry.name === "/usage-credits")).toBeUndefined();
     expect(palette.find((entry) => entry.name === "/sandbox-add-read-dir")?.aliases).toEqual(["/add-dir"]);
     expect(palette.find((entry) => entry.name === "/sandbox-add-read-dir")?.acceptsArgs).toBe(true);
-    expect(palette.find((entry) => entry.name === "/cd")).toBeDefined(); // OME-2200: /cd moves the chat (cd-surface.ts)
+    expect(palette.find((entry) => entry.name === "/cd")).toBeDefined(); // /cd moves the chat (cd-surface.ts)
     expect(palette.find((entry) => entry.name === "/plugin")).toBeUndefined();
     expect(runtime.registry.resolve("/cd ..")?.command.name).toBe("/cd");
     // OMEGA-QA-012 — `/schedule` used to sit here with the hosted-posture names because line mode
@@ -6753,6 +6753,16 @@ describe("slash commands honour the dispatching command's stop signal (Esc / Ctr
     expect(out.text()).toContain("compact: nothing folded — the conversation stays as it was");
     expect(out.text()).toContain("Why: the summary came back empty");
     expect(input.history).toEqual(before);
+  });
+
+  it("invalidates provider context usage only after /compact adopts the rewritten history", async () => {
+    const out = capture();
+    let invalidations = 0;
+    const base = foldable(fixtureInput({ out }));
+    const input = withRuntime({ ...base, invalidateContextLedger: () => { invalidations += 1; } }, async () => ({ id: "run-summary", content: "SUMMARY-TEXT" }));
+    const runtime = createChatSlashComposition(input);
+    await expect(runtime.registry.dispatch("/compact --keep 0", runtime.context)).resolves.toBe(true);
+    expect(invalidations).toBe(1);
   });
 
   it("/compact --json reports a refusal as a structured receipt, not a generic error", async () => {

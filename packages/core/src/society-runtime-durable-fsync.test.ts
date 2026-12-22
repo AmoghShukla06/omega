@@ -1,4 +1,4 @@
-// OME-2437: the society dispatch path does no fsync on the event loop for the run's own queue file, keeps the
+// the society dispatch path does no fsync on the event loop for the run's own queue file, keeps the
 // documented fsync for a caller's `queueFilePath`, and `durableDispatch.inMemory` runs the same plane with no file.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,7 +71,7 @@ let previousCwd: string;
 
 beforeEach(() => {
   previousCwd = process.cwd();
-  cwd = mkdtempSync(path.join(tmpdir(), "omega-ome2437-fsync-"));
+  cwd = mkdtempSync(path.join(tmpdir(), "omega-ref2437-fsync-"));
   process.chdir(cwd);
   vi.mocked(fsyncSync).mockClear();
 });
@@ -81,7 +81,7 @@ afterEach(() => {
   rmSync(cwd, { recursive: true, force: true });
 });
 
-describe("society durable dispatch: fsync placement (OME-2437)", () => {
+describe("society durable dispatch: fsync placement", () => {
   it("the run's own default queue file is written without fsyncSync", async () => {
     const result = await runSociety(
       "Explore and then implement a solution",

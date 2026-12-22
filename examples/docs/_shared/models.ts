@@ -151,6 +151,7 @@ export const COMPUTER_USE_NATIVE_MODELS = Object.freeze({
  */
 export const CLI_CATALOG_MODELS = Object.freeze({
   googleDefault: "gemini-3.5-flash",
+  googleFlashLite: "gemini-3.5-flash-lite",
   googleFlash: "gemini-2.5-flash"
 });
 

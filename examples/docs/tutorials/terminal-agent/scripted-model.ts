@@ -177,9 +177,13 @@ function toMessage(wire: WireMessage): ChatMessage {
 export function replyFor(messages: readonly ChatMessage[]): { step: ScriptedStep; matched: string | null } {
   const check = CHECKS.find(([marker]) => messages.some((m) => m.text.includes(marker)));
   if (check !== undefined) return { step: say(check[1]), matched: check[0] };
+  const isInlineReminder = (message: ChatMessage): boolean => {
+    const trimmed = message.text.trim();
+    return message.role === "user" && trimmed.startsWith("<system-reminder>") && trimmed.endsWith("</system-reminder>");
+  };
   let last = -1;
   for (let i = messages.length - 1; i >= 0; i -= 1) {
-    if (messages[i]!.role === "user") {
+    if (messages[i]!.role === "user" && !isInlineReminder(messages[i]!)) {
       last = i;
       break;
     }

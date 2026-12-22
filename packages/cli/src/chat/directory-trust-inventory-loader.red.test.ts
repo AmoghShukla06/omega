@@ -1,5 +1,5 @@
 /**
- * RED (OME-1184, invfix): the trust inventory counts exactly what the loaders load.
+ * RED (invfix): the trust inventory counts exactly what the loaders load.
  *
  * Main's L4f finding: the inventory listed 12 items where the cards expect 11, and the extra one was GEMINI.md, which
  * the layered instruction loader (instruction-files.ts) reads at the project top. The cells here pin the rule both

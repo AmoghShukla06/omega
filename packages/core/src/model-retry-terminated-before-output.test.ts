@@ -1,4 +1,4 @@
-// OME-1237: a relay answered 200 and then closed the socket before the stream carried any model output. undici's
+// a relay answered 200 and then closed the socket before the stream carried any model output. undici's
 // fetch fails the body read with `TypeError: terminated` (cause `SocketError` UND_ERR_SOCKET "other side closed").
 // Nothing was delivered, so the retry wrapper sends the stream again within its budget, as the reference Python client
 // (and the OpenAI SDK under it) does. Once any output was streamed, or for a timeout, an abort or a veto, it stays final.
@@ -76,7 +76,7 @@ async function drain(stream: AsyncIterable<ModelStreamEvent>): Promise<{ deltas:
   }
 }
 
-describe("a stream whose socket closed after the headers and before any output is sent again (OME-1237)", () => {
+describe("a stream whose socket closed after the headers and before any output is sent again", () => {
   it("terminated before the first frame: retried, and the replacement streams", async () => {
     const transport = scripted(cut(""), sse(okStream));
     const retries: number[] = [];
@@ -150,7 +150,7 @@ describe("a stream whose socket closed after the headers and before any output i
   });
 });
 
-describe("guards: what stays final (OME-1237)", () => {
+describe("guards: what stays final", () => {
   it("a stream cut after a content delta is not sent again", async () => {
     const transport = scripted(cut(frame({ role: "assistant", content: "partial" })), sse(okStream));
     const retries: number[] = [];
@@ -199,7 +199,7 @@ describe("guards: what stays final (OME-1237)", () => {
     expect(retries).toEqual([]);
   });
 
-  it("generate: a body cut after the headers is not sent again (the OME-128 rule as it stands)", async () => {
+  it("generate: a body cut after the headers is not sent again (the rule as it stands)", async () => {
     const answer = JSON.stringify({ id: "x", object: "chat.completion", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] });
     const body = (): Step => async () => new Response(new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(new TextEncoder().encode(answer.slice(0, 20))); },

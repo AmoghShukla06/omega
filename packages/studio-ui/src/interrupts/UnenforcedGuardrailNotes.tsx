@@ -1,4 +1,4 @@
-// The approval card's "Rule declared but not enforced" items (OME-2097). Information only: Approve and Reject do not
+// The approval card's "Rule declared but not enforced" items. Information only: Approve and Reject do not
 // act on them. The raw result stays behind a collapsed "Show details".
 import type { ReactElement } from "react";
 import { GUARDRAIL_DOCS_LABEL, GUARDRAIL_DOCS_URL, type UnenforcedGuardrail } from "./unenforced-guardrails.js";

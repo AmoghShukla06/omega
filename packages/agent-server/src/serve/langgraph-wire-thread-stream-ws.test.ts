@@ -1,7 +1,7 @@
-// The LangGraph SDK v3 thread-stream protocol over WebSocket on the LangGraph-wire mount (OME-1063): a GET upgrade on
+// The LangGraph SDK v3 thread-stream protocol over WebSocket on the LangGraph-wire mount: a GET upgrade on
 // `/threads/{id}/stream/events` carries `subscription.subscribe` / `subscription.unsubscribe` and every other protocol command
 // (the JS SDK sends `run.start` and `input.respond` over the socket), and pushes the same protocol events, with the same `seq` and
-// `event_id`, that the SSE transport (`POST /threads/{id}/stream/events`, OME-1062) sends. Raw wire frames against a real front
+// `event_id`, that the SSE transport (`POST /threads/{id}/stream/events`) sends. Raw wire frames against a real front
 // server, Studio, worker and an omega-bridge/1 child (the bridge package's fake-bridge.mjs): a deterministic simulation, NOT a
 // Python/LangGraph run. The official SDK clients are driven over the WebSocket by langgraph-sdk-v3.integration.test.ts.
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

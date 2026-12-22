@@ -19,7 +19,7 @@ export async function assertAdmissionPreconditions(sql: Transact, deploymentId: 
   if (!revisionOverlapEnabled() || predecessor === null || (JSON.parse(predecessor) as { revision: unknown }).revision === revision) return;
   const control = (await sql("SELECT mode FROM studio_deployment_control WHERE deployment_id = $1", [deploymentId])).rows[0];
   // As on SQLite: refused only while the admitted boot holds a live lease; a lapsed one's stop binds the boot admitted next, and a
-  // candidate that carries the stop (OME-57: it booted stopped) is admitted stopped, the row untouched.
+  // candidate that carries the stop (it booted stopped) is admitted stopped, the row untouched.
   if (control !== undefined && control.mode !== "running" && carriedStop !== true && (await sql(`SELECT 1 FROM studio_runtime_leases WHERE identity = $1 AND phase IN ('prepared', 'active', 'draining') AND expires_at > ${NOW_MS}`,
     [predecessor])).rows[0] !== undefined) {
     throw new Error("Revision admission refused: stopped");

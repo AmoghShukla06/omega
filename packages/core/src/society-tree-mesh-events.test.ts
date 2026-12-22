@@ -101,6 +101,26 @@ function normalizedTaskIds(events: readonly SocietyTreeStreamEvent[]): SocietyTr
   });
 }
 
+// The live hook alone also receives a member progress event's text (run-society.ts narrates it), as a copy of the
+// canonical event with metadata.text added. The trace, the journal and the result keep the canonical object, which
+// records only the text's length. Every other live event is the canonical object itself.
+function expectLiveStream(live: readonly SocietyTreeStreamEvent[], canonical: readonly SocietyTreeStreamEvent[]): void {
+  expect(live).toHaveLength(canonical.length);
+  expect(live.some((event) => event.kind === "agent.task.progress")).toBe(true);
+  live.forEach((event, index) => {
+    const base = canonical[index]!;
+    if (event.kind !== "agent.task.progress") {
+      expect(event).toBe(base);
+      return;
+    }
+    expect(base.metadata?.["text"]).toBeUndefined();
+    const { text, ...metadata } = event.metadata ?? {};
+    expect(typeof text).toBe("string");
+    expect((text as string).length).toBe(base.metadata?.["length"]);
+    expect({ ...event, metadata }).toEqual(base);
+  });
+}
+
 describe("society tree canonical mesh events", () => {
   it.each([undefined, "caller-mesh-run"])("retains mesh delivery in every canonical stream (runId: %s)", async (runId) => {
     const { run, callbackEvents, journalEvents, traceEvents } = fixture({ enabled: true }, runId);
@@ -122,8 +142,12 @@ describe("society tree canonical mesh events", () => {
       expect(new Set(sequence).size).toBe(sequence.length);
       expect(sequence.every((value, index) => index === 0 || value > sequence[index - 1]!)).toBe(true);
       expect(sequence).toEqual(expectedSequences);
-      expect(stream).toEqual(result.events);
-      expect(stream.every((event, index) => event === result.events[index])).toBe(true);
+      if (stream === callbackEvents) {
+        expectLiveStream(stream, result.events);
+      } else {
+        expect(stream).toEqual(result.events);
+        expect(stream.every((event, index) => event === result.events[index])).toBe(true);
+      }
       expect(stream.every((event) => event.runId === result.runId)).toBe(true);
     }
   });
@@ -137,7 +161,7 @@ describe("society tree canonical mesh events", () => {
     expect(journalEvents.at(-1)?.kind).toBe("agent.mesh.message");
     expect(callbackEvents.some((event) => event.kind === "agent.mesh.message")).toBe(false);
     expect(traceEvents).toEqual(journalEvents);
-    expect(callbackEvents).toEqual(journalEvents.slice(0, -1));
+    expectLiveStream(callbackEvents, journalEvents.slice(0, -1));
   });
 
   it("keeps the event stream unchanged when mesh is omitted or disabled", async () => {
@@ -152,11 +176,13 @@ describe("society tree canonical mesh events", () => {
     expect(omittedResult.events.some((event) => event.kind === "agent.mesh.message")).toBe(false);
     expect(normalizedTaskIds(disabledResult.events)).toEqual(normalizedTaskIds(omittedResult.events));
     expect(sequences(disabledResult.events)).toEqual(disabledResult.events.map((_, index) => index));
-    for (const stream of [omitted.callbackEvents, omitted.journalEvents, omitted.traceEvents]) {
+    for (const stream of [omitted.journalEvents, omitted.traceEvents]) {
       expect(stream).toEqual(omittedResult.events);
     }
-    for (const stream of [disabled.callbackEvents, disabled.journalEvents, disabled.traceEvents]) {
+    expectLiveStream(omitted.callbackEvents, omittedResult.events);
+    for (const stream of [disabled.journalEvents, disabled.traceEvents]) {
       expect(stream).toEqual(disabledResult.events);
     }
+    expectLiveStream(disabled.callbackEvents, disabledResult.events);
   });
 });

@@ -4418,7 +4418,7 @@ function summarizeM1ReleaseRunChildRecord(record: unknown): ChatM1ReleaseRunChil
     return { key: "unknown" };
   }
   const object = record as Record<string, unknown>;
-  // OME-70 (b): `/context --json` carries `memoryBlocks` (and on a read error `memoryBlocksError`) beside `context`;
+  // (b): `/context --json` carries `memoryBlocks` (and on a read error `memoryBlocksError`) beside `context`;
   // the record is still the `context` record.
   const keys = Object.keys(object).filter((name) => !(Object.hasOwn(object, "context") && (name === "memoryBlocks" || name === "memoryBlocksError")));
   const key = keys.length === 1 ? keys[0] ?? "unknown" : typeof object.protocol === "string" ? "receipt" : "record";

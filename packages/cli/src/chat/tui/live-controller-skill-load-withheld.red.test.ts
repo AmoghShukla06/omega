@@ -1,9 +1,9 @@
 /**
  * The full-screen chat, `load_skill` naming a project skill after the start trust card chose "run reduced". The grade
- * (OME-85 S6): the tool card read "Tool load_skill couldn't complete. [TUI-TOOL-001] Invalid input for load_skill:
+ * (S6): the tool card read "Tool load_skill couldn't complete. [TUI-TOOL-001] Invalid input for load_skill:
  * input.name must be one of … Check the connection and configuration, then retry.", which names neither directory trust
  * nor `/trust`. The rule: the card and the tool result the model reads name directory trust and `/trust`, carry neither
- * the skill's text nor its description, and the card drops the connection tail. OME-1015 runs a folder with no trust
+ * the skill's text nor its description, and the card drops the connection tail. runs a folder with no trust
  * decision reduced, and the skill loader keeps that folder's project skill files out at load, so the first case records
  * a trusted decision before start; the (undecided) cases pin the trust line for a folder with no decision, with and
  * without "run reduced" on the card. Scripted model; no network call.

@@ -24,7 +24,7 @@ const LOCAL_HOST = { platform: "darwin" as const, hasExecutable: () => true };
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "omega-init-docker-first-run-"));
-  // The release CLI's own version, given explicitly: without a pin, init outside a checkout refuses (RL ruling b,
+  // The release CLI's own version, given explicitly: without an explicit pin, init outside a checkout refuses (see
   // init-command-outside-checkout.test.ts); with it, the written project is the same release scaffold.
   vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "1.2.3");
 });

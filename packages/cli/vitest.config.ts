@@ -1,5 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
-
+import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
 // Ink TUI and hub files that starve each other's input/render turns and runtime polling when they share the host with
 // other workers. The package's own `test` script has always run them one at a time after the rest; the "serial" project
 // below gives a plain `vitest run` the same order, so a full run neither hangs on them nor needs the script.
@@ -12,7 +12,7 @@ const SERIAL = [
   "src/hub/hub-check.test.ts"
 ];
 
-export default defineConfig({
+export default withQuarantine(import.meta.url, defineConfig({
   test: {
     // Credentials in the shell must never opt a contributor run into live spending.
     // The separately selected vitest.live.config.ts keeps the live suite discoverable.
@@ -30,9 +30,9 @@ export default defineConfig({
     // asks the pnpm on its PATH, so WDB-008 puts a stub pnpm first there.
     setupFiles: ["../core/vitest.setup.ts", "../core/vitest.home-guard.ts", "./vitest.setup.ts"],
     projects: [
-      { extends: true, test: { name: "cli", exclude: [...configDefaults.exclude, "**/*.live.test.ts", ...SERIAL] } },
+      { extends: true, test: { name: "cli", exclude: [...configDefaults.exclude, "**/*.live.test.ts", "**/bin/**/*.test.mjs", ...SERIAL] } },
       // Runs after the "cli" project, in one fork, one file at a time.
       { extends: true, test: { name: "cli-serial", include: SERIAL, poolOptions: { forks: { singleFork: true } }, sequence: { groupOrder: 1 } } }
     ]
   }
-});
+}));

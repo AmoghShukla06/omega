@@ -1,4 +1,4 @@
-// OME-1300: creation-time author on each chat user turn so `omega memory erase --transcripts` counts another
+// creation-time author on each chat user turn so `omega memory erase --transcripts` counts another
 // user's shared-chat copy as derived without inventing authors or matching unauthored / independent turns.
 // Evidence class: deterministic fixtures through the public CLI entries (chatCommand, createLiveTuiController,
 // createForkedSession, restoreTranscript, memoryCommand) with scripted models and temp/in-memory stores.
@@ -41,7 +41,7 @@ const SKEPTIC = {
 } as const;
 const SIDE_AGENTS = ["harness-skeptic", "omega-executed-spec-verifier", "chat-model-skeptic-verifier"];
 
-const scratch = mkdtempSync(path.join(tmpdir(), "omega-ome1300-turn-author-"));
+const scratch = mkdtempSync(path.join(tmpdir(), "omega-ref1300-turn-author-"));
 const tempDirs: string[] = [];
 afterAll(async () => {
   rmSync(scratch, { recursive: true, force: true });
@@ -205,7 +205,7 @@ async function seedEraseFixture(
   danaTranscript: readonly Record<string, JsonValue>[],
   leeTranscript: readonly Record<string, JsonValue>[]
 ): Promise<EraseFixture> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1300-erase-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1300-erase-"));
   tempDirs.push(dir);
   const memory = path.join(dir, "memory.json");
   const sessions = path.join(dir, "chat-sessions.json");
@@ -253,7 +253,7 @@ async function readAllReceipts(receiptsDir: string): Promise<string> {
   return (await Promise.all(names.map((name) => readFile(path.join(receiptsDir, name), "utf8")))).join("\n");
 }
 
-describe("OME-1300 creation-time chat turn author", () => {
+describe("creation-time chat turn author", () => {
   it("(a) a --user dana chat turn is persisted with author dana (line mode and TUI); assistant turns and userless chats carry no author", async () => {
     const lineStore = new InMemoryDurableRunStore();
     const danaLine = await lineChat(chatPlace("a-line-dana"), lineStore, ["--user", "dana", "--session", "dana-line"], [DANA_TURN, "/exit"]);
@@ -297,15 +297,15 @@ describe("OME-1300 creation-time chat turn author", () => {
 
   it("(b) after /compact the kept turns still carry their authors when saved, and the compaction summary invents no author", async () => {
     const store = new InMemoryDurableRunStore();
-    const olderTurn1 = `SYNTH-dana-fold-1 ${"first milestone staging checklist detail ".repeat(14).trim()}`;
-    const olderTurn2 = `SYNTH-dana-fold-2 ${"second milestone verification rollout note ".repeat(14).trim()}`;
+    const olderTurn1 = `SYNTH-dana-fold-1 ${"first milestone staging checklist detail ".repeat(60).trim()}`;
+    const olderTurn2 = `SYNTH-dana-fold-2 ${"second milestone verification rollout note ".repeat(60).trim()}`;
     const keptTurn = "SYNTH-dana-kept-turn-1300 keep this recent turn authored by dana";
 
     const run = await lineChat(
       chatPlace("b-compact"),
       store,
       ["--user", "dana", "--session", "dana-compact"],
-      [olderTurn1, olderTurn2, keptTurn, "/compact --keep-recent 2 --json", "/exit"]
+      [olderTurn1, olderTurn2, keptTurn, "/compact --keep-recent 1 --json", "/exit"]
     );
     expect(run.code, run.text).toBe(0);
 

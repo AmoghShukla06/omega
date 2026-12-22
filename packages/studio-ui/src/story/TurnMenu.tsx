@@ -77,7 +77,7 @@ async function copy(text: string): Promise<boolean> {
 
 /**
  * Items the menu lists first, before Copy answer, whichever group they come in, in this order: a fork's or replay's
- * Compare with the run it came from (OME-973: seen without a scroll in a long menu), then Subagents.
+ * Compare with the run it came from (seen without a scroll in a long menu), then Subagents.
  */
 export const TURN_MENU_FIRST: readonly string[] = ["compare-parent", "subagents"];
 

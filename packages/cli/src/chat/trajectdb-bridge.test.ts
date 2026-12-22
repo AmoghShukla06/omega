@@ -327,7 +327,7 @@ describe("TrajectDB bridge zero-config fallback, secret redaction, and remote sy
   });
 });
 
-describe("TrajectDB --user upgrade from the shared v1.0.1 store (OME-2282)", () => {
+describe("TrajectDB --user upgrade from the shared v1.0.1 store", () => {
   function legacyRecord(id: string, workspace: string, userId?: string): string {
     return JSON.stringify({
       id,
@@ -449,7 +449,7 @@ async function startFlakyTrajectServer(opts: {
   return { url: `http://127.0.0.1:${port}`, spanRequests: () => spanRequests, storedSpans };
 }
 
-describe("TrajectDB bridge chat-turn delivery under load (OME-2462)", () => {
+describe("TrajectDB bridge chat-turn delivery under load", () => {
   const turn = (ws: string, goal: string) => ({
     workspace: ws,
     goal,

@@ -5,7 +5,7 @@
 // raw events. "← Conversation" or Esc goes back to the story where the reader was.
 //
 // Calm rule 14 in every state (verdict S1-r9 #1): its controls are ← Conversation, the verbs under what it did
-// (Replay from here among them, OME-40; the ⋯ keeps it as a menu item too, and while the ⋯ is open its item is the one
+// (Replay from here among them, the ⋯ keeps it as a menu item too, and while the ⋯ is open its item is the one
 // Replay from here in view), Try this call (an agent step that
 // made a model call, when the server tries calls) and its ⋯ (StepMenu: Show raw events; Settings for this step when the
 // agent declares any). What it was told and what it did show whole (rule 15:
@@ -276,7 +276,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
   // What the ⋯ shows, reset when another step is shown.
   const [raw, setRaw] = useState(false);
   const [settings, setSettings] = useState(false);
-  // Whether the ⋯ menu is open: its Replay from here item is then the one in view, so the panel's is not shown (OME-40).
+  // Whether the ⋯ menu is open: its Replay from here item is then the one in view, so the panel's is not shown.
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => { setRaw(false); setSettings(false); }, [nodeId, record?.superstep]);
   const gear = useHasNodeGear(entryId, nodeId) && !readOnly;

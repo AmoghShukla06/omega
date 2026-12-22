@@ -9,7 +9,7 @@ import { main } from "./delete.ts";
 test("delete and verified erasure", async (t) => {
   t.mock.method(console, "log", () => {});
   const { runs, afterErase, afterDelete, store } = await main();
-  assert.ok(runs.every((run, index) => run.status === (index === 9 ? 3 : 0)), "delete exits 0 even for an id that is gone; an erase whose receipt reads VERIFY FAILED exits 3 (OME-1123)");
+  assert.ok(runs.every((run, index) => run.status === (index === 9 ? 3 : 0)), "delete exits 0 even for an id that is gone; an erase whose receipt reads VERIFY FAILED exits 3");
 
   const erase = runs[3]!;
   assert.match(erase.stdout, /erased · sha256=[0-9a-f]{12}… · links cascaded=1 · audit redacted=3 · verified ✓/);

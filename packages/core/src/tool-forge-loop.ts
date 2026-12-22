@@ -491,7 +491,7 @@ export async function runForgeLoop(
         gap,
         // CAPPED to 64 chars: an unbounded name from a long capability string is rejected by provider
         // tool-name limits (Anthropic: 400 if > 128), which fails the entire turn's request.
-        proposedName: normaliseForgedToolName(gap.capability) ?? "forged_tool", // the forge's one name rule (OME-1236)
+        proposedName: normaliseForgedToolName(gap.capability) ?? "forged_tool", // the forge's one name rule
         proposedDescription: `Synthesized tool for capability: ${gap.capability}. Reason: ${gap.reason}`,
         proposedInputSchema: {
           type: "object" as const,
@@ -665,5 +665,5 @@ function testsCannotFail(tests: readonly ForgedTest[], inputSchema: JsonObject |
   if (tests.every((test) => test.assertion === "matches" && test.expected === "")) return true;
   return Object.keys(inputSchema ?? {}).length === 0 && tests.every((test) => test.assertion === "throws");
 }
-// OME-1236: the forge's one tool-name rule. At the end so that no line above it moves (the docs cite this file by line number).
+// the forge's one tool-name rule. At the end so that no line above it moves (the docs cite this file by line number).
 import { normaliseForgedToolName } from "./forge-tool-name.js";

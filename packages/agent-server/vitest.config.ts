@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
-
-export default defineConfig({
+import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
+export default withQuarantine(import.meta.url, defineConfig({
   test: {
     // Keyless: core's setup removes the Future AGI variables before any test file loads, so no runtime
     // a test builds traces to the real platform with a developer's own keys.
@@ -13,4 +13,4 @@ export default defineConfig({
     testTimeout: 60_000,
     hookTimeout: 60_000
   }
-});
+}));

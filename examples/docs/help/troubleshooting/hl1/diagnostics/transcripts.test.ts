@@ -26,8 +26,8 @@ test("--fix points a chat pinned to echo at the connected vendor, keeping a back
   const { transcript, runs } = await main("doctor-fix");
   assert.deepEqual(runs.slice(1).map((run) => run.status), [0, 0]);
   assert.match(transcript, /▲ chat default model · chat pinned to the offline 'echo' model while anthropic is connected/u);
-  assert.match(transcript, /✓ fixed: .* → wrote anthropic\/claude-sonnet-4-6 \(backed up to \.\/\.omega\/chat\.config\.json\.bak\)/u);
-  assert.match(transcript, /"backend": "anthropic",\n {2}"model": "claude-sonnet-4-6"\n\}$/u);
+  assert.match(transcript, /✓ fixed: .* → wrote anthropic\/claude-opus-5-5 \(backed up to \.\/\.omega\/chat\.config\.json\.bak\)/u);
+  assert.match(transcript, /"backend": "anthropic",\n {2}"model": "claude-opus-5-5"\n\}$/u);
 });
 
 test("--json: an omega-doctor-report/v1 with the same eleven check ids", async () => {
@@ -41,7 +41,7 @@ test("auth status, models, provider check, permissions and audit read without a 
   assert.match(auth.transcript, /store: ~\/\.omega\/connect\.json[\s\S]*anthropic: apiKey \(manual\) secret\(anthropic-apiKey:…-key\)/u);
   assert.doesNotMatch(auth.transcript, /placeholder-not-a-key/u, "the key is never printed whole");
   const models = await main("models");
-  assert.match(models.transcript, /\$ omega models --provider google --grep 3\.5-flash\n[\s\S]*Google \(Gemini\) \(google\) — 1 model\n {2}gemini-3\.5-flash\n/u);
+  assert.match(models.transcript, /\$ omega models --provider google --grep 3\.5-flash\n[\s\S]*Google \(Gemini\) \(google\) — 2 models\n {2}gemini-3\.5-flash\n {2}gemini-3\.5-flash-lite\n/u);
   const check = await main("provider-check");
   assert.deepEqual(check.runs.map((run) => run.status), [1, 0]);
   assert.match(check.transcript, /credential=env\b/u);

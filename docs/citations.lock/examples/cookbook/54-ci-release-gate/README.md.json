@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/54-ci-release-gate/README.md": {
-      "packages/cli/src/cli-main.ts:10098-10099": [{ "text": "omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]", "sha": "668e021876ed" }],
+      "packages/cli/src/cli-main.ts:10147-10148": [{ "text": "omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]", "sha": "668e021876ed" }],
       "packages/cli/src/contract-registries.ts:25-37": [{ "text": "/**", "sha": "36fd6f29833a" }],
-      "packages/cli/src/framework-command.ts:60-80": [{ "text": "", "sha": "cb25004e42b5" }],
+      "packages/cli/src/framework-command.ts:60-80": [{ "text": "", "sha": "3bee6827fa07" }],
       "packages/cli/src/release-command.ts:1434-1457": [{ "text": "async function releasePromote(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "09bc446c4b04" }],
       "packages/cli/src/release-command.ts:1469-1482": [{ "text": "/**", "sha": "f43d0622a3a4" }],
       "packages/cli/src/release-command.ts:1708-1717": [{ "text": "const endpoint = valueAfter(args, \"--deployment-endpoint\") ?? valueAfter(args, \"--deployment-url\");", "sha": "9a41de4e278c" }],

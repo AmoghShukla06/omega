@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (blind grade r3, s3 at 1280x800 and 390x844): in Chat's tool card the sticky decision foot ("Reason
+// round 7 (blind grade r3, s3 at 1280x800 and 390x844): in Chat's tool card the sticky decision foot ("Reason
 // (required to reject)", Approve, Reject, the instruction box and Respond) lay over the Amount box the person had just
 // typed 25 into, and hid "Edited: amount" before approval. The card keeps the edited field and the edit summary clear of
 // the foot: the scroller reserves the foot's measured height as its bottom scroll padding, and an edit (or a focused

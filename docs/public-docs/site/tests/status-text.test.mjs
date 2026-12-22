@@ -1,5 +1,5 @@
 /**
- * The code block's status reads as status text, not as a control (OME-994 r5, spec row 3).
+ * The code block's status reads as status text, not as a control (r5, spec row 3).
  *
  * "Not run in this build", "Passed in CI · …" and "Checked in CI" are words about the block:
  * no pill shape, no fill and no border. The Ask button beside them keeps its pill, so the two

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DERIVED_RECORD_SLOT_CAP, isDerivedRecallRecord, rareQueryTokens, reserveFactSlots } from "./recall-fact-slots.js";
 import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 
-// OME-2453: derived episodes never take the slots of the facts that answer the query.
+// derived episodes never take the slots of the facts that answer the query.
 
 const row = (id: string, content: string, extra: Partial<MemoryRecord> = {}, score = 1): MemorySearchResult => ({
   record: { id, scope: "workspace", content, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", ...extra } as MemoryRecord,
@@ -14,7 +14,7 @@ describe("reserveFactSlots", () => {
   it("extracts identifiers only", () => {
     expect(rareQueryTokens("What is the vault code for agent a00911?")).toEqual(["a00911"]);
     expect(rareQueryTokens("Where did I travel in 2023 with my co-worker?")).toEqual([]);
-    expect(rareQueryTokens("Status of OME-2453 and order 123456")).toEqual(["ome-2453", "123456"]);
+    expect(rareQueryTokens("Status of PROJ-2453 and order 123456")).toEqual(["proj-2453", "123456"]);
   });
 
   it("recognises derived records by tag, metadata and content", () => {

@@ -1,4 +1,4 @@
-// OME-57: the Deployments sheet (its own chunk, deploymentssheet; registered in app/lazy-sheets.tsx and opened from the Deploy
+// the Deployments sheet (its own chunk, deploymentssheet; registered in app/lazy-sheets.tsx and opened from the Deploy
 // sheet's "Deployments…"). It lists this project's local Docker deployments as omega serve answers them (StudioClient's
 // listLocalDeployments, GET /studio/v1/deployments): each row's name, state, current revision and loopback URL. A stopped row says
 // who stopped it: "Stopped by <who> · <reason>". A Studio or token stop (the running server's stop state) is named by the list

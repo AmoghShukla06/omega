@@ -28,7 +28,7 @@ const sample: Record<string, string> = { "--project": ".", "--name": "ux", "--en
 const base = (verb: "set" | "unset") => ["env", verb, "--local-docker", "--name", "ux", verb === "set" ? "A=1" : "A", "--yes"];
 const accepted = (verb: "set" | "unset", name: string, value: string | undefined) => { try { parse([...base(verb), name, ...(value === undefined ? [] : [sample[name] ?? "v"])]); return true; } catch { return false; } };
 // The shared parser takes these for every action; a local env change reads none of them, so its usage names none.
-const IGNORED = new Set(["--token-file", "--no-project-env", "--no-studio", "--runtime-image", "--base-image", "--rebuild-runtime", "--keep-data", "--idempotency-key", "--org", "--workspace"]);
+const IGNORED = new Set(["--token-file", "--no-project-env", "--no-studio", "--runtime-image", "--base-image", "--rebuild-runtime", "--keep-data", "--idempotency-key", "--org", "--workspace", "--allow-secret-file"]);
 
 describe("R6 omega deploy env set/unset --local-docker help matches the parser", () => {
   it.each(["set", "unset"] as const)("every flag in the env %s --local-docker usage is taken, and every flag it takes that the change reads is in the usage", (verb) => {

@@ -41,7 +41,7 @@ describe("chat provider catalog", () => {
     expect(chatProviderBackendId("gemini")).toBe("google");
     expect(chatProviderBackendId("offline")).toBe("echo");
     expect(chatProviderBackendId("futureagi")).toBe("gateway");
-    expect(chatProviderDefaultModel("gemini")).toBe("gemini-2.5-flash");
+    expect(chatProviderDefaultModel("gemini")).toBe("gemini-3.5-flash-lite");
     expect(chatProviderVendor("grok")).toBe("xai");
     expect(parseChatProviderBackendAnswer("claude", "echo")).toBe("anthropic");
     expect(parseChatProviderBackendAnswer("unknown", "echo")).toBe("echo");

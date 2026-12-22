@@ -8,7 +8,7 @@ import {
   parseLaneTranscript
 } from "./lane-transcript.js";
 
-// OME-74 own-diff lens: what a continued lane replays, and what a persisted workflow-run ref names, come from own
+// own-diff lens: what a continued lane replays, and what a persisted workflow-run ref names, come from own
 // fields only. A polluted Object.prototype must not add a tool call, an answer, a run id or a store path.
 const polluted: string[] = [];
 

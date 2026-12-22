@@ -11,7 +11,7 @@ function requestWithDeniedSearch(): ModelRequest {
   };
 }
 
-describe("OME-1104 openRouter sendPluginFields opt-out", () => {
+describe("openRouter sendPluginFields opt-out", () => {
   it("sends plugins and preset by default (sendPluginFields omitted or true)", () => {
     const body = openRouterBody(
       OR_URL,

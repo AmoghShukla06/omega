@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 6: the approval card as the round-5 walk graded it. Deterministic fixtures only (the walk's own interrupts,
+// round 6: the approval card as the round-5 walk graded it. Deterministic fixtures only (the walk's own interrupts,
 // as GET /studio/v1/interrupts listed them), no server and no model.
 // G2: while a reply waits on its tool card, the reply says "Waiting for you", not "Writing…" or "Running".
 // G3: Respond's button sits under its instruction box, below the Approve and Reject row.

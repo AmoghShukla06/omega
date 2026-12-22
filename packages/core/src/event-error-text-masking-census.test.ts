@@ -49,7 +49,7 @@ const MASKED_EVENT_ERROR_TEXT_SITES: readonly MaskedCallSiteSpec[] = [
   { file: "realtime.ts", count: 1, summary: "realtime.response.cancelled and realtime.response.failed event error" },
   { file: "runs.ts", count: 2, summary: "executeClaim durable run failure message passed to finishRetryAttempt and failRun, and the public fail entry's caller text" },
   { file: "runtime-memory-write-screen.ts", count: 1, summary: "putLearnedMemory MEMORY_WRITE_BLOCKED refusal reason on memory.write.rejected" },
-  { file: "runtime.ts", count: 2, summary: "model.context_overflow.trimmed providerError and runRuntimeSessionDigests memory.write.failed error" },
+  { file: "runtime.ts", count: 3, summary: "model.context_overflow.trimmed providerError, runRuntimeSessionDigests memory.write.failed error, and the failed journal record of a middleware-supplied tool result" },
   { file: "shell-background-jobs.ts", count: 1, summary: "launch rejected background job error" },
   { file: "streaming.ts", count: 1, summary: "modelStreamEventToJson error serializer" },
   { file: "subagents.ts", count: 2, summary: "startReserved failed session error and subagent.session_persist_failed event error" },
@@ -66,7 +66,7 @@ const ALLOWED_UNMASKED: readonly AllowedUnmaskedEntry[] = [
   { file: "durable-task-journal-store.ts", owner: "omegaDurableTaskJournalRecordToJson", field: "error", count: 1, reason: "Serializer copies the error field of a journal record already stored; text enters at the save sites with their own rows." },
   { file: "durable-task.ts", owner: "applyOmegaDurableTaskMemoryWriteStep", field: "error", count: 1, reason: "Holds runtime-authored leaseReview.summary rather than caught error text." },
   { file: "durable-task.ts", owner: "applyOmegaDurableTaskMemoryWriteThroughConsolidation", field: "error", count: 1, reason: "Holds runtime-authored consolidation status message rather than caught error text." },
-  { file: "harness-os/process-queue/queue.ts", owner: "createWorkQueue", field: "fail#1", count: 1, reason: "Shared-log wrapper delegates its own caller arguments to the wrapped queue; raw text enters at callers with their own rows." },
+  { file: "harness-os/process-queue/queue.ts", owner: "createWorkQueue", field: "fail#1", count: 2, reason: "Shared-log wrappers (the one-round-trip path for stores with appendIfCurrent, and the read-first path) delegate their own caller arguments to the wrapped queue; raw text enters at callers with their own rows." },
   { file: "model-route-drift-worker.ts", owner: "modelRoutePolicyDriftAlertDispatchRecord", field: "error", count: 1, reason: "stores status, error class and cause code only; no message or URL" },
   { file: "model-route-drift-worker.ts", owner: "modelRoutePolicyDriftWorkerRunRecord", field: "error", count: 1, reason: "Run-record builder copies input.error; its sole error-bearing caller runModelRoutePolicyDriftWorkerCycle passes text masked through maskedEventErrorText.", maskedBy: { file: "model-route-drift-worker.ts", owner: "runModelRoutePolicyDriftWorkerCycle" } },
   { file: "models.ts", owner: "accept", field: "error", count: 3, reason: "In-memory ModelStreamEvent; stored trace payloads serialize through modelStreamEventToJson." },
@@ -896,8 +896,8 @@ describe("event error text masking census", () => {
     coreWriters = scanErrorWriters(coreSources);
   }, 120_000); // whole-tree TypeScript scan across packages/core/src; vitest default timeout is 5 s
 
-  it("counts all 30 maskedEventErrorText sites in core production sources", () => {
-    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(30);
+  it("counts all 31 maskedEventErrorText sites in core production sources", () => {
+    expect(MASKED_EVENT_ERROR_TEXT_SITES.reduce((sum, entry) => sum + entry.count, 0)).toBe(31);
     const mismatches = diffMaskedCallSites(scanMaskedEventErrorTextSites(coreSources));
     expect(mismatches, `maskedEventErrorText site drift:\n${mismatches.join("\n")}`).toEqual([]);
   });

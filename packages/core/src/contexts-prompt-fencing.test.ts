@@ -3,7 +3,7 @@ import { InMemoryMemoryStore, renderContextPack } from "@omega/memory/stores";
 import { assembleContextPack, fenceUntrustedMemorySection, renderFencedContextPack } from "./contexts.js";
 import type { AgentSpec, RuntimeContext } from "./types.js";
 
-describe("OME-1067 core contexts prompt-injection fencing", () => {
+describe("core contexts prompt-injection fencing", () => {
   it("fences breakout sequences in derived/resolved memory sections while leaving benign lines intact", () => {
     const benign = "Derived notes:\n- user prefers dark roast coffee";
     expect(fenceUntrustedMemorySection(benign)).toBe(benign);

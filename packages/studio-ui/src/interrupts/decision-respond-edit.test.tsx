@@ -1,4 +1,4 @@
-// OME-842: a card offers Respond (decline with an instruction) only when the interrupt lists "respond"; a top-level
+// a card offers Respond (decline with an instruction) only when the interrupt lists "respond"; a top-level
 // approval step whose interrupt carries its input schema and takes edits shows an input editor; Approve all skips a row it
 // cannot approve plainly; a remote MCP card stays approve or reject on the original arguments.
 import { createElement } from "react";

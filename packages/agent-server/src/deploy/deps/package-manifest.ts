@@ -1,5 +1,5 @@
 // A project's package.json as a deploy reads it: one concern. Which dependencies the runtime provides (every
-// @omega/* package: the serve runtime ships them, and a deploy never fetches that scope from a registry, where
+// runtime-provided Omega workspace package: the serve runtime ships them, and a deploy never fetches that scope from a registry, where
 // the name could belong to anyone), which ones a deploy installs (every other production dependency), and which
 // it cannot install from a bundle (a local path or a workspace link: the dependency stage gets package.json and
 // the lockfile, nothing else). Nothing is resolved or installed here.
@@ -80,7 +80,7 @@ export function installedDependencies(manifest: PackageManifest): Record<string,
   return result;
 }
 
-/** The @omega/* packages the project declares for production; the runtime provides them. */
+/** The runtime-provided Omega packages the project declares for production. */
 export function runtimeProvidedDependencies(manifest: PackageManifest): string[] {
   return [...new Set(PRODUCTION_FIELDS.flatMap((field) => Object.keys(manifest.specs[field]).filter(isRuntimeProvided)))].sort();
 }

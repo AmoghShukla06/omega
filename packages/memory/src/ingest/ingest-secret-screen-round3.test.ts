@@ -4,7 +4,7 @@ import { ingestChunkedDocument, ingestMemoryConversation, ingestMemoryDocument }
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 3 (fi-security 56556fc8): a line-wrapped real-size JWT with one invisible character (N-1), name pairs
+ * round 3 (fi-security 56556fc8): a line-wrapped real-size JWT with one invisible character (N-1), name pairs
  * between non-adjacent siblings and flat alternating arrays (N-2), the writer's fixed names read through a Proxy `get`
  * (N-3), the pair bytes charged before they are built (N-4), one invisible-character set (N-5), the name anchor after
  * `/` or `+` and with the value on the next line (N-6), guillemets and CJK brackets under a name (quote set), and the
@@ -300,7 +300,7 @@ describe("round 3 benign: no false refusals", () => {
     await ingestMemoryDocument(doc(PLAIN, { metadata: { source: { export: { rows: wide } } } as never }), { store });
     expect((await store.list()).length).toBeGreaterThan(0);
   });
-  // OME-963 round 5 (NAMES-1/2/3 snapshot): a Proxy document is refused (snapshot-proxy), a documented behaviour change.
+  // round 5 (NAMES-1/2/3 snapshot): a Proxy document is refused (snapshot-proxy), a documented behaviour change.
   it("a plain Proxy document (no hidden names) is refused by the ingest snapshot (snapshot-proxy)", async () => {
     const { store, put } = newStore();
     await expectRefused(() => ingestMemoryDocument(new Proxy(doc(`# Notes\n\n${PLAIN}`, { title: "Notes", tags: ["ops"] }), {}), { store }), store, put);

@@ -153,6 +153,21 @@ const tampered = (seeded: Seeded, list: string, field: string, value: unknown) =
   items[0] = { ...items[0], [field]: value };
   return { ...seeded.bundle, [list]: items };
 };
+/** The bounded read (`Symbol.for("omega.memory.findLive")`): its scope, identity, session id and record ids. */
+const findLiveOf = (s: AnyStore) => (s as unknown as Record<symbol, (query: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.findLive")]!;
+const FIND_LIVE_PROBES: readonly Probe[] = [
+  ["query.scope", (s, bad) => findLiveOf(s).call(s, { scope: bad("user"), identity: ADA })],
+  ["query.identity.ownerId", (s, bad) => findLiveOf(s).call(s, { identity: { ...ADA, ownerId: bad("ada") } })],
+  ["query.sessionId", (s, bad) => findLiveOf(s).call(s, { sessionId: bad("s1"), identity: ADA })],
+  ["query.ids[0]", (s, bad, seeded) => findLiveOf(s).call(s, { ids: [bad(seeded.recordId)], identity: ADA })]
+];
+/** The dreaming engine's selective rollback (`Symbol.for("omega.memory.applyDreamRollback")`): each record id it deletes or restores. */
+const dreamRollbackOf = (s: AnyStore) => (s as unknown as Record<symbol, (patch: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.applyDreamRollback")]!;
+const DREAM_ROLLBACK_PROBES: readonly Probe[] = [
+  ["patch.deleteIds[0]", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [bad(seeded.recordId)], restoreUpdated: [], restorePurged: [] })],
+  ["patch.restoreUpdated[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [{ id: bad(seeded.recordId), before: {} }], restorePurged: [] })],
+  ["patch.restorePurged[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [], restorePurged: [{ id: bad(seeded.recordId) }] })]
+];
 const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   put: [
     ["record.orgId", (s, bad) => s["put"]!(note({ orgId: bad("acme") }))],
@@ -168,6 +183,9 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   ],
   search: [["query.scopes[0]", (s, bad) => s["search"]!({ text: "refunds", scopes: [bad("user")], ...ADA })], ["query.ownerId", (s, bad) => s["search"]!({ text: "refunds", scopes: ["user"], ...ADA, ownerId: bad("ada") })]],
   list: [["scope", (s, bad) => s["list"]!(bad("user"), { identity: ADA })], ["identity.ownerId", (s, bad) => s["list"]!(undefined, { identity: { ...ADA, ownerId: bad("ada") } })]],
+  '[Symbol.for("omega.memory.findLive")]': FIND_LIVE_PROBES,
+  '[Symbol.for("omega.memory.applyDreamRollback")]': DREAM_ROLLBACK_PROBES,
+  listSessionRecords: [["sessionId", (s, bad) => s["listSessionRecords"]!(bad("session-1"), undefined, { identity: ADA })], ["scope", (s, bad) => s["listSessionRecords"]!("session-1", bad("user"), { identity: ADA })], ["identity.ownerId", (s, bad) => s["listSessionRecords"]!("session-1", undefined, { identity: { ...ADA, ownerId: bad("ada") } })]],
   delete: [
     ["id", (s, bad, seeded) => s["delete"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["delete"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],

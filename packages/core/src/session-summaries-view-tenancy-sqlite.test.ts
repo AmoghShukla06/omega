@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { SqliteMemoryStore } from "./sqlite.js";
 import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 
-// OME-989 round 2 (review #18970 R1) on the SQLite store. Evidence class: deterministic synthetic fixtures. A tenant
+// round 2 (review #18970 R1) on the SQLite store. Evidence class: deterministic synthetic fixtures. A tenant
 // view's tenancy and its store's can differ; for a recap (session-summary) row the stricter one holds. A multi-tenant
 // view over a single-org database does not prove an org-less turn's org: no recap row for a caller in any org. The
 // ranked (non-recap) rows through the view are the general admission law's.
@@ -42,7 +42,7 @@ const recapRows = (rows: readonly MemorySearchResult[]) => rows.filter((row) => 
 const ranked = (rows: readonly MemorySearchResult[]) => rows.filter((row) => row.reason !== "session-summary").map((row) => [row.record.id, row.reason, row.score]);
 const FOUR = ["kiln turn 0 notes.", "kiln turn 2 notes.", "sloop turn 0 notes.", "sloop turn 2 notes."];
 
-describe("OME-989 R1 the stricter tenancy holds for a tenant view's recap rows (SqliteMemoryStore)", () => {
+describe("R1 the stricter tenancy holds for a tenant view's recap rows (SqliteMemoryStore)", () => {
   for (const orgId of ["acme", "globex"]) {
     it(`RED-V1: a multi-tenant view (org ${orgId}) over a default single-org database with org-less turns: no recap row`, async () => {
       const scoped = view(await seeded({ ownerId: "ari" }), orgId, "multi-tenant");

@@ -424,15 +424,22 @@ test("checkout workspace-resolve preload resolves published @future-agi/omega* n
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
 
-test("login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
+test("login docs list exactly the registered OAuth vendors and both Claude subscription routes", () => {
   const text = page("chat/setup-and-login");
   const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
   assert.ok(row, "the `omega login <vendor> --oauth` row exists");
-  const vendors = row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "";
-  assert.match(vendors, /`openai`/);
-  assert.doesNotMatch(vendors, /anthropic|claude/i);
-  assert.match(row, /`anthropic`, which takes an API key only/);
-  assert.match(text, /Omega does not sign in to Claude plans/);
+  const listed = [...(row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "").matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
+  // The direct OAuth vendors are the keys of CONNECT_OAUTH_PROVIDERS, no more and no fewer.
+  const providers = readFileSync(join(root, "packages/cli/src/connect/providers.ts"), "utf8");
+  const start = providers.indexOf("export const CONNECT_OAUTH_PROVIDERS");
+  assert.notEqual(start, -1, "CONNECT_OAUTH_PROVIDERS is declared");
+  const registry = providers.slice(start, providers.indexOf("\n};", start));
+  const registered = [...registry.matchAll(/^ {2}(?:"([a-z0-9-]+)"|([a-z0-9-]+)): \{$/gmu)].map((match) => match[1] ?? match[2]);
+  assert.ok(registered.includes("openai"), "the registry parse found the OpenAI entry");
+  assert.deepEqual([...listed].sort(), [...registered].sort());
+  // Claude Pro/Max signs in through Anthropic's native subscription OAuth or the user's own local Claude Code CLI.
+  assert.match(text, /Anthropic Claude Pro\/Max \(native subscription OAuth\)/);
+  assert.match(text, /Claude Pro\/Max \(via local Claude Code\)/);
 });
 
 test("the coding-agents page calls Omega generally available and names its npm packages", () => {
@@ -457,4 +464,36 @@ test("the omega-core skill and the docs MCP server do not call Omega pre-release
     assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);
     assert.match(source, /Omega changes quickly/, `${file} keeps the prefer-the-docs instruction`);
   }
+});
+
+test("README headlines the TrajectDB median on its cohort and describes TrajectDB as a separate Apache-2.0 project", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
+  assert.match(readme, /\*\*1\.94× per-query median\*\*/);
+  assert.match(
+    readme,
+    /\[TrajectDB\]\(https:\/\/github\.com\/future-agi\/trajectdb\) is a separate Apache-2\.0 project in its own repository \(`future-agi\/trajectdb`\), not part of this repository; Omega ships a client for it\./
+  );
+  assert.doesNotMatch(readme, /TrajectDB[^.\n]*(?:closed-source|private[- ]beta)/i);
+  assert.doesNotMatch(readme, /(?:closed-source|private[- ]beta)[^.\n]*TrajectDB/i);
+  assert.doesNotMatch(readme, /TrajectDB v1\.12\.0/);
+
+  const headlinedTail = readme.replace("**1.94× per-query median**", "**138.6× Cold P95**");
+  assert.notEqual(headlinedTail, readme);
+  assert.ok(validateReadmeBenchmarkClaims(headlinedTail).some((e) => /138\.6x needle-query tail/.test(e)));
+  const oss = readme.replace(
+    "Omega reports frontier sealed internal benchmark evaluations across",
+    "We measure the open-source Omega runtime, harnesses, and native Rust TrajectDB across"
+  );
+  assert.notEqual(oss, readme);
+  assert.ok(validateReadmeBenchmarkClaims(oss).some((e) => /open-source Omega runtime/.test(e)));
+});
+
+test("README benchmark guard reads the Sealed internal evaluations section, not the nav link to it", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
+  // A nav-bar link that names the section ahead of its heading must not
+  // become the start of the validated slice.
+  const withNavLink = `[Sealed internal evaluations](#frontier-benchmarks)\n\n## Intro\n\n${readme}`;
+  assert.deepEqual(validateReadmeBenchmarkClaims(withNavLink), []);
 });

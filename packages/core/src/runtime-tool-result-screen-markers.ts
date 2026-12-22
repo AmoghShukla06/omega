@@ -1,5 +1,5 @@
 /**
- * What the secret screen counts per span (OME-1160): the detector of each `[REDACTED:<detector>]` marker it writes, so
+ * What the secret screen counts per span: the detector of each `[REDACTED:<detector>]` marker it writes, so
  * `tool.result.redacted` can say how many spans were replaced and which detectors named them, with no value.
  */
 

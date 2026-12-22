@@ -18,6 +18,7 @@ Run the multinode reference node as a replica set on Kubernetes, from the manife
 ## When not to use
 
 - **One process is enough.** Run [the CLI in Docker](docker.md) or [host it yourself](self-hosting.md).
+- **One packaged agent with `omega serve`.** Follow [Serve your own agent on Kubernetes](kubernetes-serve.md) instead of the multinode lease plane.
 - **A few processes on one host.** A SQLite lease store does it ([Run several nodes](multinode.md)).
 - **You want the managed Omega server.** These manifests run the reference node, not the server in the Future AGI cloud ([Open core](../concepts/open-core.md)).
 
@@ -297,7 +298,7 @@ runStore:
 
 <details><summary>Source</summary>
 
-The values and their defaults: `examples/multinode/deploy/helm/omega-multinode-node/values.yaml:18-83`. The Postgres store takes an advisory lock around its setup (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:143-167`). The guards: `examples/multinode/deploy/helm/omega-multinode-node/templates/_helpers.tpl:51-66`. The anti-affinity choices: `examples/multinode/deploy/helm/omega-multinode-node/templates/deployment.yaml:65-83`. The Job name: `examples/multinode/deploy/helm/omega-multinode-node/templates/schema-job.yaml:31-36`. `check-manifests.test.ts` checks these defaults and guard messages. The run store env: `examples/multinode/deploy/helm/omega-multinode-node/templates/deployment.yaml:152-161`, and its guards: `examples/multinode/deploy/helm/omega-multinode-node/templates/_helpers.tpl:78-88`. Serve reads that variable (`packages/agent-server/src/deploy/local-run-store.ts:24`, `packages/cli/src/serve-command.ts:51`). `check-manifests.test.ts` renders the chart with `helm template` when `helm` is on `PATH`.
+The values and their defaults: `examples/multinode/deploy/helm/omega-multinode-node/values.yaml:18-83`. The Postgres store takes an advisory lock around its setup (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:160-184`). The guards: `examples/multinode/deploy/helm/omega-multinode-node/templates/_helpers.tpl:51-66`. The anti-affinity choices: `examples/multinode/deploy/helm/omega-multinode-node/templates/deployment.yaml:65-83`. The Job name: `examples/multinode/deploy/helm/omega-multinode-node/templates/schema-job.yaml:31-36`. `check-manifests.test.ts` checks these defaults and guard messages. The run store env: `examples/multinode/deploy/helm/omega-multinode-node/templates/deployment.yaml:152-161`, and its guards: `examples/multinode/deploy/helm/omega-multinode-node/templates/_helpers.tpl:78-88`. Serve reads that variable (`packages/agent-server/src/deploy/local-run-store.ts:24`, `packages/cli/src/serve-command.ts:51`). `check-manifests.test.ts` renders the chart with `helm template` when `helm` is on `PATH`.
 
 </details>
 
@@ -350,6 +351,7 @@ The values and their defaults: `examples/multinode/deploy/helm/omega-multinode-n
 ## Related
 
 <!-- cards -->
+- [Serve your own agent on Kubernetes](kubernetes-serve.md): deploy a packaged `omega deploy build` image with a PVC, Secret, and `/health` probes.
 - [Run several nodes with tenant leases](multinode.md): the node, its settings and its failure behaviour.
 - [Run the CLI in Docker](docker.md#the-multinode-image): the node's image.
 - [Lease plane options](multinode-options.md): the lease store, manager and router in your own code.

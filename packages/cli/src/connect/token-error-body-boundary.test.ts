@@ -199,7 +199,7 @@ describe("a value cut by the read cap inside an escape shows no part of itself",
     expect(body.slice(TOKEN_ERROR_BODY_READ_LIMIT - 2, TOKEN_ERROR_BODY_READ_LIMIT)).toBe("\u001b[");
     const out = await screenedTokenErrorText(new Response(body, { status: 400 }), [value], TOKEN_ERROR_BODY_READ_LIMIT);
     expect(out).not.toBe(TOKEN_ERROR_BODY_WITHHELD);
-    // OME-50 r5: the body is normalised before the mask, so its whole SGR sequences are deleted there (a later sanitizer can rejoin nothing).
+    // r5: the body is normalised before the mask, so its whole SGR sequences are deleted there (a later sanitizer can rejoin nothing).
     expect([`${padding}invalid grant`, `${padding}invalid grant\u001b[`]).toContain(out);
   });
 });

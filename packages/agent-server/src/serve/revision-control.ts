@@ -104,7 +104,7 @@ export interface RevisionControlOptions {
   stop?(request: RevisionStopRequest): Promise<StopState>;
   resume?(request: RevisionStopRequest): Promise<StopState>;
   /** GET /revision/stop-state: the deployment's stop state, read only, so the host's CLI can read it when a project auth policy
-   * refuses a bearer-only serve request (OME-1246). Absent: 404. */
+   * refuses a bearer-only serve request. Absent: 404. */
   stopState?(): Promise<StopState>;
   compensate?(request: RevisionCompensationRequest): Promise<RevisionActivationReceipt>;
   /** Revision overlap routes (GET /revision/overlap, POST /revision/overlap/...); commit goes through activate(). */
@@ -237,7 +237,7 @@ function overlapRequest(operation: Exclude<OverlapOperation, "capability">, valu
 }
 
 /**
- * The admission CAS's own fixed refusals (packages/studio revision-eligibility and the ownership gate). OME-57: a failed activation whose
+ * The admission CAS's own fixed refusals (packages/studio revision-eligibility and the ownership gate). a failed activation whose
  * cause is exactly one of these answers it as `cause`, so a deploy can say why the candidate did not take over; any other text never leaves.
  */
 export const ADMISSION_REFUSAL = /^(?:Revision admission refused: (?:stopped|generation|tickets)|Revision ownership lost)$/;

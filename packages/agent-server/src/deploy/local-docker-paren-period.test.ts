@@ -1,4 +1,4 @@
-// OME-57 follow-up: four deploy messages interpolate an error inside parentheses followed by a period or semicolon;
+// follow-up: four deploy messages interpolate an error inside parentheses followed by a period or semicolon;
 // drop one trailing period from the interpolated error message so a cause ending in "." never reads ".)".
 // Deterministic Docker/control simulation (minimal harness copied from managed-same-port-rollback.test.ts).
 import { createHash } from "node:crypto";

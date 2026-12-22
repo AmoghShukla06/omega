@@ -203,7 +203,7 @@ describe.each(factories)("a delete whose identity names no organization is refus
       [{ agentId: "bot", orgId: "acme" }, "BOT-NO-ORG agent lesson"]
     ] as const) {
       const record = await byContent(store, target);
-      // The owner's user note is listed and the agent lesson is withheld (OME-1045: a record naming no org is no org's); neither is owned.
+      // The owner's user note is listed and the agent lesson is withheld (a record naming no org is no org's); neither is owned.
       expect((await store.list(undefined, as(identity))).some((seen) => seen.id === record.id), target).toBe(target === "ADA-NO-ORG user note");
       expect(await store.delete(record.id, as(identity)), `${JSON.stringify(identity)} ${target}`).toBe(false);
     }

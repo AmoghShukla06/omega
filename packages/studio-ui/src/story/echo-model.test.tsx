@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Offline echo model clarity & one-click real-model switch (OME-1553).
+// Offline echo model clarity & one-click real-model switch.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,7 +58,7 @@ function fakeConnection(handlers: {
   } as unknown as StudioConnection;
 }
 
-describe("offline echo model UX (OME-1553)", () => {
+describe("offline echo model UX", () => {
   it("labels echo runs as free offline echo model instead of 'cost unknown (no call reported tokens)'", () => {
     expect(isEchoModel("echo")).toBe(true);
     expect(isEchoModel("openai:gpt-4o-mini")).toBe(false);

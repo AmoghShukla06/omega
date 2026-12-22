@@ -1,4 +1,4 @@
-// OME-50 adversarial round 2, finding 2 (Workflow agent wf_5c9298bb-849): a registered value with invisible characters
+// adversarial round 2, finding 2 (Workflow agent wf_5c9298bb-849): a registered value with invisible characters
 // between its characters (C0/C1 controls other than tab and newline, soft hyphen, zero-width and direction marks, BOM) is
 // not an exact registered spelling, so it is not masked, and the terminal sanitizer deletes those characters later, which
 // turns what the cut left into the value's start. S1 (token error body), S3 (--debug Cause:) and S5 (vendorReplyReason)

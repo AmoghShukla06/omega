@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (first-time-user lens): Approve is blocked for every edit that does not check, in the form and in Raw
+// round 7 (first-time-user lens): Approve is blocked for every edit that does not check, in the form and in Raw
 // JSON, and across a switch between them. Raw JSON that does not parse blocks Approve before the click, a value the
 // schema refuses in Raw JSON keeps the block when the person switches to the form, and a value the form refuses keeps
 // the edit (and the block) when the person switches to Raw JSON. Deterministic fixtures only: no server and no model.

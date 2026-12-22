@@ -520,13 +520,13 @@ describe("a maintainer command typed while a turn runs (both settings)", () => {
  * (f447af3302) printed it in a fresh chat, without and with OMEGA_MAINTAINER=1. A change to any of them after the
  * 11-03 cut needs a deprecation note and a major-version decision.
  *
- * OME-74 re-pinned "/help --json home" and "/help release --json home" in both variants. The command palette gained
+ * re-pinned "/help --json home" and "/help release --json home" in both variants. The command palette gained
  * /continue-task and /workflow-approve, so home.inventory.total went from 150 to 152. That count is the only byte that
  * changed, and the test below asserts it. No field was removed or renamed. The change is additive, and
  * .changeset/chat-lane-continue-and-saved-workflows.md records it as a minor @omega/cli change.
  *
- * OME-1272 re-pinned the same two blocks in both variants. Line mode answers /trust (Agents step 3: line mode printed
- * "Unknown slash command: /trust"), so the palette lists it. OME-74 SUB-5 re-pinned the same four records: the palette
+ * re-pinned the same two blocks in both variants. Line mode answers /trust (Agents step 3: line mode printed
+ * "Unknown slash command: /trust"), so the palette lists it. SUB-5 re-pinned the same four records: the palette
  * gained /scripts (list, inspect or cancel orchestration script runs). Together home.inventory.total went from 152 to
  * 154. That count is the only byte that changed, and the test below asserts it. The change is additive, and
  * .changeset/chat-line-mode-trust.md records it as a minor @omega/cli change.
@@ -588,7 +588,7 @@ describe("NOT CHANGED: the release --json contract records", () => {
         return [key, `${createHash("sha256").update(json).digest("hex")} ${json.length}`];
       }));
       for (const key of ["/help --json home", "/help release --json home"]) {
-        expect((blocks[key] as JsonRecord | undefined)?.inventory, `${key} inventory (OME-74: +3 palette rows; OME-1272: +1, line mode answers /trust)`).toEqual({ total: 154, visible: 50 });
+        expect((blocks[key] as JsonRecord | undefined)?.inventory, `${key} inventory (+3 palette rows; +1, line mode answers /trust)`).toEqual({ total: 154, visible: 50 });
       }
       expect(digests).toEqual(PINNED_JSON[variant]);
     },

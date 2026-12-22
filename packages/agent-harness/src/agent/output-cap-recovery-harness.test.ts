@@ -41,10 +41,10 @@ async function run(profile: HarnessProfile, script: ModelResponse[], maxTurns?: 
   }
 }
 
-it("keeps repeated thinking-only caps on the existing finalization path for unbounded alpha parity", async () => {
+it("recovers up to two thinking-only caps before finalization for unbounded alpha parity", async () => {
   const { result, requests } = await run(alphaParityProfile(), Array(4).fill(thinkingOnly));
-  expect(requests).toEqual(["ordinary", "finalization"]);
-  expect(result).toMatchObject({ status: "failed", turns: 2, output: "" });
+  expect(requests).toEqual(["ordinary", "ordinary", "ordinary", "finalization"]);
+  expect(result).toMatchObject({ status: "failed", turns: 4, output: "" });
 });
 
 it("fails a visible capped reply without retrying or publishing the draft under the no-cap sentinel", async () => {

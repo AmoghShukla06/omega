@@ -104,7 +104,7 @@ describe("the run panel's line while the turn works", () => {
   });
 });
 
-describe("OME-72 step 5: the line says no asks open, which asks can be collected later, and when the ask limit is reached", () => {
+describe("step 5: the line says no asks open, which asks can be collected later, and when the ask limit is reached", () => {
   const collect = (callId: string, extra: Partial<StudioNodeToolCall> = {}) =>
     call(callId, { toolName: "ask_agent_result", status: "succeeded", arguments: { askId: "ask_1" }, ...extra } as never);
 

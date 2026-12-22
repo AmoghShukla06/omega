@@ -1,10 +1,10 @@
 {
   "name": "@omega/agent-harness",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Configurable agent profiles, an agents application API and benchmark runners for Omega.",
-  "keywords": ["omega", "agent", "agents", "ai-agents", "agent-harness", "benchmarks", "evals", "llm"],
+  "keywords": ["omega", "agent", "agents", "ai-agents", "agent-harness", "benchmarks", "evals", "llm", "future-agi", "agent-framework", "evaluation", "coding-agent", "typescript"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -19,7 +19,10 @@
       "import": "./dist/agents/index.js"
     }
   },
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "agent-harness": "./bin/cli.mjs",
     "omega-agents": "./bin/omega-agents.mjs"

@@ -77,6 +77,12 @@ test("omega doctor's host sandbox row, which depends on the machine, is left out
   const two = ["  core", "    ✓ Node.js · Node v22", row, "  model", "", "  ▲ 2 warnings: AI connection, shell sandbox. Next: omega login", ""].join("\n");
   assert.equal(withoutHostSandboxRow(["doctor"], two), ["  core", "    ✓ Node.js · Node v22", "  model", "", "  ▲ 1 warning: AI connection. Next: omega login", ""].join("\n"));
   assert.equal(withoutHostSandboxRow(["doctor", "--fix"], [row, "", "  ▲ 1 warning: shell sandbox.", ""].join("\n")), ["", "  ✓ all good", ""].join("\n"));
+  // A found key not checked with its vendor: the footer is the CLI's unverified-key line, not "all good".
+  const key = "    ✓ AI connection · key found: anthropic, not checked with anthropic. Check it: omega provider check anthropic/claude-sonnet-4-6 --live";
+  assert.equal(
+    withoutHostSandboxRow(["doctor", "--fix"], [key, row, "", "  ▲ 1 warning: shell sandbox.", ""].join("\n")),
+    [key, "", "  ✓ local checks passed (API key unverified — run `omega doctor --online` to verify)", ""].join("\n")
+  );
   const json = { protocol: "omega-doctor-report/v1", ok: true, summary: { ok: 9, warn: 2, fail: 0 }, checks: [{ id: "node", status: "ok" }, { id: "host-sandbox", status: "warn" }] };
   assert.deepEqual(JSON.parse(withoutHostSandboxRow(["doctor", "--json"], JSON.stringify(json))), { ...json, summary: { ok: 9, warn: 1, fail: 0 }, checks: [{ id: "node", status: "ok" }] });
   // A host that confines prints no row: the output is unchanged, as is every other command's.

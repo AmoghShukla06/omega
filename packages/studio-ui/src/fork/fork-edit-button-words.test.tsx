@@ -1,5 +1,5 @@
 // The node panel's edit action forks: it starts a new version of the turn and never changes the run it came from. Its
-// button says so, "Edit output and fork", as the README's Time travel names it (OME-154, JOURNEY-STUDIO step 3).
+// button says so, "Edit output and fork", as the README's Time travel names it (JOURNEY-STUDIO step 3).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { StudioCheckpoint, StudioGraphDocument, StudioRunView } from "@omega/studio-protocol/client";

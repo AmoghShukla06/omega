@@ -62,7 +62,7 @@ every payload equals LangGraph's. The `values`, `custom`, `events` and `tasks` p
 | `update_state(as_node=<undeclared>)` | 400, as langgraph-api 0.18.4 answers (`Node <name> does not exist`); the detail here is the fixed `Node does not exist`: the name is not echoed, which differs from the reference by design (row `threads.update_state[unknown-node]` checks the status and that the name is absent) | fixed (422 `Unprocessable Entity`) |
 | `copy` | a new thread | pass |
 | `join_stream` | stored `values`, `studio.replayed`, then live `values` from a run started on the same thread | pass; both Python client flavors exercise the default `run_modes` selection, and `thread-join.mjs` covers explicit JavaScript SDK modes and resume |
-| `stream` (thread-stream protocol, SSE) | `run.start` over `POST /threads/{id}/commands`, then `values` events over `POST /threads/{id}/stream/events` | fixed (404: the routes were absent). The full v3 contract, for this client and `@langchain/langgraph-sdk`, over SSE and over WebSocket (OME-1063), is `src/serve/langgraph-sdk-v3.integration.test.ts` |
+| `stream` (thread-stream protocol, SSE) | `run.start` over `POST /threads/{id}/commands`, then `values` events over `POST /threads/{id}/stream/events` | fixed (404: the routes were absent). The full v3 contract, for this client and `@langchain/langgraph-sdk`, over SSE and over WebSocket, is `src/serve/langgraph-sdk-v3.integration.test.ts` |
 | `prune` (`delete`) | `{pruned_count}` | pass |
 | `prune(strategy="keep_latest")` | 422 | refused by design: `delete` only (README, Fidelity limits; `mounts/langgraph/translate.ts:418`) |
 | `delete` | 204, then 404 | pass |

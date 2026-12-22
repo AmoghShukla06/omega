@@ -1,4 +1,4 @@
-// OME-57, walk-lead's depui grade (deployment step 10): under a real omega serve that a deploy stamped (OMEGA_DEPLOY_NAME walk,
+// walk-lead's depui grade (deployment step 10): under a real omega serve that a deploy stamped (OMEGA_DEPLOY_NAME walk,
 // OMEGA_DEPLOY_REVISION 3), the Deploy sheet names the deployment and live revision it is served by, its "Reading deployment
 // target." line goes once the page has read the server, and the Deployments sheet's Refresh reads the rows again: a record is live,
 // then a stop is written to its record while the sheet is open, and Refresh shows it stopped, by the deployment token. Chromium at
@@ -61,7 +61,7 @@ async function fits(page: Page, width: number): Promise<void> {
   expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
 }
 
-describe("OME-57 the Deploy and Deployments sheets under a stamped omega serve", () => {
+describe("the Deploy and Deployments sheets under a stamped omega serve", () => {
   let serve: ChildProcess | undefined;
   let url = "";
   let token = "";

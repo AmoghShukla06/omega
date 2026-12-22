@@ -35,14 +35,27 @@ export function textOf(content: unknown): string {
   return "";
 }
 
+function isInlineReminderMessage(message: { role?: string; content?: unknown }): boolean {
+  if (message.role !== "user") return false;
+  const text = textOf(message.content).trim();
+  return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+}
+
 /** The last user message of a request. */
 export function lastUser(request: SeenRequest): string {
-  const users = request.messages.filter((message) => message.role === "user");
+  const users = request.messages.filter((message) => message.role === "user" && !isInlineReminderMessage(message));
   return textOf(users.at(-1)?.content);
 }
 
 function nextStep(request: SeenRequest, plans: Record<string, readonly Step[]>): Step {
-  const at = request.messages.map((message) => message.role).lastIndexOf("user");
+  let at = -1;
+  for (let i = request.messages.length - 1; i >= 0; i -= 1) {
+    const message = request.messages[i]!;
+    if (message.role === "user" && !isInlineReminderMessage(message)) {
+      at = i;
+      break;
+    }
+  }
   const done = request.messages.slice(at + 1).filter((message) => message.role === "tool").length;
   const prompt = lastUser(request);
   const plan = Object.entries(plans).find(([key]) => prompt.includes(key))?.[1] ?? [];

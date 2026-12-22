@@ -44,7 +44,7 @@ describe("SQLite: only the store's own tombstone audit entries are exempt from a
       const carrier = { id: "memop_carrier", kind: "snapshot.create", createdAt: "2026-03-01T00:00:00.000Z", after: { operations: [await forgedEntry(record)] } } as unknown as MemoryOperation;
       const bundle = await raw.exportSnapshot();
       await raw.restoreSnapshot(createMemorySnapshotBundle({ ...bundle, operations: [carrier] }), { replaceOperations: true, actor: admin.actor });
-      // OME-69 v3.8 fold: the carrier is an entry a replaceOperations restore carried into a store that held a log (writer F's store-held set,
+      // v3.8 fold: the carrier is an entry a replaceOperations restore carried into a store that held a log (writer F's store-held set,
       // 0537f419 V4, f3235d83 ruling 2) and it places no record (0537f419 V5 + fi-sec t51231 ruling): unattributable, so the erase counts it
       // (verified:false) and leaves it byte-identical; the marked entry nested in it is never exempt. Before the fold the erase rewrote it.
       const carried = JSON.stringify((await raw.listOperations()).find((op) => op.id === "memop_carrier"));

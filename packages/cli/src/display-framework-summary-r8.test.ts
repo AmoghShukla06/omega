@@ -1,4 +1,4 @@
-// OME-50 r8 item 3 (lens r7 P2-3): framework-command.ts verifiedFrameworkReceiptStatus builds the receipt summary by
+// r8 item 3 (lens r7 P2-3): framework-command.ts verifiedFrameworkReceiptStatus builds the receipt summary by
 // splitting the masked message, keeping two lines and joining them with a space, after the last mask. A registered
 // value holding a space that a receipt error carries with an LF for that space, after an OSC that itself holds an LF:
 // REL 2be5f942 counted three lines (the OSC's LF too) and masked the joined text whole; 0f2948fc's normalisation
@@ -98,7 +98,7 @@ const VARIANTS: ReadonlyArray<readonly [string, (a: string, b: string) => string
   ["C1 OSC with LF", (a, b) => `bad ref \u009d0;x\nx\u009c${a}\n${b} is not a list`]
 ];
 
-describe("OME-50 r8 P2-3: the framework receipt summary masks the joined lines", () => {
+describe("r8 P2-3: the framework receipt summary masks the joined lines", () => {
   for (const [name, message] of VARIANTS) {
     it(`${name}: shows no piece of a registered value held with an LF for its space`, async () => {
       const shown: string[] = [];

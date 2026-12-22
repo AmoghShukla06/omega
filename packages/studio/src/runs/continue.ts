@@ -503,7 +503,7 @@ export async function assertNativeHeadForContinue(
 }
 
 /**
- * Shared native-head anchor check for bridged LangGraph resume / decision / approval / batch routes (OME-676):
+ * Shared native-head anchor check for bridged LangGraph resume / decision / approval / batch routes:
  * when the entry advertises `bridgePendingInterrupts: "head-v1"` and offers `readBridgePendingInterrupts`,
  * verify that the native thread's current checkpointId still matches the recorded native head and that every
  * expected LangGraph interrupt id is still pending. Stale anchors or unreadable heads are rejected with 409.

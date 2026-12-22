@@ -1,4 +1,4 @@
-// OME-72 round 5: a handle ask whose collect call ends in failure links the asked run with the collected outcome.
+// round 5: a handle ask whose collect call ends in failure links the asked run with the collected outcome.
 // The sending call keeps its historical outcome; the forward link (trace tree and trace askedRuns) reads "failed",
 // even though the failed collect result carries no run ID of its own.
 import { afterEach, expect, it } from "vitest";

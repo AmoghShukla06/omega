@@ -12,7 +12,7 @@
    above the fields where the sticky bar cannot cover it). */
 .fork-actions, .state-form-step { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .fork-refusal { margin: 0; font-size: 14px; }
-/* A refusal with its way on (OME-40 step 7: the takeover's Can't fork here, History's Finished point): a notice box set
+/* A refusal with its way on (step 7: the takeover's Can't fork here, History's Finished point): a notice box set
    apart from the body text, its link inside it, wrapping at 390. */
 .fork-notice { margin: 0; padding: 10px 12px; border: 1px solid var(--warning-line, var(--warning)); border-radius: var(--radius); background: var(--warning-soft); color: var(--text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .run-tree-relation { color: var(--muted); font-size: 12px; margin-right: 4px; }

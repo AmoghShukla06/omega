@@ -1,4 +1,4 @@
-// OME-1160: the project memory routes in the document (openapi-memory-project.ts), the typed client and the shape suite's
+// the project memory routes in the document (openapi-memory-project.ts), the typed client and the shape suite's
 // pass agree with the DTOs of src/memory-project.ts. Deterministic fixtures: synthetic records, a stubbed fetch and call.
 import { describe, expect, it, vi } from "vitest";
 import { StudioClient, type StudioClientOptions } from "../client/client.js";
@@ -28,7 +28,7 @@ const erased: StudioProjectMemoryErased = { erased: 1, verified: 1, receipts: [{
   auditContentResidual: false, physicalResidual: false, tombstonesErased: 0, verified: true, setErase: true
 }] };
 
-describe("project memory operations (OME-1160)", () => {
+describe("project memory operations", () => {
   it("declares the three routes with their statuses; the erase is keyed like createRunMemory", () => {
     const byId = Object.fromEntries(STUDIO_OPERATIONS.map((operation) => [operation.operationId, operation]));
     expect(STUDIO_MEMORY_PROJECT_OPERATIONS.map((operation) => `${operation.method} ${operation.path} ${operation.operationId}`)).toEqual([
@@ -105,7 +105,7 @@ describe("project memory operations (OME-1160)", () => {
   });
 });
 
-describe("StudioClient project memory (OME-1160)", () => {
+describe("StudioClient project memory", () => {
   const response = (body: object) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   function setup() {
     const fetch = vi.fn<NonNullable<StudioClientOptions["fetch"]>>(async () => response({}));
@@ -141,7 +141,7 @@ describe("StudioClient project memory (OME-1160)", () => {
   });
 });
 
-describe("shape suite pass over the project memory routes (OME-1160)", () => {
+describe("shape suite pass over the project memory routes", () => {
   type Sent = Parameters<StudioShapeCall>[2];
   const stub = (status: (method: string, path: string) => number) => {
     const calls: Array<{ method: string; path: string; body: NonNullable<Sent>["body"] }> = [];
@@ -175,7 +175,7 @@ describe("shape suite pass over the project memory routes (OME-1160)", () => {
 });
 
 // The record's own kind (MemoryRecord.kind) on both memory routes: memoryKind, optional, one of the five MemoryKind values.
-describe("memoryKind on the project records and the run memory list (OME-1160)", () => {
+describe("memoryKind on the project records and the run memory list", () => {
   const memoryKinds = ["working", "episodic", "semantic", "procedural", "preference"];
   const runRecord = { id: "mem_run_1", scope: "session", content: "Synthetic run note.", tags: [], createdAt: "2026-11-29T12:00:02.000Z" };
 

@@ -10,7 +10,7 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, Message, ModelProvider } from "./types.js";
 
-// OME-51 finding 1: a failed attempt must not be re-queued when a side-effecting tool (no
+// finding 1: a failed attempt must not be re-queued when a side-effecting tool (no
 // `readOnly: true` annotation) ran in that attempt but its result is not covered by a turn
 // checkpoint the attempt saved. Here the unsaved window comes from a `pause_turn` continuation:
 // the assistant-only draft turn sets containsUncheckedDraft, so the later tool turn is never

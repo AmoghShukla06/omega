@@ -1,4 +1,4 @@
-// OME-531: a complete (uncut) text that ends in a 1- or 2-character start of a remembered value keeps those characters.
+// a complete (uncut) text that ends in a 1- or 2-character start of a remembered value keeps those characters.
 // displayText masks a trailing start of a registered or remembered value from DISPLAY_CUT_PREFIX_MIN (3) characters; the
 // output mask stream's end rule (output-mask-stream.ts flush) masks any start after a non-letter, so a deploy token that
 // begins with "a" turned "thread_a" into "thread_[redacted]" (1 random UUID in 16: the intermittent
@@ -36,7 +36,7 @@ describe("a complete text's short trailing start of a remembered value", () => {
     expect(displayText(`id ${TOKEN}a`, { remembered: [TOKEN] })).not.toContain(TOKEN.slice(0, 3));
   });
   it("prints the thread id of a cron run when the deployment token starts with the id's last character", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome531-")); directories.push(dir);
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref531-")); directories.push(dir);
     const tokenFile = path.join(dir, "token"); await writeFile(tokenFile, `${TOKEN}\n`, { mode: 0o600 });
     const server = createServer((req, res) => {
       req.resume();

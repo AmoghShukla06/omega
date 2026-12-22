@@ -284,7 +284,7 @@ export function traceTreeRows(tree: StudioTraceTree, title: (nodeId: string) => 
 }
 
 /**
- * The turn's tool calls as the server counted them, saying which did not run (OME-842: a call answered with an
+ * The turn's tool calls as the server counted them, saying which did not run (a call answered with an
  * instruction, or one the turn stopped under before it ran): "1 tool call (not run)", "3 tool calls (1 not run)".
  */
 function toolCallWords(tree: StudioTraceTree): string | undefined {

@@ -1,4 +1,4 @@
-// OME-1286: malformed langgraph.json in importedLangGraphAuth must name the file and never quote its content.
+// malformed langgraph.json in importedLangGraphAuth must name the file and never quote its content.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

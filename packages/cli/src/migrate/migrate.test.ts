@@ -27,6 +27,10 @@ function stripAnsi(s: string): string {
   return s.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
 }
 
+function expectRowsWithin(frame: string, columns: number): void {
+  for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(columns);
+}
+
 describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrate`)", () => {
   const dirs: string[] = [];
 
@@ -303,5 +307,17 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
     expect(frame).toContain("READ-ONLY source files");
     expect(frame).toContain("OMEGA.md");
     expect(frame).toContain(".omega/mcp.json");
+    for (const columns of [20, 16]) {
+      const narrow = stripAnsi(
+        render(
+          createElement(MigrateWizardOverlay, {
+            theme: DESIGNER_TUI_THEMES["future-agi"],
+            plan,
+            columns
+          })
+        ).lastFrame() ?? ""
+      );
+      expectRowsWithin(narrow, columns);
+    }
   });
 });

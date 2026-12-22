@@ -334,7 +334,7 @@ export function agentRun(
   });
 }
 
-// ---- walk evaluations (OME-1255) --------------------------------------------------------------------
+// ---- walk evaluations --------------------------------------------------------------------
 
 /** How long `omega evaluators add` may run before timing out. */
 export const WALK_EVALUATOR_ADD_TIMEOUT_S = 60;

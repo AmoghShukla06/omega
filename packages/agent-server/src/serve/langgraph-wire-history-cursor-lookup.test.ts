@@ -1,4 +1,4 @@
-// OME-330 WA33: how a wire history page after a bridge cursor finds the cursor's native checkpoint (mounts/langgraph/README.md):
+// WA33: how a wire history page after a bridge cursor finds the cursor's native checkpoint (mounts/langgraph/README.md):
 // the lookup is the request's own POST history read and decision, finds the cursor by its Omega id among the newest 1800 Studio rows,
 // and ends early, with the same page, when a checkpoint read shows the cursor's native is not that of any row the page lists.
 import { canonicalJson } from "@omega/core";

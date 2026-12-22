@@ -439,7 +439,7 @@ In the run above, the slugify engineer first asks to run `npm install slugify`. 
 
 <details><summary>Source</summary>
 
-With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1007-1012`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:153-161`, `packages/core/src/personal-tools.ts:1321-1334`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:228-241`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:475-479`, `packages/core/src/personal-tools.ts:586-590`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1791-1798`, `packages/core/src/runtime.ts:10939-10950`).
+With `fullAccess: false` the toolkit keeps each tool's own approval policy (`packages/core/src/agent-toolkit.ts:215-227`). `file_write` asks `on-risk` (`packages/core/src/personal-tools.ts:1016-1021`) and takes `risk: "high"` from the file tools' entry (`packages/core/src/personal-tools.ts:153-161`, `packages/core/src/personal-tools.ts:1330-1343`). `shell` is `risk: "high"` and `on-risk` (`packages/core/src/baseline-bash-tools.ts:228-241`). `file_list` and `file_read` do not ask (`packages/core/src/personal-tools.ts:475-479`, `packages/core/src/personal-tools.ts:586-590`). An `on-risk` call needs approval when its risk is at or above the threshold, `high` by default (`packages/core/src/runtime.ts:1844-1851`, `packages/core/src/runtime.ts:11746-11749`).
 
 </details>
 
@@ -747,7 +747,7 @@ The parts this project leans on are where Omega differs most from other framewor
 > - No live run of this project is recorded; the keyless run is the tested one.
 > - The CI runner stops printed TAP lines, an exit before any test runs, extra tests and edited tests. It does not stop code that games the tests from inside their process. As the project's test shows, a helper passes if it replaces `node:assert`'s functions, or if it registers as many passing tests as the maintainers' file declares and exits before theirs run. So does one that hard-codes each test's answer. Review a model's diff before you trust its pass.
 > - The project expects at most 4 subtasks and one docs subtask that owns `docs`. The fan-out admits the first 4 children and drops the rest, and the docs check covers every page, so a plan shaped otherwise does not verify the feature.
-> - The CI runner and the engineers' checkouts use `LocalSandbox`, which confines the file tools but not what a shell command reads, and confines shell writes only on macOS. For untrusted code, use a Docker sandbox. [Details](../components/sandbox.md#limits)
+> - The CI runner and the engineers' checkouts use `LocalSandbox`, which confines file tools and shell writes (macOS Seatbelt, Linux 5.13+ Landlock) while leaving arbitrary reads unconfined. For untrusted code, use a Docker sandbox. [Details](../components/sandbox.md#limits)
 > - `verified.json` is one JSON file rewritten in place. A crash in the middle of a write leaves it unreadable, and the next run solves every subtask again.
 > - Recall matches a subtask by its goal text and its files. Keep `plan.json` when you resume: a new plan that words a subtask differently gets it solved again.
 > - A run resumes per verified subtask. A subtask in progress when the process dies starts again in a new checkout, `work/<run>/<name>`.

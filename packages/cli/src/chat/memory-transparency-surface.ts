@@ -81,7 +81,7 @@ export interface MemoryTransparencySlashCommandInput {
   readonly projectId: string;
   readonly sessionId: string;
   readonly agentId: string;
-  /** OME-1160 — the chat's `--user`. */
+  /** the chat's `--user`. */
   readonly userId?: string;
   readonly json: boolean;
   readonly io: ChatCommandIo;
@@ -95,7 +95,7 @@ export interface ChatMemoryTransparencyStatusInput {
   readonly projectId: string;
   readonly sessionId: string;
   readonly agentId: string;
-  /** OME-1160 — the chat's `--user`. */
+  /** the chat's `--user`. */
   readonly userId?: string;
 }
 
@@ -459,9 +459,12 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
  * could not read it back. Reporting that as a refusal would tell the user nothing was ever claimed to
  * be saved, when in fact the product's own write path claimed success and then lost the fact.
  */
-function rememberFailureReason(failure: "empty" | "rejected" | "not-durable" | undefined): string {
+function rememberFailureReason(failure: "empty" | "rejected" | "not-durable" | "poison-blocked" | undefined): string {
   if (failure === "not-durable") return "write reported success but the fact is not in the store";
   if (failure === "empty") return "there was nothing to remember";
+  if (failure === "poison-blocked") {
+    return "memory store refused instruction-shaped content; state it as a fact instead (for example, \"prefers pnpm\")";
+  }
   return "memory store rejected the write";
 }
 
@@ -1397,7 +1400,7 @@ function memorySearchStrategyLine(results: readonly MemorySearchResult[]): strin
   if (strategy === undefined) {
     return "";
   }
-  // OME-1160: the ranking in user terms, such as `ranked as a single-answer question (picked from the query's wording)`;
+  // the ranking in user terms, such as `ranked as a single-answer question (picked from the query's wording)`;
   // the `--json` receipt keeps the strategy fields.
   const phrase = memoryRankingPhrase(strategy, "set by the caller");
   return `  \u2502  ${truncateText(oneLine(phrase), 100)}\n`;
@@ -1556,7 +1559,7 @@ function formatRememberReceipt(input: {
     ...(input.masked !== undefined
       ? [`  memory: masked ${input.masked.kinds.join(", ")} in saved fact. ${input.masked.optIn}`]
       : []),
-    input.ctx.userId !== undefined ? `  Scoped to your memory in project ${input.ctx.projectId} (user ${input.ctx.userId}). Use /memory to see everything, /forget to erase (with proof).` : "  Scoped to this project. Use /memory to see everything, /forget to erase (with proof).", // OME-1160: a user's fact
+    input.ctx.userId !== undefined ? `  Scoped to your memory in project ${input.ctx.projectId} (user ${input.ctx.userId}). Use /memory to see everything, /forget to erase (with proof).` : "  Scoped to this project. Use /memory to see everything, /forget to erase (with proof).", // a user's fact
     ""
   ].join("\n");
 }
@@ -2078,7 +2081,7 @@ function relativeTime(iso: string): string {
 }
 
 /**
- * OME-70 (b): the reader chat `/context` lists memory blocks with. It returns the blocks of the chat's project (the
+ * (b): the reader chat `/context` lists memory blocks with. It returns the blocks of the chat's project (the
  * `/memory conflicts` matcher above), or `undefined` when the store has no `listBlocks`: such a store cannot say how
  * many blocks it keeps, so `/context` reports it as not readable instead of as 0 blocks.
  */

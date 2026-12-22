@@ -34,7 +34,7 @@
       "packages/core/src/realtime.ts:5081-5089": [{ "text": "function normalizeRealtimeTransportStatsWindowSize(value: number | undefined): number {", "sha": "d73c1e4399c6" }],
       "packages/core/src/realtime.ts:5184-5221": [{ "text": "function summarizePart(part: ContentPart): JsonObject {", "sha": "a049165602f0" }],
       "packages/core/src/realtime.ts:544-548": [{ "text": "export interface RealtimeRoomLike {", "sha": "ef7808b6c8a4" }],
-      "packages/realtime-adapter/package.json:9-11": [{ "text": "\"bin\": {", "sha": "00c679ab0bc2" }],
+      "packages/realtime-adapter/package.json:12-14": [{ "text": "\"bin\": {", "sha": "00c679ab0bc2" }],
       "packages/realtime-adapter/src/capability-evidence.ts:90-108": [{ "text": "export async function realtimeCapabilityEvidenceGates(", "sha": "3ddbbb4e839b" }],
       "packages/realtime-adapter/src/cli.ts:80": [{ "text": "const exitCode = result.ready || hasFlag(commandArgs, \"--allow-failed\") ? 0 : 1;", "sha": "ff4039e9018f" }],
       "packages/realtime-adapter/src/index.ts:1832-1851": [{ "text": "function redactRealtimeConformanceSecrets(value: unknown, forbiddenSubstrings: readonly string[], path: readonly string[] = []): unknown {", "sha": "54296ff37272" }],

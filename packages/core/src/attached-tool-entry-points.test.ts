@@ -109,7 +109,7 @@ const ATTACHES_NOTHING: Record<string, string> = {
   ForgeNoTestsError: "an error a forge fails with",
   isForgeFailureError: "a predicate",
   forgeNotAdoptedReason: "reads why a forge adopted nothing",
-  normaliseForgedToolName: "normalises a model-written tool name (OME-1236); attaches nothing",
+  normaliseForgedToolName: "normalises a model-written tool name; attaches nothing",
   FORGED_TOOL_NAME_MAX: "a constant",
   isUntestedForgeStub: "a predicate (the stub is never attached)",
   UNTESTED_FORGE_STUB_CODE: "a constant"

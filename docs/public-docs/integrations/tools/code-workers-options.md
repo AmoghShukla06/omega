@@ -994,7 +994,7 @@ trimmed: 10 evidence protocols, 1 release gates
 `omega code-worker chat` and `repl` confine the shell by default, and `chat` also checks each final answer:
 
 - **A skeptic checks each final answer of `chat`.** It can trigger `--adversarial-verify-retries` regular repairs (default 2) plus up to two more attempts on refutation. Set the retry budget to `0` for one check. A still-refuted answer has a `refuted` receipt and a `Verification: refuted.` line. `--no-adversarial-verify` turns off the skeptic. Saved interactive `repl` and `continue` turns skip it by default; turns with `--no-save-interactive-session` can show the same caveat.
-- **The shell is confined.** `--confine-shell auto` (the default) keeps a command's writes in the sandbox root where the host supports it (macOS); `required` refuses a command where it does not, and `off` runs commands unconfined. Without the flag, `OMEGA_SHELL_CONFINEMENT` sets the mode.
+- **The shell is confined.** `--confine-shell auto` (the default) keeps a command's writes in the sandbox root where the host supports it (macOS Seatbelt or Linux 5.13+ Landlock); `required` refuses a command where it does not, and `off` runs commands unconfined. Without the flag, `OMEGA_SHELL_CONFINEMENT` sets the mode.
 
 <details><summary>Source</summary>
 

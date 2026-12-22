@@ -197,7 +197,7 @@ export async function main(baseUrl = "http://127.0.0.1:8080", audio = new Uint8A
 
 <details><summary>Source</summary>
 
-The turn's events carry the id at `packages/core/src/speech.ts:852-855`, and the session snapshot at `packages/core/src/speech.ts:449-451`. A run calls only `transcribe` (`packages/core/src/runtime.ts:9593-9625`). The CLI's check is `packages/cli/src/serve-speech-provider.ts:89-97`.
+The turn's events carry the id at `packages/core/src/speech.ts:852-855`, and the session snapshot at `packages/core/src/speech.ts:449-451`. A run calls only `transcribe` (`packages/core/src/runtime.ts:10004-10036`). The CLI's check is `packages/cli/src/serve-speech-provider.ts:89-97`.
 
 </details>
 
@@ -817,8 +817,8 @@ A provider's `transcribeStream(input)` takes this input: the buffered wrapper's,
 | --- | --- | --- | --- | --- |
 | `audio` | `Uint8Array` \| `ArrayBuffer` \| `Blob` | No | — | — |
 | `audioStream` | `AsyncIterable<OmegaSpeechAudioInput>` | No | — | — |
-| `model` | `string` | No | — | The transcription model for this request. When absent, the provider's `transcribeModel`. |
 | `signal` | `AbortSignal` | No | — | Aborts the request when it fires. |
+| `model` | `string` | No | — | The transcription model for this request. When absent, the provider's `transcribeModel`. |
 | `prompt` | `string` | No | — | Text that guides the transcription, such as names or terms the audio contains. |
 | `filename` | `string` | No | — | The file name sent with the audio; its extension can tell the service the format. The OpenAI-compatible provider uses `audio.wav` when absent. |
 | `mimeType` | `string` | No | — | The audio's media type, used when `audio` is raw bytes. The OpenAI-compatible provider uses `audio/wav` when absent. |

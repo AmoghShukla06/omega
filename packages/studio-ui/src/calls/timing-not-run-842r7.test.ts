@@ -1,4 +1,4 @@
-// OME-842 round 7 (blind grade r3, s7 Timing): the Timing header said "1 tool call" beside the one tool row, which read
+// round 7 (blind grade r3, s7 Timing): the Timing header said "1 tool call" beside the one tool row, which read
 // "Not run" (the reviewer answered it with an instruction, so it did not run). The header still counts the call the server
 // counted, and says when it, or some of them, did not run: "1 tool call (not run)", "3 tool calls (1 not run)".
 // Deterministic fixtures only: no server and no model.

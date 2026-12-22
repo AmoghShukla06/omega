@@ -1,11 +1,20 @@
-import { useLiveState } from "./live-state.js";
+import { useRef, useSyncExternalStore } from "react";
 import type { CollapsedPaste } from "./paste-collapse.js";
 
-interface ComposerDraft {
+export interface ComposerDraft {
   readonly text: string;
   readonly held?: string | undefined;
   readonly boundary?: string | undefined;
   readonly pastes: readonly CollapsedPaste[];
+}
+
+export interface UseComposerDraftOptions {
+  /**
+   * When false (ChatApp default), mutations update external subscribers (Composer & OverlayStrayDraft)
+   * without re-rendering the caller component on every keystroke. Defaults to true for standalone callers.
+   */
+  readonly subscribeToPaint?: boolean;
+  readonly initialText?: string;
 }
 
 function joined(held: string | undefined, text: string): string {
@@ -14,16 +23,57 @@ function joined(held: string | undefined, text: string): string {
   return `${held}${/\s$/.test(held) || /^\s/.test(text) ? "" : "\n"}${text}`;
 }
 
-/** One synchronous owner for visible input, suspended prose and its paste payloads.
- * Rendering reads only text; consumers read the whole draft. Taking a command restores
- * held text BEFORE command effects run, so synchronous and async producers both append
- * to the same draft. There is no post-submit write that can overwrite those effects.
- */
-export function useComposerDraft() {
-  const [painted, write, read] = useLiveState<ComposerDraft>({ text: "", pastes: [] });
-  const text = (): string => { const value = read(); return joined(value.held, value.text); };
+export function useComposerDraft(options: UseComposerDraftOptions = {}) {
+  const subscribeToPaint = options.subscribeToPaint !== false;
+  const storeRef = useRef<{
+    draft: ComposerDraft;
+    listeners: Set<() => void>;
+    paintedText: string;
+    fullText: string;
+  }>(undefined);
+  if (storeRef.current === undefined) {
+    const seededText = options.initialText ?? "";
+    storeRef.current = {
+      draft: { text: seededText, pastes: [] },
+      listeners: new Set(),
+      paintedText: seededText,
+      fullText: seededText,
+    };
+  }
+  const store = storeRef.current;
+
+  const subscribe = (listener: () => void): (() => void) => {
+    store.listeners.add(listener);
+    return () => {
+      store.listeners.delete(listener);
+    };
+  };
+  const noopSubscribe = (): (() => void) => () => {};
+
+  const write = (next: ComposerDraft): void => {
+    const prevText = store.paintedText;
+    const prevFull = store.fullText;
+    store.draft = next;
+    store.paintedText = next.text;
+    store.fullText = joined(next.held, next.text);
+    if (prevText !== store.paintedText || prevFull !== store.fullText || next.held !== undefined) {
+      for (const listener of store.listeners) {
+        listener();
+      }
+    }
+  };
+
+  const paintedText = useSyncExternalStore(
+    subscribeToPaint ? subscribe : noopSubscribe,
+    () => store.paintedText,
+  );
+
+  const read = (): string => store.fullText;
+  const getPaintedText = (): string => store.paintedText;
+  const hasNonWhitespace = (): boolean => store.fullText.trim().length > 0;
+
   const edit = (next: string): void => {
-    const value = read();
+    const value = store.draft;
     const boundary = value.held ?? value.boundary;
     if (boundary && next.startsWith(boundary + "/")) {
       write({ text: next.slice(boundary.length), held: boundary, pastes: value.pastes });
@@ -31,37 +81,77 @@ export function useComposerDraft() {
       write({ ...value, text: next, boundary: value.held === undefined && next === boundary ? boundary : undefined });
     }
   };
+
   const replace = (next: string | ((previous: string) => string)): void => {
-    const value = read();
-    // Updaters already consume the whole draft. Direct replacements (history, palette,
-    // async controller staging) replace the editable part, never the suspended part.
-    const merged = typeof next === "function" ? next(text()) : value.held && next.startsWith(value.held) ? next : joined(value.held, next);
+    const value = store.draft;
+    const merged =
+      typeof next === "function"
+        ? next(read())
+        : value.held && next.startsWith(value.held)
+          ? next
+          : joined(value.held, next);
     write({ text: merged, pastes: value.pastes });
   };
+
+  const apiRef = useRef<{
+    subscribe: (listener: () => void) => () => void;
+    getPaintedText: () => string;
+    hasNonWhitespace: () => boolean;
+    read: () => string;
+    editable: () => string;
+    edit: (next: string) => void;
+    replace: (next: string | ((previous: string) => string)) => void;
+    clear: () => void;
+    capture: (chunk: string) => void;
+    stageCommand: (line: string) => void;
+    take: (next: string) => string;
+    pastes: () => readonly CollapsedPaste[];
+    setPastes: (pastes: readonly CollapsedPaste[]) => void;
+    retainCurrentPastes: () => void;
+  }>(undefined);
+  if (apiRef.current === undefined) {
+    apiRef.current = {
+      subscribe,
+      getPaintedText,
+      hasNonWhitespace,
+      read,
+      editable: (): string => store.draft.text,
+      edit,
+      replace,
+      clear: (): void => write({ text: "", pastes: [] }),
+      capture: (chunk: string): void => {
+        const next = read() + chunk;
+        write({ text: next, boundary: next, pastes: store.draft.pastes });
+      },
+      stageCommand: (line: string): void => {
+        const draft = read();
+        const held = draft.endsWith(line) ? draft.slice(0, -line.length) : draft;
+        write({ text: line, held, pastes: store.draft.pastes });
+      },
+      take: (next: string): string => {
+        edit(next);
+        const value = store.draft;
+        write({ text: value.held ?? "", boundary: value.held, pastes: value.pastes });
+        return value.text;
+      },
+      pastes: (): readonly CollapsedPaste[] => store.draft.pastes,
+      setPastes: (pastes: readonly CollapsedPaste[]): void => {
+        store.draft = { ...store.draft, pastes };
+      },
+      retainCurrentPastes: (): void => {
+        const current = read();
+        store.draft = {
+          ...store.draft,
+          pastes: store.draft.pastes.filter((paste) => current.includes(paste.placeholder)),
+        };
+      },
+    };
+  }
+
   return {
-    value: painted.text,
-    read: text,
-    editable: (): string => read().text,
-    edit,
-    replace,
-    clear: (): void => write({ text: "", pastes: [] }),
-    capture: (chunk: string): void => {
-      const next = text() + chunk;
-      write({ text: next, boundary: next, pastes: read().pastes });
-    },
-    stageCommand: (line: string): void => {
-      const draft = text();
-      const held = draft.endsWith(line) ? draft.slice(0, -line.length) : draft;
-      write({ text: line, held, pastes: read().pastes });
-    },
-    take: (next: string): string => {
-      edit(next);
-      const value = read();
-      write({ text: value.held ?? "", boundary: value.held, pastes: value.pastes });
-      return value.text;
-    },
-    pastes: (): readonly CollapsedPaste[] => read().pastes,
-    setPastes: (pastes: readonly CollapsedPaste[]): void => write({ ...read(), pastes }),
-    retainCurrentPastes: (): void => write({ ...read(), pastes: read().pastes.filter(paste => text().includes(paste.placeholder)) }),
+    ...apiRef.current,
+    value: paintedText,
   };
 }
+
+export type ComposerDraftController = ReturnType<typeof useComposerDraft>;

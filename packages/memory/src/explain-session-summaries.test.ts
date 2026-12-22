@@ -20,7 +20,7 @@ async function store(): Promise<InMemoryMemoryStore> {
 }
 
 function query(retrieval: MemoryRetrievalPolicy): MemoryQuery {
-  return { text: "What did we talk about?", scopes: ["workspace"], workspaceId: "w", ownerId: "ada", retrieval }; // OME-989: a recap row needs an exact owner
+  return { text: "What did we talk about?", scopes: ["workspace"], workspaceId: "w", ownerId: "ada", retrieval }; // a recap row needs an exact owner
 }
 
 describe("explain and search agree on sessionSummaries", () => {

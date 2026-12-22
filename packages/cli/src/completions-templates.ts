@@ -125,6 +125,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "doctor", summary: "diagnose your environment", flags: [
       { name: "--fix", summary: "apply safe fixes" },
+      { name: "--online", summary: "verify configured provider API keys online" },
       { name: "--server", summary: "check a Studio server instead of this machine" },
       { name: "--token-file", summary: "file holding the server's bearer token" },
       { name: "--timeout", summary: "seconds for the reachability check, then for the route probes" },
@@ -256,6 +257,15 @@ export const COMPLETION_SPEC: CompletionSpec = {
     { name: "framework", summary: "bundle and check framework apps", aliases: ["frameworks"] },
     { name: "prototype", summary: "no-UI prototype readiness", aliases: ["prototypes"] },
     { name: "first-run", summary: "first-run setup status and evidence", aliases: ["firstrun"] },
+    { name: "ide", summary: "connect to a running editor or run ACP", subcommands: [
+      { name: "status", summary: "show editor bridge status and active context" },
+      { name: "connect", summary: "connect to a running local editor bridge" },
+      { name: "context", summary: "read active file, selection, and diagnostics" },
+      { name: "diff", summary: "open an inline diff review in the connected editor" },
+      { name: "disconnect", summary: "disconnect the saved editor bridge descriptor" },
+      { name: "acp", summary: "start the ACP stdio server" }
+    ] },
+    { name: "acp", summary: "start the bundled Agent Client Protocol stdio server" },
     { name: "plugins", summary: "third-party plugins (declared, sandboxed)", aliases: ["plugin"], subcommands: [
       { name: "list", summary: "list installed plugins" },
       { name: "add", summary: "install a plugin from a manifest directory" },
@@ -334,9 +344,10 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "search", summary: "assistants that match a name or metadata, sorted and paged" },
       { name: "count", summary: "how many assistants match" }
     ] },
-    { name: "team", summary: "an entry's team of agents on a Studio server", subcommands: [
+    { name: "team", summary: "team of agents on a Studio or Omega server", subcommands: [
       { name: "add", summary: "put an agent the entry carries on its team" },
-      { name: "list", summary: "the agents an entry carries and whether each is on its team" }
+      { name: "list", summary: "the agents an entry carries and whether each is on its team" },
+      { name: "stop-reply", summary: "stop one agent reply while it is still answering" }
     ] },
     { name: "prices", summary: "Studio model prices", subcommands: [
       { name: "list", summary: "model prices Studio uses, built in and yours" },
@@ -357,9 +368,6 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "list", summary: "approvals on the Studio server, pending by default, a page at a time" },
       { name: "get", summary: "one approval: what it asks, its risk, the decisions it takes and who may decide" },
       { name: "decide", summary: "approve, deny, edit, respond, answer or continue one approval" }
-    ] },
-    { name: "team", summary: "agent-team rooms on your Omega server", subcommands: [
-      { name: "stop-reply", summary: "stop one agent's reply while it is still answering" }
     ] },
     { name: "profiles", summary: "local named profiles and connection metadata", subcommands: [
       { name: "list", summary: "profiles and the active marker" },
@@ -382,6 +390,17 @@ export const COMPLETION_SPEC: CompletionSpec = {
       { name: "stop", summary: "stop an Omega-owned sandbox" }
     ] },
     { name: "export", summary: "export a workspace agent as a runnable project" },
+    { name: "credits", summary: "view account credit balance and usage" },
+    { name: "evolve", summary: "inspect and apply harness evolution proposals" },
+    { name: "experiments", summary: "run and inspect Studio experiments" },
+    { name: "features", summary: "list and toggle feature flags", aliases: ["feature"] },
+    { name: "fleet", summary: "manage deployed agent fleets" },
+    { name: "logout", summary: "sign out and clear stored credentials" },
+    { name: "migrate", summary: "migrate local Omega user data" },
+    { name: "subscribe", summary: "manage subscription plans" },
+    { name: "telemetry", summary: "inspect or configure CLI telemetry" },
+    { name: "theme", summary: "select the terminal color theme" },
+    { name: "whoami", summary: "show the active authenticated identity" },
     { name: "channels", summary: "chat channel app manifests (Slack, Teams)" },
     { name: "attribute", summary: "attribution analysis" },
     { name: "gaia", summary: "GAIA benchmark" },

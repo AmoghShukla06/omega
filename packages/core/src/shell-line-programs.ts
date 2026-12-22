@@ -37,8 +37,8 @@ export const CODE_VARIABLES = /^(?:PS[0-4]|BASH_ENV|PROMPT_COMMAND|SHELLOPTS|BAS
  * one on a command (`GIT_PAGER=… git log`, `env EDITOR=… git commit`, `export …`) is asked about: the
  * program it names runs when the command decides to, never as the line's own program word.
  */
-export const LAUNCHER_VARIABLES = /^(?:EDITOR|VISUAL|PAGER|MANPAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE|GIT_\w*)$/;
-const LAUNCHER_NAME = String.raw`(?:EDITOR|VISUAL|PAGER|MANPAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE|GIT_\w*)`;
+export const LAUNCHER_VARIABLES = /^(?:EDITOR|VISUAL|PAGER|MANPAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE|RIPGREP_CONFIG_PATH|GIT_\w*)$/;
+const LAUNCHER_NAME = String.raw`(?:EDITOR|VISUAL|PAGER|MANPAGER|SSH_ASKPASS|LESSOPEN|LESSCLOSE|RIPGREP_CONFIG_PATH|GIT_\w*)`;
 /**
  * The same variables SET anywhere in a line's text: `NAME=`/`NAME+=` after a word boundary a shell
  * would split on, or named by a declaration (`export NAME`, `declare -x NAME=…`). An assignment shape,

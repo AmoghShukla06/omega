@@ -26,6 +26,7 @@ import {
   type CodeBlock
 } from "../code-blocks.js";
 import type { TuiMessage, TuiRole } from "./types.js";
+import { summarizeToolProgressGroup } from "./tool-progress.js";
 
 // ---------------------------------------------------------------------------
 // Entries — what `/copy <n>` addresses and the pager numbers.
@@ -65,7 +66,8 @@ function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
 /** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */
 function toolTitle(message: TuiMessage): string {
   if (message.toolGroup !== undefined && message.toolGroup.length > 0) {
-    return `tool ✓ Explored · ${message.toolGroup.length} tools`;
+    const grp = summarizeToolProgressGroup(message.toolGroup);
+    return `tool ✓ ${grp.title} · ${message.toolGroup.length} tools`;
   }
   const tool = message.tool;
   if (tool === undefined) {
@@ -91,7 +93,7 @@ export function buildTranscriptEntries(
   live: readonly TuiMessage[],
   durable: readonly TuiMessage[] | undefined
 ): TranscriptSource {
-  // OME-1102 — a restored `/compact` summary row is part of the record but not a turn: it takes no
+  // a restored `/compact` summary row is part of the record but not a turn: it takes no
   // part in the turn alignment and is listed under its own label with the stored summary text.
   const durableRows = (durable ?? []).filter((m) => m.compactionSummary !== undefined || m.role === "user" || m.role === "assistant");
   const recordTurns = durableRows.filter((m) => m.compactionSummary === undefined);

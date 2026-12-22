@@ -1,4 +1,4 @@
-// A Wait or Approval step's answer is never edited (OME-154, JOURNEY-STUDIO S6): where Edit would be, the node panel
+// A Wait or Approval step's answer is never edited (JOURNEY-STUDIO S6): where Edit would be, the node panel
 // and the step panel say why in a short line that is not a button, and every refusal names the step's kind as the map
 // does ("Wait", "Approval"; graph/node-words.ts), never "Decisions" (the map's Decision node "Which lane?" CAN be edited).
 // The support-desk Order router: check (tool) -> lane (decision "Which lane?") -> review (wait "Ask a person") -> sync.

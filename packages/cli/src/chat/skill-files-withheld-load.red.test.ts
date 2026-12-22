@@ -1,5 +1,5 @@
 /**
- * `load_skill` naming a project skill in a folder that runs reduced. The grade (OME-85 S6): the call failed on the
+ * `load_skill` naming a project skill in a folder that runs reduced. The grade (S6): the call failed on the
  * input schema's `enum` ("Invalid input for load_skill: input.name must be one of …"), so neither the model nor the
  * user learned that directory trust withheld the skill or how to trust the folder. The rule: the tool's error names
  * directory trust and how to trust the folder (`/trust` in the full-screen chat, or

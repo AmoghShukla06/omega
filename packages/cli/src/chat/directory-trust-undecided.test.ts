@@ -387,7 +387,7 @@ describe("line mode: the trust card at a terminal", () => {
     return { prompt: provider.agentInstructions.join("\n"), stdout: out.text(), asked: card.asked() };
   }
 
-  // OME-1271 (fi-security P3): line-mode trust requires the full word "trust" instead of "t".
+  // (fi-security P3): line-mode trust requires the full word "trust" instead of "t".
   it("asks before the first turn, and 'trust' trusts the directory: its files load and the decision is saved", async () => {
     hermeticOmegaHome();
     const workspace = tempWorkspace("omega-card-line-trust-");
@@ -643,11 +643,11 @@ async function runNetworkLane(
 describe("a delegated background lane (background-runtime.ts) in an undecided directory", () => {
   it("a /approve prefix carried into the lane does not auto-run the command", async () => {
     expect(await runLane(undefined)).toEqual([]);
-    // OME-74 lane approval hardening: foreground /approve prefixes do not carry into background lanes even when trusted.
+    // lane approval hardening: foreground /approve prefixes do not carry into background lanes even when trusted.
     expect(await runLane("trusted")).toEqual([]);
   }, 30_000);
 
-  it("blocks a read-only network tool in an undecided directory and allows an explicitly allowlisted web_fetch host only in a trusted directory (OME-1577)", async () => {
+  it("blocks a read-only network tool in an undecided directory and allows an explicitly allowlisted web_fetch host only in a trusted directory", async () => {
     expect(await runNetworkLane(undefined, { OMEGA_WEB_FETCH_ALLOWED_DOMAINS: "example.invalid" })).toEqual([]);
     expect(await runNetworkLane("trusted")).toEqual([]);
     expect(await runNetworkLane("trusted", { OMEGA_WEB_FETCH_ALLOWED_DOMAINS: "example.invalid" })).toEqual(["https://example.invalid/lane"]);

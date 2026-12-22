@@ -13,7 +13,7 @@ export function safetyCapabilityInstructions(input: CapabilityInstructionInput):
     ...(names.has("safety_status") || LOCAL_PATH_TOOLS.some((name) => names.has(name))
       ? [PROTECTED_LOCAL_PATHS_INSTRUCTION]
       : []),
-    // OME-1160: the runtime masks secrets in a tool result before the model reads it and says so in the result; without
+    // the runtime masks secrets in a tool result before the model reads it and says so in the result; without
     // this line the model described a masked value as one it read and left out.
     ...(names.size > 0 ? [MASKED_VALUE_INSTRUCTION] : []),
   ];

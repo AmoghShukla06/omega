@@ -1,4 +1,4 @@
-// OME-40 caller view, end to end: a deterministic fixture (the Studio fixture project's `support` and `approval-pair`
+// caller view, end to end: a deterministic fixture (the Studio fixture project's `support` and `approval-pair`
 // entries, function models, keyless, no model call ever leaves the machine), the BUILT `omega dev`, Chromium.
 // Not a live-provider run. One omega dev is seeded through its API:
 //   (a) an API client's run on a thread, sent with a userId and metadata of its own;
@@ -27,7 +27,7 @@ const REC = process.env.O40FA_REC?.trim() || undefined;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const ENDED = new Set(["succeeded", "failed", "cancelled", "interrupted"]);
 
-describe("OME-40 caller view (built omega dev; Studio fixture, function models; Chromium)", () => {
+describe("caller view (built omega dev; Studio fixture, function models; Chromium)", () => {
   let ws: Awaited<ReturnType<typeof workspace>>;
   let dev: DevServer;
   let browser: Browser;

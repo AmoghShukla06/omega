@@ -76,7 +76,7 @@ describe("society-tree candidate templates and direct-report span", () => {
     expect(f.bids()).toBe(3 * candidates.length);
   });
 
-  it("allows spanOfControl=2 with undeclared default roles and runs bounded child societies at depth >= 1 (OME-1583)", async () => {
+  it("allows spanOfControl=2 with undeclared default roles and runs bounded child societies at depth >= 1", async () => {
     const f = fixture();
     const seeds = ["Component A", "Component B"].map((goal) => charter(goal, 1));
     const result = await runSocietyTree(charter("Composite deliverable", 2), candidates, { societyId: "root" }, {

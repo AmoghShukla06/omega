@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * OME-963 round 5 (NAMES-1/2/3 and NAMES-4, fi-security ca58011a): the writer reads only the snapshot. Round 4's census
+ * round 5 (NAMES-1/2/3 and NAMES-4, fi-security ca58011a): the writer reads only the snapshot. Round 4's census
  * listed the names each ingest module reads from a caller's document or chunk (the literal `holder.name` form only,
  * NAMES-4); with the snapshot (snapshot.ts) the census is structural instead, whatever form a read takes:
  *

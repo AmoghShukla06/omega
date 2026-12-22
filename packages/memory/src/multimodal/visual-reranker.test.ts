@@ -343,7 +343,7 @@ describe("Two-Stage Multimodal Visual Listwise Reranker", () => {
     expect(tScores).toEqual([{ recordId: "r1", visualScore: 0.18, rationale: "Wrong page" }]);
   });
 
-  it("sends Google AI API keys via x-goog-api-key header and never in URL query strings (OME-1939)", async () => {
+  it("sends Google AI API keys via x-goog-api-key header and never in URL query strings", async () => {
     const seen: Array<{ url: string; headers: Headers }> = [];
     const fakeKey = ["sample", "header", "val"].join("-");
     const mockFetch = async (input: string | URL | Request, init?: RequestInit) => {

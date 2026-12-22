@@ -234,7 +234,7 @@ describe("Stop and resume on their own gate", () => {
     expect(getDeploymentStop).not.toHaveBeenCalled();
     await click("Stop or resume");
     expect(getDeploymentStop).toHaveBeenCalledTimes(1);
-    // The header's Stop or resume opens OME-845's Stop sheet (StopSheet.tsx), which names its admission stop Stop new work.
+    // The header's Stop or resume opens's Stop sheet (StopSheet.tsx), which names its admission stop Stop new work.
     expect(buttons("Stop new work")).toHaveLength(1);
   });
 });

@@ -80,7 +80,7 @@ describe("singular recap session match", () => {
 
   it("serves the singular recap through store.search for a session-scoped ingest under another source label", async () => {
     const memory = new InMemoryMemoryStore({ embedder: null });
-    // OME-989: a recap row needs an exact owner, so the turns and the query name one.
+    // a recap row needs an exact owner, so the turns and the query name one.
     const put = (turnIndex: number, sessionId: string) => memory.put({ scope: "session", sessionId, ownerId: "ada", kind: "episodic",
       content: `Kiln note ${turnIndex}.`, tags: [], importance: 0, metadata: { source: { conversationId: "import",
         sessionId: "ingested-label", turnIndex, turnId: `import-${turnIndex}`, speaker: "Ada",

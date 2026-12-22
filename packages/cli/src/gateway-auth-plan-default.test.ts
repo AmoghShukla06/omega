@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { loadGatewayAuth } from "./gateway-auth-store.js";
 import { MULTI_PROVIDER_PROFILES } from "./auth/oauth.js";
 
-describe("Pricing V2 plan defaults (OME-1607)", () => {
+describe("Pricing V2 plan defaults", () => {
   const dirs: string[] = [];
   afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });

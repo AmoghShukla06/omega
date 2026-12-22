@@ -1,5 +1,5 @@
 /**
- * OME-2200 item 2: the live view of running local chat sessions (`omega sessions --live`, `/sessions live`).
+ * item 2: the live view of running local chat sessions (`omega sessions --live`, `/sessions live`).
  *
  * Each running `omega chat` (line mode or full screen) keeps one small JSON file under the Omega home,
  * `live-sessions/<pid>.json`, with its folder, session, state, cost so far and pending approvals. The file

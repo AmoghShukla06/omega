@@ -8,7 +8,8 @@ import type { StudioServerState } from "../routes/route.js";
 import { runState } from "./history-view.js";
 import { priorFor } from "./thread-messages.js";
 import { threadHead } from "./thread-head.js";
-import { runInThreadScope } from "./run-views.js";
+import { readOpenInterruptRows } from "../calls/tool-waits.js";
+import { runInThreadScope, runInThreadScopeOnSeam } from "./run-views.js";
 
 /** A thread's current state values (null before any run), as getThreadState shows them. */
 export async function selectedThreadValues(state: StudioServerState, threadId: string): Promise<JsonObject | null> {
@@ -31,10 +32,11 @@ export async function withSelectedState(
     state.controls.recover(); // As listInterrupts does: once per list, never per thread.
     await interrupts.syncAll();
     const onPage = new Set(page.map((thread) => thread.id));
-    for (const row of interrupts.store.list()) {
-      const view = interrupts.view(row);
+    for (const row of await readOpenInterruptRows(interrupts)) {
+      const view = interrupts.external === undefined ? interrupts.view(row) : await interrupts.viewRow(row);
       // Only the pages' threads, and only an interrupt whose run is inside the caller's scope, as listInterrupts requires.
-      if (view.status !== "pending" || view.threadId === null || !onPage.has(view.threadId) || !runInThreadScope(state, row.runId, scope)) continue;
+      const inScope = state.devStore.runStoreExternal ? await runInThreadScopeOnSeam(state, row.runId, scope) : runInThreadScope(state, row.runId, scope);
+      if (view.status !== "pending" || view.threadId === null || !onPage.has(view.threadId) || !inScope) continue;
       const projected = state.calls.contentLane !== "off" ? view : await readInterruptView(state, view);
       const items = pending.get(view.threadId);
       if (items === undefined) pending.set(view.threadId, [projected]); else items.push(projected);

@@ -80,7 +80,7 @@ export interface StudioServerState {
   readonly controls: StudioControls;
   /** The content lane this server keeps what calls say on, and the runs' local traces. */
   readonly calls: StudioCallsState;
-  /** OME-1160: the project memory store the operator named at startup (`omega serve --memory-store`); absent without one. */
+  /** the project memory store the operator named at startup (`omega serve --memory-store`); absent without one. */
   readonly projectMemory?: import("@omega/core").MemoryStore;
   /** Chat script approvals (approvals/script-approvals.ts): `crossUserApprove` lets a caller other than the chat's owner approve; default off. */
   readonly scriptApprovals?: { readonly crossUserApprove?: boolean };

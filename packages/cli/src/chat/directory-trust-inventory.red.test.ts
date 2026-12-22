@@ -101,7 +101,7 @@ describe("trust inventory: what a folder brings", () => {
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
     const byKind = Object.fromEntries(inventory.groups.map((group) => [group.kind, group]));
     expect(byKind.instructions?.items).toEqual([".omega/chat.config.json setup.projectInstructions"]);
-    // Behaviour cell (OME-1184 invfix), moved to what the loaders load. Main's L4f finding: "The inventory counts
+    // Behaviour cell (invfix), moved to what the loaders load. Main's L4f finding: "The inventory counts
     // exactly what the loaders load." A folder with no decision runs reduced (`directoryTrustAllowsRelaxations` is
     // `trusted && chainOk`), and `loadWorkspaceSubagents` and `loadSavedWorkflows` read nothing there, so the group
     // lists neither and says why. The agent and the workflow are listed once the folder is trusted, below. Paired

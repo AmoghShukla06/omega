@@ -68,7 +68,7 @@ describe("selector-only minimum reasoning requests", () => {
     if (kind === "gemini") expect(selector.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
     // low/minimal are not off, so Groq and Responses keep the generic ceiling. The OpenRouter `none` floor is a request
     // the upstream may ignore, so that route keeps the ceiling too; only the native thinking-off spellings are capped.
-    const headroom = kind === "messages" || kind === "gemini" ? 256 : 2048;
+    const headroom = kind === "messages" || kind === "gemini" ? 256 : 4096;
     expect(selector.max_tokens ?? selector.max_output_tokens ?? selector.generationConfig?.maxOutputTokens).toBe(headroom);
     await provider.generate(ordinary);
     expect(JSON.stringify(bodies[2])).toBe(before);
@@ -94,7 +94,7 @@ describe("selector-only minimum reasoning requests", () => {
     await createAgentMemoryRecall({ agent, provider,
       beforeModel: async (request) => ({ ...request, reasoningEffort: "high" }) })!(await store(), query);
     expect(seen).toHaveLength(2);
-    for (const request of seen) { expect(request.reasoningEffort).toBe("low"); expect(request.maxOutputTokens).toBe(2048); }
+    for (const request of seen) { expect(request.reasoningEffort).toBe("minimal"); expect(request.maxOutputTokens).toBe(4096); }
     expect(seen[1]!.messages).toEqual(seen[0]!.messages);
   });
 
@@ -140,8 +140,8 @@ describe("selector-only minimum reasoning requests", () => {
     await recall(await store(), query);
     expect(bodies).toHaveLength(3);
     for (const body of bodies.slice(1)) {
-      expect(JSON.stringify(responses ? body.reasoning : { effort: body.reasoning_effort })).toBe('{"effort":"low"}');
-      expect(body.max_tokens ?? body.max_output_tokens).toBe(2048);
+      expect(JSON.stringify(responses ? body.reasoning : { effort: body.reasoning_effort })).toBe('{"effort":"minimal"}');
+      expect(body.max_tokens ?? body.max_output_tokens).toBe(4096);
     }
     expect(JSON.stringify(bodies[2])).toBe(JSON.stringify(bodies[1]));
     await provider.generate(ordinary);

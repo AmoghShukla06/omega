@@ -267,7 +267,7 @@ describe("McpHttpClient pooled socket retry and session recovery", () => {
     expect(toolCallAttempts).toBe(1);
     expect(caught).toBeInstanceOf(Error);
     expect((caught as Error).message).toBe("MCP HTTP request failed.");
-    // The operator sees why and where (OME-2443), as an allow-listed code and the origin only.
+    // The operator sees why and where, as an allow-listed code and the origin only.
     expect((caught as Error & { cause?: unknown }).cause).toEqual({ code: "ECONNRESET" });
     expect((caught as Error & { server?: unknown }).server).toBe("http://127.0.0.1:9999");
   });

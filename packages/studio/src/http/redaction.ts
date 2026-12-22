@@ -179,7 +179,7 @@ const UNKNOWN_CREDENTIAL_PATTERNS: readonly RegExp[] = [
 
 /**
  * Redacts unknown credential-shaped text (bearer headers, API keys, and quoted secret assignments)
- * using core's secret redactor plus Studio's credential patterns (OME-802).
+ * using core's secret redactor plus Studio's credential patterns.
  */
 export function redactUnknownCredentials(text: string): string {
   let out = redactSecretsInText(text);

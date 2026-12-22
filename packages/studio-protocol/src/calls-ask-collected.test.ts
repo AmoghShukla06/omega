@@ -1,4 +1,4 @@
-// OME-72 step 4 and step 5 words in the protocol. An ask outcome may carry `collectedBy` ({ callId, afterMs }): a later
+// step 4 and step 5 words in the protocol. An ask outcome may carry `collectedBy` ({ callId, afterMs }): a later
 // ask_agent_result call collected the open ask (then `open` is false). The `studio.tool.finished` event of that
 // collecting call carries `collects` ({ callId, afterMs }): the earlier call whose ask it collected, which the Calls list
 // and the trace tree fold onto that call's `ask.collectedBy`. A limit stop is `not_sent`, a refusal `refused`.

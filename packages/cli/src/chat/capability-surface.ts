@@ -1559,8 +1559,9 @@ async function boundedMcpLiveProbe(
   };
 }
 
-function mcpLiveTransport(server: { readonly url?: string }): "http" | "stdio" {
-  return server.url !== undefined ? "http" : "stdio";
+function mcpLiveTransport(server: { readonly url?: string; readonly transport?: "stdio" | "http" | "sse" | "auto" }): "http" | "sse" | "auto" | "stdio" {
+  if (server.url === undefined) return "stdio";
+  return server.transport === "sse" || server.transport === "auto" ? server.transport : "http";
 }
 
 function mcpLiveBridgedTools(server: { readonly name: string }, toolNames: readonly string[]): string[] {

@@ -249,7 +249,7 @@ export function planApprovalCard(input: ApprovalCardPlanInput): ApprovalCardPlan
   // is still measured by paintFits against the whole-card budget below.
   const previewCount = allLines.length > input.previewLines ? Math.max(1, input.previewLines - 1) : allLines.length;
   const initialShown = isEdit ? editShown : allLines.slice(0, previewCount);
-  // OME-74 — an orchestration-script card's detail is the whole script, rarely short enough to fit. The tier is
+  // an orchestration-script card's detail is the whole script, rarely short enough to fit. The tier is
   // chosen for the card's header rows (size, sha256, agents, phases, caps, lanes, run), and the rest of the room is
   // filled with script rows below; `v` scrolls through every row, and approving waits for each to have been on screen.
   const isScript = cardKind === "orchestration-script";

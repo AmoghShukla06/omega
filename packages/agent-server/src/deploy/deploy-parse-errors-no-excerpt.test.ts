@@ -1,4 +1,4 @@
-// OME-1286: every file the deploy pipeline parses (JSON, pnpm-lock YAML, pyproject TOML) and every value it checks
+// every file the deploy pipeline parses (JSON, pnpm-lock YAML, pyproject TOML) and every value it checks
 // after parsing reports what is wrong by the parser's kind of error, its line and column, or the field name and the
 // shape it expects: never a marker the file holds, never the one character V8's "Unexpected token 'x'" names, and
 // never a value read from the file. Temp-dir files only; the TOML case runs the generated exporter with python3 -I.

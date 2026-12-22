@@ -930,7 +930,7 @@ describe("core's refusal field chooses the refusal reason; error text does not",
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const WAMID = "wamid.HBgLMTU1NTAxMjM0NTYVAgASGBRPTUU3NFBPTElTSEZJWFRVUkUA";
   const pdfData = (text: string) => Buffer.from(`%PDF-1.7 ${text}`).toString("base64");
   const filePart = (filename: string) => ({ type: "file", data: filename.endsWith(".png") ? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString("base64") : pdfData(filename),
@@ -971,7 +971,7 @@ describe("OME-74 polish", () => {
     expect(sent[0]).toMatchObject({ type: "text", context: { message_id: WAMID } });
     return (sent[0]!.text as { body: string }).body;
   }
-  describe("OME-74 round 4 RED", () => {
+  describe("round 4 RED", () => {
     it("r4 s10: seven held files lead with No files were sent, list the names on their own line and the retry on its own line", async () => {
       const [reply, ...rest] = await failedRun("tool", [{ type: "text", text: "Building the weekly ops report with a chart." },
         ...["q3-summary.pdf", "chart-a.png", "chart-b.png", "chart-c.png", "chart-d.png", "chart-e.png", "chart-f.png"].map(filePart)]);
@@ -1103,7 +1103,7 @@ describe("OME-74 polish", () => {
 });
 
 // Blind grade t13: s10's file names stay whole on phones (inline code); a failure with no file parts drops the clause about files.
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const pdfData = (text: string) => Buffer.from(`%PDF-1.7 ${text}`).toString("base64");
   const filePart = (filename: string) => ({ type: "file", data: filename.endsWith(".png") ? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString("base64") : pdfData(filename),
     mimeType: filename.endsWith(".png") ? "image/png" : "application/pdf", filename });
@@ -1130,7 +1130,7 @@ describe("OME-74 t13-fix", () => {
     expect(span!, `${name} carries no break opportunity`).not.toMatch(/[\u200b\u00ad\s]/);
   };
 
-  it("OME-74 t13-fix D-a: s10 the seven-file list wraps each of the five names as inline code so it stays whole on a phone", async () => {
+  it("t13-fix D-a: s10 the seven-file list wraps each of the five names as inline code so it stays whole on a phone", async () => {
     const [reply, ...rest] = await failedRun("tool", [{ type: "text", text: "Building the weekly ops report and the queue chart now." },
       ...["q3-summary.pdf", "chart-a.png", "chart-b.png", "chart-c.png", "chart-d.png", "chart-e.png", "chart-f.png"].map(filePart)]);
     expect(rest).toEqual([]);
@@ -1142,13 +1142,13 @@ describe("OME-74 t13-fix", () => {
     expect(reply!.endsWith("Send your message again to retry.")).toBe(true);
   });
 
-  it("OME-74 t13-fix D-a: a two-file list wraps both names as inline code", async () => {
+  it("t13-fix D-a: a two-file list wraps both names as inline code", async () => {
     const [reply] = await failedRun("tool", [filePart("report.pdf"), filePart("chart.png")]);
     for (const name of ["report.pdf", "chart.png"]) wrapped(reply!, name);
     expect(reply).toContain("\n\nNot sent: ");
   });
 
-  it("OME-74 t13-fix B: a failed or cancelled WhatsApp run with no file parts gives the reason and next step with no clause about files", async () => {
+  it("t13-fix B: a failed or cancelled WhatsApp run with no file parts gives the reason and next step with no clause about files", async () => {
     expect.soft(await failedRun("tool", "private Studio error")).toEqual(["I could not finish this request because one of my tools failed. Send your message again to retry."]);
     expect.soft(await failedRun("agent", { error: "private Studio error" })).toEqual(["I could not finish this request because something failed partway through. Send your message again to retry."]);
     quiet();

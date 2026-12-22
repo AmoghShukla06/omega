@@ -1,4 +1,4 @@
-// Which outputs read as an agent step's (OME-40): its answer, a list of tool results, and what it learned and wrote to
+// Which outputs read as an agent step's: its answer, a list of tool results, and what it learned and wrote to
 // memory, each a count or a list. The record's ids are not asked for: Edit output and fork leaves them out first.
 import { describe, expect, it } from "vitest";
 import { AGENT_OUTPUT_LABELS, isAgentStepOutput } from "./agent-output-words.js";

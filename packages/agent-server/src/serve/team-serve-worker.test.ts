@@ -1,4 +1,4 @@
-// An entry's team under omega serve, where the entry's code runs in the worker (OME-74 MAQ4): the parent lists the agents the
+// An entry's team under omega serve, where the entry's code runs in the worker (MAQ4): the parent lists the agents the
 // worker described, POST /studio/v1/entries/{entryId}/team stores the membership, and the next run registers the added agent on the
 // entry's own app in the worker, so the concierge's ask reaches it as an asked run of the same project. The membership survives a
 // restart. Deterministic: scripted function model, installed-project layout (own Core copy), ephemeral port, temp dir.

@@ -1,4 +1,4 @@
-// OME-1286: the files `omega deployment check` and `omega deploy --env-file` parse report what is wrong by the parser's
+// the files `omega deployment check` and `omega deploy --env-file` parse report what is wrong by the parser's
 // kind of error and its line (and column): never a marker the file holds, never the one character V8's
 // "Unexpected token 'x'" names, and never the text of a message without V8's ", <excerpt>" clause.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

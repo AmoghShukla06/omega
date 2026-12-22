@@ -9,7 +9,7 @@ import path from "node:path";
 import { EchoModelProvider } from "@omega/core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WORKER_EXIT_OK, WORKER_EXIT_RUN_FAILED } from "./worker-exit-code.js";
-import { workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
+import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders, workerRunErrorText } from "./worker-provider-alias.js";
 
 describe("workerProviders", () => {
   const echo = new EchoModelProvider();
@@ -31,6 +31,64 @@ describe("workerProviders", () => {
     expect(ids(["--provider", "chat-completions"])).toEqual([echo.id]);
     expect(ids(["--provider", "chat-completions", "--model", echo.id])).toEqual([echo.id]);
     expect(ids(["--provider", "chat-completions", "--model", "--json"])).toEqual([echo.id]);
+  });
+
+  it("falls back to OMEGA_MODEL when --model is absent and includes adapter requestModel without falling back on malformed --model", () => {
+    const adapter = { ...echo, id: "openai:gpt-4o", requestModel: "gpt-4o", generate: echo.generate.bind(echo) };
+    expect(
+      workerProviders(["--provider", "openrouter"], echo, { OMEGA_MODEL: "openai/gpt-4o-mini" }).map(
+        (provider) => provider.id,
+      ),
+    ).toEqual([echo.id, "openai/gpt-4o-mini"]);
+    expect(
+      workerProviders(["--provider", "openai", "--model", "gpt4o"], adapter, {}).map(
+        (provider) => provider.id,
+      ),
+    ).toEqual(["openai:gpt-4o", "gpt4o", "gpt-4o"]);
+    expect(
+      workerProviders(["--provider", "chat-completions", "--model", "--json"], echo, {
+        OMEGA_MODEL: "local-model",
+      }).map((provider) => provider.id),
+    ).toEqual([echo.id]);
+  });
+});
+
+describe("workerRunErrorText and worker advice wrappers", () => {
+  const sdkError = (model: string) =>
+    `Agent contract blocked:\n$.model: No provider is registered for model '${model}'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.`;
+
+  it("rewrites SDK missing-provider advice to CLI flags and leaves already-CLI or other errors unchanged", () => {
+    const rewritten = workerRunErrorText(sdkError("openai/gpt-4o"));
+    expect(rewritten).toBe(
+      "Agent contract blocked:\n$.model: No provider is registered for model 'openai/gpt-4o'. Start omega worker with --provider <kind> --model openai/gpt-4o (or add --provider-id openai/gpt-4o when its --model already is that model), or queue the run with --backend <vendor> --model <a model this worker serves>.",
+    );
+    expect(rewritten).not.toMatch(/createOmega|registry\.register/u);
+    const coreCliError =
+      "Agent contract blocked:\n$.model: No provider is registered for model 'openai/gpt-4o'. Pass --provider-id openai/gpt-4o on omega worker, or queue the run with --backend <vendor> --model openai/gpt-4o.";
+    expect(workerRunErrorText(coreCliError)).toBe(coreCliError);
+    expect(workerRunErrorText("Model request failed: 500")).toBe("Model request failed: 500");
+  });
+
+  it("rewrites run errors inside both local and remote worker result objects", () => {
+    const local = withWorkerRunAdvice({
+      workerId: "w-1",
+      dispatched: 1,
+      stoppedReason: "max-runs",
+      runs: [{ id: "r-1", status: "failed", error: sdkError("openai/gpt-4o") }],
+    } as never);
+    expect(local.runs[0]?.error).toContain("Start omega worker with --provider <kind> --model openai/gpt-4o");
+    expect(local.runs[0]?.error).not.toContain("createOmega");
+
+    const remote = withRemoteWorkerRunAdvice({
+      serverUrl: "http://127.0.0.1:8787",
+      providerId: "omega-gateway",
+      workerId: "w-remote",
+      dispatched: 1,
+      stoppedReason: "max-runs",
+      runs: [{ id: "r-2", status: "failed", error: sdkError("openai/gpt-4o") }],
+    });
+    expect(remote.runs[0]?.error).toContain("Start omega worker with --provider <kind> --model openai/gpt-4o");
+    expect(remote.runs[0]?.error).not.toContain("registry.register");
   });
 });
 

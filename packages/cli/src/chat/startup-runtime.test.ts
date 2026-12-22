@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import {afterEach, describe, expect, it, vi } from "vitest";
+import * as modelsDev from "../connect/models-dev.js";
 import type { ModelProvider, ModelResponse, ModelStreamEvent } from "@omega/core";
 import {
   buildChatStartupActionableFailure,
@@ -483,8 +484,8 @@ describe("chat startup runtime", () => {
       return;
     }
     expect(resolved.runtime.chatVendor).toBe("google");
-    expect(resolved.runtime.model).toBe("gemini-2.5-flash");
-    expect(resolved.runtime.provider.id).toBe("gemini-2.5-flash");
+    expect(resolved.runtime.model).toBe("gemini-3.5-flash-lite");
+    expect(resolved.runtime.provider.id).toBe("gemini-3.5-flash-lite");
   });
 
   it("keeps the requested backend name alongside the catalog-resolved one", async () => {
@@ -831,13 +832,19 @@ describe("the session's model is the id the backend resolved, with the name type
 
   it("LOW-1: a shorthand whose id the catalog lacks keeps '(the shorthand \"fable\" names it)' on the startup card and its lifted line", async () => {
     const home = labelHome();
-    // The catalog lists only claude-opus-4-8, so `fable` (claude-fable-5-1) is refused.
+    // Simulate a catalog (both disk cache and bundled fallback) listing only claude-opus-4-8, so `fable` is refused.
+    const spy = vi.spyOn(modelsDev, "catalogModelIdsForVendor").mockReturnValue(["claude-opus-4-8"]);
     writeFileSync(
       path.join(home, "models-dev.json"),
       JSON.stringify({ fetchedAt: 1, api: { anthropic: { id: "anthropic", models: { "claude-opus-4-8": { id: "claude-opus-4-8" } } } } }),
       "utf8"
     );
-    const resolved = await launch(home, ["--backend", "anthropic", "--model", "fable"]);
+    let resolved;
+    try {
+      resolved = await launch(home, ["--backend", "anthropic", "--model", "fable"]);
+    } finally {
+      spy.mockRestore();
+    }
     expect(resolved.ok).toBe(false);
     if (resolved.ok) return;
     const clause = 'model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)';

@@ -28,7 +28,7 @@ function fact(content: string, sourceRecordIds: string[], extra: Partial<MemoryR
 }
 const BASE_POLICY: MemoryRetrievalPolicy = { strategy: "off", mode: "keyword" };
 /** The store query of the runtime default profile (contexts.ts RUNTIME_DEFAULT_RECALL), limit 10. */
-// OME-1336 brief: "In RUNTIME_DEFAULT_RECALL set joinCompletion: false and lexicalAssociation: false (in place)"; paired RED: contexts-default-profile-ome1336.test.ts PROFILE_JOIN_LEXICAL_OFF.
+// brief: "In RUNTIME_DEFAULT_RECALL set joinCompletion: false and lexicalAssociation: false (in place)"; paired RED: contexts-default-profile.test.ts PROFILE_JOIN_LEXICAL_OFF.
 const DEFAULT_SHAPED = {
   mode: "hybrid", answerFromRecalledEvidence: true, gistRescue: true, preferenceIntent: true, predicatePairRecall: true,
   eventRangeExecute: true, termSpecificity: true, rankResolution: true, joinCompletion: false, replyPromotion: true,

@@ -1,4 +1,4 @@
-// OME-842: Respond, a decline with an instruction the agent reads (the call or step does not run). Offered only when the
+// Respond, a decline with an instruction the agent reads (the call or step does not run). Offered only when the
 // interrupt's own `decisions` lists "respond", its `allowedDecisions` (when listed) name it too, and not on a remote MCP
 // card. Its button says what it does instead of the call or step ("Respond instead — skips this call"). A blank
 // instruction is not sent.

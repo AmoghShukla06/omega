@@ -333,8 +333,8 @@ describe("hasJointAnswerSubjectSupport", () => {
   });
 });
 
-// OME-1335: an opening word of the question (greeting, recall request, discourse opener) is not a subject.
-describe("lead words are not subject anchors (OME-1335)", () => {
+// an opening word of the question (greeting, recall request, discourse opener) is not a subject.
+describe("lead words are not subject anchors", () => {
   const subject = (question: string, memories: readonly string[]) => gate.hasAnswerSubjectSupport(question, memories);
   const joint = (question: string, memories: readonly string[]) =>
     (Reflect.get(gate, "hasJointAnswerSubjectSupport") as (question: string, memories: readonly string[]) => boolean)(question, memories);
@@ -376,8 +376,8 @@ describe("lead words are not subject anchors (OME-1335)", () => {
   });
 });
 
-// OME-1335 (reviewed): a set-off opening name that a later personal pronoun refers back to is the subject.
-describe("set-off opening name with a pronoun stays an anchor (OME-1335)", () => {
+// (reviewed): a set-off opening name that a later personal pronoun refers back to is the subject.
+describe("set-off opening name with a pronoun stays an anchor", () => {
   it.each([
     ["comma", "Priya, where does she work?", ["Bob likes to work at the bakery."]],
     ["colon", "Priya: where does she work?", ["Bob likes to work."]],

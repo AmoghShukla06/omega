@@ -45,7 +45,7 @@ export interface LocalSurfaceToolsOptions {
   /**
    * Write-approval callback for `web_fetch` / `web_fetch_many` workspace artifact persistence.
    * Defaults to fail-closed (`false`) on non-interactive local surfaces (`omega web`) so fetched
-   * remote bodies are never silently written into the workspace without approval (OME-1957).
+   * remote bodies are never silently written into the workspace without approval.
    */
   readonly approveWebFetchArtifactWrite?: (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }) => Promise<boolean> | boolean;
 }

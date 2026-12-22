@@ -129,7 +129,7 @@ await row("unknown-thread-404", async () => {
   return { "stream/events": events, "input.respond": command };
 });
 
-// --- The WebSocket transport (OME-1063) ---
+// --- The WebSocket transport ---
 const wsTransportFor = (threadId, key = KEY) => new ProtocolWebSocketTransportAdapter({
   apiUrl: URL_, threadId, maxReconnectAttempts: 0, webSocketFactory: (url) => new WebSocket(url, { headers: { "x-api-key": key } })
 });

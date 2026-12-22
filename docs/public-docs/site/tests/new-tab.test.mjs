@@ -1,5 +1,5 @@
 /**
- * A link that opens a new tab says so (OME-994 r7, item 4).
+ * A link that opens a new tab says so (r7, item 4).
  *
  * Every `target="_blank"` link carries visually hidden "(opens in a new tab)" text, drawn by
  * CSS so the page markup and its snapshots keep their bytes; a link whose name is an

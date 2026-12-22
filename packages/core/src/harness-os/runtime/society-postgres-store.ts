@@ -5,6 +5,8 @@
  * persists ledger-recorded `omega-society-event/v0` events plus the matching live scheduler snapshot.
  */
 
+import { createHash } from "node:crypto";
+
 import {
   OMEGA_SOCIETY_EVENT_PROTOCOL,
   SOCIETY_SCHEDULER_SCHEMA_VERSION,
@@ -14,8 +16,13 @@ import {
 import type { SocietyPersistenceStore, SocietyPersistenceSummary } from "./society-persistence.js";
 import { runPsqlStatement } from "./psql-bridge.js";
 
+/** The snapshot arrays kept one row per entry in the parts table, so a change rewrites only what changed. */
+const SNAPSHOT_PARTS = ["members", "assignments", "commitments"] as const;
+type SnapshotPart = (typeof SNAPSHOT_PARTS)[number];
+type PartsCache = Record<SnapshotPart, readonly string[]>;
+
 export interface SocietyPostgresStoreOptions {
-  /** PostgreSQL connection string used by the default `psql` bridge. */
+  /** PostgreSQL connection string for the default bridge: one warm connection held by a worker thread (`psql` per statement with `OMEGA_POSTGRES_BRIDGE=psql` or a custom `psqlCommand`). */
   readonly connectionString?: string;
   /** Optional sync query client for tests or embedders that provide their own bridge. */
   readonly client?: SocietyPostgresQueryClient;
@@ -57,15 +64,22 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
   private readonly client: SocietyPostgresQueryClient;
   private readonly eventsRef: string;
   private readonly snapshotsRef: string;
+  private readonly partsRef: string;
+  /** Societies whose whole ledger this handle has made sure is in the events table (see `persist`). */
+  private readonly ledgerComplete = new Set<string>();
+  /** Per society, the JSON of each parts row this handle last committed (see `persist`). */
+  private readonly committedParts = new Map<string, PartsCache>();
 
   private constructor(input: {
     readonly client: SocietyPostgresQueryClient;
     readonly eventsRef: string;
     readonly snapshotsRef: string;
+    readonly partsRef: string;
   }) {
     this.client = input.client;
     this.eventsRef = input.eventsRef;
     this.snapshotsRef = input.snapshotsRef;
+    this.partsRef = input.partsRef;
   }
 
   static open(options: SocietyPostgresStoreOptions): SocietyPostgresStore {
@@ -79,7 +93,8 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
     const store = new SocietyPostgresStore({
       client,
       eventsRef: `${quotePostgresIdent(schema)}.${quotePostgresIdent(eventsTable)}`,
-      snapshotsRef: `${quotePostgresIdent(schema)}.${quotePostgresIdent(snapshotsTable)}`
+      snapshotsRef: `${quotePostgresIdent(schema)}.${quotePostgresIdent(snapshotsTable)}`,
+      partsRef: `${quotePostgresIdent(schema)}.${quotePostgresIdent(derivedName(snapshotsTable, "parts"))}`
     });
     store.setup(quotePostgresIdent(schema));
     return store;
@@ -87,15 +102,51 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
 
   loadSnapshot(societyId: string): SocietySchedulerSnapshot | undefined {
     const id = requireNonEmptyText(societyId, "societyId");
+    // A society read back may have been written by another handle since this one last saved it (a lease
+    // that moved to another node and back). Its parts rows then differ from what this handle committed,
+    // so a diff against that would skip changed rows and leave a stale tail: the next persist on this
+    // handle writes every parts row again, as a new handle does.
+    this.committedParts.delete(id);
+    // ONE statement, ONE output line. A snapshot row written by this version holds the counts of its
+    // members, assignments and commitments, whose entries are rows of the parts table, and only the last
+    // ledger event, whose ledger is the events table up to the snapshot's last seq (see `persist`). A row
+    // written by an older version holds everything and is returned as stored.
     const rows = this.client.query(
-      `SELECT payload_json::text AS payload_json FROM ${this.snapshotsRef} WHERE society_id = $1`,
+      `SELECT jsonb_build_object(
+         'snapshot', payload_json,
+         'ledger', CASE
+           WHEN jsonb_typeof(payload_json->'ledger') <> 'array' THEN NULL
+           WHEN jsonb_array_length(payload_json->'ledger') <= max_event_seq THEN (
+             SELECT COALESCE(jsonb_agg(e.payload_json ORDER BY e.event_seq), '[]'::jsonb)
+               FROM ${this.eventsRef} e
+              WHERE e.society_id = ${this.snapshotsRef}.society_id AND e.event_seq <= ${this.snapshotsRef}.max_event_seq
+           )
+         END,
+         'parts', CASE WHEN jsonb_typeof(payload_json->'parts') = 'object' THEN (
+           SELECT COALESCE(jsonb_object_agg(grouped.part, grouped.entries), '{}'::jsonb) FROM (
+             SELECT p.part, jsonb_agg(p.payload_json ORDER BY p.position) AS entries
+               FROM ${this.partsRef} p
+              WHERE p.society_id = ${this.snapshotsRef}.society_id
+              GROUP BY p.part
+           ) grouped
+         ) END
+       )::text AS payload_json
+       FROM ${this.snapshotsRef} WHERE society_id = $1`,
       [id]
     );
     const row = rows[0];
     if (row === undefined) {
       return undefined;
     }
-    const parsed = this.parseJson(row["payload_json"], "snapshot payload is not valid JSON", { societyId: id });
+    const document = this.parseJson(row["payload_json"], "snapshot payload is not valid JSON", { societyId: id });
+    const fields = typeof document === "object" && document !== null ? (document as { snapshot?: unknown; ledger?: unknown; parts?: unknown }) : {};
+    const withParts = this.assembleParts(fields.snapshot, fields.parts, id);
+    const parsed =
+      Array.isArray(fields.ledger) &&
+      typeof withParts === "object" && withParts !== null && Array.isArray((withParts as { ledger?: unknown }).ledger) &&
+      fields.ledger.length > (withParts as { ledger: unknown[] }).ledger.length
+        ? { ...withParts, ledger: fields.ledger }
+        : withParts;
     if (!isSocietySnapshot(parsed, id)) {
       throw this.corrupt("snapshot payload is not a well-formed SocietySchedulerSnapshot", { societyId: id });
     }
@@ -168,7 +219,19 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
 
     const parts: string[] = ["BEGIN;"];
     const params: unknown[] = [];
-    for (const event of events) {
+    // The snapshot row below keeps only the last ledger event, so the events table must hold the whole
+    // ledger. The first persist of a society on this handle therefore also writes the ledger events it
+    // was not given (a scheduler that had events before it was made durable), skipping any already
+    // stored. Later persists send only their new events.
+    const given = new Set(events.map((event) => event.seq));
+    const backfill = this.ledgerComplete.has(id) ? [] : snapshot.ledger.filter((event) => typeof event.seq === "number" && !given.has(event.seq));
+    for (const event of backfill) {
+      if (!isSocietyEvent(event, id)) {
+        throw new SocietyPostgresStoreError("invalid_argument", "snapshot ledger must hold ledger-recorded SocietyEvent rows for the target society.", { societyId: id });
+      }
+    }
+    for (const [index, event] of [...backfill, ...events].entries()) {
+      const onConflict = index < backfill.length ? " ON CONFLICT DO NOTHING" : "";
       parts.push(`
         INSERT INTO ${this.eventsRef} (
           society_id,
@@ -179,7 +242,7 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
           event_at,
           sender_id,
           payload_json
-        ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}, $${params.length + 5}, $${params.length + 6}, $${params.length + 7}, $${params.length + 8}::jsonb);
+        ) VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}, $${params.length + 5}, $${params.length + 6}, $${params.length + 7}, $${params.length + 8}::jsonb)${onConflict};
       `);
       params.push(
         id,
@@ -193,6 +256,40 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
       );
     }
     const maxSeq = snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1);
+    // The ledger lives in the events table, so the snapshot row keeps only its last event, as the file
+    // store does, and `loadSnapshot` reads the ledger back from the events table. Writing the whole
+    // ledger into the snapshot on every change made each change cost O(ledger).
+    const lastEvent = snapshot.ledger.length > 0 ? snapshot.ledger[snapshot.ledger.length - 1] : undefined;
+    // Members, assignments and commitments are rows of the parts table, one per entry and position, and
+    // only the rows whose JSON differs from what this handle last committed are written (a handle that has
+    // committed nothing for this society writes them all and clears any stale tail). The snapshot row
+    // keeps their counts. Rewriting the three arrays on every change cost O(society) per change.
+    const committed = this.committedParts.get(id);
+    const nextParts = {} as Record<SnapshotPart, string[]>;
+    const counts = {} as Record<SnapshotPart, number>;
+    for (const part of SNAPSHOT_PARTS) {
+      const entries = snapshot[part].map((entry) => JSON.stringify(entry));
+      nextParts[part] = entries;
+      counts[part] = entries.length;
+      const before = committed?.[part];
+      for (const [position, json] of entries.entries()) {
+        if (before?.[position] === json) continue;
+        parts.push(`
+          INSERT INTO ${this.partsRef} (society_id, part, position, payload_json)
+          VALUES ($${params.length + 1}, $${params.length + 2}, $${params.length + 3}, $${params.length + 4}::jsonb)
+          ON CONFLICT (society_id, part, position) DO UPDATE SET payload_json = excluded.payload_json;
+        `);
+        params.push(id, part, position, json);
+      }
+      if (before === undefined || before.length > entries.length) {
+        parts.push(`DELETE FROM ${this.partsRef} WHERE society_id = $${params.length + 1} AND part = $${params.length + 2} AND position >= $${params.length + 3};`);
+        params.push(id, part, entries.length);
+      }
+    }
+    // The three arrays are left out of the row, not emptied, so an older version reading it refuses it as
+    // malformed instead of booting an empty society.
+    const { members: _members, assignments: _assignments, commitments: _commitments, ...header } = snapshot;
+    const compactSnapshot = { ...header, parts: counts, ledger: lastEvent !== undefined ? [lastEvent] : [] };
     parts.push(`
       INSERT INTO ${this.snapshotsRef} (
         society_id,
@@ -205,9 +302,45 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
         max_event_seq = excluded.max_event_seq,
         payload_json = excluded.payload_json;
     `);
-    params.push(id, snapshot.generatedAt, maxSeq, JSON.stringify(snapshot));
+    params.push(id, snapshot.generatedAt, maxSeq, JSON.stringify(compactSnapshot));
     parts.push("COMMIT;");
-    this.client.query(parts.join("\n"), params);
+    try {
+      this.client.query(parts.join("\n"), params);
+    } catch (error) {
+      // A failed save may or may not have committed (a timeout can come after the commit), so what this
+      // handle committed before is no longer a safe base: the next persist writes every parts row again.
+      this.committedParts.delete(id);
+      throw error;
+    }
+    this.ledgerComplete.add(id);
+    this.committedParts.set(id, nextParts);
+  }
+
+  /**
+   * A snapshot row with `parts` counts gets its members, assignments and commitments back from the parts
+   * rows; a count the rows do not match is corrupt, never padded or cut. A row without `parts` is returned
+   * as stored.
+   */
+  private assembleParts(stored: unknown, partRows: unknown, societyId: string): unknown {
+    if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return stored;
+    const record = stored as Record<string, unknown>;
+    const counts = record["parts"];
+    if (counts === undefined) return stored;
+    if (typeof counts !== "object" || counts === null || Array.isArray(counts)) {
+      throw this.corrupt("snapshot parts counts are not an object", { societyId });
+    }
+    const rowsByPart = (typeof partRows === "object" && partRows !== null ? partRows : {}) as Record<string, unknown>;
+    const { parts: _counts, ...rest } = record;
+    const assembled: Record<string, unknown> = { ...rest };
+    for (const part of SNAPSHOT_PARTS) {
+      const expected = (counts as Record<string, unknown>)[part];
+      const entries = Object.hasOwn(rowsByPart, part) ? rowsByPart[part] : [];
+      if (typeof expected !== "number" || !Array.isArray(entries) || entries.length !== expected) {
+        throw this.corrupt(`snapshot ${part} rows do not match the stored count`, { societyId });
+      }
+      assembled[part] = entries;
+    }
+    return assembled;
   }
 
   close(): void {
@@ -235,6 +368,13 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
         updated_at TEXT NOT NULL,
         max_event_seq BIGINT NOT NULL,
         payload_json JSONB NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS ${this.partsRef} (
+        society_id TEXT NOT NULL,
+        part TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        payload_json JSONB NOT NULL,
+        PRIMARY KEY (society_id, part, position)
       );
       CREATE INDEX IF NOT EXISTS omega_society_pg_events_society_idx ON ${this.eventsRef}(society_id);
       CREATE INDEX IF NOT EXISTS omega_society_pg_events_kind_idx ON ${this.eventsRef}(event_kind);
@@ -329,6 +469,14 @@ function isSocietySnapshot(value: unknown, societyId: string): value is SocietyS
     Array.isArray(record["ledger"]) &&
     record["ledger"].every((event) => isSocietyEvent(event, societyId))
   );
+}
+
+/** `<table>_<suffix>`, hashed when it would pass Postgres's 63-byte identifier limit. */
+function derivedName(table: string, suffix: string): string {
+  const full = `${table}_${suffix}`;
+  if (Buffer.byteLength(full) <= 63) return full;
+  const hash = createHash("sha256").update(table).digest("hex").slice(0, 8);
+  return `${table.slice(0, 63 - suffix.length - 10)}_${hash}_${suffix}`;
 }
 
 function requireNonEmptyText(value: string, field: string): string {

@@ -1,6 +1,6 @@
 // With no --strategy, search prints the question shape the query's wording selected; --strategy pins one ranking and
 // names the flag; --strategy off runs the pre-strategy ranking and prints no ranking line; an unknown value is refused.
-// OME-1160 brief: "Replace the \"law focused (auto)\" label (and any sibling raw strategy labels in human output) with
+// brief: "Replace the \"law focused (auto)\" label (and any sibling raw strategy labels in human output) with
 // user terms, or drop it." Paired RED: packages/cli/src/memory-search-ranking-words.test.ts.
 // A quarantined record is left out of recall unless --include-quarantined is set.
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ test("strategy and quarantine", async (t) => {
   assert.match(off!.stdout, /^\d+\.\d\d mem_/, "no ranking line");
   assert.equal(unknown!.status, 1);
   assert.match(unknown!.stderr, /^Unknown --strategy "fast"\. Expected one of: focused, entity, relational, temporal, aggregate, auto, off\./);
-  // OME-1160 brief, spec 2: "`omega memory search` ... prints one line on an empty result, e.g. \"0 results (owner dana, workspace acme) in chat-memory.json\"".
+  // brief, spec 2: "`omega memory search` ... prints one line on an empty result, e.g. \"0 results (owner dana, workspace acme) in chat-memory.json\"".
   assert.equal(hidden!.stdout.trim(), "0 results (workspace acme) in memory.json", "the quarantined record is not recalled");
   assert.equal(hidden!.status, 0);
   assert.match(included!.stdout, /Vendor bank details changed/);

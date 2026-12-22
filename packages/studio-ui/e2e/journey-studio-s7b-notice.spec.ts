@@ -1,4 +1,4 @@
-// JOURNEY-STUDIO step 7 (OME-40), both refusal paths, end to end in Chromium against the BUILT omega dev (the
+// JOURNEY-STUDIO step 7, both refusal paths, end to end in Chromium against the BUILT omega dev (the
 // `omega init --model echo` agent, keyless and loopback only), at 1440 and at 390. A chat turn runs Input, the agent and
 // Output, and ends at step 3.
 // Path B: Graph, the map's Output card, Edit output and fork: Can't fork here on open, in a notice box

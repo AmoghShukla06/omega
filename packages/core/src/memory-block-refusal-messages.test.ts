@@ -13,7 +13,7 @@ const limitText = (size: number, limit: number) =>
   `Memory block limit exceeded: the update is ${size} characters and the block limit is ${limit}. Shorten the content and retry; the block was not changed.`;
 const unboundText = "Block is not editable in this run: it has no ownerId and memory.unboundBlockEdits is not true (see in-agents-options.md).";
 
-describe("update_working_memory over-limit refusal (OME-70)", () => {
+describe("update_working_memory over-limit refusal", () => {
   it("names the update size and the default limit of 8000, and leaves the store as it was", async () => {
     const store = new InMemoryMemoryStore();
     const update = workingMemoryUpdateTool({ store });
@@ -35,7 +35,7 @@ describe("update_working_memory over-limit refusal (OME-70)", () => {
   });
 });
 
-describe("shared-block editor refusal for a block with no ownerId (OME-70)", () => {
+describe("shared-block editor refusal for a block with no ownerId", () => {
   it("names ownerId and memory.unboundBlockEdits when that is the reason", async () => {
     const store = new InMemoryMemoryStore();
     const block = await store.createBlock({ label: "Org policy", scope: "agent", content: "Org policy: be brief." });

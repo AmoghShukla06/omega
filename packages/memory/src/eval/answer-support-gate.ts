@@ -288,7 +288,7 @@ export function hasAnswerSupport(question: string, selectedMemories: readonly st
   });
 }
 
-// OME-1335: opening words of a question (greetings, recall requests, discourse openers) are not
+// opening words of a question (greetings, recall requests, discourse openers) are not
 // subjects. Used alongside SCAFFOLDING by the subject gate only: the opt-in strict predicate parser
 // keeps its own word classes, so "Did I remember to call Jo?" still parses there. A run opening a
 // sentence drops these words from its front ("Hey Priya" anchors priya); inside a sentence a

@@ -166,6 +166,9 @@ describe("init CLI command", () => {
       expect(packageJson.scripts.typecheck).toBe("tsc --noEmit");
       expect(packageJson.scripts["check:scaffold"]).toBe("tsx scripts/check-scaffold.ts");
       expect(packageJson.scripts.prepack).toBe("pnpm check:scaffold");
+      // Windows: the bundle's own path. cmd.exe never expands a `*` (or `?`), so no script may hold one.
+      expect(packageJson.scripts.framework).toBe("omega framework check .omega/framework/local-operator/omega.framework.json --json");
+      expect(Object.entries(packageJson.scripts).filter(([, script]) => /[*?]/u.test(String(script)))).toEqual([]);
       expect(packageJson.dependencies["@omega/core"]).toMatch(/^(link:|workspace:\*)/);
       expect(packageJson.devDependencies["@types/node"]).toBeTruthy();
       const manifest = JSON.parse(await readFile(path.join(target, ".omega/framework/local-operator/omega.framework.json"), "utf8"));
@@ -188,7 +191,7 @@ describe("init CLI command", () => {
       const agents = await readFile(path.join(target, "AGENTS.md"), "utf8");
       expect(agents).toContain("First Run Posture");
       expect(agents).toContain("Lifecycle Workplan");
-      // OME-2616: the scaffold explains the guardrail it declares without a check (runs report it `unenforced` and go on).
+      // the scaffold explains the guardrail it declares without a check (runs report it `unenforced` and go on).
       const approvalLine = agents.split("\n").find((line) => line.startsWith("- approval-for-external-actions:"));
       expect(approvalLine).toContain("no check attached: each run reports it `unenforced` and goes on");
       expect(approvalLine).toContain("tool approval policies and workflow approval steps gate these actions");

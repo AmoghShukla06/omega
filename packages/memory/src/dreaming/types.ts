@@ -276,6 +276,19 @@ export interface DreamUndoSnapshot {
   readonly tombstonedRecordIds: readonly string[];
   /** Ids hard-deleted/purged in Phase 4. */
   readonly purgedRecordIds: readonly string[];
+  /** Canonical SHA-256 of each updated record immediately after the dream wrote it (for selective undo). */
+  readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
+  /** Canonical SHA-256 of the store immediately after the dream completed. */
+  readonly postDreamStateSha256?: string;
+  /** Ids present on the store's erased list before the dream cycle began. */
+  readonly priorErasedRecordIds?: readonly string[];
+  /**
+   * Purged ids whose erased-list entry the dream's own expired purge wrote.
+   * Rollback only lifts these entries when the store's erasure count still matches; absent on legacy receipts: lifts none.
+   */
+  readonly erasedByDreamRecordIds?: readonly string[];
+  /** Per-id erasure counts observed on the store right after the dream's purge, so subsequent erases are detected across reopens. */
+  readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
 }
 
 /** Receipt status lifecycle. */
@@ -333,6 +346,8 @@ export interface DreamRollbackResult {
   readonly actualStateSha256: string;
   readonly expectedFileSha256?: string;
   readonly actualFileSha256?: string;
+  /** Record ids skipped during selective rollback because they were modified, deleted, or erased after the dream. */
+  readonly skippedRecordIds?: readonly string[];
 }
 
 /** Persisted configuration for {@link DreamScheduler}. */

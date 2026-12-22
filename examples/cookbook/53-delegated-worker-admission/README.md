@@ -86,7 +86,7 @@ export function writeManifest(project, { args = [WORKER], file = "worker.manifes
 }
 ```
 
-`createOmegaCodeWorkerAdapterManifest`, from `@omega/code-worker-adapter`, builds an `omega-delegated-worker-adapter-manifest/v0` document. It fills in `runtimeKind: "code_worker"`, `single_command` mode, the task on stdin and the role `implementer`. It also adds the three evidence protocols every code-worker lane must produce: a delegated-work session, a supervisor-pool receipt and that receipt's eval. The manifest gets an `adapterId` and a content-derived `fingerprint`. The package is not linked at the repository root, so the recipe imports it from `packages/code-worker-adapter/dist/index.js`.
+`createOmegaCodeWorkerAdapterManifest`, from `@future-agi/omega-code-worker-adapter`, builds an `omega-delegated-worker-adapter-manifest/v0` document. It fills in `runtimeKind: "code_worker"`, `single_command` mode, the task on stdin and the role `implementer`. It also adds the three evidence protocols every code-worker lane must produce: a delegated-work session, a supervisor-pool receipt and that receipt's eval. The manifest gets an `adapterId` and a content-derived `fingerprint`. The recipe imports `@future-agi/omega-code-worker-adapter` directly by package name.
 
 <details><summary>Source</summary>
 
@@ -316,7 +316,7 @@ The rest status (`packages/core/src/delegated-work.ts:6415-6431`); the gate repl
 
 <details><summary>Source</summary>
 
-`--command` taken as given (`packages/cli/src/delegated-work-run-command.ts:417`); commands recorded as `not_run` (`packages/cli/src/delegated-work-receipt-command.ts:944-976`); the sandboxes (`packages/cli/src/delegated-work-run-command.ts:444`, `packages/cli/src/delegated-work-mailbox-run-command.ts:334`), which use a baseline environment by default (`inheritEnv: false`) and inherit the whole host environment only with `--inherit-env` (`packages/cli/src/subagent-env-policy.ts:23-38`) and leave the shell unconfined by default (`packages/core/src/sandbox.ts:589`); `envVarRefs` (`packages/core/src/delegated-worker-adapters.ts:187-200`); the shape-only parse (`packages/code-worker-adapter/src/index.ts:613-637`); the profile's release gate names (`packages/code-worker-adapter/src/index.ts:331-339`).
+`--command` taken as given (`packages/cli/src/delegated-work-run-command.ts:417`); commands recorded as `not_run` (`packages/cli/src/delegated-work-receipt-command.ts:944-976`); the sandboxes (`packages/cli/src/delegated-work-run-command.ts:444`, `packages/cli/src/delegated-work-mailbox-run-command.ts:335`), which use a baseline environment by default (`inheritEnv: false`) and inherit the whole host environment only with `--inherit-env` (`packages/cli/src/subagent-env-policy.ts:23-38`) and leave the shell unconfined by default (`packages/core/src/sandbox.ts:610`); `envVarRefs` (`packages/core/src/delegated-worker-adapters.ts:187-200`); the shape-only parse (`packages/code-worker-adapter/src/index.ts:613-637`); the profile's release gate names (`packages/code-worker-adapter/src/index.ts:331-339`).
 
 </details>
 

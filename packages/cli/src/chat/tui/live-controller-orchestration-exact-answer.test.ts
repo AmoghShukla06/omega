@@ -201,7 +201,7 @@ describe("live controller exact answers from orchestration scripts", () => {
     expect(messages.some((message) => message.role === "assistant" && message.id.startsWith("a-final-"))).toBe(false);
   }, 30_000);
 
-  it("OME-74: after a deny of the script card the answer stays withheld and the card says the script was declined", async () => {
+  it("after a deny of the script card the answer stays withheld and the card says the script was declined", async () => {
     const { messages } = await run(SUCCESS_SCRIPT, "deny");
     const card = messages.find((message) => message.text.includes("TUI-TURN-001"))?.text ?? "";
     expect(card.split("\n")[0]).toBe("Message stopped: you declined the script, so it did not run and no computed answer was given.");

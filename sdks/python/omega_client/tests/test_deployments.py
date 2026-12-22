@@ -1115,7 +1115,7 @@ class DeploymentClientTests(unittest.TestCase):
                 self.error(lambda: self.invoke(self.client(server), method), "invalid_response")
                 self.wire(server, [self.path(method)])
 
-    # ---- delete and logs (OME-2238: the Python client lacked both) ----
+    # ---- delete and logs (the Python client lacked both) ----
 
     def receipt(self, key, **extra):
         return {"deployment": {"id": ID, "name": "fixture"},

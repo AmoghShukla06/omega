@@ -240,7 +240,7 @@ describe("a spent budget", () => {
   });
 });
 
-describe("the calls still running at the stop (OME-2436): already sent, so a provider may bill them", () => {
+describe("the calls still running at the stop: already sent, so a provider may bill them", () => {
   it("are named apart with their prompts' estimated input tokens, and add nothing to the stop", async () => {
     const budget = createSocietyRunBudget({ tokens: 150 }, "gemini-3.5-flash");
     const scripted = model({ inputTokens: 100, outputTokens: 50, totalTokens: 150 });

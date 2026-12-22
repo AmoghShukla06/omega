@@ -1,4 +1,4 @@
-// OME-74 SEC-3 — a background lane cannot reach `continue_background_task`. Scripted providers only.
+// SEC-3 — a background lane cannot reach `continue_background_task`. Scripted providers only.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -310,7 +310,7 @@ describe("file bytes through the reply", () => {
     expect(failed.sent.body?.toString("utf8")).not.toContain("file bytes");
   });
 
-  it("OME-802: redacts unknown bearer tokens, API keys, and quoted secret assignments in Studio trace/log serializers", () => {
+  it("redacts unknown bearer tokens, API keys, and quoted secret assignments in Studio trace/log serializers", () => {
     const raw = `Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig api_key="supersecretvalue123" key=sk-proj-abcdefghijklmnopqrstuvwxyz123456`;
     const masked = redactUnknownCredentials(raw);
     expect(masked).not.toContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");

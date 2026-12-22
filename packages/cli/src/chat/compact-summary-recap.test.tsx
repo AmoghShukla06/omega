@@ -1,5 +1,5 @@
 /**
- * OME-1135: a restored /compact summary reads as text, and a later session of the same project can
+ * a restored /compact summary reads as text, and a later session of the same project can
  * read it. The stored row is built the way `/compact` builds it (slash-command-composition.ts: the
  * anti-stale header, the fence header and the summary as one JSON string). Synthetic data only.
  */
@@ -87,7 +87,7 @@ function expectRefusalEnvelope(out: Record<string, unknown>): void {
   }
 }
 
-describe("OME-1135 (i): the resumed summary row paints as readable text under one short label", () => {
+describe("(i): the resumed summary row paints as readable text under one short label", () => {
   it("decodes the fenced summary under one short label, one body line per row line", () => {
     const [row] = resumedConversationMessages([{ role: "user", content: STORED }], [{ fromTurn: 1, toTurn: 2 }]);
     expect(row?.role).toBe("system");
@@ -116,7 +116,7 @@ describe("OME-1135 (i): the resumed summary row paints as readable text under on
   });
 });
 
-describe("OME-1135 (ii): /history reads the decoded summary body", () => {
+describe("(ii): /history reads the decoded summary body", () => {
   it("the summary row excerpt holds the body text and the data label", async () => {
     const store = new InMemoryDurableRunStore();
     const history: Message[] = [
@@ -161,7 +161,7 @@ describe("OME-1135 (ii): /history reads the decoded summary body", () => {
   });
 });
 
-describe("OME-1135 (iii)-(vi), (viii): session_search reads this project's summaries", () => {
+describe("(iii)-(vi), (viii): session_search reads this project's summaries", () => {
   it("(iii) a query of only common words is refused as too broad", async () => {
     const out = await callTool(sessionSearch("dana", "dana-2"), { query: "the" });
     expect(out.ok).toBe(false);
@@ -231,7 +231,7 @@ describe("OME-1135 (iii)-(vi), (viii): session_search reads this project's summa
   });
 });
 
-describe("OME-1135 (vii): recall refuses a query of only common words", () => {
+describe("(vii): recall refuses a query of only common words", () => {
   function recallWithCount(): { recall: ReturnType<typeof createChatMemoryTools>[number]; searches: () => number } {
     const memory = new InMemoryMemoryStore();
     let count = 0;

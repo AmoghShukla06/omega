@@ -3,7 +3,7 @@ import type { LocalResetSettingsPreview } from "@omega/agent-server";
 import { createDeployOutputRedactor } from "./deploy-connection-output.js";
 import { resetSettingsRefusal } from "./deploy-local-reset-settings.js";
 
-// OME-589: the --reset-settings preview lists the settings set with env set that it would drop. A stored value is
+// the --reset-settings preview lists the settings set with env set that it would drop. A stored value is
 // shown only as its name and length, never a byte of it, in a fresh process whose redactor remembers nothing; only a
 // value under a named non-secret key is shown, masked whole (registered values included) before it is cut.
 
@@ -29,7 +29,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("--reset-settings preview of stored env set values (OME-589)", () => {
+describe("--reset-settings preview of stored env set values", () => {
   it("a stored *_KEY or *_TOKEN value, with nothing remembered in this process, prints no byte of the value", () => {
     const text = refusalText({ SERVICE_API_KEY: KEY_VALUE, WEBHOOK_TOKEN: TOKEN_VALUE });
     expectNoValueBytes(text, KEY_VALUE);

@@ -36,13 +36,31 @@ export interface TuiTurnQueueAddOptions {
   readonly echoOnDrain?: boolean;
 }
 
+export const TUI_TURN_QUEUE_MAX_ITEMS = 100;
+export const TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+
+export type TuiTurnQueueLimitReason = "item-limit" | "byte-limit";
+
+export interface TuiTurnQueueAddAccepted {
+  readonly accepted: true;
+  readonly item: ChatActiveTurnQueueItem;
+}
+
+export interface TuiTurnQueueAddRejected {
+  readonly accepted: false;
+  readonly reason: TuiTurnQueueLimitReason;
+  readonly payloadBytes: number;
+}
+
+export type TuiTurnQueueAddResult = TuiTurnQueueAddAccepted | TuiTurnQueueAddRejected;
+
 export interface TuiTurnQueue {
   /**
-   * Queue a line submitted while a turn is in flight; returns the item (with its /queue-addressable
-   * id). `display` is the short transcript-echo form (paste tokens kept collapsed) — it defaults to
-   * the payload itself, so callers without a collapsed form pass just the text.
+   * Queue a line submitted while a turn is in flight. `display` is the short transcript-echo form
+   * (paste tokens kept collapsed) — it defaults to the payload itself, so callers without a collapsed
+   * form pass just the text. The result is explicit so callers cannot silently drop a rejected turn.
    */
-  readonly add: (text: string, display?: string, options?: TuiTurnQueueAddOptions) => ChatActiveTurnQueueItem;
+  readonly add: (text: string, display?: string, options?: TuiTurnQueueAddOptions) => TuiTurnQueueAddResult;
   /** Dequeue the OLDEST item for the next turn (drain order preserved). Undefined when empty. */
   readonly shiftNext: () => TuiTurnQueueDrainedItem | undefined;
   /** Remove + return the NEWEST item's text (alt+↑ pop-to-edit). Undefined when empty. */
@@ -66,6 +84,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   const displays = new Map<number, string>();
   const suppressDrainEcho = new Set<number>();
   const listeners = new Set<(snapshot: ChatActiveTurnQueueSnapshot) => void>();
+  let queuedPayloadBytes = 0;
   let nextId = 1;
   let turnActive = false;
 
@@ -116,8 +135,14 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   return {
     add(text, display, options) {
       const item = buildTuiQueueItem(nextId, text);
+      const payloadBytes = utf8ByteLength(item.input);
+      const reason = queueLimitReason(items.length + 1, queuedPayloadBytes + payloadBytes);
+      if (reason !== undefined) {
+        return { accepted: false, reason, payloadBytes };
+      }
       nextId += 1;
       items.push(item);
+      queuedPayloadBytes += payloadBytes;
       const displayLine = display?.trim();
       if (displayLine !== undefined && displayLine.length > 0 && displayLine !== item.input) {
         displays.set(item.id, displayLine);
@@ -126,13 +151,14 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         suppressDrainEcho.add(item.id);
       }
       notify();
-      return item;
+      return { accepted: true, item };
     },
     shiftNext() {
       const item = items.shift();
       if (item === undefined) {
         return undefined;
       }
+      queuedPayloadBytes -= utf8ByteLength(item.input);
       const display = displays.get(item.id) ?? item.input;
       displays.delete(item.id);
       const echoOnDrain = suppressDrainEcho.delete(item.id) ? false : undefined;
@@ -144,6 +170,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       if (item === undefined) {
         return undefined;
       }
+      queuedPayloadBytes -= utf8ByteLength(item.input);
       displays.delete(item.id);
       suppressDrainEcho.delete(item.id);
       notify();
@@ -160,6 +187,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         return receipt({ action: "remove", status: "not-found", requestedId: id, removed: [], before });
       }
       const removed = items.splice(index, 1);
+      queuedPayloadBytes -= utf8ByteLength(removed[0]?.input ?? "");
       displays.delete(id);
       suppressDrainEcho.delete(id);
       const out = receipt({ action: "remove", status: "removed", requestedId: id, removed, before });
@@ -177,10 +205,17 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         return receipt({ action: "edit", status: "not-found", requestedId: id, removed: [], before });
       }
       const current = items[index] as ChatActiveTurnQueueItem;
+      const currentBytes = utf8ByteLength(current.input);
+      const nextBytes = utf8ByteLength(nextText);
+      const reason = queueLimitReason(items.length, queuedPayloadBytes - currentBytes + nextBytes);
+      if (reason !== undefined) {
+        return receipt({ action: "edit", status: "limit", requestedId: id, removed: [], before });
+      }
       // Mirror the line-mode edit: input + preview are rewritten in place; id/kind stay stable.
       // An explicit edit replaces the whole text, so any collapsed-paste echo form is stale — drop it.
       const edited: ChatActiveTurnQueueItem = { ...current, input: nextText, preview: previewQueueInput(nextText) };
       items[index] = edited;
+      queuedPayloadBytes += nextBytes - currentBytes;
       displays.delete(id);
       suppressDrainEcho.delete(id);
       const out = receipt({ action: "edit", status: "edited", requestedId: id, removed: [], edited: [edited], before });
@@ -190,6 +225,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     clear() {
       const before = snapshot().totals;
       const removed = items.splice(0, items.length);
+      queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
       const out = receipt({ action: "clear", status: removed.length > 0 ? "cleared" : "empty", removed, before });
@@ -244,6 +280,26 @@ export function formatQueuePreviewFooter(total: number, shown: number, modelTurn
   // the same key while a shell or slash command holds the HUD.
   const manage = `${busyComposerSteerVerb(modelTurnSteerable)} · alt+↑ edit last · /queue manage`;
   return hidden > 0 ? `…and ${hidden} more · ${manage}` : manage;
+}
+
+export function formatTuiTurnQueueAddRefusal(result: TuiTurnQueueAddRejected): string {
+  return result.reason === "item-limit"
+    ? `turn not queued — the TUI queue is full (${TUI_TURN_QUEUE_MAX_ITEMS} items maximum)`
+    : `turn not queued — the TUI queue payload limit was reached (${TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES / (1024 * 1024)} MiB maximum)`;
+}
+
+function queueLimitReason(itemCount: number, payloadBytes: number): TuiTurnQueueLimitReason | undefined {
+  if (itemCount > TUI_TURN_QUEUE_MAX_ITEMS) {
+    return "item-limit";
+  }
+  if (payloadBytes > TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES) {
+    return "byte-limit";
+  }
+  return undefined;
+}
+
+function utf8ByteLength(value: string): number {
+  return Buffer.byteLength(value, "utf8");
 }
 
 function buildTuiQueueItem(id: number, text: string): ChatActiveTurnQueueItem {

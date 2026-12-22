@@ -142,7 +142,7 @@ describe("a symlinked store root is resolved once at open and every write stays 
 
   it("a sealed second put and a tombstone after a retarget between writes stay in the root resolved at open", async () => {
     const at = await world();
-    const store = sealedStore(at.viaLink); // OME-1037 (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an encrypted store is REFUSED"): this sealed store keeps no read log; the clear cells place the read log
+    const store = sealedStore(at.viaLink); // (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an encrypted store is REFUSED"): this sealed store keeps no read log; the clear cells place the read log
     const ana = await store.put({ ...base, content: ANA, tags: ["Ana"] });
     await at.retarget(at.realB);
     await store.put({ ...base, content: BO, tags: ["Bo"] });
@@ -185,7 +185,7 @@ describe("control: a symlinked store root without a retarget works", () => {
 
   it("control: a sealed store writes the keyfile and the document in the real dir, keeps the link a link, mode 0600, no temp left", async () => {
     const at = await world();
-    const store = sealedStore(at.viaLink); // OME-1037 (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an encrypted store is REFUSED"): this sealed store keeps no read log; the clear cells place the read log
+    const store = sealedStore(at.viaLink); // (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an encrypted store is REFUSED"): this sealed store keeps no read log; the clear cells place the read log
     const ana = await store.put({ ...base, content: ANA, tags: ["Ana"] });
     await store.get(ana.id);
     expect(lstatSync(at.link).isSymbolicLink(), "root-link is still a symlink").toBe(true);
@@ -201,13 +201,13 @@ describe("control: a symlinked store root without a retarget works", () => {
     await mkdir(path.join(holder, "store"), { recursive: true });
     await symlink(holder, path.join(at.top, "parent-link"));
     const file = path.join(at.top, "parent-link", "store", "memory.json");
-    const store = sealedStore(file); // OME-1037 (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an encrypted store is REFUSED"): this sealed store keeps no read log; the clear cells place the read log
+    const store = sealedStore(file); // (fi-security ruling 12-01: "on an encrypted store the read log is OFF by default; an explicit opt-in on an encrypted store is REFUSED"): this sealed store keeps no read log; the clear cells place the read log
     const ana = await store.put({ ...base, content: ANA, tags: ["Ana"] });
     await store.get(ana.id);
     await store.tombstone(ana.id, { reason: "decay-eviction" });
     expect(lstatSync(path.join(at.top, "parent-link")).isSymbolicLink(), "parent-link is still a symlink").toBe(true);
     expect(lstatSync(path.join(holder, "store")).isDirectory(), "the store dir is still a real directory").toBe(true);
-    expect(readdirSync(path.join(holder, "store")).sort(), "the store wrote its files in the real dir").toEqual(["memory.json", "memory.json.key", "memory.json.tombstones.json"]); // OME-1037: no clear read log beside a sealed store
+    expect(readdirSync(path.join(holder, "store")).sort(), "the store wrote its files in the real dir").toEqual(["memory.json", "memory.json.key", "memory.json.tombstones.json"]); // no clear read log beside a sealed store
     for (const name of readdirSync(path.join(holder, "store"))) expect(modeOf(path.join(holder, "store", name)), `${name} mode`).toBe("600");
     expect(readdirSync(at.realA).concat(readdirSync(at.realB)), "real-a and real-b stay empty").toEqual([]);
     expect(readFileSync(at.victim, "utf8"), "the victim file is byte-identical").toBe(VICTIM_TEXT);

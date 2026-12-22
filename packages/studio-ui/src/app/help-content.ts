@@ -1,4 +1,4 @@
-// Studio in-product orientation copy, glossary, shortcuts and canonical quickstart guide URL (OME-1547).
+// Studio in-product orientation copy, glossary, shortcuts and canonical quickstart guide URL.
 
 /** Live Omega Studio quickstart and reference guide. */
 export const STUDIO_GUIDE_URL = "https://docs.futureagi.com/docs/omega/components/studio";

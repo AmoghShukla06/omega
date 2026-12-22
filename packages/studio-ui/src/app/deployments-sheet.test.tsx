@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-57: the Deploy sheet's "Deployments…" opens the Deployments sheet (its own lazy chunk, lazy-sheets.tsx), which lists this
+// the Deploy sheet's "Deployments…" opens the Deployments sheet (its own lazy chunk, lazy-sheets.tsx), which lists this
 // project's local deployments from GET /studio/v1/deployments through StudioClient's listLocalDeployments: each row's name, state,
 // revision and loopback URL, and for a stopped one "Stopped by <who> · <reason>" from its newest deployment.stopped event. Opening a
 // row lists its events newest first (kind, message, time and "by <actorDisplayName>" when the event names one). Under omega dev the
@@ -84,7 +84,7 @@ async function openDeployments(): Promise<HTMLElement> {
   return waitFor(() => find('[data-testid="deployments-sheet"]:not([aria-busy="true"])'), "the Deployments sheet");
 }
 
-describe("OME-57 the Deployments sheet", () => {
+describe("the Deployments sheet", () => {
   it("is registered with the other lazy sheets (lazy-sheets.tsx)", async () => {
     const sheets = await import("./lazy-sheets.js") as Record<string, unknown>;
     expect(typeof sheets.LazyDeploymentsSheet).toBe("function");

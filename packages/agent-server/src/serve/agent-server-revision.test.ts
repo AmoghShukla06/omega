@@ -38,7 +38,7 @@ function admission(store: StudioDevStore) {
 function leases(store: StudioDevStore) {
   return store.sqlite.prepare("SELECT identity, sequence, phase FROM studio_runtime_leases ORDER BY identity").all();
 }
-async function fixture(projectPath = FIXTURE) {
+async function fixture(projectPath = FIXTURE, revision = "1") {
   await mkdir(SCRATCH, { recursive: true });
   const dir = await mkdtemp(path.join(SCRATCH, "revision-ack-"));
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
@@ -50,7 +50,7 @@ async function fixture(projectPath = FIXTURE) {
   store.revisionOwnership.activate(old, 0, 1);
   const config = {
     projectPath, storePath: location, host: "127.0.0.1", port: 0, token: "fixture-only-ack-bearer", graceMs: 8_000,
-    env: { OMEGA_DEPLOY_NAME: DEPLOYMENT, OMEGA_DEPLOY_REVISION: "1" }
+    env: { OMEGA_DEPLOY_NAME: DEPLOYMENT, OMEGA_DEPLOY_REVISION: revision }
   };
   const prepared = prepareAgentServerRevision(config);
   cleanups.push(() => prepared.close());
@@ -199,5 +199,59 @@ describe("acknowledged revision activation", () => {
       expect(worker).toHaveBeenCalledTimes(1);
       expect(leases(f.store).find(row => row.identity === JSON.stringify(f.runtime))?.phase).toBe("revoked");
     } finally { release.resolve(); await closing; }
+  });
+
+  it("retries pre-commit tickets refusal on the same prepared revision once pending tickets settle", async () => {
+    const server = vi.spyOn(serving, "startAgentServer");
+    const f = await fixture(FIXTURE, "2");
+    const issued = await f.store.revisionLedger.issueAdmissionTicket({
+      deploymentId: DEPLOYMENT,
+      requestId: "steady-traffic-ticket-1",
+      runtime: f.old,
+      bodyTimeoutMs: 300_000
+    });
+    expect(issued.issued).toBe(true);
+
+    const refusal = await f.activate(f.request).then(() => undefined, (error: unknown) => error);
+    expect(refusal).toMatchObject({ committedAdmissionGeneration: undefined, message: "Activation failed before admission commit" });
+    expect((refusal as { cause?: unknown }).cause).toBeInstanceOf(Error);
+    expect(((refusal as { cause?: Error }).cause as Error).message).toBe("Revision admission refused: tickets");
+    expect({ admission: admission(f.store), leases: leases(f.store) }).toEqual(f.before);
+
+    await f.store.revisionLedger.settleAdmissionTicket({
+      deploymentId: DEPLOYMENT,
+      requestId: "steady-traffic-ticket-1",
+      accepted: true
+    });
+
+    const receipt = await f.activate(f.request);
+    expect(receipt).toEqual({
+      protocol: 1,
+      phase: "active",
+      runtime: f.runtime,
+      operationId: f.request.operationId,
+      committedAdmissionGeneration: 2
+    });
+    expect(admission(f.store)).toEqual({ generation: 2, identity: JSON.stringify(f.runtime) });
+    expect(server).toHaveBeenCalledTimes(1);
+    const handle = await server.mock.results[0]!.value as serving.AgentServerHandle;
+    const client = new StudioClient({ baseUrl: handle.url, token: f.config.token });
+    const run = await client.run({ entry: "wait", input: {} }, { background: true });
+    expect(f.store.index.get(run.id)?.owner?.runtime).toEqual(f.runtime);
+  });
+
+  it("closes cleanly without leaking admission or serving state after an unretried tickets refusal", async () => {
+    const f = await fixture(FIXTURE, "2");
+    const issued = await f.store.revisionLedger.issueAdmissionTicket({
+      deploymentId: DEPLOYMENT,
+      requestId: "steady-traffic-ticket-unretried",
+      runtime: f.old,
+      bodyTimeoutMs: 300_000
+    });
+    expect(issued.issued).toBe(true);
+    await expect(f.activate(f.request)).rejects.toMatchObject({ committedAdmissionGeneration: undefined });
+    await f.prepared.close();
+    expect({ admission: admission(f.store), leases: leases(f.store) }).toEqual(f.before);
+    await expect(f.activate(f.request)).rejects.toThrow("closed");
   });
 });

@@ -1,4 +1,4 @@
-// OME-842: the words Studio shows where content capture off withholds a reviewer's content, in one place. The server's
+// the words Studio shows where content capture off withholds a reviewer's content, in one place. The server's
 // API placeholder for withheld reviewer text is "reviewer note withheld"; Studio shows that to a reader only for a
 // reviewer note or instruction text (reasons, recognized instruction copies in outputs), not for an edited argument
 // value, which reads EDITED_VALUE_WITHHELD in every decision view (Run record entries, chat tool calls, the chat card).

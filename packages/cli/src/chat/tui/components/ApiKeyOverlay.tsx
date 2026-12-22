@@ -3,6 +3,8 @@ import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { API_KEY_VENDOR_CHOICES } from "../../auth-actions.js";
+import { truncateText } from "../../utils.js";
+import { boundedOverlayWidth } from "./overlay-width.js";
 
 /**
  * Vendors that accept a pasted API key: every Connect vendor except the keyless local servers, with its
@@ -85,6 +87,7 @@ export interface ApiKeyOverlayProps extends WithTheme {
   readonly vendor?: string;
   /** With `vendor`: the model the switch goes to once the key is saved (shown, so the user knows what Enter does). */
   readonly switchTo?: string;
+  readonly columns?: number;
 }
 
 /**
@@ -92,7 +95,7 @@ export interface ApiKeyOverlayProps extends WithTheme {
  * echoed to the screen/scrollback), Enter to store it. The key never appears in the transcript. With
  * `vendor`, the field is for that vendor alone.
  */
-export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: ApiKeyOverlayProps) {
+export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo, columns }: ApiKeyOverlayProps) {
   const vendors = API_KEY_OVERLAY_VENDORS;
   const lockedIndex = vendor !== undefined ? vendors.findIndex((v) => v.id === vendor) : -1;
   const locked = lockedIndex >= 0 ? vendors[lockedIndex] : undefined;
@@ -136,12 +139,15 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
   const start = apiKeyVendorWindowStart(vendorSel, vendors.length);
   const shown = vendors.slice(start, start + API_KEY_OVERLAY_VISIBLE_VENDORS);
   const below = vendors.length - start - shown.length;
+  const width = boundedOverlayWidth(columns, 114);
+  const contentWidth = width === undefined ? undefined : Math.max(8, width - 4);
+  const clip = (text: string): string => contentWidth === undefined ? text : truncateText(text, contentWidth);
   return (
-    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{locked !== undefined ? `${locked.label} needs an API key` : "enter an API key"}</Text>
+    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1} {...(width !== undefined ? { width } : {})}>
+      <Text bold color={theme.accent} wrap="truncate-end">{clip(locked !== undefined ? `${locked.label} needs an API key` : "enter an API key")}</Text>
       {locked !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.muted}>{`paste it to switch to ${switchTo ?? locked.label}`}</Text>
+          <Text color={theme.muted} wrap="truncate-end">{clip(`paste it to switch to ${switchTo ?? locked.label}`)}</Text>
         </Box>
       ) : (
         <Box flexDirection="column" marginTop={1}>
@@ -151,7 +157,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
             return (
               <Text key={v.id}>
                 <Text color={i === vendorSel ? theme.accentBright : theme.dim}>{i === vendorSel ? "▸ " : "  "}</Text>
-                <Text color={i === vendorSel ? theme.accentBright : theme.text} bold={i === vendorSel} inverse={i === vendorSel}>{` ${v.label} `}</Text>
+                <Text color={i === vendorSel ? theme.accentBright : theme.text} bold={i === vendorSel} inverse={i === vendorSel} wrap="truncate-end">{` ${clip(v.label)} `}</Text>
               </Text>
             );
           })}
@@ -170,11 +176,13 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
         </Box>
       ) : null}
       {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
+      {/* These two rows WRAP inside the card's width instead of being cut: at 60 columns a cut footer lost
+          "esc or ctrl-c cancel", the only way back out of the field. */}
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
+        <Text color={theme.dim} wrap="wrap">{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{locked !== undefined
+        <Text color={theme.dim} wrap="wrap">{locked !== undefined
           ? "paste key (hidden) · enter save and switch · esc or ctrl-c cancel"
           : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>
       </Box>

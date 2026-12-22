@@ -73,7 +73,7 @@ function processRig() {
   let hold: { kind: string; entered: ReturnType<typeof Promise.withResolvers<void>>; child?: Child; output?: string } | undefined;
   let execution: Child | undefined;
   let holdExec = true; let closeOnKill = false; let closeOnContain = false; let failNextInspection = false;
-  vi.spyOn(process, "kill").mockImplementation((_pid, signal) => { signals.push(String(signal)); if (closeOnKill && signal === "SIGKILL") queueMicrotask(() => execution?.close()); return true; });
+  vi.spyOn(process, "kill").mockImplementation((_pid, signal) => { if (signal !== 0) signals.push(String(signal)); if (closeOnKill && signal === "SIGKILL") queueMicrotask(() => execution?.close()); return true; });
   vi.mocked(spawn).mockImplementation((binary, args) => {
     const argv = Array.isArray(args) ? args : [];
     let kind = argv[0] === "inspect" ? "inspect"

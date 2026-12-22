@@ -1,4 +1,4 @@
-// OME-57: a local deployment stopped through its running server (a Studio or token stop, POST /studio/v1/deployment/stop, the
+// a local deployment stopped through its running server (a Studio or token stop, POST /studio/v1/deployment/stop, the
 // runtime's stop state) reads as stopped on GET /studio/v1/deployments and /deployments/{name}, with who stopped it as the
 // actor (named by localActorKnownName) with no trace of the stop request's free text or reason. The running deployment is a real
 // omega serve (the fixture project, real SQLite store) stopped over HTTP with its bearer token; the project's record names its
@@ -72,7 +72,7 @@ async function post(pathname: string, body: unknown) {
 
 const TOKEN_ACTOR = { actor: "token", actorDisplayName: "the deployment token (Studio or the API)" };
 
-describe("OME-57 a runtime stop on a live local deployment", { timeout: 60_000 }, () => {
+describe("a runtime stop on a live local deployment", { timeout: 60_000 }, () => {
   it("reads live, with the list's fields only, while the running deployment serves", async () => {
     const list = await get("/studio/v1/deployments");
     expect(list.status).toBe(200);

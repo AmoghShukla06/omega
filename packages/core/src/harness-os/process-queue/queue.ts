@@ -67,6 +67,8 @@ const PRIORITIES: readonly WorkQueueItemPriority[] = ["critical", "high", "norma
 const MAX_APPEND_RETRIES = 50;
 
 const LIVE_STATES: ReadonlySet<string> = new Set(["queued", "leased", "done"]);
+/** Refusals decided from the queue's state; on a shared log they may come from a stale copy of it. */
+const STATE_REFUSALS: ReadonlySet<string> = new Set(["unknown_lease", "stale_lease", "lease_expired"]);
 
 /**
  * Create a work queue. With `filePath` or `eventStore` it is DURABLE: prior events are replayed on
@@ -121,6 +123,15 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   let nextItemOrder = 0;
   let queuedOrderDirty = false;
   let nextSeq = 0;
+  /** Events this queue has stored itself; tells sharedLog whether a mutation wrote anything. */
+  let appendCount = 0;
+  /** Set when a conditional append came back with the newer events already applied. */
+  let caughtUp = false;
+  /**
+   * A store that can append-if-current answers a stale writer with the newer events in the same round
+   * trip, so a mutation runs on what this queue already holds and reads the log only when it is behind.
+   */
+  const appendIfCurrent = eventStore?.appendIfCurrent !== undefined ? eventStore.appendIfCurrent.bind(eventStore) : undefined;
   let lastFileOffset = 0;
   let lastFileIno: bigint | undefined;
 
@@ -286,7 +297,15 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       ...(extra.error !== undefined ? { error: extra.error } : {}),
       ...(extra.reason !== undefined ? { reason: extra.reason } : {})
     };
-    if (eventStore !== undefined) {
+    if (appendIfCurrent !== undefined) {
+      const result = appendIfCurrent(event, nextSeq - 1);
+      if (!result.appended) {
+        // Behind the log: apply what the other writers stored and let sharedLog run the mutation again.
+        ingest(result.newer);
+        caughtUp = true;
+        throw new WorkQueueError("append_conflict", `Work-queue event ${event.seq} was not stored: the log holds newer events.`, { seq: event.seq });
+      }
+    } else if (eventStore !== undefined) {
       eventStore.append(event);
     } else if (filePath !== undefined) {
       // Both tail inspection and append run under the existing mutation lock.
@@ -302,6 +321,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
     applyEvent(event);
     events.push(event);
     nextSeq += 1;
+    appendCount += 1;
   }
 
   /**
@@ -317,6 +337,41 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
         if (eventStore === undefined || !(error instanceof WorkQueueError) || error.code !== "append_conflict" || attempt >= MAX_APPEND_RETRIES) throw error;
         refresh();
       }
+    }
+  }
+
+  /** Read the log; true when other writers had stored events this queue had not applied. */
+  function refreshFoundNewer(): boolean {
+    const before = nextSeq;
+    refresh();
+    return nextSeq !== before;
+  }
+
+  /**
+   * sharedLog for a store with `appendIfCurrent`: ONE round trip per operation in the common case.
+   * The mutation runs on the state this queue holds. Its first append checks that state against the log
+   * and, when it is behind, applies the newer events and re-runs. An outcome that appended nothing (a
+   * dedupe, an empty lease, a lease refusal) is only as fresh as the last read, so it is confirmed with
+   * one read and re-run when the log had moved.
+   */
+  function sharedLogOneTrip<T>(mutation: () => T): T {
+    for (let attempt = 1; ; attempt += 1) {
+      const appendsBefore = appendCount;
+      caughtUp = false;
+      let out: T;
+      try {
+        out = mutation();
+      } catch (error) {
+        if (!(error instanceof WorkQueueError) || attempt >= MAX_APPEND_RETRIES) throw error;
+        if (error.code === "append_conflict") {
+          if (!caughtUp) refresh();
+          continue;
+        }
+        if (appendCount === appendsBefore && STATE_REFUSALS.has(error.code) && refreshFoundNewer()) continue;
+        throw error;
+      }
+      if (appendCount === appendsBefore && attempt < MAX_APPEND_RETRIES && refreshFoundNewer()) continue;
+      return out;
     }
   }
 
@@ -640,6 +695,20 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       listDead: fresh(queue.listDead),
       listEvents: fresh(queue.listEvents),
       size: fresh(queue.size)
+    };
+  }
+  if (appendIfCurrent !== undefined) {
+    return {
+      ...queue,
+      enqueue: (input, options) => sharedLogOneTrip(() => queue.enqueue(input, options)),
+      lease: (workerId, options) => sharedLogOneTrip(() => queue.lease(workerId, options)),
+      // A peer may have renewed the same token: a stale deadline refuses before any append, and
+      // sharedLogOneTrip re-reads and retries such a refusal (STATE_REFUSALS).
+      renewLease: (leaseId, options) => sharedLogOneTrip(() => queue.renewLease(leaseId, options)),
+      complete: (leaseId, options) => sharedLogOneTrip(() => queue.complete(leaseId, options)),
+      fail: (leaseId, error, options) => sharedLogOneTrip(() => queue.fail(leaseId, error, options)),
+      defer: (leaseId, reason, options) => sharedLogOneTrip(() => queue.defer(leaseId, reason, options)),
+      expireLeases: (options) => sharedLogOneTrip(() => queue.expireLeases(options))
     };
   }
   return {

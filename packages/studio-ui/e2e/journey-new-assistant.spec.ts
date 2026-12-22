@@ -1,4 +1,4 @@
-// JOURNEY-STUDIO step 2 (OME-40), build an agent: in the chat of the agent `omega init --model echo` made, New assistant is
+// JOURNEY-STUDIO step 2, build an agent: in the chat of the agent `omega init --model echo` made, New assistant is
 // on screen beside the assistant choice, both while the agent has no assistant and once it has one. Its form takes Name,
 // Model and Instructions, and Save adds the assistant to the list after the agent's own. A second one made the same way is
 // listed too; the person picks it, and one message run with it says "Ran with <name> (v1)". Chromium, the BUILT omega dev,

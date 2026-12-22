@@ -8,7 +8,7 @@
  * and, only on a yes, runs the specialist itself with the same transcript.
  *
  * Keyless by default: one scripted model plays all three agents. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
- * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the refund conversation runs on that model: two model calls, triage then billing.
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the refund conversation runs on that model: triage hands off to billing (with headroom for ask_agent consultation).
  *
  *     node examples/cookbook/45-triage-handoff-desk/index.mjs
  */
@@ -67,7 +67,7 @@ export function deskTurn(request) {
 }
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 4 });
+  return liveOrScripted({ scripted: { id: "scripted-desk", turns: [deskTurn, deskTurn] }, maxCalls: 6 });
 }
 
 // 3. Run the desk. maxHandoffs is how many hops app.run may route in one call (unset: one per

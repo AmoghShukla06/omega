@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "./stores/memory.js";
 import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 
-// OME-989 (fi-security F2): a session-summary row needs a PROVEN org and an EXACT owner. Evidence class: deterministic
+// (fi-security F2): a session-summary row needs a PROVEN org and an EXACT owner. Evidence class: deterministic
 // synthetic fixtures. A proven org is a single-org store, or the record's org equal to the caller's; on a multi-tenant
 // store an org absent on one side proves nothing. An exact owner is the record's and the caller's own ownerId, both
 // present (an "" id counts as missing) and equal. The general admission law is not changed: the ranked rows match LV6.
@@ -48,14 +48,14 @@ async function seeded(kind: Kind, ids: Ids, tenancy: "single-org" | "multi-tenan
     await store.restoreSnapshot(await writer.exportSnapshot());
     return store;
   }
-  const directory = await mkdtemp(join(tmpdir(), "omega-ome989-")); directories.push(directory);
+  const directory = await mkdtemp(join(tmpdir(), "omega-ref989-")); directories.push(directory);
   const path = join(directory, "memory.json");
   const writer = new FileMemoryStore(path, { embedder: null });
   for (const row of turns(ids)) await writer.put(row);
   return tenancy === "single-org" ? writer : new FileMemoryStore(path, { embedder: null, tenancy });
 }
 
-describe.each(KINDS)("OME-989 F2 recap rows need a proven org and an exact owner (%s)", (kind) => {
+describe.each(KINDS)("F2 recap rows need a proven org and an exact owner (%s)", (kind) => {
   it("RED-1: an org-less turn and a caller in another org on a multi-tenant store: no recap row", async () => {
     const store = await seeded(kind, { ownerId: "ari" }, "multi-tenant");
     const rows = await store.search(query({ orgId: "acme", ownerId: "ari" }));

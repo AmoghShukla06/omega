@@ -115,7 +115,7 @@ describe("C01506: runtime registry-aware messages remain unchanged", () => {
 
     expect(out.toolResults).toHaveLength(1);
     expect(out.toolResults[0]!.name).toBe("forge_tool");
-    expect(out.toolResults[0]!.content).toEqual({ ok: true, adopted: false, forgesUsed: 0, message, name: "add_numbers", refused }); // OME-1236: the typed reason and the name
+    expect(out.toolResults[0]!.content).toEqual({ ok: true, adopted: false, forgesUsed: 0, message, name: "add_numbers", refused }); // the typed reason and the name
     expect(writerCalls()).toBe(0);
     expect(engine.forgesUsed).toBe(0);
     expect(appCalls).toBe(0);

@@ -93,7 +93,7 @@ describe("line mode: /trust takes effect in the live session", () => {
       env,
       // The launch card: Enter decides later (the session runs reduced, nothing saved).
       readControlLine: async () => "",
-      // `/trust`, its card's answer (OME-1271 requires the full word `trust`), then the ask.
+      // `/trust`, its card's answer (requires the full word `trust`), then the ask.
       stdin: scriptedLines(["/trust", "trust", "x load the quokka skill and summarise it", "/exit"])
     });
     const stdout = out.text();

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (grade r3, s7): a decision reads the same in Chat, in the story's wait row and in Timing, with the
+// round 7 (grade r3, s7): a decision reads the same in Chat, in the story's wait row and in Timing, with the
 // actor its record names: "Declined with an instruction by the access token", not "Declined by you with an instruction"
 // in Timing beside the chat's "by the access token". Timing reads the actor from the run's decided interrupts (the
 // trace tree's wait carries no actor), and says no actor when it cannot read them. Deterministic fixtures only.
@@ -57,7 +57,7 @@ const actors = new Map([["run_1:tool:refund-2", "token"]]);
 /** What the chat's decided line says before its tool name ("Declined with an instruction by the access token"). */
 const chatWords = (decision: StudioInterruptDecision, actor: string) => decidedWords(ask(decision, actor), ask(decision, actor).resolution!).split(" · ")[0];
 
-describe("OME-842 r7: one actor wording for a decision", () => {
+describe("r7: one actor wording for a decision", () => {
   it("R7-ACTOR-ONE-WORDING: Chat, the story's wait row, the Timing row and its details say the same words for each decision", () => {
     const graph = graphDoc([gnode("desk", "agent", { label: "Refund desk" })], [gedge("desk", "desk")]);
     for (const decision of ["approve", "reject", "respond"] as const) {
@@ -81,7 +81,7 @@ describe("OME-842 r7: one actor wording for a decision", () => {
   });
 });
 
-describe("OME-842 r7: Timing reads the actor from the run's decided interrupts", () => {
+describe("r7: Timing reads the actor from the run's decided interrupts", () => {
   let root: Root, host: HTMLDivElement;
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

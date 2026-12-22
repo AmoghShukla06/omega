@@ -1,0 +1,69 @@
+name: Serve on kind
+
+# Builds the keyless support-bot image with `omega deploy build`, loads it into an ephemeral kind
+# cluster, applies examples/docs/deploy/kubernetes-serve/, port-forwards svc/omega-serve, and proves
+# /health 200, /studio/v1/entries 401/200 auth, and POST /studio/v1/runs 200.
+on:
+  pull_request:
+    paths:
+      - "examples/docs/deploy/kubernetes-serve/**"
+      - "examples/docs/deploy/omega-deploy/support-bot/**"
+      - "packages/agent-server/src/deploy/**"
+      - "packages/agent-server/src/serve/**"
+      - "packages/cli/src/deploy-command.ts"
+      - "packages/cli/src/serve-command.ts"
+      - ".github/workflows/kind-serve.yml"
+  merge_group:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *" # daily 04:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: omega-kind-serve-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {} # workflow token holds no scope; each job declares its own (.github/workflow-policy.json)
+
+jobs:
+  kind-serve:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install kind and kubectl
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          install_only: true
+          version: v0.33.0 # match the pinned action default
+          kubectl_version: v1.37.0
+
+      - name: Validate static Kubernetes serve manifests
+        run: node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/deploy/kubernetes-serve/check-manifests.test.ts
+
+      - name: Prove omega deploy build + omega serve on kind
+        run: node --import tsx examples/docs/deploy/kubernetes-serve/prove-kind-serve.ts

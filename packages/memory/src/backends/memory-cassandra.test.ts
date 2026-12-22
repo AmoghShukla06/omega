@@ -62,7 +62,7 @@ describe("CassandraMemoryStore.open", () => {
     expect(learn?.params).toEqual(["tenant_a"]);
   });
 
-  it("skips keyspace DDL when the keyspace already exists — Astra refuses CREATE KEYSPACE (OME-1574)", async () => {
+  it("skips keyspace DDL when the keyspace already exists — Astra refuses CREATE KEYSPACE", async () => {
     const client = recordingClient({
       "SELECT keyspace_name FROM system_schema.keyspaces": { kind: "rows", columns: ["keyspace_name"], rows: [["omega_astra"]] }
     });

@@ -301,14 +301,14 @@ describe("live TUI controller — Esc/Ctrl-C/stop reach backend slash commands",
     const c = collector();
     const controller = mkController(provider);
     await controller.start(c.handlers);
-    // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the turn is
+    // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): the turn is
     // padded past the floor (the summary request's own overhead) so /compact still makes its summary call.
     controller.submit(`remember the word PELICAN ${"synthetic harbour note for the fold ".repeat(24)}`);
     await vi.waitFor(() => expect(c.status.some((s) => s.settledTurn === true)).toBe(true), { timeout: 10_000 });
 
     const statusFloor = c.status.length;
     const messageFloor = c.messages.length;
-    // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS" (`--keep` too): one turn was sent, so `--keep 0` folds it, as
+    // brief: "interpret `--keep-recent <n>` as n TURNS" (`--keep` too): one turn was sent, so `--keep 0` folds it, as
     // `--keep 1` did when it kept one message (the reply).
     controller.dispatchSlash!("/compact --keep 0");
     await vi.waitFor(() => expect(provider.summaryRequests.length).toBe(1), { timeout: 5_000 });

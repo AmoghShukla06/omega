@@ -1,4 +1,4 @@
-// OME-842: a workflow approval step decided over POST /studio/v1/interrupts/{id}/resolve with edited input or an
+// a workflow approval step decided over POST /studio/v1/interrupts/{id}/resolve with edited input or an
 // instruction, durable across a Studio restart (the run parks at the gate, the server closes, a new server on the same
 // SQLite dev store takes the decision). Function model and in-memory tools; no network.
 //

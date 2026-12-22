@@ -28,7 +28,7 @@ test("put, list and search on a file store", async (t) => {
   // Two record.put operations in the store's own log.
   assert.deepEqual(store.operations.map((operation) => operation.kind), ["record.put", "record.put"]);
 
-  // Search recalls only the deploy rule, and prints the ranking in user terms (OME-1160 brief: "Replace the \"law
+  // Search recalls only the deploy rule, and prints the ranking in user terms (brief: "Replace the \"law
   // focused (auto)\" label ... with user terms"; paired RED: packages/cli/src/memory-search-ranking-words.test.ts).
   const search = runs[3]!;
   assert.match(search.stdout, /^Ranked as a single-answer question \(picked from the query's wording\)\n\d+\.\d\d mem_[0-9a-f-]+ Deploys need/);

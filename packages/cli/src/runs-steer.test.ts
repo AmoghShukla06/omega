@@ -101,7 +101,7 @@ describe("omega runs steer", () => {
   it("is in the usage list", () => {
     expect(RUNS_COMMAND_USAGE.some((line) => line.startsWith("omega runs steer <runId> \"<message>\" --server <url>"))).toBe(true);
   });
-  it("folds a long resend command with shell line continuations so every receipt line fits 80 columns (OME-74 step 4)", async () => {
+  it("folds a long resend command with shell line continuations so every receipt line fits 80 columns (step 4)", async () => {
     const id = "run_9a01dc5f-df49-45bb-8bc1-3bea3eea92bc";
     const resend = `omega runs steer ${id} "Check the sign-off." --server http://127.0.0.1:34865`;
     const f = await fixture(200, { ...notDelivered, runId: id, resend });
@@ -114,7 +114,7 @@ describe("omega runs steer", () => {
       .toBe(`omega runs steer ${id} "Check the sign-off." --server ${f.url} --token-file ${f.tokenFile}`);
     expect(lines.slice(1, -1).every((line) => line.endsWith(" \\"))).toBe(true);
   });
-  it("names the server and token file it used in the resend command, not the server's own listener (OME-74 step 4)", async () => {
+  it("names the server and token file it used in the resend command, not the server's own listener (step 4)", async () => {
     const id = "run_9a01dc5f-df49-45bb-8bc1-3bea3eea92bc";
     const f = await fixture(200, { ...notDelivered, runId: id, resend: `omega runs steer ${id} "Check the sign-off." --server http://127.0.0.1:33359` });
     const result = await f.remote("steer", id, "Check the sign-off.");

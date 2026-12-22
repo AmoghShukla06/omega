@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 7 (verifier, s3 resized): with the tool card open in Chat, Amount set to 25 and the Amount box focused,
+// round 7 (verifier, s3 resized): with the tool card open in Chat, Amount set to 25 and the Amount box focused,
 // resizing the window from 1440x900 to 390x844 left the sticky decision foot over the Amount box and "Edited: amount"
 // (the foot from y=505, Amount at 513-547, Edited at 557-576, the scroller at scrollTop 0). A resize of the foot or of
 // its scroller keeps the focused field and the edit summary clear of the foot, as an edit landing does. jsdom cannot lay

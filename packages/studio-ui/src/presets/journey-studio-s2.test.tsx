@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// JOURNEY-STUDIO step 2 (OME-40), build an agent: the new-assistant form says in one line that it creates a named agent
+// JOURNEY-STUDIO step 2, build an agent: the new-assistant form says in one line that it creates a named agent
 // configuration of the entry with its own model and instructions; once saved, the agent picker lists it by its name; and
 // the map's agent card shows the instructions that agent runs with (its first lines, with Show all to open the whole of
 // them) next to its tools. Deterministic component interactions with a mocked connection; not browser evidence.

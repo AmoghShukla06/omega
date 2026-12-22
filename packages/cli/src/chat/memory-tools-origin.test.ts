@@ -67,7 +67,7 @@ describe("remember tool origin (LR-12, label only)", () => {
     const tool = remember(memory, { brain, sessionId: "fallback", getSessionId: () => sessionId });
     for (const active of ["session-a", "session-b"]) {
       sessionId = active;
-      await tool.execute({ fact: `${FACT} (${active})` }, {} as Parameters<typeof tool.execute>[1]); // OME-1160: one fact per session, as an identical re-save writes nothing (memory-tools-ome1160-remember-dedupe.test.ts)
+      await tool.execute({ fact: `${FACT} (${active})` }, {} as Parameters<typeof tool.execute>[1]); // one fact per session, as an identical re-save writes nothing (memory-tools-remember-dedupe.test.ts)
       expect(put).toHaveBeenLastCalledWith(expect.objectContaining({ metadata: { origin: "assistant-remember-tool", sessionId: active } }));
       expect(contribute).toHaveBeenLastCalledWith(expect.objectContaining({ provenance: { source: "assistant-remember-tool", sessionId: active } }));
     }

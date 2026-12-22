@@ -140,11 +140,11 @@ export interface ContextSlashCommandsInput {
   readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /**
-   * OME-70 (b): the project's memory blocks for the default `/context` view. `undefined` from the call means the
+   * (b): the project's memory blocks for the default `/context` view. `undefined` from the call means the
    * memory store has no `listBlocks`, so its blocks are not readable; with no reader, `/context` prints no memory line.
    */
   readonly listMemoryBlocks?: () => Promise<readonly MemoryBlock[] | undefined>;
-  /** OME-1160: whether each turn sends the project blocks to the model, and the per-turn cap; absent reads as not sent. */
+  /** whether each turn sends the project blocks to the model, and the per-turn cap; absent reads as not sent. */
   readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting;
 }
 
@@ -309,7 +309,7 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
         }
         const snapshot = workflowContextSnapshot(input);
         if (parsed.mode === "next") {
-          const map = await buildWorkspaceMap(input.sandbox);
+          const map = await buildWorkspaceMap(input.sandbox, undefined, { waitForInventory: false });
           writeOut(input.io, formatContextNext(snapshot, parsed.json, map));
           return;
         }
@@ -507,9 +507,21 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
           return;
         }
         const workflow = contextWorkflow(input);
-        const force = parsed.args.includes("--force");
-        const jsonFlag = parsed.json || parsed.args.includes("--json");
-        const targetPath = parsed.args.filter((a) => a !== "--force" && a !== "--json").join(" ");
+        let start = 0;
+        let end = parsed.args.length;
+        let force = false;
+        let jsonFlag = parsed.json;
+        while (start < end && (parsed.args[start] === "--force" || parsed.args[start] === "--json")) {
+          if (parsed.args[start] === "--force") force = true;
+          else jsonFlag = true;
+          start += 1;
+        }
+        while (end > start && (parsed.args[end - 1] === "--force" || parsed.args[end - 1] === "--json")) {
+          if (parsed.args[end - 1] === "--force") force = true;
+          else jsonFlag = true;
+          end -= 1;
+        }
+        const targetPath = parsed.args.slice(start, end).join(" ");
         await handleSaveLatestAssistant(
           targetPath,
           input.getLatestAssistantMessage(),
@@ -1123,7 +1135,10 @@ async function runMapCommand(input: ContextSlashCommandsInput, line: string): Pr
     writeOut(input.io, formatContextArgumentError(parsed));
     return;
   }
-  const map = await buildWorkspaceMap(input.sandbox, parsed.query);
+  const map = await buildWorkspaceMap(input.sandbox, parsed.query, {
+    waitForInventory: false,
+    refresh: slashToken(line).toLowerCase() === "/map-refresh"
+  });
   writeOut(input.io, formatWorkspaceMap(map, parsed.json, contextWorkflow(input)));
 }
 

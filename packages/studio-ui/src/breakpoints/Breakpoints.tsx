@@ -191,7 +191,7 @@ export function BreakpointsScope({ value, children, hint = true }: {
         application === undefined && run !== undefined && saved ? "Set on this run and saved for the next run" :
         (saved || application !== undefined) && `Saved for next run${application === undefined ? "" : ` · ${application.message}`}`}
     </div>
-    {/* With no pause point shown, the bar says where the ring is: the ring alone is easy to miss (OME-40 step 4). */}
+    {/* With no pause point shown, the bar says where the ring is: the ring alone is easy to miss (step 4). */}
     {hint && refused === null && Object.hasOwn(value, "stepThrough") && value.stepThrough && shownSet(value).before.length === 0 && shownSet(value).after.length === 0 &&
       <p className="bp-hint quiet" data-testid="pause-hint">Top-right ring of a card: pause before that step. Bottom-right ring: pause after it.</p>}
     </div>

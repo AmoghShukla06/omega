@@ -1,4 +1,4 @@
-// OME-842: a harness approval row (an Omega agent's durable approval, listing exact calls in `input.requests`) resumes
+// a harness approval row (an Omega agent's durable approval, listing exact calls in `input.requests`) resumes
 // with one true or false per call, so it takes approve or reject only: its `decisions` say so, respond and edits are
 // 422 before anything is decided, and approve still resumes across a restart and runs the guarded edit once.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

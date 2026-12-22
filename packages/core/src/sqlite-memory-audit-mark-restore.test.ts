@@ -6,10 +6,10 @@ const ERASURE_CANARY = "SQLITE-MARK-RESTORE-CANARY-WREN-9042";
 const admin = { allTenants: true as const, actor: { userId: "fixture-administrator" } };
 
 describe("a SQLite restore that replaces the log does not carry the tombstone audit mark", () => {
-  // OME-69 v3.8 H4: known limit (P3, fi-security 57657cd9 R3(b)): the expectation is kept as REL 1cc1eca8 shows it (verified:true; the same bytes at
+  // v3.8 H4: known limit (P3, fi-security 57657cd9 R3(b)): the expectation is kept as REL 1cc1eca8 shows it (verified:true; the same bytes at
   // 69a15e3f) and the cell is skipped. It fails closed from 69a15e3f on (verified:false, the record erased, no other holder's row written): the forged carried
   // delete of the live id is read as a life boundary, so the restore row's embedded copy is not proven own (R-1). The ordinary own round trips verify true at
-  // REL, 85a9be6d, 69a15e3f, 272119d6 and H4, and the fail-closed outcome is asserted in sqlite-memory-erasure-ome69v38h4-r3b.test.ts.
+  // REL, 85a9be6d, 69a15e3f, 272119d6 and H4, and the fail-closed outcome is asserted in sqlite-memory-erasure-v38h4-r3b.test.ts.
   it.skip("an entry built from a mark another store wrote is erased with its record", async () => {
     const raw = await SqliteMemoryStore.open(":memory:", { tenancy: "single-org" });
     try {

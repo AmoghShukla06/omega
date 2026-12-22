@@ -78,9 +78,13 @@ export function prepareManagedRevisionServer(options: ManagedRevisionOptions) {
       }
       return receipt;
     } catch (error) {
-      if (error instanceof RevisionActivationError) current = { ...current, phase: "failed",
-        ...(error.committedAdmissionGeneration === undefined ? {} : { committedAdmissionGeneration: error.committedAdmissionGeneration }) };
-      else if (previous.phase === "prepared" && current.phase === "activating") current = previous;
+      if (error instanceof RevisionActivationError) {
+        const retryableTickets = error.committedAdmissionGeneration === undefined &&
+          error.cause instanceof Error && error.cause.message === "Revision admission refused: tickets";
+        if (retryableTickets && previous.phase === "prepared" && current.phase === "activating") current = previous;
+        else current = { ...current, phase: "failed",
+          ...(error.committedAdmissionGeneration === undefined ? {} : { committedAdmissionGeneration: error.committedAdmissionGeneration }) };
+      } else if (previous.phase === "prepared" && current.phase === "activating") current = previous;
       throw error;
     }
   };

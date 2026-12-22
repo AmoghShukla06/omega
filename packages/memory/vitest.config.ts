@@ -1,17 +1,8 @@
-import { configDefaults, defineConfig } from "vitest/config";
-
-export default defineConfig({
+import { defineConfig } from "vitest/config";
+import { withQuarantine } from "../../scripts/lib/test-quarantine.mjs";
+export default withQuarantine(import.meta.url, defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
-    // Quarantined: these files read material the public repository leaves out on purpose (the run records under
-    // docs/programs/memory-eval/, which .gitignore and the repository-hygiene check keep private, and a changeset that
-    // was never part of the public history), so they cannot pass in this tree. They stay in the repository and run
-    // where that material exists; tracked in https://github.com/future-agi/omega/issues/255.
-    exclude: [
-      ...configDefaults.exclude,
-      "src/backends/memory-backend-catalog-docs.test.ts",
-      "src/compat/mem0.red5.test.ts"
-    ],
     // Core's setup: keyless env and the sign-in guard (no test may open a browser, read the Keychain or
     // start a real codex/claude).
     setupFiles: ["../core/vitest.setup.ts"],
@@ -24,4 +15,4 @@ export default defineConfig({
     // the pool is pinned here so `pnpm verify` reports test results rather than the runner's own exit.
     pool: "threads"
   }
-});
+}));

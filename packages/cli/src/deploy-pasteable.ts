@@ -57,7 +57,7 @@ const CONFIRM = " Repeat with --yes to confirm.";
 /**
  * A local scale or rollback refusal for lack of --yes, as printed: its reason, then `To confirm:` and this command with --yes.
  * Any other message is returned as it is. The message can carry free text (with --yes, Docker's stderr for a rollback's image
- * inspection), so it is masked whole for registered values before the sentence is cut (OME-50 census re-cut): a value that
+ * inspection), so it is masked whole for registered values before the sentence is cut (census re-cut): a value that
  * straddles the sentence is replaced whole, the masked text does not end with it, and the masked text is returned uncut.
  */
 export function withConfirmCommand(message: string, args: readonly string[], same?: (text: string) => boolean): string {

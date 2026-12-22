@@ -979,7 +979,7 @@ function mostFrequentError(failures: readonly AgentSpecToolFailureEvidence[]): {
 }
 
 function quoteError(error: string): string {
-  const flat = maskedErrorText(maskedErrorText(error).replace(/\s+/g, " ").trim()); // registered values masked whole before the cut (OME-589), and again after the flatten joins lines
+  const flat = maskedErrorText(maskedErrorText(error).replace(/\s+/g, " ").trim()); // registered values masked whole before the cut, and again after the flatten joins lines
   return flat.length > MAX_QUOTED_ERROR ? `${flat.slice(0, MAX_QUOTED_ERROR)}…` : flat;
 }
 

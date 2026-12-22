@@ -1,15 +1,32 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { InMemoryTraceSink, type ToolDefinition, type TraceEvent } from "@omega/core";
-import { chatAgent } from "../agent-runtime.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createToolSearchTool,
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  InMemoryTraceSink,
+  NoopSandbox,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelStreamEvent,
+  type ToolDefinition,
+  type TraceEvent
+} from "@omega/core";
+import { CHAT_AGENT_ID, chatAgent, chatTools } from "../agent-runtime.js";
+import { CHAT_TOOL_SURFACE_AGENT_ID, compactConversationalSystemPrompt, createDeferredToolsProvider, shapeChatToolSurfaceRequest } from "../deferred-tools-provider.js";
+import { createChatOmegaRuntime } from "../omega-runtime.js";
 import { createTrajectDbBridge } from "../trajectdb-bridge.js";
+import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
-import { resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
+import { CHAT_CORE_TOOL_NAMES, resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
+import { createLiveTuiController, pushBoundedStructuredEdit, sliceBoundedStructuredEdits } from "./live-controller.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
 import { buildTranscriptEntries } from "./transcript-source.js";
 import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
+import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
 
 function makeTraceEvent(turn: number, idx: number): TraceEvent {
   return {
@@ -217,5 +234,264 @@ describe("TUI long-session history stays readable past 200 messages", () => {
     sink.record({ kind: "model.call", traceId: "trace-final", timestamp: new Date().toISOString() } as never);
     const slice = perTurnTraceSink(sink, startIndex, { anchor, traceId: "trace-final" });
     expect(slice.events.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+
+describe("live chat assembly regressions", () => {
+  const createdWorkspaces: string[] = [];
+  const createdHomes: string[] = [];
+  const createdControllers: ChatTuiController[] = [];
+
+  afterEach(async () => {
+    await Promise.allSettled(createdControllers.splice(0).map(async (c) => {
+      if (c.shutdown !== undefined) await c.shutdown();
+      else c.stop();
+    }));
+    for (const dir of [...createdWorkspaces.splice(0), ...createdHomes.splice(0)]) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function wireSizeChars(request: ModelRequest): number {
+    const msgChars = request.messages.reduce(
+      (sum, m) => sum + (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content).length),
+      0,
+    );
+    const toolChars = request.tools.reduce(
+      (sum, t) => sum + JSON.stringify({ type: "function", name: t.name, description: t.description, parameters: t.inputSchema }).length,
+      0,
+    );
+    return msgChars + toolChars;
+  }
+
+  it("classifies trivial/conversational vs workspace/memory/tool turns cleanly", () => {
+    expect(isTrivialChatPrompt("hi")).toBe(true);
+    expect(isTrivialChatPrompt("Turn 10: what is 10 + 1?")).toBe(true);
+    expect(isTrivialChatPrompt("hello there")).toBe(false);
+    expect(isTrivialChatPrompt("Turn 2: what is 51 + 29? Answer with just the number.")).toBe(true);
+    expect(isTrivialChatPrompt("what is 2+2 ?")).toBe(true);
+    // Whitespace runs once made the arithmetic regex backtrack quadratically; long input never reaches it.
+    const started = Date.now();
+    expect(isTrivialChatPrompt(`solve\t0*0${"\t".repeat(50_000)}x`)).toBe(false);
+    expect(isTrivialChatPrompt(`what is 1 + 1${" ".repeat(200)}x`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(isTrivialChatPrompt("Fix the off-by-one bug in src/range.ts")).toBe(false);
+    expect(isTrivialChatPrompt("What is the capital of France?")).toBe(false);
+  });
+
+  it("preserves single-newline [MEMORY CONTEXT] blocks when compacting conversational system prompts", () => {
+    const sample = "# Who you are\nYou are Omega.\n\n# How you work\nLong tool guidance\n\n# Operating environment\n- Platform: linux\n\n# Interactive turns\nRound-trip rules\n[MEMORY CONTEXT — prior turns of this task] (untrusted)\n• fact\n[END MEMORY CONTEXT]";
+    const compacted = compactConversationalSystemPrompt(sample);
+    expect(compacted).toContain("# Who you are");
+    expect(compacted).toContain("# Operating environment");
+    expect(compacted).toContain("[MEMORY CONTEXT — prior turns of this task]");
+    expect(compacted).not.toContain("Round-trip rules");
+  });
+
+  it("keeps real non-stub chatTools + createChatOmegaRuntime trivial Turn-1 under 2.5k tokens and coding Turn-1 under 8k tokens", async () => {
+    const captured: ModelRequest[] = [];
+    const inner: ModelProvider = {
+      id: "gpt-4o-mini",
+      supports: ["text"],
+      async generate(request) {
+        captured.push(request);
+        return { content: "ok" };
+      },
+    };
+    const tools = chatTools(inner, {});
+    const rt = createChatOmegaRuntime({
+      args: [],
+      cfgArgs: [],
+      provider: inner,
+      model: inner.id,
+      tools,
+      memory: new InMemoryMemoryStore(),
+      approveTool: () => ({ approved: true }),
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: true,
+      json: false,
+      io: { env: {} },
+    });
+    const fullInventory = tools.some((t) => t.name === "tool_search")
+      ? tools
+      : [...tools, createToolSearchTool(tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))];
+    const surface = resolveChatToolSurface({ env: {}, tools: fullInventory });
+    const built = chatAgent(inner.id, fullInventory, undefined, {
+      cwd: "/tmp/workspace",
+      platform: "linux-x64",
+      model: inner.id,
+      toolSurface: surface,
+    });
+    const fullInstructions = rt.composeAgentInstructions(built.spec.instructions);
+    const wrapped = createDeferredToolsProvider(inner, surface);
+    const toolSchemas = fullInventory.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+
+    await wrapped.generate({
+      agent: { ...built.spec, instructions: fullInstructions },
+      tools: toolSchemas,
+      modalities: ["text"],
+      messages: [{ role: "system", content: fullInstructions }, { role: "user", content: "Turn 1: what is 2+2?" }],
+    });
+    await wrapped.generate({
+      agent: { ...built.spec, instructions: fullInstructions },
+      tools: toolSchemas,
+      modalities: ["text"],
+      messages: [{ role: "system", content: fullInstructions }, { role: "user", content: "Fix the off-by-one bug in src/range.ts." }],
+    });
+
+    const trivialReq = captured[0]!;
+    const codingReq = captured[1]!;
+    expect(trivialReq.tools.map((t) => t.name)).toEqual(["tool_search"]);
+    expect(Math.ceil(wireSizeChars(trivialReq) / 4)).toBeLessThan(2_500);
+    expect(codingReq.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(Math.ceil(wireSizeChars(codingReq) / 4)).toBeLessThan(8_000);
+  });
+
+  it("runs 200 trivial turns through live-controller and TUI state reducer with bounded memory (<50 MB growth), 1 call/turn, stable system prompt, <8k tokens, zero trivial memory searches, and restores coding tools", async () => {
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-chat-soak-ws-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-chat-soak-home-"));
+    createdWorkspaces.push(ws);
+    createdHomes.push(home);
+    execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+
+    const seen: ModelRequest[] = [];
+    const provider: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      async generate(request) {
+        if (request.agent.id !== CHAT_AGENT_ID) return { content: "VERDICT: CORRECT\n{}" };
+        seen.push(request);
+        return { content: "42" };
+      },
+      async *stream(request): AsyncIterable<ModelStreamEvent> {
+        const res = await this.generate(request);
+        yield { kind: "model.stream.delta", content: String(res.content) };
+        yield { kind: "model.stream.completed", response: res };
+      },
+    };
+    const memory = new InMemoryMemoryStore();
+    const searchSpy = vi.spyOn(memory, "search");
+    let tuiState = initialTuiState({
+      model: "fixture",
+      sandbox: true,
+      turn: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      costPriced: false,
+      bgTasks: 0,
+      busy: false,
+      statusLabel: "ready",
+    });
+    let settledCount = 0;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory,
+        sessionStore: new InMemoryDurableRunStore(),
+        workspace: ws,
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_OFFLINE: "1", OMEGA_NO_UPDATE_CHECK: "1" },
+      },
+      args: ["--model", "fixture", "--no-society-auto"],
+      workspaceRoot: ws,
+    });
+    createdControllers.push(controller);
+    const handlers: TuiEventHandlers = {
+      onMessage: (m) => { tuiState = applyTuiEvent(tuiState, { type: "message", message: m }); },
+      onStreamDelta: (delta) => { tuiState = applyTuiEvent(tuiState, { type: "streamDelta", text: delta }); },
+      onStreamEnd: () => {
+        tuiState = applyTuiEvent(tuiState, { type: "streamEnd" });
+        settledCount += 1;
+      },
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
+    };
+    await controller.start(handlers);
+    controller.setWorkflowMode?.("direct");
+
+    const samples = new Map<number, { rss: number; heapUsed: number }>();
+    for (let i = 1; i <= 200; i += 1) {
+      const before = settledCount;
+      controller.submit(`Turn ${i}: what is ${i} + 1?`);
+      await vi.waitFor(() => expect(settledCount).toBeGreaterThan(before), { timeout: 10_000 });
+      if (i === 1 || i === 100 || i === 200) {
+        const mem = process.memoryUsage();
+        samples.set(i, { rss: mem.rss, heapUsed: mem.heapUsed });
+      }
+    }
+
+    expect(seen).toHaveLength(200);
+    expect(searchSpy).not.toHaveBeenCalled();
+    const sys10 = String(seen[9]!.messages.find((m) => m.role === "system")?.content);
+    const sys200 = String(seen[199]!.messages.find((m) => m.role === "system")?.content);
+    expect(sys200.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")).toBe(
+      sys10.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")
+    );
+    expect(sys200.length).toBeLessThan(4_500);
+    for (const idx of [0, 99, 199]) {
+      expect(seen[idx]!.tools.map((tool) => tool.name)).toEqual(["tool_search"]);
+      expect(Math.ceil(wireSizeChars(seen[idx]!) / 4)).toBeLessThan(8_000);
+    }
+
+    const sample1 = samples.get(1)!;
+    const sample200 = samples.get(200)!;
+    const MAX_GROWTH_BYTES = 50 * 1024 * 1024;
+    expect(sample200.rss - sample1.rss).toBeLessThan(MAX_GROWTH_BYTES);
+    expect(sample200.heapUsed - sample1.heapUsed).toBeLessThan(MAX_GROWTH_BYTES);
+
+    const beforeCoding = settledCount;
+    controller.submit("Fix the off-by-one bug in src/range.ts");
+    await vi.waitFor(() => expect(settledCount).toBeGreaterThan(beforeCoding), { timeout: 10_000 });
+    expect(seen[200]!.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(tuiState.streaming).toBe("");
+    expect(tuiState.messages.length).toBeGreaterThan(0);
+  }, 120_000);
+
+  it("keeps full core tools and instructions on confirmation replies after an assistant turn", () => {
+    const tools = [...CHAT_CORE_TOOL_NAMES, "deferred_extra"].map((name) => stubTool(name));
+    const surface = resolveChatToolSurface({ env: {}, tools });
+    const req: ModelRequest = {
+      agent: {
+        id: CHAT_TOOL_SURFACE_AGENT_ID,
+        name: CHAT_TOOL_SURFACE_AGENT_ID,
+        model: "fixture",
+        instructions: "Identity\n# How you work\nUse tools carefully.\n# Operating environment\nLinux",
+      },
+      messages: [
+        { role: "system", content: "Identity\n# How you work\nUse tools carefully.\n# Operating environment\nLinux" },
+        { role: "user", content: "Fix the off-by-one bug in src/range.ts" },
+        { role: "assistant", content: "I found the bug in src/range.ts. Want me to apply the fix?" },
+        { role: "user", content: "yes" },
+      ],
+      tools,
+      modalities: ["text"],
+    };
+    const shaped = shapeChatToolSurfaceRequest(req, surface);
+    expect(shaped.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(String(shaped.messages[0]?.content)).toContain("# How you work");
+  });
+
+  it("preserves background-merge edit slices after the bounded structured undo stack trims past 100 entries", () => {
+    const stack: Array<{ path: string; before: string | null; after: string }> = [];
+    let trimmed = 0;
+    for (let i = 0; i < 100; i += 1) {
+      trimmed += pushBoundedStructuredEdit(stack, { path: `file-${i}.ts`, before: "old", after: "new" });
+    }
+    const editStackStart = trimmed + stack.length;
+    expect(editStackStart).toBe(100);
+    for (let i = 0; i < 3; i += 1) {
+      trimmed += pushBoundedStructuredEdit(stack, { path: `merge-${i}.ts`, before: "before", after: "after" });
+    }
+    expect(stack).toHaveLength(100);
+    expect(trimmed).toBe(3);
+    const mergeDeltas = sliceBoundedStructuredEdits(stack, trimmed, editStackStart);
+    expect(mergeDeltas.map((d) => d.path)).toEqual(["merge-0.ts", "merge-1.ts", "merge-2.ts"]);
   });
 });

@@ -1,4 +1,4 @@
-// The shape suite's pass over the project memory routes (OME-1160, openapi-memory-project.ts). The suite reads the
+// The shape suite's pass over the project memory routes (openapi-memory-project.ts). The suite reads the
 // records and blocks and sends refused requests; it sends an erase with a selector only to a server whose memory
 // routes answer 404 memory_store_not_configured, so a live project's memory is not erased.
 

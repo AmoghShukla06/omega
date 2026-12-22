@@ -59,7 +59,7 @@ The stream reconnects with `Last-Event-ID` without creating a run. `max_reconnec
 
 <details><summary>Source</summary>
 
-The part and its `id` (`None` when a frame has none): `sdks/python/omega_client/src/omega_client/_parts.py:6-14`. `stream.run`: `sdks/python/omega_client/src/omega_client/__init__.py:2308`. The server sends `studio.replayed` and `studio.end` without an id: `packages/studio/src/stream/run-stream.ts:44-56`. Captured from `omega runs stream` against `omega serve`, the id column reads `-` for both.
+The part and its `id` (`None` when a frame has none): `sdks/python/omega_client/src/omega_client/_parts.py:6-14`. `stream.run`: `sdks/python/omega_client/src/omega_client/__init__.py:2333`. The server sends `studio.replayed` and `studio.end` without an id: `packages/studio/src/stream/run-stream.ts:44-56`. Captured from `omega runs stream` against `omega serve`, the id column reads `-` for both.
 
 </details>
 

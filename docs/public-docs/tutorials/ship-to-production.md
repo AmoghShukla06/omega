@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5473-5485`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2961-2967`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5501-5513`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2989-2995`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
 
 </details>
 
@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2345-2389`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2423-2467`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
 
 </details>
 
@@ -459,7 +459,7 @@ A root span for the run, one span per model call and per tool call, and point sp
 
 <details><summary>Source</summary>
 
-The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1053-1138`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:501`, `packages/core/src/otel-egress.ts:510-519`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2373-2375`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:271-309`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
+The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1053-1138`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:501`, `packages/core/src/otel-egress.ts:510-519`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2376-2378`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:271-309`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
 
 </details>
 
@@ -613,7 +613,7 @@ The test also checks the Dockerfile's build stage, user, port and `HOST`. The im
 
 <details><summary>Source</summary>
 
-The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-59`.
+The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-60`.
 
 </details>
 
@@ -853,7 +853,7 @@ Put your vendor's real price in `YOUR_PRICE` in `budget.ts` before you rely on t
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:204-212`. The built-in price under that id: `packages/core/src/model-list-prices.ts:119-121`.
+`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:264-272`. The built-in price under that id: `packages/core/src/model-list-prices.ts:119-121`.
 
 </details>
 

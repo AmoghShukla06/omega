@@ -15,7 +15,6 @@ import {
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
 import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { parseJsonBody, readBody } from "../http/body.js";
-import { studioCaller } from "../receipts/caller.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
 import type { StudioRouteContext, StudioServerState } from "../routes/route.js";
 import type { SqliteConnection } from "../store/sqlite.js";
@@ -140,9 +139,9 @@ async function stopFromReceipts(state: StudioServerState, runId: string): Promis
   } catch { return undefined; }
 }
 
-/** The actor of a control request: the authenticated identity only, not a body field. */
+/** The actor of a control request: the authenticated principal identity only, never a body field or verified display name. */
 export function studioRunControlActorOf(context: StudioRouteContext): RunControlActor {
-  return studioRunControlActor(studioReceiptActor(context), studioCaller(context)?.name);
+  return studioRunControlActor(studioReceiptActor(context));
 }
 
 /**

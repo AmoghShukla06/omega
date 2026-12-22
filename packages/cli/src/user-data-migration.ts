@@ -523,7 +523,7 @@ export function newerUserDataWarning(
 ): string | undefined {
   const newerSchema = receipt.schemaVersion > OMEGA_USER_DATA_SCHEMA_VERSION;
   // Only a receipt whose release names the CLI that wrote it is compared by release: receipts from before
-  // OME-2611 all say "1.0.2" whatever build wrote them, so they are compared by state schema alone.
+  // all say "1.0.2" whatever build wrote them, so they are compared by state schema alone.
   const newerRelease = receipt.releaseSource === "cli" && isNewerRelease(receipt.release, release);
   if (!newerSchema && !newerRelease) {
     return undefined;

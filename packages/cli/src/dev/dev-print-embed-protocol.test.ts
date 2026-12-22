@@ -1,4 +1,4 @@
-// CREDSTORE delta-5 (site claims gate credstore-1101, activation-007-delta5, unit RL1155-14e71bdb090df8d27d): omega dev's
+// CREDSTORE delta-5 (site claims gate credstore-1101, activation-007-delta5, unit 14e71bdb090df8d27d): omega dev's
 // start listing says what Omega does to frame Studio. The embed protocol hands a framed page its key over postMessage
 // (studio-protocol embed.ts; studio-ui connection/embed.ts). It makes no claim about a third-party host's behaviour.
 import type { StudioServerHandle } from "@omega/studio";

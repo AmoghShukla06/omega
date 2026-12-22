@@ -1,4 +1,4 @@
-"""OME-330 LangGraph run regressions using the pinned installed bridge fixture.
+"""LangGraph run regressions using the pinned installed bridge fixture.
 
 The selection and original LangGraph fixture drivers are content-addressed by
 other suites. Reuse their helpers here without changing those bindings.

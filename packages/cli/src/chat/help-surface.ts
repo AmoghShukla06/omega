@@ -81,7 +81,7 @@ export interface ChatHelpSlashCommandInput {
   readonly getPalette: () => readonly ChatSlashPaletteEntry[];
   /**
    * The commands the calling surface runs itself (the full-screen TUI's own commands). `/help all` lists
-   * them and `/help <name>` finds them in that surface's words (OME-2202). Absent in line mode.
+   * them and `/help <name>` finds them in that surface's words. Absent in line mode.
    */
   readonly getSurfaceCommands?: () => readonly ChatSurfaceCommand[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;

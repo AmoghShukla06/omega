@@ -255,6 +255,42 @@ test("live-mode wiring: the refund route fits the live budget of two calls, and 
   await assert.rejects(runDesk({ question: HACKED, model, approveEscalation: () => true }), /Live call budget: .* may make at most 2 model call\(s\); refusing call 3\./);
 });
 
+test("live-mode wiring: triage consulting billing via ask_agent before handing off fits within maxCalls 6, and a 7th call is refused", async () => {
+  delete process.env.OMEGA_LIVE_SPEND_LOG;
+  // Simulate a live model (such as qwen3-coder) making two ask_agent consultations (ask + billing answer x2 = 4 calls) plus handoff + billing reply (2 calls) = 6 total calls.
+  let step = 0;
+  const askThenHandoffTurn = (request) => {
+    step += 1;
+    if (request.agent.id === "triage") {
+      if (step === 1 || step === 3) {
+        return {
+          content: "",
+          toolCalls: [{ id: `ask_${step}`, name: "ask_agent", arguments: { agent: "billing", request: "Does a duplicate invoice qualify for a full refund?" } }]
+        };
+      }
+      return {
+        content: "Passing to billing now.",
+        toolCalls: [{ id: "handoff_1", name: OMEGA_HANDOFF_TOOL_NAME, arguments: { agent: "billing", reason: "customer reports a duplicate charge" } }]
+      };
+    }
+    if (request.agent.id === "billing") {
+      return { content: "A duplicate charge is refunded in full: you will see the money back within 5 business days." };
+    }
+    throw new Error(`Unexpected agent ${request.agent.id}`);
+  };
+  const budgeted = withCallBudget(
+    scriptedModel({ id: "scripted-qwen-desk", turns: [askThenHandoffTurn, askThenHandoffTurn, askThenHandoffTurn, askThenHandoffTurn, askThenHandoffTurn, askThenHandoffTurn, askThenHandoffTurn] }),
+    { maxCalls: 6 }
+  );
+  const { result } = await runDesk({ question: REFUND, model: budgeted });
+  assert.equal(budgeted.calls, 6);
+  assert.deepEqual(result.metadata.handoffChain, ["triage", "billing"]);
+  await assert.rejects(
+    runDesk({ question: HACKED, model: budgeted, approveEscalation: () => true }),
+    /Live call budget: .* may make at most 6 model call\(s\); refusing call 7\./
+  );
+});
+
 test("node examples/cookbook/45-triage-handoff-desk/index.mjs prints the three conversations", () => {
   const env = { ...process.env };
   delete env.OMEGA_LIVE_VERTEX;

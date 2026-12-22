@@ -1,5 +1,5 @@
 /**
- * Rendered-ANSI proof for OME-2696: mid-line cursor highlights the character under the cursor
+ * Rendered-ANSI proof for mid-line cursor highlights the character under the cursor
  * with SGR 7 inverse in place (zero inserted cell, zero phantom space on blink-off), preserves
  * paste-token accent tint, works cleanly under `plainTuiTheme` (bold+dim, zero color codes),
  * and falls back to `▍` on zero-width graphemes (e.g. U+200B) where SGR 7 would highlight 0 cells.
@@ -88,7 +88,7 @@ const rgbOf = (hex: string): string => {
   return `38;2;${[m[1], m[2], m[3]].map((h) => Number.parseInt(String(h), 16)).join(";")}`;
 };
 
-describe("Composer — rendered ANSI mid-line cursor highlight (OME-2696)", () => {
+describe("Composer — rendered ANSI mid-line cursor highlight", () => {
   const prevForceColor = process.env.FORCE_COLOR;
   const prevNoColor = process.env.NO_COLOR;
   let React: typeof import("react");

@@ -132,7 +132,14 @@ class ProcessKernel implements AgentProcessKernel {
           defaultPolicy: this.defaultPolicy,
           ...(this.staleAfterMs !== undefined ? { staleAfterMs: this.staleAfterMs } : {})
         });
-        staged.restore(this.listProcesses());
+        // Every mutation stores a NEW record and never edits one in place, so the staged table can hold
+        // the live record objects: a failed persist drops only the staged maps. Copying each record here
+        // made every durable mutation O(all processes). The spend-source indexes ARE edited in place
+        // (recordSpend), so each one is copied.
+        staged.processes = new Map(this.processes);
+        staged.spendSourcesByProcess = new Map(
+          Array.from(this.spendSourcesByProcess, ([id, index]): [string, Map<string, NormalizedSpendDelta>] => [id, new Map(index)])
+        );
         return {
           kernel: staged,
           publish: () => {

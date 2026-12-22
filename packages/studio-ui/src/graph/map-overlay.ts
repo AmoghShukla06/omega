@@ -80,7 +80,7 @@ export function mapOverlay({ run, graph = NO_GRAPH, selection, totals, entryMode
     const runs = repeated.get(nodeId);
     cards.set(nodeId, {
       preview: editedLine(record, editedIds, fork && !unchanged ? usesEdit : undefined, edit) ?? previewLine(record, graph, moment.taken), error: errorLine(record, declaredModel(graph, nodeId) ?? entryModel),
-      // A person's reject of the step's approval stopped it: the card says Rejected (OME-842).
+      // A person's reject of the step's approval stopped it: the card says Rejected.
       ...(record.status === "failed" && isApprovalRejection(record.metadata) ? { rejected: true as const } : {}),
       ...decisionFact(record),
       ...(runs !== undefined ? { time: runs.total, wait: runs.wait, runs } : time === undefined ? {} : { time: time.own, wait: time.wait })

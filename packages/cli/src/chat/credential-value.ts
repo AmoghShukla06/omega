@@ -34,7 +34,7 @@ const SENSITIVE_KEY_NAMES: ReadonlySet<string> = new Set([
 
 /** Vendor-issued key shapes. A match is proof on its own — no key name required. */
 const KNOWN_SECRET_SHAPE_RE =
-  /^(?:sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/u;
+  /^(?:sk-(?:ant|proj|svcacct|or-v1)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/u;
 
 /** Shortest opaque blob treated as key material on entropy alone (real keys are far longer). */
 const MIN_OPAQUE_LENGTH = 24;
@@ -72,7 +72,7 @@ const REDACTION_MARKER_RE = /^\[redacted[\w-]*\]$/iu;
 const STRUCTURAL_RE = /^[[\]{}(),;:]+$/u;
 
 /**
- * OME-2610 — an environment-variable NAME for a credential (`OPENROUTER_API_KEY`, `GITHUB_TOKEN`) is a
+ * an environment-variable NAME for a credential (`OPENROUTER_API_KEY`, `GITHUB_TOKEN`) is a
  * pointer to the secret, not the secret. Code such as `api_key_set = 'OPENROUTER_API_KEY' in os.environ`
  * must reach the approval card intact. Only upper-snake names ending in a credential word qualify.
  */
@@ -80,14 +80,14 @@ const CREDENTIAL_ENV_NAME_RE =
   /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:API_?KEYS?|KEYS?|TOKENS?|SECRETS?|PASSWORDS?|PASS(?:PHRASE)?|PWD|CREDENTIALS?|AUTH)$/u;
 
 /**
- * OME-2610 — a code expression that READS a credential from the environment (`os.environ[`,
+ * a code expression that READS a credential from the environment (`os.environ[`,
  * `len(os.environ[`, `os.getenv(`, `process.env.OPENAI_API_KEY`, `os.Getenv(`, `ENV[`). It names where the
  * secret lives; it is not key material. The whole value must be the lookup: after it only an optionally
  * quoted variable name and closing brackets may follow, so a fallback secret (`process.env.T||<secret>`,
  * `ENV[x]||<secret>`, `getenv(x)?x:<secret>`, `os.getenv("X")or"<secret>"`) or `ENV.<secret>` stays hidden.
  */
 const ENV_LOOKUP_EXPRESSION_RE =
-  /^(?:[A-Za-z_$][\w$]*\()*(?:(?:os\.environ(?:\.get)?|os\.getenv|os\.Getenv|getenv|process\.env|import\.meta\.env|Deno\.env\.get|System\.getenv|std::env::var|env::var)(?:[.[(]|$)|ENV(?:\[|\.fetch\(|$))\\?["']?[\w$.-]*\\?["']?[\])]*;?$/u;
+  /^(?:[A-Za-z_$][\w$]*\()*(?:(?:os\.environ(?:\.get)?|os\.getenv|os\.Getenv|getenv|process\.env|import\.meta\.env|Deno\.env\.get|System\.getenv|std::env::var|env::var)(?:[.[(]|$)|ENV(?:\[|\.fetch\(|$))\\?["']?[\w$.-]*\\?["']?[\])]*(?:\.(?:trim|strip|lstrip|rstrip|toLowerCase|toUpperCase|lower|upper|length|size)\b(?:\(\))?)*;?$/u;
 
 /** Strip the quoting a scrubber's capture may have carried along with the value. */
 function bareValue(value: string): string {

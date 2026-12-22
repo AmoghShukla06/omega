@@ -1,4 +1,4 @@
-// OME-57 F5: "Revision <n> of <name> did not take over (<why>)..." drops one trailing period from why so
+// F5: "Revision <n> of <name> did not take over (<why>)..." drops one trailing period from why so
 // an error message ending in a period reads "(cause)." or "(cause);" instead of ".)." or ".);".
 // Deterministic Docker, control and front simulation (copied minimally from local-docker-front-cutover.test.ts);
 // no daemon, no live traffic.

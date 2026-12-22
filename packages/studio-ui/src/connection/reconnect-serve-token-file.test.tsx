@@ -1,4 +1,4 @@
-// OME-1047: under omega serve the key card names the token file the server reads. The page as served (the built
+// under omega serve the key card names the token file the server reads. The page as served (the built
 // index.html, filled at serve time) carries where the token comes from: the --token-file path, relative to the project
 // when it is inside it, or the OMEGA_SERVE_TOKEN variable. The card's recovery command prints that file; with the
 // variable it names the variable and shows no command. No token value or digest is in the page.
@@ -52,7 +52,7 @@ async function cardOn(page: string): Promise<string> {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("OME-1047: the serve key card names the token file serve reads", () => {
+describe("the serve key card names the token file serve reads", () => {
   it("served with --token-file .omega/studio.token: the card names .omega/studio.token and its command is cat .omega/studio.token", async () => {
     const page = servedPage({ kind: "file", file: `${PROJECT}/.omega/studio.token`, project: PROJECT });
     expect(page).toContain('<meta name="studio-serve-token" content="file:.omega/studio.token">');

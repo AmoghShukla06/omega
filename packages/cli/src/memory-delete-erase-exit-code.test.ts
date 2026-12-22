@@ -5,7 +5,7 @@ import { FileMemoryStore, type MemoryRecord } from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { memoryCommand, type MemoryCommandIo } from "./memory-command.js";
 
-// OME-1123: `omega memory delete <id> --erase` (alias `--verify`) exits by its receipt, as `omega memory erase` does.
+// `omega memory delete <id> --erase` (alias `--verify`) exits by its receipt, as `omega memory erase` does.
 // Ruling (lane lead): receipt.verified === true -> 0, an id that is already gone included (the product's hints tell
 // people to re-run `omega memory delete <id> --erase` to re-check a receipt); verified === false with deleted === true
 // -> 3 (erased, a copy or a link left: a result to act on); verified === false with deleted === false -> 1 (nothing
@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 async function scratch(): Promise<{ readonly dir: string; readonly file: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1123-delete-erase-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1123-delete-erase-"));
   dirs.push(dir);
   return { dir, file: path.join(dir, "memory.json") };
 }
@@ -48,7 +48,7 @@ async function put(store: FileMemoryStore, fields: Partial<MemoryRecord> & { rea
   return record.id;
 }
 
-describe("OME-1123 omega memory delete --erase / --verify exit status follows the receipt", () => {
+describe("omega memory delete --erase / --verify exit status follows the receipt", () => {
   it("verified=true: a record with no other copy exits 0 (--erase and --verify)", { timeout: 120_000 }, async () => {
     const { file } = await scratch();
     const store = new FileMemoryStore(file);

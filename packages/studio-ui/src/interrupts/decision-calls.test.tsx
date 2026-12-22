@@ -66,7 +66,7 @@ describe("server-listed review decisions", () => {
     expect(remote).toContain("decision-approve");
     expect(remote).toContain("decision-reject");
     expect(remote).not.toMatch(/tool-raw|tool-mode|decision-respond/);
-    // An ordinary call reads its arguments and offers Edit arguments (OME-842: the editor opens on it).
+    // An ordinary call reads its arguments and offers Edit arguments (the editor opens on it).
     expect(render(tool)).toContain("tool-edit");
     expect(render({ ...tool, decisions: ["reject"] })).not.toContain("decision-approve");
   });

@@ -1009,9 +1009,9 @@ export class FleetClient {
           }
 
           if (!response.ok) {
-            const text = await safeReadText(response);
+            const httpError = self.buildHttpError(response.status, await safeReadText(response), streamPath, []);
             // In auto mode on first attempt, allow fallback between OS and Workspace stream endpoints.
-            if (attempt === 0 && (options.surface === undefined || options.surface === "auto") && self.mode === "auto" && FALLBACK_STATUSES.has(response.status)) {
+            if (attempt === 0 && (options.surface === undefined || options.surface === "auto") && self.mode === "auto" && isFallbackError(httpError)) {
               const nextSurface = surface === "os" ? "workspace" : surface === "workspace" ? "studio" : undefined;
               if (nextSurface !== undefined) {
                 surface = nextSurface;
@@ -1023,7 +1023,7 @@ export class FleetClient {
               await abortableSleep(reconnectDelayMs * attempt, controller.signal);
               continue;
             }
-            throw self.buildHttpError(response.status, text, streamPath, []);
+            throw httpError;
           }
 
           if (response.body === null) {
@@ -2013,7 +2013,10 @@ export class FleetClient {
 
     const obj = isRecord(parsed) ? parsed : undefined;
     const nested = obj !== undefined && isRecord(obj.error) ? obj.error : undefined;
-    const serverCode = firstString(nested ?? {}, ["code"]) ?? firstString(obj ?? {}, ["code"]);
+    const serverCode =
+      firstString(nested ?? {}, ["code", "reason"]) ??
+      firstString(obj ?? {}, ["code", "reason"]) ??
+      (obj?.error === ROUTE_NOT_IN_MANIFEST_CODE ? ROUTE_NOT_IN_MANIFEST_CODE : undefined);
     const serverMessage =
       firstString(nested ?? {}, ["message", "detail"]) ??
       firstString(obj ?? {}, ["message", "detail"]) ??
@@ -2122,8 +2125,12 @@ function isRedirectResponse(response: Response): boolean {
   return response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
 }
 
+const ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest";
+
 function isFallbackError(err: unknown): boolean {
-  return err instanceof FleetClientError && err.status !== null && FALLBACK_STATUSES.has(err.status);
+  if (!(err instanceof FleetClientError) || err.status === null) return false;
+  if (FALLBACK_STATUSES.has(err.status)) return true;
+  return err.status === 403 && err.code === ROUTE_NOT_IN_MANIFEST_CODE;
 }
 
 function isSettledStatus(status: string): boolean {

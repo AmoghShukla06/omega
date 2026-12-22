@@ -1,5 +1,5 @@
 /**
- * Run-scoped prompt-injection taint (OME-151): once a run has read a tool result that the untrusted-result screen
+ * Run-scoped prompt-injection taint: once a run has read a tool result that the untrusted-result screen
  * (`untrusted-tool-result-screen.ts`) flagged with `untrustedContent.taint`, its later high-risk tool calls need
  * approval. This is a small, deterministic form of CaMeL's provenance idea (arXiv 2503.18813): untrusted data the
  * model has read cannot drive a privileged call without a person or a policy saying yes.
@@ -339,7 +339,7 @@ export function noteRunInjectionFromMessages(context: object, messages: unknown)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Carrying a taint across a suspension (OME-151): a resumed tool turn and a resumed handoff are new runs, so the
+// Carrying a taint across a suspension: a resumed tool turn and a resumed handoff are new runs, so the
 // ledger entry of the run that suspended does not reach them. They carry a value-free record of it instead.
 // ---------------------------------------------------------------------------------------------
 

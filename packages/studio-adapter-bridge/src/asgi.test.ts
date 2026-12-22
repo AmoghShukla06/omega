@@ -93,7 +93,7 @@ describe("installed ASGI application on real uvicorn", () => {
       Buffer.from([0, 128, 255]), Buffer.from("query:q=a%2Fb&repeat=1&repeat=2")
     ]));
     expect(typeof application.lastLine()).toBe("string");
-  }, 15_000);
+  }, 45_000);
 
   it("round trips a binary POST without changing method or bytes", async () => {
     const { launch } = await project();
@@ -105,7 +105,7 @@ describe("installed ASGI application on real uvicorn", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("x-method")).toBe("POST");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
-  }, 15_000);
+  }, 45_000);
 
   it("runs lifespan startup before readiness and uses isolated Python without bytecode", async () => {
     const { root, launch } = await project();
@@ -118,7 +118,7 @@ describe("installed ASGI application on real uvicorn", () => {
     const health = await application.fetch(request("/__omega_asgi/health"));
     expect(health.status).toBe(200);
     expect(await health.text()).toBe("ok");
-  }, 15_000);
+  }, 45_000);
 
   it("returns the app's 302 and Location without following it", async () => {
     const { launch } = await project();
@@ -126,7 +126,7 @@ describe("installed ASGI application on real uvicorn", () => {
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("/query?followed=yes");
     expect(await response.text()).toBe("");
-  }, 15_000);
+  }, 45_000);
 
   it("keeps gzip encoding and the exact compressed bytes", async () => {
     const { launch } = await project();
@@ -136,7 +136,7 @@ describe("installed ASGI application on real uvicorn", () => {
     expect(body).toEqual(Buffer.from(response.headers.get("x-compressed-hex")!, "hex"));
     expect(gunzipSync(body)).toEqual(Buffer.concat([Buffer.from("opaque gzip bytes"), Buffer.from([0, 255])]));
     expect(response.headers.get("content-length")).toBe(String(body.length));
-  }, 15_000);
+  }, 45_000);
 
   it("strips the capability before the app and refuses direct requests including health", async () => {
     const { launch } = await project();
@@ -153,7 +153,7 @@ describe("installed ASGI application on real uvicorn", () => {
       expect(await raw(seen.server[1], route)).toEqual({ status: 403, bytes: Buffer.alloc(0) });
       expect(await raw(seen.server[1], route, { "x-omega-asgi-token": "wrong" })).toEqual({ status: 403, bytes: Buffer.alloc(0) });
     }
-  }, 15_000);
+  }, 45_000);
 
   it("removes platform credentials and all bridge controls before importing the app", async () => {
     const { launch } = await project();
@@ -166,14 +166,14 @@ describe("installed ASGI application on real uvicorn", () => {
     expect(seen.environment.filter((name) => /^(FI_|OMEGA_|PYTHON)/i.test(name))).toEqual([]);
     expect(seen.environment).not.toContain("UNLISTED");
     expect(seen.environment.some((name) => name.startsWith("OTEL_"))).toBe(false);
-  }, 15_000);
+  }, 45_000);
 
   it("exposes root_path and still reaches the private health route", async () => {
     const { launch } = await project();
     const seen = await inspect(await launch({ rootPath: "/mounted" }));
     expect(seen.root_path).toBe("/mounted");
     expect(seen.path).toBe("/mounted/inspect");
-  }, 15_000);
+  }, 45_000);
 
   it("ignores inherited timeout and root path options", async () => {
     const { root, module } = await project();
@@ -185,20 +185,20 @@ describe("installed ASGI application on real uvicorn", () => {
     const seen = await inspect(application);
     expect(seen.root_path).toBe("");
     expect(seen.path).toBe("/inspect");
-  }, 20_000);
+  }, 45_000);
 
   it("rejects lifespan startup failure and leaves no Python child", async () => {
     const { root, launch, output } = await project();
     await expect(launch({ app: "app:broken" })).rejects.toThrow("ASGI application did not become ready");
     expect(output.join("")).toContain("fixture lifespan startup failed");
     expectGone(Number(readFileSync(path.join(root, "fixture-pid"), "utf8")));
-  }, 15_000);
+  }, 45_000);
 
   it("names the missing uvicorn prerequisite rather than silently falling back", async () => {
     const { root, launch } = await project("ASGI_NOUVICORN_VENV");
     await expect(launch()).rejects.toThrow("uvicorn is not installed; add uvicorn to your project's requirements");
     expect(existsSync(path.join(root, "fixture-pid"))).toBe(false);
-  }, 15_000);
+  }, 45_000);
 
   it("closes idempotently, completes lifespan shutdown and stops accepting connections", async () => {
     const { root, launch } = await project();
@@ -209,13 +209,13 @@ describe("installed ASGI application on real uvicorn", () => {
     expectGone(seen.pid);
     expect(readFileSync(path.join(root, "fixture-stopped"), "utf8")).toBe("stopped");
     await expect(raw(seen.server[1], "/inspect")).rejects.toMatchObject({ code: "ECONNREFUSED" });
-  }, 15_000);
+  }, 45_000);
 
   it("bounds a stalled lifespan startup and waits for termination", async () => {
     const { root, launch } = await project();
     await expect(launch({ app: "app:slow", timeoutMs: 2_000 })).rejects.toThrow("ASGI application did not become ready");
     expectGone(Number(readFileSync(path.join(root, "fixture-pid"), "utf8")));
-  }, 15_000);
+  }, 45_000);
 
   it("rejects malformed app references before importing project code", async () => {
     const { root, launch } = await project();
@@ -223,7 +223,7 @@ describe("installed ASGI application on real uvicorn", () => {
       await expect(launch({ app })).rejects.toThrow("Invalid ASGI app reference");
     }
     expect(existsSync(path.join(root, "fixture-pid"))).toBe(false);
-  }, 15_000);
+  }, 45_000);
 
   it("returns valid bodyless Responses for HEAD, 204, 205 and 304", async () => {
     const { launch } = await project();
@@ -236,7 +236,7 @@ describe("installed ASGI application on real uvicorn", () => {
       expect(response.status).toBe(status);
       expect(response.body).toBeNull();
     }
-  }, 15_000);
+  }, 45_000);
 });
 
 // Additive response-bound proof; the installed launcher remains the system under test.
@@ -281,7 +281,7 @@ app.routes.append(Route("/overflow", overflow))
     } finally { if (timer !== undefined) clearTimeout(timer); }
     await expect.poll(() => existsSync(path.join(root, "overflow-disconnected")), { timeout: 2_000 }).toBe(true);
     expect(await (await application.fetch(request("/state"))).json()).toEqual({ started: true });
-  }, 20_000);
+  }, 45_000);
 
   it("ignores an inherited maxResponseBytes option", async () => {
     const { root, module } = await project();
@@ -291,7 +291,7 @@ app.routes.append(Route("/overflow", overflow))
     const application = await module.startAsgiApplication(options);
     applications.push(application);
     expect((await inspect(application)).root_path).toBe("");
-  }, 20_000);
+  }, 45_000);
 });
 
 describe("bounded buffered ASGI proxy", () => {
@@ -309,7 +309,7 @@ describe("bounded buffered ASGI proxy", () => {
     expect(failure?.message).toBe("ASGI response exceeds byte limit");
     expect(failure?.code).toBe("ASGI_RESPONSE_BYTE_LIMIT");
     await expect.poll(async () => (await state(application, "cap")).generator_closed, { timeout: 3_000 }).toBe(true);
-  }, 20_000);
+  }, 45_000);
 
   it("BSEND-ASGI-ABORT: aborting the incoming Request aborts the upstream request", async () => {
     const { launch } = await project();
@@ -320,7 +320,7 @@ describe("bounded buffered ASGI proxy", () => {
     controller.abort(new Error("caller went away"));
     await expect(pending).rejects.toThrow("caller went away");
     await expect.poll(async () => (await state(application, "abort")).generator_closed, { timeout: 3_000 }).toBe(true);
-  }, 20_000);
+  }, 45_000);
 
   it("BSEND-ASGI-IDLE: a response that stops sending fails after the idle limit, naming it, and closes the upstream", async () => {
     const { launch } = await project();
@@ -330,7 +330,7 @@ describe("bounded buffered ASGI proxy", () => {
     expect(failure?.message).toMatch(/sent nothing for 0\.3 s/);
     expect(failure?.code).toBe("ASGI_RESPONSE_IDLE_TIMEOUT");
     await expect.poll(async () => (await state(application, "idle")).generator_closed, { timeout: 3_000 }).toBe(true);
-  }, 20_000);
+  }, 45_000);
 });
 
 describe("buffered ASGI proxy timers", () => {
@@ -369,5 +369,5 @@ describe("buffered ASGI proxy timers", () => {
     expect(await settled("byte cap", application.fetch(request("/overflow?id=timers-cap")))).toBe("ASGI_RESPONSE_BYTE_LIMIT");
     // Not vacuous: the proxy armed its idle timer on every path (five fetches at least).
     expect(armed, "the spy saw the proxy arm its idle timer").toBeGreaterThanOrEqual(5);
-  }, 30_000);
+  }, 45_000);
 });

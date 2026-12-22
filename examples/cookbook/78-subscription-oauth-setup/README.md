@@ -7,7 +7,7 @@ This offline-safe recipe exercises `omega auth` and `omega login` against an iso
 
 1. Confirms `omega auth status --json` succeeds cleanly with zero configured credentials.
 2. Verifies `omega login openai --oauth --headless` fails closed with the vendor terms notice unless `--accept-subscription-terms` is explicitly passed.
-3. Stores a placeholder API key (`omega login anthropic --api-key --key ...`) into mode-`0600` `connect.json`.
+3. Stores a placeholder API key (`omega login anthropic --api-key --key ...`) into mode-`0600` `connect.json`. With `OMEGA_OFFLINE=1` set, login saves the key unverified and sends nothing to the vendor.
 4. Confirms `omega auth status --json` reports `anthropic` as configured and plain `omega auth status` never prints the raw secret.
 5. Logs out cleanly with `omega auth logout --anthropic --yes`.
 
@@ -40,7 +40,7 @@ logout exit=0 | anthropic credential remaining=false
 
 ### 1. Exercise the CLI in an isolated home
 
-<!-- include: examples/cookbook/78-subscription-oauth-setup/index.mjs#L1-L78 -->
+<!-- include: examples/cookbook/78-subscription-oauth-setup/index.mjs#L1-L80 -->
 ```js
 // Cookbook 78: Multi-provider OAuth terms gate & offline-safe credential inspection.
 // Keyless and deterministic: run with `node examples/cookbook/78-subscription-oauth-setup/index.mjs`.
@@ -58,6 +58,8 @@ function runCli(args, homeDir) {
     ...process.env,
     HOME: homeDir,
     OMEGA_HOME: join(homeDir, ".omega"),
+    // No network: login stores the placeholder key unverified instead of checking it with the vendor.
+    OMEGA_OFFLINE: "1",
     NO_COLOR: "1"
   };
   for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GITHUB_TOKEN", "OPENROUTER_API_KEY", "XAI_API_KEY"]) {

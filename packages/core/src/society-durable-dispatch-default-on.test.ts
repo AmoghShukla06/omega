@@ -244,7 +244,7 @@ describe("durable dispatch is on by default", () => {
     await runSociety("two step goal", CANDIDATES, { societyId: "bound-desk" }, options({
       workerExecutor: async ({ subtaskId }) => `artifact for ${subtaskId}`,
     }));
-    // The removal runs in the background, off the run's start (OME-2437).
+    // The removal runs in the background, off the run's start.
     await waitForSocietyDurableQueuePruneForTests(cwd);
 
     expect(existsSync(oldFile)).toBe(false);

@@ -1,4 +1,4 @@
-// OME-1339: trimming a resolved-facts section group by group to fit a token budget (synthetic data only).
+// trimming a resolved-facts section group by group to fit a token budget (synthetic data only).
 import { describe, expect, it } from "vitest";
 
 import * as factResolve from "./memory-fact-resolve.js";
@@ -33,7 +33,7 @@ function resolved() {
   return result!;
 }
 
-describe("trimResolvedFacts (OME-1339)", () => {
+describe("trimResolvedFacts", () => {
   it("returns the section as given, with no group dropped, when it fits", () => {
     const section = resolved();
     const trimmed = factResolve.trimResolvedFacts({ query: QUESTION, records: RECORDS, resolved: section, fits: () => true });

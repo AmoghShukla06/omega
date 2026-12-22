@@ -2,7 +2,7 @@ import type { FamilyCommandInventory } from "../family-command-lines.js";
 
 /**
  * The `prompt` family's single command inventory rendered by both `omega prompt --help`
- * and `omega help --all` / `omega help --internal` (OME-1589).
+ * and `omega help --all` / `omega help --internal`.
  */
 export const PROMPT_COMMANDS: FamilyCommandInventory = {
   family: "prompt",

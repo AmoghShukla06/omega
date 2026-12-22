@@ -186,7 +186,7 @@ describe("graded fix F3: a not-sent notice is not made the whole caption of anot
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const TYPE: SendResult = { success: false, error: "provider body", retryable: false, refusal: "type" };
   const SIZE: SendResult = { success: false, error: "provider body", retryable: false, refusal: "size" };
   it("polish: a file the platform refuses as an unsupported type says why, then offers to paste its content", async () => {
@@ -212,7 +212,7 @@ describe("OME-74 polish", () => {
   });
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   const intro = "The review covers weekly visits.";
   const layout = { introCaption: true, noticeOwnMessage: true };
   const setup = (refused = false) => {

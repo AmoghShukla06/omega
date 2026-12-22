@@ -10736,7 +10736,7 @@ async function requirePageContentApproval(provider: OmegaPlaywrightBrowserToolsP
   for (const { entry, ids } of asked) for (const id of ids) { entry.approved.add(id); entry.pending.delete(id); }
 }
 
-// ── readiness for `omega doctor` (OME-2602); last in the file so the line numbers the docs cite above stay put ─────
+// ── readiness for `omega doctor`; last in the file so the line numbers the docs cite above stay put ─────
 
 /** What the browser tools would use on this machine; a field is absent when it was not found. */
 export interface BrowserToolsReadiness {

@@ -74,7 +74,7 @@ describe("secret scan: assigned values (camelCase names and identifiers)", () =>
   });
 });
 
-describe("secret scan: formatted phone numbers (OME-1585)", () => {
+describe("secret scan: formatted phone numbers", () => {
   it("masks spaced, dashed, dotted, parenthesised, and 00-prefixed phone numbers", () => {
     const sample = "Contact Bob at bob.smith@example.com or +1 415 555 0134.";
     const out = redactFindings(sample, scanSecretsAndPii(sample));

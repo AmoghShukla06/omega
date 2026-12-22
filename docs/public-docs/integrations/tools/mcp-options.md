@@ -425,7 +425,19 @@ You see `Added remote MCP server 'legacy' → https://legacy.example/sse (sse, u
 
 #### Sign in with OAuth
 
-The library has no OAuth flow: pass a token you got yourself as `authToken`. The CLI signs in to servers `omega chat` loads. Register the server with its OAuth endpoints, a pinned redirect URL and your vendor app's client id ([which servers](../../reference/connector-catalog.md#what-each-auth-value-means)), then run `omega mcp login`. It opens the browser (`--paste` reads a pasted redirect URL), stores the token in a file only you can read and records a receipt. `omega mcp logout` deletes it. Scopes go out space-separated.
+The library has no OAuth flow: pass a token you got yourself as `authToken`. The CLI signs in to servers `omega chat` loads.
+
+For a server that publishes its OAuth metadata, the URL is enough. `omega mcp login` asks the server without a token, reads the protected-resource metadata its `401` names (RFC 9728, or `/.well-known/oauth-protected-resource`), then the authorization server's metadata (RFC 8414 or OpenID Connect discovery). It registers a public client with a pinned loopback redirect (RFC 7591), saves the result as the server's `oauth` block and opens the consent page. Later logins reuse that client. Omega refuses metadata for another resource or issuer, endpoints that are not `https`, an authorization server without PKCE `S256` and a registration that returns a confidential client.
+
+<!-- verified-by: packages/cli/src/mcp-command.test.ts -->
+```bash
+omega mcp add linear --url https://mcp.linear.app/mcp
+omega mcp login linear
+```
+
+When the authorization server has no registration endpoint (GitHub, for example), the login stops and asks for a client id. Register an app with the vendor and pass `--oauth-client-id` (and `--oauth-redirect`); discovery still finds the endpoints. Any `--oauth-*` flag you set overrides what discovery finds.
+
+To set everything by hand, register the server with its OAuth endpoints, a pinned redirect URL and your vendor app's client id ([which servers](../../reference/connector-catalog.md#what-each-auth-value-means)), then run `omega mcp login`. It opens the browser (`--paste` reads a pasted redirect URL), stores the token in a file only you can read and records a receipt. `omega mcp logout` deletes it. Scopes go out space-separated.
 
 The CLI refreshes the token itself. When the stored access token expires within 60 seconds, or the server answers 401 mid-session, `omega chat` spends the stored refresh token once, saves the new token in place and retries the request, so a long session keeps working without a new `omega mcp login`. Only when the refresh fails (no refresh token, a rejected grant, a network error) does it ask you to run `omega mcp login` again. Servers authenticated with an environment variable, a custom auth header or a query parameter do not refresh.
 
@@ -439,6 +451,8 @@ omega mcp logout airtable
 <details><summary>Source</summary>
 
 The options are `packages/core/src/mcp.ts:2076-2145`. The constructor checks the limits and headers and sets `authorization` only when none is given (`packages/core/src/mcp.ts:2365-2389`); the ranges are `packages/core/src/mcp.ts:2147-2149` and `packages/core/src/mcp.ts:3251-3257`. Each request refuses redirects, keeps the session id, and reads JSON or an event stream (`packages/core/src/mcp.ts:2853-2980`). An error status fails it at `packages/core/src/mcp.ts:2905-2916`; the error code is `packages/core/src/mcp.ts:2150-2244`. The error sanitizer masks configured authentication values and recognized credential patterns (`packages/core/src/mcp.ts:3276-3296`). `close()` is `packages/core/src/mcp.ts:2585-2627`. `omega mcp login` and `logout` are `packages/cli/src/mcp-command.ts:430-494`, and the token file is written with mode `0600` at `packages/cli/src/chat/private-file-write.ts:216-218` and `packages/cli/src/chat/mcp-token-store.ts:147-150`.
+
+OAuth discovery and client registration for a URL-only server are `packages/cli/src/chat/mcp-oauth-discovery.ts`.
 
 </details>
 
@@ -1313,7 +1327,7 @@ export async function main() {
           providerId: "security-review",
           status: "verified", // (3)
           verifiedAt: "2026-09-20T10:00:00.000Z",
-          expiresAt: "2026-12-20T00:00:00.000Z",
+          expiresAt: new Date(Date.now() + 90 * 86_400_000).toISOString(), // 90 days from now: never stale
           trustRoot: "acme-security",
           evidenceRefs: ["reviews/notes-server.md"]
         }

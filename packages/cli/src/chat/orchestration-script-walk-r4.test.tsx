@@ -1,5 +1,5 @@
 /**
- * OME-74 SUB-5 round 4: the full-screen (TUI) side of the walk-lead blind grade r1 items. No model or provider is
+ * SUB-5 round 4: the full-screen (TUI) side of the walk-lead blind grade r1 items. No model or provider is
  * called; the cards are rendered with ink-testing-library.
  */
 import { describe, expect, it, vi } from "vitest";

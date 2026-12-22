@@ -1,5 +1,5 @@
 /**
- * Opt-in session digests (OME-1348): one extractive record per conversation session, written on demand or by the
+ * Opt-in session digests: one extractive record per conversation session, written on demand or by the
  * runtime's `sessionDigests` option, and a pack section that shows them on summary and multi-session questions.
  *
  * A digest is built from the session's stored turns only: the store's own (screened) text, read under the caller's
@@ -10,6 +10,7 @@
 import { memorySourcePosition, memorySourceTime } from "./internal/source-position.js";
 import { sessionSummaryIndex } from "./internal/session-summary.js";
 import { annotateBitemporalText } from "./barmem/bitemporal-ledger.js";
+import { findAllLiveSingleSnapshot } from "./stores/bounded-find-live.js";
 import type { MemoryScopeIdentity, MemoryStore } from "./stores/memory.js";
 import type { JsonObject, MemoryRecord } from "./types.js";
 
@@ -574,7 +575,7 @@ export async function writeSessionDigests(
   const screen = dataField(request, "screen");
   if (screen !== undefined && typeof screen !== "function") throw new TypeError("A session digest screen is a function.");
 
-  const visible = await store.list(undefined, { identity: scopeIdentity });
+  const visible = await findBoundedSessionDigestRecords(store, scopeIdentity, sessionId, false);
   const turnsByTenancy = new Map<string, MemoryRecord[]>();
   const priorByTenancy = new Map<string, MemoryRecord[]>();
   for (const record of visible) {
@@ -763,7 +764,7 @@ export async function reflectSessionDigests(
   const scopeIdentity = identity as MemoryScopeIdentity;
   const completeFn = complete as SessionDigestCompletion;
 
-  const initialVisible = await store.list(undefined, { identity: scopeIdentity });
+  const initialVisible = await findBoundedSessionDigestRecords(store, scopeIdentity, undefined, true);
   const initialSorted = collectParsedDigestsOldestFirst(initialVisible, undefined);
   const beforeTokens = estimateRawDigestsTokens(initialSorted);
   if (initialSorted.length < 2 || beforeTokens <= targetTokens) {
@@ -898,7 +899,7 @@ export async function reflectSessionDigests(
       }
     }
 
-    const nextVisible = await store.list(undefined, { identity: scopeIdentity });
+    const nextVisible = await findBoundedSessionDigestRecords(store, scopeIdentity, undefined, true);
     currentSorted = collectParsedDigestsOldestFirst(nextVisible, undefined);
     currentTokens = estimateRawDigestsTokens(currentSorted);
     if (passEpochsWritten === 0) break;
@@ -1013,7 +1014,7 @@ function filterDigestSentences(
 }
 
 /**
- * OME-1372: Refresh or remove persisted session-digest records that quote an erased source record
+ * Refresh or remove persisted session-digest records that quote an erased source record
  * so erased turn text does not remain persisted in raw stored digest records or their op-log.
  */
 export async function pruneSessionDigestsForErasedRecord(
@@ -1029,7 +1030,17 @@ export async function pruneSessionDigestsForErasedRecord(
   readonly auditEntriesRedacted: number;
 }> {
   const redactContent = options.redactContent ?? true;
-  const records = await store.list();
+  let records: MemoryRecord[];
+  try {
+    const snapshot = await findAllLiveSingleSnapshot(store, { hasSessionDigest: true });
+    records = snapshot ?? await store.list();
+  } catch (error) {
+    if (error instanceof Error && error.name === "MemoryIdentityRequiredError") {
+      records = await store.list();
+    } else {
+      throw error;
+    }
+  }
   let refreshed = 0;
   let removed = 0;
   let auditEntriesRedacted = 0;
@@ -1657,4 +1668,32 @@ export function renderSessionDigestSection(
   const text = [SESSION_DIGEST_SECTION_HEADER, ...oldestFirst.flatMap(({ digest, lines }, index) =>
     [`Session ${index + 1} - ${sessionDateLabel(digest.parsed.startedAt)}`, ...lines])].join("\n");
   return { text, records: oldestFirst.map(({ digest }) => digest.record) };
+}
+
+async function findBoundedSessionDigestRecords(
+  store: Pick<MemoryStore, "delete" | "list" | "put">,
+  identity: MemoryScopeIdentity,
+  sessionId: string | undefined,
+  digestsOnly: boolean
+): Promise<MemoryRecord[]> {
+  if (digestsOnly || sessionId === undefined) {
+    const snapshot = await findAllLiveSingleSnapshot(store, { hasSessionDigest: true, identity });
+    if (snapshot !== undefined) return snapshot;
+    return await store.list(undefined, { identity });
+  }
+  const [turns, digests] = await Promise.all([
+    findAllLiveSingleSnapshot(store, { sessionId, identity }),
+    findAllLiveSingleSnapshot(store, { hasSessionDigest: true, identity })
+  ]);
+  if (turns !== undefined && digests !== undefined) {
+    const seen = new Set<string>();
+    const out: MemoryRecord[] = [];
+    for (const record of [...turns, ...digests]) {
+      if (seen.has(record.id)) continue;
+      seen.add(record.id);
+      out.push(record);
+    }
+    return out;
+  }
+  return await store.list(undefined, { identity });
 }

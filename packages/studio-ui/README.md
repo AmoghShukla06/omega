@@ -676,7 +676,7 @@ An agent's workspace (`src/app/entry-screen-chunk.tsx`: the map, the chat, the p
 own chunk, loaded the first time an agent is opened; while it loads, the page shows "Opening the agent…" in the
 workspace's place, the line the workspace shows while it reads the agent. The "Open a deployment chat" sheet's chunk, which Home's
 modules start loading as they load, is preloaded by index.html and counted as initial.
-`e2e/ome925-r3-home-initial.spec.ts` checks that a cold load of Home requests no JS or CSS outside the initial files.
+`e2e/r3-home-initial.spec.ts` checks that a cold load of Home requests no JS or CSS outside the initial files.
 
 Drawers opened from a ⋯ menu (Memory, the keyed store, Evaluators, Subagents, Audit, Thread state history, Edit
 state) load as their own chunks (`src/app/lazy-chunk.ts`), outside the initial load; their CSS stays in the entry style.

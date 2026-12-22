@@ -422,7 +422,7 @@ export function createChatAutonomyTools(options: CreateChatAutonomyToolsOptions)
         await backgroundRuntime?.waitForBackgroundTask?.(id, maxMs);
       },
     }),
-    // OME-74 — a model-issued follow-up is always framed as the main chat agent's, never the user's.
+    // a model-issued follow-up is always framed as the main chat agent's, never the user's.
     createBackgroundContinueTool(async (request) => {
       const runtime = backgroundRuntime;
       if (runtime?.continueBackgroundTask === undefined) {

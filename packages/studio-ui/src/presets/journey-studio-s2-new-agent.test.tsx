@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// JOURNEY-STUDIO step 2 (OME-40), build an agent: the control that makes one reads "New agent" wherever Studio offers it
+// JOURNEY-STUDIO step 2, build an agent: the control that makes one reads "New agent" wherever Studio offers it
 // (the Assistants sheet, its empty state, the picker beside Run), it opens a form named "New agent", and that form says in
 // one line what it builds. The map's agent card lists each of its tools by name. Deterministic component interactions
 // with a mocked connection and static markup; not browser evidence.

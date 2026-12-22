@@ -1,4 +1,4 @@
-// OME-842 round 7 (verifier): a run a person's reject of its approval stopped has its approval step failed with
+// round 7 (verifier): a run a person's reject of its approval stopped has its approval step failed with
 // `approval_rejected` metadata. The Map card says "Rejected", but the screen-reader outline and the fallback Map list
 // said "Failed" for the same step. Both read the step's word from the same overlay the card does (its statuses and its
 // card facts), so they say "Rejected" too, and so does the outline's polite announcement. A step that failed for any

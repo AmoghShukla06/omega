@@ -358,7 +358,7 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
     expect(await fleetCommand(["approvals", "list", "--conversation", "conv_ws", ...conn, "--json"], apNestedList.io)).toBe(0);
     expect(JSON.parse(apNestedList.stdout())[0].id).toBe("ap_42");
 
-    // OME-1575 AC1/AC3: nested `omega fleet approvals approve|reject|deny <id>`, bogus actions, and
+    // AC1/AC3: nested `omega fleet approvals approve|reject|deny <id>`, bogus actions, and
     // extra positionals on `fleet list` exit 2 with a usage hint and send ZERO HTTP requests.
     const hitsBeforeBadForms = hits.length;
     const nestedApproved = captureIo();
@@ -453,5 +453,79 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
     expect(await fleetCommand(["get", "secret-leak", "--url", baseUrl, "--api-key", secret], errCap.io)).toBe(1);
     expect(errCap.stderr()).not.toContain(secret);
     expect(errCap.stderr()).toContain("[redacted]");
+  });
+});
+
+describe("fleet CLI 403 route_not_in_manifest fallback", () => {
+  async function startRouteManifestServer(
+    osResponse: { readonly status: number; readonly contentType?: string; readonly body: string }
+  ): Promise<{ readonly url: string; readonly requests: string[]; readonly close: () => Promise<void> }> {
+    const requests: string[] = [];
+    const server = http.createServer((req, res) => {
+      const pathOnly = (req.url ?? "/").split("?")[0] ?? "/";
+      requests.push(`${req.method} ${pathOnly}`);
+      if (pathOnly === "/os/agents") {
+        res.writeHead(osResponse.status, { "content-type": osResponse.contentType ?? "application/json" });
+        res.end(osResponse.body);
+        return;
+      }
+      if (pathOnly === "/workspace/workforce") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ agents: [{ id: "ag_ws_1", name: "fallback-agent", status: "active" }] }));
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "not_found", message: "not found" } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address() as { port: number };
+    return {
+      url: `http://127.0.0.1:${addr.port}`,
+      requests,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve()))
+    };
+  }
+
+  it("falls back from /os to /workspace on 403 route_not_in_manifest (nested or flat JSON) and on 404/405/501", async () => {
+    for (const osResponse of [
+      { status: 403, body: JSON.stringify({ error: { code: "route_not_in_manifest", message: "denied" } }) },
+      { status: 403, body: JSON.stringify({ code: "route_not_in_manifest", message: "denied" }) },
+      { status: 403, body: JSON.stringify({ error: "route_not_allowed", reason: "route_not_in_manifest" }) },
+      { status: 404, body: JSON.stringify({ error: { code: "not_found", message: "missing" } }) },
+      { status: 405, body: JSON.stringify({ error: { code: "method_not_allowed", message: "no" } }) },
+      { status: 501, body: JSON.stringify({ error: { code: "not_implemented", message: "no" } }) }
+    ]) {
+      const srv = await startRouteManifestServer(osResponse);
+      try {
+        const cap = captureIo();
+        const code = await fleetCommand(["list", "--url", srv.url, "--api-key", "test-key", "--json"], cap.io);
+        expect(code).toBe(0);
+        expect(JSON.parse(cap.stdout())[0].name).toBe("fallback-agent");
+        expect(srv.requests).toEqual(["GET /os/agents", "GET /workspace/workforce"]);
+      } finally {
+        await srv.close();
+      }
+    }
+  });
+
+  it("fails closed without fallback on genuine RBAC/auth 403 or non-JSON 403", async () => {
+    for (const osResponse of [
+      { status: 403, body: JSON.stringify({ error: { code: "forbidden", message: "Access denied" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "org_not_permitted", message: "Org denied" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "insufficient_scope", message: "Missing scope" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "unauthorized", message: "Unauthorized" } }) },
+      { status: 403, body: JSON.stringify({ error: { code: "forbidden", message: "route_not_in_manifest" } }) },
+      { status: 403, contentType: "text/plain", body: "route_not_in_manifest" }
+    ]) {
+      const srv = await startRouteManifestServer(osResponse);
+      try {
+        const cap = captureIo();
+        const code = await fleetCommand(["list", "--url", srv.url, "--api-key", "test-key"], cap.io);
+        expect(code).toBe(1);
+        expect(srv.requests).toEqual(["GET /os/agents"]);
+      } finally {
+        await srv.close();
+      }
+    }
   });
 });

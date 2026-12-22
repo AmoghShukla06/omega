@@ -244,6 +244,6 @@ export {
   type CrawlScope,
   type RobotsPolicy
 } from "./crawl-policy.js";
-// OME-848: the conversation fact screen.
+// the conversation fact screen.
 export { conversationFactScreenCounts, useConversationFactWriteGate } from "./pipeline.js";
 export type { MemoryConversationFactScreenCounts } from "./types.js";

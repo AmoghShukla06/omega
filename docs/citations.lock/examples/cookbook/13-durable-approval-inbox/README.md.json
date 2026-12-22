@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/13-durable-approval-inbox/README.md": {
-      "packages/cli/src/family-command-lines.ts:80": [{ "text": "export const PERMISSIONS_COMMANDS: FamilyCommandInventory = {", "sha": "c95520bf041f" }],
+      "packages/cli/src/family-command-lines.ts:82": [{ "text": "export const PERMISSIONS_COMMANDS: FamilyCommandInventory = {", "sha": "c95520bf041f" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
-      "packages/core/src/framework.ts:3264": [{ "text": "const output = options.output !== undefined ? normalizeOutputSpec(options.output) : undefined;", "sha": "959aabce165e" }],
-      "packages/core/src/permissions.ts:1070": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }, { "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }],
-      "packages/core/src/permissions.ts:1136": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "7b85e39fda1c" }],
-      "packages/core/src/permissions.ts:385": [{ "text": "export class FilePermissionStore implements PermissionStore {", "sha": "f47b6d8dc987" }],
-      "packages/core/src/permissions.ts:508-532": [{ "text": "private async flush(state: { readonly requests: ReadonlyMap<string, PermissionRequestRecord>; readonly grants: ReadonlyMap<string, PermissionGrantRecord> }): Promise<void> {", "sha": "2e4942eb2070" }],
-      "packages/core/src/permissions.ts:553": [{ "text": "async requestFromToolApproval(", "sha": "1bdf536c6f41" }],
-      "packages/core/src/permissions.ts:581": [{ "text": "async decide(id: string, input: PermissionDecisionInput): Promise<PermissionDecisionResult> {", "sha": "5de3497b90bb" }],
-      "packages/core/src/permissions.ts:623": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/core/src/permissions.ts:670": [{ "text": "async resolveToolApproval(", "sha": "79c2d9941afe" }],
-      "packages/core/src/permissions.ts:730": [{ "text": "export function createPermissionApprovalHandler(", "sha": "4c7ac7060f01" }],
-      "packages/core/src/runtime.ts:6106-6118": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
-      "packages/core/src/types.ts:1930": [{ "text": "export interface ToolPermissionRequirement {", "sha": "a32cf8c178a2" }]
+      "packages/core/src/framework.ts:3292": [{ "text": "const output = options.output !== undefined ? normalizeOutputSpec(options.output) : undefined;", "sha": "959aabce165e" }],
+      "packages/core/src/permissions.ts:1166": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }, { "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "21667d7354da" }],
+      "packages/core/src/permissions.ts:1232": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "7b85e39fda1c" }],
+      "packages/core/src/permissions.ts:441": [{ "text": "export class FilePermissionStore implements PermissionStore {", "sha": "f47b6d8dc987" }],
+      "packages/core/src/permissions.ts:604-628": [{ "text": "private async flush(state: { readonly requests: ReadonlyMap<string, PermissionRequestRecord>; readonly grants: ReadonlyMap<string, PermissionGrantRecord> }): Promise<void> {", "sha": "2e4942eb2070" }],
+      "packages/core/src/permissions.ts:649": [{ "text": "async requestFromToolApproval(", "sha": "1bdf536c6f41" }],
+      "packages/core/src/permissions.ts:677": [{ "text": "async decide(id: string, input: PermissionDecisionInput): Promise<PermissionDecisionResult> {", "sha": "5de3497b90bb" }],
+      "packages/core/src/permissions.ts:719": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/permissions.ts:766": [{ "text": "async resolveToolApproval(", "sha": "79c2d9941afe" }],
+      "packages/core/src/permissions.ts:826": [{ "text": "export function createPermissionApprovalHandler(", "sha": "4c7ac7060f01" }],
+      "packages/core/src/runtime.ts:6134-6146": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/core/src/types.ts:1932": [{ "text": "export interface ToolPermissionRequirement {", "sha": "a32cf8c178a2" }]
     }
   }
 }

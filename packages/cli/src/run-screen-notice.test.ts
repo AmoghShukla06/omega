@@ -1,5 +1,5 @@
 /**
- * OME-531 step 7 (RED): `omega run` says when the untrusted-result screen changed a tool's text before the model read
+ * step 7 (RED): `omega run` says when the untrusted-result screen changed a tool's text before the model read
  * it, and `--events` keeps the error an MCP server sent.
  *
  * A local stdio MCP server (`omega mcp add`, trusted) answers `lookup` with an `isError` result whose text holds two

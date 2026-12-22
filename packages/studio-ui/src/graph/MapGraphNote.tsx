@@ -1,4 +1,4 @@
-// The map's one line for a run whose code changed since it ran (OME-40): the page draws a run on the graph its entry
+// The map's one line for a run whose code changed since it ran: the page draws a run on the graph its entry
 // declares (GET .../entries/{id}/graph), as Studio records only each run's node fingerprints (studio_run_graphs), not a
 // graph to draw. So where the run's drift says `older`, the map says it shows the current graph; a run on the current
 // graph adds nothing. The story's "Ran on an older graph · N nodes changed" lists which nodes changed.

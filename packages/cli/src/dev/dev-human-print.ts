@@ -83,7 +83,7 @@ export function problemLine(label: string, message: string, hint: string | null)
   return `${label} did not load: ${said}${hint === null || hint.trim() === "" ? "" : ` ${hint.trim()}`}`;
 }
 
-/** Live Omega Studio quickstart guide shown in the terminal start banner (OME-1547, OME-1576). */
+/** Live Omega Studio quickstart guide shown in the terminal start banner. */
 export const STUDIO_GUIDE_URL = omegaDocsUrl("components/studio");
 
 /** The terminal start lines (more only when an agent did not load or cannot run; no key line for OMEGA_STUDIO_TOKEN's key). */

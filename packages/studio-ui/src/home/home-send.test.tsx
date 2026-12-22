@@ -338,7 +338,7 @@ describe("Home Open keeps what was typed", () => {
   });
 });
 
-// OME-845 S6: a run the server refused because the deployment is stopped (HTTP 503 deployment_stopped) is a definite
+// S6: a run the server refused because the deployment is stopped (HTTP 503 deployment_stopped) is a definite
 // refusal: nothing ran. Home says so with the resume path and who can take it, never "not confirmed" or "may repeat work".
 describe("Home send refused by a stopped deployment", () => {
   const stopped = () => new StudioClientError(503, "deployment_stopped", "This deployment is stopped; new work is refused until it is resumed");

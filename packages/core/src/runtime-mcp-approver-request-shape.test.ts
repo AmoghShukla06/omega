@@ -51,7 +51,7 @@ describe("a remote MCP approval through a provider operation deadline", () => {
     });
     const result = await runtime.run(agent, { input: "Roll a die." });
     expect(approveTool).toHaveBeenCalledTimes(1);
-    // OME-842: the request names the call as a remote MCP server's, so a reviewer UI offers only approve or reject.
+    // the request names the call as a remote MCP server's, so a reviewer UI offers only approve or reject.
     expect((approveTool.mock.calls[0] as unknown[])[0]).toMatchObject({ toolName: expect.any(String), remoteMcp: true });
     const answers = ((bodies[1]?.input ?? []) as Record<string, unknown>[]).filter((item) => item.type === "mcp_approval_response");
     expect(answers).toEqual([{ type: "mcp_approval_response", approval_request_id: "mcpr_1", approve: true }]);

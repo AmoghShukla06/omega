@@ -192,7 +192,7 @@ describe.each(e2eEngines())("U2 the conversation story in %s (built omega dev; f
     await calmState(page, watched, "decision-write-file");
     // K2: Tab to the field, type, Esc back to the card, then Approve by keyboard (write_file is destructive, so `a`
     // does nothing on its card, item 438: the focused Approve button takes Enter).
-    // Editing is its own choice (OME-842): Edit arguments, by keyboard, opens the form.
+    // Editing is its own choice: Edit arguments, by keyboard, opens the form.
     await card.locator('[data-testid="tool-edit"]').focus();
     await page.keyboard.press("Enter");
     await card.locator(S.field("/content")).focus();

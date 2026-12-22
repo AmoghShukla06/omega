@@ -92,6 +92,25 @@ function workspaceDirOf(repoRoot, workspaceName) {
  * own fields are never copied: they name the internal repository, which a reader cannot open.
  * `repository` and `bugs` are omitted until the config names a public repository and tracker.
  */
+/** Ensure every conditional export entry with an `import` target also exposes a `default` fallback (for tsx / CJS consumers on Node 22.18+). */
+export function ensureDefaultExportConditions(exportsMap) {
+  if (!exportsMap || typeof exportsMap !== "object" || Array.isArray(exportsMap)) return exportsMap;
+  const out = {};
+  for (const [key, value] of Object.entries(exportsMap)) {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const normalized = ensureDefaultExportConditions(value);
+      if (typeof normalized.import === "string" && normalized.default === undefined) {
+        out[key] = { ...normalized, default: normalized.import };
+      } else {
+        out[key] = normalized;
+      }
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 export function linkFields(dist, workspaceDir, repoRoot) {
   const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
   const links = dist.links;
@@ -100,6 +119,24 @@ export function linkFields(dist, workspaceDir, repoRoot) {
     ...(links.issues ? { bugs: links.issues } : {}),
     ...(links.repository ? { repository: { type: "git", url: `git+${links.repository}.git`, directory } } : {})
   };
+}
+
+/**
+ * Add a `default` condition mirroring `import` on object export entries that only declare `import`
+ * (and no `require` or `default`), so Node 22.18+ CommonJS `require()` can load synchronous ESM
+ * packages via native `require(esm)` without ERR_PACKAGE_PATH_NOT_EXPORTED.
+ */
+export function withNodeCjsFallback(exportsMap) {
+  if (!exportsMap || typeof exportsMap !== "object" || Array.isArray(exportsMap)) return exportsMap;
+  const out = {};
+  for (const [key, value] of Object.entries(exportsMap)) {
+    if (value && typeof value === "object" && !Array.isArray(value) && typeof value.import === "string" && value.default === undefined && value.require === undefined) {
+      out[key] = { ...value, default: value.import };
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
 }
 
 function mapDependencies(dist, deps, version, field) {
@@ -250,7 +287,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
     type: manifest.type,
     ...(manifest.main ? { main: manifest.main } : {}),
     ...(manifest.types ? { types: manifest.types } : {}),
-    ...(manifest.exports ? { exports: manifest.exports } : {}),
+    ...(manifest.exports ? { exports: ensureDefaultExportConditions(manifest.exports) } : {}),
     ...(manifest.bin ? { bin: manifest.bin } : {}),
     ...(manifest.sideEffects !== undefined ? { sideEffects: manifest.sideEffects } : {}),
     files: [...new Set([...whitelist, "README.md", "LICENSE"])],
@@ -283,7 +320,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   if (thin.name !== dist.ship.cli) throw new Error(`the bundle is ${thin.name}, expected ${dist.ship.cli}`);
   if (thin.dependencies && Object.keys(thin.dependencies).length > 0) throw new Error("the CLI bundle must have no runtime dependencies");
   // The one optional dependency the CLI may name is Playwright, the browser tools' engine: npm installs it next to
-  // the CLI (it downloads no browser), so the browser tools can load it (OME-2602).
+  // the CLI (it downloads no browser), so the browser tools can load it.
   const optionalDependencies = Object.keys(thin.optionalDependencies ?? {});
   const unexpectedOptional = optionalDependencies.filter((name) => !OPTIONAL_PEERS.includes(name));
   if (unexpectedOptional.length > 0) throw new Error(`the CLI bundle may name only ${OPTIONAL_PEERS.join(", ")} as an optional dependency, not ${unexpectedOptional.join(", ")}`);
@@ -304,6 +341,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     "node_runtime/adapters/vercel-ai.js",
     "node_runtime/adapters/mastra.js",
     "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/_orjson_compat.py",
     "python-bridge/omega_bridge/adapters/langgraph.py"
   ]) {
     if (!existsSync(path.join(stageDir, requiredBridgeFile))) {
@@ -328,12 +366,13 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   }
 
   const workspace = JSON.parse(await readFile(path.join(workspaceDir, "package.json"), "utf8"));
+  const cliKeywords = workspace.keywords ?? thin.keywords;
   const staged = {
     name: published,
     version,
     ...(thin.description ? { description: rewriteMentions(dist, thin.description) } : {}),
-    // npm search ranks by keywords; the thin bundle manifest does not carry them, the workspace one does.
-    ...(workspace.keywords ? { keywords: workspace.keywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
+    // npm search ranks by keywords; the workspace manifest carries them (the thin bundle manifest is the fallback).
+    ...(Array.isArray(cliKeywords) && cliKeywords.length > 0 ? { keywords: cliKeywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
     license: workspace.license ?? "Apache-2.0",
     type: thin.type,
     bin: thin.bin,

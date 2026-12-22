@@ -1,4 +1,4 @@
-// OME-57: a failed turn's Retry this step is drawn off while its dry-run plan is read; a control drawn off on screen says
+// a failed turn's Retry this step is drawn off while its dry-run plan is read; a control drawn off on screen says
 // why in its title (the calm checks' rule: a disabled control with an empty title is a teaser). The words are the plan
 // line's own, so the button and the line under it say the same thing.
 import { renderToStaticMarkup } from "react-dom/server";

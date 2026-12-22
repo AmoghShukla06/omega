@@ -8,7 +8,7 @@
       "packages/core/src/harness-os/managed/spec.ts:9-10": [{ "text": "* The `schedule` string is validated for FORMAT only (standard 5-field cron) — no scheduler runs it in", "sha": "38bbbd712fa5" }],
       "packages/core/src/harness-os/managed/types.ts:262": [{ "text": "/** Optional cron-like schedule string. Validated for FORMAT only; no scheduler runs it here. */", "sha": "191715450a2a" }],
       "packages/core/src/harness-os/process/budget.ts:44-68": [{ "text": "export function firstBudgetBreach(budget: AgentProcessBudget | undefined, spend: AgentProcessSpend): AgentProcessPressureInfo | undefined {", "sha": "cb337c085ad1" }],
-      "packages/core/src/harness-os/process/kernel.ts:339-383": [{ "text": "// Synchronous read-modify-write: no await between read and write, so accumulation is atomic (I4).", "sha": "6ac6cdc7a15b" }],
+      "packages/core/src/harness-os/process/kernel.ts:346-390": [{ "text": "// Synchronous read-modify-write: no await between read and write, so accumulation is atomic (I4).", "sha": "6ac6cdc7a15b" }],
       "packages/core/src/harness-os/promotion/internal.ts:37-54": [{ "text": "export function resolveRequiredTrustTier(", "sha": "b50961dfab5d" }],
       "packages/core/src/harness-os/promotion/internal.ts:85-103": [{ "text": "export function resolveEvidenceHygiene(input: PromotionPolicyInput): PromotionEvidenceHygiene {", "sha": "fe9b1173b944" }],
       "packages/core/src/harness-os/promotion/rules.ts:196-221": [{ "text": "{", "sha": "b8b7dbf536a9" }],

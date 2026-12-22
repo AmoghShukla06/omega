@@ -113,7 +113,7 @@ after 90 s: killed, wallMs 90000 (budget)
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:185-238`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:338-351`, `packages/core/src/harness-os/process/tree.ts:13-18`.
+`packages/core/src/harness-os/process/types.ts:53-91`, `packages/core/src/harness-os/process/types.ts:170-206`, `packages/core/src/harness-os/process/kernel.ts:192-245`, `packages/core/src/harness-os/process/budget.ts:43-68`, `packages/core/src/harness-os/process/kernel.ts:345-358`, `packages/core/src/harness-os/process/tree.ts:13-18`.
 
 </details>
 
@@ -217,7 +217,7 @@ Every call moves a process only along this table. Any other move throws `illegal
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:248-267`, `packages/core/src/harness-os/process/kernel.ts:293-336`, `packages/core/src/harness-os/process/kernel.ts:394-475`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
+`packages/core/src/harness-os/process/types.ts:208-278`, `packages/core/src/harness-os/process/types.ts:355-362`, `packages/core/src/harness-os/sdk/process-stop.ts:143-153`, `packages/core/src/harness-os/sdk/process-stop.ts:171-182`, `packages/core/src/harness-os/process/kernel.ts:255-274`, `packages/core/src/harness-os/process/kernel.ts:300-343`, `packages/core/src/harness-os/process/kernel.ts:401-482`, `packages/core/src/harness-os/process/lifecycle.ts:26-36`, `packages/core/src/harness-os/process/tree.ts:49-58`, `packages/core/src/harness-os/process/tree.ts:177-212`.
 
 </details>
 
@@ -395,7 +395,7 @@ A preemption reaches running code only through the process table. A `defineAgent
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:430-432`, `packages/core/src/harness-os/process/kernel.ts:491-498`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-173`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:180-206`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
+`packages/core/src/harness-os/process/tree.ts:61-100`, `packages/core/src/harness-os/process/tree.ts:241-308`, `packages/core/src/harness-os/process/kernel.ts:437-439`, `packages/core/src/harness-os/process/kernel.ts:498-505`, `packages/core/src/harness-os/process/snapshot.ts:33-61`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:52-82`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:118-175`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:182-208`. The controller pauses the process and defers its item: `packages/core/src/harness-os/runtime/preemption-controller.ts:112-121`; the task id is a receipt: `packages/core/src/harness-os/process-queue/scheduler.ts:181-184`.
 
 </details>
 
@@ -417,17 +417,19 @@ With neither store, `loadProcessKernel` returns an in-memory kernel. The two bui
 | --- | --- | --- | --- |
 | `databasePath` | `string` | required | SQLite: the database file, or `":memory:"`. Its directory is created. |
 | `timeoutMs` | `number` | `5000` | SQLite: the busy timeout. |
-| `connectionString` | `string` | required unless `client` | Postgres: the connection string for the built-in `psql` bridge. |
-| `client` | `{ query(sql, params) }` | none | Postgres: your own synchronous query client instead of `psql`. |
+| `connectionString` | `string` | required unless `client` | Postgres: the connection string for the built-in bridge, one warm connection in a worker thread (`psql` per statement with `OMEGA_POSTGRES_BRIDGE=psql` or a `psqlCommand`). |
+| `client` | `{ query(sql, params) }` | none | Postgres: your own synchronous query client instead of the built-in bridge. |
 | `schema` | `string` | `"public"` | Postgres: the schema of the tables. |
 | `snapshotsTable`, `processesTable`, `eventsTable` | `string` | `omega_process_kernel_snapshots`, `omega_agent_processes_current`, `omega_agent_process_events_current` | Postgres: the table names. |
-| `psqlCommand` | `string` | `"psql"` | Postgres: the program the bridge runs. |
+| `psqlCommand` | `string` | `"psql"` | Postgres: a `psql` to run per statement instead of the worker connection. |
 
-[A process tree under budget](harness-os-kernels.md#a-process-tree-under-budget) opens two SQLite stores on one file. The first boot writes; the second restores. `restoreAgentProcessKernel(snapshot)` rebuilds a kernel from a snapshot object directly, such as one `kernel.snapshotKernel()` returned; it refuses a snapshot with no version, or one this build does not know, with `unsupported_snapshot_version`. The Postgres store is tested only against an in-memory stand-in for the query client, not against a real Postgres server.
+A Postgres snapshot row holds the snapshot's header and its process ids; each process record is a row of the processes table, written only when it changed, and a load rebuilds the snapshot from both. A row an earlier version wrote, with every process in it, still loads. An earlier version cannot read a row this version wrote: it refuses it rather than booting an empty kernel. [Throughput on PostgreSQL](../orchestration/scheduling-and-queues.md#throughput-on-postgresql) gives the measured figures.
+
+[A process tree under budget](harness-os-kernels.md#a-process-tree-under-budget) opens two SQLite stores on one file. The first boot writes; the second restores. `restoreAgentProcessKernel(snapshot)` rebuilds a kernel from a snapshot object directly, such as one `kernel.snapshotKernel()` returned; it refuses a snapshot with no version, or one this build does not know, with `unsupported_snapshot_version`. The Postgres store runs against a real PostgreSQL 16 server in `packages/core/src/harness-os/runtime/durable-stores.test.ts` (Docker) and `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` (`OMEGA_TEST_POSTGRES_URL`).
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-213`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:244-263`, `packages/core/src/harness-os/process/kernel.ts:85-111`.
+`packages/core/src/harness-os/runtime/durable-process-kernel.ts:45-50`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:84-106`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:113-215`, `packages/core/src/harness-os/runtime/durable-process-kernel.ts:246-265`, `packages/core/src/harness-os/process/kernel.ts:85-111`.
 
 </details>
 
@@ -532,7 +534,7 @@ registry: dev:primary=up, dev:backup=up
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/device/failover.ts:78-105`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/failover.ts:333-389`, `packages/core/src/model-retry.ts:310-328`.
+`packages/core/src/harness-os/device/failover.ts:78-105`, `packages/core/src/harness-os/device/failover.ts:154-256`, `packages/core/src/harness-os/device/failover.ts:333-389`, `packages/core/src/model-retry.ts:334-356`.
 
 </details>
 
@@ -955,7 +957,7 @@ secret values in the ledger file: false
 | --- | --- | --- | --- |
 | `databasePath` | `string` | required | `createPromotionLedgerSqliteStore`: the database file. |
 | `timeoutMs` | `number` | `5000` | `createPromotionLedgerSqliteStore`: the busy timeout. |
-| `connectionString` | `string` | required unless `client` | `createPromotionLedgerPostgresStore`: the connection string for the `psql` bridge. |
+| `connectionString` | `string` | required unless `client` | `createPromotionLedgerPostgresStore`: the connection string for the built-in bridge (one warm connection in a worker thread; `psql` per statement with `OMEGA_POSTGRES_BRIDGE=psql`). |
 | `client` | `{ query(sql, params) }` | none | `createPromotionLedgerPostgresStore`: your own query client. |
 | `schema`, `table` | `string` | `"public"`, `"omega_promotion_ledger_entries"` | `createPromotionLedgerPostgresStore`: where the entries live. |
 | `psqlCommand` | `string` | `"psql"` | `createPromotionLedgerPostgresStore`: the program the bridge runs. |
@@ -1100,6 +1102,7 @@ invalid_options: processKernel cannot configure both SQLite and Postgres snapsho
 - **`promotionPolicy` and `releaseContractTrustTier`** govern the runtime's release gate and its verified promotions. `promotion.decide` applies the policy in its own input.
 - **`planes`**: `artifacts` and `realtime` can be turned off. Disabled realtime reports an unavailable snapshot and rejects room operations with `plane_disabled`; processes, memory and promotions reject `false` with `invalid_options`.
 - **The storage groups** (`processKernel`, `promotion`, `memory`, `workQueue`, `realtime`, `society`, `managedSandbox`) each swap the default files for SQLite, and some for Postgres. Each needs `rootDir`, and SQLite and Postgres together in one group throws. `memory` also takes `fsync` (default `true`: flush after every append) and `strictLoad` (default `false`: set a corrupt line aside and load the rest) for its file log.
+- **The `society` group's Postgres store** keeps each society's ledger in its events table. Its members, assignments and commitments are one row per entry in `<snapshotsTable>_parts`, and a change writes only the entries that changed. The snapshot row keeps their counts and the last ledger event, and a load reads all of it back into the same snapshot. Rows an earlier version wrote still load; an earlier version refuses a row this version wrote.
 - **`containerSandbox`** is checked strictly: its `provider.kind` must be `container`, its `bindingId` a plain identifier, and `evidence` only allowlisted digests. Core does not build a container provider from an environment name under any setting.
 - **`artifacts`, `sandbox` and `sandboxSecrets`** configure the artifact store ([ArtifactFsConfig](../integrations/tools/built-in-toolkit.md#artifactfsconfig)), the local sandbox ([HarnessOsSandboxOptions](sandbox-options.md#harnessossandboxoptions)) and the broker ([SecretBrokerOptions](#secretbrokeroptions)).
 - **`realityRefuter`** adds an adversarial oracle that needs a model; without it the runtime's reality path is one command oracle and no quorum is claimed.

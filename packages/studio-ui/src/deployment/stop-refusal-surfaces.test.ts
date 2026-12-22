@@ -1,4 +1,4 @@
-// The other run starts a stopped deployment refuses (OME-845 S6): rerun from here, a fork or rerun from a step, an edited
+// The other run starts a stopped deployment refuses (S6): rerun from here, a fork or rerun from a step, an edited
 // fork, a failure card's retry, Try this call, a LangGraph chat send and edit and an interrupt decision say the same
 // definite refusal as Home and the composers, with the resume path, not "Something went wrong" or the server's bare
 // message. Pure functions; no server, browser or provider.

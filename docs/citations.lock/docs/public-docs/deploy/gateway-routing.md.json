@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/gateway-routing.md": {
-      "packages/agent-server/src/deploy/local-docker.ts:2755-2778": [{ "text": "readonly environment?: string | undefined;", "sha": "f90f2c93f540" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2841-2864": [{ "text": "readonly environment?: string | undefined;", "sha": "f90f2c93f540" }],
       "packages/agent-server/src/deploy/local-images.ts:58-92": [{ "text": "export async function ensureDependencyImage(options: {", "sha": "3cc90c5ac1a5" }],
       "sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/model_standin.py:25-90": [{ "text": "def history_reply(payload):", "sha": "a0de2533ad20" }],
       "sdks/python/omega_bridge/fixtures/gateway-routing/automatic-p4/requirements.txt:1": [{ "text": "claude-agent-sdk==0.2.182", "sha": "b28741c92c2f" }],

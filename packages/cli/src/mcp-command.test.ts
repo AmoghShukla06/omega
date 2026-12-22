@@ -393,11 +393,89 @@ describe("omega mcp login/logout (W3-01 — receipted, restart-surviving OAuth)"
     expect(parsed.receipt).toContain("mcp-oauth-");
   });
 
-  it("refuses login on a server without OAuth config, pointing at the fix (exit 2)", async () => {
+  it("refuses login on a server without OAuth config or discoverable OAuth, pointing at the fix (exit 2)", async () => {
     await mcpCommand(["add", "plain", "--url", "https://plain/", "--scope", "project"], io());
     out.length = 0;
-    expect(await mcpCommand(["login", "plain", "--scope", "project"], io())).toBe(2);
+    const notFound = (async () => new Response("", { status: 404 })) as unknown as typeof fetch;
+    expect(await mcpCommand(["login", "plain", "--scope", "project"], { ...io(), oauthFetch: notFound })).toBe(2);
+    expect(out.join("")).toContain("OAuth discovery failed for 'plain'");
     expect(out.join("")).toContain("--oauth-authorize");
+  });
+
+  // Runs the URL-only block of docs/public-docs/integrations/tools/mcp-options.md ("Sign in with OAuth") offline.
+  it("login on a URL-only server discovers OAuth, registers a client, persists it and reaches consent", async () => {
+    await mcpCommand(["add", "linear", "--url", "https://mcp.linear.app/mcp", "--scope", "project"], io());
+    out.length = 0;
+    const seen: string[] = [];
+    const discoveryFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      seen.push(url);
+      if (url === "https://mcp.linear.app/mcp") {
+        return new Response("", { status: 401, headers: { "www-authenticate": 'Bearer resource_metadata="https://mcp.linear.app/.well-known/oauth-protected-resource/mcp", scope="read write"' } });
+      }
+      if (url === "https://mcp.linear.app/.well-known/oauth-protected-resource/mcp") {
+        return Response.json({ resource: "https://mcp.linear.app/mcp", authorization_servers: ["https://mcp.linear.app"] });
+      }
+      if (url === "https://mcp.linear.app/.well-known/oauth-authorization-server") {
+        return Response.json({ issuer: "https://mcp.linear.app", authorization_endpoint: "https://mcp.linear.app/authorize", token_endpoint: "https://mcp.linear.app/token", registration_endpoint: "https://mcp.linear.app/register", code_challenge_methods_supported: ["S256"] });
+      }
+      if (url === "https://mcp.linear.app/register") {
+        expect(JSON.parse(String(init?.body)).redirect_uris).toEqual(["http://127.0.0.1:0/callback"]);
+        return Response.json({ client_id: "dyn-1", token_endpoint_auth_method: "none" }, { status: 201 });
+      }
+      if (url === "https://mcp.linear.app/token") {
+        return Response.json({ access_token: "ACCESS-L", refresh_token: "REFRESH-L", expires_in: 3600 });
+      }
+      return new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+    let consentUrl = "";
+    const rc = await mcpCommand(["login", "linear", "--scope", "project"], {
+      ...io(),
+      oauthFetch: discoveryFetch,
+      // Port 0 keeps the loopback bind free in tests; the pinned redirect is what gets registered.
+      pickOAuthRedirectUri: async () => "http://127.0.0.1:0/callback",
+      openBrowser: (url: string) => { consentUrl = url; },
+      driveOAuthCallback: (authorizeUrl: string) => ({ code: "CODE-L", state: new URL(authorizeUrl).searchParams.get("state") ?? "" })
+    });
+    expect(out.join("")).toContain("Discovered OAuth for 'linear'");
+    expect(rc).toBe(0);
+    const consent = new URL(consentUrl);
+    expect(consent.origin + consent.pathname).toBe("https://mcp.linear.app/authorize");
+    expect(consent.searchParams.get("client_id")).toBe("dyn-1");
+    expect(consent.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(consent.searchParams.get("scope")).toBe("read write");
+    expect(consent.searchParams.get("resource")).toBe("https://mcp.linear.app/mcp");
+    const written = JSON.parse(await readFile(path.join(dir, ".omega", "chat.config.json"), "utf8"));
+    expect(written.mcpServers[0].oauth).toEqual({
+      authorizeUrl: "https://mcp.linear.app/authorize",
+      tokenUrl: "https://mcp.linear.app/token",
+      clientId: "dyn-1",
+      scopes: ["read", "write"],
+      redirectUri: "http://127.0.0.1:0/callback"
+    });
+
+    // A second login reuses the saved client: no new registration.
+    seen.length = 0;
+    out.length = 0;
+    expect(await mcpCommand(["login", "linear", "--scope", "project"], { ...io(), oauthFetch: discoveryFetch })).toBe(0);
+    expect(seen).not.toContain("https://mcp.linear.app/register");
+    expect(out.join("")).not.toContain("Discovered OAuth");
+  });
+
+  it("a busy pinned redirect port gets an actionable hint, not a bare EADDRINUSE", async () => {
+    const { createServer } = await import("node:http");
+    const holder = createServer();
+    await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+    const port = (holder.address() as { port: number }).port;
+    try {
+      await mcpCommand(["add", "busy", "--url", "https://mcp.example.com/", "--oauth-authorize", "https://a/x", "--oauth-token", "https://a/t", "--oauth-client-id", "c", "--oauth-redirect", `http://127.0.0.1:${port}/callback`, "--scope", "project"], io());
+      out.length = 0;
+      expect(await mcpCommand(["login", "busy", "--scope", "project"], io())).toBe(1);
+      expect(out.join("")).toContain("EADDRINUSE");
+      expect(out.join("")).toContain("another program holds that port");
+    } finally {
+      await new Promise<void>((resolve) => holder.close(() => resolve()));
+    }
   });
 
   it("login on an unknown server exits 1; logout with nothing stored is a clean no-op", async () => {
@@ -449,7 +527,8 @@ describe("omega mcp Universal MCP CLI snippets", () => {
       const rc = await mcpCommand(["login", "--url", "https://gw.example.com/mcp"], {
         env,
         cwd: dir,
-        stdout: (t) => out.push(t)
+        stdout: (t) => out.push(t),
+        oauthFetch: (async () => new Response("", { status: 404 })) as unknown as typeof fetch
       });
       expect(out.join("")).not.toContain("unknown flag");
       expect(out.join("")).toContain("no OAuth configuration");

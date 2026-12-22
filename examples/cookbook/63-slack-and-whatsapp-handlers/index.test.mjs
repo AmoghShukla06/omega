@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { scriptedModel } from "@omega/core/testing";
-import { WHATSAPP_GRAPH_API_VERSION } from "../../../packages/gateway/dist/index.js";
+import { scriptedModel } from "@future-agi/omega-core/testing";
+import { WHATSAPP_GRAPH_API_VERSION } from "@future-agi/omega-gateway";
 import {
   createFakePlatformApis,
   createHandlers,

@@ -101,7 +101,7 @@ export function checkFolder(manifest, walked, where, entryDir) {
   const cast = manifest.demo?.cast;
   if (typeof cast === "string" && !present.has(cast)) fail(`${cast} is missing`, `omega hub check ${manifest.id ?? "<id>"} --record`);
   for (const rel of walked.symlinks) fail(`${rel} is a symlink`, "copy the file in instead", `${where}/${rel}`);
-  for (const rel of walked.nodeModules) fail(`${rel} is a node_modules folder`, "delete it; entries import only node:* and @omega/* packages", `${where}/${rel}`);
+  for (const rel of walked.nodeModules) fail(`${rel} is a node_modules folder`, "delete it; entries import only node:* built-ins and shipped Omega packages", `${where}/${rel}`);
   let total = 0;
   for (const file of walked.files) {
     total += file.bytes;
@@ -183,12 +183,12 @@ export function specifiersOf(source) {
   return out;
 }
 
-/** The workspace package a bare `@omega/...` specifier names, with its subpath (`@omega/core/testing`). */
+/** The workspace package a bare Omega specifier names, with its subpath (`@omega/core/testing`). */
 const omegaSpecifier = (specifier) => (/^@omega\/[a-z0-9-]+(?:\/[A-Za-z0-9._/-]+)?$/.test(specifier) ? specifier : null);
 
 /**
- * R5: every relative import stays inside `root`; bare imports are `node:*` or `@omega/*`. Returns
- * `{ findings, imports }`, `imports` being the sorted `@omega/*` specifiers the code uses.
+ * R5: every relative import stays inside `root`; bare imports are `node:*` built-ins or shipped Omega
+ * packages. Returns `{ findings, imports }`, `imports` being the sorted Omega specifiers the code uses.
  */
 export function checkSelfContained(walked, root, where) {
   const findings = [];
@@ -211,7 +211,7 @@ export function checkSelfContained(walked, root, where) {
         }
         continue;
       }
-      findings.push(finding("R5", at, `imports ${specifier}; entries import only node:* and @omega/* packages`, "use a node: built-in or an @omega/* package, or copy the code in"));
+      findings.push(finding("R5", at, `imports ${specifier}; entries import only node:* built-ins and shipped Omega packages`, "use a node: built-in or a shipped Omega package, or copy the code in"));
     }
   }
   return { findings, imports: [...imports].sort() };

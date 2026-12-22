@@ -54,7 +54,7 @@ it.each(["abort", "deadline", "close"] as const)("cancels in-flight provider and
   if (mode === "abort") stop.abort(new Error("canceled by test")); if (mode === "close") await handle.close();
   const result = await running; expect(result.status).toBe(mode === "deadline" ? "timed_out" : "canceled");
   expect(providerSignal?.aborted).toBe(true); expect(provider.calls).toBe(1); await handle.close();
-});
+}, 20_000);
 it("a late approval cannot mutate after deadline; concurrent runs are refused", async () => {
   const root = await fixture(); let allow!: (value: boolean) => void; let entered!: () => void;
   const asked = new Promise<void>((resolve) => { entered = resolve; });

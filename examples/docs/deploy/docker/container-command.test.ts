@@ -53,8 +53,9 @@ test("the build stage gathers a production-only runtime tree: manifests, dist an
   const [build] = readStages(read("Dockerfile"));
   const runs = build!.instructions.filter((i) => i.keyword === "RUN").map((i) => i.value);
   const tree = runs.at(-1)!;
-  // Dev dependencies are dropped from the store-linked node_modules before anything is gathered.
-  assert.ok(tree.startsWith("pnpm install --frozen-lockfile --offline --prod"), tree);
+  // Dev dependencies are dropped before anything is gathered: the node_modules links are removed and re-linked
+  // from the store with production dependencies only.
+  assert.ok(tree.startsWith("rm -rf node_modules packages/*/node_modules && pnpm install --frozen-lockfile --offline --prod"), tree);
   assert.match(tree, /cp -a package\.json pnpm-workspace\.yaml node_modules \/runtime\//);
   // Of each built package: its manifest, dist/, links and shipped files, nothing else.
   const [built, plain] = tree.split(/\belif\b/);
@@ -88,13 +89,13 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
   for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "OMEGA_API_KEY", "OMEGA_GATEWAY_URL"]) {
     assert.match(compose, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}\\n`), name);
   }
-  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.0\.1\}/);
+  assert.match(compose, /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.8\.2\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
-  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.0\.1\}/);
+  assert.match(compose, /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.8\.2\}/);
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
-  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: [^\n]+\n\s+command: \["help"\]/);
+  assert.match(compose, /omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io\/future-agi\/omega-cli:\$\{OMEGA_VERSION:-1\.8\.2\}\n\s+command: \["help"\]/);
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
-  assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.0\.1\}\}/);
+  assert.match(compose, /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.8\.2\}\}/);
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);
   // docker-compose.build.yml builds the same services from source and tags them :dev, never a release tag.
@@ -122,7 +123,7 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
     "OMEGA_API_KEY=",
     "OMEGA_PORT=4100",
     "OMEGA_STUDIO_PORT=4110",
-    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1"
+    "OMEGA_SANDBOX_IMAGE="
   ]);
 });
 

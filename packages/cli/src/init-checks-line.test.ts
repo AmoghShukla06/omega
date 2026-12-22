@@ -185,7 +185,7 @@ describe("omega init's Checks line follows the model credential (no provider is 
     expect(text).not.toContain("API key");
   });
 
-  it("omega init in a subdirectory of $HOME passes framework check with 0 errors and matches omega framework check (OME-2014)", async () => {
+  it("omega init in a subdirectory of $HOME passes framework check with 0 errors and matches omega framework check", async () => {
     const previousCwd = process.cwd();
     vi.stubEnv("HOME", directory);
     vi.stubEnv("OPENAI_API_KEY", "");

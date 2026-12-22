@@ -1,5 +1,5 @@
 import { Box, Text, useInput, useStdout, type Key } from "ink";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { TuiModelOption, WithTheme } from "../types.js";
 import { modelRowsForVendor, isCustomModelEntry } from "../model-catalog.js";
 import { parseMouseEvent } from "../mouse.js";
@@ -61,7 +61,7 @@ export function modelPickerAction(ch: string, key: PickerKey, sel: number, count
 }
 
 /**
- * OME-2198 — the rows a model-list filter keeps: a case-insensitive substring match on the model id.
+ * the rows a model-list filter keeps: a case-insensitive substring match on the model id.
  * The custom-id row always stays, so an id the catalog lacks can still be typed. No filter = every row.
  */
 export function filterModelRows<T extends { readonly id: string; readonly custom?: boolean }>(rows: readonly T[], filter: string | undefined): readonly T[] {
@@ -128,6 +128,8 @@ export interface ModelPickerProps extends WithTheme {
    * the login menu, so a user can add a provider (or, with none configured, connect a first one) without leaving chat.
    */
   readonly onLogin?: () => void;
+  readonly autoModel?: boolean;
+  readonly onSelectAuto?: () => void;
   /**
    * When provided, the vendor list shows a "↻ refresh model list" row (before the login row): selecting it
    * calls this, the picker stays open and says "refreshing…", and the one-line outcome it resolves to is shown
@@ -151,6 +153,8 @@ export interface ModelPickerProps extends WithTheme {
   readonly usageVolume?: UsageVolume;
   /** Injectable rate table (defaults to the cli mirror of the billing table); for tests + the ratified table. */
   readonly modelRates?: ModelRateTable;
+  /** Environment used to resolve managed model policy (injectable for tests). */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 /** Level-2 confirm state for an expensive model pick (W3-10). */
@@ -164,7 +168,7 @@ interface ExpensiveConfirm {
  * `onSelectModel` is given — vendor list → that vendor's model list (M1). 1-9 quick-pick, Enter advances/
  * selects, Esc backs out / cancels. One `useInput` owner across both levels (no competing handlers).
  */
-export function ModelPicker({ theme, options, currentVendor, currentModel, onSelect, onSelectModel, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, maxRows }: ModelPickerProps) {
+export function ModelPicker({ theme, options, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onRefresh, onCancel, onKeep, usageVolume, modelRates, env, maxRows }: ModelPickerProps) {
   const { stdout } = useStdout();
   const budget = maxRows ?? modelPickerRowBudget(stdout?.rows);
   const initial = Math.max(0, options.findIndex((o) => o.vendor === currentVendor));
@@ -185,13 +189,17 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
-  // OME-2198 — `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
+  // `/` opens a type-to-filter over the model list (undefined = not filtering), so a large
   // catalog (OpenRouter lists hundreds of ids) stays reachable without scrolling through all of it.
   const [modelFilter, setModelFilter] = useState<string | undefined>(undefined);
 
-  const allModelRows = vendorForModels !== undefined
-    ? modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode)
-    : [];
+  // Catalog and pricing reads are synchronous and can be large (OpenRouter alone has hundreds of
+  // rows). Keep them stable across keyboard/render churn so multiple concurrent TUI windows do not
+  // repeatedly reload the registry while a picker is open.
+  const allModelRows = useMemo(() => vendorForModels === undefined
+    ? []
+    : modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode, env),
+  [vendorForModels, usageVolume, modelRates, env]);
   const modelRows = filterModelRows(allModelRows, modelFilter);
   const catalogCount = allModelRows.filter((r) => !r.custom).length;
   const shownCount = modelRows.filter((r) => !r.custom).length;
@@ -211,7 +219,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
    * Another vendor's list, or a current model the list does not carry, opens on row 1 as before.
    */
   function openVendor(picked: TuiModelOption): void {
-    const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode);
+    const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode, env);
     setVendorForModels(picked);
     setModelFilter(undefined);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
@@ -234,6 +242,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
    * expensive model opens the confirm; everything else switches immediately.
    */
   function pickModel(vendor: string, modelId: string): void {
+    const policyBlocked = allModelRows.find((row) => row.id === modelId)?.managedPolicyReason;
+    if (policyBlocked !== undefined) return;
     if (isCurrentModel(vendor, modelId)) {
       if (onKeep !== undefined) { onKeep(vendor, modelId); } else { onCancel?.(); }
       return;
@@ -340,6 +350,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       }
       return;
     }
+    if (onSelectAuto !== undefined && !key.ctrl && !key.meta && ch.toLowerCase() === "a") {
+      onSelectAuto();
+      return;
+    }
     // Level 1 — vendor list (+ optional trailing login row).
     const action = modelPickerAction(ch, key, sel, level1Count);
     if (action.kind === "select") {
@@ -401,6 +415,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
                 {row.cost !== undefined ? <Text color={theme.muted}>{`  ${row.cost.label}`}</Text> : null}
                 {row.isNew === true ? <Text color={theme.accent}>{"  new"}</Text> : null}
                 {row.priceUnknown === true && (row.isNew === true || usageVolume !== undefined) ? <Text color={theme.dim}>{"  price unknown"}</Text> : null}
+                {row.managedPolicyReason !== undefined ? <Text color={theme.warn}>{`  blocked: ${row.managedPolicyReason}`}</Text> : null}
                 {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
               </Text>
             );
@@ -425,9 +440,14 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
         {vendors.windowed
-          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length}`
+          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length} vendors`
           : `select model${activeBadge}`}
       </Text>
+      {onSelectAuto !== undefined ? (
+        <Text color={autoModel === true ? theme.accent : theme.muted}>
+          {`[a] auto model mode: ${autoModel === true ? "ON (click/press a to disable)" : "off (press a to enable opt-in per-turn selection)"}`}
+        </Text>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {options.length === 0 ? (
           <Text color={theme.muted}>{"no models available"}</Text>
@@ -460,7 +480,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       ) : null}
       <Box marginTop={1}>
         {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick · esc cancel" : "↑/↓ select · enter switch · 1-9 quick · esc cancel"}</Text>
+        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · esc cancel`}</Text>
       </Box>
     </Box>
   );
@@ -479,6 +499,6 @@ export function connectProviderRowLabel(options: readonly TuiModelOption[]): str
  * "price unknown" when no rate is known and a price would otherwise be expected (a new row, or any row while
  * costs are shown). Never a guessed figure.
  */
-export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean }, showingCosts: boolean): string {
-  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}`;
+export function modelRowNote(row: { readonly isNew?: boolean; readonly priceUnknown?: boolean; readonly managedPolicyReason?: string }, showingCosts: boolean): string {
+  return `${row.isNew === true ? "  new" : ""}${row.priceUnknown === true && (row.isNew === true || showingCosts) ? "  price unknown" : ""}${row.managedPolicyReason !== undefined ? `  blocked: ${row.managedPolicyReason}` : ""}`;
 }

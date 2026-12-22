@@ -13,9 +13,22 @@ const textOf = (message) =>
       ? message.content.map((part) => part?.text ?? "").join("")
       : "";
 
+function isInlineReminderMessage(message) {
+  if (message?.role !== "user") return false;
+  const text = textOf(message).trim();
+  return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+}
+
+function lastRealUserIndex(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === "user" && !isInlineReminderMessage(messages[i])) return i;
+  }
+  return -1;
+}
+
 /** Lines of the request that the product supplied as memory or history, not the current question. */
 function contextLines(messages) {
-  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
+  const lastUser = lastRealUserIndex(messages);
   // Oldest first: the recalled memory (in the system prompt, or prefixed to the user's line by the terminal
   // UI), then the transcript, so a fact said in this conversation is newer than a recalled one.
   const memory = [];
@@ -34,7 +47,8 @@ function contextLines(messages) {
 }
 
 function currentQuestion(messages) {
-  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const lastUserIdx = lastRealUserIndex(messages);
+  const lastUser = lastUserIdx >= 0 ? messages[lastUserIdx] : undefined;
   const text = textOf(lastUser);
   const cut = text.lastIndexOf("\n\n");
   return (/Known facts|Relevant memory|Memory context/i.test(text) && cut > 0 ? text.slice(cut + 2) : text).trim();
@@ -95,11 +109,11 @@ export function scriptedTurn(request, state) {
     return { content: ids.join("\n") || "[m1]" };
   }
   if (/Summarize the conversation so far/i.test(all)) {
-    const said = messages.filter((m) => m.role === "user").map(textOf).filter((t) => !/Summarize the conversation/i.test(t));
+    const said = messages.filter((m) => m.role === "user" && !isInlineReminderMessage(m)).map(textOf).filter((t) => !/Summarize the conversation/i.test(t));
     return { content: `Summary of the earlier conversation: over ${/^Turns folded: (\d+)$/m.exec(all)?.[1] ?? said.length} turn(s), the user talked about their dog, their city, their manager and the team handbook.` };
   }
   const roles = messages.map((m) => m.role);
-  const lastUser = roles.lastIndexOf("user");
+  const lastUser = lastRealUserIndex(messages);
   const lastTool = roles.lastIndexOf("tool");
   const question = currentQuestion(messages);
 

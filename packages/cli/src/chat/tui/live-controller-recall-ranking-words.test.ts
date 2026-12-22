@@ -12,7 +12,7 @@ import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
 
 /**
- * OME-1160: the recall chip names the ranking in user terms (`ranked as a single-answer question`), not the raw
+ * the recall chip names the ranking in user terms (`ranked as a single-answer question`), not the raw
  * strategy label (`via focused recall`). Synthetic facts only.
  */
 
@@ -39,7 +39,7 @@ class ScriptedProvider implements ModelProvider {
 
 const chips = (messages: TuiMessage[]) => messages.filter((m) => m.id.startsWith("mem-")).map((m) => m.text);
 
-describe("OME-1160: the recall chip names its ranking in user terms", () => {
+describe("the recall chip names its ranking in user terms", () => {
   let root: string;
   let workspaceRoot: string;
   let brainDir: string;
@@ -97,10 +97,10 @@ describe("OME-1160: the recall chip names its ranking in user terms", () => {
 
   it("names the question shape instead of the strategy", async () => {
     expect(await chipFor({ strategy: "focused", selection: "auto", why: "no shape cue", matched: [] }))
-      .toEqual(["\u{1F4AD} recalled 1 thing I remember about you · ranked as a single-answer question"]);
+      .toEqual(["◇ recalled 1 thing I remember about you · ranked as a single-answer question"]);
   }, 30_000);
 
   it("keeps the chip without a suffix when the store reported no ranking", async () => {
-    expect(await chipFor(undefined)).toEqual(["\u{1F4AD} recalled 1 thing I remember about you"]);
+    expect(await chipFor(undefined)).toEqual(["◇ recalled 1 thing I remember about you"]);
   }, 30_000);
 });

@@ -221,7 +221,7 @@ describe("auth refusals go to standard error, never standard output", () => {
 
   it("the Claude subscription route without Claude Code installed", async () => {
     expectErrOnly(
-      await refusal(["login", "--anthropic", "--reuse"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found (fixture)." }) }),
+      await refusal(["login", "--reuse"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found (fixture)." }) }),
       /Claude Code \(`claude`\) was not found/
     );
   });
@@ -328,14 +328,14 @@ describe("omega login and omega doctor", () => {
       const code = await runDoctorCommand(bad, { env: env(), workspace: home, stdout: { write: (v: string | Uint8Array) => (stdout.push(String(v)), true) }, stderr: { write: (v: string | Uint8Array) => (stderr.push(String(v)), true) } });
       expect(code, bad.join(" ")).toBe(2);
       expect(stdout.join("")).toBe("");
-      expect(stderr.join("")).toMatch(/^omega doctor: (unknown flag|unexpected argument) .*\nusage: omega doctor \[--fix\] \[--json\]\n       omega doctor sandbox \[--json\]\n       omega doctor --server <url> \[--token-file <path>\] \[--timeout <seconds>\] \[--json\]\n$/);
+      expect(stderr.join("")).toMatch(/^omega doctor: (unknown flag|unexpected argument) .*\nusage: omega doctor \[--fix\] \[--online\] \[--json\]\n       omega doctor sandbox \[--json\]\n       omega doctor --server <url> \[--token-file <path>\] \[--timeout <seconds>\] \[--json\]\n$/);
     }
     const out: string[] = [];
     await runDoctorCommand(["--json"], { env: env(), workspace: home, stdout: { write: (v: string | Uint8Array) => (out.push(String(v)), true) } });
     expect(JSON.parse(out.join("")).protocol).toBe("omega-doctor-report/v1");
     const help: string[] = [];
     expect(await runDoctorCommand(["--help"], { env: env(), workspace: home, stdout: { write: (v: string | Uint8Array) => (help.push(String(v)), true) } })).toBe(0);
-    expect(help.join("")).toBe("usage: omega doctor [--fix] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n");
+    expect(help.join("")).toBe("usage: omega doctor [--fix] [--online] [--json]\n       omega doctor sandbox [--json]\n       omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]\n");
   });
 });
 

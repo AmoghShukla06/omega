@@ -1459,7 +1459,7 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
   });
 });
 
-describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", () => {
+describe("composerLineRuns — mid-line cursor highlights in place", () => {
   it("marks the character under a mid-word cursor without inserting extra characters", () => {
     const plan = composerLineRuns("do", 1);
     expect(plan).toEqual({
@@ -1551,7 +1551,7 @@ describe("composerLineRuns — mid-line cursor highlights in place (OME-2696)", 
   });
 });
 
-describe("Composer — mid-line cursor fallback when ANSI styling is disabled (OME-2696)", () => {
+describe("Composer — mid-line cursor fallback when ANSI styling is disabled", () => {
   const LEFT = "\x1b[D";
   const RIGHT = "\x1b[C";
   const UP = "\x1b[A";

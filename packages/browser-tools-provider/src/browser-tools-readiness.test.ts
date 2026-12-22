@@ -6,7 +6,7 @@ const missing = (): never => {
   throw Object.assign(new Error("nope"), { code: "MODULE_NOT_FOUND" });
 };
 
-describe("browserToolsReadiness: what omega doctor reports for the browser tools (OME-2602)", () => {
+describe("browserToolsReadiness: what omega doctor reports for the browser tools", () => {
   it("loads the real playwright package from this module, at the version the tools are built against", () => {
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
       dependencies: Record<string, string>;

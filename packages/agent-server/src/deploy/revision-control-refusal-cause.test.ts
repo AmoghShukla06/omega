@@ -1,4 +1,4 @@
-// OME-57 lane cause (C3): the deploy client's RevisionControlError carries `refusal` only for the four fixed refusal texts,
+// lane cause (C3): the deploy client's RevisionControlError carries `refusal` only for the four fixed refusal texts,
 // through both the HTTP and the docker-exec transports. Deterministic transport fixtures; real client validation.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DockerRunner } from "./docker-runner.js";

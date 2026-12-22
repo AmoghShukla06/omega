@@ -7,7 +7,7 @@
 // the server's dry run in plain lines; nothing is created yet. Confirm: an optional reason, then Fork (or Replay). The
 // new run opens, selected on its thread under the run it came from. Changed code shows the amber line and the required
 // "Run with the current code" box; a refusal is said in the page's words with the step to move to. A dry run that runs
-// nothing where the run ended is refused the same way, with the step before it to edit or replay from (OME-40).
+// nothing where the run ended is refused the same way, with the step before it to edit or replay from.
 
 import { useCallback, useEffect, useId, useMemo, useState, type ReactElement } from "react";
 import { StudioClientError, type StudioForkPlan, type StudioForkRequest, type StudioInfo } from "@omega/studio-protocol/client";

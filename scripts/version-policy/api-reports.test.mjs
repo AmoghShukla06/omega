@@ -107,7 +107,7 @@ test("missing declarations name the build command", (t) => {
   assert.throws(() => compareReports(repo.dir), /dist\/lab\.d\.ts not built; run: pnpm --filter @omega\/demo\.\.\. build/);
 });
 
-// OME-1333: the versioning page shows `stability-summary.mjs --totals` from the committed reports. The
+// the versioning page shows `stability-summary.mjs --totals` from the committed reports. The
 // fixture gets its own copy of that script (copied, not linked: lib/policy.mjs finds the repository
 // root from the file's real path) and a page whose block shows stale counts.
 const SUMMARY_MARKER = "<!-- output-of: node scripts/version-policy/stability-summary.mjs --totals -->";

@@ -48,7 +48,7 @@ it("a collection in the next turn closes the original send's forward link withou
   expect(tree.nodes).toMatchObject([{ kind: "tool", call: { callId: "send", ask: { open: false, status: "open" } } }]);
 });
 
-it("OME-72: refused ask_agent calls are counted in askedRuns with refused status instead of 0 asks sent", () => {
+it("refused ask_agent calls are counted in askedRuns with refused status instead of 0 asks sent", () => {
   const refusedEvent: JsonObject = {
     kind: "studio.tool.finished", timestamp: at(1), workflowId: "planner", workflowRunId: "asking", nodeId: "node-1",
     metadata: {

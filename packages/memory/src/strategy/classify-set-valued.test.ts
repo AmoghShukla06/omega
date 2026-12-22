@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { classifyMemoryQueryShape } from "./classify.js";
 import { planMemoryRetrieval } from "./plan.js";
 
-// OME-1336: a word that ends in "s" is a plural head noun only when it is a common noun. A name
+// a word that ends in "s" is a plural head noun only when it is a common noun. A name
 // ("Charles", "Paris"), a possessive ("chris's") or a singular -s noun ("headquarters", "news")
 // does not make the answer a set. Synthetic questions only.
 const SET_VALUED = "aggregate:set-valued question (plural head noun)";

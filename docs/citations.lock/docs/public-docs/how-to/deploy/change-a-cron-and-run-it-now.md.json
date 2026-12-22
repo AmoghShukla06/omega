@@ -33,10 +33,10 @@
       "packages/studio/src/threads/idempotency.ts:112-115": [{ "text": "if (row.fingerprint !== fingerprint) {", "sha": "482a317493c1" }],
       "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
       "packages/studio/src/threads/idempotency.ts:89-94": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "188379a175a3" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2561-2575": [{ "text": "\"\"\"", "sha": "a6e36d27d5f1" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:2901-2930": [{ "text": "if not isinstance(value, dict):", "sha": "128d579c68b1" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3058-3137": [{ "text": "if on_run_completed is not None:", "sha": "24e4f0f7ab9b" }],
-      "sdks/python/omega_client/src/omega_client/__init__.py:3333-3334": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+      "sdks/python/omega_client/src/omega_client/__init__.py:2586-2600": [{ "text": "\"\"\"", "sha": "a6e36d27d5f1" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2926-2955": [{ "text": "if not isinstance(value, dict):", "sha": "128d579c68b1" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3083-3162": [{ "text": "if on_run_completed is not None:", "sha": "24e4f0f7ab9b" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3358-3359": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }
   }
 }

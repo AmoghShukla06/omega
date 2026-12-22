@@ -142,7 +142,7 @@ export interface RunLine {
   readonly costHint: string | undefined;
   /** The models whose calls had no price, each with a way to set one where the line is shown. */
   readonly unpricedModels?: readonly string[];
-  /** True when this run called the built-in offline echo stub model (OME-1553). */
+  /** True when this run called the built-in offline echo stub model. */
   readonly echo?: boolean;
 }
 
@@ -156,7 +156,7 @@ export interface RunLineInput {
   readonly totals: TurnTotals | undefined;
   /** The label of the step that failed, for "Failed at …". */
   readonly failedAt?: string | undefined;
-  /** The rejected approval that ended the turn (failed, or refused under OME-1182): who rejected it and why, for "Rejected at … by …: …". */
+  /** The rejected approval that ended the turn (failed, or refused under): who rejected it and why, for "Rejected at … by …: …". */
   readonly rejected?: { readonly by: string | undefined; readonly reason: string | undefined } | undefined;
   /** The version this turn came from, with its totals, for the delta. */
   readonly parent?: { readonly number: number; readonly totals: TurnTotals } | undefined;

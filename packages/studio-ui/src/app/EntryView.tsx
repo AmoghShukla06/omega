@@ -82,6 +82,8 @@ import { usePresets } from "../presets/usePresets.js";
 import { isGraphRoute, parseRoute, routeHash, type GraphRoute, type PanelTab } from "../router/routes.js";
 import { relativeTime } from "../home/home-model.js";
 import { panelFor, withNode, withNodeAt, withoutPanel, stepNodeId } from "../router/selection.js";
+import { agentNodeIds, withToolCalls } from "../graph/map-tool-calls.js";
+import { useStepCalls } from "../story/useStepCalls.js";
 import type { Navigate } from "../router/useRoute.js";
 import { notRunnableReason } from "../run/runnable.js";
 import { stepCheckpoints } from "../run/run-model.js";
@@ -161,7 +163,7 @@ export interface EntryViewProps {
   readonly map?: readonly [boolean, Dispatch<SetStateAction<boolean>>];
   /** A view's own top bar (an agent's Graph: Chat | Graph), beside the conversations rail as Chat's bar is, so the rail never moves. */
   readonly bar?: ReactNode;
-  /** Opens the global Help & shortcuts sheet when `?` is pressed inside this workspace (OME-1547). */
+  /** Opens the global Help & shortcuts sheet when `?` is pressed inside this workspace. */
   readonly onHelp?: () => void;
 }
 
@@ -283,7 +285,7 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
     if (!linked) return;
     // Override the run-change close without capturing a new opener on picker writes.
     if (open !== undefined && isCompare) repoint?.(open);
-    // Two points picked in History open Compare saved points (OME-40 journey); a cold link opens the cross-run drawer.
+    // Two points picked in History open Compare saved points (journey); a cold link opens the cross-run drawer.
     else { fromLink.current = true; openDrawer(open?.id === threadHistoryMenuItem.id ? compareCheckpointsMenuItem.id : id); }
   }, [linked, route.kind, place, route.runId, route.view, openDrawer, repoint]);
 }
@@ -424,6 +426,14 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const overlay = useMemo<CanvasOverlay>(() => route.focusId !== undefined
     ? { statuses: childStatus.statuses, taken: new Set<string>(), selectedNodeId: route.nodeId }
     : preview === undefined ? turnOverlay : withPlanPreview(turnOverlay, preview, doc?.edges ?? []), [turnOverlay, preview, doc, route.focusId, route.nodeId, childStatus]);
+  // The tool calls each agent card made in the run shown, drawn under the card (graph/map-tool-calls.ts): read as the steps column
+  // reads a step's calls (story/useStepCalls.ts), again whenever the run moves (its status, its record's last change, its steps: a
+  // second call inside a step still running shows as it is recorded), and only on the whole graph (not a child graph's view).
+  const toolCallRunId = route.focusId === undefined ? model?.runId : undefined;
+  const toolCallNodes = useMemo(() => agentNodeIds(doc), [doc]);
+  const toolCalls = useStepCalls(toolCallRunId ?? "", toolCallNodes, toolCallRunId !== undefined,
+    `${model?.status ?? ""}:${model?.view?.updatedAt ?? ""}:${steps.length}`);
+  const mapOverlay = useMemo(() => route.focusId !== undefined ? overlay : withToolCalls(overlay, doc, toolCalls), [overlay, doc, toolCalls, route.focusId]);
   // Aggregated | Expanded, in the map's head only while a step of the turn shown ran more than once (§6.5, lane S2-GRAPH).
   const [mapMode, setMapMode] = useMapMode();
   const repeats = hasRepeats(overlay.repeats);
@@ -449,6 +459,9 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const onOpenSubgraph = useCallback((node: StudioGraphNode) => navigate({ ...route, focusId: node.id, xray: node.depth + 1 }), [navigate, route]);
   // A node picked on the map opens its step view, which is in the story's column: a narrow window goes back to it.
   const selectNode = useCallback((nodeId: string) => { rememberStepOpener(); navigate(withNode(route, nodeId)); if (!wide) setMapOpen(false); }, [navigate, route, wide, rememberStepOpener]);
+  // An agent card's tool call opens its step on the Calls, where each call is listed with its arguments and result.
+  const openCalls = useCallback((nodeId: string) => { rememberStepOpener(); navigate({ ...withNode(route, nodeId), tab: "calls" }); if (!wide) setMapOpen(false); },
+    [navigate, route, wide, rememberStepOpener]);
   const ended = model === undefined || ["succeeded", "failed", "cancelled"].includes(model.status);
   const breakpoints = useEntryBreakpoints({ entryId, graph: doc, liveRunId: ended ? undefined : runId, selectedNodeId: route.nodeId });
   const capabilities = connection.info?.capabilities ?? [];
@@ -907,6 +920,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             }))]} replaced={stepWithContinue} shown={showStory}
             onRunSettings={cannotRun !== undefined ? undefined : () => workspace.open("run-settings")}
             onRunMany={cannotRun !== undefined ? undefined : () => workspace.open("run-many")}
+            onEditStateAndFork={cannotRun !== undefined || !runsHere ? undefined : (id) => {
+              if (id === model?.runId) drawers.openDrawer("edit-state");
+              else openDrawer(id, "edit-state");
+            }}
             onSubagents={(id, focus) => openDrawer(id, SUBAGENTS_DRAWER, focus)} />
         </div>
         <div className="map-pane" data-testid="map-pane" ref={mapPane} hidden={!showMap}>
@@ -945,12 +962,12 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
                 {focused.missing ? <div className="canvas map-problem"><p className="quiet">This child graph is no longer available. Choose Whole graph to return to the graph.</p></div> : (
                   <BreakpointsScope value={breakpoints} hint={route.focusId === undefined}>
                     <NodeActionsScope value={editors.actions}>
-                      <Canvas key={route.focusId === undefined ? "root" : `child:${route.focusId}`} graph={focused.graph} focusId={route.focusId} overlay={overlay} theme={theme}
-                        onSelectNode={selectNode} onXray={onXray} onOpenSubgraph={onOpenSubgraph} fitRequest={fitRequest} mode={repeats ? mapMode : "aggregated"} />
+                      <Canvas key={route.focusId === undefined ? "root" : `child:${route.focusId}`} graph={focused.graph} focusId={route.focusId} overlay={mapOverlay} theme={theme}
+                        onSelectNode={selectNode} onXray={onXray} onOpenSubgraph={onOpenSubgraph} onOpenCalls={openCalls} fitRequest={fitRequest} mode={repeats ? mapMode : "aggregated"} />
                     </NodeActionsScope>
                   </BreakpointsScope>
                 )}
-                {!focused.missing && <Outline graph={focused.graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={overlay.cards} onSelectNode={selectNode} />}
+                {!focused.missing && <Outline graph={focused.graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={mapOverlay.cards} onSelectNode={selectNode} />}
               </>
             )}
           </div>

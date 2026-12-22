@@ -183,7 +183,7 @@ An `interrupt` inside a tool, to review each call before it runs, needs no workf
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2314-2328`, `packages/core/src/framework.ts:2378-2410`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
+`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2342-2356`, `packages/core/src/framework.ts:2406-2438`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
 
 </details>
 
@@ -254,7 +254,7 @@ The test checks that the fork made one model request, for the joke, with the new
 
 ## Long-term memory: the store
 
-A LangGraph graph reads and writes long-term memory through its `store`, and LangMem's `manage_memory` and `search_memory` tools use the same object. To bring that memory to Omega before you port the graph, wrap an Omega memory store with `toLangGraphStore` from `@omega/langchain-adapter` and pass the result to `compile`:
+A LangGraph graph reads and writes long-term memory through its `store`, and LangMem's `manage_memory` and `search_memory` tools use the same object. To bring that memory to Omega before you port the graph, install `@future-agi/omega-langchain-adapter` (`npm install @future-agi/omega-core @future-agi/omega-langchain-adapter`), wrap an Omega memory store with `toLangGraphStore`, and pass the result to `compile`:
 
 <!-- include: examples/docs/get-started/migrate/mg1/langgraph/long-term-store.ts#L3-L16 -->
 ```ts
@@ -288,7 +288,7 @@ The adapter covers the store contract: `get`, `put`, `delete`, `search`, `listNa
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version `1.0.0`: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.8.2<!-- /n -->: [Installation](../installation.md).
 >
 >
 > - An `interrupt` in the middle of an agent step: there a pause is a step of its own, fixed in the graph. A tool step's tool pauses mid-call with [`workflowInterrupt()`](../../orchestration/workflows-execution.md#pause-inside-a-tool-step), and the functional API's `interrupt()` pauses mid-function. Breakpoints chosen per call do exist for native workflows, as the run option [`breakpoints`](../../orchestration/workflows-options.md#breakpoints) (`before` and `after` node ids). Through Studio, a LangGraph Python entry that describes its graph takes them on its own nodes for one run ([Static breakpoints](../../deploy/frameworks/langgraph.md#static-breakpoints)); an entry that describes no graph refuses them.

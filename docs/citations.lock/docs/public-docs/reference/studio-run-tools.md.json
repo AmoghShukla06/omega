@@ -8,7 +8,6 @@
       "packages/core/src/run-output-files.ts:362": [{ "text": "export function runOutputFiles(output: unknown): RunOutputFile[] {", "sha": "b0470fa40677" }],
       "packages/core/src/run-output-files.ts:367": [{ "text": "export function runOutputFileBytes(output: unknown, index: number): RunOutputFileBytes | undefined {", "sha": "425e6a6d6877" }],
       "packages/studio-protocol/src/conformance/openapi-runs.ts:275-284": [{ "text": "{", "sha": "ab87de37f1bd" }],
-      "packages/studio-protocol/src/thread.ts:330-333": [{ "text": "readonly runRecord?: RunRecordV1;", "sha": "ef0946101de3" }],
       "packages/studio-protocol/src/thread.ts:333-336": [{ "text": "/** The files of the run's final output, read with `GET /studio/v1/runs/{runId}/files/{index}`. Listed only when the run's status is `succeeded`; an empty list otherwise (a running, queued, waiting, paused, interrupted, failed, refused or cancelled run lists none), the same runs a channel reply sends files for. */", "sha": "7d83cc03ba40" }]
     }
   }

@@ -1,4 +1,4 @@
-// OME-842 round 7: a tool card's decision foot (Reason, Approve and Reject, the instruction box and Respond) sticks at
+// round 7: a tool card's decision foot (Reason, Approve and Reject, the instruction box and Respond) sticks at
 // the bottom of the scroller it sits in (Chat's `.chat-decision`, chat.css), so the arguments scroll under it. A field the
 // person edits, and the "Edited: amount" line under the editor, must not sit under it: at 1280x800 and 390x844 the foot
 // cut through the Amount box and hid the line. This keeps them clear: the scroller's bottom scroll padding is the foot's

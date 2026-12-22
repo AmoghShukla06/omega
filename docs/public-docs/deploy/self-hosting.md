@@ -3,9 +3,9 @@
 
 Run agents from open-source Omega on machines you control, as CLI processes or inside your own Node service, and keep their state and credentials where a restart cannot lose them.
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_TRACES_URL` to your own collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1504-1518`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7781-7847`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1540-1554`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7822-7888`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 
@@ -126,7 +126,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:781-784`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
+`examples/docs/deploy/self-hosting/host-check.test.ts` runs every refusal in the second table. The `personal start` refusal is `packages/cli/src/cli-main.ts:782-785`; `omega serve`'s token check is `packages/agent-server/src/serve/token.ts:97`.
 
 </details>
 
@@ -137,11 +137,11 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite stores use `node:sqlite`. CI tests on this major |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json`, for the build |
 | A built checkout, for CLI use and repository examples | Follow [Installation](../get-started/installation.md#clone-and-build) to clone, install dependencies and build |
-| `psql`, for the Postgres lease and event stores | Their default bridge runs one `psql` per statement |
+| `psql`, for the memory event log's Postgres store, and as a fallback for the harness Postgres stores | The memory event log runs one `psql` per statement. The harness stores (leases, work queue, society, process kernel, promotion ledger, node registry) keep one connection in a worker thread and run `psql` only with `OMEGA_POSTGRES_BRIDGE=psql`, a `psqlCommand`, or a connection the worker cannot open |
 
 <details><summary>Source</summary>
 
-The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2344-2355`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:119`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:80-105`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
+The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2581-2592`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:143`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:80-105`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the memory event log's default Postgres bridge is one `psql` process (`packages/memory/src/event-log/postgres-store.ts:322-358`); the harness stores share the worker-thread bridge in `packages/core/src/harness-os/runtime/psql-bridge.ts`.
 
 </details>
 
@@ -164,7 +164,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:125-126`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-20`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:141-172`. The refusal without a terminal: `packages/cli/src/auth-command.ts:992-996`.
+Credential file modes: `packages/cli/src/connect/store.ts:131-132`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-20`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:147-178`. The refusal without a terminal: `packages/cli/src/auth-command.ts:1077-1081`.
 
 </details>
 
@@ -187,7 +187,7 @@ See [Network](self-hosting-check-and-network.md#network-what-omega-contacts-on-i
 | What you see | Why | Do this |
 | --- | --- | --- |
 | `omega serve needs a bearer token. …`, exit 1 | It does not start without one | Pass `--token-file <path> --create-token-file` |
-| A worker run fails with `Agent contract blocked: $.model: No provider is registered for model '…'. Pass --provider-id … on omega worker, or queue the run with --backend <vendor> --model ….`, exit 2 | The spec's `model` is not the worker's provider id | Pass `--provider-id` equal to the spec's `model`, or queue with `--backend <vendor> --model …` |
+| A worker run fails with `Agent contract blocked: $.model: No provider is registered for model '…'. Pass --provider-id … on omega worker, or queue the run with --backend <vendor> --model ….`, exit 2 | The spec's `model` is not a model this worker runs | Start the worker with `--model` equal to the spec's `model` (or pass `--provider-id` when the worker already runs that model), or queue with `--backend <vendor> --model …` |
 | `Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.`, exit 1 | The worker has no endpoint | Set `OMEGA_MODEL_BASE_URL`, or pass `--base-url` |
 | `Refusing without acknowledgment. …`, exit 1 | A subscription login with no terminal | Use `omega login <vendor> --api-key`, or the vendor's key variable |
 

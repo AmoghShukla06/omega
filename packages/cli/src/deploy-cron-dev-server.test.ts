@@ -1,4 +1,4 @@
-// OME-2615: a cron made on a local omega dev server (as Studio makes one) is paused, resumed and deleted with the
+// a cron made on a local omega dev server (as Studio makes one) is paused, resumed and deleted with the
 // documented `omega deploy cron <verb> --url <served url> --token-file <path>` form. Real Studio routes with omega dev's
 // cron routes (serveDevRoutes) mounted before them, as dev-start.ts mounts them, over an in-memory dev store.
 import { randomBytes } from "node:crypto";
@@ -44,7 +44,7 @@ async function devServer() {
   return { token, cron, listed };
 }
 
-describe("omega deploy cron --url against a local omega dev server (OME-2615)", () => {
+describe("omega deploy cron --url against a local omega dev server", () => {
   it("creates, pauses, resumes and deletes a cron, and omega crons list sees each change", async () => {
     const s = await devServer();
     const created = await s.cron("create", "--schedule", "0 0 1 1 *", "--entry", "greet", "--input", "{\"name\": \"Ada\"}", "--json");

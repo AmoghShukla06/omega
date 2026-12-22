@@ -1,6 +1,6 @@
 {
   "name": "@omega/browser-tools-provider",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Playwright-backed browser/computer-use tool provider for Omega personal agents.",
@@ -20,5 +20,16 @@
     "playwright": "1.65.1"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "browser-tools",
+    "playwright",
+    "web-automation",
+    "tools",
+    "typescript"
+  ]
 }

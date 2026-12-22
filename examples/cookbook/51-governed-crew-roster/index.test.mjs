@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
-import { defineHarness } from "@omega/core";
+import { defineHarness } from "@future-agi/omega-core";
 import { tempDir } from "../_shared/fixtures.mjs";
 import { CREW, runCrew } from "./index.mjs";
 

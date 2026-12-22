@@ -1,5 +1,5 @@
 /**
- * OME-82 repair r6: REDs for two classes of leak that the r5 adversarial sweeps found at c8ecc095 (the base of r6) and
+ * repair r6: REDs for two classes of leak that the r5 adversarial sweeps found at c8ecc095 (the base of r6) and
  * that c24b2111 does not have, in the secret read around a neutralised span (`secretRegions` in
  * untrusted-tool-result-screen.ts).
  *

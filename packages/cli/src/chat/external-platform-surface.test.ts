@@ -1276,7 +1276,7 @@ describe("external platform slash commands", () => {
       expect(externalPlatform.boundary).toEqual(expect.objectContaining({ modelTurn: false }));
       expect(externalPlatform.capability.localAvailable).toBe(true);
     }
-    // OME-2200: /cd is a real command now (cd-surface.ts), so /chrome leads the posture receipts.
+    // /cd is a real command now (cd-surface.ts), so /chrome leads the posture receipts.
     expect(receipts[0]!.externalPlatform.capability).toEqual(expect.objectContaining({
       status: "external-action-required",
       externalActionRequired: true,
@@ -1308,15 +1308,15 @@ describe("external platform slash commands", () => {
     const surface = createSurface();
 
     await expect(surface.registry.dispatch("/image screenshot.png", undefined)).resolves.toBe(true);
-    expect(surface.out.text()).toBe("  /image → images cannot be attached here; /add <path> shares a file\n");
+    expect(surface.out.text()).toBe("  /image → attach an image in your message with @<path> (for example @screenshot.png) or paste from the clipboard with Ctrl+V\n");
 
     const receipt = await oneExternalPlatformReceipt("/image screenshot.png --json") as {
-      localAction: { command: string; usesRequestedArgs: boolean };
+      localAction: { kind: string; command: string; usesRequestedArgs: boolean };
       commands: { local: string[]; external: string[] };
     };
-    expect(receipt.localAction).toEqual(expect.objectContaining({ command: "/add screenshot.png", usesRequestedArgs: true }));
-    expect(receipt.commands.local).toEqual(["/context --json", "/add <path>", "/handoff --json"]);
-    expect(receipt.commands.external).toEqual(["attach image input through a host surface that supports multimodal turns"]);
+    expect(receipt.localAction).toEqual(expect.objectContaining({ kind: "composer-input", command: "@screenshot.png", usesRequestedArgs: true }));
+    expect(receipt.commands.local).toEqual(["@<path>", "/context --json", "/handoff --json"]);
+    expect(receipt.commands.external).toEqual(["paste images from the clipboard with Ctrl+V or mention @<path> in chat"]);
   });
 
   it("keeps profile posture on supported inspection actions", async () => {
@@ -1644,13 +1644,13 @@ describe("external platform slash commands", () => {
         category: "terminal",
         requestedArgs: ["screenshot.png"],
         localAction: expect.objectContaining({
-          kind: "slash-command",
-          command: "/add screenshot.png",
-          template: "/add <path>",
+          kind: "composer-input",
+          command: "@screenshot.png",
+          template: "@<path>",
           usesRequestedArgs: true
         }),
         capability: expect.objectContaining({
-          externalActions: expect.arrayContaining(["attach image input through a host surface that supports multimodal turns"])
+          externalActions: expect.arrayContaining(["paste images from the clipboard with Ctrl+V or mention @<path> in chat"])
         })
       }),
       expect.objectContaining({

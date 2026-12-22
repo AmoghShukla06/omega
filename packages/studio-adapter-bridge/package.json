@@ -1,28 +1,56 @@
 {
   "name": "@omega/studio-adapter-bridge",
-  "version": "1.0.1",
+  "version": "1.8.2",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "description": "Studio entries for agents that run in a process of their own and speak omega-bridge/1.",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./ambient-configurable": { "types": "./dist/ambient-configurable.d.ts", "import": "./dist/ambient-configurable.js" },
-    "./postgres-provision": { "types": "./dist/postgres-provision.d.ts", "import": "./dist/postgres-provision.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./ambient-configurable": {
+      "types": "./dist/ambient-configurable.d.ts",
+      "import": "./dist/ambient-configurable.js"
+    },
+    "./postgres-provision": {
+      "types": "./dist/postgres-provision.d.ts",
+      "import": "./dist/postgres-provision.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "!dist/omega_bridge/fixtures",
+    "!dist/omega_bridge/README.md",
+    "!dist/omega_bridge/test_*.py",
+    "!dist/omega_bridge/conftest.py",
+    "!dist/omega_bridge/__pycache__"
+  ],
   "scripts": {
     "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json && node -e \"const fs=require('node:fs'); fs.cpSync('../../sdks/python/omega_bridge', 'dist/omega_bridge', { recursive: true }); fs.cpSync('../bridge-runtime-node/dist', 'dist/node_runtime', { recursive: true })\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --dir src --exclude '**/*.live.test.ts'"
   },
   "dependencies": {
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "@omega/core": "workspace:*",
     "@omega/studio-protocol": "workspace:*",
     "pg": "8.23.1"
   },
   "devDependencies": {
     "@omega/bridge-runtime-node": "workspace:*"
-  }
+  },
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "studio",
+    "bridge",
+    "langgraph",
+    "python-bridge",
+    "node-bridge",
+    "typescript"
+  ]
 }

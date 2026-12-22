@@ -878,10 +878,10 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
     summary: "image attachment posture - /image <path>",
     category: "terminal",
     argumentMode: { kind: "required-freeform" },
-    purpose: "Make image attachment intent explicit while terminal chat v1 stays text, file, diff, and receipt oriented.",
-    external: ["attach image input through a host surface that supports multimodal turns"],
-    local: ["/context --json", "/add <path>", "/handoff --json"],
-    next: ["/context --json", "/add <path>", "/handoff --json"]
+    purpose: "Guide users to inline @<path> mentions or Ctrl+V clipboard image paste instead of a retired /image command.",
+    external: ["paste images from the clipboard with Ctrl+V or mention @<path> in chat"],
+    local: ["@<path>", "/context --json", "/handoff --json"],
+    next: ["@<path>", "/context --json", "/handoff --json"]
   },
   {
     name: "/chrome",

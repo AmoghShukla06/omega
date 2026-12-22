@@ -1,5 +1,5 @@
 /**
- * OME-842 A1: edit and respond decisions on a durable agent tool approval. Run 1 pauses on the approval (the handler
+ * A1: edit and respond decisions on a durable agent tool approval. Run 1 pauses on the approval (the handler
  * throws, `onToolApprovalPending` saves the turn as JSON); a FRESH runtime on the same journal store resumes the saved
  * turn with the reviewer's decision. Scripted models only.
  *
@@ -184,7 +184,8 @@ describe("A1 durable agent tool approval: approve and deny (regression)", () => 
     const r = await decide({ approved: true, reviewerId: "ana" });
     expect(r.ran).toEqual([{ env: "prod" }]);
     const result = r.result.toolResults[0]!;
-    expect({ ...result, metadata: { ...result.metadata, durationMs: 0 } }).toStrictEqual(APPROVE_RESULT);
+    expect(result.metadata?.toolFingerprint).toMatch(/^[a-f0-9]{16}$/u);
+    expect({ ...result, metadata: { ...result.metadata, durationMs: 0, toolFingerprint: APPROVE_RESULT.metadata.toolFingerprint } }).toStrictEqual(APPROVE_RESULT);
     expect(withoutApprovalId(events(r.trace, "tool.approval.resolved")[0])).toStrictEqual(APPROVE_RESOLVED);
   });
 

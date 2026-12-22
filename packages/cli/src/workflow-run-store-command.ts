@@ -14,7 +14,7 @@ import {
   type WorkflowRunRecord
 } from "@omega/core";
 import { withWorkflowRunStore } from "./run-stores.js";
-import { unavailableTools, workflowRunClaimHint, workflowRunClaimMarker } from "./workflow-resume-claim.js";
+import { unavailableAgents, unavailableTools, workflowRunClaimHint, workflowRunClaimMarker } from "./workflow-resume-claim.js";
 import { projectRuntimeCapabilities } from "./contract-registries.js";
 import { workflowWaitingLines } from "./workflow-waiting-display.js";
 import { workflowRunStorePath } from "./workflow-run-store-path.js";
@@ -47,7 +47,7 @@ async function workflowList(args: string[]): Promise<number> {
   const records = await withWorkflowRunStore(runStorePath, (store) => store.list(status));
   const waiting = records.filter((record) => record.status === "waiting");
   const tools = waiting.length === 0 ? undefined : await cliTools();
-  const waitingLines = new Map(waiting.map((record) => [record.id, workflowWaitingLines(record, "  ", runStorePath, cliCanResume(record, tools))] as const));
+  const waitingLines = new Map(waiting.map((record) => [record.id, workflowWaitingLines(record, "  ", runStorePath, cliCanResume(record, tools), unavailableAgents(record, []))] as const));
   printWorkflowRunList({ path: runStorePath, records, waitingLines, json: hasFlag(args, "--json") });
   return 0;
 }
@@ -85,7 +85,7 @@ async function workflowGet(args: string[]): Promise<number> {
     }
     return 1;
   }
-  const waitingLines = record.status === "waiting" ? workflowWaitingLines(record, "", runStorePath, cliCanResume(record, await cliTools())) : undefined;
+  const waitingLines = record.status === "waiting" ? workflowWaitingLines(record, "", runStorePath, cliCanResume(record, await cliTools()), unavailableAgents(record, [])) : undefined;
   printWorkflowRunRecord({ path: runStorePath, record, ...(waitingLines === undefined ? {} : { waitingLines }), json: hasFlag(args, "--json") });
   return 0;
 }

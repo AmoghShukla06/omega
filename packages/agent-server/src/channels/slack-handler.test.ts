@@ -1252,7 +1252,7 @@ describe("Slack channel failed and cancelled runs", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const FAILED = "I could not finish this request because something failed partway through. Send your message again the same way to retry.";
   const CANCELLED = "This request was stopped before it finished. Send your message again the same way to run it.";
   const quiet = () => vi.spyOn(process.stderr, "write").mockImplementation((() => true) as typeof process.stderr.write);
@@ -1316,7 +1316,7 @@ describe("OME-74 polish", () => {
   });
 });
 
-describe("OME-74 failed turn names where to look", () => {
+describe("failed turn names where to look", () => {
   it("a failed run with a recorded failure says the cause class, the retry, and which Studio run shows the failed step", async () => {
     vi.spyOn(process.stderr, "write").mockImplementation((() => true) as typeof process.stderr.write);
     const f = await fixture(); f.up.state.results.push({ status: "failed", output: "private Studio error", failure: { kind: "step" } });

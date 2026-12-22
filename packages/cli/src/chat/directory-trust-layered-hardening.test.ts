@@ -231,7 +231,7 @@ describe("the full-screen chat's slash dispatch reads the trust answer again bef
     controllers.push(controller);
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");
-    // OME-1135 S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): each turn is
+    // S5 brief: "if any trips your floor, raise their fixture size" (assertions kept): each turn is
     // padded so the span /compact folds is past the floor (the summary request's own overhead) and the call is made.
     for (const [index, text] of ["one", "two", "three", "four"].map((turn) => `${turn} ${"synthetic trust note for the fold ".repeat(16).trimEnd()}`).entries()) {
       controller.submit(text);

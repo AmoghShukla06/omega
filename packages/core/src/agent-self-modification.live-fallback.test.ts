@@ -129,7 +129,7 @@ function regressingHoldout(): { baseline: Record<string, OmegaHoldoutResult>; ca
   };
 }
 
-describe("OME-1164 live fallback selection: the trace", () => {
+describe("live fallback selection: the trace", () => {
   it("reads which tool failed, how, and with what input shape from a failing run", () => {
     const evidence = toolFailureEvidenceFromRun(failingRun());
     expect(evidence).toHaveLength(4);
@@ -139,7 +139,7 @@ describe("OME-1164 live fallback selection: the trace", () => {
   });
 });
 
-describe("OME-1164 live fallback selection: choosing", () => {
+describe("live fallback selection: choosing", () => {
   it("with no configured fallback, picks a registered tool that fits the failing one", () => {
     const spec = baseSpec();
     const p = proposeAgentSpecModification(spec, liveSignals(), LIVE, { proposedAt: AT, availableTools: REGISTRY });
@@ -295,7 +295,7 @@ describe("OME-1164 live fallback selection: choosing", () => {
   });
 });
 
-describe("OME-1164 live fallback selection: the same promotion gate", () => {
+describe("live fallback selection: the same promotion gate", () => {
   it("the held-out gate refuses a live fallback that regresses, and promotes one that does not", () => {
     const spec = baseSpec();
     const p = proposeAgentSpecModification(spec, liveSignals(), LIVE, { proposedAt: AT, availableTools: REGISTRY });
@@ -386,7 +386,7 @@ describe("OME-1164 live fallback selection: the same promotion gate", () => {
   });
 });
 
-describe("OME-1164 live fallback selection: selfImproveAgentSpec", () => {
+describe("live fallback selection: selfImproveAgentSpec", () => {
   it("forwards the registered tools, and the gate still decides", () => {
     const spec = baseSpec();
     const input = { spec, signals: liveSignals(), criteria: LIVE, proposedAt: AT, availableTools: REGISTRY };
@@ -398,7 +398,7 @@ describe("OME-1164 live fallback selection: selfImproveAgentSpec", () => {
   });
 });
 
-describe("OME-1164 configured fallback behaviour is unchanged", () => {
+describe("configured fallback behaviour is unchanged", () => {
   const CONFIGURED: AgentSpecModificationCriteria = {
     toolFailureThreshold: 3,
     fallbackTools: { search: "search_fallback", fetch: "fetch_fallback" },

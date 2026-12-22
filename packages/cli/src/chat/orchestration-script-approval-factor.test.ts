@@ -1,5 +1,5 @@
 /**
- * OME-74: the factor the gate gives a script card picks its headline sentence. Only a script the parser read, with no
+ * the factor the gate gives a script card picks its headline sentence. Only a script the parser read, with no
  * `agent(…)` call and no "agent" text anywhere, gets the "names no helper agents" sentence; every other script keeps
  * the sentence that says it can start read-only helper agents.
  */

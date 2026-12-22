@@ -1,4 +1,4 @@
-// An entry's team (OME-74 MAQ4): an agent whose code says `askPolicy: { from: "none" }` waits for a person to put it on the
+// An entry's team (MAQ4): an agent whose code says `askPolicy: { from: "none" }` waits for a person to put it on the
 // team. POST /studio/v1/entries/{entryId}/team stores the membership; every later run of the entry registers the agent on
 // the entry's own app (policy workspace), so the concierge is offered `ask_agent` and its ask reaches the added agent in the
 // same app. Deterministic: one scripted function model answers every agent by id; in-process Studio server; temp dir.

@@ -205,7 +205,7 @@ export async function ingestMemoryFeed(
   const maxDocuments = spec.maxDocuments ?? DEFAULT_FEED_MAX_DOCUMENTS;
   const documents: MemoryFeedDocumentOutcome[] = [];
   const warnings: string[] = [];
-  const seenKeys = new Set<string>(), withheldIds = new Set<string>(); // withheld: a document refused for a stored field (OME-963)
+  const seenKeys = new Set<string>(), withheldIds = new Set<string>(); // withheld: a document refused for a stored field
   let chunkCount = 0;
   let recordCount = 0;
   let droppedCount = 0;
@@ -309,7 +309,7 @@ function mergedTags(a: readonly string[] | undefined, b: readonly string[] | und
 }
 import { ownField } from "../internal/own-fields.js";
 
-/** What a feed receipt reports in place of a document's key, id and source URI when a stored field held a secret (OME-963). */
+/** What a feed receipt reports in place of a document's key, id and source URI when a stored field held a secret. */
 const FEED_WITHHELD = "(withheld: a field was refused)";
 /** True for the field screen's refusal, whose `details.withheld` asks the feed to report no field of the document. */
 function withheldField(error: unknown): boolean {

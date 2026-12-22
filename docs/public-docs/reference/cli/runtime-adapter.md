@@ -1,4 +1,86 @@
 # omega runtime-adapter
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
-Synopsis, subcommands, flags, examples and exit codes of `omega runtime-adapter`.
+[--release-evidence-out release.json] [--json]. See [Full CLI help](../cli.md#omega-runtime-adapter) for every flag inline.
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/runtime-adapter-command.test.ts -->
+```text
+omega runtime-adapter
+  omega runtime-adapter save <manifest.json> [--store .omega/runtime-adapters.json] [--source builder] [--tag workflow] [--json]
+  omega runtime-adapter admit <workflow-provider-kit.json> [--store .omega/runtime-adapters.json] [--proof-store .omega/proof-receipts.json]
+      [--release-evidence-out release.json] [--json]
+  omega runtime-adapter list [--store .omega/runtime-adapters.json] [--adapter-id id] [--kind workflow_runtime] [--protocol a2a] [--capability workflow_run]
+      [--json]
+  omega runtime-adapter get <recordId|adapterId> [--store .omega/runtime-adapters.json] [--json]
+  omega runtime-adapter check <manifest.json|adapterId> [--required-capability rollback] [--required-protocol a2a] [--resolved-credential-ref credential:id]
+      [--resolved-secret-ref secret:id] [--required-evidence-ref trace:smoke] [--resolved-evidence-ref trace:smoke] [--rollback-ref rollback:id] [--save]
+      [--json]
+  omega runtime-adapter readiness-list [--store .omega/runtime-adapters.json] [--adapter-id id] [--status ready|review_required|blocked] [--ready true] [--json]
+  omega runtime-adapter readiness-get <recordId> [--store .omega/runtime-adapters.json] [--json]
+  omega runtime-adapter readiness-latest <adapterId> [--store .omega/runtime-adapters.json] [--json]
+  omega runtime-adapter review <adapterId> --status proposed|accepted|rejected|promoted|retired [--reason text] [--evidence-ref trace:id]
+      [--readiness-ref record:id] [--rollback-ref rollback:id] [--json]
+  omega runtime-adapter promote|accept|reject|retire <adapterId> [--reason text] [--evidence-ref trace:id] [--json]
+  omega runtime-adapter lifecycle-list [--adapter-id id] [--status promoted|retired] [--json]
+  omega runtime-adapter lifecycle-get <recordId> [--json]
+  omega runtime-adapter lifecycle-latest <adapterId> [--json]
+  omega runtime-adapter invoke <adapterId> --objective "..." [--operation workflow_run] [--input text|--input-file input.txt]
+      [--endpoint https://runtime.example/run] [--resolve-credentials] [--credential-env-prefix OMEGA_]
+      [--credential-provider-url https://secrets.example/resolve] [--allow-unready] [--json]
+  omega runtime-adapter invocation-list [--store .omega/runtime-adapters.json] [--adapter-id id] [--invocation-id id] [--operation workflow_run]
+      [--status succeeded] [--json]
+  omega runtime-adapter invocation-update <recordId|invocationId> --status running|succeeded|failed [--output text|--output-file output.txt]
+      [--trace-ref trace:id] [--artifact-ref artifact:id] [--json]
+  omega runtime-adapter invocation-poll <recordId|invocationId> [--status-endpoint https://runtime.example/status/{invocationId}] [--method GET|POST]
+      [--resolve-credentials] [--json]
+  omega runtime-adapter invocation-get <recordId|invocationId> [--store .omega/runtime-adapters.json] [--json]
+  omega runtime-adapter invocation-latest <adapterId> [--store .omega/runtime-adapters.json] [--json]
+```
+
+## Options and usage
+
+Subcommands documented in `omega runtime-adapter --help`:
+
+- `save`
+- `admit`
+- `list`
+- `get`
+- `check`
+- `readiness-list`
+- `readiness-get`
+- `readiness-latest`
+- `review`
+- `promote`
+- `accept`
+- `reject`
+- `retire`
+- `lifecycle-list`
+- `lifecycle-get`
+- `lifecycle-latest`
+- `invoke`
+- `invocation-list`
+- `invocation-update`
+- `invocation-poll`
+- `invocation-get`
+- `invocation-latest`
+
+Accepted flags:
+
+- `--store`, `--source`, `--tag`, `--json`, `--proof-store`, `--release-evidence-out`, `--adapter-id`, `--kind`
+- `--protocol`, `--capability`, `--required-capability`, `--required-protocol`, `--resolved-credential-ref`, `--resolved-secret-ref`, `--required-evidence-ref`, `--resolved-evidence-ref`
+- `--rollback-ref`, `--save`, `--status`, `--ready`, `--reason`, `--evidence-ref`, `--readiness-ref`, `--objective`
+- `--operation`, `--input`, `--input-file`, `--endpoint`, `--resolve-credentials`, `--credential-env-prefix`, `--credential-provider-url`, `--allow-unready`
+- `--invocation-id`, `--output`, `--output-file`, `--trace-ref`, `--artifact-ref`, `--status-endpoint`, `--method`
+
+Run `omega runtime-adapter --help` for interactive option descriptions and defaults without performing writes or network calls.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Command or target check failed at runtime. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

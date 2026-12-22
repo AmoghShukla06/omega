@@ -1,4 +1,4 @@
-// In-product Help, quickstart orientation, glossary and keyboard shortcuts sheet (OME-1547).
+// In-product Help, quickstart orientation, glossary and keyboard shortcuts sheet.
 // Opened from the persistent Header Help button or by pressing `?` anywhere in Studio.
 
 import { useRef, type ReactElement } from "react";

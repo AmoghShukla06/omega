@@ -26,6 +26,8 @@ export type ChatOutputStream = Pick<NodeJS.WriteStream, "write"> & {
 
 export interface ChatCommandIo {
   readonly stdout?: ChatOutputStream;
+  /** Diagnostics and headless-launch guidance stay off stdout, especially when --json is in use. */
+  readonly stderr?: ChatOutputStream;
   readonly stdin?: AsyncIterable<string>;
   /**
    * The launch is one turn given as an argument (`omega chat "hello"`): stdin is that one line, and chat exits
@@ -79,6 +81,8 @@ export interface ChatConfirmRequest extends K1DisplayCarrier {
   readonly signal?: AbortSignal;
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
+  /** Display-only count of sensitive spans already masked in the preview body, so surfaces disclose the redaction. */
+  readonly maskedSpanCount?: number;
   readonly command: string;
   readonly risk: OmegaCommandRiskLevel;
   readonly factor?: string;

@@ -88,7 +88,7 @@ export const FLEET_COMMAND_LINES: readonly string[] = [
   "omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
   "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
-  "omega fleet approvals [list] [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
+  "omega fleet approvals list [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
@@ -166,13 +166,13 @@ async function runList(args: readonly string[], io: FleetCommandIo): Promise<num
     if (surface === "os") return httpRequest(ctx, "GET", "/os/agents", { query });
     if (surface === "workspace") {
       const r = await httpRequest(ctx, "GET", "/workspace/workforce", { query });
-      if (!r.ok && FALLBACK_STATUSES.has(r.status)) {
+      if (!r.ok && isFallbackResponse(r)) {
         return httpRequest(ctx, "GET", "/workspace/workforce/agents", { query });
       }
       return r;
     }
     const r = await httpRequest(ctx, "GET", "/studio/v1/assistants", { query });
-    if (!r.ok && FALLBACK_STATUSES.has(r.status)) {
+    if (!r.ok && isFallbackResponse(r)) {
       return httpRequest(ctx, "GET", "/studio/v1/entries");
     }
     return r;
@@ -533,7 +533,7 @@ async function runRuns(args: readonly string[], io: FleetCommandIo): Promise<num
     if (surface === "workspace" || (surface === "os" && agent === undefined)) {
       if (agent !== undefined) {
         const wf = await httpRequest(ctx, "GET", `/workspace/workforce/agents/${seg(agent)}/runs`, { query });
-        if (wf.ok || !FALLBACK_STATUSES.has(wf.status)) return wf;
+        if (wf.ok || !isFallbackResponse(wf)) return wf;
       }
       return httpRequest(ctx, "GET", "/workspace/conversations", { query: agent !== undefined ? { ...query, agentId: agent } : query });
     }
@@ -681,21 +681,22 @@ async function runRewindOrFork(verb: "rewind" | "fork", args: readonly string[],
   return 0;
 }
 
+const APPROVALS_TYPO_REDIRECTS: Readonly<Record<string, string>> = {
+  approve: "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n",
+  reject: "Usage error: `omega fleet approvals reject <id>` is not a subcommand. Use `omega fleet reject <approvalId> --reason <text>` instead.\n",
+  deny: "Usage error: `omega fleet approvals deny <id>` is not a subcommand. Use `omega fleet reject <approvalId> --reason <text>` instead.\n"
+};
+
+function approvalsTypoRedirect(token: string | undefined): string | undefined {
+  return token !== undefined && Object.hasOwn(APPROVALS_TYPO_REDIRECTS, token) ? APPROVALS_TYPO_REDIRECTS[token] : undefined;
+}
+
 async function runApprovals(args: readonly string[], io: FleetCommandIo): Promise<number> {
   const [action, ...tail] = args;
   if (action === "list") return runApprovalsList(tail, io);
-  if (action === "approve") {
-    writeErr(
-      io,
-      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
-    );
-    return 2;
-  }
-  if (action === "reject" || action === "deny") {
-    writeErr(
-      io,
-      `Usage error: \`omega fleet approvals ${action} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
-    );
+  const actionRedirect = approvalsTypoRedirect(action);
+  if (actionRedirect !== undefined) {
+    writeErr(io, actionRedirect);
     return 2;
   }
   if (wantsHelp(args)) {
@@ -709,18 +710,9 @@ async function runApprovals(args: readonly string[], io: FleetCommandIo): Promis
     const rest = args.filter((_, i) => i !== idx);
     return runApprovalsList(rest, io);
   }
-  if (pos === "approve") {
-    writeErr(
-      io,
-      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
-    );
-    return 2;
-  }
-  if (pos === "reject" || pos === "deny") {
-    writeErr(
-      io,
-      `Usage error: \`omega fleet approvals ${pos} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
-    );
+  const posRedirect = approvalsTypoRedirect(pos);
+  if (posRedirect !== undefined) {
+    writeErr(io, posRedirect);
     return 2;
   }
   if (pos !== undefined) {
@@ -1414,7 +1406,7 @@ async function trySurfaces(
     const res = await fn(order[i]!);
     if (res.ok) return res;
     last = res;
-    if (i < order.length - 1 && FALLBACK_STATUSES.has(res.status)) continue;
+    if (i < order.length - 1 && isFallbackResponse(res)) continue;
     return res;
   }
   return last;
@@ -1719,4 +1711,21 @@ function sanitizeLine(text: string): string {
 
 function sanitizeBlock(text: string): string {
   return sanitizeExternalTerminalText(text);
+}
+
+const ROUTE_NOT_IN_MANIFEST_CODE = "route_not_in_manifest";
+
+function extractResponseErrorCode(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const nested = isRecord(value.error) ? value.error : undefined;
+  return (
+    firstString(nested ?? {}, ["code", "reason"]) ??
+    firstString(value, ["code", "reason"]) ??
+    (typeof value.error === "string" ? value.error : undefined)
+  );
+}
+
+function isFallbackResponse(res: HttpResult): boolean {
+  if (FALLBACK_STATUSES.has(res.status)) return true;
+  return res.status === 403 && extractResponseErrorCode(res.value) === ROUTE_NOT_IN_MANIFEST_CODE;
 }

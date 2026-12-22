@@ -922,9 +922,10 @@ agent = builder.compile()
                 status, frames = request(runtime)
                 self.assertEqual(status, 200)
                 self.stage = "result"
-                # The bridge redacts adapter error text by design, so the frame is the adapter's own failure frame; no node ran.
-                self.assertEqual(self.terminal(frames, "error"),
-                                 {"kind": "error", "message": "Adapter execution failed", "code": "adapter_failed"})
+                # The adapter's own failure frame, naming the error's class and secret-masked message; no node ran.
+                terminal = self.terminal(frames, "error")
+                self.assertEqual(terminal["code"], "adapter_failed")
+                self.assertTrue(terminal["message"].startswith("Adapter execution failed: "), terminal["message"])
                 self.assertEqual([frame for frame in frames if frame["kind"] == "update"], [])
                 # The catalog is unchanged after the failed run.
                 self.assertEqual(sorted(entry["id"] for entry in self.describe_entries(runtime)), ["chosen", "second"])

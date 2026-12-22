@@ -12,9 +12,10 @@
   },
   "links": {
     "repository": "https://github.com/future-agi/omega",
+    "issues": "https://github.com/future-agi/omega/issues",
     "docs": "https://docs.futureagi.com/",
     "homepage": "https://docs.futureagi.com/docs/omega/",
-    "$comment": "`docs` is the documentation site root (core builds page links under it); `homepage` is the Omega docs landing page every published package's homepage and README link to. `repository` is the public GitHub repository, the one non-docs URL published files carry. Every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES). Add `issues` once a public tracker exists; `repository` names the canonical public GitHub repository (the exception to OWNED_ZONES) for npm's signed provenance at the launch gate."
+    "$comment": "`docs` is the documentation site root (core builds page links under it); `homepage` is the Omega docs landing page every published package's homepage and README link to. `repository` is the public GitHub repository and `issues` its public issue tracker, which every published package links as `bugs`; they are the only non-docs URLs published files carry. Every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES), with two exceptions: `repository` names the canonical public GitHub repository for npm's signed provenance at the launch gate, and `issues` names that repository's issue tracker."
   },
   "releaseServer": {
     "baseUrl": "",
@@ -46,7 +47,14 @@
       "@omega/workflow-runtime-adapter",
       "@omega/workflow-local-provider",
       "@omega/workflow-graph-provider",
-      "@omega/studio-adapter-omega-agents"
+      "@omega/studio-adapter-omega-agents",
+      "@omega/langchain-adapter",
+      "@omega/computer-use-provider",
+      "@omega/hub",
+      "@omega/bridge-runtime-node",
+      "@omega/studio-adapter-bridge",
+      "@omega/studio",
+      "@omega/agent-server"
     ]
   },
   "thirdPartyHeld": {

@@ -78,7 +78,7 @@ export function nodeForkPoints(
 export function NodeForkActions(props: Common & {
   readonly nodeId: string; readonly replay?: boolean; readonly edit?: boolean; readonly menu?: boolean;
   /**
-   * The step view (OME-40): its panel shows Replay from here, beside the reason for a Wait or Approval step that finished,
+   * The step view: its panel shows Replay from here, beside the reason for a Wait or Approval step that finished,
    * after Edit for any other step, with its own test id (node-replay-visible); its ⋯ menu keeps Replay from here as a
    * menu item (node-fork-replay).
    */
@@ -103,7 +103,7 @@ export function NodeForkActions(props: Common & {
   const decided = kind !== undefined && DECISION_KINDS.has(kind) && nodeRecord(run.view, nodeId, props.checkpoint)?.status === "succeeded";
   const answered = props.edit !== false && decided;
   // The way out the reason names, beside it: in the step view's panel, or where Replay from here is otherwise only in a menu.
-  // One visible Replay from here at a time (OME-40): while the step view's ⋯ menu is open, its menu item is the one.
+  // One visible Replay from here at a time: while the step view's ⋯ menu is open, its menu item is the one.
   const covered = props.stepView === true && !props.menu && props.menuOpen === true;
   const besideReason = answered && replayable && !props.menu && (props.replay === false || props.stepView === true) && !covered;
   // The step view's panel holds Replay from here (beside a reason or after Edit), and its ⋯ keeps it as a menu item too.

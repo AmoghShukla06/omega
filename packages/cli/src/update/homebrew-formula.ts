@@ -1,8 +1,8 @@
 /**
- * Homebrew tap formula URL resolution and Ruby formula version parsing (`OME-2359`).
+ * Homebrew tap formula URL resolution and Ruby formula version parsing (``).
  */
 
-const HOMEBREW_FORMULA = "future-agi/tap/omega";
+export const HOMEBREW_FORMULA = "future-agi/tap/omega";
 
 /** Derive the raw GitHub formula URL (or Homebrew core API URL) for a Homebrew formula reference. Pure. */
 export function homebrewTapFormulaUrl(formula: string): string | undefined {

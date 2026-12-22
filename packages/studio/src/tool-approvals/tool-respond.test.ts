@@ -1,4 +1,4 @@
-// OME-842: a tool call waiting for approval takes `respond` over POST /studio/v1/interrupts/{id}/resolve. The call does
+// a tool call waiting for approval takes `respond` over POST /studio/v1/interrupts/{id}/resolve. The call does
 // not run, the model reads the instruction as the call's result, and Core is told who decided (the receipt
 // actor). An approve with edits also records the actor; a plain approve or reject keeps Core's reviewer `local`.
 // Function model (support-tools fixture), file-backed dev store, real routes; no network.
@@ -34,7 +34,7 @@ async function start(actor?: string, allowedDecisions?: readonly string[]): Prom
   // What Core is handed: Studio's own approveTool, recorded.
   const decisions: ToolApprovalDecision[] = [];
   const approveTool: ToolApprovalHandler = async (request, context) => {
-    // OME-842: a tool approval policy that lists allowedDecisions, as Studio's approveTool reads it off the request.
+    // a tool approval policy that lists allowedDecisions, as Studio's approveTool reads it off the request.
     const asked = allowedDecisions === undefined ? request
       : { ...request, annotations: { ...request.annotations, approval: { mode: "always" as const, allowedDecisions: allowedDecisions as never } } };
     const decision = await studioApproveTool(asked, context);

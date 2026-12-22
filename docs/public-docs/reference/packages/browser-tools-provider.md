@@ -5,18 +5,18 @@
 
 Playwright-backed browser/computer-use tool provider for Omega personal agents.
 
-Publication receipt: `@future-agi/omega-browser-tools-provider@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:35:18.844Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-browser-tools-provider@1.8.2` at `https://registry.npmjs.org/` (2026-12-20T09:43:47.079Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-browser-tools-provider@1.0.1
+npm install @future-agi/omega-browser-tools-provider@1.8.2
 ```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/browser-tools-provider` | No module comment. | `packages/browser-tools-provider/src/index.ts` | `packages/browser-tools-provider/dist/index.js` | 122 |
+| `@omega/browser-tools-provider` | No module comment. | `packages/browser-tools-provider/src/index.ts` | `packages/browser-tools-provider/dist/index.js` | 123 |
 
 ## `@omega/browser-tools-provider` value exports
 
@@ -101,6 +101,7 @@ npm install @future-agi/omega-browser-tools-provider@1.0.1
 | `aggregateBrowserTable` | function | — | `packages/browser-tools-provider/src/table-aggregate.ts` |
 | `answerDropsSteps` | function | True when `answer` has fewer non-empty lines than the task has numbered steps (a dropped-steps answer). | `packages/browser-tools-provider/src/governed-agent.ts` |
 | `attachProxyAuth` | function | Authenticate Chromium proxy challenges through CDP only, never origin challenges. | `packages/browser-tools-provider/src/proxy-auth.ts` |
+| `browserToolsReadiness` | function | The browser tools' readiness, found the way they find it: the `playwright` package resolved from this module, the Chromium build it launches, and the system browsers `resolveChromiumExecutablePath` accepts. | `packages/browser-tools-provider/src/index.ts` |
 | `buildBrowserDomQueryResult` | function | — | `packages/browser-tools-provider/src/dom-query.ts` |
 | `buildBrowserLinksResult` | function | — | `packages/browser-tools-provider/src/site-links.ts` |
 | `canonicalBrowserAllowedOrigins` | function | Canonicalize a browser boundary without silently broadening a path/query/credential-bearing URL into an origin. | `packages/browser-tools-provider/src/index.ts` |

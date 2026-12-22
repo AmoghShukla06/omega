@@ -1,4 +1,4 @@
-// OME-2437: starting a society must not list or stat other societies' directories (the removal of old run files was
+// starting a society must not list or stat other societies' directories (the removal of old run files was
 // O(societies) per start, O(N^2) for a burst), and the background removal must never take a file a run here holds.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -37,7 +37,7 @@ import {
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), "omega-ome2437-prune-"));
+  root = mkdtempSync(path.join(tmpdir(), "omega-ref2437-prune-"));
   resetSocietyDurableQueuePruneForTests();
 });
 
@@ -58,7 +58,7 @@ function otherRunFile(societyId: string, name: string, ageMs: number): string {
 
 const OLD = SOCIETY_DURABLE_QUEUE_MAX_AGE_MS + 60_000;
 
-describe("society durable queue file: background removal of old run files (OME-2437)", () => {
+describe("society durable queue file: background removal of old run files", () => {
   it("opening a run reads only its own society directory; old files elsewhere go in the background", async () => {
     const stale = otherRunFile("old-society", "run-000000000000001-00000000.jsonl", OLD);
     const fresh = otherRunFile("live-society", "run-000000000000002-00000000.jsonl", 0);

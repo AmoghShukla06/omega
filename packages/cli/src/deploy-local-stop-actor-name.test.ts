@@ -19,7 +19,7 @@ it("STOP-ACTOR-DESCRIBED: an emergency stop by the token reads 'by the deploymen
   expect(stop).toMatchObject({ emergency: true, sameActor: false, who: "the deployment token (Studio or the API)" });
 });
 
-// OME-57 follow-up (RL): who stopped it, by kind. A signed-in user's stop is recorded as "user:<id>" (the serve front's verified id,
+// Who stopped a deployment, by kind. A signed-in user's stop is recorded as "user:<id>" (the serve front's verified id,
 // Studio receipt-actor.ts); the token stands for the deployment token only when no user is known.
 const KINDS: ReadonlyArray<readonly [string, string]> = [
   ["token", "the deployment token (Studio or the API)"],
@@ -45,7 +45,7 @@ it("STOP-ACTOR-USER: a signed-in user's emergency stop names that user, never th
   expect(stop).toMatchObject({ emergency: true, sameActor: false });
 });
 
-// OME-57 (RL ruling, one helper, one string): status and start name an actor exactly as the events page and the read API do
+// One helper, one string: status and start name an actor exactly as the events page and the read API do
 // (agent-server local-docker-events.ts localActorName): the same kind strings, "omega deploy (the command line)", and a long name cut to 80.
 it("STOP-ACTOR-ONE-HELPER: the CLI's stop actor name is the events page's, byte for byte, including the 80-character cut", async () => {
   const { localActorName } = await import("@omega/agent-server");

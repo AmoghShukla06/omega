@@ -211,6 +211,17 @@ function successfulTerminalResult(item: ExecutedCompletionToolEvidence): boolean
   ) {
     return false;
   }
+  const meta = item.result.metadata;
+  if (
+    isRecord(meta) &&
+    (meta.toolExecuted === false ||
+      meta.suppliedByMiddleware === true ||
+      meta.wrapAnswered === true ||
+      meta.reviewerResponded === true ||
+      meta.repeatSuppressed === true)
+  ) {
+    return false;
+  }
   return item.result.content.exitCode === 0 && item.result.content.timedOut === false;
 }
 

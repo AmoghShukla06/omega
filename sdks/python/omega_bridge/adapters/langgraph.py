@@ -3875,15 +3875,23 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 raise
             except Exception as error:
                 edit_frame = None
+                # Values the caller sent (input, resume, context, configurable) and deployed variables' values can
+                # come back inside an error's text, so they are redacted from both the log line and the error frame
+                # (the declared-variable list never reaches this child, so every environment value is masked by value).
+                detail = _format_langgraph_error(error, _caller_strings(
+                    input, resume, thread_state.get("context"), thread_state.get("configurable")))
                 try:
-                    # The class name only: the exception text can carry a deployed variable's value, and the
-                    # declared-variable list never reaches this child, so it cannot be masked here.
-                    sys.stderr.write(f"omega-bridge: langgraph run failed: {type(error).__name__}\n")
+                    sys.stderr.write(f"omega-bridge: langgraph run failed: {detail}\n")
                     sys.stderr.flush()
                 except Exception:
                     pass
-                frame_message = f"Adapter execution failed ({type(error).__name__})"
-                result = {"kind": "error", "message": frame_message, "code": "adapter_failed"}
+                if _is_model_call_exception(error):
+                    frame_msg = f"Adapter execution failed ({type(error).__name__})"
+                else:
+                    frame_msg = f"Adapter execution failed: {detail}"
+                    if len(frame_msg) > 300:
+                        frame_msg = frame_msg[:297] + "..."
+                result = {"kind": "error", "message": frame_msg, "code": "adapter_failed"}
             finally:
                 try:
                     await events.aclose()
@@ -4711,3 +4719,71 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
 
 
 replay = _per_run_factory(replay)
+
+
+def _is_model_call_exception(error):
+    """True when the exception originated inside a chat/LLM model invocation (keep public frame neutral)."""
+    import traceback
+    tb = getattr(error, "__traceback__", None)
+    if tb is None:
+        return False
+    for frame in traceback.extract_tb(tb):
+        fn = (frame.filename or "").replace("\\", "/").lower()
+        name = (frame.name or "").lower()
+        if "/langchain_core/language_models/" in fn or "/language_models/" in fn:
+            return True
+        if name in ("_generate", "_agenerate", "_stream", "_astream") and "model" in fn:
+            return True
+    return False
+
+
+def _caller_strings(*values):
+    """The string values (4+ characters) the caller sent, longest first, so error text can be redacted of them."""
+    found = set()
+    stack = list(values)
+    visited = 0
+    while stack and visited < 10_000:
+        value = stack.pop()
+        visited += 1
+        if isinstance(value, str):
+            if len(value) >= 4:
+                found.add(value)
+        elif isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend(value)
+    return sorted(found, key=len, reverse=True)
+
+
+def _format_langgraph_error(error, caller_values=()):
+    """Format exception class + secret-masked message for both stderr and error frame.
+
+    `caller_values` are strings the caller sent with the run; each is replaced by [REDACTED]. So is every value of
+    8 or more characters in this process's environment: the declared-variable list (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV)
+    never reaches this child, so a deployed variable cannot be told apart by its name here, and 8 is the floor
+    bootstrap.py applies to declared names. Longest first, so a shorter value never splits a longer one.
+    """
+    name = type(error).__name__
+    raw = str(error).strip()
+    if not raw:
+        return name
+    masked = raw
+    hidden = set(caller_values)
+    hidden.update(value for value in os.environ.values() if value and len(value) >= 8)
+    for value in sorted(hidden, key=len, reverse=True):
+        masked = masked.replace(value, "[REDACTED]")
+    try:
+        from ..bootstrap import _sanitize_error_text
+        masked = _sanitize_error_text(masked)
+    except Exception:
+        pass
+    for env_key, env_val in os.environ.items():
+        if not env_val or len(env_val) < 4:
+            continue
+        upper = env_key.upper()
+        if any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_val in masked:
+            if env_val in masked and (any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_key in os.environ.get("OMEGA_DEPLOY_SECRET_NAMES", "").split(",")):
+                masked = masked.replace(env_val, "[REDACTED]")
+    if len(masked) > 400:
+        masked = masked[:397] + "..."
+    return f"{name}: {masked}"

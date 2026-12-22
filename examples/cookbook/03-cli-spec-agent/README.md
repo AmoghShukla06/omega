@@ -170,7 +170,7 @@ omega contract --spec omega.agent.json --policy release --version-out .omega/con
 
 <details><summary>Source</summary>
 
-Every CLI process except `omega agents` installs a memory embedder source at start-up; it embeds only when `OMEGA_SEMANTIC_RECALL=1` is set, and with Vertex AI only when a Vertex credential variable is set as well (`packages/cli/src/cli-main.ts:829-843`, `packages/cli/src/model-resolver.ts:170-187`). The tool forge of `omega code-worker` (on by default) and of `omega chat --forge-tools` embeds under the same opt-in, and without it sends nothing (`packages/cli/src/forge-embedder-consent.ts:53-66`). `omega chat` with no backend and a Vertex credential set runs on Vertex AI and says so on stderr (`packages/cli/src/chat/backend-resolution.ts:164-177`).
+Every CLI process except `omega agents` installs a memory embedder source at start-up; it embeds only when `OMEGA_SEMANTIC_RECALL=1` is set, and with Vertex AI only when a Vertex credential variable is set as well (`packages/cli/src/cli-main.ts:830-844`, `packages/cli/src/model-resolver.ts:170-187`). The tool forge of `omega code-worker` (on by default) and of `omega chat --forge-tools` embeds under the same opt-in, and without it sends nothing (`packages/cli/src/forge-embedder-consent.ts:53-66`). `omega chat` with no backend and a Vertex credential set runs on Vertex AI and says so on stderr (`packages/cli/src/chat/backend-resolution.ts:164-177`).
 
 </details>
 
@@ -226,7 +226,7 @@ The exit codes are the CLI's contract with CI:
 
 <details><summary>Source</summary>
 
-`omega run` registers `echo` and, with `--backend`, the resolved backend's provider (`packages/cli/src/cli-main.ts:1433-1450`). `validate` starts at `packages/cli/src/cli-main.ts:1647`. `contract` returns 1 when the agent is not runnable (`packages/cli/src/cli-main.ts:1869`), and `eval` when the result did not pass (`packages/cli/src/cli-main.ts:6080`). [Exit codes](../../../docs/public-docs/reference/exit-codes.md#build-run-and-evaluate-an-agent-spec) lists every command's.
+`omega run` registers `echo` and, with `--backend`, the resolved backend's provider (`packages/cli/src/cli-main.ts:1469-1486`). `validate` starts at `packages/cli/src/cli-main.ts:1688`. `contract` returns 1 when the agent is not runnable (`packages/cli/src/cli-main.ts:1910`), and `eval` when the result did not pass (`packages/cli/src/cli-main.ts:6121`). [Exit codes](../../../docs/public-docs/reference/exit-codes.md#build-run-and-evaluate-an-agent-spec) lists every command's.
 
 </details>
 
@@ -307,7 +307,7 @@ With `OMEGA_LIVE_MODEL` set, `liveRunEnv` adds nothing: the vendor's own key var
 
 <details><summary>Source</summary>
 
-`resolveVertexChatBackend` reads the key, project and location in that order (`packages/cli/src/chat/vertex-backend.ts:63-93`), with the key variables and their order at `packages/core/src/vertex-credentials.ts:3-18`.
+`resolveVertexChatBackend` reads the key, project and location in that order (`packages/cli/src/chat/vertex-backend.ts:67-116`), with the key variables and their order at `packages/core/src/vertex-credentials.ts:3-18`.
 
 </details>
 
@@ -334,7 +334,7 @@ With `OMEGA_LIVE_MODEL` set, `liveRunEnv` adds nothing: the vendor's own key var
 
 <details><summary>Source</summary>
 
-The CLI's Vertex backend builds the streaming provider without a `reasoningEffort` (`packages/cli/src/chat/vertex-backend.ts:94-100`), and that provider then defaults to `high` (`packages/core/src/vertex-gemini-stream.ts:249`).
+The CLI's Vertex backend builds the streaming provider without a `reasoningEffort` (`packages/cli/src/chat/vertex-backend.ts:117-125`), and that provider then defaults to `high` (`packages/core/src/vertex-gemini-stream.ts:249`).
 
 </details>
 

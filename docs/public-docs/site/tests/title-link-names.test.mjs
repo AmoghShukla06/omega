@@ -1,6 +1,6 @@
 /**
  * What each build mode writes, said the same way in the README and --help, and a name for each
- * mode-B title link that a screen reader's link list can tell apart (OME-994 r5, spec row 5).
+ * mode-B title link that a screen reader's link list can tell apart (r5, spec row 5).
  *
  *   - README and --help: mode A, the default, writes none of the edit, report and header and
  *     footer repository links mode B writes. No sentence says only a release build drops them.

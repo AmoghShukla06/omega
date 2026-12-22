@@ -65,7 +65,7 @@ describe("Markdown", () => {
   });
 });
 
-describe("file parts (OME-1138)", () => {
+describe("file parts", () => {
   it("opens no URL but http and https, and keeps other part lists as JSON", () => {
     const shape = answerShape([
       { type: "image", url: "data:image/png;base64,iVBORw0KGgo=" }, { type: "file", filename: "x.html", url: "javascript:alert(1)" },

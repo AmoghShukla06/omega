@@ -73,7 +73,7 @@ test("declaration files are rewritten the same way, string literal types include
 test("an unpublished package gets a label no package manager can install", () => {
   assert.equal(publishedMention(dist, "@omega/cli"), "@future-agi/omega");
   assert.equal(publishedMention(dist, "@omega/studio-ui"), "@future-agi/omega-studio-ui");
-  assert.equal(publishedMention(dist, "@omega/agent-server/x"), "omega-internal:agent-server/x");
+  assert.equal(publishedMention(dist, "@omega/managed-client/x"), "omega-internal:managed-client/x");
   assert.equal(internalLabel("bench"), "omega-internal:bench");
   assert.ok(!/^(@[a-z0-9-]+\/)?[a-z0-9._-]+$/.test(internalLabel("bench")), "not a valid npm name");
 });

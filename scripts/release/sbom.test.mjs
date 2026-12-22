@@ -35,8 +35,8 @@ test("inlined inputs group by owning package; first-party code that is not publi
     await write("packages/cli/package.json", JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
     await write("packages/core/dist/a.js", "");
     await write("packages/core/package.json", JSON.stringify({ name: "@omega/core", version: "0.0.1", license: "Apache-2.0" }));
-    await write("packages/hub/dist/a.js", "");
-    await write("packages/hub/package.json", JSON.stringify({ name: "@omega/hub", version: "0.0.1", license: "Apache-2.0" }));
+    await write("packages/managed-client/dist/a.js", "");
+    await write("packages/managed-client/package.json", JSON.stringify({ name: "@omega/managed-client", version: "0.0.1", license: "Apache-2.0" }));
     await write("node_modules/.pnpm/ink@6.8.0/node_modules/ink/package.json", JSON.stringify({ name: "ink", version: "6.8.0", license: "MIT" }));
     await write("node_modules/.pnpm/ink@6.8.0/node_modules/ink/build/index.js", "");
     await write("node_modules/.pnpm/ink@6.8.0/node_modules/ink/build/sub/package.json", JSON.stringify({ type: "module" }));
@@ -44,17 +44,17 @@ test("inlined inputs group by owning package; first-party code that is not publi
     const inputs = {
       "dist/index.js": { bytes: 1 },
       "../core/dist/a.js": { bytes: 2 },
-      "../hub/dist/a.js": { bytes: 3 },
+      "../managed-client/dist/a.js": { bytes: 3 },
       "../../node_modules/.pnpm/ink@6.8.0/node_modules/ink/build/index.js": { bytes: 4 },
       "../../node_modules/.pnpm/ink@6.8.0/node_modules/ink/build/sub/x.js": { bytes: 5 },
       "omega-empty-devtools:react-devtools-core": { bytes: 6 }
     };
     const components = componentsFromInputs(dist, { inputs, baseDir: path.join(repo, "packages", "cli"), repoRoot: repo, version: "2.0.0", relationship: "inlined-in-cli-bundle" });
     const byName = Object.fromEntries(components.map((entry) => [entry.name, entry]));
-    assert.deepEqual(Object.keys(byName).sort(), ["@future-agi/omega", "@future-agi/omega-core", "@future-agi/omega-hub", "ink"]);
+    assert.deepEqual(Object.keys(byName).sort(), ["@future-agi/omega", "@future-agi/omega-core", "@future-agi/omega-managed-client", "ink"]);
     assert.equal(byName.ink.files, 2, "a nameless nested package.json does not split a package");
     assert.equal(byName["@future-agi/omega-core"].published, true);
-    assert.equal(byName["@future-agi/omega-hub"].published, false);
+    assert.equal(byName["@future-agi/omega-managed-client"].published, false);
     const sbom = buildSbom({ staged: { published: "@future-agi/omega", sha512: "aa", sha256: "bb" }, manifest: { version: "2.0.0", license: "Apache-2.0", repository: { url: "git+https://x" } }, components: mergeComponents(components), timestamp: "2026-10-19T00:00:00.000Z", kind: "cli" });
     assert.equal(sbom.bomFormat, "CycloneDX");
     assert.equal(sbom.specVersion, "1.5");
@@ -62,7 +62,7 @@ test("inlined inputs group by owning package; first-party code that is not publi
     assert.deepEqual(sbom.metadata.component.hashes[0], { alg: "SHA-512", content: "aa" });
     const listed = Object.fromEntries(sbom.components.map((entry) => [`${entry.group ?? ""}/${entry.name}`, entry]));
     assert.equal(listed["@future-agi/omega"], undefined, "the root is not its own component");
-    assert.equal(listed["@future-agi/omega-hub"].purl, undefined);
+    assert.equal(listed["@future-agi/omega-managed-client"].purl, undefined);
     assert.equal(listed["@future-agi/omega-core"].purl, "pkg:npm/%40future-agi/omega-core@2.0.0");
     assert.equal(listed["/ink"].purl, "pkg:npm/ink@6.8.0");
     assert.equal(sbom.dependencies[0].dependsOn.length, sbom.components.length);

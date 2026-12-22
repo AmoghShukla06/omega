@@ -122,7 +122,7 @@ describe("full-screen chat: load_skill with an extra key on a withheld project s
 
     expect(provider.toolMessages).toHaveLength(1);
     const seen = provider.toolMessages[0]!;
-    expect(seen).toContain("Project skills are withheld because this directory runs reduced (or its trust log does not verify)"); // the merged wording (OME-85 lead ruling): T13's refusal for a folder with no prior decision
+    expect(seen).toContain("Project skills are withheld because this directory runs reduced (or its trust log does not verify)"); // the merged wording (lead ruling): T13's refusal for a folder with no prior decision
     expect(seen).toContain("/trust");
     expect(seen).toContain("omega permissions trust-directory trusted");
     expect(seen).not.toMatch(/QUOKKA-BODY|QUOKKA-DESC|must be one of/);

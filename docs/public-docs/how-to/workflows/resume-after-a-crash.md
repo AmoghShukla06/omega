@@ -167,7 +167,7 @@ export const startOrder = (order: Order, checkpointFile: string) =>
 
 <details><summary>Source</summary>
 
-Supersteps run their steps together, then take an `after_superstep` checkpoint (`packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`). `emit` awaits `onEvent` (`packages/core/src/workflow.ts:3319-3328`).
+Supersteps run their steps together, then take an `after_superstep` checkpoint (`packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`). `emit` awaits `onEvent` (`packages/core/src/workflow.ts:3329-3338`).
 
 </details>
 
@@ -195,7 +195,7 @@ export async function resumeOrder(checkpointFile: string, storePath = ".omega/wo
 
 <details><summary>Source</summary>
 
-`resume`, its checks and where it starts: `packages/core/src/workflow.ts:1010-1213`, `packages/core/src/workflow.ts:4502-4513`. What a checkpoint's state holds: `packages/core/src/workflow.ts:4835-4857`.
+`resume`, its checks and where it starts: `packages/core/src/workflow.ts:1010-1213`, `packages/core/src/workflow.ts:4512-4523`. What a checkpoint's state holds: `packages/core/src/workflow.ts:4845-4867`.
 
 </details>
 
@@ -241,7 +241,7 @@ The last checkpoint on disk was taken after `charge`. The resume ran `ship` agai
 
 <details><summary>Source</summary>
 
-The steps of a superstep start together, and its checkpoint is taken after all of them finish: `packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`. The trace event of a checkpoint carries its ids and step lists, not its state: `packages/core/src/workflow.ts:4727-4747`. `omega workflow run` saves the record after `runner.run` returns: `packages/cli/src/cli-main.ts:2080-2097`.
+The steps of a superstep start together, and its checkpoint is taken after all of them finish: `packages/core/src/workflow.ts:1528-1530`, `packages/core/src/workflow.ts:1938-1951`. The trace event of a checkpoint carries its ids and step lists, not its state: `packages/core/src/workflow.ts:4737-4757`. `omega workflow run` saves the record after `runner.run` returns: `packages/cli/src/cli-main.ts:2121-2138`.
 
 </details>
 

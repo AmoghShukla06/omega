@@ -81,7 +81,7 @@ async function history(...args: string[]) {
   }
 }
 
-describe("omega eval runs compare review findings (OME-1105)", () => {
+describe("omega eval runs compare review findings", () => {
   it("pairs duplicate case ids by position, so a regression in the first of two cases named alike reads regressed", async () => {
     const { file, a, b } = await fixture(
       [judged("a", 0, "dup", true), judged("a", 1, "dup", true)],

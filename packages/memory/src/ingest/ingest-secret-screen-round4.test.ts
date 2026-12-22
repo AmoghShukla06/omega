@@ -5,7 +5,7 @@ import { jwtOf } from "./ingest-secret-screen-round4-sweep.test-support.js";
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 4 (fi-security 7e0a69d5): R3-2 (a wrap indent of 9-15 blanks), R3-3 (the names the writer reads with
+ * round 4 (fi-security 7e0a69d5): R3-2 (a wrap indent of 9-15 blanks), R3-3 (the names the writer reads with
  * `ownField`, through a Proxy's descriptor trap) and R3-4 (the names `sourceUnitMetadata` reads, through the public
  * `ingestChunkedDocument`). Each RED refuses the whole call with nothing stored; the benign set is stored. Synthetic test
  * keys only, built by concatenation. The N-1 sweep is in ingest-secret-screen-round4-sweep-76/64.test.ts.
@@ -180,7 +180,7 @@ describe("round 4 benign: no false refusals", () => {
     await ingestMemoryDocument(new Doc() as unknown as MemoryDocument, { store });
     expect((await store.list()).length).toBeGreaterThan(0);
   });
-  // OME-963 round 5 (NAMES-1/2/3 snapshot): a Proxy document or chunk is refused (snapshot-proxy), a documented behaviour change.
+  // round 5 (NAMES-1/2/3 snapshot): a Proxy document or chunk is refused (snapshot-proxy), a documented behaviour change.
   it("a plain Proxy document and chunk (no hidden names) are refused by the ingest snapshot (snapshot-proxy)", async () => {
     const proxied = newStore();
     await expectRefused(() => ingestChunkedDocument(new Proxy(doc(PLAIN), {}), [callerChunk(PLAIN)], { store: proxied.store }, DECLARED), proxied.store, proxied.put);

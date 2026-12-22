@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue, Message, ModelRequest } from "./types.js";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 import { modelProviderHttpError } from "./model-provider-http-error.js";
 import { isPromptCacheHintOrigin } from "./provider-secret-mask.js";
 
@@ -148,3 +148,29 @@ export async function promptCacheHttpError(providerId: string, response: Respons
  * cached prefix up to it is read and only the rewritten tail is written.
  */
 export const OMEGA_STABLE_CACHE_BREAKPOINT_KEY = "omegaStableCacheBreakpoint";
+
+/** Anchored match for Google Gemini and Vertex AI OpenAI-compatible endpoints (exact host or `<region>-aiplatform.googleapis.com`). */
+const GOOGLE_OPENAI_COMPATIBLE_HOST = /^(?:generativelanguage|(?:[a-z0-9-]+-)?aiplatform)\.googleapis\.com$/;
+
+/**
+ * Endpoints whose OpenAI-compatible chat/completions translation layer rejects `prompt_cache_key`
+ * (Google Gemini API and Vertex AI Gemini OpenAPI).
+ */
+export function isGoogleGeminiOpenAiCompatibleUrl(url: string): boolean {
+  const parsed = URL.parse(url);
+  return parsed !== null && regExpTest(GOOGLE_OPENAI_COMPATIBLE_HOST, parsed.hostname.toLowerCase());
+}
+
+/**
+ * Omit `prompt_cache_key` on Chat Completions endpoints known or learned to reject the field
+ * (Google Gemini / Vertex OpenAPI), while preserving sticky `prompt_cache_key` on OpenAI,
+ * OpenRouter, gateways, and compatible backends.
+ */
+export function chatCompletionsPromptCacheKeyField(
+  postUrl: string,
+  request: ModelRequest,
+  promptCacheKeyUnsupported = false
+): JsonObject {
+  if (promptCacheKeyUnsupported || isGoogleGeminiOpenAiCompatibleUrl(postUrl)) return {};
+  return promptCacheKeyField(request);
+}

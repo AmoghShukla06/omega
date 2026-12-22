@@ -1,4 +1,4 @@
-// OME-1047: the Studio page as served names where omega serve read its bearer token, for the key card: its
+// the Studio page as served names where omega serve read its bearer token, for the key card: its
 // `studio-serve-token` meta holds `file:` and the --token-file path (relative to the project when the file is in it,
 // else ~/<path> under the home folder), `outside:<file name>` elsewhere, or `env` (OMEGA_SERVE_TOKEN); under omega dev
 // it is empty. The page carries no token and no digest.
@@ -58,7 +58,7 @@ async function served(serveTokenSource?: StudioUiServeTokenSource): Promise<{ ht
 }
 const serveTokenMeta = (html: string) => /<meta name="studio-serve-token" content="([^"]*)">/.exec(html)?.[1];
 
-describe("OME-1047: the served page names where omega serve read its token", () => {
+describe("the served page names where omega serve read its token", () => {
   it.each([
     { name: "a token file in the project", source: { kind: "file", file: path.join(PROJECT, ".omega", "studio.token"), project: PROJECT }, meta: `file:${path.join(".omega", "studio.token")}` },
     { name: "the default token file", source: { kind: "file", file: path.join(PROJECT, ".omega", "serve", "token"), project: PROJECT }, meta: `file:${path.join(".omega", "serve", "token")}` },

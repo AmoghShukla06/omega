@@ -1,5 +1,5 @@
 /**
- * OME-1160: how a memory search names the ranking that ordered its results, in the user's terms. The store explains a
+ * how a memory search names the ranking that ordered its results, in the user's terms. The store explains a
  * ranking as a strategy name (`focused`), how it was chosen (`auto` or `pinned`) and the cues that fired
  * (`temporal:how long ago`); those are the `--json` fields, and this module is the human line made from them, such as
  * `Ranked as a single-answer question (picked from the query's wording)`.

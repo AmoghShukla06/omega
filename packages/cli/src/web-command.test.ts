@@ -920,7 +920,7 @@ describe("omega web — CLI entry (webCommand)", () => {
       const stderr = run.stderr();
       const warnings = stderr.split("\n").filter((line) => line.startsWith("warning:"));
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toMatch(/--allow-remote serves the web GUI over plain HTTP, with no TLS here/);
+      expect(warnings[0]).toMatch(/--allow-remote exposes the unauthenticated web GUI \(authenticates no one\) over plain HTTP, with no TLS here/);
       expect(warnings[0]).toMatch(/TLS-terminating proxy/);
       expect(warnings[0]).not.toContain("192.0.2.1");
       expect(stderr).toContain("fixture bind failure");

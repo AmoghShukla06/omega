@@ -14,18 +14,21 @@ export function workflowApprovalCommand(runId: string | undefined, approvalId: s
  * `--run-store <path>` for a store that is not the default. Arguments outside the shell's literal alphabet are
  * single-quoted; a value the display masks says to replace it; hidden characters give the exact-ids instruction instead.
  */
-export function workflowResumeCommand(runId: string, resumeKey: string, runStorePath?: string): string {
+export function workflowResumeCommand(runId: string, resumeKey: string, runStorePath?: string, valueFields?: readonly string[]): string {
   const values = [runId, resumeKey, runStorePath];
   const masked = values.map((value) => value === undefined ? undefined : workflowApprovalDisplayText(value));
   if (workflowApprovalHasHiddenCharacters(values)) return WORKFLOW_APPROVAL_EXACT_IDS_INSTRUCTION;
   const needsRealValues = values.some((value, index) => value !== masked[index]);
   const store = masked[2] === undefined ? "" : ` --run-store ${quoteApprovalArgument(masked[2])}`;
-  const command = `omega workflow resume ${quoteApprovalArgument(masked[0]!)} --resume-key ${quoteApprovalArgument(masked[1]!)} --value <answer>${store}`;
+  const valueArg = valueFields !== undefined && valueFields.length > 0
+    ? `--value-json ${quoteApprovalArgument(JSON.stringify(Object.fromEntries(valueFields.map((field) => [field, "<answer>"]))))}`
+    : "--value <answer>";
+  const command = `omega workflow resume ${quoteApprovalArgument(masked[0]!)} --resume-key ${quoteApprovalArgument(masked[1]!)} ${valueArg}${store}`;
   return `${needsRealValues ? "(replace [redacted] with the real values) " : ""}${command}`;
 }
 
 /** Single quotes suppress expansion; only the portable literal token alphabet can go unquoted. */
-function quoteApprovalArgument(value: string): string {
+export function quoteApprovalArgument(value: string): string {
   return regExpTest(/^[A-Za-z0-9_@%+=:,./-]+$/u, value) ? value : `'${regExpReplace(value, /'/g, `'"'"'`)}'`;
 }
 

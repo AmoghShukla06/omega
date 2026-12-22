@@ -1,7 +1,7 @@
 import { ownField } from "./own-fields.js";
 
 /**
- * OME-69 v3.8f (V4 for restores, fi-security 0537f419): the store-held set of the log entries a whole-store restore with `replaceOperations`
+ * v3.8f (V4 for restores, fi-security 0537f419): the store-held set of the log entries a whole-store restore with `replaceOperations`
  * carried in and this store did not write.
  *
  * The set is held on the entry objects the store keeps (a module-private `WeakSet`), not on the entries' bytes: a bundle or a caller can neither read
@@ -44,7 +44,7 @@ function canonicalEntry(value: unknown): string {
  * At a restore that replaced the log: mark each entry of `after` (the new log, the store's own objects) that is not, byte for byte, one of the store's
  * own entries of `before` (the log it held before the restore, less the entries a restore carried in). `held`: the store held a log entry or a record
  * before the restore; a restore into an empty store (a migration, or a fresh in-memory handle) marks nothing, as an import into an empty store does
- * (OME-69 v3.8 V4). Returns `after`.
+ * (v3.8 V4). Returns `after`.
  */
 export function markRestoreCarriedEntries<T extends readonly unknown[]>(before: readonly unknown[], after: T, held: boolean): T {
   if (!held) return after;

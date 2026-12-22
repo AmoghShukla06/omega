@@ -1,5 +1,5 @@
 /**
- * OME-1045: `omega memory search --tenancy multi-tenant` reads the store file as the operator's and filters to one
+ * `omega memory search --tenancy multi-tenant` reads the store file as the operator's and filters to one
  * organization's records. A record that names no organization (single-org data restored into the file) is no
  * organization's, so `--org-id acme --workspace-id ws-alpha` does not return an org-less workspace record of ws-alpha; the
  * same owner's org-less user note follows `--owner-id`; a `single-org` search keeps its org-less rule. Synthetic data only.
@@ -14,7 +14,7 @@ let tmp: string;
 let storePath: string;
 
 beforeEach(async () => {
-  tmp = await mkdtemp(path.join(tmpdir(), "omega-memory-ome1045-"));
+  tmp = await mkdtemp(path.join(tmpdir(), "omega-memory-ref1045-"));
   storePath = path.join(tmp, "memory.json");
 });
 
@@ -75,7 +75,7 @@ describe("omega memory search --tenancy multi-tenant over org-less records", () 
   it("assigning the organization in a restore makes the record that organization's (the snapshot options page's commands)", async () => {
     await json(["put", "--content", "Synthetic deploy note.", "--importance", "0.6", "--workspace-id", "ws-alpha"]);
     const read = ["--tenancy", "multi-tenant", "--org-id", "acme", "--workspace-id", "ws-alpha"];
-    // OME-1160 addendum 2 (moved with its paired RED, memory-list-empty-selection.test.ts): "`omega memory list` with a selector that
+    // addendum 2 (moved with its paired RED, memory-list-empty-selection.test.ts): "`omega memory list` with a selector that
     // matches nothing prints nothing today; make it print one line, e.g. "0 records (workspace dana) in chat-memory.json", in human
     // output (--json [...]: an empty list)." The cell's intent, nothing listed for acme, is kept.
     expect((await text(["list", ...read])).stdout.trim()).toBe("0 records (org acme, workspace ws-alpha) in memory.json");
@@ -91,7 +91,7 @@ describe("omega memory search --tenancy multi-tenant over org-less records", () 
     expect(refusedRehome.error).toContain("Nothing was restored.");
     const refusedActor = await text(["snapshot", "restore", "--bundle", after, "--allow-fingerprint-mismatch", "--allow-org-rehome"]);
     expect(refusedActor.error).toContain("allowOrgRehome needs an actor with an agentId or a userId");
-    expect((await text(["list", ...read])).stdout.trim()).toBe("0 records (org acme, workspace ws-alpha) in memory.json"); // OME-1160 addendum 2, as above
+    expect((await text(["list", ...read])).stdout.trim()).toBe("0 records (org acme, workspace ws-alpha) in memory.json"); // addendum 2, as above
     const restored = await text(["snapshot", "restore", "--bundle", after, "--allow-fingerprint-mismatch", "--allow-org-rehome", "--actor-user-id", "ops-admin"]);
     expect(restored.error).toBeUndefined();
     expect(restored.stdout).toMatch(/^snapshot memv_\S+ restored as memv_\S+\n$/);

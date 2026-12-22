@@ -111,6 +111,7 @@ export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailab
         reason: lineModeAvailable ? LINE_MODE_SCHEDULE_SCOPE : "The scheduler runs in the interactive chat terminal; this session is line mode.",
         usage: SCHEDULE_USAGE,
         openInteractive: "omega chat",
+        fleetScheduleCommand: "omega fleet schedule create --mode studio",
         localAlternatives: LOCAL_ALTERNATIVES,
         scheduled: false,
         modelTurn: false
@@ -124,6 +125,7 @@ export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailab
       `    ${LINE_MODE_SCHEDULE_SCOPE}`,
       "    Open it: run `omega chat` (no arguments) and type /schedule there.",
       `    ${LOCAL_ALTERNATIVES.join("  ·  ")}`,
+      "    Server-side schedules: omega fleet schedule create --mode studio (against omega serve)",
       "    Nothing was scheduled by this command.",
       "    Details: /schedule --json",
       ""
@@ -135,6 +137,7 @@ export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailab
     `    There it runs a prompt later: ${SCHEDULE_USAGE}`,
     "    Open it: run `omega chat` (no arguments) and type /schedule there.",
     `    Here instead: ${LOCAL_ALTERNATIVES.join("  ·  ")}`,
+    "    Server-side schedules: omega fleet schedule create --mode studio (against omega serve)",
     "    Nothing was scheduled by this command.",
     "    Details: /schedule --json",
     ""

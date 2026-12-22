@@ -1,7 +1,7 @@
 // The fork takeover's Preview stage (UX spec §4.10): the server's dry run as plain lines, one sentence each, built
 // only from what it answered (nothing is created yet). Changed code is the amber line "`slow` changed since this run"
 // with the required "Run with the current code" box; a refusal is a notice box, with the step to move to when the
-// server named one. A fork that runs nothing where the run ended is refused here too, with the step before it (OME-40).
+// server named one. A fork that runs nothing where the run ended is refused here too, with the step before it.
 
 import { useEffect, useState, type ReactElement } from "react";
 import type { StudioForkPlan } from "@omega/studio-protocol/client";
@@ -103,7 +103,7 @@ function StepBeforeLink({ before, nameOf, open }: {
   </>;
 }
 
-/** Copies the editor's current text to the clipboard beside an after-Preview refusal (OME-40). */
+/** Copies the editor's current text to the clipboard beside an after-Preview refusal. */
 function CopyEditButton({ text }: { readonly text: string }): ReactElement {
   const [copied, setCopied] = useState<string | undefined>();
   useEffect(() => { setCopied(undefined); }, [text]);

@@ -134,6 +134,13 @@ export interface TenantLeaseStore {
    */
   renew(input: TenantLeaseRenewInput): TenantLeaseRecord | undefined;
 
+  /**
+   * `renew` without holding the caller's thread while the store answers: same statement, same result.
+   * Optional; the manager's heartbeat uses it when present, so renewing many tenants never freezes the
+   * process. The Postgres store has it.
+   */
+  renewAsync?(input: TenantLeaseRenewInput): Promise<TenantLeaseRecord | undefined>;
+
   /** Give the tenant up early. A no-op unless this exact (owner, token) is still current. */
   release(input: TenantLeaseReleaseInput): void;
 

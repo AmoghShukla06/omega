@@ -1,4 +1,4 @@
-// OME-72 step 6: a done turn says how its asks settled, from its ask calls' own outcomes (`ask`, with `collectedBy` as
+// step 6: a done turn says how its asks settled, from its ask calls' own outcomes (`ask`, with `collectedBy` as
 // the server stamped it): askTally counts each ask_agent and ask_agent_result call into one bucket, and askSettledWords
 // says them in a fixed order with the zero buckets left out, groups split by "; ": answered (with the collected answers
 // among them: "2 asks answered (1 collected later)"), collected (an ask whose answer is not among this turn's answers),
@@ -33,7 +33,7 @@ const OPEN = outcome({ status: "timed_out", code: "ask_timeout", runId: null, op
 const REFUSED = outcome({ status: "refused", code: "ask_refused_by_target", agentId: "payroll", agentName: "Payroll", runId: null });
 const NOT_SENT = outcome({ status: "not_sent", code: "ask_run_limit", sent: 2, limit: 2, runId: null });
 
-describe("OME-72 step 6: askTally and askSettledWords", () => {
+describe("step 6: askTally and askSettledWords", () => {
   it("step 6: the walk's five ask calls: 2 asks answered (1 collected later); 1 refused by policy; 1 not sent (limit reached)", () => {
     expect(settled([
       call("ask-1", "ask_agent", COLLECTED), call("ask-2", "ask_agent", REFUSED), call("ask-3", "ask_agent", outcome({ sent: 2 })),
@@ -92,7 +92,7 @@ describe("OME-72 step 6: askTally and askSettledWords", () => {
   });
 });
 
-describe("OME-72 step 6: the grammar of the settled words, for 0, 1 and n of each kind", () => {
+describe("step 6: the grammar of the settled words, for 0, 1 and n of each kind", () => {
   const answered = (n: number, from = 0) => Array.from({ length: n }, (_, i) => call(`ask-${from + i}`, "ask_agent", outcome({})));
   const collectedPair = (i: number) => [
     call(`slow-${i}`, "ask_agent", { ...COLLECTED, collectedBy: { callId: `collect-${i}`, afterMs: 9_300 } }),

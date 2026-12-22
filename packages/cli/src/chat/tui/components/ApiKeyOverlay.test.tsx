@@ -49,6 +49,13 @@ describe("apiKeyOverlayAction (pure reducer)", () => {
 });
 
 describe("ApiKeyOverlay (render + masking)", () => {
+  it("keeps every rendered row within narrow terminals", () => {
+    for (const columns of [40, 20, 16]) {
+      const frame = render(<ApiKeyOverlay theme={defaultTuiTheme} columns={columns} onSubmit={() => {}} />).lastFrame() ?? "";
+      for (const line of frame.split("\n")) expect(line.length, line).toBeLessThanOrEqual(columns);
+    }
+  });
+
   it("a bracketed paste stores the key itself, not `[200~<key>[201~`", async () => {
     const onSubmit = vi.fn();
     const { stdin, lastFrame } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
@@ -118,13 +125,13 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     const onSubmit = vi.fn();
     const { lastFrame, stdin } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
     const first = lastFrame() ?? "";
-    expect(first).toContain("↓ 25 more");
+    expect(first).toContain(`↓ ${API_KEY_OVERLAY_VENDORS.length - API_KEY_OVERLAY_VISIBLE_VENDORS} more`);
     expect(first).not.toMatch(/↑ \d+ more/);
     expect(first).toContain("↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel");
     for (let i = 0; i < 30; i += 1) { stdin.write("\x1b[B"); }
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(" Doubleword "));
     const last = lastFrame() ?? "";
-    expect(last).toContain("↑ 25 more");
+    expect(last).toContain(`↑ ${API_KEY_OVERLAY_VENDORS.length - API_KEY_OVERLAY_VISIBLE_VENDORS} more`);
     expect(last).not.toMatch(/↓ \d+ more/);
     expect(last.split("\n").length).toBeLessThanOrEqual(first.split("\n").length);
     stdin.write(testKey);

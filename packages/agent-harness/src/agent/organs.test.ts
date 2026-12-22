@@ -106,7 +106,7 @@ describe("buildOrgans — executed spec verifier", () => {
   });
 });
 
-describe("buildOrgans — toolForgeHints gating (OME-1355)", () => {
+describe("buildOrgans — toolForgeHints gating", () => {
   it("does not wire toolForge hints when toolForgeEngine is disabled", () => {
     const wiring = buildOrgans({
       organs: {

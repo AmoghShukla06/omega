@@ -92,4 +92,12 @@ describe("ReceiptBlock — JSON receipts (OMEGA-QA-010)", () => {
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.every((line) => line.length <= 80)).toBe(true);
   });
+
+  it("wraps long JSON receipts physically in fullscreen mode with a pager hint", () => {
+    const { lastFrame } = render(<ReceiptBlock theme={theme} text={AGENTS_JSON} columns={80} fullscreen />);
+    const lines = (lastFrame() ?? "").split("\n");
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.every((line) => line.length <= 80)).toBe(true);
+    expect(lines.join("\n")).toContain("Ctrl-T opens full pager");
+  });
 });

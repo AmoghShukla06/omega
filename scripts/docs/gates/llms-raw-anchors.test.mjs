@@ -1,5 +1,5 @@
 /**
- * OME-1058: a link in an llms file resolves its `#anchor` against every link target of the page
+ * a link in an llms file resolves its `#anchor` against every link target of the page
  * it names: its headings, and its raw `<a id>` and `<span id>` anchors. A link in one part of a
  * section's full text (`llms-full-<tab>.txt`) to a page whose block sits in another part
  * (`llms-full-<tab>-2.txt`) resolves against that page, wherever its block is.

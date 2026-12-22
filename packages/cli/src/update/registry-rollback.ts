@@ -86,7 +86,7 @@ function hexEscape(char: string): string {
 }
 
 /** Text from outside omega (npm's stderr, a program's output, a path) made safe to print: control characters shown as `\xHH`. */
-function visibleText(text: string): string {
+export function visibleText(text: string): string {
   return text.replace(CONTROL_ALL, hexEscape);
 }
 
@@ -150,7 +150,12 @@ function windowsQuote(arg: string): string {
 
 /** The same command as one line, for printing: each argument quoted for the platform it will be pasted into. */
 export function npmRollbackLine(entry: RegistryInstallEntry, platform: NodeJS.Platform = process.platform): string {
-  return ["npm", ...npmRollbackArgs(entry)].map(platform === "win32" ? windowsQuote : shellQuote).join(" ");
+  return commandLine(["npm", ...npmRollbackArgs(entry)], platform);
+}
+
+/** A command and its arguments as one line to print or paste, each argument quoted for `platform`'s shell. */
+export function commandLine(argv: readonly string[], platform: NodeJS.Platform = process.platform): string {
+  return argv.map(platform === "win32" ? windowsQuote : shellQuote).join(" ");
 }
 
 export type RegistryRollbackOutcome =

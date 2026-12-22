@@ -1,4 +1,4 @@
-// OME-57 on the Postgres run store: a candidate that carries a deployment stop (`carriedStop: true`) takes over admission while the
+// on the Postgres run store: a candidate that carries a deployment stop (`carriedStop: true`) takes over admission while the
 // control row stays stopped/emergency; the barrier, ticket and ownership refusals are unchanged. Mirrors the SQLite cases in
 // store/revision-admission-carried-stop.test.ts. Runs only when OMEGA_TEST_POSTGRES_URL names a database; otherwise reported skipped.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -47,7 +47,7 @@ const control = (store: Store, mode: "stopped" | "emergency" | "running", versio
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const candidate = (store: Store, election?: any, sequence = 1): Promise<number> => store.ownership.activate(runtime(2), 1, sequence, 60_000, election);
 
-describe.skipIf(url === undefined || url === "")("OME-57 carried stop on the Postgres run store (OMEGA_TEST_POSTGRES_URL)", () => {
+describe.skipIf(url === undefined || url === "")("carried stop on the Postgres run store (OMEGA_TEST_POSTGRES_URL)", () => {
   for (const [label, mode, actor] of [["record stop", "stopped", "omega deploy"], ["Studio stop", "stopped", "studio:operator"], ["token stop", "stopped", "token:synthetic-label"], ["emergency stop", "emergency", "studio:operator"]] as const) {
     it(`OME57-STUDIO-PG-${label.replace(/\s/g, "-")}: the carrying candidate takes over; runs stay refused until running (postgres)`, async () => {
       const { first, second } = await admitted();

@@ -1,4 +1,4 @@
-// OME-72, fi-sec P3 F2: an ask result's agent is run state, so it holds only an agent the directory resolved. An ask whose
+// fi-sec P3 F2: an ask result's agent is run state, so it holds only an agent the directory resolved. An ask whose
 // target did not resolve to one agent records the fixed marker { id: "unknown", name: "unknown agent" }; the text the model
 // passed is content, cut at 200 characters, and appears only in the message.
 import { describe, expect, it } from "vitest";

@@ -5,9 +5,9 @@
     "examples/cookbook/72-local-web-gui/README.md": {
       "packages/cli/src/chat/omega-runtime.ts:673-683": [{ "text": "return review;", "sha": "0e6f457046b7" }],
       "packages/cli/src/chat/omega-runtime.ts:699-712": [{ "text": "};", "sha": "775c39aeca25" }],
-      "packages/cli/src/connect/backend.ts:369": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
+      "packages/cli/src/connect/backend.ts:374": [{ "text": "function codexTransportError(", "sha": "210083af440d" }],
       "packages/cli/src/web-agent-spec.ts:31-35": [{ "text": "export function webAgentFromSpec(base: OmegaAgent, spec: AgentSpec, model: string, toolkitNames: readonly string[]): OmegaAgent {", "sha": "8bc992dd2eea" }],
-      "packages/cli/src/web-approval-gate.ts:106-130": [{ "text": "const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === \"\"; // a tool that is not Omega's own: never more permissive", "sha": "1d793be0b415" }],
+      "packages/cli/src/web-approval-gate.ts:106-130": [{ "text": "const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === \"\"; // a tool that is not Omega's own: never more permissive", "sha": "4442f925a141" }],
       "packages/cli/src/web-command.ts:129-141": [{ "text": "function webAgent(model: string): OmegaAgent {", "sha": "ee292d90590a" }],
       "packages/cli/src/web-command.ts:1608-1614": [{ "text": "const portIndex = args.indexOf(\"--port\");", "sha": "076cc053a2b3" }],
       "packages/cli/src/web-command.ts:1610-1616": [{ "text": "if (portIndex >= 0 && port === undefined) {", "sha": "3c5632687844" }],
@@ -22,7 +22,7 @@
       "packages/cli/src/web-command.ts:484-576": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/\") {", "sha": "bb72c2732a26" }],
       "packages/cli/src/web-command.ts:60-84": [{ "text": "/** Paths a web agent's tools must never touch (same anti-leak posture as the terminal chat). */", "sha": "d03979a7c72c" }],
       "packages/cli/src/web-command.ts:628": [{ "text": "const sessionId = typeof parsed.sessionId === \"string\" && parsed.sessionId.length > 0 ? parsed.sessionId : \"web\";", "sha": "7bd17e6de018" }],
-      "packages/core/src/framework.ts:4338-4405": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "f3ad36a3f6e9" }]
+      "packages/core/src/framework.ts:4366-4433": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "f3ad36a3f6e9" }]
     }
   }
 }

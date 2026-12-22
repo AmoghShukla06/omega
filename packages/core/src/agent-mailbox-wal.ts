@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentEndpoint, AgentReference } from "./agent-communication.js";
 import type {
@@ -9,22 +9,50 @@ import type {
   AgentMailboxSession,
 } from "./agent-mailbox.js";
 import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
+import { withJsonlAppendBoundarySync } from "./harness-os/runtime/jsonl-append-boundary.js";
 import { createId } from "./id.js";
 import { ownField } from "./own-fields.js";
 
 /**
- * Compact JSON on the primary file keeps small mailboxes (`<= 32` deliveries) directly readable as a single
- * JSON payload without a sidecar. Larger mailboxes append O(1) JSONL mutation records to `<file>.wal.jsonl`
- * and compact back into `<file>` periodically using `walEpoch` tags so crashes never replay folded WAL lines.
+ * Compact JSON on the primary file keeps small mailboxes (`<= 32` deliveries, no archive) directly
+ * readable as a single JSON payload without a sidecar. Larger mailboxes append O(1) JSONL mutation
+ * records to `<file>.wal.jsonl` and compact periodically into `<file>` (holding active deliveries plus
+ * a compact archive index) while moving terminal deliveries to `<file>.archive.jsonl` so both `<file>`
+ * and lock-held sync work stay bounded O(active + tail) regardless of total historical volume.
  */
 const INLINE_JSON_DELIVERY_LIMIT = 32;
-const WAL_COMPACT_MIN_ENTRIES = 1000;
+const WAL_COMPACT_MIN_ENTRIES = 128;
+const WAL_COMPACT_ARCHIVE_MIN_ENTRIES = 64;
+const ARCHIVE_BLOOM_BYTES = 4_096;
+const ARCHIVE_BLOOM_HASHES = 7;
+const SYNC_RACE_MAX_ATTEMPTS = 8;
+
+class MailboxConcurrentCompactionError extends Error {
+  constructor() {
+    super("Mailbox compacted concurrently while reading.");
+    this.name = "MailboxConcurrentCompactionError";
+  }
+}
 
 export interface MailboxStatStamp {
   readonly ino: bigint;
   readonly size: bigint;
   readonly mtimeNs: bigint;
   readonly ctimeNs: bigint;
+}
+
+export interface MailboxArchiveBloom {
+  readonly bits: string;
+  readonly hashes: number;
+  readonly count: number;
+}
+
+export interface MailboxSnapshotMetadata {
+  readonly walEpoch?: string;
+  readonly sessionMaxSeq?: Readonly<Record<string, number>>;
+  readonly archivedDeliveryCount?: number;
+  readonly archivedIdBloom?: MailboxArchiveBloom;
+  readonly supersededIds?: readonly string[];
 }
 
 export interface MailboxFileState {
@@ -35,14 +63,19 @@ export interface MailboxFileState {
   readonly activeIds: Set<string>;
   readonly sessionActiveIds: Map<string, Set<string>>;
   readonly supersededIds: Set<string>;
+  readonly walCorruptLines: string[];
   baseWalEpoch: string | undefined;
   activeWalEpoch: string | undefined;
   walEntryCount: number;
   walParsedOffset: number;
   walHasCorruptRecord: boolean;
   walHasTornTail: boolean;
+  archivedDeliveryCount: number;
+  archiveBloom: MailboxArchiveBloom | undefined;
+  archiveBloomBytes: Uint8Array | undefined;
   baseStat: MailboxStatStamp | undefined;
   walStat: MailboxStatStamp | undefined;
+  archiveStat: MailboxStatStamp | undefined;
   mutationVersion: number;
   writeInFlight: boolean;
 }
@@ -52,7 +85,18 @@ export interface MailboxStoreSnapshotPayload {
   readonly walEpoch?: string;
   readonly sessions: readonly AgentMailboxSession[];
   readonly deliveries: readonly AgentMailboxDelivery[];
+  readonly sessionMaxSeq?: Readonly<Record<string, number>>;
+  readonly archivedDeliveryCount?: number;
+  readonly archivedIdBloom?: MailboxArchiveBloom;
+  readonly supersededIds?: readonly string[];
 }
+
+export type MailboxClaimAuthorizer = (
+  session: AgentMailboxSession,
+  recipientId: string | undefined,
+  claimerId: string,
+  caller: AgentReference | AgentEndpoint | undefined,
+) => void;
 
 export interface MailboxCodec {
   readonly isSession: (value: unknown) => value is AgentMailboxSession;
@@ -69,7 +113,7 @@ export interface MailboxCodec {
   readonly encodeSnapshot: (
     sessions: readonly AgentMailboxSession[],
     deliveries: readonly AgentMailboxDelivery[],
-    walEpoch?: string,
+    metadata?: MailboxSnapshotMetadata,
   ) => MailboxStoreSnapshotPayload;
   readonly filterDeliveries: (
     deliveries: readonly AgentMailboxDelivery[],
@@ -115,14 +159,19 @@ function createEmptyState(): MailboxFileState {
     activeIds: new Set(),
     sessionActiveIds: new Map(),
     supersededIds: new Set(),
+    walCorruptLines: [],
     baseWalEpoch: undefined,
     activeWalEpoch: undefined,
     walEntryCount: 0,
     walParsedOffset: 0,
     walHasCorruptRecord: false,
     walHasTornTail: false,
+    archivedDeliveryCount: 0,
+    archiveBloom: undefined,
+    archiveBloomBytes: undefined,
     baseStat: undefined,
     walStat: undefined,
+    archiveStat: undefined,
     mutationVersion: 0,
     writeInFlight: false,
   };
@@ -136,14 +185,19 @@ function resetState(state: MailboxFileState): void {
   state.activeIds.clear();
   state.sessionActiveIds.clear();
   state.supersededIds.clear();
+  state.walCorruptLines.length = 0;
   state.baseWalEpoch = undefined;
   state.activeWalEpoch = undefined;
   state.walEntryCount = 0;
   state.walParsedOffset = 0;
   state.walHasCorruptRecord = false;
   state.walHasTornTail = false;
+  state.archivedDeliveryCount = 0;
+  state.archiveBloom = undefined;
+  state.archiveBloomBytes = undefined;
   state.baseStat = undefined;
   state.walStat = undefined;
+  state.archiveStat = undefined;
 }
 
 export function getMailboxCacheState(filePath: string): MailboxFileState {
@@ -160,12 +214,115 @@ function walFilePath(resolvedPath: string): string {
   return `${resolvedPath}.wal.jsonl`;
 }
 
-function isActiveDeliveryStatus(status: AgentMailboxDelivery["status"]): boolean {
+function archiveFilePath(resolvedPath: string): string {
+  return `${resolvedPath}.archive.jsonl`;
+}
+
+function quarantineFilePath(resolvedPath: string): string {
+  return `${resolvedPath}.wal.quarantine.jsonl`;
+}
+
+export function isActiveDeliveryStatus(status: AgentMailboxDelivery["status"]): boolean {
   return status === "queued" || status === "claimed";
+}
+
+function hashId32(value: string, seed: number): number {
+  let hash = seed >>> 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+  hash ^= hash >>> 13;
+  return hash >>> 0;
+}
+
+function addIdToBloom(bytes: Uint8Array, hashes: number, id: string): void {
+  const bitMask = bytes.length * 8 - 1;
+  const h1 = hashId32(id, 0x811c9dc5);
+  const h2 = hashId32(id, 0x9e3779b1) | 1;
+  for (let i = 0; i < hashes; i += 1) {
+    const bit = ((h1 + Math.imul(i, h2)) >>> 0) & bitMask;
+    bytes[bit >>> 3] = (bytes[bit >>> 3] ?? 0) | (1 << (bit & 7));
+  }
+}
+
+function testBloomBytes(bytes: Uint8Array, hashes: number, id: string): boolean {
+  const bitMask = bytes.length * 8 - 1;
+  if (bitMask <= 0 || (bytes.length & (bytes.length - 1)) !== 0) {
+    return true;
+  }
+  const h1 = hashId32(id, 0x811c9dc5);
+  const h2 = hashId32(id, 0x9e3779b1) | 1;
+  for (let i = 0; i < hashes; i += 1) {
+    const bit = ((h1 + Math.imul(i, h2)) >>> 0) & bitMask;
+    if (((bytes[bit >>> 3] ?? 0) & (1 << (bit & 7))) === 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function parseBloomMeta(raw: unknown): MailboxArchiveBloom | undefined {
+  if (!isPlainRecord(raw)) return undefined;
+  const bits = ownField(raw, "bits");
+  const hashes = ownField(raw, "hashes");
+  const count = ownField(raw, "count");
+  if (
+    typeof bits !== "string" ||
+    bits.length === 0 ||
+    typeof hashes !== "number" ||
+    !Number.isInteger(hashes) ||
+    hashes < 1 ||
+    hashes > 16 ||
+    typeof count !== "number" ||
+    !Number.isInteger(count) ||
+    count < 0
+  ) {
+    return undefined;
+  }
+  return { bits, hashes, count };
+}
+
+function ensureBloomBytes(state: MailboxFileState): Uint8Array | undefined {
+  if (state.archiveBloomBytes !== undefined) {
+    return state.archiveBloomBytes;
+  }
+  if (state.archiveBloom === undefined) {
+    return undefined;
+  }
+  const decoded = Buffer.from(state.archiveBloom.bits, "base64");
+  if (decoded.length === 0 || (decoded.length & (decoded.length - 1)) !== 0) {
+    return undefined;
+  }
+  const copy = new Uint8Array(decoded.length);
+  copy.set(decoded);
+  state.archiveBloomBytes = copy;
+  return copy;
 }
 
 function upsertSessionInState(state: MailboxFileState, session: AgentMailboxSession): void {
   state.sessions.set(session.id, session);
+}
+
+function recoverySupersededId(
+  deliveries: ReadonlyMap<string, AgentMailboxDelivery>,
+  delivery: AgentMailboxDelivery,
+): string | undefined {
+  const from = delivery.metadata !== undefined ? ownField(delivery.metadata, "recoveryRedeliveredFrom") : undefined;
+  if (typeof from !== "string" || delivery.parentDeliveryId !== from) return undefined;
+  const original = deliveries.get(from);
+  if (
+    original === undefined ||
+    original.id === delivery.id ||
+    delivery.sessionId !== original.sessionId ||
+    delivery.message.from.id !== original.message.from.id ||
+    delivery.message.to.id !== original.message.to.id
+  ) {
+    return undefined;
+  }
+  return from;
 }
 
 function upsertDeliveryInState(state: MailboxFileState, delivery: AgentMailboxDelivery): void {
@@ -195,12 +352,9 @@ function upsertDeliveryInState(state: MailboxFileState, delivery: AgentMailboxDe
     sessionActive?.delete(delivery.id);
   }
 
-  const from =
-    delivery.metadata !== undefined
-      ? ownField(delivery.metadata, "recoveryRedeliveredFrom")
-      : undefined;
-  if (typeof from === "string" && delivery.parentDeliveryId === from) {
-    state.supersededIds.add(from);
+  const supersededId = recoverySupersededId(state.deliveries, delivery);
+  if (supersededId !== undefined) {
+    state.supersededIds.add(supersededId);
   }
 }
 
@@ -208,6 +362,10 @@ function isMissingError(error: unknown): boolean {
   return (
     error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT"
   );
+}
+
+function isRetryableSyncError(error: unknown): boolean {
+  return error instanceof MailboxConcurrentCompactionError || isMissingError(error);
 }
 
 async function statStamp(targetPath: string): Promise<MailboxStatStamp | undefined> {
@@ -251,12 +409,11 @@ function applyWalDelivery(
   codec: MailboxCodec,
 ): boolean {
   if (!codec.isDelivery(rawDelivery)) return false;
-  const delivery = codec.normalizeDelivery(rawDelivery);
-  const current = state.deliveries.get(delivery.id);
+  const current = state.deliveries.get(rawDelivery.id);
   if (current !== undefined) {
-    codec.assertDeliveryIdentity(current, delivery);
+    codec.assertDeliveryIdentity(current, rawDelivery);
   }
-  upsertDeliveryInState(state, delivery);
+  upsertDeliveryInState(state, rawDelivery);
   return true;
 }
 
@@ -273,6 +430,9 @@ function applyWalLine(state: MailboxFileState, line: string, codec: MailboxCodec
   const kind = ownField(parsed, "kind");
   const epoch = ownField(parsed, "epoch");
   if (typeof epoch !== "string") return false;
+  if (kind !== "mutation" && kind !== "session" && kind !== "delivery") {
+    return false;
+  }
   if (state.baseWalEpoch !== undefined && epoch === state.baseWalEpoch) {
     return true;
   }
@@ -313,10 +473,7 @@ function applyWalLine(state: MailboxFileState, line: string, codec: MailboxCodec
   if (kind === "session") {
     return applyWalSession(state, ownField(parsed, "session"), codec);
   }
-  if (kind === "delivery") {
-    return applyWalDelivery(state, ownField(parsed, "delivery"), codec);
-  }
-  return false;
+  return applyWalDelivery(state, ownField(parsed, "delivery"), codec);
 }
 
 async function readWalBytes(walPath: string, offset: number, totalSize: number): Promise<Buffer> {
@@ -345,10 +502,13 @@ function applyTailBuffer(state: MailboxFileState, tail: Buffer, codec: MailboxCo
     for (const line of text.split("\n")) {
       if (!applyWalLine(state, line, codec)) {
         state.walHasCorruptRecord = true;
+        if (line.trim().length > 0) {
+          state.walCorruptLines.push(line);
+        }
       }
     }
     state.walParsedOffset += lastNl + 1;
-    state.walHasTornTail = state.walHasCorruptRecord || lastNl + 1 < tail.length;
+    state.walHasTornTail = lastNl + 1 < tail.length;
   } else {
     state.walHasTornTail = true;
   }
@@ -360,7 +520,9 @@ async function loadIntoState(
   walPath: string,
   baseSt: MailboxStatStamp | undefined,
   walSt: MailboxStatStamp | undefined,
+  archiveSt: MailboxStatStamp | undefined,
   codec: MailboxCodec,
+  verifyBaseStability: boolean,
 ): Promise<void> {
   resetState(state);
   try {
@@ -369,8 +531,16 @@ async function loadIntoState(
       try {
         rawText = await readFile(resolvedPath, "utf8");
       } catch (error) {
-        if (!isMissingError(error)) throw error;
-        rawText = "";
+        if (isMissingError(error)) {
+          throw new MailboxConcurrentCompactionError();
+        }
+        throw error;
+      }
+      if (verifyBaseStability) {
+        const afterBaseRead = await statStamp(resolvedPath);
+        if (!sameStat(baseSt, afterBaseRead)) {
+          throw new MailboxConcurrentCompactionError();
+        }
       }
       const trimmed = rawText.trim();
       if (trimmed.length > 0) {
@@ -378,6 +548,40 @@ async function loadIntoState(
         if (isPlainRecord(raw)) {
           const walEpoch = ownField(raw, "walEpoch");
           state.baseWalEpoch = typeof walEpoch === "string" ? walEpoch : undefined;
+
+          const rawMaxSeq = ownField(raw, "sessionMaxSeq");
+          if (isPlainRecord(rawMaxSeq)) {
+            for (const [sessionId, seqValue] of Object.entries(rawMaxSeq)) {
+              if (typeof seqValue === "number" && Number.isFinite(seqValue) && seqValue >= 0) {
+                state.sessionMaxSeq.set(sessionId, seqValue);
+              }
+            }
+          }
+
+          const rawArchivedCount = ownField(raw, "archivedDeliveryCount");
+          if (
+            typeof rawArchivedCount === "number" &&
+            Number.isInteger(rawArchivedCount) &&
+            rawArchivedCount >= 0
+          ) {
+            state.archivedDeliveryCount = rawArchivedCount;
+          }
+
+          const bloomMeta = parseBloomMeta(ownField(raw, "archivedIdBloom"));
+          if (bloomMeta !== undefined) {
+            state.archiveBloom = bloomMeta;
+            state.archiveBloomBytes = undefined;
+          }
+
+          const rawSuperseded = ownField(raw, "supersededIds");
+          if (Array.isArray(rawSuperseded)) {
+            for (const item of rawSuperseded) {
+              if (typeof item === "string" && item.length > 0) {
+                state.supersededIds.add(item);
+              }
+            }
+          }
+
           const sessionsRaw = ownField(raw, "sessions");
           const deliveriesRaw = ownField(raw, "deliveries");
           const sessions = Array.isArray(sessionsRaw) ? sessionsRaw : [];
@@ -394,21 +598,36 @@ async function loadIntoState(
           }
           for (const item of deliveries) {
             if (!codec.isDelivery(item)) continue;
-            const delivery = codec.normalizeDelivery(item);
-            const current = state.deliveries.get(delivery.id);
+            const current = state.deliveries.get(item.id);
             if (current !== undefined) {
-              codec.assertDeliveryIdentity(current, delivery);
+              codec.assertDeliveryIdentity(current, item);
               continue;
             }
-            upsertDeliveryInState(state, delivery);
+            upsertDeliveryInState(state, item);
           }
         }
       }
       state.baseStat = baseSt;
     }
 
+    state.archiveStat = archiveSt;
+
     if (baseSt !== undefined && walSt !== undefined && Number(walSt.size) > 0) {
-      const bytes = await readWalBytes(walPath, 0, Number(walSt.size));
+      let bytes: Buffer;
+      try {
+        bytes = await readWalBytes(walPath, 0, Number(walSt.size));
+      } catch (error) {
+        if (isMissingError(error)) {
+          throw new MailboxConcurrentCompactionError();
+        }
+        throw error;
+      }
+      if (verifyBaseStability) {
+        const afterWalReadBase = await statStamp(resolvedPath);
+        if (!sameStat(baseSt, afterWalReadBase)) {
+          throw new MailboxConcurrentCompactionError();
+        }
+      }
       applyTailBuffer(state, bytes, codec);
       state.walStat = walSt;
     } else if (walSt !== undefined) {
@@ -425,14 +644,13 @@ function canTailAppend(
   baseSt: MailboxStatStamp | undefined,
   walSt: MailboxStatStamp | undefined,
 ): walSt is MailboxStatStamp {
-  return (
-    baseSt !== undefined &&
-    sameStat(baseSt, state.baseStat) &&
-    walSt !== undefined &&
-    state.walStat !== undefined &&
-    walSt.ino === state.walStat.ino &&
-    Number(walSt.size) >= state.walParsedOffset
-  );
+  if (baseSt === undefined || !sameStat(baseSt, state.baseStat) || walSt === undefined) {
+    return false;
+  }
+  if (state.walStat === undefined) {
+    return state.walParsedOffset === 0;
+  }
+  return walSt.ino === state.walStat.ino && Number(walSt.size) >= state.walParsedOffset;
 }
 
 export async function syncMailboxForWrite(
@@ -441,10 +659,19 @@ export async function syncMailboxForWrite(
 ): Promise<MailboxFileState> {
   const resolvedPath = path.resolve(filePath);
   const walPath = walFilePath(resolvedPath);
+  const archivePath = archiveFilePath(resolvedPath);
   const state = getMailboxCacheState(resolvedPath);
-  const [baseSt, walSt] = await Promise.all([statStamp(resolvedPath), statStamp(walPath)]);
+  const [baseSt, walSt, archiveSt] = await Promise.all([
+    statStamp(resolvedPath),
+    statStamp(walPath),
+    statStamp(archivePath),
+  ]);
 
-  if (sameStat(baseSt, state.baseStat) && sameStat(walSt, state.walStat)) {
+  if (
+    sameStat(baseSt, state.baseStat) &&
+    sameStat(walSt, state.walStat) &&
+    sameStat(archiveSt, state.archiveStat)
+  ) {
     return state;
   }
 
@@ -452,13 +679,122 @@ export async function syncMailboxForWrite(
     const tail = await readWalBytes(walPath, state.walParsedOffset, Number(walSt.size));
     applyTailBuffer(state, tail, codec);
     state.walStat = walSt;
+    state.archiveStat = archiveSt;
     state.mutationVersion += 1;
     return state;
   }
 
-  await loadIntoState(state, resolvedPath, walPath, baseSt, walSt, codec);
+  await loadIntoState(state, resolvedPath, walPath, baseSt, walSt, archiveSt, codec, false);
   state.mutationVersion += 1;
   return state;
+}
+
+async function syncStateRaceSafe(
+  resolvedPath: string,
+  state: MailboxFileState,
+  codec: MailboxCodec,
+  returnIsolatedFallback: boolean,
+): Promise<MailboxFileState | undefined> {
+  const walPath = walFilePath(resolvedPath);
+  const archivePath = archiveFilePath(resolvedPath);
+
+  for (let attempt = 0; attempt < SYNC_RACE_MAX_ATTEMPTS; attempt += 1) {
+    const startVer = state.mutationVersion;
+    const [baseSt, walSt, archiveSt] = await Promise.all([
+      statStamp(resolvedPath),
+      statStamp(walPath),
+      statStamp(archivePath),
+    ]);
+
+    if (
+      sameStat(baseSt, state.baseStat) &&
+      sameStat(walSt, state.walStat) &&
+      sameStat(archiveSt, state.archiveStat)
+    ) {
+      return state;
+    }
+
+    try {
+      if (!state.writeInFlight && state.mutationVersion === startVer) {
+        if (canTailAppend(state, baseSt, walSt)) {
+          const tail = await readWalBytes(walPath, state.walParsedOffset, Number(walSt.size));
+          const afterBase = await statStamp(resolvedPath);
+          if (!sameStat(baseSt, afterBase)) {
+            throw new MailboxConcurrentCompactionError();
+          }
+          if (
+            !state.writeInFlight &&
+            state.mutationVersion === startVer &&
+            sameStat(baseSt, state.baseStat)
+          ) {
+            applyTailBuffer(state, tail, codec);
+            state.walStat = walSt;
+            state.archiveStat = archiveSt;
+            state.mutationVersion += 1;
+            return state;
+          }
+        }
+
+        if (
+          !state.writeInFlight &&
+          sameStat(baseSt, state.baseStat) &&
+          sameStat(walSt, state.walStat) &&
+          sameStat(archiveSt, state.archiveStat)
+        ) {
+          return state;
+        }
+
+        const scratch = createEmptyState();
+        await loadIntoState(scratch, resolvedPath, walPath, baseSt, walSt, archiveSt, codec, true);
+        if (!state.writeInFlight && state.mutationVersion === startVer) {
+          copyStateInto(scratch, state);
+          state.mutationVersion += 1;
+          return state;
+        }
+        if (returnIsolatedFallback) {
+          return scratch;
+        }
+        return undefined;
+      }
+
+      if (
+        !state.writeInFlight &&
+        sameStat(baseSt, state.baseStat) &&
+        sameStat(walSt, state.walStat) &&
+        sameStat(archiveSt, state.archiveStat)
+      ) {
+        return state;
+      }
+
+      if (!returnIsolatedFallback) {
+        return undefined;
+      }
+
+      const isolated = createEmptyState();
+      await loadIntoState(isolated, resolvedPath, walPath, baseSt, walSt, archiveSt, codec, true);
+      return isolated;
+    } catch (error) {
+      if (!isRetryableSyncError(error) || attempt + 1 >= SYNC_RACE_MAX_ATTEMPTS) {
+        throw error;
+      }
+      if (attempt > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 2));
+      }
+    }
+  }
+  return returnIsolatedFallback ? state : undefined;
+}
+
+/**
+ * Performs initial base + WAL synchronization before acquiring `<file>.lock`, so cold CLI
+ * processes finish full parses without holding the lock and only parse `O(tail)` bytes inside
+ * `syncMailboxForWrite`.
+ */
+export async function syncMailboxPreLock(filePath: string, codec: MailboxCodec): Promise<void> {
+  const resolvedPath = path.resolve(filePath);
+  const state = getMailboxCacheState(resolvedPath);
+  if (state.writeInFlight) return;
+  await syncStateRaceSafe(resolvedPath, state, codec, false);
 }
 
 export async function syncMailboxForRead(
@@ -466,54 +802,8 @@ export async function syncMailboxForRead(
   codec: MailboxCodec,
 ): Promise<MailboxFileState> {
   const resolvedPath = path.resolve(filePath);
-  const walPath = walFilePath(resolvedPath);
   const state = getMailboxCacheState(resolvedPath);
-  const startVer = state.mutationVersion;
-  const [baseSt, walSt] = await Promise.all([statStamp(resolvedPath), statStamp(walPath)]);
-
-  if (sameStat(baseSt, state.baseStat) && sameStat(walSt, state.walStat)) {
-    return state;
-  }
-
-  if (!state.writeInFlight && state.mutationVersion === startVer) {
-    if (canTailAppend(state, baseSt, walSt)) {
-      const tail = await readWalBytes(walPath, state.walParsedOffset, Number(walSt.size));
-      if (
-        !state.writeInFlight &&
-        state.mutationVersion === startVer &&
-        sameStat(baseSt, state.baseStat)
-      ) {
-        applyTailBuffer(state, tail, codec);
-        state.walStat = walSt;
-        state.mutationVersion += 1;
-        return state;
-      }
-    }
-
-    if (
-      !state.writeInFlight &&
-      sameStat(baseSt, state.baseStat) &&
-      sameStat(walSt, state.walStat)
-    ) {
-      return state;
-    }
-
-    const scratch = createEmptyState();
-    await loadIntoState(scratch, resolvedPath, walPath, baseSt, walSt, codec);
-    if (!state.writeInFlight && state.mutationVersion === startVer) {
-      copyStateInto(scratch, state);
-      state.mutationVersion += 1;
-      return state;
-    }
-  }
-
-  if (!state.writeInFlight && sameStat(baseSt, state.baseStat) && sameStat(walSt, state.walStat)) {
-    return state;
-  }
-
-  const isolated = createEmptyState();
-  await loadIntoState(isolated, resolvedPath, walPath, baseSt, walSt, codec);
-  return isolated;
+  return (await syncStateRaceSafe(resolvedPath, state, codec, true)) ?? state;
 }
 
 function copyStateInto(src: MailboxFileState, dst: MailboxFileState): void {
@@ -531,26 +821,33 @@ function copyStateInto(src: MailboxFileState, dst: MailboxFileState): void {
   for (const [k, v] of src.sessionActiveIds) dst.sessionActiveIds.set(k, v);
   dst.supersededIds.clear();
   for (const k of src.supersededIds) dst.supersededIds.add(k);
+  dst.walCorruptLines.length = 0;
+  for (const line of src.walCorruptLines) dst.walCorruptLines.push(line);
   dst.baseWalEpoch = src.baseWalEpoch;
   dst.activeWalEpoch = src.activeWalEpoch;
   dst.walEntryCount = src.walEntryCount;
   dst.walParsedOffset = src.walParsedOffset;
   dst.walHasCorruptRecord = src.walHasCorruptRecord;
   dst.walHasTornTail = src.walHasTornTail;
+  dst.archivedDeliveryCount = src.archivedDeliveryCount;
+  dst.archiveBloom = src.archiveBloom;
+  dst.archiveBloomBytes =
+    src.archiveBloomBytes !== undefined ? new Uint8Array(src.archiveBloomBytes) : undefined;
   dst.baseStat = src.baseStat;
   dst.walStat = src.walStat;
+  dst.archiveStat = src.archiveStat;
 }
 
 async function writeBaseJsonAtomic(
   resolvedPath: string,
   sessions: Iterable<AgentMailboxSession>,
   deliveries: Iterable<AgentMailboxDelivery>,
-  walEpoch: string | undefined,
+  metadata: MailboxSnapshotMetadata | undefined,
   codec: MailboxCodec,
 ): Promise<MailboxStatStamp | undefined> {
   await mkdir(path.dirname(resolvedPath), { recursive: true });
   const tmpPath = `${resolvedPath}.${process.pid}.${createId("agent_mailbox_store_tmp")}.tmp`;
-  const payload = codec.encodeSnapshot(Array.from(sessions), Array.from(deliveries), walEpoch);
+  const payload = codec.encodeSnapshot(Array.from(sessions), Array.from(deliveries), metadata);
   await writeFile(tmpPath, `${JSON.stringify(payload)}\n`, "utf8");
   await rename(tmpPath, resolvedPath);
   return statStamp(resolvedPath);
@@ -584,6 +881,109 @@ function applyMutationsToState(
   for (const d of mutatedDeliveries) upsertDeliveryInState(state, d);
 }
 
+function replaceActiveDeliveriesInState(
+  state: MailboxFileState,
+  activeDeliveries: readonly AgentMailboxDelivery[],
+  nextSessionMaxSeq: ReadonlyMap<string, number>,
+  nextSupersededActiveIds: ReadonlySet<string>,
+): void {
+  state.deliveries.clear();
+  state.sessionDeliveries.clear();
+  state.sessionMaxSeq.clear();
+  state.activeIds.clear();
+  state.sessionActiveIds.clear();
+  state.supersededIds.clear();
+  for (const [sessionId, seq] of nextSessionMaxSeq) {
+    state.sessionMaxSeq.set(sessionId, seq);
+  }
+  for (const id of nextSupersededActiveIds) {
+    state.supersededIds.add(id);
+  }
+  for (const delivery of activeDeliveries) {
+    upsertDeliveryInState(state, delivery);
+  }
+}
+
+async function seedBloomBytesFromArchive(
+  archivePath: string,
+  state: MailboxFileState,
+): Promise<{ readonly bytes: Uint8Array; readonly count: number }> {
+  const bytes = new Uint8Array(ARCHIVE_BLOOM_BYTES);
+  let count = 0;
+  try {
+    const rawText = await readFile(archivePath, "utf8");
+    const seen = new Set<string>();
+    for (const line of rawText.split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) continue;
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (!isPlainRecord(parsed)) continue;
+        const id = ownField(parsed, "id");
+        if (typeof id === "string" && id.length > 0 && !seen.has(id)) {
+          seen.add(id);
+          addIdToBloom(bytes, ARCHIVE_BLOOM_HASHES, id);
+          count += 1;
+        }
+      } catch {
+        // Skip corrupt lines while indexing valid archived delivery IDs.
+      }
+    }
+  } catch (error) {
+    if (!isMissingError(error)) throw error;
+  }
+  return {
+    bytes,
+    count: Math.max(state.archivedDeliveryCount, count),
+  };
+}
+
+async function appendJsonlLines(targetPath: string, records: readonly unknown[]): Promise<void> {
+  if (records.length === 0) return;
+  const payload = `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
+  const data = withJsonlAppendBoundarySync(targetPath, Buffer.from(payload, "utf8"));
+  await appendFile(targetPath, data, { mode: 0o666 });
+}
+
+async function quarantineCorruptWalTail(
+  resolvedPath: string,
+  walPath: string,
+  state: MailboxFileState,
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const entries: Record<string, unknown>[] = [];
+  for (const rawLine of state.walCorruptLines) {
+    entries.push({
+      quarantinedAt: nowIso,
+      baseWalEpoch: state.baseWalEpoch ?? null,
+      activeWalEpoch: state.activeWalEpoch ?? null,
+      reason: "corrupt_record",
+      rawLine,
+      rawBase64: Buffer.from(rawLine, "utf8").toString("base64"),
+    });
+  }
+  const currentWalSt = await statStamp(walPath);
+  if (currentWalSt !== undefined && Number(currentWalSt.size) > state.walParsedOffset) {
+    const tornBytes = await readWalBytes(walPath, state.walParsedOffset, Number(currentWalSt.size));
+    if (tornBytes.length > 0) {
+      entries.push({
+        quarantinedAt: nowIso,
+        baseWalEpoch: state.baseWalEpoch ?? null,
+        activeWalEpoch: state.activeWalEpoch ?? null,
+        reason: "torn_tail",
+        byteOffset: state.walParsedOffset,
+        byteLength: tornBytes.length,
+        rawLine: tornBytes.toString("utf8"),
+        rawBase64: tornBytes.toString("base64"),
+      });
+    }
+  }
+  if (entries.length > 0) {
+    await mkdir(path.dirname(resolvedPath), { recursive: true });
+    await appendJsonlLines(quarantineFilePath(resolvedPath), entries);
+  }
+}
+
 export async function persistMailboxMutations(
   filePath: string,
   state: MailboxFileState,
@@ -592,13 +992,33 @@ export async function persistMailboxMutations(
 ): Promise<void> {
   const resolvedPath = path.resolve(filePath);
   const walPath = walFilePath(resolvedPath);
+  const archivePath = archiveFilePath(resolvedPath);
   const mutatedSessions = mutations.sessions ?? [];
   const sessionTouches = mutations.sessionTouches ?? [];
   const mutatedDeliveries = mutations.deliveries ?? [];
 
   let projectedDeliveries = state.deliveries.size;
+  let projectedActive = state.activeIds.size;
+  let projectedTerminal = state.deliveries.size - state.activeIds.size;
   for (const d of mutatedDeliveries) {
-    if (!state.deliveries.has(d.id)) projectedDeliveries += 1;
+    const existing = state.deliveries.get(d.id);
+    const nextActive = isActiveDeliveryStatus(d.status);
+    if (existing === undefined) {
+      projectedDeliveries += 1;
+      if (nextActive) projectedActive += 1;
+      else projectedTerminal += 1;
+    } else {
+      const prevActive = isActiveDeliveryStatus(existing.status);
+      if (prevActive !== nextActive) {
+        if (nextActive) {
+          projectedActive += 1;
+          projectedTerminal -= 1;
+        } else {
+          projectedActive -= 1;
+          projectedTerminal += 1;
+        }
+      }
+    }
   }
 
   try {
@@ -606,6 +1026,7 @@ export async function persistMailboxMutations(
     if (
       state.walStat !== undefined &&
       !state.walHasTornTail &&
+      !state.walHasCorruptRecord &&
       state.walEntryCount === 0 &&
       state.activeWalEpoch === undefined
     ) {
@@ -614,10 +1035,13 @@ export async function persistMailboxMutations(
       state.walParsedOffset = 0;
     }
 
+    const hasArchive = state.archivedDeliveryCount > 0 || state.archiveStat !== undefined;
     const useInlineBase =
+      !hasArchive &&
       projectedDeliveries <= INLINE_JSON_DELIVERY_LIMIT &&
       state.walStat === undefined &&
-      !state.walHasTornTail;
+      !state.walHasTornTail &&
+      !state.walHasCorruptRecord;
     if (useInlineBase) {
       const mergedSessions = mergeSessionsForSnapshot(state, mutatedSessions, sessionTouches);
       const mergedDeliveries = new Map(state.deliveries);
@@ -636,28 +1060,122 @@ export async function persistMailboxMutations(
       return;
     }
 
-    const compactThreshold = Math.max(WAL_COMPACT_MIN_ENTRIES, projectedDeliveries * 2);
-    if (state.walHasTornTail || state.walEntryCount >= compactThreshold) {
+    const compactThreshold = Math.max(WAL_COMPACT_MIN_ENTRIES, projectedActive * 2);
+    const shouldCompact =
+      state.walHasCorruptRecord ||
+      state.walHasTornTail ||
+      state.walEntryCount >= compactThreshold ||
+      (state.walEntryCount >= WAL_COMPACT_MIN_ENTRIES &&
+        projectedTerminal >= WAL_COMPACT_ARCHIVE_MIN_ENTRIES);
+    if (shouldCompact) {
       const mergedSessions = mergeSessionsForSnapshot(state, mutatedSessions, sessionTouches);
       const mergedDeliveries = new Map(state.deliveries);
       for (const d of mutatedDeliveries) mergedDeliveries.set(d.id, d);
+
+      const nextSessionMaxSeq = new Map(state.sessionMaxSeq);
+      const activeDeliveries: AgentMailboxDelivery[] = [];
+      const activeIdSet = new Set<string>();
+      const terminalDeliveries: AgentMailboxDelivery[] = [];
+      const allSuperseded = new Set(state.supersededIds);
+
+      for (const delivery of mergedDeliveries.values()) {
+        const prevSeq = nextSessionMaxSeq.get(delivery.sessionId) ?? 0;
+        if (delivery.sequence > prevSeq) {
+          nextSessionMaxSeq.set(delivery.sessionId, delivery.sequence);
+        }
+        const supersededId = recoverySupersededId(mergedDeliveries, delivery);
+        if (supersededId !== undefined) {
+          allSuperseded.add(supersededId);
+        }
+        if (isActiveDeliveryStatus(delivery.status)) {
+          activeDeliveries.push(delivery);
+          activeIdSet.add(delivery.id);
+        } else {
+          terminalDeliveries.push(delivery);
+        }
+      }
+
+      const nextSupersededActiveSet = new Set<string>();
+      for (const supersededId of allSuperseded) {
+        if (activeIdSet.has(supersededId)) {
+          nextSupersededActiveSet.add(supersededId);
+        }
+      }
+      const nextSupersededActiveIds = Array.from(nextSupersededActiveSet).sort();
+
+      let nextArchivedCount = state.archivedDeliveryCount;
+      let nextBloom = state.archiveBloom;
+      let nextBloomBytes = ensureBloomBytes(state);
+      let nextArchiveStat = state.archiveStat;
+
+      await mkdir(path.dirname(resolvedPath), { recursive: true });
+
+      if (terminalDeliveries.length > 0) {
+        terminalDeliveries.sort(compareDeliveryOrder);
+        if (nextBloomBytes === undefined) {
+          if (hasArchive) {
+            const seeded = await seedBloomBytesFromArchive(archivePath, state);
+            nextBloomBytes = seeded.bytes;
+            nextArchivedCount = seeded.count;
+          } else {
+            nextBloomBytes = new Uint8Array(ARCHIVE_BLOOM_BYTES);
+          }
+        }
+        for (const delivery of terminalDeliveries) {
+          addIdToBloom(nextBloomBytes, ARCHIVE_BLOOM_HASHES, delivery.id);
+        }
+        nextArchivedCount += terminalDeliveries.length;
+        nextBloom = {
+          bits: Buffer.from(nextBloomBytes).toString("base64"),
+          hashes: ARCHIVE_BLOOM_HASHES,
+          count: nextArchivedCount,
+        };
+        await appendJsonlLines(archivePath, terminalDeliveries.map(codec.deliveryToJson));
+        nextArchiveStat = await statStamp(archivePath);
+      }
+
+      if (state.walHasCorruptRecord || state.walHasTornTail) {
+        await quarantineCorruptWalTail(resolvedPath, walPath, state);
+      }
+
       const compactedEpoch = state.activeWalEpoch ?? randomUUID();
+      const snapshotMeta: MailboxSnapshotMetadata = {
+        walEpoch: compactedEpoch,
+        sessionMaxSeq: Object.fromEntries(nextSessionMaxSeq),
+        archivedDeliveryCount: nextArchivedCount,
+        ...(nextBloom !== undefined ? { archivedIdBloom: nextBloom } : {}),
+        ...(nextSupersededActiveIds.length > 0 ? { supersededIds: nextSupersededActiveIds } : {}),
+      };
       const nextBaseStat = await writeBaseJsonAtomic(
         resolvedPath,
         mergedSessions.values(),
-        mergedDeliveries.values(),
-        compactedEpoch,
+        activeDeliveries,
+        snapshotMeta,
         codec,
       );
       await rm(walPath, { force: true });
-      applyMutationsToState(state, mutatedSessions, sessionTouches, mutatedDeliveries);
+
+      for (const s of mergedSessions.values()) {
+        upsertSessionInState(state, s);
+      }
+      replaceActiveDeliveriesInState(
+        state,
+        activeDeliveries,
+        nextSessionMaxSeq,
+        nextSupersededActiveSet,
+      );
       state.baseWalEpoch = compactedEpoch;
       state.baseStat = nextBaseStat;
+      state.archiveStat = nextArchiveStat;
+      state.archivedDeliveryCount = nextArchivedCount;
+      state.archiveBloom = nextBloom;
+      state.archiveBloomBytes = nextBloomBytes;
       state.activeWalEpoch = undefined;
       state.walEntryCount = 0;
       state.walParsedOffset = 0;
       state.walHasCorruptRecord = false;
       state.walHasTornTail = false;
+      state.walCorruptLines.length = 0;
       state.walStat = undefined;
       state.mutationVersion += 1;
       return;
@@ -695,8 +1213,104 @@ export async function persistMailboxMutations(
   } catch (error) {
     state.baseStat = undefined;
     state.walStat = undefined;
+    state.archiveStat = undefined;
     throw error;
   }
+}
+
+export function hasArchiveData(state: MailboxFileState): boolean {
+  return state.archivedDeliveryCount > 0 || state.archiveStat !== undefined;
+}
+
+export function mayContainArchivedDelivery(state: MailboxFileState, deliveryId: string): boolean {
+  if (!hasArchiveData(state)) return false;
+  const bloomBytes = ensureBloomBytes(state);
+  if (bloomBytes !== undefined && state.archiveBloom !== undefined) {
+    return testBloomBytes(bloomBytes, state.archiveBloom.hashes, deliveryId);
+  }
+  return true;
+}
+
+export function shouldConsultArchiveForFilter(
+  state: MailboxFileState,
+  filter?: AgentMailboxDeliveryFilter,
+): boolean {
+  if (!hasArchiveData(state)) return false;
+  if (filter === undefined) return true;
+  if (ownField(filter, "availableOnly") === true) return false;
+  const statusSingle = ownField(filter, "status");
+  const statusList = ownField(filter, "statuses");
+  const statuses: AgentMailboxDelivery["status"][] = [];
+  if (statusList !== undefined) {
+    for (const item of statusList) statuses.push(item);
+  }
+  if (statusSingle !== undefined) {
+    statuses.push(statusSingle);
+  }
+  if (statuses.length > 0 && statuses.every(isActiveDeliveryStatus)) {
+    return false;
+  }
+  return true;
+}
+
+export async function findArchivedDeliveryInStore(
+  filePath: string,
+  deliveryId: string,
+  codec: MailboxCodec,
+): Promise<AgentMailboxDelivery | undefined> {
+  const archivePath = archiveFilePath(path.resolve(filePath));
+  let rawText: string;
+  try {
+    rawText = await readFile(archivePath, "utf8");
+  } catch (error) {
+    if (isMissingError(error)) return undefined;
+    throw error;
+  }
+  const lines = rawText.split("\n");
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const trimmed = lines[index]!.trim();
+    if (trimmed.length === 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed) as unknown;
+    } catch {
+      continue;
+    }
+    if (!isPlainRecord(parsed) || ownField(parsed, "id") !== deliveryId) continue;
+    if (!codec.isDelivery(parsed)) continue;
+    return codec.normalizeDelivery(parsed);
+  }
+  return undefined;
+}
+
+export async function readArchivedDeliveriesForStore(
+  filePath: string,
+  codec: MailboxCodec,
+  sessionId?: string,
+): Promise<AgentMailboxDelivery[]> {
+  const archivePath = archiveFilePath(path.resolve(filePath));
+  let rawText: string;
+  try {
+    rawText = await readFile(archivePath, "utf8");
+  } catch (error) {
+    if (isMissingError(error)) return [];
+    throw error;
+  }
+  const byId = new Map<string, AgentMailboxDelivery>();
+  for (const line of rawText.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed) as unknown;
+    } catch {
+      continue;
+    }
+    if (!codec.isDelivery(parsed)) continue;
+    if (sessionId !== undefined && parsed.sessionId !== sessionId) continue;
+    byId.set(parsed.id, parsed);
+  }
+  return Array.from(byId.values());
 }
 
 export function sessionDeliveriesFromState(
@@ -734,6 +1348,7 @@ export function claimNextFromMailboxState(
   claimer: AgentReference | AgentEndpoint,
   options: AgentMailboxClaimOptions,
   codec: MailboxCodec,
+  authorizeClaim: MailboxClaimAuthorizer,
 ): {
   readonly claimed: AgentMailboxDelivery | undefined;
   readonly changed: readonly AgentMailboxDelivery[];
@@ -804,6 +1419,9 @@ export function claimNextFromMailboxState(
   // Fast path: avoid O(N log N) sorting and filter copies when the earliest matching delivery can be claimed directly.
   if (best !== undefined && limitFilter === undefined && statusList === undefined) {
     const bestSession = state.sessions.get(best.sessionId);
+    if (bestSession !== undefined) {
+      authorizeClaim(bestSession, best.message.to.id, claimer.id, options.caller);
+    }
     if (!codec.isAttemptsExhausted(bestSession, best)) {
       const claimed = codec.claimDelivery(
         best,
@@ -818,6 +1436,9 @@ export function claimNextFromMailboxState(
   const changed: AgentMailboxDelivery[] = [];
   for (const candidate of candidates) {
     const session = state.sessions.get(candidate.sessionId);
+    if (session !== undefined) {
+      authorizeClaim(session, candidate.message.to.id, claimer.id, options.caller);
+    }
     if (codec.isAttemptsExhausted(session, candidate)) {
       changed.push(codec.deadLetterDelivery(candidate, session!.policy!.maxDeliveryAttempts!, now));
       continue;

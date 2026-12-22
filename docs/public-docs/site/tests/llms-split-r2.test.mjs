@@ -1,5 +1,5 @@
 /**
- * The llms tree on a large site (OME-1010 round 2): section indexes cut into documented parts
+ * The llms tree on a large site (round 2): section indexes cut into documented parts
  * with every lead whole, a page-to-part map for the full text, and llms.txt sized by sections
  * (not pages), so adding pages grows only their section's index.
  *

@@ -1,5 +1,5 @@
 /**
- * OME-989 S7: after `/compact`, a resumed chat counts turns as the user sees them and `/history`
+ * S7: after `/compact`, a resumed chat counts turns as the user sees them and `/history`
  * pairs each reply with its own question. The summary row a fold writes is labelled as a summary
  * that covers the turns it folded, not as a turn.
  *
@@ -36,7 +36,7 @@ class ReplyProvider implements ModelProvider {
   private reply(request: ModelRequest): string {
     const text = lastUserText(request);
     if (text.startsWith("Summarize the conversation so far")) return "synthetic summary of q1 and q2";
-    // q1 and q2 carry long answers so the fold of turns 1–2 shrinks the transcript (OME-1135 S5 keeps the turns otherwise).
+    // q1 and q2 carry long answers so the fold of turns 1–2 shrinks the transcript (S5 keeps the turns otherwise).
     if (/^q[12]$/u.test(text)) return `answer ${text.slice(1)} ${"synthetic detail from the earlier turn ".repeat(12)}`;
     return /^q\d$/u.test(text) ? `answer ${text.slice(1)}` : "ok";
   }
@@ -109,7 +109,7 @@ const EXPECTED_ROWS = [
   "5. assistant (turn 4): answer 4"
 ];
 
-describe("OME-989 S7: resume count and /history pairing after /compact", () => {
+describe("S7: resume count and /history pairing after /compact", () => {
   it("--continue says 2 turns restored, 2 summarized for a 4-turn session folded once", async () => {
     const store = new InMemoryDurableRunStore();
     await run(["--session", "s7-fold"], store, FOUR_TURNS_THEN_FOLD);
@@ -200,7 +200,7 @@ describe("OME-989 S7: resume count and /history pairing after /compact", () => {
   }, 120_000);
 });
 
-describe("OME-989 S7: other surfaces after /compact", () => {
+describe("S7: other surfaces after /compact", () => {
   it("/history search matches the summary text, not its hidden header", async () => {
     const store = new InMemoryDurableRunStore();
     const live = await run(["--session", "s7-fold"], store, [...FOUR_TURNS_THEN_FOLD, "/history reference only --json", "/history synthetic summary --json"]);

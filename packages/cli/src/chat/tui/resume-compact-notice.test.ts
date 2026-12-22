@@ -1,6 +1,6 @@
 /**
- * OME-1102: the full-screen TUI's resume notice counts turns the way `--no-tui` and `/history` do
- * (transcript-turns.ts, OME-989 S7). A 4-turn chat folded once by `/compact` and then resumed said
+ * the full-screen TUI's resume notice counts turns the way `--no-tui` and `/history` do
+ * (transcript-turns.ts, S7). A 4-turn chat folded once by `/compact` and then resumed said
  * "5 messages restored." (the summary line plus two questions and two replies); the line-mode resume
  * says "2 turns restored, 2 summarized".
  *
@@ -9,7 +9,7 @@
  * store, with a synthetic provider that answers `qN` with `answer N`.
  *
  * The restored summary is a summary row (`summary (turns 1–2)`, a muted system block holding the
- * decoded summary text; its raw text is the stored text, OME-1135), not a user turn: in the resume repaint, in the
+ * decoded summary text; its raw text is the stored text), not a user turn: in the resume repaint, in the
  * picker reload (`loadSessionTranscript`) and in the transcript pager built from it.
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -42,7 +42,7 @@ class ReplyProvider implements ModelProvider {
   private reply(request: ModelRequest): string {
     const text = lastUserText(request);
     if (text.startsWith("Summarize the conversation so far")) return "synthetic summary of q1 and q2";
-    // q1 and q2 carry long answers so the fold of turns 1–2 shrinks the transcript (OME-1135 S5 keeps the turns otherwise).
+    // q1 and q2 carry long answers so the fold of turns 1–2 shrinks the transcript (S5 keeps the turns otherwise).
     if (/^q[12]$/u.test(text)) return `answer ${text.slice(1)} ${"synthetic detail from the earlier turn ".repeat(12)}`;
     return /^q\d+$/u.test(text) ? `answer ${text.slice(1)}` : "ok";
   }
@@ -145,8 +145,8 @@ async function storedSummaryText(store: InMemoryDurableRunStore): Promise<string
 
 const isSummaryText = (text: string): boolean => text.includes(COMPACT_SUMMARY_HEADER);
 
-describe("OME-1102: the restored /compact summary is a summary row, not a user turn", () => {
-  it("the resume repaint shows summary (turns 1–2) with the decoded summary text (OME-1135)", async () => {
+describe("the restored /compact summary is a summary row, not a user turn", () => {
+  it("the resume repaint shows summary (turns 1–2) with the decoded summary text", async () => {
     const store = new InMemoryDurableRunStore();
     await seedSession(store, "s1102-row", true);
     const stored = await storedSummaryText(store);
@@ -190,7 +190,7 @@ describe("OME-1102: the restored /compact summary is a summary row, not a user t
   }, 120_000);
 });
 
-describe("OME-1102: the TUI resume notice counts turns after /compact", () => {
+describe("the TUI resume notice counts turns after /compact", () => {
   it("a 4-turn chat folded by /compact resumes with 2 turns restored, 2 summarized", async () => {
     const store = new InMemoryDurableRunStore();
     await seedSession(store, "s1102-fold", true);
@@ -241,7 +241,7 @@ describe("OME-1102: the TUI resume notice counts turns after /compact", () => {
     const store = new InMemoryDurableRunStore();
     await seedSession(store, "s1102-long", false, 11);
     const { notice } = await resumeNotice(store, "s1102-long");
-    // OME-1135 S5 brief: "/compact, its receipt line and the resume line count TURNS ... not messages, in human output".
+    // S5 brief: "/compact, its receipt line and the resume line count TURNS ... not messages, in human output".
     expect(notice).toBe("↺ resumed s1102-long — 11 turns restored; showing the last 10 of 11 turns; /history has all of them.");
   }, 180_000);
 });

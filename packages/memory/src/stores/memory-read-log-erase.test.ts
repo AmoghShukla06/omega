@@ -53,7 +53,7 @@ async function openFile(): Promise<{ store: Store; sidecar: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), "omega-readlog-erase-"));
   dirs.push(dir);
   const file = path.join(dir, "memory.json");
-  return { store: new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* OME-1037 (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ }) as unknown as Store, sidecar: `${file}.reads.jsonl` };
+  return { store: new FileMemoryStore(file, { embedder: null, selector: null, encryption: false /* (fi-security ruling 12-01): "on an encrypted store the read log is OFF by default"; this cell tests the read-log sidecar, so the store is clear */ }) as unknown as Store, sidecar: `${file}.reads.jsonl` };
 }
 
 async function seeded(): Promise<{ store: Store; sidecar: string; keep: string; gone: string }> {

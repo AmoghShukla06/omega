@@ -14,6 +14,7 @@ import {
   getRemoteAgentMailboxSnapshot,
   type OmegaCliServerAuth
 } from "./omega-server-client.js";
+import { acknowledgeMailboxWithLockRetry } from "./agent-mailbox-ack-retry.js";
 
 export type CodeWorkerMailboxTransport =
   | { readonly kind: "file"; readonly mailboxStorePath: string }
@@ -57,9 +58,11 @@ export async function acknowledgeCodeWorkerMailboxDelivery(
   if (transport.kind === "server") {
     return acknowledgeRemoteAgentMailboxDelivery(transport.serverUrl, transport.auth, deliveryId, toJsonObject(acknowledgement));
   }
-  return new FileAgentMailboxStore(transport.mailboxStorePath).acknowledgeDelivery(
-    deliveryId,
-    acknowledgement
+  return acknowledgeMailboxWithLockRetry(() =>
+    new FileAgentMailboxStore(transport.mailboxStorePath).acknowledgeDelivery(
+      deliveryId,
+      acknowledgement
+    )
   );
 }
 

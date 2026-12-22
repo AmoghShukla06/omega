@@ -37,7 +37,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   // T1 FIX2 (org-less ordinary callers fail closed): re-pinned to the value E2B t1digest5 received.
   listIdentityProxy: "fa4b72638f3a343a8592cd607aecd03f76909a90654d9cf2e3de5cc0d0d06cb3",
   tenantViewDeleteProxy: "58ee02553d391ad53c7bd6757609f394b04c802aaceebdc5c3704f06fe7aa49e",
-  // OME-963 round 5 (NAMES-1/2/3 ingest snapshot): a Proxy document, binding or provenance is refused (snapshot-proxy);
+  // round 5 (NAMES-1/2/3 ingest snapshot): a Proxy document, binding or provenance is refused (snapshot-proxy);
   // re-pinned to the value the snapshot commit received. The class, base and mixed shapes (`ingestion`) read as before.
   // Round 6 (SNAP-2): ingestMemoryDocument takes the snapshot before it validates, so a Proxy document with no binding
   // or provenance is refused as snapshot-proxy where it was refused as an invalid document; re-pinned once more.

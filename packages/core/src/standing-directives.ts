@@ -1,14 +1,14 @@
 /**
- * Standing directives (OME-1349): a user turn that states a standing rule or preference, tagged at write
+ * Standing directives: a user turn that states a standing rule or preference, tagged at write
  * time (runtime option `standingDirectives`), and the opt-in pack section that shows the owner's own live
  * directives (assembly option `standingDirectivesSection`).
  *
  * Security properties, each held by code in this file:
  *  - only a user-role turn is tagged (`markStandingDirective` takes the role from the runtime's write path);
  *  - the runtime tags a turn only when the host marked the run input as typed by the run owner, the run read no
- *    flagged tool result and the run was not started inside another run (OME-1368, runtime.ts `standingDirectiveTurnAdmitted`);
+ *    flagged tool result and the run was not started inside another run (runtime.ts `standingDirectiveTurnAdmitted`);
  *  - a turn of more than STANDING_DIRECTIVE_MAX_TURN_CHARS characters is not classified, and a section row quotes at
- *    most STANDING_DIRECTIVE_ROW_MAX_CHARS characters of the stored text (OME-1368);
+ *    most STANDING_DIRECTIVE_ROW_MAX_CHARS characters of the stored text;
  *  - tagging reads the record the write gate returned, so the stored and shown text is the screened text;
  *  - the section lists only records whose owner, organization and workspace equal the run's own ids
  *    (`standingDirectiveRecordsFor`), and needs a run that names a user;
@@ -53,7 +53,7 @@ const NEGATED_STOP = /\b(?:never|don't|don’t|do not)\s+stop\b/iu;
 /** "directive" for a standing rule or preference, "retraction" for a turn that withdraws one, else undefined. */
 export function classifyStandingDirective(text: string): "directive" | "retraction" | undefined {
   const sentence = text.trim();
-  if (sentence.length === 0 || standingDirectiveCharacters(text) > STANDING_DIRECTIVE_MAX_TURN_CHARS) return undefined; // OME-1368: a longer turn (a pasted text) is not classified
+  if (sentence.length === 0 || standingDirectiveCharacters(text) > STANDING_DIRECTIVE_MAX_TURN_CHARS) return undefined; // a longer turn (a pasted text) is not classified
   // A retraction phrased with a forward cue ("stop adding emojis going forward") is itself a new standing rule.
   // "Please don't stop citing sources" asks for the behaviour to continue: a directive, not a retraction.
   if (RETRACTION_CUE.test(sentence) && !FORWARD_CUE.test(sentence) && !NEGATED_STOP.test(sentence)) return "retraction";
@@ -224,17 +224,34 @@ export function renderStandingDirectivesSection(
   return rows.length === 0 ? undefined : [STANDING_DIRECTIVES_HEADER, ...rows].join("\n");
 }
 
+const STANDING_DIRECTIVE_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
 /** Lists this owner's directive records in each scope the agent recalls, as the run's own identity. */
 export async function listStandingDirectiveRecords(
-  memory: Pick<MemoryStore, "list">, scopes: readonly MemoryRecord["scope"][], identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
+  memory: Pick<MemoryStore, "list">,
+  scopes: readonly MemoryRecord["scope"][],
+  identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
 ): Promise<MemoryRecord[]> {
-  const listed = await Promise.all(scopes.map((scope) => memory.list(scope, { identity })));
+  const findLive = (memory as unknown as Record<symbol, unknown>)[STANDING_DIRECTIVE_FIND_LIVE_SYMBOL];
+  const listed = await Promise.all(
+    scopes.map(async (scope) => {
+      if (typeof findLive === "function") {
+        return await (
+          findLive as (q: {
+            readonly scope: MemoryRecord["scope"];
+            readonly identity: typeof identity;
+          }) => Promise<MemoryRecord[]>
+        ).call(memory, { scope, identity });
+      }
+      return await memory.list(scope, { identity });
+    })
+  );
   const seen = new Set<string>();
   return standingDirectiveRecordsFor(listed.flat().filter((record) => !seen.has(record.id) && (seen.add(record.id), true)), identity);
 }
 
 // ---------------------------------------------------------------------------
-// OME-1368: the size gates on a standing directive
+// the size gates on a standing directive
 // ---------------------------------------------------------------------------
 
 /** The longest user turn, in characters (Unicode code points), that is classified as a standing directive or retraction. */

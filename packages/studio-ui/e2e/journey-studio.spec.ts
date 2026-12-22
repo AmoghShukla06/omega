@@ -1,4 +1,4 @@
-// JOURNEY-STUDIO (OME-40): the whole path a new user takes in Studio, end to end in Chromium against the BUILT omega dev,
+// JOURNEY-STUDIO: the whole path a new user takes in Studio, end to end in Chromium against the BUILT omega dev,
 // keyless and loopback only, at 1440 and at 390 (a phone, touch):
 //   1. Home: an empty folder offers Start from a sample; a new agent made with `omega init --model echo` (the offline
 //      echo model) shows on Home as an agent card

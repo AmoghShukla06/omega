@@ -6,7 +6,7 @@ import { POST, PRE, SEPARATORS, ZWSP, screensRefuse, splitJwtText } from "./inge
 import type { MemoryChunk, MemoryDocument } from "./types.js";
 
 /**
- * OME-963 round 5 (fi-security ca58011a): the N-1 class (the join and the token widening read a separator by ONE rule,
+ * round 5 (fi-security ca58011a): the N-1 class (the join and the token widening read a separator by ONE rule,
  * separatorJoins) and N1W-2 (the widening reads a token run as far as a join from `eyJ` reads, JWT_WINDOW_MAX). Each RED
  * refuses the whole call with nothing stored. Synthetic test keys only, built by concatenation.
  */

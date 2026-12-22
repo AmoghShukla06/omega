@@ -193,7 +193,7 @@ describe("a running chat reply's asks", () => {
   });
 });
 
-describe("OME-72 step 4: a timed-out ask a later call collected reads collected while the run still runs", () => {
+describe("step 4: a timed-out ask a later call collected reads collected while the run still runs", () => {
   const OPEN = outcome({ status: "timed_out", code: "ask_timeout", runId: null, open: true });
   const COLLECT_ARGS = { askId: "ask_1", timeoutMs: 20000 };
 
@@ -242,7 +242,7 @@ describe("OME-72 step 4: a timed-out ask a later call collected reads collected 
   });
 });
 
-describe("OME-72 step 5: the running turn's line once the open ask was collected and the limit was reached", () => {
+describe("step 5: the running turn's line once the open ask was collected and the limit was reached", () => {
   it("step 5: reads Trip Planner is working on it · no asks open · 2 of 2 asks sent (limit reached)", async () => {
     const WAIT2 = { askWait: { timeoutMs: 3000, limit: 2 } };
     const payroll = { agent: "payroll", request: "Allowance?" };
@@ -270,7 +270,7 @@ describe("OME-72 step 5: the running turn's line once the open ask was collected
   });
 });
 
-describe("OME-72 step 2: an answered ask's answer shows under its row", () => {
+describe("step 2: an answered ask's answer shows under its row", () => {
   const SEAT = "An aisle seat on the 7:40 train from Porto to Lisbon. I have no note of a return train.";
   const LONG = "Rowan Vale's last Lisbon trip was Tuesday 12 to Friday 15 May 2026:\n  3 nights at Hotel Aurora. " + "x".repeat(200);
   const LONG_LINE = LONG.replace(/\s+/g, " ");
@@ -317,7 +317,7 @@ describe("OME-72 step 2: an answered ask's answer shows under its row", () => {
   });
 });
 
-describe("OME-72 steps 2, 3 and 4: each ask row says which ask it is, why a refusal was not sent, and what an open timeout means", () => {
+describe("steps 2, 3 and 4: each ask row says which ask it is, why a refusal was not sent, and what an open timeout means", () => {
   const WAIT2 = { askWait: { timeoutMs: 3000, limit: 2 } };
   const payroll = { agent: "payroll", request: "What is Rowan Vale's travel allowance?" };
   const SEAT = "An aisle seat on the 7:40 train from Porto to Lisbon.";

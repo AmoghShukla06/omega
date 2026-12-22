@@ -45,6 +45,12 @@ function textOf(message: { content?: unknown }): string {
   return Array.isArray(message.content) ? message.content.map((part: { text?: unknown }) => (typeof part?.text === "string" ? part.text : "")).join(" ") : "";
 }
 
+function isInlineReminderMessage(message: { role?: string; content?: unknown }): boolean {
+  if (message.role !== "user") return false;
+  const text = textOf(message).trim();
+  return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+}
+
 /** Start the scripted model; `answer` decides each reply (`events` gets "writer", "diagnose" or "agent:<reply>"). */
 export async function startScriptedModel(answer: (request: ScriptedRequest) => ScriptedReply, events: string[] = []): Promise<ScriptedModel> {
   const log: { request: ScriptedRequest; reply: ScriptedReply }[] = [];
@@ -56,9 +62,9 @@ export async function startScriptedModel(answer: (request: ScriptedRequest) => S
       let parsed: { messages?: { role?: string; content?: unknown; tool_calls?: { function?: { name?: string } }[] }[]; tools?: { function?: { name?: string } }[]; stream?: boolean } = {};
       try { parsed = JSON.parse(body); } catch { /* an empty body reads as no messages */ }
       const messages = parsed.messages ?? [];
-      const users = messages.filter((m) => m.role === "user");
+      const users = messages.filter((m) => m.role === "user" && !isInlineReminderMessage(m));
       const callsSinceUser: string[] = [];
-      for (let k = messages.length - 1; k >= 0 && messages[k]!.role !== "user"; k -= 1) {
+      for (let k = messages.length - 1; k >= 0 && !(messages[k]!.role === "user" && !isInlineReminderMessage(messages[k]!)); k -= 1) {
         for (const tc of [...(messages[k]!.tool_calls ?? [])].reverse()) callsSinceUser.unshift(tc.function?.name ?? "");
       }
       const request: ScriptedRequest = {

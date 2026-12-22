@@ -49,7 +49,7 @@ function write(dir: string, folder: string, text: string): void {
   writeFileSync(path.join(dir, folder, "SKILL.md"), text);
 }
 
-/** The operator trusted this folder: OME-1015 runs a folder with no decision reduced, and that withholds its project skill folders. */
+/** The operator trusted this folder: runs a folder with no decision reduced, and that withholds its project skill folders. */
 function trusted(box: Sandbox): void {
   recordDirectoryTrustDecision({ workspaceRoot: box.project, decision: "trusted", sessionId: "test", env: box.env });
 }

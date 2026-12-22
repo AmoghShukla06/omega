@@ -50,8 +50,8 @@ export interface StudioReadContext {
    * 200 (a {@link RemoteStatusError}), a redirect, or more than 1 MiB.
    */
   get(path: string, query?: Readonly<Record<string, string>>, options?: { readonly errorRunHint?: boolean }): Promise<unknown>;
-  /** POST a JSON body that only reads, such as a listing, to a path under `/studio/v1`; sent once and refused like `get`. */
-  post(path: string, body: unknown): Promise<unknown>;
+  /** POST a JSON body to a path under `/studio/v1`; sent once and refused like `get` (pass `acceptStatus: 201` for creates). */
+  post(path: string, body: unknown, options?: { readonly acceptStatus?: number; readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
   /**
    * POST a JSON body that changes something, such as a decision, to a path under `/studio/v1`, asking for the server's
    * background answer (`prefer: respond-async`): sent once and never retried. 200 and 202 are accepted; any other status
@@ -61,9 +61,11 @@ export interface StudioReadContext {
   /** Text masked (the bearer too) and made printable first, then cut to `max` characters with an ellipsis: a field of a line. */
   clip(text: string, max: number): string;
   /** PUT a JSON body to a path under `/studio/v1`; sent once, and only a 200 answer is accepted. */
-  put(path: string, body: unknown): Promise<unknown>;
-  /** DELETE a path under `/studio/v1`; sent once, and only a 200 answer is accepted. */
-  delete(path: string): Promise<unknown>;
+  put(path: string, body: unknown, options?: { readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
+  /** PATCH a JSON body to a path under `/studio/v1`; sent once, and only a 200 answer is accepted. */
+  patch(path: string, body: unknown, options?: { readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
+  /** DELETE a path under `/studio/v1` (with optional query parameters); sent once (pass `acceptStatus: 204` to accept no-content answers). */
+  delete(path: string, query?: Readonly<Record<string, string>>, options?: { readonly acceptStatus?: number; readonly errorCode?: boolean; readonly errorMessage?: boolean }): Promise<unknown>;
   /** One masked JSON line. */
   json(value: unknown): string;
   /** One masked, printable line for a person, cut at 320 characters unless `cut` is false (a line meant to be copied). */
@@ -204,10 +206,11 @@ export async function studioReadCommand(command: StudioReadCommand, args: readon
       arguments: positional,
       basePath: base,
       get: (path, query, options) => request(target(path, query), token, { noun: command.noun, ...options }),
-      post: (path, body) => request(target(path), token, { body: JSON.stringify(body), noun: command.noun, respondAsync: false }),
+      post: (path, body, reqOptions) => request(target(path), token, { body: JSON.stringify(body), noun: command.noun, respondAsync: false, ...reqOptions }),
       write: (path, body) => request(target(path), token, { body: JSON.stringify(body), noun: command.noun, errorCode: true }),
-      put: (path, body) => request(target(path), token, { method: "PUT", body: JSON.stringify(body), noun: command.noun }),
-      delete: (path) => request(target(path), token, { method: "DELETE", noun: command.noun }),
+      put: (path, body, reqOptions) => request(target(path), token, { method: "PUT", body: JSON.stringify(body), noun: command.noun, ...reqOptions }),
+      patch: (path, body, reqOptions) => request(target(path), token, { method: "PATCH", body: JSON.stringify(body), noun: command.noun, ...reqOptions }),
+      delete: (path, query, reqOptions) => request(target(path, query), token, { method: "DELETE", noun: command.noun, ...reqOptions }),
       json: (value) => jsonLine(value, token, redact),
       clip: (text, max) => cutForDisplay(printable(maskForDisplay(redact(text))), max, "…"),
       line: (text, options) => `${options !== undefined && Object.hasOwn(options, "cut") && ownField(options, "cut") === false ? printable(maskForDisplay(redact(text))) : human(text)}\n`

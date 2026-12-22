@@ -1,4 +1,4 @@
-// OME-72 round 5: a sending ask call that returned a handle keeps `ask.runId` null (what the model was told), and the
+// round 5: a sending ask call that returned a handle keeps `ask.runId` null (what the model was told), and the
 // server links the kept asked run on the call's own `askedRunId`. Studio's Timing and Graph links open that run.
 import { describe, expect, it } from "vitest";
 import type { StudioAskOutcome, StudioNodeToolCall } from "@omega/studio-protocol/client";

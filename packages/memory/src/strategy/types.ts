@@ -181,7 +181,7 @@ export interface MemoryRetrievalPlan {
   readonly answerBudget?: number;
 }
 
-// OME-1348, after every cited line.
+// after every cited line.
 export interface MemoryCoveragePlan {
   /**
    * Prefer, at each greedy step, a candidate from a conversation session not represented in the selection; ties

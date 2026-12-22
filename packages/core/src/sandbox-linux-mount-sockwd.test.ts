@@ -154,7 +154,7 @@ async function exposedSandbox(policy: Partial<LocalSandboxPolicy> = {}): Promise
   setGroupProbe({ helpers: false, gids: [987654], uid: MY_UID });
   setReachableSeam([fixture.socketPath]);
   await emptyUnixTable();
-  const sandbox = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", confineShell: "auto", antiLeak: { forbiddenPaths: [".git"] }, ...policy } as LocalSandboxPolicy);
+  const sandbox = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", confineShell: "auto", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] }, ...policy } as LocalSandboxPolicy);
   sandboxes.push(sandbox);
   return { sandbox, stub, fixture };
 }
@@ -236,7 +236,7 @@ describe.runIf(LINUX)("LocalSandbox: \"required\" refuses while \"auto\" and the
     setGroupProbe({ helpers: false, gids: [fixture.gid], uid: OTHER_UID });
     await emptyUnixTable();
     const sentinel = path.join(await scratch("omega-sockwd-sentinel-"), "ran");
-    const required = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", confineShell: "required", antiLeak: { forbiddenPaths: [".git"] } });
+    const required = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", confineShell: "required", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] } });
     sandboxes.push(required);
     expect(reportOf(required)?.groupIsolation).toBe("refused-groups");
     const refused = await required.run({ command: "/usr/bin/touch", args: [sentinel] }).then((result) => ({ result }), (error: unknown) => ({ error }));
@@ -252,7 +252,7 @@ describe.runIf(LINUX)("LocalSandbox: \"required\" refuses while \"auto\" and the
     // Only the fixture is group-reachable for "auto" (through the seam), so no other test's socket in /tmp is watched.
     setGroupProbe({ helpers: false, gids: [987654], uid: MY_UID });
     setReachableSeam([fixture.socketPath]);
-    const auto = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", confineShell: "auto", antiLeak: { forbiddenPaths: [".git"] } });
+    const auto = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", confineShell: "auto", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] } });
     sandboxes.push(auto);
     expect(reportOf(auto)?.groupIsolation).toBe("exposed-groups");
     const ran = await auto.run({ command: "/usr/bin/touch", args: [sentinel] }) as Result;
@@ -261,7 +261,7 @@ describe.runIf(LINUX)("LocalSandbox: \"required\" refuses while \"auto\" and the
     expect(existsSync(path.join(stub.dir, "pids"))).toBe(true);
 
     // With Linux mount confinement on by default, protected paths turn it on: the default runs watched, like "auto".
-    const byDefault = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", antiLeak: { forbiddenPaths: [".git"] } });
+    const byDefault = new LocalSandbox({ mode: "local", root: await workspace(), network: "full", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] } });
     sandboxes.push(byDefault);
     expect(reportOf(byDefault)?.groupIsolation).toBe("exposed-groups");
     expect(((await byDefault.run({ command: "/usr/bin/touch", args: [sentinel] })) as Result).exitCode).toBe(0);
@@ -499,7 +499,7 @@ describe.runIf(LINUX)("the group-reachable seam is unreachable from env, CLI and
     const socketPath = await ownSocket();
     (mount.setLinuxMountProbeForTests as (probe: unknown) => void)(FAKE_TOOLS);
     setGroupProbe({ helpers: false, gids: [statSync(socketPath).gid], uid: MY_UID });
-    const policy = { mode: "local", root: await workspace(), confineShell: "auto", groupReachableSockets: [socketPath], setLinuxMountGroupReachableSocketsForTests: [socketPath], linuxMountGroupReachableSockets: [socketPath], socketWatcherFactory: () => ({ close() {} }) } as unknown as LocalSandboxPolicy;
+    const policy = { mode: "local", root: await workspace(), confineShell: "auto", tempDirectory: "shared", groupReachableSockets: [socketPath], setLinuxMountGroupReachableSocketsForTests: [socketPath], linuxMountGroupReachableSockets: [socketPath], socketWatcherFactory: () => ({ close() {} }) } as unknown as LocalSandboxPolicy;
     const sandbox = new LocalSandbox(policy);
     sandboxes.push(sandbox);
     expect(reportOf(sandbox)?.groupIsolation).toBe("no-risky-groups");
@@ -588,7 +588,7 @@ describe.skipIf(!liveMount)("live: the re-create watchdog on a real kernel", () 
     setReachableSeam([socketPath]);
     setGroupProbe({ helpers: false, gids: realGroupProbe!.gids, uid: realGroupProbe!.uid });
     const root = await workspace();
-    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", antiLeak: { forbiddenPaths: [".git"] }, network: runtimeAbstract ? "none" : "full" });
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "auto", tempDirectory: "shared", antiLeak: { forbiddenPaths: [".git"] }, network: runtimeAbstract ? "none" : "full" });
     sandboxes.push(sandbox);
     expect(reportOf(sandbox)?.groupIsolation).toBe("exposed-groups");
     const started = Date.now();

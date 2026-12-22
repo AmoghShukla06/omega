@@ -8,7 +8,7 @@ import { ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider } from "./types.js";
 
-// OME-911: one controller dispatches a run, the run goes stale, and the SAME controller recovers
+// one controller dispatches a run, the run goes stale, and the SAME controller recovers
 // and re-claims it under a newer lease. The older dispatch finishes last. Its outcome write must
 // use the lease it captured at its own claim: it writes nothing, releases nothing and leaves the
 // newer claim's held entry and runtime call alone.

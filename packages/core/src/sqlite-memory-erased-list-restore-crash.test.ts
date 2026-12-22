@@ -60,7 +60,7 @@ async function runChild(replaceOperations: boolean, killAt: number, dbPath: stri
 
 describe("SqliteMemoryStore restore keeps an erased id's text out in the restore transaction (erased-list r2, i)", () => {
   for (const replaceOperations of [false, true]) {
-    it(`leaves no erased text durable after a SIGKILL following any commit of a restore (replaceOperations ${replaceOperations})`, { timeout: 180_000 }, async () => { // OME-69 v3.8h: the C4 change reverted (lead steer, fi-security C4 ruling): RED at 85a9be6d. OPEN, packages/memory/src (writer H2, review R-3): after a plain delete the erase guard places no id, so the ERASE leaves the record's own entries; the restore lands none (v3.8h R-9 fix)
+    it(`leaves no erased text durable after a SIGKILL following any commit of a restore (replaceOperations ${replaceOperations})`, { timeout: 180_000 }, async () => { // v3.8h: the C4 change reverted (lead steer, fi-security C4 ruling): RED at 85a9be6d. OPEN, packages/memory/src (writer H2, review R-3): after a plain delete the erase guard places no id, so the ERASE leaves the record's own entries; the restore lands none (v3.8h R-9 fix)
       const root = await mkdtemp(join(tmpdir(), "omega-sqlite-restore-crash-"));
       try {
         let finished = false;

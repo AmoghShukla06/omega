@@ -2,7 +2,7 @@
 // the case's question and the tool results in the request and answers the way a careful agent would, so
 // a `--live` run against it passes every step without a model route or a network.
 //
-// It also reproduces OME-128: it answers the first request on a kept-alive connection, and drops the next
+// It also reproduces it answers the first request on a kept-alive connection, and drops the next
 // request that arrives on that connection by closing the socket before any response byte (an idle socket
 // the server already closed). Node's fetch fails that call with `fetch failed`, cause UND_ERR_SOCKET
 // "other side closed", and @omega/core's retry wrapper sends it again. `closes` bounds how many calls it

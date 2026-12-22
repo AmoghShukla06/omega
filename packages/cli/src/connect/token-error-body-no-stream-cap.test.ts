@@ -6,7 +6,7 @@ import { connectStorePath } from "./store.js";
 import { readStoredSecretValues } from "./stored-secret-values.js";
 import { TOKEN_ERROR_BODY_READ_LIMIT, screenedTokenErrorText } from "./token-error-body.js";
 
-// OME-952, fi-security FOUR-SITES-2: the CLI token error body read cap for a response without a stream (text() read
+// fi-security FOUR-SITES-2: the CLI token error body read cap for a response without a stream (text() read
 // whole) sliced the body at 64 KiB before masking it, unlike core's twin (token-endpoint-error-body.ts, which masks the
 // whole text first). The saved connect-store keys are read only when the masked text holds a candidate run (16+ letters
 // and digits), so a saved key whose head is short groups of letters, straddling the cap after a body with no candidate
@@ -29,7 +29,7 @@ let home: string | undefined;
 const saved = { HOME: process.env.HOME, OMEGA_HOME: process.env.OMEGA_HOME, OMEGA_PROFILE: process.env.OMEGA_PROFILE };
 
 beforeEach(async () => {
-  home = await mkdtemp(path.join(tmpdir(), "omega-ome952-cap-"));
+  home = await mkdtemp(path.join(tmpdir(), "omega-ref952-cap-"));
   process.env.HOME = path.join(home, "home");
   process.env.OMEGA_HOME = path.join(home, "omega");
   delete process.env.OMEGA_PROFILE;
@@ -87,7 +87,7 @@ function startLeaks(out: string, value: string): string[] {
 }
 
 describe("FOUR-SITES-2: a body without a stream is masked whole before the 64 KiB read cap", () => {
-  it("OME952-FS2-RED-1: a saved key straddling the cap after a body with no candidate run shows no start of itself", async () => {
+  it("FS2-RED-1: a saved key straddling the cap after a body with no candidate run shows no start of itself", async () => {
     await saveKey(KEY);
     const violations: string[] = [];
     for (const k of OFFSETS) {
@@ -98,7 +98,7 @@ describe("FOUR-SITES-2: a body without a stream is masked whole before the 64 Ki
     expect(violations, "saved key's start shown at the no-stream read cap").toEqual([]);
   }, CAP_CASES_TIMEOUT_MS);
 
-  it("OME952-FS2-RED-2: the saved key straddling the cap reads as the placeholder, as core's twin shows it", async () => {
+  it("FS2-RED-2: the saved key straddling the cap reads as the placeholder, as core's twin shows it", async () => {
     await saveKey(KEY);
     // 20 characters of the key before the cap: masked whole, the placeholder ends 10 characters before the cap.
     const out = await screenedTokenErrorText(textOnly(cappedBody(KEY, 20)), [], DISPLAY_MAX);
@@ -108,7 +108,7 @@ describe("FOUR-SITES-2: a body without a stream is masked whole before the 64 Ki
 });
 
 describe("controls", () => {
-  it("OME952-FS2-CTL-1: a credential-named environment value straddling the no-stream cap shows no start (read without the store)", async () => {
+  it("FS2-CTL-1: a credential-named environment value straddling the no-stream cap shows no start (read without the store)", async () => {
     process.env[ENV_NAME] = ENV_VALUE;
     const violations: string[] = [];
     for (const k of OFFSETS) {
@@ -118,7 +118,7 @@ describe("controls", () => {
     expect(violations).toEqual([]);
   }, CAP_CASES_TIMEOUT_MS);
 
-  it("OME952-FS2-CTL-2: with a candidate run before the cap the saved key is read and shows no start", async () => {
+  it("FS2-CTL-2: with a candidate run before the cap the saved key is read and shows no start", async () => {
     await saveKey(KEY);
     const violations: string[] = [];
     for (const k of OFFSETS) {
@@ -128,14 +128,14 @@ describe("controls", () => {
     expect(violations).toEqual([]);
   }, CAP_CASES_TIMEOUT_MS);
 
-  it("OME952-FS2-CTL-3: a streamed body straddling the cap is read up to the cap only (the reader path)", async () => {
+  it("FS2-CTL-3: a streamed body straddling the cap is read up to the cap only (the reader path)", async () => {
     await saveKey(KEY);
     const out = await screenedTokenErrorText(new Response(cappedBody(KEY, 8, true), { status: 400 }), [], DISPLAY_MAX);
     expect(out).not.toContain("was not accepted");
     expect(startLeaks(out, KEY)).toEqual([]);
   });
 
-  it("OME952-FS2-CTL-4: a short body without a stream and nothing to mask is shown as written", async () => {
+  it("FS2-CTL-4: a short body without a stream and nothing to mask is shown as written", async () => {
     const body = '{"error":"invalid_grant","error_description":"code expired"}';
     expect(await screenedTokenErrorText(textOnly(body), [], DISPLAY_MAX)).toBe(body);
   });

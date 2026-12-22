@@ -1,4 +1,4 @@
-// OME-57 against a REAL Docker (run with OMEGA_LIVE_DOCKER=1; DOCKER_HOST or DOCKER_CONTEXT pick the daemon): a managed
+// against a REAL Docker (run with OMEGA_LIVE_DOCKER=1; DOCKER_HOST or DOCKER_CONTEXT pick the daemon): a managed
 // `omega deploy --local-docker` redeploy of a STOPPED deployment takes over, and the new revision comes back stopped (runs refused
 // with 503 until `omega deploy start`). Before the fix the candidate booted serving, the stop was not carried into admission, and the
 // redeploy failed with "Managed cutover needs reconciliation; ... did not take over ...".
@@ -50,7 +50,7 @@ async function expectServes(client: StudioClient) {
   expect(JSON.stringify((await client.run({ entry: "greet", input: "Again" })).output)).toContain("Hello, Again");
 }
 
-describe.runIf(LIVE)("OME-57 redeploy of a stopped managed local deployment against a real Docker", () => {
+describe.runIf(LIVE)("redeploy of a stopped managed local deployment against a real Docker", () => {
   beforeAll(() => undefined, 60_000);
   afterAll(async () => {
     for (const { root, name } of roots) {
@@ -59,7 +59,7 @@ describe.runIf(LIVE)("OME-57 redeploy of a stopped managed local deployment agai
     }
   }, 300_000);
 
-  it("OME-57-LIVE-1: a recorded stop survives a redeploy: revision 2 serves stopped, runs are refused until resume", async () => {
+  it("LIVE-1: a recorded stop survives a redeploy: revision 2 serves stopped, runs are refused until resume", async () => {
     const name = "redeploy-stop-1";
     const root = await newProject(name);
     await deployFirst(root, name);
@@ -81,7 +81,7 @@ describe.runIf(LIVE)("OME-57 redeploy of a stopped managed local deployment agai
     await expectServes(client);
   }, 1_200_000);
 
-  it("OME-57-LIVE-2: an emergency stop (cancelInFlight) survives a redeploy", async () => {
+  it("LIVE-2: an emergency stop (cancelInFlight) survives a redeploy", async () => {
     const name = "redeploy-stop-2";
     const root = await newProject(name);
     await deployFirst(root, name);
@@ -103,7 +103,7 @@ describe.runIf(LIVE)("OME-57 redeploy of a stopped managed local deployment agai
     await expectServes(client);
   }, 1_200_000);
 
-  it("OME-57-LIVE-3: a stopped deployment whose live container was removed still redeploys stopped", async () => {
+  it("LIVE-3: a stopped deployment whose live container was removed still redeploys stopped", async () => {
     const name = "redeploy-stop-3";
     const root = await newProject(name);
     await deployFirst(root, name);

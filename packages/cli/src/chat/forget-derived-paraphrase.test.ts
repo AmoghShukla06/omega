@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { InMemoryMemoryStore } from "@omega/core";
 import { forgetUserFactsReport, planForgetTargets, rememberVerifiedUserFact } from "./memory-operator.js";
 
-// OME-2172 — /forget must also erase lessons that /dream or /evolve wrote in their own words.
-const ctx = { projectId: "proj-ome-2172", agentId: "chat", sessionId: "sess-1" };
+// /forget must also erase lessons that /dream or /evolve wrote in their own words.
+const ctx = { projectId: "proj-ref-2172", agentId: "chat", sessionId: "sess-1" };
 
 async function seedFact(store: InMemoryMemoryStore, fact: string): Promise<string> {
   const remembered = await rememberVerifiedUserFact(store, fact, ctx, "command");
@@ -24,7 +24,7 @@ function lesson(store: InMemoryMemoryStore, content: string, tags: string[], sou
   });
 }
 
-describe("/forget cascades to paraphrased derived lessons (OME-2172)", () => {
+describe("/forget cascades to paraphrased derived lessons", () => {
   it("after /dream: erases a lesson that paraphrases the fact but keeps its identifier, and names it in preview and receipt", async () => {
     const store = new InMemoryMemoryStore();
     const factId = await seedFact(store, "Store pears for agent a7 in the pantry bay ZK-4127");

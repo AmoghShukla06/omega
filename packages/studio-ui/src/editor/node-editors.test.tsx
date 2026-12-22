@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-1558: Studio's in-browser code editor works only for Omega JS/TS entries, never bridged Python/LangGraph entries.
+// Studio's in-browser code editor works only for Omega JS/TS entries, never bridged Python/LangGraph entries.
 // Bridged entries show a visible reason on both the selected node card and the step menu, and never open CodeEditor.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -110,7 +110,7 @@ async function renderEditors(options: {
   return { editors: captured!, host };
 }
 
-describe("useNodeEditors (OME-1558)", () => {
+describe("useNodeEditors", () => {
   it("offers Edit code… and card Code action for Omega JS/TS workflow nodes", async () => {
     const { editors } = await renderEditors({ graph: makeGraph("omega-workflow") });
     expect(editors.actions.code).toBeTypeOf("function");

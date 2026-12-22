@@ -1,5 +1,5 @@
 // An npm-installed CLI has no checkout: list, search, show and add still read a github: source, and
-// every refusal or network failure says why and names a source that works (OME-2606).
+// every refusal or network failure says why and names a source that works.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";

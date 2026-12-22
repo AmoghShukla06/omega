@@ -38,7 +38,7 @@ export interface RewindSlashCommandInput {
   readonly workspaceRoot?: string;
   /**
    * Asks the operator to approve a file restore. Falls back to `io.confirm`. When neither exists the
-   * restore is refused unless `--yes` was given (fail-closed, OME-2316).
+   * restore is refused unless `--yes` was given (fail-closed).
    */
   readonly confirmRestore?: (request: ChatConfirmRequest) => Promise<boolean>;
 }
@@ -491,7 +491,7 @@ function formatRewindArgumentError(token: string, args: string, json: boolean): 
 
 /**
  * Adapts a checkpoint store's pre-restore backup to the `/redo` fallback, so a confirmed
- * `/rewind --files|--both` can be re-applied with `/redo` (OME-2316).
+ * `/rewind --files|--both` can be re-applied with `/redo`.
  */
 export function createRewindRedoHandler(
   store: RewindCheckpointStore
@@ -510,7 +510,7 @@ export function createRewindRedoHandler(
 
 /**
  * Previews a `--files`/`--both` restore and asks before applying it. Returns false (after writing a
- * receipt) when the operator declines or no one can be asked and `--yes` was not given (OME-2316).
+ * receipt) when the operator declines or no one can be asked and `--yes` was not given.
  */
 async function approveFileRestore(
   input: RewindSlashCommandInput,

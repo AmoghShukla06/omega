@@ -1,5 +1,5 @@
 /**
- * `omega sessions`: local chat sessions from the command line (OME-2200).
+ * `omega sessions`: local chat sessions from the command line.
  *
  *   omega sessions import --from claude-code|codex  bring another coding-agent CLI's local history in as
  *                                                   resumable Omega chat sessions (read-only on its files)

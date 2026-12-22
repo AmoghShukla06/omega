@@ -43,7 +43,7 @@ import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal,
 import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
-import { commandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
+import { commandLineFromArgs, quotedCommandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
 
 const RISK_RANK: Readonly<Record<OmegaCommandRiskLevel, number>> = { low: 0, moderate: 1, high: 2, critical: 3 };
 function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): OmegaCommandRiskLevel {
@@ -108,14 +108,14 @@ export function createWebApprovalHandler(
       if (notOmegas) {
         return webToolNotOmegasDecision(request);
       }
-      // OME-1950: file_delete is irreversible and fails closed in non-interactive web.
+      // file_delete is irreversible and fails closed in non-interactive web.
       if (builtIn === "file_delete") {
         return {
           approved: false,
           reason: `Denied: file_delete requires interactive confirmation (web is non-interactive).`
         };
       }
-      // OME-1950: unrestricted web_fetch / web_fetch_many requires host allowlist (OMEGA_WEB_FETCH_ALLOWED_DOMAINS) or interactive approval.
+      // unrestricted web_fetch / web_fetch_many requires host allowlist (OMEGA_WEB_FETCH_ALLOWED_DOMAINS) or interactive approval.
       if (builtIn === "web_fetch" || builtIn === "web_fetch_many") {
         const egress = assessWebFetchEgress(builtIn, request.arguments, {
           ...(options.env !== undefined ? { env: options.env } : {})
@@ -144,7 +144,7 @@ export function createWebApprovalHandler(
         reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask.`
       };
     }
-    // OME-1950 + OME-1957: match chat's round-1 hardening — combine core + hardened classifiers,
+    // match chat's round-1 hardening — combine core + hardened classifiers,
     // run terminalCommandEscalation (inline interpreters, remote packages, opaque/egress, shell writes,
     // untrusted artifact execution), and auto-run ONLY clean low-risk commands.
     const rawArgs = request.arguments as Record<string, unknown> | undefined;
@@ -159,7 +159,9 @@ export function createWebApprovalHandler(
     }
     const baseRisk = classifyOmegaCommandRisk(command);
     const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
-    const level = maxCommandRisk(baseRisk.level, hardenedRisk.level);
+    const argvLine = quotedCommandLineFromArgs(request.arguments);
+    const argvRisk = argvLine === undefined ? undefined : classifyHardenedCommandRisk({ command: argvLine, ...(stdin !== undefined ? { stdin } : {}) });
+    const level = maxCommandRisk(maxCommandRisk(baseRisk.level, hardenedRisk.level), argvRisk?.level ?? "low");
     const structuredTerminalExec = builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments);
     const escalation = terminalCommandEscalation(command, {
       ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),

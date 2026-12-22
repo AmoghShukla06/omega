@@ -5,6 +5,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { hasEmptyChatPromptArgument } from "./launch-args.js";
+import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -41,7 +42,7 @@ export function shouldRouteToChatTui(
 export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
-  "--worktree", // OME-2200: start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
+  "--worktree", // start in a git worktree (chat/chat-worktree.ts; chat-command.ts turns it into --workspace)
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd", "--max-budget-usd",
   "--input-format", "--output-schema",
   "--trust-directory", "--forged-tool-store", "--mcp",
@@ -59,9 +60,10 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   // Runtime organ posture accepts both `--organs lean` and `--organs=lean`; keep the TUI's
   // fail-closed launch validator aligned with the resolver it fronts.
   "--organs", "--context-repair-policy-record-store", "--context-store", // the last two: run-context-repair-policies.ts
-  // OME-1160: the chat's user inside the project (chat/chat-user-id.ts).
+  // the chat's user inside the project (chat/chat-user-id.ts).
   ...CHAT_USER_FLAGS, "--verify-gate", // the headless verify gate (chat/headless-verify-gate.ts)
   "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--org",
+  "--atif-path", "--effort", "--reasoning-effort", "--context-window", "--max-output-tokens",
 ];
 
 const ORCHESTRATION_TOGGLE_FLAGS: readonly string[] = ["--orchestration-scripts", "--no-orchestration-scripts"];
@@ -103,7 +105,8 @@ export function unknownChatTuiFlags(args: readonly string[], env?: NodeJS.Proces
   const found: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
-    if (!token.startsWith("--") || token === "--") continue;
+    if (token === "--") break;
+    if (!token.startsWith("--")) continue;
     if (valuedOrchestrationToggle(token) !== undefined) {
       if (!found.includes(token)) found.push(token);
       continue;
@@ -144,16 +147,20 @@ function flagEditDistance(a: string, b: string): number {
 
 /** The closest known flag, when one is close enough to be a plausible intent (else undefined). */
 export function suggestChatTuiFlag(flag: string): string | undefined {
+  const stem = flag.replace(/^--/, "");
+  if (stem.length <= 1) return undefined;
   let best: string | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const known of CHAT_TUI_SUPPORTED_FLAGS) {
-    const distance = flagEditDistance(flag, known);
+    const knownStem = known.replace(/^--/, "");
+    const distance = flagEditDistance(stem, knownStem);
     if (distance < bestDistance) {
       best = known;
       bestDistance = distance;
     }
   }
-  const threshold = flag.length <= 8 ? 2 : 3;
+  // Short stems (e.g. `--lsp`, 3 chars) require an edit distance <= 1 so unrelated 3-letter flags like `--rsi` are not suggested.
+  const threshold = stem.length <= 3 ? 1 : stem.length <= 6 ? 2 : 3;
   return bestDistance <= threshold ? best : undefined;
 }
 
@@ -194,7 +201,8 @@ export async function maybeRunChatTui(
     else writeOut(io, refusal.message);
     return refusal.exitCode;
   }
-  const { runChatTui } = await import("../chat/tui/entry.js");
+  // React and Ink load with their production builds; see react-production-load.ts.
+  const { runChatTui } = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
   return await runChatTui(args, io);
 }
 
@@ -216,7 +224,7 @@ export function chatLaunchError(
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }
-  // OME-1160: a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
+  // a bare, empty or malformed --user is a usage refusal (exit 2), checked before the missing-value usage.
   const userRefusal = unknownChatTuiFlags(args, env).length === 0 ? chatUserIdLaunchRefusal(args) : undefined;
   if (userRefusal !== undefined) {
     return { message: formatChatRefusal(userRefusal, json), exitCode: 2, refusal: userRefusal, ...(json ? { stdout: true as const } : {}) };
@@ -278,6 +286,7 @@ function missingChatLaunchValues(args: readonly string[]): string[] {
   const missing: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
+    if (token === "--") break;
     const separator = token.indexOf("=");
     const flag = separator < 0 ? token : token.slice(0, separator);
     if (!chatLaunchFlagTakesValue(flag, CHAT_TUI_VALUE_FLAGS) || flag === "--continue") continue;

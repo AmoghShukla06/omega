@@ -25,7 +25,7 @@ export function isEnvironmentVariableName(value: string): boolean {
   if (value.length === 0 || value.length > MAX_NAME_LENGTH || !regExpTest(/^[A-Za-z_][A-Za-z0-9_]*$/, value)) return false;
   if (redactSecretsInText(value) !== value) return false;
   return !splitLiteral(value, "_")
-    // A literal separator, split without consulting String.prototype[Symbol.split] (RL1906 r3).
+    // A literal separator, split without consulting String.prototype[Symbol.split].
     .some((segment) => segment.length >= GENERATED_SEGMENT_LENGTH && regExpTest(/[0-9]/, segment) && regExpTest(/[A-Za-z]/, segment));
 }
 
@@ -372,7 +372,7 @@ function cutTextMasker(scope: string, remembered: readonly string[] = [], enviro
  * is a start of a registered spelling dropped ({@link withoutStartOf}). The masked text is cut where `text`'s first `max`
  * characters end once masked (never between a surrogate pair's halves), so it keeps what a cut of `text` at `max` keeps,
  * masked; it can be longer than `max` when the placeholder is longer than what it replaces. Masking first means a
- * registered value the cut ends inside is already the placeholder, so no start of it is left, however short (OME-50
+ * registered value the cut ends inside is already the placeholder, so no start of it is left, however short (
  * fi-security ruling); the fragment drop covers a value whose tail was lost before this text was made. A masker error
  * gives the placeholder (a closed failure, reported).
  */
@@ -615,7 +615,7 @@ export function withMaskedEvidenceIntegrity<T>(value: T): T {
 import { withOmegaEvidenceIntegrity } from "@omega/core";
 
 /**
- * Characters a terminal or a JSON reader shows as nothing, deletes, or uses to move or reorder text (OME-50 r5, fi-security
+ * Characters a terminal or a JSON reader shows as nothing, deletes, or uses to move or reorder text (r5, fi-security
  * ADDENDUM-4 R1/R2): every C0 control (tab and newline are kept only when the caller's output keeps them; a carriage
  * return becomes a newline there), DEL, C1, soft hyphen, combining grapheme joiner, Arabic letter mark, Hangul fillers,
  * Khmer and Mongolian invisible marks, zero-width and direction marks, line and paragraph separators, bidi embeddings,
@@ -639,7 +639,7 @@ const DISPLAY_TRAILING_PARTIAL_CSI = /\u001b(?:\[[0-?]*[ -/]*)?$/u;
 export interface DisplayNormalisation {
   readonly keepTab?: boolean;
   readonly keepNewline?: boolean;
-  /** Keep a trailing unfinished CSI or ESC ({@link DISPLAY_TRAILING_PARTIAL_CSI}) for a caller that drops it itself (a capped read); deleted by default (OME-50 r6). */
+  /** Keep a trailing unfinished CSI or ESC ({@link DISPLAY_TRAILING_PARTIAL_CSI}) for a caller that drops it itself (a capped read); deleted by default (r6). */
   readonly keepPartialEscape?: boolean;
 }
 
@@ -653,7 +653,7 @@ export function normalisedForDisplay(text: string, keep: DisplayNormalisation = 
   if (isPrintableAsciiOnly(text)) return text;
   const newline = keep.keepNewline === true;
   let out = regExpReplace(regExpReplace(text, DISPLAY_CARRIAGE_RETURN, newline ? "\n" : ""), DISPLAY_ANSI_SEQUENCE, "");
-  const partial = keep.keepPartialEscape === true ? (DISPLAY_TRAILING_PARTIAL_CSI.exec(out)?.[0] ?? "") : ""; // deleted with the rest unless the caller drops it itself (OME-50 r6)
+  const partial = keep.keepPartialEscape === true ? (DISPLAY_TRAILING_PARTIAL_CSI.exec(out)?.[0] ?? "") : ""; // deleted with the rest unless the caller drops it itself (r6)
   out = `${regExpReplace(regExpReplace(out, DISPLAY_TRAILING_PARTIAL_CSI, ""), DISPLAY_INVISIBLE_CHARACTERS, "")}${partial}`;
   if (keep.keepTab !== true) out = regExpReplace(out, DISPLAY_TAB, "");
   if (!newline) out = regExpReplace(out, DISPLAY_NEWLINE, "");
@@ -675,7 +675,7 @@ export interface NormaliseMaskCutOptions extends DisplayNormalisation {
 }
 
 /**
- * OME-50 r5 (fi-security ADDENDUM-4, R1/R2), the one display order: NORMALISE ({@link normalisedForDisplay}), THEN mask
+ * r5 (fi-security ADDENDUM-4, R1/R2), the one display order: NORMALISE ({@link normalisedForDisplay}), THEN mask
  * registered and remembered values WHOLE in every output spelling on the normalised text (a value split only by a kept
  * tab or newline is masked whole as well, so the output never shows it in parts), THEN cut to `max` (never between a
  * surrogate pair's halves; the cut text masked again as a stream's end), THEN drop a trailing start of a registered or
@@ -686,11 +686,11 @@ export interface NormaliseMaskCutOptions extends DisplayNormalisation {
 export function normaliseMaskCut(text: string, options: NormaliseMaskCutOptions & { readonly environment?: readonly string[] | PreparedDisplayEnvironment }): string { // environment: the credential values a displayTextMasker read once
   try {
     const scope = normalisedForDisplay(text, options);
-    const masker = cutTextMasker(readScopeOf(text, scope), options.remembered ?? [], options.environment); // read scope on the RAW text too (OME-50 r7 A1)
+    const masker = cutTextMasker(readScopeOf(text, scope), options.remembered ?? [], options.environment); // read scope on the RAW text too (r7 A1)
     const spellings = masker.spellings();
-    // A value split only by characters a terminal deletes singly (ESC or a C1 introducer included) is masked whole first: the sequence strip could eat one of its characters (OME-50 r5).
+    // A value split only by characters a terminal deletes singly (ESC or a C1 introducer included) is masked whole first: the sequence strip could eat one of its characters (r5).
     const normal = normalisedForDisplay(maskedAcrossIgnorable(text, spellings, options.remembered === undefined || options.remembered.length === 0 ? EMPTY_STRING_SET : rememberedSpellingsOf(options.remembered), options.prefixMin), options);
-    const whole = options.endWasCut === true ? masker.mask(maskedAcrossKeptBreaks(normal, spellings)) : completeTextMasked(masker.mask, maskedAcrossKeptBreaks(normal, spellings), options.prefixMin); // an uncut end keeps a start under prefixMin (OME-531)
+    const whole = options.endWasCut === true ? masker.mask(maskedAcrossKeptBreaks(normal, spellings)) : completeTextMasked(masker.mask, maskedAcrossKeptBreaks(normal, spellings), options.prefixMin); // an uncut end keeps a start under prefixMin
     const max = options.max;
     if (max === undefined || whole.length <= max) return options.endWasCut === true ? withoutStartAcrossKeptBreaks(whole, spellings, options.prefixMin) : whole;
     let end = Math.max(0, max);
@@ -774,7 +774,7 @@ function withoutStartAcrossKeptBreaks(text: string, spellings: readonly string[]
   return drop === 0 ? text : text.slice(0, text.length - drop);
 }
 
-/** A control, format or other default-ignorable character, a line or paragraph separator, a tag or a variation selector (any plane): one a terminal or a sanitizer may delete or show as nothing ({@link isDisplaySkippable}, OME-50 r8 P2-5). */
+/** A control, format or other default-ignorable character, a line or paragraph separator, a tag or a variation selector (any plane): one a terminal or a sanitizer may delete or show as nothing ({@link isDisplaySkippable}, r8 P2-5). */
 const DISPLAY_IGNORABLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Zl}\p{Zp}\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 const isDisplayIgnorable = regExpTester(DISPLAY_IGNORABLE);
 
@@ -783,11 +783,11 @@ const isDisplayIgnorable = regExpTester(DISPLAY_IGNORABLE);
  * characters replaced whole by the placeholder (overlapping occurrences merged), before normalisation deletes them.
  * Matched in each of {@link ignorableViews} (an "ESC [" or "ESC ]" split included). A registered spelling counts from 8
  * characters; a `remembered` one (a deploy token, a project secret) from `rememberedMin` (DISPLAY_CUT_PREFIX_MIN), as
- * the exact masker masks it unsplit (OME-50 r6).
+ * the exact masker masks it unsplit (r6).
  */
 function maskedAcrossIgnorable(text: string, spellings: readonly string[], remembered: ReadonlySet<string> = new Set(), rememberedMin = 8): string {
   if (spellings.length === 0 || isPrintableAsciiOnly(text) || !isDisplayIgnorable(text)) return text;
-  const skip = isDisplaySkippable; // by code point: a tag or a variation selector is a surrogate pair (OME-50 r8 P2-5)
+  const skip = isDisplaySkippable; // by code point: a tag or a variation selector is a surrogate pair (r8 P2-5)
   const spans: Array<[number, number]> = [];
   for (const view of ignorableViews(text, skip)) {
     const at: number[] = [];
@@ -823,11 +823,11 @@ function maskedAcrossIgnorable(text: string, spellings: readonly string[], remem
  * The code units {@link maskedAcrossIgnorable} leaves out of `text`, one array per view (1: left out): the ignorable
  * characters; those and the character after an ESC that opens a sequence or ends a two-character escape (@ to _, so
  * "[", "]", "P"); those and a CSI's parameter and intermediate bytes after its introducer (ESC [ or U+009B). A value
- * split by an introducer whose sequence ends inside the value is whole in one of them (OME-50 r6).
+ * split by an introducer whose sequence ends inside the value is whole in one of them (r6).
  */
 function ignorableViews(text: string, skip: (code: number) => boolean): Uint8Array[] {
   const ignorable = new Uint8Array(text.length);
-  for (let index = 0, width = 1; index < text.length; index += width) { const point = text.codePointAt(index) ?? 0; width = point > 0xffff ? 2 : 1; if (skip(point)) ignorable.fill(1, index, index + width); } // by code point (OME-50 r8 P2-5)
+  for (let index = 0, width = 1; index < text.length; index += width) { const point = text.codePointAt(index) ?? 0; width = point > 0xffff ? 2 : 1; if (skip(point)) ignorable.fill(1, index, index + width); } // by code point (r8 P2-5)
   const introducer = Uint8Array.from(ignorable);
   const csi = Uint8Array.from(ignorable);
   for (let index = 0; index < text.length; index += 1) {
@@ -842,7 +842,7 @@ function ignorableViews(text: string, skip: (code: number) => boolean): Uint8Arr
     } else if (code !== 0x9b) continue;
     for (; next < text.length && text.charCodeAt(next) >= 0x20 && text.charCodeAt(next) <= 0x3f; next += 1) csi[next] = 1;
   }
-  return [ignorable, introducer, csi, ...csiParameterSplitViews(text, introducer)]; // OME-50 r7 A2
+  return [ignorable, introducer, csi, ...csiParameterSplitViews(text, introducer)]; // r7 A2
 }
 
 /** The output spellings ({@link outputSpellingsOf}) of `remembered`'s non-empty values, as {@link cutTextMasker}'s spellings() gives them. */
@@ -851,7 +851,7 @@ function rememberedSpellingsOf(remembered: readonly string[] = []): ReadonlySet<
 }
 
 /**
- * {@link normaliseMaskCut}'s read scope (OME-50 r7, A1): the views of the RAW `text` with only the characters a terminal
+ * {@link normaliseMaskCut}'s read scope (r7, A1): the views of the RAW `text` with only the characters a terminal
  * deletes singly left out ({@link ignorableViews}: {@link DISPLAY_IGNORABLE}, ESC, the C1 introducers and the byte after
  * an ESC that opens a sequence; the first is the raw text without every {@link isDisplaySkippable} code point), and the `normalised` text,
  * each without kept breaks, joined by spaces. A string-to-end introducer deletes the rest of the normalised text, so a
@@ -860,7 +860,7 @@ function rememberedSpellingsOf(remembered: readonly string[] = []): ReadonlySet<
  */
 function readScopeOf(text: string, normalised: string): string {
   if (isPrintableAsciiOnly(text) && normalised === text) return `${text} ${text} ${text} ${text}`;
-  const skip = isDisplaySkippable; // the ONE predicate of the matching views (OME-50 r8 P2-5)
+  const skip = isDisplaySkippable; // the ONE predicate of the matching views (r8 P2-5)
   const views = ignorableViews(text, skip).map((view) => {
     let compact = "";
     for (let index = 0; index < text.length; index += 1) if (view[index] !== 1) compact += text.charAt(index);
@@ -870,7 +870,7 @@ function readScopeOf(text: string, normalised: string): string {
 }
 
 /**
- * OME-50 r8 (lens r7 P2-5, fi-security): THE predicate, by CODE POINT, of the views that rejoin a value split by a
+ * r8 (lens r7 P2-5, fi-security): THE predicate, by CODE POINT, of the views that rejoin a value split by a
  * character a terminal or a sanitizer deletes or shows as nothing (readScopeOf, ignorableViews, maskedAcrossIgnorable).
  * Built from Unicode properties (Default_Ignorable_Code_Point, Cf, Cc, Zl, Zp) plus the tag block (U+E0000-U+E007F) and
  * the variation-selector supplement (U+E0100-U+E01EF), not a hand list; a superset of DISPLAY_INVISIBLE_CHARACTERS (what
@@ -889,7 +889,7 @@ export const DISPLAY_INVISIBLE_SOURCE = DISPLAY_INVISIBLE_CHARACTERS.source;
 const CSI_PARAMETER_SPLIT_MAX = 16;
 
 /**
- * Views for a CSI whose parameter run runs into a value's own digits (OME-50 r7, A2): `base` (the introducer view)
+ * Views for a CSI whose parameter run runs into a value's own digits (r7, A2): `base` (the introducer view)
  * with, after each CSI introducer (ESC [ or U+009B), only the first `k` parameter bytes (0 to ?) also left out, one
  * view per `k` from 1 to the longest run (at most {@link CSI_PARAMETER_SPLIT_MAX}). The whole-sequence deletion eats
  * the value's digits and its next character as the CSI's parameters and final byte; in the view for the inserted
@@ -917,13 +917,13 @@ function csiParameterSplitViews(text: string, base: Uint8Array): Uint8Array[] {
   return views;
 }
 
-/** Appended to a complete text so the mask stream's end rule does not apply to the text's own end (OME-531). */
+/** Appended to a complete text so the mask stream's end rule does not apply to the text's own end. */
 const COMPLETE_TEXT_END = " ";
 /** The placeholder at a masked text's end. */
 const REDACTED_AT_END = /\[redacted\]$/u;
 
 /**
- * OME-531: `text` (complete, not cut) masked by `mask`, a mask stream whose end rule masks any trailing start of a protected
+ * `text` (complete, not cut) masked by `mask`, a mask stream whose end rule masks any trailing start of a protected
  * value after a non-letter, from 1 character. A complete text's trailing start shorter than `floor` (DISPLAY_CUT_PREFIX_MIN)
  * is kept, as the display keeps one at a cut: a deploy token that begins with "a" masks the "a" of "thread_a" otherwise.
  * The text is masked again with a space appended; that result is used only when it equals the first one with the end

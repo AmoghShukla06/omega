@@ -1,8 +1,19 @@
 # omega contract
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 Synopsis, subcommands, flags, examples and exit codes of `omega contract`. The full option list is in [Full CLI help](../cli.md#omega-contract).
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/contract-effective-tools.test.ts -->
+```text
+omega contract
+  omega contract --spec omega.agent.json [--backend <vendor> [--model <id>]] [--policy development|release|enterprise] [--version-out .omega/contract.json]
+      [--diff-from previous.contract.json] [--policy-file policy.json] [--json]
+```
+
+See [Full CLI help](../cli.md#omega-contract) for the full help screen.
 ## Check whether an agent spec can run
 
 The command is `omega contract --spec <file> [--backend <vendor> [--model <id>]] [--policy development|release|enterprise] [--json]`.

@@ -1,4 +1,4 @@
-// The way on from a turn's Finished point in History (JOURNEY-STUDIO step 7, OME-40): the run ended there, so nothing
+// The way on from a turn's Finished point in History (JOURNEY-STUDIO step 7): the run ended there, so nothing
 // can be edited or forked at its end; the step before it is one click away, found as Edit output and fork at the run's
 // last step finds it (fork-words.ts stepBefore): Edit Support at step 2, else Replay from step 2. The run is the map's
 // when History shows that one, else read once for the point.

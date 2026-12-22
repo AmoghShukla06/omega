@@ -20,7 +20,18 @@ if (!urlFile) {
 function answer(body, n) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const tools = Array.isArray(body.tools) ? body.tools.map((tool) => tool?.function?.name) : [];
-  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
+  const isInlineReminder = (m) => {
+    if (m?.role !== "user") return false;
+    const text = typeof m.content === "string" ? m.content.trim() : "";
+    return text.startsWith("<system-reminder>") && text.endsWith("</system-reminder>");
+  };
+  let lastUser = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === "user" && !isInlineReminder(messages[i])) {
+      lastUser = i;
+      break;
+    }
+  }
   const toolResult = messages.slice(lastUser + 1).findLast((m) => m.role === "tool");
   if (requestLog) {
     appendFileSync(requestLog, `${JSON.stringify({ n, tools, roles: messages.map((m) => m.role) })}\n`);

@@ -122,7 +122,7 @@ import {
   DECISION_MARKER_LEGEND_WORDS_PENDING, hasHiddenDecisionText,
   layoutDecisionProjection, projectDecisionField, projectRedactedDecisionField
 } from "./decision-surface-projection.js";
-import { redactSensitiveText } from "./local-diagnostics.js";
+import { redactApprovalVisibleText } from "./sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "./credential-value.js";
 import { hasHiddenApprovalText } from "./terminal-text-sanitizer.js";
 
@@ -308,9 +308,7 @@ export function k1OriginalRedactions(field: K1FieldInput): readonly DecisionReda
     && isCredentialKeyName(value.originalKey) && credentialValueMustBeHidden(value.original))) {
     replacement = "[redacted]";
   } else {
-    replacement = redactSensitiveText(value.original)
-      .replace(/\b([a-z][a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi, "$1://[redacted]@")
-      .replace(/(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g, "[redacted-local-path]");
+    replacement = redactApprovalVisibleText(value.original);
   }
   if (value.original.length === 0 || replacement === value.original) return Object.freeze([]);
   return Object.freeze([Object.freeze({ start: 0, end: value.original.length, replacement: replacement || "[redacted]" })]);

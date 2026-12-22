@@ -19,6 +19,7 @@ import {
   checkInternalIgnoreCoverage,
   checkPublicProgramAllowlist,
   checkRepositoryHygiene,
+  classifyCookbookImports,
   classifyMaintainedSourceContent,
   classifyPublicContent,
   classifyPublicTreePath,
@@ -589,6 +590,17 @@ const CONTENT_CANARIES = {
     "see program/OWNER-" + "RULINGS-20261019.md",
     "Owner " + "ruling 6, 2026-10-19",
     "is Future AGI's: owner " + "ruling 7",
+    "withheld names (owner " + "ruling: names only)",
+    "held packages (owner " + "rulings 1650(3))",
+    "timeout exception (RL " + "ruling, fix set 7)",
+    "per RL's G9 " + "ruling it refuses",
+    "stripped tracker ref (OME" + "-1234)",
+    "short tracker ref (OME" + "-57)",
+    "unhyphenated tracker ref (OME" + "905)",
+    "lowercase tracker ref (ome" + "1160)",
+    "underscored tracker ref (OME" + "_1286)",
+    "unhyphenated rl tracker ref (RL" + "1906)",
+    "lowercase rl tracker ref (rl" + "2203)",
     "denied (IR-" + "CN" + "24pre-5)",
     "(CN24" + "-pre, RV-" + "CN" + "24pre-1)",
     "leaves it out (CN24" + "pre)",
@@ -773,6 +785,7 @@ test("public content: an allowlist entry exempts one rule in one exact file", ()
       ["bench/harnesses/tui-real-simulation/pty-harness/exact-final-answer.test.mjs", "personal-email-domain"],
       [webArena, "personal-email-domain"],
       ["packages/core/src/one-key-gateway.test.ts", "tilde-user-home"],
+      ["packages/cli/src/connect/models-dev-snapshot.ts", "tilde-user-home"],
       ["scripts/docs/generators.test.mjs", "linux-home-directory"],
       ["scripts/release/licenses/color-convert-3f0e0d4e.LICENSE.txt", "personal-email-domain"],
     ],
@@ -946,6 +959,172 @@ test("checker passes a clean public tree and fails it on one personal path", (t)
   assert.equal(dirty.status, 1);
   assert.match(dirty.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
   assert.equal(dirty.stderr.trim().split("\n").length, 2, dirty.stderr);
+
+  // Injected tracker id, ruling reference, and tracker-named paths (ome/rl) fail the gate and pass once cleaned.
+  write(
+    "notes.md",
+    [
+      "tracked regression (" + "OME" + "-1234)",
+      "kept per owner " + "ruling: names only",
+      "timeout exception (RL " + "ruling, fix set 7)",
+      "",
+    ].join("\n"),
+  );
+  const badPath = "packages/demo/src/feature-" + "ome" + "1234.test.ts";
+  const badRlPath = "packages/demo/src/" + "rl" + "2203-boot.test.ts";
+  write(badPath, "export const ok = true;\n");
+  write(badRlPath, "export const boot = true;\n");
+  execFileSync("git", ["add", "notes.md", badPath, badRlPath], { cwd: repositoryRoot });
+  const trackerDirty = run();
+  assert.equal(trackerDirty.status, 1);
+  assert.match(trackerDirty.stderr, /- notes\.md:1: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(trackerDirty.stderr, /- notes\.md:2: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(trackerDirty.stderr, /- notes\.md:3: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(trackerDirty.stderr, new RegExp(`- ${badPath}: .*\\[internal-tracker-path\\]`));
+  assert.match(trackerDirty.stderr, new RegExp(`- ${badRlPath}: .*\\[internal-tracker-path\\]`));
+
+  write("notes.md", "tracked regression\n");
+  execFileSync("git", ["mv", badPath, "packages/demo/src/feature.test.ts"], { cwd: repositoryRoot });
+  execFileSync("git", ["mv", badRlPath, "packages/demo/src/boot.test.ts"], { cwd: repositoryRoot });
+  execFileSync("git", ["add", "notes.md"], { cwd: repositoryRoot });
+  const cleaned = run();
+  assert.equal(cleaned.stderr, "");
+  assert.equal(cleaned.status, 0);
+});
+
+test("public tree: tracked paths must not carry internal tracker ids", () => {
+  for (const path of [
+    "packages/cli/src/chat/memory-dedupe-" + "ome" + "1134.test.ts",
+    "packages/cli/src/dev/" + "rl" + "2203-boot-identity.test.ts",
+    "packages/core/test-support/" + "ome" + "82-adversary/cases.mjs",
+    "packages/studio-ui/e2e/" + "ome" + "925-cold-load-shell.spec.ts",
+  ]) {
+    assert.equal(classifyPublicTreePath(path)?.category, "internal-tracker-path", path);
+  }
+  for (const path of [
+    "packages/core/src/omega-runtime.ts",
+    "packages/cli/src/url-parser.test.ts",
+    "packages/cli/src/curl-runner.test.ts",
+  ]) {
+    assert.equal(classifyPublicTreePath(path), null, path);
+  }
+});
+
+test("public content: non-tracker strings near OME and RL stay clean", () => {
+  assert.deepEqual(
+    classifyPublicContent("packages/core/src/sample.ts", [
+      "const home = process.env.OMEGA_HOME;",
+      "// Heavier rungs (distillation, RL, full-retrain) proceed to training.",
+      "const readRL = () => ({});",
+      "// Short or embedded tokens: OME12, RL190, some1234, curl1906.",
+    ].join("\n")),
+    [],
+  );
+});
+
+test("public content: hygiene gate fails on injected unhyphenated tracker id fixtures", (t) => {
+  const omeFixture = "OME" + "905";
+  const rlFixture = "RL" + "1906";
+
+  const omeViolations = classifyPublicContent(
+    "packages/demo/src/fixture.test.ts",
+    `describe("${omeFixture} bearer gate", () => {});\n`,
+  );
+  assert.equal(omeViolations.length, 1);
+  assert.equal(omeViolations[0].category, "internal-identifier");
+  assert.match(omeViolations[0].reason, /\[program-ruling-id\]/);
+
+  const rlViolations = classifyPublicContent(
+    "packages/demo/src/fixture.test.ts",
+    `// literal split guard (${rlFixture} r2).\n`,
+  );
+  assert.equal(rlViolations.length, 1);
+  assert.equal(rlViolations[0].category, "internal-identifier");
+  assert.match(rlViolations[0].reason, /\[program-ruling-id\]/);
+
+  const repositoryRoot = temporaryDirectory(t);
+  const write = (file, content) => {
+    mkdirSync(join(repositoryRoot, file, ".."), { recursive: true });
+    writeFileSync(join(repositoryRoot, file), content);
+  };
+  execFileSync("git", ["init", "-q"], { cwd: repositoryRoot });
+  write(
+    ".gitignore",
+    [
+      ...INTERNAL_DIRECTORY_PREFIXES.map((prefix) => `/${prefix}`),
+      "/docs/programs/*/",
+      "!/docs/programs/memory-representation/",
+      "/docs/programs/memory-representation/*",
+      "!/docs/programs/memory-representation/README.md",
+      "**/pty-harness/evidence/",
+      "*.sqlite.evidence/",
+      "",
+    ].join("\n"),
+  );
+  for (const file of PUBLIC_PROGRAM_FILES) write(file, "# published\n");
+  write("notes.md", `injected ${omeFixture}\ninjected ${rlFixture}\n`);
+  execFileSync("git", ["add", "."], { cwd: repositoryRoot });
+
+  const dirty = spawnSync(process.execPath, [checkerPath], { cwd: repositoryRoot, encoding: "utf8" });
+  assert.equal(dirty.status, 1);
+  assert.match(dirty.stderr, /- notes\.md:1: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(dirty.stderr, /- notes\.md:2: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+});
+
+test("checker flags relative packages/ module imports in cookbooks while allowing published names and CLI binary paths", (t) => {
+  assert.deepEqual(
+    classifyCookbookImports(
+      "examples/cookbook/62-signed-webhook-agent/index.mjs",
+      [
+        "// Example comment referencing ../../../packages/gateway/dist/index.js",
+        'import { agent } from "@future-agi/omega-core";',
+        'import { createGatewayRunner } from "../../../packages/gateway/dist/index.js";',
+        'const CLI = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));',
+        'const HARNESS = join(HERE, "../../../packages/agent-harness/dist/cli.js");',
+        'const mod = await import("../../../packages/core/dist/index.js");',
+        'const req = require("../../../packages/sdk/dist/index.js");',
+      ].join("\n"),
+    ).map(({ path, category }) => [path, category]),
+    [
+      ["examples/cookbook/62-signed-webhook-agent/index.mjs:3", "cookbook-relative-package-import"],
+      ["examples/cookbook/62-signed-webhook-agent/index.mjs:6", "cookbook-relative-package-import"],
+      ["examples/cookbook/62-signed-webhook-agent/index.mjs:7", "cookbook-relative-package-import"],
+    ],
+  );
+
+  assert.deepEqual(
+    classifyCookbookImports(
+      "examples/cookbook/62-signed-webhook-agent/README.md",
+      [
+        "# Cookbook 62",
+        "",
+        "```bash",
+        "node packages/cli/dist/index.js --help",
+        "```",
+        "",
+        "```js",
+        'import { createGatewayRunner } from "@future-agi/omega-gateway";',
+        'import { bad } from "../../../packages/gateway/dist/index.js";',
+        "```",
+      ].join("\n"),
+    ).map(({ path, category }) => [path, category]),
+    [["examples/cookbook/62-signed-webhook-agent/README.md:9", "cookbook-relative-package-import"]],
+  );
+
+  const repositoryRoot = temporaryDirectory(t);
+  mkdirSync(join(repositoryRoot, "examples/cookbook/99-demo"), { recursive: true });
+  writeFileSync(
+    join(repositoryRoot, "examples/cookbook/99-demo/index.mjs"),
+    'import { createGatewayRunner } from "../../../packages/gateway/dist/index.js";\n',
+  );
+  execFileSync("git", ["init", "--quiet"], { cwd: repositoryRoot });
+  execFileSync("git", ["add", "examples/cookbook/99-demo/index.mjs"], { cwd: repositoryRoot });
+  const dirty = checkRepositoryHygiene(repositoryRoot, { publicProgramFiles: new Set(), contentAllowlist: [] });
+  assert.equal(dirty.ok, false);
+  assert.deepEqual(
+    dirty.contentViolations.map(({ path, category }) => [path, category]),
+    [["examples/cookbook/99-demo/index.mjs:1", "cookbook-relative-package-import"]],
+  );
 });
 
 test("README.md internal #anchor links all resolve to real heading slugs", () => {

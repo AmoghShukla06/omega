@@ -5,8 +5,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { chatCompletionsModel, createProviderFromModel } from "@omega/core";
-import { startFakeOpenAIServer } from "@omega/core/testing";
+import { chatCompletionsModel, createProviderFromModel } from "@future-agi/omega-core";
+import { startFakeOpenAIServer } from "@future-agi/omega-core/testing";
 import { tempDir } from "../_shared/fixtures.mjs";
 import { SERVER_TURNS, endpointModel, openEndpoint, packagedEndpointModel, runOrderAgent } from "./index.mjs";
 

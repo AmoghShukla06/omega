@@ -16,7 +16,7 @@ import type { MemoryRecord } from "../types.js";
  * store a copy outside the erased record's tenant and scope is not residual; only the in-scope rule applies. That is a limit of unkeyed stores.
  */
 export interface ErasureCopyScope {
-  /** The erased record's tenant ids and scope, as captured before the erase, and `live`: the same ids and scope of every other record the store listed live at the capture, by record id (OME-69 v3.2). Neither holds content. */
+  /** The erased record's tenant ids and scope, as captured before the erase, and `live`: the same ids and scope of every other record the store listed live at the capture, by record id (v3.2). Neither holds content. */
   readonly identity: ErasureIdentity; readonly live?: ReadonlyMap<string, ErasureIdentity>;
   /** The keyed MAC of the erased content, or `undefined` on a store without key material. Compare it, never print or store it. */
   readonly mac?: string;
@@ -50,7 +50,7 @@ export function erasureIdentityOf(value: unknown): ErasureIdentity | undefined {
 /**
  * Whether `candidate` counts as a copy held in the erased record's tenant and scope ({@link erasureCounts}). A value that places no record
  * (`undefined`) is counted: nothing was captured, or the value is not a record. An unknown organization on either side counts and a known
- * different one does not (OME-69 v3.2); this is the verify side, which is no laxer than what an erase writes ({@link erasureEntryWriteGuard}).
+ * different one does not (v3.2); this is the verify side, which is no laxer than what an erase writes ({@link erasureEntryWriteGuard}).
  */
 export function inErasureScope(copy: ErasureCopyScope | undefined, candidate: ErasureIdentity | undefined): boolean {
   return copy === undefined || candidate === undefined || erasureCounts(copy.identity, candidate); // the ids of a snapshot, or of the live record the entry belongs to (hasErasureContent), place it; counting writes nothing
@@ -81,18 +81,18 @@ export function countsAsErasureCopy(copy: ErasureCopyScope | undefined, owner: E
  * ({@link erasedRecordPlace}). Answers `undefined` when the record is not found and no place is held, or the store will not list, and the verify
  * then counts every copy.
  */
-export async function captureErasureCopyScope(store: unknown, id: string, viaTenantView = false): Promise<ErasureCopyScope | undefined> { // `viaTenantView`: captured for a tenant view's check; the verify counts the same way for it (OME-69 v3.2)
+export async function captureErasureCopyScope(store: unknown, id: string, viaTenantView = false): Promise<ErasureCopyScope | undefined> { // `viaTenantView`: captured for a tenant view's check; the verify counts the same way for it (v3.2)
   void viaTenantView;
   if (store === null || (typeof store !== "object" && typeof store !== "function")) return undefined;
   try {
     const list = (store as { list?: (scope?: undefined, options?: { allTenants: true }) => Promise<MemoryRecord[]> }).list;
     if (typeof list !== "function") return undefined;
     const held = await list.call(store, undefined, { allTenants: true }), live = new Map<string, ErasureIdentity>(), record = held.find((candidate) => candidate.id === id);
-    const logged: unknown = typeof (store as { listOperations?: unknown }).listOperations === "function" ? await (store as { listOperations: () => Promise<unknown> }).listOperations() : [], relanded: ReadonlySet<unknown> = erasureRelandedIds(logged); // bar1b-C1, OME-69 v3.6 C1-R1: an id the log shows deleted, dropped by a restore or repaired may be held at the erase by a record landed under it, whose place is not the old entries'
+    const logged: unknown = typeof (store as { listOperations?: unknown }).listOperations === "function" ? await (store as { listOperations: () => Promise<unknown> }).listOperations() : [], relanded: ReadonlySet<unknown> = erasureRelandedIds(logged); // bar1b-C1, v3.6 C1-R1: an id the log shows deleted, dropped by a restore or repaired may be held at the erase by a record landed under it, whose place is not the old entries'
     for (const other of held) { const placed = ownField(other, "id") === id || relanded.has(ownField(other, "id")) ? undefined : erasureIdentityOf(other); if (placed !== undefined) live.set(ownField(other, "id") as string, placed); } // erasureIdentityOf answers only for an own string id; a deleted-then-held id is not placed by its current holder (counted, fail closed)
     const identity = record === undefined ? undefined : erasureIdentityOf(record);
     if (record === undefined || identity === undefined) { const place = record === undefined ? erasedRecordPlace(store, id) : undefined; return place === undefined ? undefined : { identity: place, live, ...(await erasedRecordMacScope(store, id)) }; } // a record that is not live: the place the store durably holds for the erased id (ids and scope, no content, so no MAC)
-    const keyed: unknown = Object.getOwnPropertyDescriptor(store, MEMORY_ERASURE_COPY_MAC)?.value; // the store's own factory only: an inherited one (a polluted Object.prototype) is not called; read as a descriptor, so a forwarding proxy that binds what it returns gives the store's own value too (OME-69 P1-1)
+    const keyed: unknown = Object.getOwnPropertyDescriptor(store, MEMORY_ERASURE_COPY_MAC)?.value; // the store's own factory only: an inherited one (a polluted Object.prototype) is not called; read as a descriptor, so a forwarding proxy that binds what it returns gives the store's own value too (P1-1)
     if (typeof keyed !== "function") return { identity, live };
     const macOf: unknown = await (keyed as () => Promise<unknown>).call(store); // resolves the store's key when it has one
     if (typeof macOf !== "function") return { identity, live };
@@ -112,18 +112,18 @@ interface ErasureEntry { readonly memoryId?: unknown; readonly before?: unknown;
  * database in the transaction of the erase, an in-memory store into a map of the store object (it keeps nothing beyond its own process).
  * A store with no such place keeps none, and its erase places no other record.
  */
-export function noteErasedRecordPlace(store: object, record: unknown, live = false): void { // `live`: `record` is the live record, read by this store object in this process (OME-69 v3.1); a parked copy is not
+export function noteErasedRecordPlace(store: object, record: unknown, live = false): void { // `live`: `record` is the live record, read by this store object in this process (v3.1); a parked copy is not
   const place = erasureIdentityOf(record);
   if (place === undefined) return;
   placeBookOf(store)?.set(ownField(record as object, "id") as string, erasedPlaceWithMac(store, record, place)); erasureNoteLivePlace(store, ownField(record as object, "id") as string, place, live); // erasureIdentityOf answers only for an own string id
 }
 
 /**
- * OME-69 P1-1 and v3 F2: which entries of `operations` an erase of record `erasedId` by `store` may write. An entry with no own string
+ * P1-1 and v3 F2: which entries of `operations` an erase of record `erasedId` by `store` may write. An entry with no own string
  * `memoryId` (a link or snapshot entry) and the erased record's own entries may be written. Another record's own entry may be written only
  * when the erased record is placed (its live record, else the place `store` durably holds for the erased id, {@link erasedRecordPlace}) and
  * the other record has a live record that is positively in the erased record's tenant and scope ({@link erasurePositivelyPlaced} with `exact`: the same
- * scope, the same organization, and the one id the scope binds held and equal, the rule the verify counts by (OME-69 v3.4); an empty organization on both sides only live-to-live in a store the single-organization rule admits). A logged snapshot carries no organization, so it
+ * scope, the same organization, and the one id the scope binds held and equal, the rule the verify counts by (v3.4); an empty organization on both sides only live-to-live in a store the single-organization rule admits). A logged snapshot carries no organization, so it
  * places no record: it can only veto an entry whose snapshot holds a different scope, bound id or organization. A record that is not live, and a record whose
  * erased record is not placed, is not written. The places are ids and a scope: no content is compared.
  *
@@ -134,25 +134,25 @@ export function noteErasedRecordPlace(store: object, record: unknown, live = fal
  * @param heldRecords Every live and parked record the store holds; without it the single-organization rule does not hold.
  * @param call The options the redaction was given; a tenant view's carry its guard, and the rule does not hold through one.
  */
-export function erasureEntryWriteGuard(store: object, erasedId: string, operations: readonly ErasureEntry[], liveOf: (id: string) => unknown, heldRecords?: () => Iterable<unknown>, call?: unknown): (entry: ErasureEntry) => boolean { return erasureEntryGuard(store, erasedId, operations, liveOf, heldRecords, call, true); } function erasureEntryGuard(store: object, erasedId: string, operations: readonly ErasureEntry[], liveOf: (id: string) => unknown, heldRecords: (() => Iterable<unknown>) | undefined, call: unknown, completeStubs: boolean): (entry: ErasureEntry) => boolean { // OME-69 v3.1: `heldRecords` (every live and parked record the store holds) and `call` (the options the redaction was given; a tenant view's carry its guard) decide the single-organization rule; OME-69 v3.8 H9 (review #19026) and H10 (fi-security H9 ruling 1): a redaction stub of the erased id that a restore carried in is written only where the restore's own entry stamps the id's place and that place equals the erased record's (erasureCarriedStubPlaced); every other entry of the id, a stub the store wrote included, by erasureOwnEntryWritable; `erasureEntryPlacementGuard` (a proof of place for another entry) applies the same rule where it is given `completeStubs`
+export function erasureEntryWriteGuard(store: object, erasedId: string, operations: readonly ErasureEntry[], liveOf: (id: string) => unknown, heldRecords?: () => Iterable<unknown>, call?: unknown): (entry: ErasureEntry) => boolean { return erasureEntryGuard(store, erasedId, operations, liveOf, heldRecords, call, true); } function erasureEntryGuard(store: object, erasedId: string, operations: readonly ErasureEntry[], liveOf: (id: string) => unknown, heldRecords: (() => Iterable<unknown>) | undefined, call: unknown, completeStubs: boolean): (entry: ErasureEntry) => boolean { // v3.1: `heldRecords` (every live and parked record the store holds) and `call` (the options the redaction was given; a tenant view's carry its guard) decide the single-organization rule; v3.8 H9 (review #19026) and H10 (fi-security H9 ruling 1): a redaction stub of the erased id that a restore carried in is written only where the restore's own entry stamps the id's place and that place equals the erased record's (erasureCarriedStubPlaced); every other entry of the id, a stub the store wrote included, by erasureOwnEntryWritable; `erasureEntryPlacementGuard` (a proof of place for another entry) applies the same rule where it is given `completeStubs`
   const own = erasureIdentityOf(liveOf(erasedId)), durable = erasedRecordPlace(store, erasedId); let single: boolean | undefined, relanded: ReadonlySet<string> | undefined, parked: ErasureIdentity | null | undefined; // the entries of the log place nothing: they hold no organization; they can only make the single-organization rule stricter
-  let closed: { readonly audit: ReadonlySet<string> | undefined } | undefined; const closeAuditOf = (place: ErasureIdentity): ReadonlySet<string> | undefined => (closed ??= { audit: erasureCloseAudit(store, place, operations, heldRecords, call) }).audit; const erased = own ?? durable, liveSingleOrg = (): boolean => single ??= erasureGuardLiveSingleOrg(store, erasedId, erased, own !== undefined, durable, operations, heldRecords, call); // computed once per guard, at the first entry that needs it; OME-1162: read once per guard, as `single` is, and only for an id with no live record (`erasureOwnEntryWritable` reads `closeAudit` only when `deleted` is true). The place and the held records stay put inside one synchronous redaction; the log's entries are redacted in place, which only removes data, so the first verdict is the stricter one
+  let closed: { readonly audit: ReadonlySet<string> | undefined } | undefined; const closeAuditOf = (place: ErasureIdentity): ReadonlySet<string> | undefined => (closed ??= { audit: erasureCloseAudit(store, place, operations, heldRecords, call) }).audit; const erased = own ?? durable, liveSingleOrg = (): boolean => single ??= erasureGuardLiveSingleOrg(store, erasedId, erased, own !== undefined, durable, operations, heldRecords, call); // computed once per guard, at the first entry that needs it; read once per guard, as `single` is, and only for an id with no live record (`erasureOwnEntryWritable` reads `closeAudit` only when `deleted` is true). The place and the held records stay put inside one synchronous redaction; the log's entries are redacted in place, which only removes data, so the first verdict is the stricter one
   return (entry) => {
     const memoryId = ownField(entry, "memoryId");
-    if (typeof memoryId !== "string") return true; if (memoryId === erasedId) { const place = erased ?? ((parked ??= erasureParkedPlace(erasedId, heldRecords) ?? erasureOwnDeletePlace(store, erasedId, operations, heldRecords, call) ?? null) ?? undefined); return place !== undefined && (erasureRedactionStubToComplete(entry) && erasureRestoreCarriedEntry(entry) ? completeStubs && operations.includes(entry) && erasureCarriedStubPlaced(entry, operations, erasedId, place, liveSingleOrg) : erasureOwnEntryWritable(entry, erasedId, operations, own === undefined, place, true, liveSingleOrg, undefined, own === undefined ? closeAuditOf(place) : undefined)); } // OME-69 v3.8e (0537f419 V3, f3235d83): an id with no place (no live record, no place the store holds, no parked copy the store holds) is unattributable: its own entries are counted, not written
-    const live = (relanded ??= erasureRelandedIds(operations)).has(memoryId) ? undefined : erasureIdentityOf(liveOf(memoryId)); // OME-69 v3.6 (L10-1, L10-2): an id the log shows deleted, dropped by a restore or repaired is not placed by its current holder, so its entries are left (and the verify counts them)
-    if (erased === undefined || live === undefined || !erasurePositivelyPlaced(erased, live, true, liveSingleOrg())) return false; // the other side is a live record's own place; OME-69 v3.4 (finding 10): the same bound-id rule as the verify (erasureCounts): the scope, a known equal organization (or the live single-organization rule) and the one id the scope binds, held and equal
+    if (typeof memoryId !== "string") return true; if (memoryId === erasedId) { const place = erased ?? ((parked ??= erasureParkedPlace(erasedId, heldRecords) ?? erasureOwnDeletePlace(store, erasedId, operations, heldRecords, call) ?? null) ?? undefined); return place !== undefined && (erasureRedactionStubToComplete(entry) && erasureRestoreCarriedEntry(entry) ? completeStubs && operations.includes(entry) && erasureCarriedStubPlaced(entry, operations, erasedId, place, liveSingleOrg) : erasureOwnEntryWritable(entry, erasedId, operations, own === undefined, place, true, liveSingleOrg, undefined, own === undefined ? closeAuditOf(place) : undefined)); } // v3.8e (0537f419 V3, f3235d83): an id with no place (no live record, no place the store holds, no parked copy the store holds) is unattributable: its own entries are counted, not written
+    const live = (relanded ??= erasureRelandedIds(operations)).has(memoryId) ? undefined : erasureIdentityOf(liveOf(memoryId)); // v3.6 (L10-1, L10-2): an id the log shows deleted, dropped by a restore or repaired is not placed by its current holder, so its entries are left (and the verify counts them)
+    if (erased === undefined || live === undefined || !erasurePositivelyPlaced(erased, live, true, liveSingleOrg())) return false; // the other side is a live record's own place; v3.4 (finding 10): the same bound-id rule as the verify (erasureCounts): the scope, a known equal organization (or the live single-organization rule) and the one id the scope binds, held and equal
     const attributed = erasureSnapshotsAttributed(entry, erased);
-    return attributed && !erasureImportedEntry(entry); // the entry's own snapshots (`before`, then `after`) veto a write when a scope, a bound id, a known organization or the owner differs (v3.4; OME-69 v3.7 item 7: both snapshots, the owner compared exactly)
+    return attributed && !erasureImportedEntry(entry); // the entry's own snapshots (`before`, then `after`) veto a write when a scope, a bound id, a known organization or the owner differs (v3.4; v3.7 item 7: both snapshots, the owner compared exactly)
   };
 }
 
-/** The value-free reason a receipt gives when {@link erasureTagCopyHeld} finds a tag copy (OME-69 P1-8). */
+/** The value-free reason a receipt gives when {@link erasureTagCopyHeld} finds a tag copy (P1-8). */
 export const MEMORY_ERASED_TAG_COPY_REASON = "Erasure is incomplete: a tag of another record in the erased record's tenant and scope holds the erased text or names the erased id.";
 
 /**
- * OME-69 P1-8: whether a record of `records` other than `erased`, in the erased record's own scope by ids ({@link erasureCounts}: an unknown organization counts, a known different one
- * does not; OME-69 v3.2), holds a copy of the erased text or names the erased id in its `tags`: in a string tag, or in a string, a number or
+ * P1-8: whether a record of `records` other than `erased`, in the erased record's own scope by ids ({@link erasureCounts}: an unknown organization counts, a known different one
+ * does not; v3.2), holds a copy of the erased text or names the erased id in its `tags`: in a string tag, or in a string, a number or
  * an object key anywhere inside a tag element that is not a string (an object or an array a store wrote before such elements were refused).
  * A record of another tenant or scope is skipped before any of its text is read, so the verdict does not depend on another tenant's tags.
  * The answer is a boolean: no text, digest or id leaves this function.
@@ -162,7 +162,7 @@ export function erasureTagCopyHeld(erased: MemoryRecord, records: readonly Memor
   return identity !== undefined && erasureTagCopyHeldBy(erased.id, typeof erased.content === "string" ? erased.content : "", identity, records);
 }
 
-// OME-69 v3 F2: the shared definition of a positive placement and the durable place of an erased record. At the end so that no line above moves.
+// v3 F2: the shared definition of a positive placement and the durable place of an erased record. At the end so that no line above moves.
 
 /**
  * The key of the method a store offers to keep the places of the records it erases: it answers an object with `get(id)` and `set(id, place)`
@@ -206,11 +206,11 @@ export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity |
  * @param exact Compare the scope, the organization and the bound id, and require the bound id on both sides.
  * @param liveSingleOrg The caller proved the single-organization rule: an empty organization on both sides is then one tenant. A write passes it only when both sides are live records.
  */
-export function erasurePositivelyPlaced(erased: ErasureIdentity, other: ErasureIdentity | undefined, exact = false, liveSingleOrg = false): boolean { // `liveSingleOrg`: the caller proved the single-organization rule (OME-69 v3.1, erasureStoreSingleOrg): an empty organization on both sides is then the one tenant; a write passes it only when both sides are live records
+export function erasurePositivelyPlaced(erased: ErasureIdentity, other: ErasureIdentity | undefined, exact = false, liveSingleOrg = false): boolean { // `liveSingleOrg`: the caller proved the single-organization rule (v3.1, erasureStoreSingleOrg): an empty organization on both sides is then the one tenant; a write passes it only when both sides are live records
   if (other === undefined || erased[0] !== other[0] || (erased[1] === "" && !liveSingleOrg) || erased[1] !== other[1]) return false;
   if (!exact) return !erasureIdsDiffer(erased, other);
   const bound = erased[0] === "user" ? 2 : erased[0] === "workspace" ? 3 : erased[0] === "agent" ? 4 : erased[0] === "session" ? 5 : 0;
-  return (bound === 0 || (erased[bound] !== "" && erased[bound] === other[bound])) && erased[2] === other[2]; // OME-69 v3.6 (b2w-N1): the owner is equal in every scope
+  return (bound === 0 || (erased[bound] !== "" && erased[bound] === other[bound])) && erased[2] === other[2]; // v3.6 (b2w-N1): the owner is equal in every scope
 }
 
 /** Whether the scope or an id (not the organization) that both sides hold differs: a snapshot may veto a write with it, and it places no record. */
@@ -218,7 +218,7 @@ function erasureIdsDiffer(erased: ErasureIdentity, other: ErasureIdentity): bool
   return erased[0] !== other[0] || other.some((part, index) => index > 1 && part !== "" && erased[index] !== "" && part !== erased[index]);
 }
 
-// OME-69 v3.1: the single-organization rule (lead and fi-security ruling 7d30adbf). At the end so that no line above moves.
+// v3.1: the single-organization rule (lead and fi-security ruling 7d30adbf). At the end so that no line above moves.
 
 /*
  * A store set up for one tenant matches records without an organization; a store that can hold several tenants does not match a record
@@ -279,7 +279,7 @@ export function erasureDataCarriesOrg(records: Iterable<unknown>, operations: It
   };
   try {
     if (place !== undefined && place[1] !== "") return true;
-    const held = [...records], logged = [...operations]; // OME-69 v3.8c F5: read once, for the top-level check and the nested walk
+    const held = [...records], logged = [...operations]; // v3.8c F5: read once, for the top-level check and the nested walk
     for (const record of held) if (carries(record) || (record !== null && typeof record === "object" && carries(ownField(record, "record")))) return true;
     for (const entry of logged) if (entry !== null && typeof entry === "object" && (carries(ownField(entry, "before")) || carries(ownField(entry, "after")))) return true;
     return erasureNestedDataCarriesOrg(held, logged); // F5 (ca4024d9): an orgId nested in a logged snapshot bundle, a snapshot.* payload or a parked copy; unreadable or over-bound counts as one
@@ -289,7 +289,7 @@ export function erasureDataCarriesOrg(records: Iterable<unknown>, operations: It
 }
 
 /**
- * The one single-organization gate (OME-69 v3.1, R3): `store` is configured single-org ({@link erasureStoreConfiguredSingleOrg}), the call
+ * The one single-organization gate (v3.1, R3): `store` is configured single-org ({@link erasureStoreConfiguredSingleOrg}), the call
  * did not come through a tenant view, and none of `records` (live and parked), `operations` or `place` carries an organization
  * ({@link erasureDataCarriesOrg}). The write guard, the verify capture and `verifiablyDeleteMemory` (P1-10 and the tag check) all ask it.
  */
@@ -360,7 +360,7 @@ function erasureGuardLiveSingleOrg(store: object, erasedId: string, erased: Eras
   }
 }
 
-// OME-69 v3.2: the verify predicate (fi-security ruling A). At the end so that no line above moves.
+// v3.2: the verify predicate (fi-security ruling A). At the end so that no line above moves.
 
 /** The index of the one id a scope binds: `ownerId` for `user`, `workspaceId` for `workspace`, `agentId` for `agent`, `sessionId` for `session`; 0 for `org` and `global`. */
 function erasureBoundIndex(scope: string): number {
@@ -406,10 +406,10 @@ export function erasureTagCopyHeldBy(id: string, text: string, place: ErasureIde
   return false;
 }
 
-/** The value-free reason a receipt gives when an operation-log entry in the erased record's scope by ids still names the erased id or holds its text after the erase (OME-69 v3.2). It names no entry, record, tenant or count. */
+/** The value-free reason a receipt gives when an operation-log entry in the erased record's scope by ids still names the erased id or holds its text after the erase (v3.2). It names no entry, record, tenant or count. */
 export const MEMORY_ERASED_AUDIT_RESIDUAL_REASON = "Erasure is incomplete: an operation-log entry in the erased record's tenant and scope still names the erased id or holds its text.";
 
-// ---- OME-69 v3.5 (bar4-C2 (a)): the keyed MAC of the erased content, held with the durable place ----
+// ---- v3.5 (bar4-C2 (a)): the keyed MAC of the erased content, held with the durable place ----
 
 /** The key of the method a store with key material at hand offers: it answers, without waiting, a function from a text to its keyed MAC ({@link erasureCopyMac}), or `undefined` when no key is resolved. */
 export const MEMORY_ERASURE_COPY_MAC_NOW: unique symbol = Symbol.for("omega.memory.erasureCopyMacNow");
@@ -448,7 +448,7 @@ async function erasedRecordMacScope(store: unknown, id: string): Promise<{ mac?:
   return typeof macOf === "function" ? { mac, macOf: macOf as (text: string) => string | undefined } : {};
 }
 
-// ---- OME-69 v3.6 (C1-R1, L10-1, L10-2): the ids whose current holder does not place their older log entries ----
+// ---- v3.6 (C1-R1, L10-1, L10-2): the ids whose current holder does not place their older log entries ----
 
 /**
  * The ids of `operations` (an operation log, in its order) whose current live holder may not be the record their older entries belong to:
@@ -474,7 +474,7 @@ export function erasureRelandedIds(operations: unknown): Set<string> {
         seen.add(memoryId);
         if (kind === "record.delete" || (metadata !== undefined && ownField(metadata, "tenantIdRepair") !== undefined)) ids.add(memoryId);
       }
-      if (kind !== "snapshot.restore") continue; const swapped: unknown = metadata === undefined ? undefined : ownField(metadata, MEMORY_RESTORE_RELANDED_KEY); if (Array.isArray(swapped)) for (const id of swapped as unknown[]) if (typeof id === "string") ids.add(id); // OME-69 v3.8 H2 (R-5, fi-security c88774ea): the ids the store saw this restore land in place of a record of another place are relanded too
+      if (kind !== "snapshot.restore") continue; const swapped: unknown = metadata === undefined ? undefined : ownField(metadata, MEMORY_RESTORE_RELANDED_KEY); if (Array.isArray(swapped)) for (const id of swapped as unknown[]) if (typeof id === "string") ids.add(id); // v3.8 H2 (R-5, fi-security c88774ea): the ids the store saw this restore land in place of a record of another place are relanded too
       const before = obj(ownField(entry as object, "before")), after = obj(ownField(entry as object, "after"));
       const held = before === undefined ? undefined : idsOf(ownField(before, "records")), kept = after === undefined ? undefined : idsOf(ownField(after, "records")), inner = after === undefined ? undefined : obj(ownField(after, "snapshot"));
       if (held === undefined || kept === undefined) { for (const id of seen) ids.add(id); continue; } // a restore whose records cannot be read: every id logged before it
@@ -487,7 +487,7 @@ export function erasureRelandedIds(operations: unknown): Set<string> {
   return ids;
 }
 
-// ---- OME-69 v3.6 (f2-C1, STEER 2 item6-F2): the erased id's own entries that belong to another holder of the id ----
+// ---- v3.6 (f2-C1, STEER 2 item6-F2): the erased id's own entries that belong to another holder of the id ----
 
 /**
  * Whether the erased id's own `entry` of `operations` may be written by an erase: only an entry logged after the last relanding event of the
@@ -499,7 +499,7 @@ export function erasureRelandedIds(operations: unknown): Set<string> {
  * or the redacted stub of one), so a tombstone of an id with no live record closes nothing. The tombstone scrub of a file store applies the same rule with `restores` false (a
  * restore that drops a parked id's live copy leaves the parked record, whose entries it scrubs). Ids and places only.
  */
-export function erasureOwnEntryWritable(entry: ErasureEntry, erasedId: string, operations: readonly ErasureEntry[], deleted: boolean, erased: ErasureIdentity | undefined, restores = true, singleOrg: () => boolean = () => false, parkedAudit?: ReadonlySet<string>, closeAudit?: ReadonlySet<string>): boolean { // `singleOrg`: the caller proved the single-organization rule (an empty organization on both sides is then one tenant; OME-69 v3.7 R1); `parkedAudit` (OME-69 v3.8): the tombstone audit entry ids the store holds, given when the erased id is parked in it
+export function erasureOwnEntryWritable(entry: ErasureEntry, erasedId: string, operations: readonly ErasureEntry[], deleted: boolean, erased: ErasureIdentity | undefined, restores = true, singleOrg: () => boolean = () => false, parkedAudit?: ReadonlySet<string>, closeAudit?: ReadonlySet<string>): boolean { // `singleOrg`: the caller proved the single-organization rule (an empty organization on both sides is then one tenant; v3.7 R1); `parkedAudit` (v3.8): the tombstone audit entry ids the store holds, given when the erased id is parked in it
   const list = Array.isArray(operations) ? operations as readonly ErasureEntry[] : [], events: number[] = [];
   let at = -1, seen = false;
   for (let index = 0; index < list.length; index += 1) {
@@ -509,18 +509,18 @@ export function erasureOwnEntryWritable(entry: ErasureEntry, erasedId: string, o
     if (memoryId === erasedId) {
       seen = true;
       if ((kind === "record.delete" && (erasureIdentityOf(ownField(item, "before")) !== undefined || (metadata !== null && typeof metadata === "object" && ownField(metadata, "redacted") === true))) || (metadata !== null && typeof metadata === "object" && ownField(metadata, "tenantIdRepair") !== undefined)) events.push(index);
-    } else if (restores && kind === "snapshot.restore" && seen && erasureRelandedIds([{ memoryId: erasedId }, item]).has(erasedId) && !erasureMigrationRestoreOfDeleted(list, index, erasedId)) events.push(index); // OME-69 v3.8 H5 (review #18486 F-1, fi-security 751d8c1d): a migration restore drops no record of the id it carried in deleted
+    } else if (restores && kind === "snapshot.restore" && seen && erasureRelandedIds([{ memoryId: erasedId }, item]).has(erasedId) && !erasureMigrationRestoreOfDeleted(list, index, erasedId)) events.push(index); // v3.8 H5 (review #18486 F-1, fi-security 751d8c1d): a migration restore drops no record of the id it carried in deleted
   }
-  if (at < 0 || erasureImportedEntry(entry, erased, singleOrg)) return false; const parkAt = erasureParkedSince(list, erasedId, parkedAudit); events.splice(0, events.length, ...events.filter((index) => !erasureBoundaryFollowedBySame(list, index, erasedId, erased, singleOrg) && !(parkAt >= 0 && index > parkAt && ownField(list[index] as object, "kind") === "snapshot.restore"))); // not an entry of the walked log: not written; OME-69 v3.7 (N1): a boundary the same record follows, proven from the store, closes nothing
-  const placedBy = erased === undefined ? -1 : list.indexOf(erasureOwnDeletePlacing.get(erased) as ErasureEntry); if (placedBy >= 0) events.splice(0, events.length, ...events.filter((index) => index < placedBy), placedBy); // OME-69 v3.8 H2 (lead steer A): a place read from the id's own newest delete: that delete closes the record's life; a content-free delete after it (the erase's own, of an id with no live record) deleted nothing
-  const final = events.at(-1), closing = final === undefined ? undefined : list[final] as object, closes = deleted && closing !== undefined && ownField(closing, "kind") === "record.delete" && ownField(closing, "memoryId") === erasedId && !(erasureParkedSince(list, erasedId, closeAudit ?? parkedAudit) > final!); // OME-69 v3.8 H2 (R-6, fi-security c88774ea): when the store's own tombstone entry of the id follows the last delete, that tombstone (store-held, the parked record's own) is the closing delete, and an earlier holder's delete closes nothing
+  if (at < 0 || erasureImportedEntry(entry, erased, singleOrg)) return false; const parkAt = erasureParkedSince(list, erasedId, parkedAudit); events.splice(0, events.length, ...events.filter((index) => !erasureBoundaryFollowedBySame(list, index, erasedId, erased, singleOrg) && !(parkAt >= 0 && index > parkAt && ownField(list[index] as object, "kind") === "snapshot.restore"))); // not an entry of the walked log: not written; v3.7 (N1): a boundary the same record follows, proven from the store, closes nothing
+  const placedBy = erased === undefined ? -1 : list.indexOf(erasureOwnDeletePlacing.get(erased) as ErasureEntry); if (placedBy >= 0) events.splice(0, events.length, ...events.filter((index) => index < placedBy), placedBy); // v3.8 H2 (lead steer A): a place read from the id's own newest delete: that delete closes the record's life; a content-free delete after it (the erase's own, of an id with no live record) deleted nothing
+  const final = events.at(-1), closing = final === undefined ? undefined : list[final] as object, closes = deleted && closing !== undefined && ownField(closing, "kind") === "record.delete" && ownField(closing, "memoryId") === erasedId && !(erasureParkedSince(list, erasedId, closeAudit ?? parkedAudit) > final!); // v3.8 H2 (R-6, fi-security c88774ea): when the store's own tombstone entry of the id follows the last delete, that tombstone (store-held, the parked record's own) is the closing delete, and an earlier holder's delete closes nothing
   const start = (closes ? events.at(-2) : final) ?? -1;
-  if (at < start || (at === start && !erasureRepairBoundaryOwn(entry, erasedId, erased, singleOrg))) return false; // logged before the erased record's own life: another holder's entry; OME-69 v3.7 R1: the boundary itself only when it is this record's own tenant-id repair, proven from the store
-  const attributed = erased !== undefined && (at === start || erasureSnapshotsAttributed(entry, erased)); // OME-69 v3.8e (0537f419 V3, f3235d83): an erased id with no place is unattributable: the entry is counted and never written
-  return attributed; // OME-69 v3.7 item 7: both snapshots, the owner compared exactly (R1: the repair boundary's `before` is the record before its repair, placed by the checks above)
+  if (at < start || (at === start && !erasureRepairBoundaryOwn(entry, erasedId, erased, singleOrg))) return false; // logged before the erased record's own life: another holder's entry; v3.7 R1: the boundary itself only when it is this record's own tenant-id repair, proven from the store
+  const attributed = erased !== undefined && (at === start || erasureSnapshotsAttributed(entry, erased)); // v3.8e (0537f419 V3, f3235d83): an erased id with no place is unattributable: the entry is counted and never written
+  return attributed; // v3.7 item 7: both snapshots, the owner compared exactly (R1: the repair boundary's `before` is the record before its repair, placed by the checks above)
 }
 
-// ---- OME-69 v3.7 (C1, C2, C3; fi-security rulings on v3.6): what a tenant view's verify may read of its backing store ----
+// ---- v3.7 (C1, C2, C3; fi-security rulings on v3.6): what a tenant view's verify may read of its backing store ----
 
 /** Per token, the tenant view's own organization (`""` when its identity names none) and the store it wraps. Held here, not on the view. */
 const erasureViewTokens = new WeakMap<object, { readonly org: string; readonly inner: object }>();
@@ -583,7 +583,7 @@ function tagsHoldAny(tags: unknown): boolean {
   return false;
 }
 
-// ---- OME-69 v3.7 (R1, item 7; fi-security rulings on v3.6): what places an entry an erase may write ----
+// ---- v3.7 (R1, item 7; fi-security rulings on v3.6): what places an entry an erase may write ----
 
 /**
  * Whether the `before` and the `after` snapshot of `entry` (read in that order; a side that places no record is skipped) are in `erased`'s place: the same
@@ -617,7 +617,7 @@ function erasureRepairBoundaryOwn(entry: ErasureEntry, erasedId: string, erased:
     if (!Array.isArray(fields)) return false;
     for (const field of fields as unknown[]) if (field === null || typeof field !== "object" || (ownField(field, "field") === "orgId" && ownField(field, "to") !== erased[1])) return false;
     const snapshot: unknown = ownField(entry, "after"), after = erasureIdentityOf(snapshot);
-    if (after === undefined || ownField(snapshot as object, "id") !== erasedId) return false; const before = erasureIdentityOf(ownField(entry, "before")), bound = erasureBoundIndex(erased[0]), repaired = new Map((fields as unknown[]).map((field) => [ownField(field as object, "field"), ownField(field as object, "to")])), proven = (index: number, name: string): boolean => repaired.has(name) ? repaired.get(name) === erased[index] : before![index] === erased[index]; if (before === undefined || before[0] !== erased[0] || !proven(2, "ownerId") || (repaired.has("orgId") ? false : before[1] !== "" && before[1] !== erased[1]) || (bound !== 0 && !proven(bound, ["", "", "ownerId", "workspaceId", "agentId", "sessionId"][bound]!))) return false; // OME-69 v3.8: the record before its repair is proven in the erased place too (scope; owner exact and the bound id, each as held or as the repair sets it; organization)
+    if (after === undefined || ownField(snapshot as object, "id") !== erasedId) return false; const before = erasureIdentityOf(ownField(entry, "before")), bound = erasureBoundIndex(erased[0]), repaired = new Map((fields as unknown[]).map((field) => [ownField(field as object, "field"), ownField(field as object, "to")])), proven = (index: number, name: string): boolean => repaired.has(name) ? repaired.get(name) === erased[index] : before![index] === erased[index]; if (before === undefined || before[0] !== erased[0] || !proven(2, "ownerId") || (repaired.has("orgId") ? false : before[1] !== "" && before[1] !== erased[1]) || (bound !== 0 && !proven(bound, ["", "", "ownerId", "workspaceId", "agentId", "sessionId"][bound]!))) return false; // v3.8: the record before its repair is proven in the erased place too (scope; owner exact and the bound id, each as held or as the repair sets it; organization)
     if (after[1] !== "" && after[1] !== erased[1]) return false;
     if (erased[1] === "" && !singleOrg()) return false;
     return after[0] === erased[0] && after[2] === erased[2];
@@ -627,7 +627,7 @@ function erasureRepairBoundaryOwn(entry: ErasureEntry, erasedId: string, erased:
 }
 
 /**
- * OME-69 v3.7 (item 4, b2wn1-user-scope-count): whether a conversation fact at `other` that names the erased id counts against the erased place
+ * v3.7 (item 4, b2wn1-user-scope-count): whether a conversation fact at `other` that names the erased id counts against the erased place
  * `erased`: by {@link erasureCounts}, and, in `user` scope, also when only the owner (the id that scope binds) differs: a same-organization
  * (or unknown-organization) other owner's user-scope fact derived from the erased record is counted and not written. A known different
  * organization is not counted. Ids and a scope only.
@@ -644,7 +644,7 @@ export function erasureFactCounts(erased: ErasureIdentity, other: ErasureIdentit
  * single-organization rule). Any other landing (a put, a repair, a delete, a restore without the id) or a place that cannot be proven answers false.
  */
 function erasureBoundaryFollowedBySame(list: readonly ErasureEntry[], index: number, erasedId: string, erased: ErasureIdentity | undefined, singleOrg: () => boolean): boolean {
-  if (erased === undefined || !erasureHolderBeforeProven(list, index, erasedId, erased)) return false; // OME-69 v3.8: the holder before the boundary is proven too
+  if (erased === undefined || !erasureHolderBeforeProven(list, index, erasedId, erased)) return false; // v3.8: the holder before the boundary is proven too
   try {
     for (let next = index + 1; next < list.length; next += 1) {
       const item = list[next] as unknown;
@@ -673,7 +673,7 @@ function erasureSameRecordPlace(record: unknown, erased: ErasureIdentity, single
   return at[0] === erased[0] && at[2] === erased[2] && (bound === 0 || at[bound] === erased[bound]);
 }
 
-// ---- OME-69 v3.8 (item6-F2 cross-org; fi-security Q2 and the lead steer on 521a7cdd): the holder before a boundary, and a parked id's own restore ----
+// ---- v3.8 (item6-F2 cross-org; fi-security Q2 and the lead steer on 521a7cdd): the holder before a boundary, and a parked id's own restore ----
 
 /**
  * Whether the holder of `erasedId` BEFORE the boundary at `index` of `list` is proven to be the erased record: the boundary is a `record.delete` of the id (a
@@ -688,7 +688,7 @@ function erasureHolderBeforeProven(list: readonly ErasureEntry[], index: number,
     for (let at = 0; at <= index; at += 1) {
       const item = list[at] as unknown;
       if (item === null || typeof item !== "object" || ownField(item, "memoryId") !== erasedId) continue;
-      const orgs = [ownField(item, "before"), ownField(item, "after")].map((side) => erasureIdentityOf(side)).filter((side): side is ErasureIdentity => side !== undefined).map((side) => side[1] !== "" ? side[1] : loggedEntryOrg(item) ?? ""); // OME-69 v3.8 H10 (fi-security H9 ruling 3): a snapshot this store logged names no organization in its bytes; the organization the store stamped beside the entry as it logged it proves it
+      const orgs = [ownField(item, "before"), ownField(item, "after")].map((side) => erasureIdentityOf(side)).filter((side): side is ErasureIdentity => side !== undefined).map((side) => side[1] !== "" ? side[1] : loggedEntryOrg(item) ?? ""); // v3.8 H10 (fi-security H9 ruling 3): a snapshot this store logged names no organization in its bytes; the organization the store stamped beside the entry as it logged it proves it
       if (!orgs.includes(erased[1]) || orgs.some((org) => org !== erased[1]) || !erasureSnapshotsAttributed(item as ErasureEntry, erased)) return false;
     }
     return true;
@@ -711,7 +711,7 @@ function erasureParkedSince(list: readonly ErasureEntry[], erasedId: string, par
   return -1;
 }
 
-/** OME-69 v3.8 (V4): the metadata key the store writes on each log entry an import appends. A bundle cannot bring an entry in without it: an import marks every entry it appends. */
+/** v3.8 (V4): the metadata key the store writes on each log entry an import appends. A bundle cannot bring an entry in without it: an import marks every entry it appends. */
 export const MEMORY_IMPORTED_ENTRY_KEY = "omegaImportedEntry";
 
 /**
@@ -728,9 +728,9 @@ export function markImportedMemoryOperations<T extends readonly unknown[]>(opera
   return operations;
 }
 
-/** Whether `entry` is one an import appended (V4), or one a restore carried in that the store marked (V4 for restores, OME-69 v3.8f): its position in the log attributes it to no record, so no erase writes it; the verify counts it. */
+/** Whether `entry` is one an import appended (V4), or one a restore carried in that the store marked (V4 for restores, v3.8f): its position in the log attributes it to no record, so no erase writes it; the verify counts it. */
 export function erasureImportedEntry(entry: unknown, erased?: ErasureIdentity, singleOrg?: () => boolean): boolean {
-  try { if (erasureRestoreCarriedEntry(entry)) return !erasureRestoredEntryPlaced(entry, erased, singleOrg); // OME-69 v3.8f: a restore-carried entry of the erased id only when its own snapshots prove the erased place
+  try { if (erasureRestoreCarriedEntry(entry)) return !erasureRestoredEntryPlaced(entry, erased, singleOrg); // v3.8f: a restore-carried entry of the erased id only when its own snapshots prove the erased place
     const metadata: unknown = entry !== null && typeof entry === "object" ? ownField(entry, "metadata") : undefined;
     return metadata !== null && typeof metadata === "object" && ownField(metadata, MEMORY_IMPORTED_ENTRY_KEY) !== undefined;
   } catch {
@@ -738,7 +738,7 @@ export function erasureImportedEntry(entry: unknown, erased?: ErasureIdentity, s
   }
 }
 
-// ---- OME-69 v3.8e (0537f419 V3): the place of a parked erased id, read from the store ----
+// ---- v3.8e (0537f419 V3): the place of a parked erased id, read from the store ----
 
 /**
  * The place of `erasedId`'s parked copy among `heldRecords` (every live and parked record the store holds, read from the store and never from the log), or
@@ -763,7 +763,7 @@ function erasureParkedPlace(erasedId: string, heldRecords: (() => Iterable<unkno
 }
 
 /**
- * OME-69 v3.8f (V4 for restores): a log entry a restore carried in (the store-held set) is attributed to the erased record only when its organization is
+ * v3.8f (V4 for restores): a log entry a restore carried in (the store-held set) is attributed to the erased record only when its organization is
  * proven: each snapshot it holds names the erased record's scope, organization (equal and named, or the proven single-organization rule), owner and bound
  * id exactly; an entry with no snapshot only under the proven single-organization rule (no other organization can hold the id there). Its position in the
  * log proves no organization. Otherwise it is counted and not written.
@@ -774,7 +774,7 @@ function erasureRestoredEntryPlaced(entry: unknown, erased: ErasureIdentity | un
   return (sides.length > 0 || single) && sides.every((side) => erasurePositivelyPlaced(erased, erasureIdentityOf(side), true, single));
 }
 
-// ---- OME-69 v3.8 H2 (review #18314 R-1, R-5, R-6; fi-security c88774ea, Q2 2ae5774b) ----
+// ---- v3.8 H2 (review #18314 R-1, R-5, R-6; fi-security c88774ea, Q2 2ae5774b) ----
 
 /** The tombstone audit-entry ids `store` holds (its own park entries, written with its state), or `undefined` when it holds none. Read from the store, never from the log. */
 export function erasureStoreTombstoneAuditIds(store: unknown): ReadonlySet<string> | undefined {
@@ -865,7 +865,7 @@ function erasureSortedJson(value: unknown): unknown {
   return sort(json);
 }
 
-// ---- OME-69 v3.8 H2 (lead steer A, from writer H #18343; fi-security f3235d83 ruling 1 refinement, 7d30adbf + a4898037): a plainly deleted id placed by its own delete ----
+// ---- v3.8 H2 (lead steer A, from writer H #18343; fi-security f3235d83 ruling 1 refinement, 7d30adbf + a4898037): a plainly deleted id placed by its own delete ----
 
 /**
  * The place of `erasedId` read from its OWN last store-written `record.delete` entry's `before` snapshot (the entry a plain delete of the live record
@@ -918,7 +918,7 @@ export function erasureCloseAudit(store: unknown, place: ErasureIdentity | undef
 }
 
 /**
- * OME-69 v3.8 H3 (item 2, fi-security 3a107e45 "the SQLite stub delete"): an erase of an id with no live record notes the place its OWN newest
+ * v3.8 H3 (item 2, fi-security 3a107e45 "the SQLite stub delete"): an erase of an id with no live record notes the place its OWN newest
  * store-written delete gives ({@link erasureOwnDeletePlace}: the single-organization gate, the `before` snapshot passing the predicate, never an
  * import- or restore-carried entry, no older delete read past a newer one) in the store's own place book, BEFORE the erase logs its own content-free
  * delete and before any scrub reduces that honest delete to a stub. The erase's own delete therefore never places (it holds no `before`), and a stub
@@ -936,7 +936,7 @@ export function noteErasureOwnDeletePlace(store: object, erasedId: string, opera
   }
 }
 
-// ---- OME-69 v3.8 H5 (review #18486 F-1; fi-security 751d8c1d, 28d5a8be) ----
+// ---- v3.8 H5 (review #18486 F-1; fi-security 751d8c1d, 28d5a8be) ----
 
 /**
  * Whether the `snapshot.restore` entry at `index` of `list` is a migration that dropped no record of `erasedId`: a store-written entry (not carried in by a
@@ -965,7 +965,7 @@ function erasureMigrationRestoreOfDeleted(list: readonly ErasureEntry[], index: 
   }
 }
 
-// ---- OME-69 v3.8 H9 (review #19026): an earlier redaction's stub of the erased id ----
+// ---- v3.8 H9 (review #19026): an earlier redaction's stub of the erased id ----
 
 /**
  * Whether `entry` is a redaction stub an earlier erase or release wrote: `metadata.redacted` is `true` and it holds no `before` or `after`
@@ -985,15 +985,15 @@ function erasureRedactionStubToComplete(entry: ErasureEntry): boolean {
 
 /**
  * The {@link erasureEntryWriteGuard} rule for a check that an entry is placed (an embedded entry's proof inside a `snapshot.*` entry, an incoming
- * scrub), OME-69 v3.8 H9. `completeStubs` (default `false`) also admits a redaction stub of the erased id that a restore carried in, under the
- * one rule of {@link erasureCarriedStubPlaced} (OME-69 v3.8 H10, fi-security H9 rulings 1 and 2): given by the scrub of a `snapshot.*` entry on
+ * scrub), v3.8 H9. `completeStubs` (default `false`) also admits a redaction stub of the erased id that a restore carried in, under the
+ * one rule of {@link erasureCarriedStubPlaced} (v3.8 H10, fi-security H9 rulings 1 and 2): given by the scrub of a `snapshot.*` entry on
  * every store kind, and not by the scrub of what a restore or an import brings in.
  */
 export function erasureEntryPlacementGuard(store: object, erasedId: string, operations: readonly ErasureEntry[], liveOf: (id: string) => unknown, heldRecords?: () => Iterable<unknown>, call?: unknown, completeStubs = false): (entry: ErasureEntry) => boolean {
   return erasureEntryGuard(store, erasedId, operations, liveOf, heldRecords, call, completeStubs);
 }
 
-// ---- OME-69 v3.8 H10 (fi-security H9 rulings 1 and 2): the place a store-written `snapshot.restore` entry stamps, and the stubs it places ----
+// ---- v3.8 H10 (fi-security H9 rulings 1 and 2): the place a store-written `snapshot.restore` entry stamps, and the stubs it places ----
 
 /** The metadata key under which a store-written `snapshot.restore` entry holds the places it stamps: record id to the six ids and scope of {@link ErasureIdentity}. A caller's value under it is dropped. */
 export const MEMORY_RESTORE_PLACES_KEY = "omegaRestorePlaces";
@@ -1058,7 +1058,7 @@ function erasureCarriedStubPlaced(entry: ErasureEntry, operations: readonly Eras
   }
 }
 
-// ---- OME-1254 (fi-security ruling 2026-11-30): the records an erasure could own, and the records derived from the subject ----
+// ---- (fi-security ruling 2026-11-30): the records an erasure could own, and the records derived from the subject ----
 
 /** The own data value at `key` of `container`: an accessor is not called and an inherited value is not read; undefined for anything else. */
 function erasureOwnData(container: unknown, key: string): unknown {
@@ -1103,7 +1103,7 @@ export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity)
 /**
  * Whether `id` names a record of the erasure's subject: the erased record `recordId`, or another record the store listed live at the capture
  * (`copy.live`) that has the erased record's owner (a non-empty owner, not of a known other organization). A record linked to one of them is
- * derived from the subject (OME-1254 ruling item 1).
+ * derived from the subject (ruling item 1).
  */
 export function erasureSubjectRecord(copy: ErasureCopyScope, recordId: string, id: string): boolean {
   if (id === recordId) return true;

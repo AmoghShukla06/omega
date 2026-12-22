@@ -78,7 +78,7 @@ describe("session summaries stay inside the caller's final cut", () => {
     const store = new InMemoryMemoryStore({ embedder: null });
     const records = await seed(store);
     const off = counting(), on = counting();
-    // OME-989 round 2 (R2): as a backend does, the query its single-org memoryCallerQuery checked (a stated tenancy).
+    // round 2 (R2): as a backend does, the query its single-org memoryCallerQuery checked (a stated tenancy).
     await searchAdmittedMemory(records, records, memoryCallerQuery(base(10, { sessionSummaries: false }), "single-org"), { selector: off.selector });
     const onRows = await searchAdmittedMemory(records, records, memoryCallerQuery(base(10, { sessionSummaries: true }), "single-org"), { selector: on.selector });
     expect(on.calls()).toBe(off.calls());

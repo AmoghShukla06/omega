@@ -131,16 +131,16 @@ describe("resolveVertexServiceAccount", () => {
   });
 });
 
-describe("OME-1012: the key's private_key_id", () => {
+describe("the key's private_key_id", () => {
   const KEY_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
   const KEY = { ...VALID_SA, private_key_id: KEY_ID };
 
-  it("OME1012-CLI-RED-1: is passed on with the key, so core can mask it in a refused token exchange", () => {
+  it("CLI-RED-1: is passed on with the key, so core can mask it in a refused token exchange", () => {
     const result = resolveVertexServiceAccount(JSON.stringify(KEY));
     expect(result).toMatchObject({ ok: true, serviceAccount: { private_key_id: KEY_ID } });
   });
 
-  it("OME1012-CLI-RED-2: inline key text that is not JSON is named without its text", () => {
+  it("CLI-RED-2: inline key text that is not JSON is named without its text", () => {
     for (const raw of [`'${JSON.stringify(KEY)}'`, `key=${JSON.stringify(KEY)}`, `x${JSON.stringify(KEY, null, 2)}`]) {
       const result = resolveVertexServiceAccount(raw);
       expect(result.ok).toBe(false);
@@ -150,7 +150,7 @@ describe("OME-1012: the key's private_key_id", () => {
     }
   });
 
-  it("OME1012-CLI-CTL-1: a relative path is quoted, so the operator sees which path was wrong", () => {
+  it("CLI-CTL-1: a relative path is quoted, so the operator sees which path was wrong", () => {
     expect(resolveVertexServiceAccount("keys/sa.json")).toMatchObject({
       ok: false,
       reason: '"keys/sa.json" is neither JSON nor an absolute file path.'

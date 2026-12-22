@@ -32,7 +32,11 @@ const STORES: [string, () => Promise<Pooled>][] = [
 /** Org A: one old, unimportant record with the rare term, and many records with the common one. */
 async function seedA(store: Pooled): Promise<MemoryRecord> {
   const target = await store.put(note("org-a", "zebra crossing schedule", 0.1));
-  for (let index = 0; index < 11; index += 1) await store.put(note("org-a", `giraffe feeding log ${index}`, 0.5));
+  let prevMs = Date.parse(target.updatedAt);
+  for (let index = 0; index < 11; index += 1) {
+    while (Date.now() <= prevMs) await new Promise((r) => setTimeout(r, 2));
+    prevMs = Date.parse((await store.put(note("org-a", `giraffe feeding log ${index}`, 0.5))).updatedAt);
+  }
   return target;
 }
 async function seedB(store: Pooled): Promise<void> {

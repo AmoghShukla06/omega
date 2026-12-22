@@ -136,8 +136,8 @@ describe("resolveVertexChatBackend", () => {
   });
 });
 
-describe("OME-1012: an inline key the backend cannot parse", () => {
-  it("OME1012-CLI-RED-3: is named without its text, so no key field is printed", async () => {
+describe("an inline key the backend cannot parse", () => {
+  it("CLI-RED-3: is named without its text, so no key field is printed", async () => {
     const KEY_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
     const inline = `${JSON.stringify({ ...VALID_SA, private_key_id: KEY_ID }, null, 2).slice(0, -1)}, }`;
     const result = await resolveVertexChatBackend({ env: { OMEGA_VERTEX_SA: inline } as NodeJS.ProcessEnv });
@@ -147,7 +147,7 @@ describe("OME-1012: an inline key the backend cannot parse", () => {
     for (const field of [KEY_ID, VALID_SA.client_email, "MIIB"]) expect(result.reason).not.toContain(field);
   });
 
-  it("OME1012-CLI-CTL-3: an absolute path is quoted whatever characters it holds", async () => {
+  it("CLI-CTL-3: an absolute path is quoted whatever characters it holds", async () => {
     const missing = "/keys/it's [prod] BEGIN.json";
     const result = await resolveVertexChatBackend({ env: { OMEGA_VERTEX_CREDS: missing } as NodeJS.ProcessEnv });
     expect(result).toEqual({ ok: false, reason: `OMEGA_VERTEX_CREDS is set to "${missing}" but no file exists at "${missing}".` });

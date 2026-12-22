@@ -6,7 +6,7 @@
 // status reads as the chat words it (chatAskLook, with `caller` the replying agent's name). The summary can show its
 // question and an answer preview, including an answer from a matching collector in the reply's `calls`. The run link is visible with details closed.
 // A stopped ask with its answer still to collect and an exact askId offers Collect beside the row (AskCollectAction). A waiting ask_agent call whose asked run is known offers Steer (AskSteerAction).
-// OME-842: a call a reviewer answered with an instruction did not run, and its row says so ("Not run — instruction sent
+// a call a reviewer answered with an instruction did not run, and its row says so ("Not run — instruction sent
 // to the model"), not "Done"; a call approved with edited arguments (`review`, its decided interrupt) shows the arguments
 // it ran with, and reads "Approved with edits — running" before its result comes. A call the reply holds no arguments
 // for shows those its decided approval request asked about, or says the request holds them when the call did not run.

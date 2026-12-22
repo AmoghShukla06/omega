@@ -35,7 +35,7 @@ test("step 1: the echo backend answers offline and keeps the chat's state in the
     "> hello",
     "  Echo: hello",
     "$ ls -A .omega",
-    "  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2" // OME-1037: a sealed store keeps no read log
+    "  .gitignore chat-memory.json chat-memory.json.key chat-memory.json.tombstones.json chat-sessions.v2" // a sealed store keeps no read log
   ]);
 });
 
@@ -51,7 +51,7 @@ test("step 2: --backend gateway sends the turn to OMEGA_MODEL_BASE_URL with the 
   assert.equal(first.messages.filter((m) => m.role === "user").pop()?.text, "What is in this project?");
 });
 
-// OME-1579: where chat's shell gets no Linux mount namespace, `node test.mjs` asks first like every command, so step 3's
+// where chat's shell gets no Linux mount namespace, `node test.mjs` asks first like every command, so step 3's
 // Checkpoint (its docs-outputs block is marked requires=mount-namespace) holds only where the namespace does.
 const host = await chatShellHost();
 

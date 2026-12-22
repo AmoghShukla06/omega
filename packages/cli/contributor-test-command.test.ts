@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { configDefaults } from "vitest/config";
 import keylessConfig from "./vitest.config.js";
 import liveConfig from "./vitest.live.config.js";
+import { quarantinedGlobs } from "../../scripts/lib/test-quarantine.mjs";
 
 const workspace = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 const cli = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -55,7 +56,8 @@ describe("the contributor test command", () => {
   });
 
   it("excludes live files by default without losing Vitest's built-in exclusions", () => {
-    expect(keylessConfig.test?.exclude).toEqual([...configDefaults.exclude, "**/*.live.test.ts"]);
+    // Then the files test/quarantine.json lists for the CLI (scripts/lib/test-quarantine.mjs).
+    expect(keylessConfig.test?.exclude).toEqual([...configDefaults.exclude, "**/*.live.test.ts", ...quarantinedGlobs(fileURLToPath(new URL(".", import.meta.url)))]);
     expect(existsSync(fileURLToPath(new URL("./src/society/liveproof.test.ts", import.meta.url)))).toBe(false);
     expect(existsSync(fileURLToPath(new URL("./src/society/liveproof.live.test.ts", import.meta.url)))).toBe(true);
   });

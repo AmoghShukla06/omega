@@ -28,7 +28,7 @@ test("only x.y.z with a major of 1 or more is a release", () => {
 
 test("every package the release publishes is checked, not a sample", () => {
   const packages = publishedPackages(loadDistribution());
-  assert.equal(packages.length, 25);
+  assert.equal(packages.length, 32);
   assert.ok(packages.includes("@future-agi/omega"));
   assert.ok(packages.includes("@future-agi/omega-core"));
   assert.ok(packages.every((name) => /^@future-agi\/omega(-[a-z0-9-]+)?$/.test(name)), packages.join(" "));
@@ -114,18 +114,18 @@ async function withRegistry({ clean = false, failPackage } = {}, body) {
   }
 }
 
-test("the 12-13 registries report all 25 staging versions, the four test repositories and a test tag", async () => {
+test("the 12-13 registries report all 32 staging versions, the four test repositories and a test tag", async () => {
   await withRegistry({}, async ({ npmRegistry, dockerHub }) => {
     const { packages, leftovers } = await checkRegistries({ npmRegistry, dockerHub });
-    assert.equal(packages.length, 25);
-    assert.equal(leftovers.filter((item) => item.kind === "version" && item.version === "0.0.0-stage").length, 25);
+    assert.equal(packages.length, 32);
+    assert.equal(leftovers.filter((item) => item.kind === "version" && item.version === "0.0.0-stage").length, 32);
     assert.deepEqual(leftovers.filter((item) => item.kind === "docker").map((item) => item.repository), [
       "futureagi/omega-cliatest", "futureagi/omega-serveratest", "futureagi/omega-sandboxatest", "futureagi/omega-studioatest"
     ].sort());
     assert.deepEqual(leftovers.filter((item) => item.kind === "docker-tag"), [{ kind: "docker-tag", repository: "futureagi/omega-cli", tag: "stage" }]);
     await assert.rejects(
       run(process.execPath, [SCRIPT, "--npm-registry", npmRegistry, "--docker-hub", dockerHub]),
-      (error) => error.code === 1 && /30 leftover\(s\)/.test(error.stdout) && /npm deprecate "@future-agi\/omega-memory@0\.0\.0-stage"/.test(error.stdout)
+      (error) => error.code === 1 && /37 leftover\(s\)/.test(error.stdout) && /npm deprecate "@future-agi\/omega-memory@0\.0\.0-stage"/.test(error.stdout)
     );
   });
 });
@@ -133,7 +133,7 @@ test("the 12-13 registries report all 25 staging versions, the four test reposit
 test("clean registries pass, and an unanswered registry fails closed", async () => {
   await withRegistry({ clean: true }, async ({ npmRegistry, dockerHub }) => {
     const { stdout } = await run(process.execPath, [SCRIPT, "--json", "true", "--npm-registry", npmRegistry, "--docker-hub", dockerHub]);
-    assert.deepEqual(JSON.parse(stdout), { packages: 25, leftovers: [] });
+    assert.deepEqual(JSON.parse(stdout), { packages: 32, leftovers: [] });
   });
   await withRegistry({ failPackage: "@future-agi/omega-sdk" }, async ({ npmRegistry, dockerHub }) => {
     await assert.rejects(checkRegistries({ npmRegistry, dockerHub }), /omega-sdk answered HTTP 503/);

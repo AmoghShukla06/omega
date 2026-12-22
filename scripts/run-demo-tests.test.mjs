@@ -1,4 +1,4 @@
-// pnpm test:demos runs every demo test, keeps going past a failure and reports each result (OME-2625).
+// pnpm test:demos runs every demo test, keeps going past a failure and reports each result.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";

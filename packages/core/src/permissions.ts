@@ -224,6 +224,26 @@ export interface PermissionStore {
   upsertPendingRequest?(
     choose: (pending: readonly PermissionRequestRecord[]) => PermissionRequestRecord
   ): Promise<PermissionRequestRecord>;
+  /**
+   * Optional. As one atomic step, finds the first active, unexpired `per-call` grant matching `input`
+   * (tool, agent, user, workspace, arguments, and optional `match` predicate), marks it `revoked`,
+   * persists the change, and returns the revoked grant; returns `undefined` when no grant matched.
+   *
+   * `InMemoryPermissionStore` and `FilePermissionStore` (under its exclusive file lock across processes)
+   * implement it so concurrent consumers racing on one one-shot grant never both succeed.
+   */
+  consumePerCallGrant?(input: {
+    readonly toolName: ToolName;
+    readonly agentId: string;
+    readonly arguments: JsonObject;
+    readonly userId?: string;
+    readonly workspaceId?: string;
+    readonly reason?: string;
+    readonly match?: (
+      grant: PermissionGrantRecord,
+      request: PermissionRequestRecord | undefined
+    ) => boolean;
+  }): Promise<PermissionGrantRecord | undefined>;
 }
 
 /** How long a permission request may stay pending when `requestTtlMs` is not set: seven days. */
@@ -374,6 +394,42 @@ export class InMemoryPermissionStore implements PermissionStore {
     this.grants.set(id, updated);
     return updated;
   }
+
+  /** Atomically finds and revokes the first matching active `per-call` grant, or returns `undefined`. */
+  async consumePerCallGrant(input: {
+    readonly toolName: ToolName;
+    readonly agentId: string;
+    readonly arguments: JsonObject;
+    readonly userId?: string;
+    readonly workspaceId?: string;
+    readonly reason?: string;
+    readonly match?: (
+      grant: PermissionGrantRecord,
+      request: PermissionRequestRecord | undefined
+    ) => boolean;
+  }): Promise<PermissionGrantRecord | undefined> {
+    const candidates = filterPermissionGrants(Array.from(this.grants.values()), {
+      status: "active",
+      toolName: input.toolName,
+      agentId: input.agentId
+    });
+    for (const grant of candidates) {
+      if (!matchesPerCallGrantForConsume(grant, input, this.requests.get(grant.requestId))) {
+        continue;
+      }
+      const reason = input.reason ?? "Consumed per-call permission grant.";
+      const metadata = mergeMetadata(grant.metadata, { revokeReason: reason });
+      const revoked: PermissionGrantRecord = {
+        ...grant,
+        status: "revoked",
+        updatedAt: nowIso(),
+        ...(metadata !== undefined ? { metadata } : {})
+      };
+      this.grants.set(grant.id, revoked);
+      return revoked;
+    }
+    return undefined;
+  }
 }
 
 /**
@@ -484,6 +540,46 @@ export class FilePermissionStore implements PermissionStore {
       state.grants.set(id, updated);
       await this.flush(state);
       return updated;
+    });
+  }
+
+  /** Atomically finds, revokes, and flushes the first matching active `per-call` grant under the file lock. */
+  async consumePerCallGrant(input: {
+    readonly toolName: ToolName;
+    readonly agentId: string;
+    readonly arguments: JsonObject;
+    readonly userId?: string;
+    readonly workspaceId?: string;
+    readonly reason?: string;
+    readonly match?: (
+      grant: PermissionGrantRecord,
+      request: PermissionRequestRecord | undefined
+    ) => boolean;
+  }): Promise<PermissionGrantRecord | undefined> {
+    return this.enqueue(async () => {
+      const state = await this.load();
+      const candidates = filterPermissionGrants(Array.from(state.grants.values()), {
+        status: "active",
+        toolName: input.toolName,
+        agentId: input.agentId
+      });
+      for (const grant of candidates) {
+        if (!matchesPerCallGrantForConsume(grant, input, state.requests.get(grant.requestId))) {
+          continue;
+        }
+        const reason = input.reason ?? "Consumed per-call permission grant.";
+        const metadata = mergeMetadata(grant.metadata, { revokeReason: reason });
+        const revoked: PermissionGrantRecord = {
+          ...grant,
+          status: "revoked",
+          updatedAt: nowIso(),
+          ...(metadata !== undefined ? { metadata } : {})
+        };
+        state.grants.set(grant.id, revoked);
+        await this.flush(state);
+        return revoked;
+      }
+      return undefined;
     });
   }
 
@@ -1972,4 +2068,33 @@ function grantPatternsMatch(grant: PermissionGrantRecord, args: JsonObject): boo
     const pattern = set.get(key);
     return pattern !== undefined ? valueFits(pattern, args[key]) : stableStringify(args[key] as JsonValue) === stableStringify(stored[key] as JsonValue);
   });
+}
+
+/** Whether an active grant matches an atomic `consumePerCallGrant` request. */
+function matchesPerCallGrantForConsume(
+  grant: PermissionGrantRecord,
+  input: {
+    readonly toolName: ToolName;
+    readonly agentId: string;
+    readonly arguments: JsonObject;
+    readonly userId?: string;
+    readonly workspaceId?: string;
+    readonly reason?: string;
+    readonly match?: (
+      grant: PermissionGrantRecord,
+      request: PermissionRequestRecord | undefined
+    ) => boolean;
+  },
+  request: PermissionRequestRecord | undefined
+): boolean {
+  if (fieldOf(grant, "duration") !== "per-call") return false;
+  const userId = boundField(grant, "userId");
+  const inputUserId = Object.hasOwn(input, "userId") ? input.userId : undefined;
+  if (userId !== undefined && userId !== inputUserId) return false;
+  const workspaceId = boundField(grant, "workspaceId");
+  const inputWorkspaceId = Object.hasOwn(input, "workspaceId") ? input.workspaceId : undefined;
+  if (workspaceId !== undefined && workspaceId !== inputWorkspaceId) return false;
+  if (!grantCoversArguments(grant, input.arguments)) return false;
+  if (input.match !== undefined && !input.match(grant, request)) return false;
+  return true;
 }

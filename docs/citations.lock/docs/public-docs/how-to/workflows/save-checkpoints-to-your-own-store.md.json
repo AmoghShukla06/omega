@@ -3,20 +3,20 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/workflows/save-checkpoints-to-your-own-store.md": {
-      "packages/core/src/framework.ts:2395-2409": [{ "text": "workflow: OmegaWorkflowLike,", "sha": "79c4286b45d2" }],
-      "packages/core/src/sqlite.ts:2314-2327": [{ "text": "async function openDatabase(", "sha": "b82cea3270c1" }],
+      "packages/core/src/framework.ts:2423-2437": [{ "text": "workflow: OmegaWorkflowLike,", "sha": "79c4286b45d2" }],
+      "packages/core/src/sqlite.ts:2534-2538": [{ "text": "const sqlite = (await importNodeSqlite()) as SqliteModule;", "sha": "51bbd803e001" }],
       "packages/core/src/tools.ts:584-590": [{ "text": "return names.map((name) => {", "sha": "5f128794009f" }],
       "packages/core/src/workflow-graph-fingerprint.ts:57-74": [{ "text": "export function assertWorkflowGraphUnchanged(", "sha": "2b5602977b5a" }],
       "packages/core/src/workflow.ts:1089-1106": [{ "text": "for (const nodeId of frontier) {", "sha": "97441dce225e" }],
       "packages/core/src/workflow.ts:1720-1736": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "5a5ceaa58b51" }],
       "packages/core/src/workflow.ts:1938-1951": [{ "text": "const checkpoint = createWorkflowCheckpoint(\"after_superstep\", superstep, state, completed, scheduled, matchedEdges, next);", "sha": "cc782ff50bcf" }],
       "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }],
-      "packages/core/src/workflow.ts:2746-2749": [{ "text": "const hooks = this.stepHooks;", "sha": "907b354becc5" }],
-      "packages/core/src/workflow.ts:3319-3328": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
-      "packages/core/src/workflow.ts:4502-4513": [{ "text": "/**", "sha": "5ede5d186cf7" }],
+      "packages/core/src/workflow.ts:2756-2759": [{ "text": "const hooks = this.stepHooks;", "sha": "907b354becc5" }],
+      "packages/core/src/workflow.ts:3329-3338": [{ "text": "private async emit(input: Omit<AgentWorkflowStreamEvent, \"timestamp\">): Promise<void> {", "sha": "cd1a73f695eb" }],
+      "packages/core/src/workflow.ts:4512-4523": [{ "text": "/**", "sha": "5ede5d186cf7" }],
       "packages/core/src/workflow.ts:456-476": [{ "text": "export interface AgentWorkflowCheckpoint {", "sha": "2ce2cc561f9d" }],
-      "packages/core/src/workflow.ts:4704-4725": [{ "text": "function createWorkflowCheckpoint(", "sha": "95c748c0e507" }],
-      "packages/core/src/workflow.ts:4835-4857": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "3ee988b147ff" }],
+      "packages/core/src/workflow.ts:4714-4735": [{ "text": "function createWorkflowCheckpoint(", "sha": "95c748c0e507" }],
+      "packages/core/src/workflow.ts:4845-4867": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "3ee988b147ff" }],
       "packages/core/src/workflow.ts:554-661": [{ "text": "export interface AgentWorkflowRunnerOptions {", "sha": "cfd02451cac5" }]
     }
   }

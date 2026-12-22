@@ -1,7 +1,6 @@
 import { StudioProtocolError, runControlReasonProblem } from "@omega/studio-protocol";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
-import { studioCaller } from "../receipts/caller.js";
 import type { StudioControlCall } from "../deployment-stop.js";
 import type { StudioRoute, StudioRouteContext } from "./route.js";
 
@@ -49,10 +48,10 @@ function controlBody(body: Record<string, unknown>, operationId: string): Record
   return rest;
 }
 
-/** The caller's display name (omega serve, a request that passed the token gate) and the deployment the server answers for. */
+/** The deployment the server answers for (never the verified user's display name). */
 function controlCall(context: StudioRouteContext): StudioControlCall {
   const identity = context.state.identity;
   if (identity?.mode !== "serve") return {};
-  const name = studioCaller(context)?.name, target = identity.deployment?.name;
-  return { ...(name === undefined ? {} : { name }), ...(target === undefined ? {} : { target }) };
+  const target = identity.deployment?.name;
+  return target === undefined ? {} : { target };
 }

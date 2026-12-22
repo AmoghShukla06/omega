@@ -1,6 +1,6 @@
 /**
  * The build's last lines name its mode, and count the repository references it checked apart
- * from the repository links it wrote (OME-994 r5, spec row 4):
+ * from the repository links it wrote (r5, spec row 4):
  *
  *   mode A (default): N source references checked, M links written
  *   mode B (--repo-public): N checked, M links written

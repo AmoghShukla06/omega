@@ -18,7 +18,7 @@ test("login, auth status, the offline notice and the resolved model", async (t) 
   const text = lines.join("\n");
   assert.ok(!text.includes(PLACEHOLDER_KEY), "no secret is printed");
   assert.match(text, /^Stored anthropic API key \(secret\(anthropic-apiKey:…<last 4>\)\) in ~\/\.omega\/connect\.json\.$/m);
-  assert.match(text, /^Backend ready: anthropic \(claude-opus-5-5\)\.$/m);
+  assert.match(text, /^Note: could not verify anthropic API key \(offline: OMEGA_OFFLINE=1\); key saved unverified\. Run `omega doctor --online` once online\.$/m);
   for (const vendor of VENDORS) assert.match(statusText, new RegExp(`\\b${vendor}\\b`));
   assert.equal(reply, "Echo: hello");
   assert.match(text, /^    current   : claude-opus-5-5$/m);

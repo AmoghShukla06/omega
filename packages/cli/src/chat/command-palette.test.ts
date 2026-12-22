@@ -2028,3 +2028,48 @@ describe("answer-display docs: /raw summary", () => {
     expect(raw?.summary).toBe("toggle raw text formatting (not answer-check timing) — /raw [on|off]");
   });
 });
+
+describe("/clear and image/vision help honesty", () => {
+  it("documents /clear per surface (line-mode resets chat; TUI clears view)", () => {
+    const lineClear = commandPaletteRecords([], { includeHidden: true }).find((entry) => entry.name === "/clear");
+    expect(lineClear?.summary).toBe("clear chat context; use /cls or /clear screen for screen-only clearing");
+
+    const lineHelp = renderCommandPalette([], { query: "/clear" });
+    expect(lineHelp).toContain("clear chat context");
+    expect(lineHelp).toContain("/clear screen");
+
+    const tuiClear = TUI_NATIVE_COMMANDS.find((entry) => entry.name === "/clear");
+    expect(tuiClear).toBeDefined();
+    const tuiHelp = renderCommandPalette([], {
+      query: "/clear",
+      surfaceCommands:
+        tuiClear === undefined
+          ? []
+          : [
+              {
+                name: tuiClear.name,
+                summary: tuiClear.summary,
+                ...(tuiClear.aliases !== undefined ? { aliases: tuiClear.aliases } : {}),
+                acceptsArgs: true
+              }
+            ]
+    });
+    expect(tuiHelp).toContain("clear the view; the conversation continues — /clear context starts a fresh one");
+  });
+
+  it("surfaces @<path>, Ctrl+V, and vision-model guidance for /help image and /help vision without listing retired /image", () => {
+    expect(commandPaletteRecords([], { includeHidden: true }).some((e) => e.name === "/image")).toBe(false);
+
+    const imageHelp = renderCommandPalette([], { query: "image" });
+    expect(imageHelp).toContain("/mention");
+    expect(imageHelp).toContain("/paste");
+
+    const mentionDetail = renderCommandPalette([], { query: "/mention" });
+    expect(mentionDetail).toContain("@<path>");
+    expect(mentionDetail).toContain("Ctrl+V");
+
+    const visionHelp = renderCommandPalette([], { query: "vision" });
+    expect(visionHelp).toContain("/model");
+    expect(visionHelp).toContain("/mention");
+  });
+});

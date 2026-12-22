@@ -1,4 +1,6 @@
-# LangChain adapter
+# LangChain adapter (`@future-agi/omega-langchain-adapter`)
+
+Install with `npm install @future-agi/omega-core @future-agi/omega-langchain-adapter` (optional peers: `@langchain/core`, `@langchain/langgraph`).
 
 Use LangChain's tool catalog as Omega tools. `fromLangChainTool` wraps a structural
 LangChain tool as an Omega `ToolDefinition`; await it before registration.

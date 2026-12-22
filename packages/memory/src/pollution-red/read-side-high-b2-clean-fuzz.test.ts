@@ -29,7 +29,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   // T1 FIX2 (org-less ordinary callers fail closed): re-pinned to the value E2B t1digest5 received.
   storeSearch: "2a07d1b102c85d9034c2fc682c9e9146bf96739d317568aa77eb4f97d61f369e",
   // T1 FIX2 (org-less ordinary callers fail closed): re-pinned to the value E2B t1digest5 received.
-  // OME-1045: re-pinned. One outcome moved toward withheld: case 49, a multi-tenant view { orgId: "acme", sessionId: "s1" } over a
+  // re-pinned. One outcome moved toward withheld: case 49, a multi-tenant view { orgId: "acme", sessionId: "s1" } over a
   // single-org store does not return "vault note 295" (a session record that names no orgId) from search or list.
   tenantView: "814ed527cd056271cdd2c669ebd0aab01926e40f7d30f62afab9af85dbc2a4df",
   // T1 FIX2 (org-less ordinary callers fail closed): re-pinned to the value E2B t1digest5 received.

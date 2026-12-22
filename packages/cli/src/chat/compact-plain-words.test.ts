@@ -16,7 +16,7 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ModelP
 import { chatCommand } from "../chat-command.js";
 import { ANTI_STALE_SUMMARY_FRAMING } from "./auto-compaction.js";
 
-// OME-1135 (OME-1160): the human /compact, /compact --dry-run, automatic fold, /context and resume output speak
+// the human /compact, /compact --dry-run, automatic fold, /context and resume output speak
 // in user terms. Brief: "rewrite each in user terms or drop it: what was folded (N earlier turns), what stays
 // (last K turns), the size before and after in one plain clause, and how to undo or see it (/history). No
 // internal names: workflow routes/modes (task-tree, elastic, auto, direct, organism, society), event names
@@ -78,11 +78,11 @@ function expectPlain(block: string): void {
   expect(block, block).not.toMatch(ROUTE_AND_MODE_WORDS);
 }
 
-describe("/compact, /context and resume speak in plain words (OME-1135)", () => {
+describe("/compact, /context and resume speak in plain words", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-words-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-words-"));
     workspace = path.join(parent, "onyx-ws");
     mkdirSync(workspace);
   });
@@ -101,7 +101,7 @@ describe("/compact, /context and resume speak in plain words (OME-1135)", () => 
 
   it("a manual /compact says what was folded, what stays, the size before and after, and where to see it", async () => {
     const provider = new FoldProvider(SUMMARY);
-    // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS". This cell folds 3 of 4 turns and keeps the last one, the split
+    // brief: "interpret `--keep-recent <n>` as n TURNS". This cell folds 3 of 4 turns and keeps the last one, the split
     // `--keep-recent 2` made when it counted messages; `--keep-recent 1` names that split in turns.
     const all = await run(provider, [...TURNS, "/compact --keep-recent 1"]);
     expect(provider.summaryRequests.length, all).toBe(1);
@@ -114,7 +114,7 @@ describe("/compact, /context and resume speak in plain words (OME-1135)", () => 
   }, 60_000);
 
   it("/compact --dry-run previews the fold in plain words", async () => {
-    // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS": the 2 turns `--keep-recent 4` kept as 4 messages.
+    // brief: "interpret `--keep-recent <n>` as n TURNS": the 2 turns `--keep-recent 4` kept as 4 messages.
     const all = await run(new FoldProvider(SUMMARY), [...TURNS, "/compact --dry-run --keep-recent 2"]);
     const block = afterLastTurn(all);
     expect(block).toContain("/compact preview: would fold 2 earlier turns into a summary and keep the last 2 turns as written.");
@@ -146,7 +146,7 @@ describe("/compact, /context and resume speak in plain words (OME-1135)", () => 
   }, 60_000);
 
   it("/context after a fold names the summary in plain words, and the last-turn line names no route internals", async () => {
-    // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS". This cell folds 3 of 4 turns and keeps the last one, the split
+    // brief: "interpret `--keep-recent <n>` as n TURNS". This cell folds 3 of 4 turns and keeps the last one, the split
     // `--keep-recent 2` made when it counted messages; `--keep-recent 1` names that split in turns.
     const all = await run(new FoldProvider(SUMMARY), [...TURNS, "/compact --keep-recent 1", "/context"]);
     const block = all.slice(all.lastIndexOf("  context:"));
@@ -163,11 +163,11 @@ describe("/compact, /context and resume speak in plain words (OME-1135)", () => 
   }, 60_000);
 });
 
-describe("--json output keeps its bytes (OME-1135 pin)", () => {
+describe("--json output keeps its bytes (pin)", () => {
   let parent: string;
   let workspace: string;
   beforeEach(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "omega-ome1135-json-"));
+    parent = mkdtempSync(path.join(tmpdir(), "omega-ref1135-json-"));
     workspace = path.join(parent, "onyx-ws");
     mkdirSync(workspace);
   });
@@ -199,7 +199,7 @@ describe("--json output keeps its bytes (OME-1135 pin)", () => {
       .map((line) => line.split(workspace).join("<ws>").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>"));
   }
 
-  // OME-1281 brief: "interpret `--keep-recent <n>` as n TURNS": `--keep-recent 1` keeps the one turn `--keep-recent 2` kept as
+  // brief: "interpret `--keep-recent <n>` as n TURNS": `--keep-recent 1` keeps the one turn `--keep-recent 2` kept as
   // 2 messages, so the fold and the /context history row are the same; the receipts differ in `request.keepRecent` (see PIN).
   const SCRIPT = [...TURNS, "/compact --dry-run --keep-recent 1 --json", "/compact --keep-recent 1 --json", "/context --json"];
   const sha = (value: string): string => createHash("sha256").update(value).digest("hex");
@@ -232,11 +232,11 @@ describe("--json output keeps its bytes (OME-1135 pin)", () => {
     return { dryRun: sha(dryRun!), landed: sha(landed!), contextHistory: sha(contextHistoryRow(context!)) };
   }
 
-  // OME-1135 cmppin brief: "Intent to keep: /compact (and any --json the test covers) emits the SAME --json bytes with
+  // cmppin brief: "Intent to keep: /compact (and any --json the test covers) emits the SAME --json bytes with
   // cmpplain's plain-words change as without it. ... Pin ONLY those." The /context hash moved from the whole line
   // (4a70b3ef..., which held the host's tool inventory) to the history row; the two /compact receipt hashes are the
   // ones recorded at f5865e08. Recorded at e5a6cbd9 (fold tip 7c2d6226) with the time and workspace path masked.
-  // OME-1281: SCRIPT asks for `--keep-recent 1` (turns), so the two /compact hashes moved; KEEP_RECENT_2_PIN holds the ones
+  // SCRIPT asks for `--keep-recent 1` (turns), so the two /compact hashes moved; KEEP_RECENT_2_PIN holds the ones
   // recorded above, and the cell below checks each receipt is those bytes with `"keepRecent":2` in place of `"keepRecent":1`.
   const PIN = {
     dryRun: "8f70acc7801594d18b226393fd4e289d5f721fa55f6d7e75d28f56e508d0e44a",

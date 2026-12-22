@@ -1,4 +1,19 @@
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+
+const WORKFLOW_LOCAL_PROVIDER_VERSION: string = (() => {
+  for (const rel of ["../package.json", "../../package.json", "./package.json"]) {
+    try {
+      const parsed = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { name?: unknown; version?: unknown };
+      if (typeof parsed.name === "string" && /^@(omega|future-agi)\//.test(parsed.name) && typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next manifest path
+    }
+  }
+  return "0.0.0-dev";
+})();
 import type { AddressInfo } from "node:net";
 import {
   OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL,
@@ -247,7 +262,7 @@ export function createOmegaLocalWorkflowRuntimeAdapterConfig(
     id: config.id ?? DEFAULT_PROVIDER_ID,
     name: config.name ?? DEFAULT_PROVIDER_NAME,
     provider: config.provider ?? "workflow-local-provider",
-    version: config.version ?? "0.1.0",
+    version: config.version ?? WORKFLOW_LOCAL_PROVIDER_VERSION,
     endpoint: `${baseUrl}/invoke`,
     statusEndpoint: `${baseUrl}/status/{invocationId}`,
     runtimeProtocols: config.runtimeProtocols,

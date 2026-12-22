@@ -9,7 +9,7 @@ import { RUN_FLAG_TABLE } from "./strict-flag-tables.js";
 import { readStoreFile } from "../../../scripts/lib/store-text.mjs";
 
 /**
- * OME-148: `omega run --durable --retries N --retry-backoff-ms N` stores a run-level retry policy
+ * `omega run --durable --retries N --retry-backoff-ms N` stores a run-level retry policy
  * (`DurableRunRetryOptions`) on the record. A queued run's worker applies it; a run started at once waits in this
  * process and dispatches the run again. Every case goes through `main`, so this file loads at any revision.
  */

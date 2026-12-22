@@ -18,8 +18,7 @@
  *     node examples/cookbook/51-governed-crew-roster/index.mjs
  */
 import { readFileSync } from "node:fs";
-import { defineHarness } from "@omega/core";
-import { societyFiles } from "../../../packages/core/dist/harness-os/runtime/society-file-paths.js";
+import { defineHarness, societyFiles } from "@future-agi/omega-core";
 import { isMain, readJsonLines, tempDir } from "../_shared/fixtures.mjs";
 
 // 1. The crew. `capacity` is how many open assignments a member may hold (default 1); `assign` refuses

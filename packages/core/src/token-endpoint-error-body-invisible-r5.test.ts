@@ -6,7 +6,7 @@ import { createSapAiCoreTokenSource } from "./sap-ai-core-auth.js";
 import { TOKEN_ERROR_BODY_LIMIT, screenedTokenErrorBody } from "./token-endpoint-error-body.js";
 import { createIbmIamTokenSource } from "./watsonx-iam.js";
 
-// OME-50 r5 (fi-security ADDENDUM-4, R1/R2), C3: a registered value split by \r, \n, \t, \x01, U+200B, U+00AD or U+202E
+// r5 (fi-security ADDENDUM-4, R1/R2), C3: a registered value split by \r, \n, \t, \x01, U+200B, U+00AD or U+202E
 // in a token endpoint's error body shows no start of 3+ characters, and none rejoins once those characters are removed.
 // The value is synthetic and starts with "Z", which no filler below holds.
 

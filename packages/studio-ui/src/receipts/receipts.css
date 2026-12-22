@@ -34,8 +34,8 @@ p.chain-line { flex-direction: row; align-items: center; gap: 6px; }
 .audit-help summary { cursor: pointer; width: fit-content; }
 .audit-help p { margin: 6px 0 0; line-height: 1.45; }
 
-/* What the verified entries hold of the reviewer's words (OME-842): recorded, or withheld by the content-capture setting. */
+/* What the verified entries hold of the reviewer's words: recorded, or withheld by the content-capture setting. */
 .chain-content { margin: 0; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .chain-content p { margin: 0; }
-/* OME-842: the run record's first line when an entry shown was written with content capture off. */
+/* the run record's first line when an entry shown was written with content capture off. */
 .capture-off-lead { margin: 0; font-size: 13px; }

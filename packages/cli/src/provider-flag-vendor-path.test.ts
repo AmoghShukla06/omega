@@ -26,6 +26,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { API_KEY_ENV, CONNECT_VENDORS, vendorForBackend } from "./connect/backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "./connect/store.js";
 import { LOCAL_SERVER_VENDORS } from "./connect/vendor-argument.js";
+import { vendorApiKeyCheckEndpoint } from "./providers/live-key-check.js";
 
 const SRC = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(SRC, "..", "..", "..");
@@ -127,16 +128,21 @@ async function omega(argv: readonly string[]): Promise<Ran> {
     for (const spy of spies) spy.mockRestore();
     process.exitCode = undefined;
   }
-  return { exit, stdout: out.join(""), stderr: err.join(""), network: [...attempts] };
+  const stderr = err.join("").replace(/^\[omega\] Upgraded local user data to v[^\n]*\n/gm, "");
+  return { exit, stdout: out.join(""), stderr, network: [...attempts] };
 }
 
 /** `omega setup <argv>` in a terminal: each question it asks is recorded and answered from `answers`. */
-async function setupInTerminal(argv: readonly string[], answers: readonly string[], models?: readonly string[]): Promise<Ran & { readonly questions: readonly string[]; readonly probes: readonly string[] }> {
+/** Every vendor's API-key check URL: setup verifies a stored key with one request there, answered 200 by the stand-in. */
+const KEY_CHECK_URLS = new Set(CONNECT_VENDORS.map((vendor) => vendorApiKeyCheckEndpoint(vendor)?.url).filter((url): url is string => url !== undefined));
+
+async function setupInTerminal(argv: readonly string[], answers: readonly string[], models?: readonly string[]): Promise<Ran & { readonly questions: readonly string[]; readonly probes: readonly string[]; readonly keyChecks: readonly string[] }> {
   const { setupCommand } = await import("./setup-command.js");
   const out: string[] = [];
   const err: string[] = [];
   const questions: string[] = [];
   const probes: string[] = [];
+  const keyChecks: string[] = [];
   const queue = [...answers];
   const exit = await setupCommand([...argv], {
     stdout: { write: (chunk: string) => (out.push(chunk), true) },
@@ -145,6 +151,10 @@ async function setupInTerminal(argv: readonly string[], answers: readonly string
     workspaceRoot: home,
     fetch: async (url) => {
       const endpoint = String(url);
+      if (KEY_CHECK_URLS.has(endpoint)) {
+        keyChecks.push(endpoint);
+        return new Response("{}", { status: 200 });
+      }
       probes.push(endpoint);
       if (models === undefined) throw new Error("stand-in: local server unavailable");
       if (endpoint === "http://localhost:11434/api/tags") return new Response(JSON.stringify({ models: models.map((name) => ({ name })) }));
@@ -153,7 +163,7 @@ async function setupInTerminal(argv: readonly string[], answers: readonly string
     },
     prompt: async (question: string) => (questions.push(question), queue.shift() ?? "")
   });
-  return { exit, stdout: out.join(""), stderr: err.join(""), network: [...attempts], questions, probes };
+  return { exit, stdout: out.join(""), stderr: err.join(""), network: [...attempts], questions, probes, keyChecks };
 }
 
 async function storedVendors(): Promise<string[]> {
@@ -193,6 +203,10 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
       expect(await storedVendors()).toEqual([]);
     } else {
       expect(ran.probes).toEqual([]);
+      // The only request is the key check at the vendor's own endpoint, when it has one.
+      const check = vendorApiKeyCheckEndpoint(vendor)?.url;
+      for (const url of ran.keyChecks) expect(url).toBe(check);
+      expect(ran.keyChecks.length).toBeLessThanOrEqual(1);
       expect(ran.stdout).toContain(`\u2713 Stored ${vendor} API key.`);
       expect(await storedVendors()).toEqual([vendor]);
     }
@@ -295,7 +309,7 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
     expect([plain.exit, plain.stderr]).toEqual([0, ""]);
     expect(plain.stdout).toContain("omega setup is interactive");
     const picker = await setupInTerminal([], ["skip"]);
-    expect(picker.questions[0]).toMatch(/^Configure which\? \[anthropic\//);
+    expect(picker.questions[0]).toMatch(/^Configure which\? \[(?:claude-code\/)?anthropic\//);
     const help = await omega(["setup", "--help"]);
     expect(help.exit).toBe(0);
     expect(help.stdout).toContain("omega setup [--provider <vendor>] [--add] [--force]\n");

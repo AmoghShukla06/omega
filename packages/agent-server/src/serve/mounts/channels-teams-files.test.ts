@@ -335,7 +335,7 @@ describe("Teams graded fixes", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const pdfPart = (filename: string) => ({ type: "file", data: pdf.toString("base64"), mimeType: "application/pdf", filename });
   it("polish: s5 a URL-only part is one described markdown link, sent as it is with no textFormat", async () => {
     const output = [{ type: "text", text: "The live dashboard chart is here:" },
@@ -373,9 +373,9 @@ describe("OME-74 polish", () => {
 });
 
 // Blind grade t13: s6 states the non-delivery and its reason before the offer; s5's link-only part is `name: url`, labelled as a link.
-describe("OME-74 t13-fix", () => {
+describe("t13-fix", () => {
   const pdfPart = (filename: string) => ({ type: "file", data: pdf.toString("base64"), mimeType: "application/pdf", filename });
-  it("OME-74 t13-fix C: s6 a one-file type refusal says the PDF was not attached and why before the offer to paste it", async () => {
+  it("t13-fix C: s6 a one-file type refusal says the PDF was not attached and why before the offer to paste it", async () => {
     const f = await serve({}, { output: [{ type: "text", text: "The weekly ops report is attached." }, pdfPart("lakeside-weekly-report.pdf")] });
     expect((await f.post(activity([], "<at>bot</at> send the weekly report"))).status).toBe(200);
     expect(f.posts).toHaveLength(1);
@@ -393,7 +393,7 @@ describe("OME-74 t13-fix", () => {
     expect(text.indexOf("lakeside-weekly-report.pdf")).toBeLessThan(offer);
     expect(text.startsWith("Want me to paste")).toBe(false);
   });
-  it("OME-74 t13-fix E-D1: s5 a link-only part is one markdown link labelled as something to open, with no bare address", async () => {
+  it("t13-fix E-D1: s5 a link-only part is one markdown link labelled as something to open, with no bare address", async () => {
     const url = "https://dashboards.example.test/lakeside/visits.png";
     const output = [{ type: "text", text: "The live dashboard chart is here:" }, { type: "image", url, mimeType: "image/png" }];
     const f = await serve({}, { output });
@@ -411,7 +411,7 @@ describe("OME-74 t13-fix", () => {
   });
 });
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   it("r4 s5: a URL-only part is one descriptive markdown hyperlink, with no Link to label and no bare address", async () => {
     const output = [{ type: "text", text: "The live dashboard chart is here:" },
       { type: "image", url: "https://dashboards.example.test/lakeside/visits.png", mimeType: "image/png" }];

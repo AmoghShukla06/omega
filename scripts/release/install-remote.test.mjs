@@ -161,7 +161,7 @@ test("the stamped copy uses the stamped server with no flag or variable, and a f
       await writeFile(stamped, stampInstaller(await readFile(INSTALLER, "utf8"), server.url), { mode: 0o755 });
       const result = await run("sh", [stamped], { cwd: dir, env: isolated(dir) });
       assert.equal(result.code, 0, result.stderr);
-      assert.match(result.stdout, new RegExp(`release source: ${server.url.replace(/[.]/g, "\\.")} \\(channel stable\\)`));
+      assert.ok(result.stdout.includes(`release source: ${server.url} (channel stable)`), result.stdout);
       assert.deepEqual(server.requests, ["/stable/latest.json", "/stable/b.tgz"]);
       assert.equal(await readlink(path.join(dir, "bin", "omega")), path.join(await realpath(dir), "share", "omega", "node_modules", ".bin", "omega"));
       const flagged = await run("sh", [stamped, "--base-url", "http://127.0.0.1:9"], { cwd: dir, env: isolated(dir) });
@@ -193,7 +193,7 @@ test("the release build writes the stamped installer from the config, or an unst
     assert.equal(createHash("sha256").update(text).digest("hex"), written.sha256);
     assert.match(text, /^DEFAULT_BASE_URL="https:\/\/releases\.futureagi\.com" /m);
     assert.equal((await stat(path.join(dir, written.file))).mode & 0o111, 0o111);
-    // The shipped config names no release server (OME-2541), so a release build writes the unstamped copy.
+    // The shipped config names no release server, so a release build writes the unstamped copy.
     const unset = loadDistribution();
     const plain = await writeReleaseInstaller(unset, { repoRoot: REPO_ROOT, outDir: path.join(dir, "unset") });
     assert.equal(plain.stamped, false);
@@ -211,7 +211,12 @@ test("the install has install.sh's layout, both receipts and the recorded server
       const install = path.join(real, "share", "omega");
       const target = path.join(install, "node_modules", ".bin", "omega");
       const command = path.join(real, "bin", "omega");
-      assert.equal(await readlink(target), "../@omega/cli/omega-launch.cjs");
+      const targetStat = await stat(target);
+      assert.equal(targetStat.isFile(), true, "staged .bin/omega should be a POSIX launcher script");
+      assert.equal(targetStat.mode & 0o111, 0o111, "staged .bin/omega should be executable");
+      const targetBody = await readFile(target, "utf8");
+      assert.ok(targetBody.startsWith("#!/bin/sh\n"), targetBody);
+      assert.ok(targetBody.includes('exec node -- "${_omega_dir}/../@omega/cli/omega-launch.cjs" "$@"'), targetBody);
       const owner = await readFile(path.join(install, ".omega-install-owner"), "utf8");
       const [version, id, ...rest] = owner.trimEnd().split("\n");
       assert.equal(version, "omega-cli-install-owner-v1");
@@ -221,7 +226,10 @@ test("the install has install.sh's layout, both receipts and the recorded server
       assert.equal(await readFile(path.join(install, ".omega-release-source"), "utf8"), `omega-release-source-v1\nbase=${server.url}\nchannel=stable\n`);
       const ran = await run(command, ["--version"], { cwd: dir, env: isolated(dir) });
       assert.equal(ran.stdout, "0.0.7\n");
-      assert.match(result.stdout, new RegExp(`omega update     # check ${server.url.replace(/[.]/g, "\\.")} for a newer build; omega update --yes installs it`));
+      const envFileRan = await run(command, ["deploy", "--env-file", "/nonexistent.omega-remote-test.env"], { cwd: dir, env: isolated(dir) });
+      assert.equal(envFileRan.code, 0, `expected node -- to pass --env-file to launcher, got stderr=${envFileRan.stderr}`);
+      assert.equal(envFileRan.stdout, "0.0.7\n");
+      assert.ok(result.stdout.includes(`omega update     # check ${server.url} for a newer build; omega update --yes installs it`), result.stdout);
       const again = await run("sh", [INSTALLER, "--base-url", server.url], { cwd: dir, env: isolated(dir) });
       assert.equal(again.code, 0, again.stderr);
       assert.notEqual(await readFile(path.join(install, ".omega-install-owner"), "utf8"), "", "the receipt is rewritten");
@@ -323,7 +331,8 @@ test("an install directory and a bin directory that nest are refused before any 
 async function githubReleaseServer(dir, version, { repo = "future-agi/omega", pkgName = "@omega/cli", badSha = false, dropEntry = false } = {}) {
   const pkg = path.join(dir, `gh-bundle-${version}`, "package");
   await mkdir(pkg, { recursive: true });
-  await writeFile(path.join(pkg, "package.json"), JSON.stringify({ name: pkgName, version }));
+  // Shaped like a real release asset: npm links its bin when install.sh --tarball installs it.
+  await writeFile(path.join(pkg, "package.json"), JSON.stringify({ name: pkgName, version, bin: { omega: "omega-launch.cjs" } }));
   await writeFile(path.join(pkg, "omega-launch.cjs"), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(`${version}\n`)});\n`, { mode: 0o755 });
   const asset = `omega-cli-${version}.tar.gz`;
   const tarball = path.join(dir, `gh-bundle-${version}`, asset);
@@ -405,6 +414,50 @@ test("--source github --version and OMEGA_INSTALL_SOURCE=github resolve pinned r
   });
 });
 
+test("install.sh --tarball installs a GitHub release asset (@future-agi/omega), and install.sh uninstall removes it and a --github copy", async () => {
+  await withTemp(async (dir) => {
+    const server = await githubReleaseServer(dir, "1.0.1", { pkgName: "@future-agi/omega" });
+    try {
+      const installSh = path.join(REPO_ROOT, "install.sh");
+      const real = await realpath(dir);
+      const install = path.join(real, "share", "omega");
+      const env = isolated(dir);
+      const sha256 = createHash("sha256").update(await readFile(path.join(dir, "gh-bundle-1.0.1", "omega-cli-1.0.1.tar.gz"))).digest("hex");
+      const assetUrl = `${server.url}/future-agi/omega/releases/download/v1.0.1/omega-cli-1.0.1.tar.gz`;
+      const tarballInstall = async (label) => {
+        const result = await run("bash", [installSh, "--tarball", assetUrl, "--sha256", sha256], { cwd: dir, env });
+        assert.equal(result.code, 0, `${label}: ${result.stdout}\n${result.stderr}`);
+        assert.equal((await run(path.join(real, "bin", "omega"), ["--version"], { cwd: dir, env })).stdout, "1.0.1\n", label);
+        const pkg = JSON.parse(await readFile(path.join(install, "node_modules", "@omega", "cli", "package.json"), "utf8"));
+        assert.equal(pkg.name, "@future-agi/omega", `${label}: the asset sits where install.sh and omega update expect it`);
+      };
+      const githubInstall = async () => {
+        const result = await run("sh", [INSTALLER, "--github"], { cwd: dir, env: isolated(dir, { OMEGA_GITHUB_BASE_URL: server.url }) });
+        assert.equal(result.code, 0, result.stderr);
+      };
+      const uninstall = async (label) => {
+        const result = await run("bash", [installSh, "uninstall"], { cwd: dir, env });
+        assert.equal(result.code, 0, `${label}: ${result.stdout}\n${result.stderr}`);
+        assert.deepEqual(readdirSync(path.join(real, "bin")), [], `${label}: the command and its receipt are gone`);
+        assert.equal(existsSync(install), false, `${label}: the install directory is gone`);
+      };
+
+      await tarballInstall("--tarball");
+      await tarballInstall("--tarball over its own install");
+      await uninstall("--tarball install");
+
+      await githubInstall();
+      await tarballInstall("--tarball over a --github copy");
+      await uninstall("--tarball over a --github copy");
+
+      await githubInstall();
+      await uninstall("--github copy");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 test("--github refuses sha256 mismatch, missing SHA256SUMS entry, bad repo names, and non-loopback plain http", async () => {
   await withTemp(async (dir) => {
     const badSha = await githubReleaseServer(dir, "1.0.1", { badSha: true });
@@ -447,6 +500,111 @@ test("--github refuses sha256 mismatch, missing SHA256SUMS entry, bad repo names
     });
     assert.equal(plainHttp.code, 1);
     assert.match(plainHttp.stderr, /GitHub base URL must be https/);
+  });
+});
+
+test("install.sh --tarball accepts @future-agi/omega release assets and both install-remote.sh --uninstall and install.sh uninstall remove one-liner installs", async () => {
+  await withTemp(async (dir) => {
+    const installSh = path.join(REPO_ROOT, "install.sh");
+    // Build a release-shaped @future-agi/omega tarball (matching GitHub Release assets)
+    const pkgDir = path.join(dir, "published-tar", "package");
+    await mkdir(pkgDir, { recursive: true });
+    await writeFile(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({ name: "@future-agi/omega", version: "1.0.1", bin: { omega: "omega-launch.cjs" } })
+    );
+    await writeFile(
+      path.join(pkgDir, "omega-launch.cjs"),
+      "#!/usr/bin/env node\nprocess.stdout.write('1.0.1\\n');\n",
+      { mode: 0o755 }
+    );
+    const tgz = path.join(dir, "published-tar", "omega-cli-1.0.1.tar.gz");
+    await runChecked("tar", ["-czf", tgz, "-C", path.join(dir, "published-tar"), "package"], {
+      env: { ...process.env, COPYFILE_DISABLE: "1" }
+    });
+    const sha256 = createHash("sha256").update(await readFile(tgz)).digest("hex");
+
+    // 1. ./install.sh --tarball <@future-agi/omega tarball> --sha256 <hex>
+    const env1 = isolated(dir);
+    const installed = await run("bash", [installSh, "--tarball", tgz, "--sha256", sha256], { cwd: REPO_ROOT, env: env1 });
+    assert.equal(installed.code, 0, `${installed.stdout}\n${installed.stderr}`);
+    const ver = await run(path.join(dir, "bin", "omega"), ["--version"], { env: env1 });
+    assert.equal(ver.code, 0, ver.stderr);
+    assert.equal(ver.stdout.trim(), "1.0.1");
+
+    // Uninstall via ./install.sh uninstall
+    const uninstalled1 = await run("bash", [installSh, "uninstall"], { cwd: REPO_ROOT, env: env1 });
+    assert.equal(uninstalled1.code, 0, `${uninstalled1.stdout}\n${uninstalled1.stderr}`);
+    assert.equal(existsSync(path.join(dir, "bin", "omega")), false);
+    assert.equal(existsSync(path.join(dir, "share", "omega")), false);
+
+    // 2. install-remote.sh --github (serving @future-agi/omega) -> install-remote.sh --uninstall
+    const gh = await githubReleaseServer(dir, "1.0.1");
+    try {
+      const env2 = isolated(dir, { OMEGA_GITHUB_BASE_URL: gh.url });
+      const rem = await run("sh", [INSTALLER, "--github"], { cwd: dir, env: env2 });
+      assert.equal(rem.code, 0, `${rem.stdout}\n${rem.stderr}`);
+      assert.equal(existsSync(path.join(dir, "bin", "omega")), true);
+
+      // Uninstall via install-remote.sh --uninstall
+      const remUn = await run("sh", [INSTALLER, "--uninstall"], { cwd: dir, env: env2 });
+      assert.equal(remUn.code, 0, `${remUn.stdout}\n${remUn.stderr}`);
+      assert.equal(existsSync(path.join(dir, "bin", "omega")), false);
+      assert.equal(existsSync(path.join(dir, "share", "omega")), false);
+
+      // Re-install via install-remote.sh --github -> uninstall via install.sh uninstall
+      const rem2 = await run("sh", [INSTALLER, "--github"], { cwd: dir, env: env2 });
+      assert.equal(rem2.code, 0, `${rem2.stdout}\n${rem2.stderr}`);
+      const shUn = await run("bash", [installSh, "uninstall"], { cwd: REPO_ROOT, env: env2 });
+      assert.equal(shUn.code, 0, `${shUn.stdout}\n${shUn.stderr}`);
+      assert.equal(existsSync(path.join(dir, "bin", "omega")), false);
+      assert.equal(existsSync(path.join(dir, "share", "omega")), false);
+    } finally {
+      await gh.close();
+    }
+  });
+});
+
+test("install-remote.sh --uninstall --purge refuses an unsafe OMEGA_HOME before removing anything, and purges a real one", async () => {
+  await withTemp(async (dir) => {
+    const home = path.join(dir, "home");
+    await mkdir(path.join(home, "keep"), { recursive: true });
+    await writeFile(path.join(home, "keep", "file.txt"), "keep\n");
+    const shareDir = path.join(dir, "share", "omega");
+    await mkdir(shareDir, { recursive: true });
+    await writeFile(path.join(shareDir, "omega-launch.cjs"), "#!/usr/bin/env node\n");
+    await writeFile(path.join(shareDir, "package.json"), JSON.stringify({ name: "@future-agi/omega", version: "1.0.1" }));
+    const outside = path.join(dir, "outside");
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, "file.txt"), "outside\n");
+    await symlink(outside, path.join(dir, "omega-home-link"));
+
+    const unsafe = [
+      [home, /refusing to purge the home directory/],
+      [`${home}/`, /refusing to purge the home directory/],
+      [`${home}/keep/..`, /must not end in \. or \.\./],
+      ["relative/.omega", /OMEGA_HOME must be an absolute path/],
+      ["/", /refusing to purge the filesystem root/],
+      [dir, /it contains the home directory/],
+      [path.join(dir, "omega-home-link"), /it is not a directory/]
+    ];
+    for (const [omegaHome, message] of unsafe) {
+      const res = await run("sh", [INSTALLER, "--uninstall", "--purge"], { cwd: dir, env: isolated(dir, { OMEGA_HOME: omegaHome }) });
+      assert.equal(res.code, 1, `OMEGA_HOME=${omegaHome}: ${res.stdout}\n${res.stderr}`);
+      assert.match(res.stderr, message, `OMEGA_HOME=${omegaHome}`);
+      assert.equal(existsSync(path.join(home, "keep", "file.txt")), true, `OMEGA_HOME=${omegaHome} removed the home directory`);
+      assert.equal(existsSync(path.join(outside, "file.txt")), true, `OMEGA_HOME=${omegaHome} followed the symlink`);
+      assert.equal(existsSync(shareDir), true, `OMEGA_HOME=${omegaHome} removed the install before refusing`);
+    }
+
+    const omegaHome = path.join(home, ".omega");
+    await mkdir(omegaHome, { recursive: true });
+    await writeFile(path.join(omegaHome, "connect.json"), "{}\n");
+    const purged = await run("sh", [INSTALLER, "--uninstall", "--purge"], { cwd: dir, env: isolated(dir) });
+    assert.equal(purged.code, 0, `${purged.stdout}\n${purged.stderr}`);
+    assert.equal(existsSync(omegaHome), false);
+    assert.equal(existsSync(shareDir), false);
+    assert.equal(existsSync(path.join(home, "keep", "file.txt")), true);
   });
 });
 

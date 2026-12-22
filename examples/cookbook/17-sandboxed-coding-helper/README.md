@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5651-5664`).
+Seatbelt (macOS) and Landlock (Linux) are the kernel confinement mechanisms, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:487`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5674-5690`).
 
 </details>
 
@@ -119,7 +119,7 @@ Each option closes a different hole. The last column is what you get when you le
 
 <details><summary>Source</summary>
 
-Path resolution: `packages/core/src/sandbox.ts:1574`. The environment: `packages/core/src/sandbox.ts:6651-6677`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:864`. Command grading: `packages/core/src/sandbox.ts:1646-1674`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:853`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:758-772`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:661`.
+Path resolution: `packages/core/src/sandbox.ts:1646`. The environment: `packages/core/src/sandbox.ts:6749-6775`, with the minimal environment as the local default at `packages/core/src/sandbox.ts:936`. Command grading: `packages/core/src/sandbox.ts:1742-1770`. `"required"` refuses when confinement is inactive: `packages/core/src/sandbox.ts:925`. The timeout: `LocalSandbox.run`, `packages/core/src/sandbox.ts:830-844`, and the `shell` tool's default at `packages/core/src/baseline-bash-tools.ts:101`. The report: `packages/core/src/sandbox.ts:685`.
 
 </details>
 
@@ -253,7 +253,7 @@ The order matters. The approver is asked first, with the model's arguments, so i
 
 <details><summary>Source</summary>
 
-The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: `packages/core/src/types.ts:1348`.
+The default factory: `packages/core/src/runtime.ts:2391-2395`. `SandboxPolicy`: `packages/core/src/types.ts:1350`.
 
 </details>
 
@@ -272,7 +272,7 @@ The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: 
 
 > [!WARNING]
 > **Limits.**
-> - Shell reads are not confined: a command can read any file your OS user can read ([known issue](../../../docs/public-docs/help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)). On macOS, paths you name as secrets in `antiLeak` are the exception, as [kernel rules](../../../docs/public-docs/components/sandbox.md#kernel-rules-what-no-spawned-program-can-do) explains; this recipe names none.
+> - Shell reads are not confined: a command can read any file your OS user can read ([known issue](../../../docs/public-docs/help/known-issues.md#localsandbox-confines-shell-writes-on-macos-and-linux-and-secret-reads-only-on-macos)). On macOS, paths you name as secrets in `antiLeak` are the exception, as [kernel rules](../../../docs/public-docs/components/sandbox.md#kernel-rules-what-no-spawned-program-can-do) explains; this recipe names none.
 > - Shell-write confinement runs on macOS (Seatbelt) and Linux (Landlock). It admits the root and the sandbox's own temp directory, so a workspace under the OS temp directory, like this recipe's, is safe from its neighbours' confined commands, and they from it; a command that writes `/tmp` itself fails.
 > - The denylist reads the names a shell line spells out. It cannot see a program that another program starts, such as an npm script, `python3 -c` or `node -e` ([the shell-line guard](../../../docs/public-docs/components/sandbox.md#the-shell-line-guard)).
 > - `inheritEnv: true` would give every command your whole environment; this recipe sets `inheritEnv: false`, the default, so a command sees `PATH`, `HOME`, the temp-directory variables and what `env` and `secretEnv` name.
@@ -282,7 +282,7 @@ The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: 
 
 <details><summary>Source</summary>
 
-Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:611-615`. The denylist check: `packages/core/src/sandbox.ts:6468`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
+Seatbelt's writable roots hold the sandbox's own temp directory, not the shared ones: `packages/core/src/sandbox.ts:635-639`. The denylist check: `packages/core/src/sandbox.ts:6566`. Rule matching: `matchesCommandRule`, `packages/core/src/worker-command-approval.ts:511`.
 
 </details>
 

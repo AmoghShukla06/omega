@@ -1,4 +1,4 @@
-import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, modelRetryEnabled, withRefusedRetry, type ModelProvider } from "@omega/core";
+import { carryModelProviderDefaults, createRetryingModelProvider, isRetryingModelProvider, withRefusedRetry, type ModelProvider } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
@@ -38,8 +38,8 @@ export async function resolveBackendProvider(
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);
   if (!resolution.ok) return resolution;
-  const retrying = wrapCliModelRetry(resolution.provider, env, resolveExplicitMaxRetries(args)); // under the cap, so a route that retries is seen as one
-  return { ...resolution, provider: cap.tokens !== undefined ? withMaxOutputTokens(retrying, cap.tokens) : retrying };
+  const capped = cap.tokens !== undefined ? withMaxOutputTokens(resolution.provider, cap.tokens) : resolution.provider;
+  return { ...resolution, provider: wrapCliModelRetry(capped, env) };
 }
 
 async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {
@@ -81,20 +81,11 @@ export function backendRefusalExitCode(error: unknown): 1 | 2 {
   return error instanceof UnknownProviderNameError ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
 }
 
-/**
- * One jittered retry layer over a provider the CLI resolved, so `omega run`, `omega society run` and every other
- * `--backend` command send a rate-limited (429) request again, waiting at least what `Retry-After` asks (up to the
- * core cap), as the chat does. A provider that already retries (a gateway, a core `vendor:model` route) and the echo
- * model are returned as they are, as is every provider when OMEGA_MODEL_RETRY is off or `maxRetries` (`--max-retries`,
- * or the saved `maxRetries`) is 0; another `maxRetries` replaces the default of 6. Provider defaults carry over.
- */
-export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv, maxRetries?: number): ModelProvider {
-  if (provider.id === "echo" || isRetryingModelProvider(provider) || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true) || maxRetries === 0) return provider;
-  const retries = maxRetries !== undefined && Number.isInteger(maxRetries) && maxRetries > 0 ? maxRetries : 6;
-  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries: retries, jitter: "full" }));
+/** Wraps a CLI-resolved provider in a single jittered retrying layer (honoring Retry-After on 429) while preserving provider defaults. */
+export function wrapCliModelRetry(provider: ModelProvider, env: NodeJS.ProcessEnv): ModelProvider {
+  if (provider.id === "echo" || isRetryingModelProvider(provider)) return provider;
+  if (/^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? "")) return provider;
+  const wrapped = createRetryingModelProvider(provider, withRefusedRetry({ maxRetries: 6, jitter: "full" }));
   carryModelProviderDefaults(provider, wrapped);
   return wrapped;
 }
-
-// Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
-import { resolveExplicitMaxRetries } from "./chat/retry-policy.js";

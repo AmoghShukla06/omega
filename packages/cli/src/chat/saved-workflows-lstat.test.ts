@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 
-// OME-74 F4: the saved-workflow loader stats each candidate with lstat before reading it. A symlink, a FIFO or
+// F4: the saved-workflow loader stats each candidate with lstat before reading it. A symlink, a FIFO or
 // any other non-regular file is refused with a note, and a file whose lstat size is over the cap is refused
 // without being read.
 const load = () => import("./saved-workflows.js");

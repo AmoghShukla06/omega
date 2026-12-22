@@ -129,6 +129,12 @@ the merge, so `api-reports.mjs --check` fails. In the merge, or right after it:
 
 ## A release
 
+The commit a release is built from sets each package's `version` to the release's version. In that
+commit, run `node scripts/docs/generators/claims.mjs`: it rewrites `scripts/docs/claims.json` and the
+text of every `<!-- n: version:<package> -->` token in `docs/public-docs`, so the pages that state the
+current version say the new one with no hand edit (`node scripts/docs/generators/claims.mjs --check`,
+in `pnpm docs:generated-check`, fails until it has run).
+
 1. `node scripts/version-policy/release-plan.mjs --version <x.y.z> --notes <file>`. It must pass with
    the version the release is built as. The notes are the changesets, grouped by section, and under
    Breaking every Breaking entry under `## Unreleased` in CHANGELOG.md and in each package's own
@@ -156,6 +162,10 @@ the merge, so `api-reports.mjs --check` fails. In the merge, or right after it:
 3. After the publish, in one commit:
    - append `{ "version", "date", "commit" }` to `releases` in `release/version-policy.json` (the
      full id of the commit the release was built from);
+   - bump the root `package.json` and every `packages/*/package.json` manifest to that release
+     version, and add matching release notes (`docs/public-docs/releases/<version>.md` linked from
+     `docs/public-docs/site/nav/help.mjs` and `CHANGELOG.md` Highlights), checked by
+     `scripts/version-policy/check-source-version.mjs` and `scripts/release/release-notes.test.mjs`;
    - delete the `.changeset/*.md` files the release shipped: only those that commit holds with the
      same text;
    - move the `## Unreleased` entries of CHANGELOG.md under a heading for the version (otherwise the

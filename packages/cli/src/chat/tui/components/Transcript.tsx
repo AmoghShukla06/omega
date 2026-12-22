@@ -1,5 +1,5 @@
 import { Box, Static } from "ink";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { MessageLine } from "./MessageLine.js";
 
@@ -14,6 +14,7 @@ export interface TranscriptProps extends WithTheme {
   readonly resetKey?: number;
   /** Render assistant replies as raw plain text (`--plain`). */
   readonly plain?: boolean;
+  readonly progressGrouping?: boolean;
 }
 
 /** Sentinel so an optional header rides through the same `<Static>` stream as the messages. */
@@ -26,7 +27,7 @@ const HEADER_SENTINEL: TuiMessage = { id: "__transcript_header__", role: "system
  * region below (streaming · composer · status) stays pinned to the bottom of the viewport — the same
  * approach the leading terminal agents use, without an alternate-screen viewport to manage.
  */
-export function Transcript({ theme, messages, columns, header, outputMax, resetKey, plain = false }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ theme, messages, columns, header, outputMax, resetKey, plain = false, progressGrouping = true }: TranscriptProps) {
   const items = header !== undefined ? [HEADER_SENTINEL, ...messages] : [...messages];
   return (
     // Static uses an independently measured layout tree. Bind its width before measuring indents,
@@ -43,9 +44,10 @@ export function Transcript({ theme, messages, columns, header, outputMax, resetK
             {...(columns !== undefined ? { columns } : {})}
             {...(outputMax !== undefined ? { outputMax } : {})}
             {...(plain ? { plain: true } : {})}
+            {...(!progressGrouping ? { progressGrouping: false } : {})}
           />
         )
       }
     </Static>
   );
-}
+});

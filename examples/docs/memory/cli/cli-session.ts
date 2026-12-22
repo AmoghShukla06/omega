@@ -93,7 +93,7 @@ export class MemoryCliSession {
   normalize(text: string): string {
     return text
       .replace(ID, (whole: string, prefix: string, separator: string) => {
-        // A block's short id (OME-70: `memblock_` and the first UUID group) and its full id share one placeholder.
+        // A block's short id (`memblock_` and the first UUID group) and its full id share one placeholder.
         const block = /^memblock_([0-9a-f]{8})(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.exec(whole);
         const known = this.toAlias.get(block ? `memblock_${block[1]}` : whole);
         if (known !== undefined) {

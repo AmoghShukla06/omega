@@ -122,7 +122,7 @@ function replyText(content: string | ContentPart[]): string {
 import { spendBudgetLedgerForProvider } from "./spend-budget.js";
 import { generateViaStream } from "./streaming.js";
 
-// ---- OME-1341: the opt-in fact-resolve extractor, declared at the end so that no line above moves ----
+// ---- the opt-in fact-resolve extractor, declared at the end so that no line above moves ----
 
 import { createModelFactResolveExtractor, type FactResolveExtractor } from "@omega/memory/machinery";
 

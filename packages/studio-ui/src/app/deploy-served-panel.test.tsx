@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-57, walk-lead's depui grade (deployment step 10): the Deploy panel under omega serve names WHICH deployment it stops (the
+// walk-lead's depui grade (deployment step 10): the Deploy panel under omega serve names WHICH deployment it stops (the
 // deployment name and live revision omega serve answers in its info), its "Reading deployment target." line goes once the target is
 // read or its read failed, and the Deployments sheet re-reads its rows (a Refresh action, each time it opens, and after a stop or
 // resume made in the panel) so a row shows the live state. Deterministic component interactions in jsdom with a stand-in client;
@@ -85,7 +85,7 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 const buttonNamed = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label);
 const walkState = () => find('[data-testid="deployment-row"][data-name="walk"] [data-testid="deployment-state"]')?.textContent;
 
-describe("OME-57 the Deploy panel under omega serve names the deployment", () => {
+describe("the Deploy panel under omega serve names the deployment", () => {
   it("names the deployment and its live revision beside the served note and the stop control", async () => {
     const sheet = await openDeploy();
     const named = await waitFor(() => sheet.querySelector<HTMLElement>('[data-testid="served-deployment"]'), "the served deployment line");
@@ -105,7 +105,7 @@ describe("OME-57 the Deploy panel under omega serve names the deployment", () =>
   });
 });
 
-describe("OME-57 the Deploy panel's target line", () => {
+describe("the Deploy panel's target line", () => {
   it("goes once omega serve answers, where nothing reads a deploy target", async () => {
     const sheet = await openDeploy();
     await waitFor(() => buttonNamed("Stop deployment"), "Stop deployment");
@@ -128,7 +128,7 @@ describe("OME-57 the Deploy panel's target line", () => {
   });
 });
 
-describe("OME-57 the Deployments sheet re-reads its rows", () => {
+describe("the Deployments sheet re-reads its rows", () => {
   it("has a Refresh action that reads the list again", async () => {
     await openDeployments();
     await waitFor(() => walkState() === "Live" ? true : null, "walk reading Live");

@@ -1,4 +1,4 @@
-// OME-1237, fi-security's relaxed condition 3 for the stream-cut resend grant (`resendStreamCutBeforeOutput`):
+// fi-security's relaxed condition 3 for the stream-cut resend grant (`resendStreamCutBeforeOutput`):
 // - up to 3 resends per call chain, inside `maxRetries` and `totalRetryBudgetMs` (the lower limit wins), and only while
 //   the call has produced no model output: once any output arrives, the call gets no more resends;
 // - each resend waits the retry wrapper's backoff for that attempt, with jitter;
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCompletionsModel, modelRouter, runAgent, tool } from "./framework.js";
 import { createProviderFailover } from "./harness-os/device/failover.js";
 import { createRetryingModelProvider, isModelTransportFinal, type ModelRetryOptions } from "./model-retry.js";
+import { ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { createSpendBudgetedModelProvider, createSpendBudgetLedger, type OmegaSpendLedgerEvent } from "./spend-budget.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { ModelProvider, ModelRequest, ModelStreamEvent } from "./types.js";
@@ -89,7 +90,7 @@ async function drain(stream: AsyncIterable<ModelStreamEvent>): Promise<{ events:
 const resendEvents = (events: readonly ModelStreamEvent[]): ModelStreamEvent[] =>
   events.filter((event) => event.metadata?.resent_after_cut === true);
 
-describe("stream-cut resend: up to 3 resends per call chain (OME-1237 fi-sec condition 3)", () => {
+describe("stream-cut resend: up to 3 resends per call chain (fi-sec condition 3)", () => {
   it("three resends, then a fourth cut gives up with the original error", async () => {
     const transport = scripted(cut(heartbeat, reset), cut(""), cut(heartbeat, reset), cut("", reset), sse(okStream));
     const log = newLog();
@@ -157,7 +158,8 @@ describe("stream-cut resend: up to 3 resends per call chain (OME-1237 fi-sec con
     const transport = scripted(cut(heartbeat, reset), cut(frame({ role: "assistant", content: "par" }), reset), sse(okStream));
     const log = newLog();
     const { error } = await drain(retrying(chat(transport.fetch), log).stream!(request));
-    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toBeInstanceOf(ModelStreamInterruptedError);
+    expect((error as Error).cause).toBeInstanceOf(TypeError);
     expect(isModelTransportFinal(error)).toBe(true);
     expect(transport.sent()).toBe(2);
     expect(log.cuts).toBe(1);
@@ -167,7 +169,8 @@ describe("stream-cut resend: up to 3 resends per call chain (OME-1237 fi-sec con
     const transport = scripted(cut(heartbeat, reset), cut(""), cut(frame({ role: "assistant", content: "par" }), reset), sse(okStream));
     const log = newLog();
     const { error } = await drain(retrying(chat(transport.fetch), log).stream!(request));
-    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toBeInstanceOf(ModelStreamInterruptedError);
+    expect((error as Error).cause).toBeInstanceOf(TypeError);
     expect(isModelTransportFinal(error)).toBe(true);
     expect(transport.sent()).toBe(3);
     expect(log.cuts).toBe(2);
@@ -236,7 +239,7 @@ describe("stream-cut resend: a per-run budget across every call of one run", () 
     const trace = new InMemoryTraceSink();
     try {
       await runAgent({ name: "budget", instructions: "Call step, then answer.", model: provider.id, tools: [step] }, "go",
-        { providers: [provider], trace, autoTracing: false, journal: false, streaming: "required" } as Parameters<typeof runAgent>[2]);
+        { providers: [provider], trace, autoTracing: false, journal: false, streaming: "required", modelRetry: false } as Parameters<typeof runAgent>[2]);
       return { trace, error: undefined };
     } catch (error) {
       return { trace, error };

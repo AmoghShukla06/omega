@@ -24,6 +24,8 @@ export interface ChatHealthRuntimeOptions {
   readonly workspaceRoot: string;
   readonly projectId: string;
   readonly sessionId: string;
+  /** Reads the current session id after /new, /fork, /resume, or /delete switches. */
+  readonly getSessionId?: () => string;
   readonly tools: readonly ToolDefinition[];
   readonly mcpToolNames: ReadonlySet<string>;
   readonly mcpConfigured: number;
@@ -59,6 +61,7 @@ export interface ChatHealthRuntime {
 }
 
 export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): ChatHealthRuntime {
+  const currentSessionId = (): string => options.getSessionId?.() ?? options.sessionId;
   const buildPassiveRealtimeStatus = async (): Promise<ChatRealtimeStatus> => {
     const attachment = options.getRealtimeAttachment();
     return buildChatRealtimeStatus({
@@ -66,7 +69,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
       commandArgs: [],
       workspaceRoot: options.workspaceRoot,
       projectId: options.projectId,
-      chatSessionId: options.sessionId,
+      chatSessionId: currentSessionId(),
       agentId: options.getAgentId(),
       model: options.getModel(),
       providerId: options.getProviderId(),
@@ -96,7 +99,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
     const status = realtimeStatus ?? await buildPassiveRealtimeStatus();
     const shellReadinessFailure = options.getShellReadinessFailure?.();
     return buildChatHealthSnapshot({
-      sessionId: options.sessionId,
+      sessionId: currentSessionId(),
       projectId: options.projectId,
       workspaceRoot: options.workspaceRoot,
       model: options.getModel(),
@@ -142,7 +145,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
   });
 
   const buildContextSnapshotForChat = (): ChatContextSnapshot => buildContextSnapshot({
-    sessionId: options.sessionId,
+    sessionId: currentSessionId(),
     projectId: options.projectId,
     workspaceRoot: options.workspaceRoot,
     model: options.getModel(),

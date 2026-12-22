@@ -1,4 +1,4 @@
-// OME-842 round 7b (walk + lens probe7): a deliberate reject read "Failed" outside the Map card. The story's step row for
+// round 7b (walk + lens probe7): a deliberate reject read "Failed" outside the Map card. The story's step row for
 // the Hold step a rejected approval stopped announced "Failed: Hold", and on a branching reject the screen-reader
 // outline read "review, approval, Done" while the card said "✕ Rejected: Not eligible.". The step row reads Rejected
 // from the same step metadata the card reads, and the outline names the decision its card shows.

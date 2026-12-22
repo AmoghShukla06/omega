@@ -194,7 +194,7 @@ describe("channel reply files", () => {
   });
 });
 
-describe("OME-74 polish", () => {
+describe("polish", () => {
   const S4_NOTICE = "Not attached: lakeside-export-archive\u200b.zip (ZIP archive, 21.0 MB). It is over this app's 20 MB limit for one file. Ask me for a smaller or split copy.";
   const zip = () => Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(21 * MiB - 4, 7)]);
   it("polish: with notice first one note names the attached file, then the Not attached notice, and the agent's claim is dropped, while the other file goes (s4)", () => {
@@ -310,7 +310,7 @@ describe("file names go through one sanitizer", () => {
   it("teams: the refusal notice for a file with a split known key hides the key", async () => {
     vi.stubEnv("FIXTURE_SERVICE_API_KEY", KEY);
     const { reply, texts } = await teamsSend([{ type: "text", text: "Report" }, file(splitKey(".pdf"))]);
-    // One file refused for its type says it was not attached, then offers to paste its content (OME-74 T8), in place of "Not attached: ".
+    // One file refused for its type says it was not attached, then offers to paste its content (T8), in place of "Not attached: ".
     expect(texts.some(text => text.startsWith("I couldn't attach ") && text.includes("Want me to paste its content here as text?"))).toBe(true);
     for (const text of [reply, ...texts]) expect(visible(text)).not.toContain(KEY);
     expect(texts.join("\n")).toContain("redacted");
@@ -367,7 +367,7 @@ describe("names read back from a stored reply go through the sanitizer", () => {
 });
 
 // Blind grade r1 fix b (s4): when some files are held back and others go, the reply leads with one note: what arrived, then what did not.
-describe("OME-74 grade r1 fix b", () => {
+describe("grade r1 fix b", () => {
   const S4_NOTICE = "Not attached: lakeside-export-archive\u200b.zip (ZIP archive, 21.0 MB). It is over this app's 20 MB limit for one file. Ask me for a smaller or split copy.";
   const zip = () => Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(21 * MiB - 4, 7)]);
   it("b: with the notice first, one note leads with the one attached file and the agent's claim that the held file is there is dropped (s4)", () => {
@@ -395,7 +395,7 @@ describe("OME-74 grade r1 fix b", () => {
 });
 
 
-describe("OME-74 round 4 RED", () => {
+describe("round 4 RED", () => {
   it("described links: kind and name words, PDF noun, no name", () => {
     const inbox = new ChannelInbox(), options = { links: "described" } as const;
     const report = admitted(inbox, "teams", "report");

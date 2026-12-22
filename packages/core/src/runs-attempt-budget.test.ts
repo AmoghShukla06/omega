@@ -13,7 +13,7 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
-// OME-51 finding 3: a durable run's record carries what its attempts spent, and a hard run spend limit, which every
+// finding 3: a durable run's record carries what its attempts spent, and a hard run spend limit, which every
 // fresh runtime.run would get in full, ends the run instead of granting another attempt. Deterministic fixtures only.
 
 const epoch = Date.parse("2026-06-01T00:00:00Z");

@@ -2029,7 +2029,7 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 "BC-257"
 ]
 ],
-// runs-remote.ts:853: packages/cli/src/runs-remote.ts:853 slices the array `shown` of run row objects to 50 before they are rendered; whole rows are kept and no text is cut, and the empty-list message masks raw whole through human (cutForDisplay over maskForDisplay, packages/cli/src/runs-remote.ts:481) (OME-1273, 62f65f0b).
+// runs-remote.ts:853: packages/cli/src/runs-remote.ts:853 slices the array `shown` of run row objects to 50 before they are rendered; whole rows are kept and no text is cut, and the empty-list message masks raw whole through human (cutForDisplay over maskForDisplay, packages/cli/src/runs-remote.ts:481) (62f65f0b).
 [
 "runs-remote.ts",
 "const printed = shown.slice(0, 50);",
@@ -2130,11 +2130,11 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["runs-stats.ts", ": `; ${valueFlags.length === 1 ? valueFlags[0]! : `${valueFlags.slice(0, -1).join(\", \")} and ${valueFlags[valueFlags.length - 1]!}`} ${valueFlags.length === 1 ? \"was\" : \"were\"} not evaluated`;", "not-display", 1, ["BC-283"]],
 // subagent-command.ts:297: an option name parsed from --flag=value, shown only when it is one of the fixed flag names (subagent-command.ts:298); not a display cut.
 ["subagent-command.ts", "const flag = arg.slice(0, arg.indexOf(\"=\"));", "not-display", 1, ["BC-284"]],
-// connect/token-error-body.ts:53: the read cap of a token error body read without a stream cuts `whole`, the body normalised and masked whole for registered values (maskWhole at connect/token-error-body.ts:52, displayText passed at :379; OME-952 FOUR-SITES-2, as core's twin), so a registered value the cap ends inside is the placeholder by then; screenedTokenErrorText then drops the cut tail and any registered start of DISPLAY_CUT_PREFIX_MIN or more characters (cappedRegisteredMasked, connect/token-error-body.ts:381 and :399) before anything is screened or shown.
+// connect/token-error-body.ts:53: the read cap of a token error body read without a stream cuts `whole`, the body normalised and masked whole for registered values (maskWhole at connect/token-error-body.ts:52, displayText passed at :379; FOUR-SITES-2, as core's twin), so a registered value the cap ends inside is the placeholder by then; screenedTokenErrorText then drops the cut tail and any registered start of DISPLAY_CUT_PREFIX_MIN or more characters (cappedRegisteredMasked, connect/token-error-body.ts:381 and :399) before anything is screened or shown.
 ["connect/token-error-body.ts", "return { text: whole.slice(0, maxBytes), capped: whole.length > maxBytes };", "masked-before-cut", 1, ["BC-285"]],
 // connect/token-error-body.ts:94: withoutTrailingToken, inside withoutCutTail: on the read-cap path it runs only on text already masked whole (connect/token-error-body.ts:399), and on the display path on cutForDisplay's output (connect/token-error-body.ts:386).
 ["connect/token-error-body.ts", "return text.slice(0, end);", "helper-internal", 1, ["BC-286"]],
-// deploy-pasteable.ts:54: withConfirmCommand cuts `masked`, the failure message masked whole for registered values at deploy-pasteable.ts:52 (maskForDisplay), and only when the masked text ends with the CLI's CONFIRM sentence (deploy-pasteable.ts:40 and :53); a value that straddles the sentence is replaced whole, so the masked text is returned uncut (OME-50 re-cut, d: the message can carry Docker's stderr, packages/agent-server/src/deploy/local-docker.ts:538).
+// deploy-pasteable.ts:54: withConfirmCommand cuts `masked`, the failure message masked whole for registered values at deploy-pasteable.ts:52 (maskForDisplay), and only when the masked text ends with the CLI's CONFIRM sentence (deploy-pasteable.ts:40 and :53); a value that straddles the sentence is replaced whole, so the masked text is returned uncut (re-cut, d: the message can carry Docker's stderr, packages/agent-server/src/deploy/local-docker.ts:538).
 ["deploy-pasteable.ts", "return command === undefined ? masked : `${masked.slice(0, -CONFIRM.length)}\\nTo confirm: ${command}`;", "masked-before-cut", 1, ["BC-295"]],
 // environment-variable-name.ts:386: maskWholeThenCut (cutForDisplay's cut, display-cut.ts:33): the cut prefix is never shown, only its masked length is used to place the cut in the whole-masked text.
 ["environment-variable-name.ts", "let end = Math.min(whole.length, masker.mask(text.slice(0, cut)).length);", "helper-internal", 1, ["BC-287"]],
@@ -2142,105 +2142,105 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ["environment-variable-name.ts", "const shown = end < whole.length ? masker.mask(whole.slice(0, end)) : whole;", "helper-internal", 1, ["BC-288"]],
 // environment-variable-name.ts:431: withoutRegisteredStartOf drops a trailing registered start of DISPLAY_CUT_PREFIX_MIN or more characters; what is kept is the text before it (used by cutForDisplay and withoutRegisteredStart, display-cut.ts:33 and :43).
 ["environment-variable-name.ts", "return drop === 0 ? text : text.slice(0, text.length - drop);", "helper-internal", 2, ["BC-289"]],
-// environment-variable-name.ts normaliseMaskCut (OME-50 r5): cuts `whole`, the text normalised (normalisedForDisplay) and masked whole for registered and remembered values (also across kept tabs and newlines), then masks the cut as a stream end; the second drop line above is withoutStartAcrossKeptBreaks, the same rule with kept breaks ignored.
+// environment-variable-name.ts normaliseMaskCut (r5): cuts `whole`, the text normalised (normalisedForDisplay) and masked whole for registered and remembered values (also across kept tabs and newlines), then masks the cut as a stream end; the second drop line above is withoutStartAcrossKeptBreaks, the same rule with kept breaks ignored.
 ["environment-variable-name.ts", "const shown = masker.mask(whole.slice(0, end));", "helper-internal", 1, ["BC-289"]],
 // event-stream.ts:57: PrivateFrameScreen keeps the text before a private key BEGIN header and writes a placeholder for the armor. On the model.delta path its input is built from OutputMaskStream's output (event-stream.ts:140 and :143, flushed at :130-131), which masks each credential-named environment value and saved key from printedErrorSecrets (one read per text stream, event-stream.ts:137-138) and holds back a tail that could start one; screen(), which every emitted text field passes (event-stream.ts:124, :211-221 and :279), withholds whole each string and key holding a saved or known value (withheldWhereKnown, event-stream.ts:89 and :292) before its own frame screen at :69.
 ["event-stream.ts", "out += text.slice(0, header.index) + \"[redacted private key]\";", "masked-before-cut", 1, ["BC-302"]],
 // event-stream.ts:156: the model.delta split at the last safe word gap: `text` is built from OutputMaskStream's output (event-stream.ts:140; :143 joins the held pending text with the frame screen's output), masked for credential-named environment values and saved keys (event-stream.ts:137-138) with a held tail that could start one; the text after the cut is kept as pending, emitted by a later write or the flush, or withheld whole (the overflow placeholder, event-stream.ts:158 and :131, or a retraction, :127), so the cut shows no part of a registered value.
 ["event-stream.ts", "delta(text.slice(0, safe)); pending = text.slice(safe);", "masked-before-cut", 1, ["BC-303"]],
-// framework-command.ts:570: the receipt error message is normalised and masked whole (displayText, OME-50 r5) before its first two lines are kept, so a multi-line registered value is replaced whole (S4).
-["framework-command.ts", "summary: `invalid proof receipt: ${maskForDisplay(error instanceof Error ? displayText(error.message, { keepTab: true, keepNewline: true }).split(/\\r\\n|\\n|\\r/u).slice(0, 2).join(\" \") : String(error))}`, // masked again after the join on every branch: the join can make a value whole (OME-50 r8 P2-3)", "masked-before-cut", 1, ["BC-290"]],
+// framework-command.ts:570: the receipt error message is normalised and masked whole (displayText, r5) before its first two lines are kept, so a multi-line registered value is replaced whole (S4).
+["framework-command.ts", "summary: `invalid proof receipt: ${maskForDisplay(error instanceof Error ? displayText(error.message, { keepTab: true, keepNewline: true }).split(/\\r\\n|\\n|\\r/u).slice(0, 2).join(\" \") : String(error))}`, // masked again after the join on every branch: the join can make a value whole (r8 P2-3)", "masked-before-cut", 1, ["BC-290"]],
 // model-network-error.ts:265: cutReason cuts `masked`, the reason masked whole for registered values at model-network-error.ts:254 (S5; no marker residual).
 ["model-network-error.ts", "const kept = masked.slice(0, end).replace(/[\\s,;:]+$/u, \"\");", "masked-before-cut", 1, ["BC-291"]],
 // model-network-error.ts:349: capUtf8's shown cut: its only caller passes the vendor reply masked whole for registered values (maskForDisplay at model-network-error.ts:318) before the 2 KiB byte cap (S3).
 ["model-network-error.ts", "return text.slice(0, end);", "masked-before-cut", 1, ["BC-292"]],
 // run-trace-words.ts:71: limits the trace view to whole ask-link records, without shortening any link text.
 ["run-trace-words.ts", "return links.slice(0, 10000).flatMap((link: unknown) => {", "not-display", 1, ["BC-304"]],
-// approvals-command.ts:85: packages/cli/src/approvals-command.ts:85 splits the `--edit key=value` argument at the first `=` that parseEdit located at :83, so it is argv parsing, not a length cut; the halves feed JSON.parse and the edit map, the key half is echoed whole in the duplicate-key usage error at packages/cli/src/approvals-command.ts:90, and a missing `=` is refused with a constant usage message at :84 (OME-74, 4270fe41).
+// approvals-command.ts:85: packages/cli/src/approvals-command.ts:85 splits the `--edit key=value` argument at the first `=` that parseEdit located at :83, so it is argv parsing, not a length cut; the halves feed JSON.parse and the edit map, the key half is echoed whole in the duplicate-key usage error at packages/cli/src/approvals-command.ts:90, and a missing `=` is refused with a constant usage message at :84 (4270fe41).
 ["approvals-command.ts", "const key = raw.slice(0, at), value = raw.slice(at + 1);", "not-display", 1, ["BC-305"]],
-// chat-session-erasure.ts:205: packages/cli/src/chat-session-erasure.ts:205 slices the array receipt.heldBy to SHOWN_HOLDERS (3, defined at packages/cli/src/chat-session-erasure.ts:42) whole holder ids; no id text is cut, so this is an array slice of whole items (OME-1160, 509bb7b5).
+// chat-session-erasure.ts:205: packages/cli/src/chat-session-erasure.ts:205 slices the array receipt.heldBy to SHOWN_HOLDERS (3, defined at packages/cli/src/chat-session-erasure.ts:42) whole holder ids; no id text is cut, so this is an array slice of whole items (509bb7b5).
 ["chat-session-erasure.ts", "parts.push(`held by ${receipt.heldBy.slice(0, SHOWN_HOLDERS).map(show).join(\", \")}${more}`);", "not-display", 1, ["BC-306"]],
-// deploy-local-management.ts:622: packages/cli/src/deploy-local-management.ts:622 strips the validated `-<envName>` suffix (environment.length + 1 characters) from the deployment name to rebuild the base name for a printed command; it cuts a known suffix of a validated name, not free text (OME-880, 687deb88).
+// deploy-local-management.ts:622: packages/cli/src/deploy-local-management.ts:622 strips the validated `-<envName>` suffix (environment.length + 1 characters) from the deployment name to rebuild the base name for a printed command; it cuts a known suffix of a validated name, not free text (687deb88).
 ["deploy-local-management.ts", "const base = environment === undefined ? name : own(parsed, \"name\") ?? name.slice(0, -(environment.length + 1));", "not-display", 1, ["BC-307"]],
-// deploy-local-reset-settings.ts:24: packages/cli/src/deploy-local-reset-settings.ts:24 slices the array of formatted `key=value` setting entries (built at packages/cli/src/deploy-local-reset-settings.ts:22) to join all but the last; whole entries are kept and no text is cut here (the per-value cut is displaySetting's, packages/cli/src/deploy-local-reset-settings.ts:14, a display-cut-census-rule.test.ts site) (OME-893, 4c35d650).
+// deploy-local-reset-settings.ts:24: packages/cli/src/deploy-local-reset-settings.ts:24 slices the array of formatted `key=value` setting entries (built at packages/cli/src/deploy-local-reset-settings.ts:22) to join all but the last; whole entries are kept and no text is cut here (the per-value cut is displaySetting's, packages/cli/src/deploy-local-reset-settings.ts:14, a display-cut-census-rule.test.ts site) (4c35d650).
 ["deploy-local-reset-settings.ts", "const list = settings.length === 1 ? settings[0] : `${settings.slice(0, -1).join(\", \")} and ${settings.at(-1)}`;", "not-display", 1, ["BC-308"]],
-// deploy-release.ts:321: packages/cli/src/deploy-release.ts:321 strips the validated `-<envName>` suffix (envName.length + 1 characters) from the release name to rebuild the `--name` flag of a follow-up command; it cuts a known suffix, not free text (OME-880, 2772b49b).
+// deploy-release.ts:321: packages/cli/src/deploy-release.ts:321 strips the validated `-<envName>` suffix (envName.length + 1 characters) from the release name to rebuild the `--name` flag of a follow-up command; it cuts a known suffix, not free text (2772b49b).
 ["deploy-release.ts", "const base = envName === undefined ? name : name.slice(0, -(envName.length + 1));", "not-display", 1, ["BC-309"]],
-// eval-history-command.ts:123: packages/cli/src/eval-history-command.ts:123 splits a `--flag=value` command-line token at its first `=` to get the flag name; it is argv parsing, not a length cut: the flag half is compared against the allowed flags and echoed whole in the option errors at packages/cli/src/eval-history-command.ts:124, :126 and :128, and the value half is not shown (OME-1105, 935f1c1c).
+// eval-history-command.ts:123: packages/cli/src/eval-history-command.ts:123 splits a `--flag=value` command-line token at its first `=` to get the flag name; it is argv parsing, not a length cut: the flag half is compared against the allowed flags and echoed whole in the option errors at packages/cli/src/eval-history-command.ts:124, :126 and :128, and the value half is not shown (935f1c1c).
 ["eval-history-command.ts", "const equals = token.indexOf(\"=\"), flag = equals > 0 ? token.slice(0, equals) : token; // --flag=value or --flag value", "not-display", 1, ["BC-310"]],
-// memory-erase-command.ts:193: packages/cli/src/memory-erase-command.ts:193 slices the array of record ids to SHOWN (3, packages/cli/src/memory-erase-command.ts:71), so whole ids are listed and the rest counted by moreLine at :196; no id text is cut (OME-1123, fbb43f19).
+// memory-erase-command.ts:193: packages/cli/src/memory-erase-command.ts:193 slices the array of record ids to SHOWN (3, packages/cli/src/memory-erase-command.ts:71), so whole ids are listed and the rest counted by moreLine at :196; no id text is cut (fbb43f19).
 ["memory-erase-command.ts", "const shown = verbose ? ids : ids.slice(0, SHOWN);", "not-display", 1, ["BC-311"]],
-// memory-erase-command.ts:373: packages/cli/src/memory-erase-command.ts:373 slices the array of holder record ids to SHOWN_HOLDERS (3, packages/cli/src/memory-erase-command.ts:270) before joining them; whole ids are kept and no id text is cut (OME-1160, 046a098c).
+// memory-erase-command.ts:373: packages/cli/src/memory-erase-command.ts:373 slices the array of holder record ids to SHOWN_HOLDERS (3, packages/cli/src/memory-erase-command.ts:270) before joining them; whole ids are kept and no id text is cut (046a098c).
 ["memory-erase-command.ts", "const named = holders.slice(0, SHOWN_HOLDERS).join(\", \");", "not-display", 1, ["BC-312"]],
-// runs-command.ts:428: packages/cli/src/runs-command.ts:428 slices the array `dated` of `{ name, modified }` session entries to CHAT_SESSION_ROWS (10, packages/cli/src/runs-command.ts:384); whole entries are kept and no text is cut (OME-1075, 505c6059).
+// runs-command.ts:428: packages/cli/src/runs-command.ts:428 slices the array `dated` of `{ name, modified }` session entries to CHAT_SESSION_ROWS (10, packages/cli/src/runs-command.ts:384); whole entries are kept and no text is cut (505c6059).
 ["runs-command.ts", "for (const { name } of dated.slice(0, CHAT_SESSION_ROWS)) {", "not-display", 1, ["BC-313"]],
-// runs-list-table.ts:41: packages/cli/src/runs-list-table.ts:41 cuts the run id to 8 characters inside shortRunId, whose only caller (packages/cli/src/runs-list-table.ts:58) receives ids already masked whole: packages/cli/src/runs-command.ts:100 uses printable, which calls maskEchoedValue at packages/cli/src/runs-command.ts:91, and packages/cli/src/runs-remote.ts:771 uses human, which calls maskForDisplay at packages/cli/src/runs-remote.ts:481 (OME-1273, 62f65f0b).
+// runs-list-table.ts:41: packages/cli/src/runs-list-table.ts:41 cuts the run id to 8 characters inside shortRunId, whose only caller (packages/cli/src/runs-list-table.ts:58) receives ids already masked whole: packages/cli/src/runs-command.ts:100 uses printable, which calls maskEchoedValue at packages/cli/src/runs-command.ts:91, and packages/cli/src/runs-remote.ts:771 uses human, which calls maskForDisplay at packages/cli/src/runs-remote.ts:481 (62f65f0b).
 ["runs-list-table.ts", "return (tail.length >= 8 ? tail : id).slice(0, 8);", "masked-before-cut", 1, ["BC-314"]],
-// runs-project-auth.ts:87: packages/cli/src/runs-project-auth.ts:87 drops one trailing line break from the credential file text before it is checked and returned for use as an HTTP header value; the text is not displayed, and a bad value is refused with a constant message at packages/cli/src/runs-project-auth.ts:90 (OME-88, 3fff10b7).
+// runs-project-auth.ts:87: packages/cli/src/runs-project-auth.ts:87 drops one trailing line break from the credential file text before it is checked and returned for use as an HTTP header value; the text is not displayed, and a bad value is refused with a constant message at packages/cli/src/runs-project-auth.ts:90 (3fff10b7).
 ["runs-project-auth.ts", "const credential = source.endsWith(\"\\r\\n\") ? source.slice(0, -2) : source.endsWith(\"\\n\") ? source.slice(0, -1) : source;", "not-display", 1, ["BC-315"]],
-// OME-979/OME-949 census sync: auth/provider-backing.ts non-display/bounded cut.
+// census sync: auth/provider-backing.ts non-display/bounded cut.
 ["auth/provider-backing.ts", "const raw = (explicitProvider ?? (modelId.includes(\"/\") ? modelId.slice(0, modelId.indexOf(\"/\")) : \"\")).toLowerCase();", "not-display", 1, ["BC-316"]],
-// OME-979/OME-949 census sync: auth-command.ts non-display/bounded cut.
+// census sync: auth-command.ts non-display/bounded cut.
 ["auth-command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 1, ["BC-317"]],
-// OME-979/OME-949 census sync: chat-command/orchestration-chip-line.ts non-display/bounded cut.
+// census sync: chat-command/orchestration-chip-line.ts non-display/bounded cut.
 ["chat-command/orchestration-chip-line.ts", "const indent = \"  \".slice(0, Math.max(0, columns ?? 2));", "not-display", 1, ["BC-318"]],
-// OME-979/OME-949 census sync: chat-command/tui-routing.ts non-display/bounded cut.
+// census sync: chat-command/tui-routing.ts non-display/bounded cut.
 ["chat-command/tui-routing.ts", "const flag = token.slice(0, equals);", "not-display", 1, ["BC-319"]],
-// OME-979/OME-949 census sync: deploy-preflight.ts non-display/bounded cut.
+// census sync: deploy-preflight.ts non-display/bounded cut.
 ["deploy-preflight.ts", "const flagName = eqIdx > 0 ? arg.slice(0, eqIdx) : arg;", "not-display", 1, ["BC-323"]],
-// OME-979/OME-949 census sync: deploy-preflight.ts non-display/bounded cut.
+// census sync: deploy-preflight.ts non-display/bounded cut.
 ["deploy-preflight.ts", "const key = value.slice(0, eq);", "not-display", 1, ["BC-324"]],
-// OME-979/OME-949 census sync: doctor/checks.ts non-display/bounded cut.
+// census sync: doctor/checks.ts non-display/bounded cut.
 ["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — memory recall and writes are blocked`", "not-display", 1, ["BC-325"]],
-// OME-979/OME-949 census sync: doctor/checks.ts non-display/bounded cut.
+// census sync: doctor/checks.ts non-display/bounded cut.
 ["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — lifecycle hooks are being ignored`", "not-display", 1, ["BC-326"]],
-// OME-979/OME-949 census sync: doctor/checks.ts non-display/bounded cut.
+// census sync: doctor/checks.ts non-display/bounded cut.
 ["doctor/checks.ts", "measured: `unreadable: ${(file.parseError ?? \"not a JSON object\").slice(0, 80)} — installed skill packs cannot load`", "not-display", 1, ["BC-327"]],
-// OME-979/OME-949 census sync: fleet-command.ts non-display/bounded cut.
+// census sync: fleet-command.ts non-display/bounded cut.
 ["fleet-command.ts", "const line = buf.slice(0, nl.index);", "not-display", 1, ["BC-328"]],
-// OME-979/OME-949 census sync: fleet-command.ts non-display/bounded cut.
+// census sync: fleet-command.ts non-display/bounded cut.
 ["fleet-command.ts", "const field = colon < 0 ? line : line.slice(0, colon);", "not-display", 1, ["BC-329"]],
-// OME-979/OME-949 census sync: fleet-command.ts non-display/bounded cut.
+// census sync: fleet-command.ts non-display/bounded cut.
 ["fleet-command.ts", "(res.rawText.trim().length > 0 ? res.rawText.trim().slice(0, 300) : `HTTP ${res.status}`);", "not-display", 1, ["BC-330"]],
-// OME-979/OME-949 census sync: gateway-auth-store.ts non-display/bounded cut.
+// census sync: gateway-auth-store.ts non-display/bounded cut.
 ["gateway-auth-store.ts", "return trimmed.endsWith(\"/v1\") ? trimmed.slice(0, -3) : trimmed;", "not-display", 1, ["BC-331"]],
-// OME-979/OME-949 census sync: gateway-cli-commands.ts non-display/bounded cut.
+// census sync: gateway-cli-commands.ts non-display/bounded cut.
 ["gateway-cli-commands.ts", "for (const tx of credits.transactions.slice(0, 8)) {", "not-display", 1, ["BC-332"]],
-// OME-979/OME-949 census sync: gateway-cli-commands.ts non-display/bounded cut.
+// census sync: gateway-cli-commands.ts non-display/bounded cut.
 ["gateway-cli-commands.ts", "lines.push(`    ${tx.createdAt.slice(0, 19).replace(\"T\", \" \")}  ${sign}${formatUsd(Math.abs(tx.amountUsd))}  ${detail}  (bal ${formatUsd(tx.balanceAfterUsd)})`);", "not-display", 1, ["BC-333"]],
-// OME-979/OME-949 census sync: living-memory-hook.ts non-display/bounded cut.
+// census sync: living-memory-hook.ts non-display/bounded cut.
 ["living-memory-hook.ts", "goal: options.task.slice(0, 400),", "not-display", 1, ["BC-334"]],
-// OME-979/OME-949 census sync: memory-living-command.ts non-display/bounded cut.
+// census sync: memory-living-command.ts non-display/bounded cut.
 ["memory-living-command.ts", "const headerBlock = cursor.slice(0, headerEnd);", "not-display", 1, ["BC-335"]],
-// OME-979/OME-949 census sync: memory-living-command.ts non-display/bounded cut.
+// census sync: memory-living-command.ts non-display/bounded cut.
 ["memory-living-command.ts", "const line = cursor.slice(0, newlineIdx).trim();", "not-display", 1, ["BC-336"]],
-// OME-979/OME-949 census sync: memory-living-command.ts non-display/bounded cut.
+// census sync: memory-living-command.ts non-display/bounded cut.
 ["memory-living-command.ts", "cycleId: `evolve_${proposal.fingerprint.slice(0, 12)}`,", "not-display", 1, ["BC-337"]],
-// OME-979/OME-949 census sync: memory-multimodal.ts non-display/bounded cut.
+// census sync: memory-multimodal.ts non-display/bounded cut.
 ["memory-multimodal.ts", "`${idx + 1}. [${h.modality}] ${h.citation} (score=${h.fusedScore.toFixed(4)})\\n   ${h.record.content.replace(/\\s+/g, \" \").slice(0, 180)}`", "not-display", 1, ["BC-338"]],
-// OME-979/OME-949 census sync: migrate/apply.ts non-display/bounded cut.
+// census sync: migrate/apply.ts non-display/bounded cut.
 ["migrate/apply.ts", "const before = existing.slice(0, startIdx).trimEnd();", "not-display", 1, ["BC-339"]],
-// OME-979/OME-949 census sync: migrate/command.ts non-display/bounded cut.
+// census sync: migrate/command.ts non-display/bounded cut.
 ["migrate/command.ts", "const flag = eq > 0 ? arg.slice(0, eq) : arg;", "not-display", 1, ["BC-340"]],
-// OME-979/OME-949 census sync: migrate/detect.ts non-display/bounded cut.
+// census sync: migrate/detect.ts non-display/bounded cut.
 ["migrate/detect.ts", "summary: `Custom slash command (${text.trim().split(/\\r?\\n/u)[0]?.slice(0, 64) ?? base})`,", "not-display", 1, ["BC-341"]],
-// OME-979/OME-949 census sync: migrate/detect.ts non-display/bounded cut.
+// census sync: migrate/detect.ts non-display/bounded cut.
 ["migrate/detect.ts", "summary = `LangGraph (${graphs.length} graph${graphs.length === 1 ? \"\" : \"s\"}: ${graphs.slice(0, 4).join(\", \") || \"none\"})`;", "not-display", 1, ["BC-342"]],
-// OME-979/OME-949 census sync: migrate/detect.ts non-display/bounded cut.
+// census sync: migrate/detect.ts non-display/bounded cut.
 ["migrate/detect.ts", "metadata = { keys: agentHeaders.slice(0, 12) };", "not-display", 1, ["BC-343"]],
-// OME-979/OME-949 census sync: migrate/detect.ts non-display/bounded cut.
+// census sync: migrate/detect.ts non-display/bounded cut.
 ["migrate/detect.ts", "summary = `Composio toolkit (${apps.length > 0 ? apps.slice(0, 5).join(\", \") : \"config\"}) → Omega 2,235 native tools`;", "not-display", 1, ["BC-344"]],
-// OME-979/OME-949 census sync: runs-remote.ts non-display/bounded cut.
+// census sync: runs-remote.ts non-display/bounded cut.
 ["runs-remote.ts", "const printed = scan.found.slice(0, 50);", "not-display", 1, ["BC-345"]],
-// OME-979/OME-949 census sync: sandbox-command.ts non-display/bounded cut.
+// census sync: sandbox-command.ts non-display/bounded cut.
 ["sandbox-command.ts", "const line = regExpReplace(buf.slice(0, nl), /\\r$/, \"\");", "not-display", 1, ["BC-346"]],
-// OME-979/OME-949 census sync: sandbox-command.ts non-display/bounded cut.
+// census sync: sandbox-command.ts non-display/bounded cut.
 ["sandbox-command.ts", "processLine(buf.slice(0, nl));", "not-display", 1, ["BC-347"]],
-// OME-979/OME-949 census sync: sandbox-command.ts non-display/bounded cut.
+// census sync: sandbox-command.ts non-display/bounded cut.
 ["sandbox-command.ts", "? `${rows.map((r) => `${r.id}  ${r.name}:${r.tag}  ${r.source}  warm=${r.warmReady}/${r.warmTarget}  ${r.digest.slice(0, 19)}`).join(\"\\n\")}\\n`", "not-display", 1, ["BC-348"]],
 // sandbox-command.ts: parseMetadataPair splits a --metadata key=value; the key is validated and sent, never shown cut.
 ["sandbox-command.ts", "const key = eq > 0 ? raw.slice(0, eq) : \"\", value = eq > 0 ? raw.slice(eq + 1) : \"\";", "not-display", 1, ["BC-350"]],
-// OME-979/OME-949 census sync: society/member-copies.ts non-display/bounded cut.
+// census sync: society/member-copies.ts non-display/bounded cut.
 ["society/member-copies.ts", ": `node-${Buffer.from(nodeId).toString(\"hex\").slice(0, 64)}`;", "not-display", 1, ["BC-349"]]
 ];
 /** Census sites bound to the helpers, with the helper calls each file holds (cutForDisplay/cutShaped/maskCutText/maskCapturedCut/maskForDisplay/displayText). */
@@ -2248,16 +2248,16 @@ const HELPER_CALLS: Readonly<Record<string, number>> = {"deploy-agents-output.ts
   // connect/oauth-flow.ts calls none of these helpers now: its token error bodies go through the token-error-body screen,
   // screenedTokenErrorText (called at connect/oauth-flow.ts:314). The screen's own cut of a body longer than its max is
   // its cutForDisplay call (connect/token-error-body.ts:386), bound here, and every return path's whole-text mask, its
-  // maskForDisplay calls (connect/token-error-body.ts:381 and :399; OME-50 S1). Its read-cap cut (:53, BC-285) and the
+  // maskForDisplay calls (connect/token-error-body.ts:381 and :399; S1). Its read-cap cut (:53, BC-285) and the
   // token-run drop (:94, BC-286) are classified: both reach the message only after the whole read text is masked.
   "connect/token-error-body.ts": 3,
-  // OME-50 (S2-S5): the bundle_invalid refusal and the wrong_region text (deploy-region.ts:40 and :43, displayText: normalised, masked whole, then cut; r5), the
+  // (S2-S5): the bundle_invalid refusal and the wrong_region text (deploy-region.ts:40 and :43, displayText: normalised, masked whole, then cut; r5), the
   // receipt error (framework-command.ts:570, maskForDisplay) and the --debug Cause line and key-refusal reason
   // (model-network-error.ts:238, :254 and :318, maskForDisplay).
   "deploy-region.ts": 2, "framework-command.ts": 1, "model-network-error.ts": 3,
-  // OME-50 census re-cut (d): the confirm sentence cut masks the failure message whole first (deploy-pasteable.ts:52, maskForDisplay).
+  // census re-cut (d): the confirm sentence cut masks the failure message whole first (deploy-pasteable.ts:52, maskForDisplay).
   "deploy-pasteable.ts": 1,
-  // OME-589 census re-cut: the runs list table's two column cuts (runs-list-table.ts:72 and :73, cutForDisplay).
+  // census re-cut: the runs list table's two column cuts (runs-list-table.ts:72 and :73, cutForDisplay).
   "runs-list-table.ts": 2, "society/member-copies.ts": 1};
 
 describe("the generative bare-cut census", () => {

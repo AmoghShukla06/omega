@@ -3942,25 +3942,7 @@
       "field": "identifier",
       "site": "CREDENTIAL_ENV_NAME_RE.test(v)",
       "inventory": null,
-      "reason": "outside the gate files (recorded with OME-2610): R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/decision-surface-envelope.ts",
-      "fn": "k1OriginalRedactions",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "redactSensitiveText(value.original) .replace(/\\b([a-z][a-z0-9+.-]*):\\/\\/[^\\s/@:]+:[^\\s/@]+@/gi, \"$1://[redacted]@\") .replace(/(?:~|\\/User...",
-      "inventory": null,
-      "reason": "safe: both patterns are literals in this function applied to a copied string; no caller or JSON value reaches the pattern or the method, and only code running in the process that replaces RegExp.prototype[Symbol.replace] could change the result"
-    },
-    {
-      "file": "packages/cli/src/chat/decision-surface-envelope.ts",
-      "fn": "k1OriginalRedactions",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "redactSensitiveText(value.original) .replace(/\\b([a-z][a-z0-9+.-]*):\\/\\/[^\\s/@:]+:[^\\s/@]+@/gi, \"$1://[redacted]@\")",
-      "inventory": null,
-      "reason": "safe: both patterns are literals in this function applied to a copied string; no caller or JSON value reaches the pattern or the method, and only code running in the process that replaces RegExp.prototype[Symbol.replace] could change the result"
+      "reason": "outside the gate files: R57-1 an identifier or key check that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/cli/src/chat/deferred-tools-provider.ts",
@@ -4405,33 +4387,6 @@
     },
     {
       "file": "packages/cli/src/chat/local-diagnostics.ts",
-      "fn": "redactSensitiveText",
-      "category": "regexp-decision",
-      "field": "option",
-      "site": "out.replace(rule.pattern, rule.replace)",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a pattern read from an option or rule object, then called that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/local-diagnostics.ts",
-      "fn": "redactSensitiveText",
-      "category": "regexp-decision",
-      "field": "option",
-      "site": "out.replace(rule.pattern, (match: string, key: string, offset: number, whole: string) => { // The value is whatever follows the key and i...",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a pattern read from an option or rule object, then called that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/local-diagnostics.ts",
-      "fn": "redactSensitiveText.<anonymous>",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "separatorAndValue.replace(/^\\\\?[\"']?[^\\S\\r\\n]*[:=][^\\S\\r\\n]*\\\\?[\"']?/u, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/local-diagnostics.ts",
       "fn": "entryHash",
       "category": "proto-read",
       "field": "sessionId",
@@ -4528,33 +4483,6 @@
       "site": "tool.annotations",
       "inventory": null,
       "reason": "lead ruling 381 Q1 (PPOLL-DOCKER-DEFAULTS): annotations joined the field list on 2026-10-25 and this read was recorded as found, not reviewed site by site; open: the RATCHET lane's burn-down after Tuesday"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/chat/mcp-bridge.ts",
-      "fn": "loadChatMcpTools",
-      "category": "proto-read",
-      "field": "url",
-      "site": "server.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
     {
       "file": "packages/cli/src/chat/mcp-bridge.ts",
@@ -7687,24 +7615,6 @@
       "site": "entry.match.test(model)",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a pattern read from an option or rule object, then called that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/tui/error-safety.ts",
-      "fn": "redactVisibleText",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "redactSensitiveText(value) .replace(/\\b([a-z][a-z0-9+.-]*):\\/\\/[^\\s/@:]+:[^\\s/@]+@/gi, \"$1://[redacted]@\") .replace(/(?:~|\\/Users\\/[^/\\s]...",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/cli/src/chat/tui/error-safety.ts",
-      "fn": "redactVisibleText",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "redactSensitiveText(value) .replace(/\\b([a-z][a-z0-9+.-]*):\\/\\/[^\\s/@:]+:[^\\s/@]+@/gi, \"$1://[redacted]@\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
       "file": "packages/cli/src/chat/tui/live-controller.ts",
@@ -10844,24 +10754,6 @@
       "category": "proto-read",
       "field": "url",
       "site": "s.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "entry.url",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
-    },
-    {
-      "file": "packages/cli/src/mcp-command.ts",
-      "fn": "mcpCommand",
-      "category": "proto-read",
-      "field": "url",
-      "site": "entry.url",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited url can redirect where this request, client or session goes (egress, the PP-50 class); open"
     },
@@ -35662,222 +35554,6 @@
     },
     {
       "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "lead.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "lead.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "lead.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "lead.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "lead.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "lead.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "lead.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "lead.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "lead.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "lead.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "lead.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "lead.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "lead.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "lead.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "lead.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "lead.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "lead.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "lead.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "lead.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "lead.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "lead.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "lead.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "lead.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.runDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "lead.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
       "fn": "DreamingEngine.runDreamCycle.<anonymous>",
       "category": "proto-read",
       "field": "scope",
@@ -35929,96 +35605,6 @@
       "site": "options.scope",
       "inventory": null,
       "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on scope; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "rec.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "ownerId",
-      "site": "rec.ownerId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on ownerId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "rec.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "orgId",
-      "site": "rec.orgId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on orgId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "rec.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "workspaceId",
-      "site": "rec.workspaceId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on workspaceId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "rec.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "agentId",
-      "site": "rec.agentId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on agentId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "sessionId",
-      "site": "rec.sessionId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on sessionId; open"
-    },
-    {
-      "file": "packages/memory/src/dreaming/engine.ts",
-      "fn": "DreamingEngine.rollbackDreamCycle",
-      "category": "proto-read",
-      "field": "sessionId",
-      "site": "rec.sessionId",
-      "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on sessionId; open"
     },
     {
       "file": "packages/memory/src/dreaming/scheduler.ts",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 S7: the run record leads with the capture mode, folds the explanation, and labels withheld edits per argument.
+// S7: the run record leads with the capture mode, folds the explanation, and labels withheld edits per argument.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +54,7 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string) => host.querySele
 const instruction = decision(1, { decision: "respond", response: mask, responseWithheld: true, deliveredAs: "tool_result" });
 const oneEdit = decision(2, { decision: "approve", edits: { amount: mask }, editsWithheld: true });
 
-describe("OME-842 S7: capture-off run record", () => {
+describe("S7: capture-off run record", () => {
   it.each([
     {
       captureOn: false, capabilities: ["receipts", "call-try", "content-lane-off"],

@@ -12,7 +12,7 @@ type PutOptions = Parameters<MemoryStore["put"]>[1];
 type SearchInput = Parameters<MemoryStore["search"]>[0];
 
 /**
- * OME-143 lv7 r3, F1 (the filler rule). An assistant record is an echo of an earlier user record only when every word it
+ * lv7 r3, F1 (the filler rule). An assistant record is an echo of an earlier user record only when every word it
  * adds is confirmation filler: held by at least two other assistant records of the search's scored set and by no user
  * record of it. An echo that adds a new fact made of words the user wrote elsewhere keeps its rank. Synthetic data only.
  */

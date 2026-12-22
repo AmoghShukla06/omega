@@ -12,7 +12,7 @@ import { defineTool, ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider, ModelRequest, ModelResponse } from "./types.js";
 
-// OME-51 finding 3: run-limit errors must not be retried, and a durable run's spend budget bounds the
+// finding 3: run-limit errors must not be retried, and a durable run's spend budget bounds the
 // whole durable run, not each attempt. Deterministic fixtures only (scripted provider, fake Date).
 
 const epoch = Date.parse("2026-06-01T00:00:00Z");

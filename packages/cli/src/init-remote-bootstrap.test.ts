@@ -66,7 +66,7 @@ describe("J21-001 standalone remote quickstart", () => {
       const origin = kind === "checkout" ? local!.origin : publishedOrigin(kind);
       const names = kind === "checkout" ? { core: "@omega/core", hosted: "@omega/sandbox-hosted-provider" } : publicPackages(kind);
       vi.mocked(detectCliOrigin).mockReturnValue(origin);
-      // A release or bundle CLI refuses init without an explicit pin (RL ruling b); its own version keeps the same scaffold.
+      // A release or bundle CLI refuses init without an explicit pin until packages are published; its own version keeps the same scaffold.
       if (kind !== "checkout") vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "1.2.3");
       const target = path.join(root, "project");
       expect(await initCommand([target, "--id", "remote-demo", "--model", "echo", "--sandbox", "remote", "--sandbox-provider", provider], {
@@ -163,7 +163,7 @@ describe("J21-001 standalone remote quickstart", () => {
 
   it("does not add hosted dependencies or bootstrap to non-remote projects", async () => {
     vi.mocked(detectCliOrigin).mockReturnValue(publishedOrigin("release"));
-    vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "1.2.3"); // the release's own version: without a pin, init refuses (RL ruling b)
+    vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "1.2.3"); // the release's own version: without an explicit pin, init refuses
     const target = path.join(root, "local-project");
     await initCommand([target, "--sandbox", "none", "--model", "echo"], { stdout: { write: () => undefined }, pnpmVersion: () => "10.12.1" });
     const source = readFileSync(path.join(target, "quickstart.ts"), "utf8");

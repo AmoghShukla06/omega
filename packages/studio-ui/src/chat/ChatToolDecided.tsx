@@ -1,4 +1,4 @@
-// OME-842: a tool call approved with edited arguments, after its decision, in Chat: one concern. The waiting card folds
+// a tool call approved with edited arguments, after its decision, in Chat: one concern. The waiting card folds
 // away once the call is decided, so the reply shown keeps a decided card for its latest such call above the composer:
 // who approved it, the arguments it runs with (each by its schema title, the edited ones with the model's value), and how
 // it goes: "Approved with edits — running" while the call has no result, then "Done" (or "Failed"). Its states run

@@ -43,7 +43,7 @@ test("the approval options apply with fullAccess: false and are overridden with 
   ]);
 });
 
-// An over-budget stream comes back as a notice naming the saved copy, then its head (80% of the cap) and its tail.
+// An over-budget stream comes back as a notice naming the saved copy, then its head (60% of the cap) and its tail.
 async function assertCut(root: string, text: unknown, omitted: string, head: string, tail: string, whole: string) {
   const shown = String(text);
   const saved = /^\[Output too long to show whole: (\d+ chars omitted \(line 1 of 1\))\. Full output saved to (\.tool-output\/[^ ]+\.txt)\./u.exec(shown);
@@ -57,10 +57,10 @@ test("the output limits cut stdout, stderr, file reads and listings; the timeout
   const root = await workspace();
   try {
     const { exec, shell: sh, read, list, slow, find } = await outputLimits(root);
-    await assertCut(root, exec.stdout, "961 chars omitted (line 1 of 1)", "y".repeat(32), `${"y".repeat(7)}\n`, `${"y".repeat(1000)}\n`);
+    await assertCut(root, exec.stdout, "961 chars omitted (line 1 of 1)", "y".repeat(24), `${"y".repeat(15)}\n`, `${"y".repeat(1000)}\n`);
     // maxStderrChars caps stderr separately.
-    await assertCut(root, exec.stderr, "976 chars omitted (line 1 of 1)", "e".repeat(20), `${"e".repeat(4)}\n`, `${"e".repeat(1000)}\n`);
-    await assertCut(root, sh.stdout, "970 chars omitted (line 1 of 1)", "z".repeat(24), "z".repeat(6), "z".repeat(1000));
+    await assertCut(root, exec.stderr, "976 chars omitted (line 1 of 1)", "e".repeat(15), `${"e".repeat(9)}\n`, `${"e".repeat(1000)}\n`);
+    await assertCut(root, sh.stdout, "970 chars omitted (line 1 of 1)", "z".repeat(18), "z".repeat(12), "z".repeat(1000));
     assert.equal(read.content, "x".repeat(20));
     assert.equal(read.truncated, true);
     assert.deepEqual(list.entries, ["a.md", "b.md"]);

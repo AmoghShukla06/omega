@@ -1,4 +1,5 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { parseAutoModelArgument } from "./auto-model-selector.js";
 import {
   chatRequestedModel,
   formatChatModelLabel,
@@ -15,6 +16,8 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
 import { truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -31,6 +34,7 @@ export interface ChatModelReceipt {
   readonly protocol: typeof MODEL_PROTOCOL;
   readonly generatedAt: string;
   readonly status: ChatModelReceiptStatus;
+  readonly autoMode?: boolean;
   readonly picker: {
     readonly title: "Model picker";
     readonly currentLabel: string;
@@ -124,6 +128,10 @@ export interface ModelSlashCommandInput {
   readonly getBackend: () => string;
   readonly isSwitchable: () => boolean;
   readonly switchModel: (target: string) => Promise<ChatModelSwitchResult>;
+  readonly autoModel?: {
+    readonly get: () => boolean;
+    readonly set: (enabled: boolean) => void;
+  };
   readonly catalog?: readonly ChatModelCatalogEntry[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
@@ -158,6 +166,38 @@ export function createModelSlashCommands<Ctx>(
           ));
           return;
         }
+        const autoAction = parseAutoModelArgument(parsed.target);
+        if (autoAction !== undefined) {
+          if (input.autoModel === undefined) {
+            writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
+              requestedModel: parsed.target,
+              reason: "Auto model mode is not available on this surface."
+            }), input.json || parsed.json, "model"));
+            return;
+          }
+          if (autoAction.action === "on") {
+            input.autoModel.set(true);
+            writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "switched", {
+              requestedModel: parsed.target,
+              reason: "Auto model mode enabled (opt-in, zero side effects; each turn prints its pick and reason)."
+            }), input.json || parsed.json, "model"));
+            return;
+          }
+          if (autoAction.action === "off") {
+            input.autoModel.set(false);
+            writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "switched", {
+              requestedModel: parsed.target,
+              reason: `Auto model mode disabled; staying on ${input.getModel()}.`
+            }), input.json || parsed.json, "model"));
+            return;
+          }
+          writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "current", {
+            reason: input.autoModel.get()
+              ? `Auto model mode is ON (current: ${input.getModel()}).`
+              : `Auto model mode is OFF (current: ${input.getModel()}).`
+          }), input.json || parsed.json, "model"));
+          return;
+        }
         if (!input.isSwitchable()) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "not-switchable", {
             requestedModel: parsed.target,
@@ -166,9 +206,10 @@ export function createModelSlashCommands<Ctx>(
           return;
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
+        const canonicalTarget = canonicalManagedModelTarget(parsed.target, input.getBackend());
         const managedModelCheck = managed.failClosed
           ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
-          : checkManagedModelPolicy(managed.settings, parsed.target);
+          : checkManagedModelPolicy(managed.settings, canonicalTarget.model, canonicalTarget.provider);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,
@@ -178,6 +219,7 @@ export function createModelSlashCommands<Ctx>(
         }
         const switched = await input.switchModel(parsed.target);
         if (switched.ok) {
+          input.autoModel?.set(false);
           // `/model fable` switches to claude-fable-5-1: the name typed stays beside that id, as at launch.
           input.requestedModel?.set(chatRequestedModel(parsed.target, switched.model));
         }
@@ -249,6 +291,7 @@ function buildModelReceipt(
     protocol: MODEL_PROTOCOL,
     generatedAt: new Date().toISOString(),
     status,
+    ...(input.autoModel !== undefined ? { autoMode: input.autoModel.get() } : {}),
     picker: {
       title: "Model picker",
       currentLabel: `${currentLabel} via ${backend}`,
@@ -431,6 +474,7 @@ function formatModelReceipt(receipt: ChatModelReceipt, json: boolean, label: "mo
     `    current   : ${formatChatModelLabel(receipt.current.model, receipt.current.requestedModel)}`,
     `    provider  : ${receipt.current.provider}`,
     `    backend   : ${receipt.current.backend}`,
+    ...(receipt.autoMode !== undefined ? [`    auto      : ${receipt.autoMode ? "on" : "off"}`] : []),
     ...(receipt.requested !== undefined ? [`    requested : ${receipt.requested.model}`] : []),
     ...(receipt.result !== undefined ? [`    switched  : ${receipt.result.model} / ${receipt.result.provider}`] : []),
     ...(receipt.reason !== undefined ? [`    reason    : ${receipt.reason}`] : []),
@@ -448,11 +492,31 @@ function modelWorkflowCockpit(input: ModelSlashCommandInput): ChatWorkflowCockpi
   return receipt !== undefined ? buildWorkflowCockpitSummary(receipt) : undefined;
 }
 
+function canonicalManagedModelTarget(target: string, backend: string): { readonly model: string; readonly provider?: string } {
+  const vendor = vendorForBackend(backend);
+  if (vendor === undefined) return { model: target };
+  const separator = target.search(/[/:]/u);
+  if (separator > 0 && separator < target.length - 1) {
+    const prefix = target.slice(0, separator);
+    const qualifiedVendor = vendorForBackend(prefix);
+    // A slash in a provider's model id is not a provider qualifier unless it names this
+    // line-mode route. Preserve ids such as openrouter/anthropic/claude for that case.
+    if (qualifiedVendor === vendor) {
+      return {
+        model: canonicalizeModelAlias(vendor, target.slice(separator + 1)),
+        provider: vendor,
+      };
+    }
+  }
+  return { model: canonicalizeModelAlias(vendor, target), provider: vendor };
+}
+
 function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true; readonly target: string | undefined; readonly json: boolean } | { readonly ok: false; readonly token: string; readonly args: string; readonly json: boolean } {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
   const targets = args.filter((arg) => arg !== "--json");
-  if (targets.length > 1) {
+  const joinedTarget = targets.join(" ");
+  if (targets.length > 1 && parseAutoModelArgument(joinedTarget) === undefined) {
     return {
       ok: false,
       token: slashToken(line) || "/model",
@@ -462,7 +526,7 @@ function parseModelArgs(line: string, globalJson: boolean): { readonly ok: true;
   }
   return {
     ok: true,
-    target: targets[0],
+    target: targets.length > 1 ? joinedTarget : targets[0],
     json
   };
 }

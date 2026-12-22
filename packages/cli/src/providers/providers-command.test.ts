@@ -119,7 +119,7 @@ describe("omega providers list", () => {
   });
 });
 
-describe("omega provider list with an environment key (OME-2614)", () => {
+describe("omega provider list with an environment key", () => {
   it("shows the environment credential that auth status, doctor and chat use, marked not stored, never its value", async () => {
     const env = { OPENROUTER_API_KEY: SENTINEL };
     await providersCommand(["list"], io({ env }));
@@ -155,7 +155,7 @@ describe("omega provider list with an environment key (OME-2614)", () => {
   });
 });
 
-describe("one spelling of the provider command in hints (OME-2614)", () => {
+describe("one spelling of the provider command in hints", () => {
   it("usage hints say `omega provider`, the spelling help lists", async () => {
     for (const args of [["add"], ["remove"], ["default"], ["capabilities"], ["check"]]) {
       out = [];

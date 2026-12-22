@@ -20,6 +20,23 @@ function base(): TuiAppState {
 }
 
 describe("tui state reducer", () => {
+  it("keeps a long synthetic session deterministic across 10,000 turns", () => {
+    let s = base();
+    const turns = 10_000;
+    for (let i = 0; i < turns; i += 1) {
+      s = applyTuiEvent(s, { type: "localEcho", text: `question ${i}` });
+      s = applyTuiEvent(s, { type: "streamDelta", text: `answer ${i}` });
+      s = applyTuiEvent(s, { type: "streamEnd" });
+    }
+
+    expect(s.messages).toHaveLength(turns * 2);
+    expect(s.messages[0]).toMatchObject({ role: "user", text: "question 0" });
+    expect(s.messages.at(-1)).toMatchObject({ role: "assistant", text: `answer ${turns - 1}` });
+    expect(s.streaming).toBe("");
+    expect(s.tools).toEqual([]);
+    expect(s.toolRun).toEqual([]);
+  });
+
   it("echoes a user message", () => {
     const s = applyTuiEvent(base(), { type: "localEcho", text: "hello" });
     expect(s.messages).toHaveLength(1);

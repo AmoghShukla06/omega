@@ -300,7 +300,7 @@ function outlineLines(parsed: Record<string, unknown>): readonly string[] {
 }
 
 /**
- * OME-74 — the body of a `tool_search` card: the best match only. The search returns every tool that shares a word
+ * the body of a `tool_search` card: the best match only. The search returns every tool that shares a word
  * with the query, so listing each one put unrelated tools (`organism_status`, `run_task_tree_society`) on the answer
  * screen beside the tool that ran. The header keeps the count, and `/verbose` keeps every row of the receipt.
  * Undefined for a result without a `results` list, which keeps the default presentation.

@@ -20,6 +20,8 @@ export interface UpdateCheckState {
   readonly autoUpdatedFrom?: string; readonly autoUpdatedTo?: string;
   /** Version the user explicitly rolled back from; auto-update skips re-installing this version. */
   readonly skippedVersion?: string;
+  /** The package manager that owns the install (package-manager-update.ts); it shapes the notice's command. */
+  readonly installedBy?: "homebrew" | "npm";
 }
 
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -55,7 +57,8 @@ export function readUpdateCheckState(env: NodeJS.ProcessEnv = process.env): Upda
       ...(typeof record["updateAvailable"] === "boolean" ? { updateAvailable: record["updateAvailable"] } : {}),
       ...(typeof record["autoUpdatedFrom"] === "string" && record["autoUpdatedFrom"].length > 0 ? { autoUpdatedFrom: record["autoUpdatedFrom"] } : {}),
       ...(typeof record["autoUpdatedTo"] === "string" && record["autoUpdatedTo"].length > 0 ? { autoUpdatedTo: record["autoUpdatedTo"] } : {}),
-      ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {})
+      ...(typeof record["skippedVersion"] === "string" && record["skippedVersion"].length > 0 ? { skippedVersion: record["skippedVersion"] } : {}),
+      ...(record["installedBy"] === "homebrew" || record["installedBy"] === "npm" ? { installedBy: record["installedBy"] } : {})
     };
   } catch {
     quarantineCorruptCache(file);
@@ -129,10 +132,30 @@ export function bundleAutoUpdatedNoticeFor(
 }
 
 /**
+ * The notice for an install a package manager owns (package-manager-update.ts). Homebrew updates only when asked,
+ * so its notice names the brew command `omega update` runs; npm's background update names what it changed. Pure.
+ */
+export function packageManagerNoticeFor(state: UpdateCheckState): string | undefined {
+  const { latestVersion, updateAvailable, autoUpdatedFrom, autoUpdatedTo } = state;
+  if (updateAvailable === true && latestVersion !== undefined && latestVersion.length > 0) {
+    return state.installedBy === "homebrew"
+      ? `↑ omega ${latestVersion} is available — run \`omega update\` (it runs \`brew upgrade future-agi/tap/omega\`)`
+      : `↑ omega ${latestVersion} is available — run \`omega update\``;
+  }
+  if (updateAvailable !== true && autoUpdatedFrom !== undefined && autoUpdatedTo !== undefined) {
+    return `✓ omega updated itself ${autoUpdatedFrom} → ${autoUpdatedTo} with npm; changes: https://github.com/future-agi/omega/releases/tag/v${autoUpdatedTo} (\`omega update rollback --yes\` goes back)`;
+  }
+  return undefined;
+}
+
+/**
  * The instant (no-network) notice from cached state. Prefers the git "behind" count when present (source
  * checkouts), else falls back to the bundle-install remote-version or auto-updated notice. Pure.
  */
 export function cachedUpdateNotice(state: UpdateCheckState | undefined): string | undefined {
+  if (state?.installedBy !== undefined) {
+    return packageManagerNoticeFor(state);
+  }
   return (
     updateNoticeFor(state?.behind) ??
     bundleUpdateNoticeFor(state?.latestVersion, state?.updateAvailable) ??

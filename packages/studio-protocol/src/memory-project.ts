@@ -1,7 +1,7 @@
 import type { JsonObject } from "./json.js";
 import type { StudioMemoryRecord, StudioMemoryRecordKind } from "./memory.js";
 
-// OME-1160: the project-level memory routes `omega serve --memory-store <path>` answers over the store the operator named at
+// the project-level memory routes `omega serve --memory-store <path>` answers over the store the operator named at
 // startup (the file `omega chat --memory-store <path>` writes). Without the flag each route answers 404 memory_store_not_configured.
 
 /** What wrote a record: a remembered fact, a user's chat turn, an assistant's reply, or anything else. */

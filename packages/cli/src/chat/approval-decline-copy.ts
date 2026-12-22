@@ -66,7 +66,7 @@ export function sandboxPolicyRefusalReason(refusal: string): string {
 }
 
 /**
- * OME-74 — what an operator's deny of an orchestration script card means, said to the model and to a line-mode
+ * what an operator's deny of an orchestration script card means, said to the model and to a line-mode
  * reader: no script code ran, and asking again in the chat raises the card again (a new card for the same bytes).
  */
 export const ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP =

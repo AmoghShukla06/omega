@@ -1,4 +1,4 @@
-// OME-2316: bare `/rewind` must never touch workspace files, file restores must be previewed and
+// bare `/rewind` must never touch workspace files, file restores must be previewed and
 // confirmed first, never revert the user's own edits when the agent's writes are known, and be
 // redoable through `/redo`.
 import { execFileSync } from "node:child_process";
@@ -30,7 +30,7 @@ afterEach(() => {
 type WorkspaceKind = "git" | "plain";
 
 function createWorkspace(kind: WorkspaceKind): string {
-  const dir = mkdtempSync(path.join(tmpdir(), `omega-ome2316-${kind}-`));
+  const dir = mkdtempSync(path.join(tmpdir(), `omega-ref2316-${kind}-`));
   tempDirs.push(dir);
   writeFileSync(path.join(dir, "palette.txt"), "teal\n");
   writeFileSync(path.join(dir, "todo.txt"), "buy milk\n");
@@ -145,7 +145,7 @@ function userEdits(dir: string): void {
 }
 
 describe.each<WorkspaceKind>(["plain", "git"])(
-  "OME-2316 rewind preserves user work (%s workspace)",
+  "rewind preserves user work (%s workspace)",
   (kind) => {
     it("bare /rewind 1 is conversation-only after a native agent write and leaves every file untouched", async () => {
       const harness = createHarness(createWorkspace(kind), true);

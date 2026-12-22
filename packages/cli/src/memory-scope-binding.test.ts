@@ -289,7 +289,7 @@ describe("put and search agree about scope (WA-CLI2-003 / OMEGA-QA-025)", () => 
     expect((payload.context as { entries: readonly unknown[] }).entries).toHaveLength(1);
   });
 
-  // OME-371 — the replay decides "reached nothing" from the assembled entries and blocks, not from the
+  // the replay decides "reached nothing" from the assembled entries and blocks, not from the
   // rendered text. A question-shaped query that recalls nothing still renders the empty-recall answer
   // line, so the text is not blank; the replay must explain the empty result all the same.
   it("snapshot replay restricted to --scope global explains its empty result beside the empty-recall answer line", async () => {
@@ -316,7 +316,7 @@ describe("put and search agree about scope (WA-CLI2-003 / OMEGA-QA-025)", () => 
     ]);
   });
 
-  // OME-371 — the other side of the same decision: a replay whose budget cut every recalled record did
+  // the other side of the same decision: a replay whose budget cut every recalled record did
   // reach a record, so it is not refused as unreachable. Its rendered text names the omitted record.
   it("snapshot replay that reached a record but fit none in the budget is not refused as unreachable", async () => {
     const put = capture();
@@ -349,7 +349,7 @@ describe("put and search agree about scope (WA-CLI2-003 / OMEGA-QA-025)", () => 
     expect(payload.hint).toBeUndefined();
   });
 
-  // OME-589 — the replay agent's own working-memory block is pinned for whatever tenant is named (here:
+  // the replay agent's own working-memory block is pinned for whatever tenant is named (here:
   // none), so it is not evidence that the replay reached a tenant-scoped record. A pack whose only
   // content is that block reached nothing, and the unnamed tenant is refused exactly as an empty pack is.
   it("snapshot replay whose pack holds only the agent's working-memory block refuses the unnamed tenant", async () => {

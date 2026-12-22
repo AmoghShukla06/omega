@@ -83,7 +83,7 @@ export function memoryAdministratorChecked<T>(items: Iterable<T>, call: MemoryAd
         return { refusal: { kind, index, field, given, reason: (error as Error).message }, error: error as TypeError };
       }
     }
-    if (kind === "record") { // OME-69 P1-8: a record's tags are strings, each read once into a copy
+    if (kind === "record") { // P1-8: a record's tags are strings, each read once into a copy
       const tags = memoryRecordTagStrings(held["tags"], (field, given) => `${call} keeps a record's ${field} only as a string, so it ${DID_NOT[call]} nothing: ${one ? "this record" : `record ${index}`}'s ${field} is not one; it was given ${given}.`);
       if ("refused" in tags) return { refusal: { kind, index, field: tags.refused.field, given: tags.refused.given, reason: tags.refused.error.message }, error: tags.refused.error };
       if (tags.kept !== undefined) held["tags"] = tags.kept;
@@ -298,7 +298,7 @@ export function memoryNamedId(value: unknown, what: string): string | undefined 
 import { refuseBlockedMemoryWrites } from "./memory-store-write-gate.js";
 
 /**
- * OME-69 P1-8: a record's `tags` (`MemoryRecord.tags: string[]`), each element read once into a copy (`kept`). The first element that is not
+ * P1-8: a record's `tags` (`MemoryRecord.tags: string[]`), each element read once into a copy (`kept`). The first element that is not
  * a string (an object, an array, a number, `null`, a hole) is refused with a `TypeError` whose message (`message(field, given)`) names its
  * place (`tags[0]`) and its kind ("an object", "an array"), not its value: an erase check reads tag strings, and a store that kept such an
  * element kept text no string compare reaches. A `tags` that is not an array is passed on as given (`kept` undefined), for the record check.

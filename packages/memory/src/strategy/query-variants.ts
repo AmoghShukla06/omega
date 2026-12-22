@@ -688,7 +688,7 @@ export function coverMemoryQueryFacets(rows: readonly MemorySearchResult[], plan
 export const MAX_MEMORY_VARIANT_POOL = 200;
 
 /**
- * OME-1347: size a bounded candidate plan to the caller's limit. With an own data
+ * size a bounded candidate plan to the caller's limit. With an own data
  * `variantPoolFollowsLimit: true` on the caller's policy and a positive integer limit, the pool is
  * max(the plan's own pool, limit), capped at {@link MAX_MEMORY_VARIANT_POOL}, and the raw, fact and
  * variant quotas keep their 40/40/20 split. An explicit selection pool (`selectionRerankPool` under a

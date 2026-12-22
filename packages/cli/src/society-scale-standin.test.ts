@@ -1,4 +1,4 @@
-// OME-2437 scale check: many `omega society run --route fixed` runs in ONE process against a real OpenAI-compatible
+// scale check: many `omega society run --route fixed` runs in ONE process against a real OpenAI-compatible
 // HTTP stand-in on 127.0.0.1 (no mocked worker: every member call goes through the provider, the secret masking and
 // the society dispatch plane). Every society must deliver every answer, the event loop must stay responsive, and no
 // queue file may be left under .omega/societies.
@@ -164,7 +164,7 @@ afterAll(async () => {
   await new Promise((resolve) => standIn.server.close(resolve));
 });
 
-describe("omega society run at scale in one process (OME-2437)", () => {
+describe("omega society run at scale in one process", () => {
   it(`${SOCIETIES} fixed-route societies x ${TASKS} tasks all deliver against a real HTTP stand-in`, async () => {
     const provider = new ChatCompletionsCompatibleProvider({
       id: "openai:standin",
@@ -173,7 +173,7 @@ describe("omega society run at scale in one process (OME-2437)", () => {
       apiKey: "standin-local-key-value",
     });
     const previousCwd = process.cwd();
-    const cwd = mkdtempSync(path.join(tmpdir(), "omega-ome2437-scale-"));
+    const cwd = mkdtempSync(path.join(tmpdir(), "omega-ref2437-scale-"));
     process.chdir(cwd);
     const lag = monitorEventLoopDelay({ resolution: 10 });
     try {

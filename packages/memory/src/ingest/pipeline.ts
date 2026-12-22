@@ -67,6 +67,7 @@ import {
   type MemoryIngestReceipt
 } from "./types.js";
 import { MEMORY_INGEST_KEEP_PERSONAL_DATA, maskedMemoryKinds, mergeMemoryWriteMasked, resolveIngestWriteGate, screenConversationWhole, screenIngestChunks, screenIngestDocumentFields } from "./write-screen.js";
+import { findAllLiveSingleSnapshot } from "../stores/bounded-find-live.js";
 
 /**
  * The minimum store surface ingestion needs. Structural on purpose: the pipeline must not import the
@@ -343,7 +344,7 @@ async function storedSpeech(options: MemoryConversationOptions, ledger: SpeechLe
   const binding = ledger.scopeBinding, keys = ledger.keys, before = ledger.before;
   if (!ledger.failed || binding === undefined || keys === undefined || before === undefined) return written;
   try {
-    const live = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+    const live = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
     if (live.some(speechRecordHasAccessor)) return written;
     const result = written.flatMap((record) => live.filter((r) => r.id === record.id).slice(0, 1));
     for (const record of live) {
@@ -408,7 +409,7 @@ export async function ingestMemoryConversation(conversation: MemoryConversation,
     }
     previous = turn.turnIndex; ids.add(turn.turnId);
   }
-  screenConversationWhole(resolveIngestWriteGate(options.writeGate), binding, conversation); const existing = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+  screenConversationWhole(resolveIngestWriteGate(options.writeGate), binding, conversation); const existing = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
   const rawRecords: MemoryRecord[] = [];
   for (const turn of conversation.turns) {
     if (options.signal?.aborted) break;
@@ -656,7 +657,7 @@ async function writeConversationFactPass(accepted: readonly MemoryRecord[], opti
     const binding = conversationBinding(latest);
     if (binding.scope === "global" || accepted.some((r) => !sameTenancy(r, binding))) return [];
     const lastSource = conversationSource(latest)!;
-    const stored = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+    const stored = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
     // The speech pass reads stored records only as plain data.
     if (speech && stored.some(speechRecordHasAccessor)) return [];
     // Only positively confirmed stored records qualify. Missing/deleted/mutated IDs do not become evidence.
@@ -689,13 +690,13 @@ async function writeConversationFactPass(accepted: readonly MemoryRecord[], opti
         const source = window.sources.find((s) => s.recordId === recordId);
         return source !== undefined && (source.role !== "assistant" || accepted.some((r) => r.id === source.recordId));
       }));
-    screenAdmittedConversationFacts(options, accepted, binding, facts); if (ledger !== undefined) { ledger.scopeBinding = binding; ledger.keys = new Set(facts.map((fact) => fact.canonicalKey)); } // OME-848: the write gate screens each fact before it is stored (end of file)
+    screenAdmittedConversationFacts(options, accepted, binding, facts); if (ledger !== undefined) { ledger.scopeBinding = binding; ledger.keys = new Set(facts.map((fact) => fact.canonicalKey)); } // the write gate screens each fact before it is stored (end of file)
     // Keep the deadline armed through queuing/admission. A queued window may be abandoned before publication.
     await serializeFactPersistence(options.factStoreKey ?? options.store, async () => {
       if (controller.signal.aborted) return;
       let current: MemoryRecord[] = [];
       const refresh = async (): Promise<void> => {
-        current = (await options.store.list(binding.scope, { identity: binding })).filter((r) => sameTenancy(r, binding));
+        current = (await listIngestScopeBounded(options.store, binding.scope, binding)).filter((r) => sameTenancy(r, binding));
         // Receipts contain live store records, once each, never a fabricated successful candidate.
         for (let i = written.length - 1; i >= 0; i--) {
           const live = current.find((r) => r.id === written[i]!.id);
@@ -825,7 +826,7 @@ async function writeConversationFactPass(accepted: readonly MemoryRecord[], opti
           else metadata = { ...metadata, acceptedContent: reportedContentAcceptance(fact.kind, fact.content, fact.canonicalKey) };
         }
         const candidate = conversationScreen({ ...binding, kind: fact.kind, content: fact.content,
-          tags: ["conversation", "conversation-fact"], importance: 0.5, metadata: { source: fact.source, fact: metadata, ...automaticWriteMarkOf([...accepted, ...window.records]) } }, options.writeGate); // OME-987 r2: a fact derived from marked automatic records carries the mark
+          tags: ["conversation", "conversation-fact"], importance: 0.5, metadata: { source: fact.source, fact: metadata, ...automaticWriteMarkOf([...accepted, ...window.records]) } }, options.writeGate); // r2: a fact derived from marked automatic records carries the mark
         if (controller.signal.aborted) break;
         const saved = await options.store.put(candidate);
         // Before any closure dispatch, retain the existing best-effort scoped cleanup on abandonment.
@@ -962,7 +963,7 @@ export async function ingestChunkedDocument(
   // boundary on the way out, the data is simply gone.
   const replaced: string[] = [];
   if (options.skipReplace !== true) {
-    for (const existing of await options.store.list(binding.scope)) {
+    for (const existing of await listIngestScopeBounded(options.store, binding.scope, binding)) {
       if (ingestDocumentIdOf(existing) === document.id && sameTenancy(existing, binding)) {
         replaced.push(existing.id);
       }
@@ -1034,7 +1035,7 @@ export async function ingestChunkedDocument(
       importance: clampImportance(document.importance ?? DEFAULT_INGEST_IMPORTANCE),
       metadata
     });
-    if (saved === undefined) continue; recordIds.push(saved.id); // OME-1341: undefined when the atomicRecords opt-in stored the statements itself
+    if (saved === undefined) continue; recordIds.push(saved.id); // undefined when the atomicRecords opt-in stored the statements itself
     // Masking is never silent: what the stored chunk holds masked (this ingest's screen or the store's).
     maskedChunks.push({ field: `chunk ${chunk.index}`, kinds: maskedMemoryKinds(saved) });
   }
@@ -1273,7 +1274,7 @@ function memoryRecordDeletedRefusal(error: unknown): boolean {
   return typeof error === "object" && error !== null && ownField(error, "code") === "consolidation_copy_of_deleted";
 }
 
-/** OME-987 round 2: the automatic-write mark (`omegaAutomaticWrite: true`) for a derived fact when any record it was derived from carries it, else nothing. */
+/** round 2: the automatic-write mark (`omegaAutomaticWrite: true`) for a derived fact when any record it was derived from carries it, else nothing. */
 function automaticWriteMarkOf(records: readonly MemoryRecord[]): { readonly omegaAutomaticWrite?: true } {
   return records.some((record) => {
     const metadata = Object.hasOwn(record, "metadata") ? record.metadata : undefined;
@@ -1281,7 +1282,7 @@ function automaticWriteMarkOf(records: readonly MemoryRecord[]): { readonly omeg
   }) ? { omegaAutomaticWrite: true } : {};
 }
 
-// ---- OME-1341: atomic statement ingestion, opt-in and off by default ----
+// ---- atomic statement ingestion, opt-in and off by default ----
 // Declared at the end so that no line above moves (the docs cite this file by line number).
 
 import { ATOMIC_RECORD_VERSION, splitAtomicStatements, type AtomicStatementSpan } from "./atomic-records.js";
@@ -1352,7 +1353,7 @@ async function putAtomicStatements(
   return undefined;
 }
 
-// OME-848: the conversation fact screen. At the end, so that no line above it moves (the docs cite this file by line number).
+// the conversation fact screen. At the end, so that no line above it moves (the docs cite this file by line number).
 import { memoryStoreWriteGate } from "../stores/memory-store-write-gate.js";
 import type { MemoryConversationFactScreenCounts } from "./types.js";
 
@@ -1471,4 +1472,14 @@ function trackModelPasses(passes: MemoryExtractionPasses, stages: Set<string>): 
     typing: { get: () => trackModelInvocation(passes.typing, stages) },
     relations: { get: () => trackModelInvocation(passes.relations, stages) }
   });
+}
+
+async function listIngestScopeBounded(
+  store: { list(scope?: MemoryRecord["scope"], options?: { readonly identity: MemoryDocumentBinding }): Promise<MemoryRecord[]> },
+  scope: MemoryRecord["scope"],
+  identity: MemoryDocumentBinding
+): Promise<MemoryRecord[]> {
+  const snapshot = await findAllLiveSingleSnapshot(store, { scope, identity });
+  if (snapshot !== undefined) return snapshot;
+  return await store.list(scope, { identity });
 }

@@ -1,4 +1,4 @@
-// The page-wide stop reader (OME-845 S6): under omega serve it reads GET /studio/v1/deployment/stop, the same state the
+// The page-wide stop reader (S6): under omega serve it reads GET /studio/v1/deployment/stop, the same state the
 // Deploy panel reads, and publishes it for the stopped notice where runs start; under omega dev it reads on connect and
 // again after a stop refusal; a failed read keeps what is known, and a read older than a newer stop or resume is dropped. Real hooks on the Node lifecycle host; a mocked client.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

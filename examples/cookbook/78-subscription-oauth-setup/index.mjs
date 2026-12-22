@@ -14,6 +14,8 @@ function runCli(args, homeDir) {
     ...process.env,
     HOME: homeDir,
     OMEGA_HOME: join(homeDir, ".omega"),
+    // No network: login stores the placeholder key unverified instead of checking it with the vendor.
+    OMEGA_OFFLINE: "1",
     NO_COLOR: "1"
   };
   for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GITHUB_TOKEN", "OPENROUTER_API_KEY", "XAI_API_KEY"]) {

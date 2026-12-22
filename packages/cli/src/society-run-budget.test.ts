@@ -464,7 +464,7 @@ describe("SOC-S2-spend-d-b: a call that settles with the call that spends the bu
       expect(stop, `${route}: ${report.terminatedBy}`).not.toBeNull();
       expect(report.usage.inputTokens + report.usage.outputTokens, `${route}: the route's usage is the amount the stop reports`).toBe(Number(stop![1]));
       expect(result.out, route).not.toContain(B_MARKER);
-      // B was sent before the stop, so a provider may bill it: named apart, in neither the stop nor the usage (OME-2436).
+      // B was sent before the stop, so a provider may bill it: named apart, in neither the stop nor the usage.
       expect(report.inFlightAtStop?.calls, `${route}: B was in flight at the stop`).toBe(1);
       expect(report.inFlightAtStop?.estimatedInputTokens, route).toBeGreaterThan(0);
     }, 30_000);

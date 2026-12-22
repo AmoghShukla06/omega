@@ -181,8 +181,8 @@ describe("the page after a Take over the bridge answers with 409", () => {
 
 describe("the take-over docs", () => {
   it("say in one sentence that a desktop whose last input was not confirmed can't be taken over and needs a restart", async () => {
-    const docs = await readFile(new URL("../../../docs/public-docs/integrations/tools/computer-use.md", import.meta.url), "utf8");
-    const section = docs.slice(docs.indexOf("##### Watch or take over in a browser"));
+    const docs = await readFile(new URL("../../../docs/public-docs/integrations/tools/computer-use-options.md", import.meta.url), "utf8");
+    const section = docs.slice(docs.indexOf("#### Watch or take over in a browser"));
     const sentence = /[^.]*last input[^.]*was not confirmed[^.]*restart[^.]*\./iu.exec(section.split("\n").slice(0, 4).join("\n"))?.[0] ?? "";
     expect(sentence).not.toBe("");
     expect(sentence).not.toMatch(/\b(never|until|yet|always|hosted)\b|coming soon|https?:/iu);

@@ -1,6 +1,6 @@
 /**
  * forge-tool-name — the ONE rule that turns a model-written tool name (forge_tool's `capability`) into the name the
- * forge adopts, registers, persists and reports (OME-1236).
+ * forge adopts, registers, persists and reports.
  *
  * A model may write a clean identifier ("refund_deadline") or free text ("compute a refund deadline date"). Before,
  * the forge loop, the runtime forge and the name guard each applied their own copy of a per-character replace, and

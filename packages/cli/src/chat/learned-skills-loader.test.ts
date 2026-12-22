@@ -360,7 +360,7 @@ describe("SW-TOOLS-11: the full-screen terminal loads them and /skills lists the
     recordDirectoryTrustDecision({ workspaceRoot: root.project, decision: "reduced", sessionId: "test", env: process.env });
     const set = await loadLearnedSkillSet({ workspaceRoot: root.project, env: process.env });
     expect(set.entries).toEqual([]);
-    expect(learnedSkillRows(set)).toEqual(["📘 Stored skills: none loaded; this directory runs reduced (or its trust log does not verify), so no stored skill or runbook is loaded."]);
+    expect(learnedSkillRows(set)).toEqual(["◇ Stored skills: none loaded; this directory runs reduced (or its trust log does not verify), so no stored skill or runbook is loaded."]);
   });
 });
 

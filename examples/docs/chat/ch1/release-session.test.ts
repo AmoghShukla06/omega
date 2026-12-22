@@ -1,5 +1,5 @@
 // chat/approvals-and-safety "A release, end to end": in one session, auto-edit lets file edits
-// through, the sandbox refuses a protected file, a moderate-risk command is held until the operator
+// through, the sandbox refuses a protected file, a high-risk command is held until the operator
 // approves its prefix, the taught convention reaches the model, the researcher gets read-only tools,
 // and the files on disk agree with the digest. The printed researcher count leaves the browser tools
 // out, so the output is the same with and without a browser installed; their count is checked on its own.
@@ -10,7 +10,7 @@ import { cleanEnv, sandbox } from "./chat-cli.ts";
 import { main as output, WRITERS } from "./release-session-output.ts";
 import { digest, main, onDisk, RELEASE_FILES } from "./release-session.ts";
 
-// OME-1579: where chat's shell gets no Linux mount namespace, `git log` asks first and the /approve grant asks again,
+// where chat's shell gets no Linux mount namespace, `git log` asks first and the /approve grant asks again,
 // so the page's output (and its docs-outputs block, marked requires=mount-namespace) holds only where the namespace does.
 const host = await chatShellHost();
 
@@ -26,7 +26,7 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  edit_file CHANGELOG.md             ran",
     "  file_write package.json            ran",
     "  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env",
-    "  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this moderate-risk command (git_destructive_local).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
+    "  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this high-risk command (git_destructive_local).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
     "  remember (a fact)                  ran",
     "  reply: Prepared 1.4.0. Cleaning the build output needs your approval.",
     "/approve      session approval for: git clean",

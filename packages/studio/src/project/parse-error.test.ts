@@ -1,4 +1,4 @@
-// OME-1286: the shared parse-error reason. Built from the parser's kind of error and its position only: a reason off the
+// the shared parse-error reason. Built from the parser's kind of error and its position only: a reason off the
 // fixed list, any "Unexpected token", any excerpt V8 quotes and any message of another shape never reach the result.
 import { describe, expect, it } from "vitest";
 import { formatParseReason, jsonParseReason } from "./parse-error.js";

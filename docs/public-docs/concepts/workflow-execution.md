@@ -181,7 +181,7 @@ The resumed run keeps the first run's steps and continues at superstep 3, so `or
 
 <details><summary>Source</summary>
 
-`defineWorkflow` connects steps in order when `edges` is absent and validates the graph (`packages/core/src/framework.ts:3857-3895`); `defineTeam` builds a sequential agent graph (`packages/core/src/framework.ts:3775-3855`); the step helpers are at `packages/core/src/framework.ts:4227-4293`. `app.runWorkflow` builds an `AgentWorkflowRunner` on the app's runtime (`packages/core/src/framework.ts:2322-2331`, `packages/core/src/framework.ts:2412-2426`), and the runner validates before it runs (`packages/core/src/workflow.ts:968-971`). The superstep loop, with its `Promise.all` (a bounded pool under `maxConcurrency`) over ready nodes, failure, waiting and checkpoint handling, is `packages/core/src/workflow.ts:1493-1969`. Edge matching and fallback: `packages/core/src/workflow-scheduling.ts:90-112`; the condition tests: `packages/core/src/workflow-scheduling.ts:114-162`; readiness: `packages/core/src/workflow-scheduling.ts:64-88`; node input: `packages/core/src/workflow.ts:3642-3689`, `packages/core/src/workflow.ts:3609-3640`. Node kinds: `packages/core/src/workflow.ts:2539-2887`, with wait and approval nodes at `packages/core/src/workflow.ts:3926-4040`.
+`defineWorkflow` connects steps in order when `edges` is absent and validates the graph (`packages/core/src/framework.ts:3885-3923`); `defineTeam` builds a sequential agent graph (`packages/core/src/framework.ts:3803-3883`); the step helpers are at `packages/core/src/framework.ts:4255-4321`. `app.runWorkflow` builds an `AgentWorkflowRunner` on the app's runtime (`packages/core/src/framework.ts:2350-2359`, `packages/core/src/framework.ts:2440-2454`), and the runner validates before it runs (`packages/core/src/workflow.ts:968-971`). The superstep loop, with its `Promise.all` (a bounded pool under `maxConcurrency`) over ready nodes, failure, waiting and checkpoint handling, is `packages/core/src/workflow.ts:1493-1969`. Edge matching and fallback: `packages/core/src/workflow-scheduling.ts:90-112`; the condition tests: `packages/core/src/workflow-scheduling.ts:114-162`; readiness: `packages/core/src/workflow-scheduling.ts:64-88`; node input: `packages/core/src/workflow.ts:3652-3699`, `packages/core/src/workflow.ts:3619-3650`. Node kinds: `packages/core/src/workflow.ts:2539-2897`, with wait and approval nodes at `packages/core/src/workflow.ts:3936-4050`.
 
 </details>
 
@@ -206,7 +206,7 @@ Events: an `onEvent` handler receives every step as it happens: `workflow.supers
 
 <details><summary>Source</summary>
 
-What a checkpoint holds: `packages/core/src/workflow.ts:4704-4725`; where each phase is taken: `packages/core/src/workflow.ts:1722`, `packages/core/src/workflow.ts:1732`, `packages/core/src/workflow.ts:1938`, `packages/core/src/workflow.ts:1973-1982`. Resume: `packages/core/src/workflow.ts:1010-1065`, `packages/core/src/workflow.ts:4452-4465`; each run, resumed or not, gets a new id (`packages/core/src/workflow.ts:1226`). The test beside the example resumes from an earlier checkpoint and checks which nodes run again. Retry clamps: `packages/core/src/workflow.ts:4225-4242`; `maxSupersteps`: `packages/core/src/workflow.ts:904`, `packages/core/src/workflow.ts:1494-1496`. Event kinds: `packages/core/src/workflow.ts:503-517`; the awaited handler: `packages/core/src/workflow.ts:594-598`.
+What a checkpoint holds: `packages/core/src/workflow.ts:4714-4735`; where each phase is taken: `packages/core/src/workflow.ts:1722`, `packages/core/src/workflow.ts:1732`, `packages/core/src/workflow.ts:1938`, `packages/core/src/workflow.ts:1973-1982`. Resume: `packages/core/src/workflow.ts:1010-1065`, `packages/core/src/workflow.ts:4462-4475`; each run, resumed or not, gets a new id (`packages/core/src/workflow.ts:1226`). The test beside the example resumes from an earlier checkpoint and checks which nodes run again. Retry clamps: `packages/core/src/workflow.ts:4235-4252`; `maxSupersteps`: `packages/core/src/workflow.ts:904`, `packages/core/src/workflow.ts:1494-1496`. Event kinds: `packages/core/src/workflow.ts:503-517`; the awaited handler: `packages/core/src/workflow.ts:594-598`.
 
 </details>
 
@@ -222,7 +222,7 @@ What a checkpoint holds: `packages/core/src/workflow.ts:4704-4725`; where each p
 
 <details><summary>Source</summary>
 
-A tool node calls `runtime.tools.execute`, not the agent loop's tool path (`packages/core/src/workflow.ts:2733-2884`); `execute` validates the arguments first (`packages/core/src/tools.ts:674-682`). The test beside the example checks that `approveTool` is not asked, and that a call with bad arguments fails the step.
+A tool node calls `runtime.tools.execute`, not the agent loop's tool path (`packages/core/src/workflow.ts:2743-2894`); `execute` validates the arguments first (`packages/core/src/tools.ts:674-682`). The test beside the example checks that `approveTool` is not asked, and that a call with bad arguments fails the step.
 
 </details>
 

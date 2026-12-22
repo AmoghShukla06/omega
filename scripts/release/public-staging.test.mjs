@@ -72,10 +72,24 @@ async function fixture(root) {
     await write(root, `${dir}/dist/index.js`, "export {};\n");
   }
   // The normal runtime-load check also requires each reviewed site to remain present at its line.
+  const reviewedByFile = new Map();
   for (const entry of REVIEWED_COMPUTED_IMPORTS.filter((entry) => dist.ship.libraries.includes(entry.artifact))) {
     const file = entry.file ?? `dist/${entry.module}`;
-    const calls = Array.from({ length: entry.count }, () => `${entry.call}(${entry.argument});`).join(" ");
-    await write(root, `packages/${shortName(entry.artifact)}/${file}`, `${"\n".repeat((entry.line ?? 1) - 1)}function fixtureLoad(moduleUrl, spec) { ${calls} }\n`);
+    const key = `packages/${shortName(entry.artifact)}/${file}`;
+    const list = reviewedByFile.get(key) ?? [];
+    list.push(entry);
+    reviewedByFile.set(key, list);
+  }
+  for (const [targetFile, entries] of reviewedByFile) {
+    const maxLine = Math.max(...entries.map((e) => e.line ?? 1));
+    const lines = Array.from({ length: maxLine }, () => "");
+    for (const entry of entries) {
+      const idx = (entry.line ?? 1) - 1;
+      const invoke = entry.call === "resolve" ? `require.resolve(${entry.argument});` : `${entry.call}(${entry.argument});`;
+      const calls = Array.from({ length: entry.count }, () => invoke).join(" ");
+      lines[idx] = `${lines[idx]}function fixtureLoad_${idx}(moduleUrl, spec, reference, name, url, publishedUrl, specifier, resolved, destination, packageFile, target, file, plan, module, IMPORT_ROOTS) { ${calls} }`;
+    }
+    await write(root, targetFile, `${lines.join("\n")}\n`);
   }
   const names = renderPublishedNames(dist);
   await write(root, "packages/core/src/published-names.ts", names);
@@ -89,9 +103,10 @@ async function fixture(root) {
     "node_runtime/adapters/vercel-ai.js",
     "node_runtime/adapters/mastra.js",
     "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/_orjson_compat.py",
     "python-bridge/omega_bridge/adapters/langgraph.py"
   ]) {
-    await write(root, `${bundle}/${rel}`, "// bridge fixture\n");
+    await write(root, `${bundle}/${rel}`, rel.endsWith(".py") ? "# fixture\n" : "export {};\n");
   }
   await write(root, `${bundle}/omega.mjs`, `#!/usr/bin/env node\n// ${RESOLVER_MODULE}\nfunction loadUserModule(u) { return import(u); }\n`);
   const owed = HELD_TEXT_OWED.filter((entry) => entry.package === dist.ship.cli)

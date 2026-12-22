@@ -64,16 +64,16 @@ Only the first request reaches the agent, so the run makes one model call and re
 <!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L16-L26 -->
 ```js
 import { createServer } from "node:http";
-import { agent, createOmega } from "@omega/core";
+import { agent, createOmega } from "@future-agi/omega-core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
   decodeEchoBody,
   ECHO_PLATFORM,
   signTimestampedRequest
-} from "../../../packages/gateway/dist/index.js";
+} from "@future-agi/omega-gateway";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { liveOrScripted } from "@future-agi/omega-core/testing";
 ```
 
 </details>
@@ -101,7 +101,7 @@ export function createSupportBrain({ model = createModel() } = {}) {
 }
 ```
 
-`@omega/gateway` holds no model and no agent. For each accepted message it calls the `runTurn` you give it with the sender, the text and a session key, and it sends back the string you return. Here one `createOmega` app serves every message. The recipe uses the checkout's built `dist/`; the library is also published as `@future-agi/omega-gateway`.
+`@future-agi/omega-gateway` holds no model and no agent. For each accepted message it calls the `runTurn` you give it with the sender, the text and a session key, and it sends back the string you return. Here one `createOmega` app serves every message.
 
 The gateway derives the session key from the sender, so two people in one group never share a session:
 

@@ -63,7 +63,7 @@ test("erase one user's records as one set, one receipt per record", async (t) =>
   assert.deepEqual({ verified: gusFact?.verified, recheck: gusFact?.recheck }, { verified: true, recheck: true }, "the re-check receipt replaces the first");
   assert.equal(afterRecheck.receipts.length, afterRecheck.before + 2);
   assert.deepEqual(afterRecheck.store.records.map((record) => record.id), [ids.ezra]);
-  // OME-1160 S8: a later process re-checks the receipt folder against the store as it reads at that call.
+  // S8: a later process re-checks the receipt folder against the store as it reads at that call.
   assert.equal(verifyStale?.status, 3, "a receipt that reads verified=false on disk fails the re-check");
   assert.equal(verifyStale!.stdout.split("\n")[0], `  memory ${ids.fay}: its erase receipt reads verified=false · VERIFY FAILED ✗`);
   assert.match(verifyStale!.stdout, /\n6 receipts re-checked: 5 verified /);

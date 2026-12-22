@@ -342,7 +342,7 @@ describe("review findings: swaps the first pass missed, imports, snapshot finger
     dirs.push(dir);
     for (const target of [new FileMemoryStore(path.join(dir, "m.json"), { embedder: null, encryption: { key: Buffer.alloc(32, 4).toString("base64") } }), new InMemoryMemoryStore()]) {
       await target.importPortableState({ records, blocks: [], links: [], operations, erasedIds: [source.bo.id] });
-      // OME-69 v3.8g (0537f419 V5 + f3235d83 ruling 1): the carried id holds no place in the target, so the import's scrub writes none of Bo's own incoming
+      // v3.8g (0537f419 V5 + f3235d83 ruling 1): the carried id holds no place in the target, so the import's scrub writes none of Bo's own incoming
       // entries (counted): his put lands as it came. Before v3.8g the scrub rewrote it (was: a redacted stub with keyed digests, none on the in-memory store).
       const put = (await target.listOperations()).find((op) => op.kind === "record.put" && op.memoryId === source.bo.id)!;
       expect(put).toEqual(operations.find((op) => op.kind === "record.put" && op.memoryId === source.bo.id));

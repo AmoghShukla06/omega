@@ -22,13 +22,13 @@ export const CASES: Readonly<Record<string, Case>> = {
     await shell.sh("omega worker --run-store .omega/runs.sqlite --provider chat-completions --max-runs 1");
   },
   "provider-id": async (shell) => {
-    shell.write("omega.agent.json", JSON.stringify({ ...SPEC, model: "local-model" }));
+    shell.write("omega.agent.json", JSON.stringify({ ...SPEC, model: "digest-model" }));
     await shell.sh(QUEUE, true);
     const env = "OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=local-model";
     await shell.sh(`${env} omega worker --run-store .omega/runs.sqlite --provider chat-completions --max-runs 1`);
   },
   "fix-provider-id": async (shell) => {
-    shell.write("omega.agent.json", JSON.stringify({ ...SPEC, model: "local-model" }));
+    shell.write("omega.agent.json", JSON.stringify({ ...SPEC, model: "digest-model" }));
     const endpoint = await startModelEndpoint(() => "Three alerts overnight, all resolved.");
     try {
       await shell.sh(QUEUE, true);
@@ -36,8 +36,8 @@ export const CASES: Readonly<Record<string, Case>> = {
       const worker = `${env} omega worker --run-store .omega/runs.sqlite --provider chat-completions`;
       const failed = await shell.sh(`${worker} --max-runs 1`, true);
       assert.equal(failed.status, 2);
-      assert.match(failed.output, /No provider is registered for model 'local-model'/);
-      const corrected = `${worker} --provider-id local-model --max-runs 1`;
+      assert.match(failed.output, /No provider is registered for model 'digest-model'/);
+      const corrected = `${worker} --model digest-model --max-runs 1`;
       const idle = await shell.sh(corrected, true);
       assert.equal(idle.status, 0);
       assert.match(idle.output, /Dispatched: 0/);

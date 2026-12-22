@@ -26,6 +26,7 @@ import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
 export const WORKSPACE_AGENTS_DIR = path.join(".omega", "agents");
 
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const WORKSPACE_READ_ONLY_TOOL = /^(?:file_read|read_file|file_list|list_files|glob|grep|search|find_files|workspace_search|tool_search|recall|memory_recall|session_search|web_search|fetch_url|read|harness_status)$/u;
 /** Larger spec files are skipped: an agent spec is a short JSON document. */
 const MAX_SPEC_BYTES = 256 * 1024;
 
@@ -74,7 +75,14 @@ function readWorkspaceSubagent(file: string, readFile: (file: string) => string)
       name: spec.name,
       instructions: spec.instructions,
       source: "workspace",
-      ...(spec.tools === undefined ? { scope: "read-only" as const } : { scope: "all" as const, toolNames: [...spec.tools] }),
+      ...(spec.tools === undefined
+        ? { scope: "read-only" as const }
+        : {
+            scope: spec.tools.every((toolName) => WORKSPACE_READ_ONLY_TOOL.test(toolName.trim()))
+              ? ("read-only" as const)
+              : ("all" as const),
+            toolNames: [...spec.tools]
+          }),
       ...(spec.promptCaching === undefined ? {} : { promptCaching: spec.promptCaching })
     };
   } catch {

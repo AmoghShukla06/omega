@@ -114,7 +114,7 @@ function buildProbe(core, route, env, fetchImpl) {
   const tokenSource = async () => "probe-token";
   switch (route.build.factory) {
     case "chatCompletionsModel":
-      return core.chatCompletionsModel({ baseUrl: "https://llm.internal.example/v1", model: "m", apiKey: "probe-apiKey", fetch: fetchImpl });
+      return core.chatCompletionsModel({ baseUrl: "https://llm.internal.example/v1", model: "m", apiKey: "probe-apiKey", fetch: fetchImpl, retry: false });
     case "structuredResponsesModel":
       return core.structuredResponsesModel({ baseUrl: "https://responses.internal.example/v1", model: "m", apiKey: "probe-apiKey", fetch: fetchImpl });
     case "createVertexGeminiProvider":

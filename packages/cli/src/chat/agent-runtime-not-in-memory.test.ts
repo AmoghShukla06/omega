@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { CHAT_AGENT_ID, chatAgent, chatMemoryPolicy } from "./agent-runtime.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
 
-// OME-1160 chat S7: when memory cannot answer, omega chat replies with one full sentence that names the missing thing
+// chat S7: when memory cannot answer, omega chat replies with one full sentence that names the missing thing
 // ("Your manager is not in memory."), not the bare fragment the core automatic answer contract asks for. The wording is
 // chat scope: chat composes it into its own instructions, other runtime agents do not get it, and the core contract bytes
 // stay as they are at default. Evidence class: deterministic fixtures, a scripted model through the real chat runtime and
@@ -29,8 +29,8 @@ const CHAT_NOT_IN_MEMORY_WORDING = "Not in memory? Say what is missing in one se
 /** The core empty-recall line (packages/core/src/contexts.ts) a chat request still carries, byte for byte. */
 const CORE_EMPTY_RECALL_LINE = "If the question requires a remembered fact missing from the conversation, reply exactly: not in memory";
 
-const SESSION = "ome1160-notinmemory-session";
-const WORKSPACE = "ome1160-notinmemory-workspace";
+const SESSION = "ref1160-notinmemory-session";
+const WORKSPACE = "ref1160-notinmemory-workspace";
 const QUESTION = "Who is my manager?";
 const approveTool: ToolApprovalHandler = () => ({ approved: true });
 const dirs: string[] = [];
@@ -38,7 +38,7 @@ afterAll(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: t
 
 function recordingProvider(requests: ModelRequest[]): ModelProvider {
   return {
-    id: "ome1160-scripted",
+    id: "ref1160-scripted",
     supports: ["text"],
     async generate(request: ModelRequest): Promise<ModelResponse> {
       requests.push(request);
@@ -54,7 +54,7 @@ function systemText(request: ModelRequest | undefined): string {
 
 /** One question to the chat agent and one to a plain runtime agent with the same memory policy, on one empty store. */
 async function askBoth(): Promise<{ chat: string; plain: string; chatInstructions: string; plainInstructions: string }> {
-  const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1160-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1160-"));
   dirs.push(dir);
   const store = new FileMemoryStore(path.join(dir, "chat-memory.json"), { graph: true });
   const requests: ModelRequest[] = [];
@@ -62,7 +62,7 @@ async function askBoth(): Promise<{ chat: string; plain: string; chatInstruction
   // The memory policy is pinned so OMEGA_CHAT_MEMORY_PROFILE in the caller's shell cannot change the chat request.
   const selected = chatAgent(provider.id, [], undefined, { memoryPolicy: chatMemoryPolicy() });
   const plain: OmegaAgent["spec"] = {
-    id: "ome1160-plain-agent",
+    id: "ref1160-plain-agent",
     name: "Plain agent",
     instructions: "You answer questions.",
     model: provider.id,
@@ -88,7 +88,7 @@ async function askBoth(): Promise<{ chat: string; plain: string; chatInstruction
   };
 }
 
-describe("OME-1160 chat S7: a not-in-memory answer is one full sentence (chat scope)", () => {
+describe("chat S7: a not-in-memory answer is one full sentence (chat scope)", () => {
   it("(a) the chat agent's instructions carry the one-sentence wording", () => {
     expect(chatAgent("model-x", []).spec.instructions).toContain(CHAT_NOT_IN_MEMORY_WORDING);
   });
@@ -113,10 +113,10 @@ describe("OME-1160 chat S7: a not-in-memory answer is one full sentence (chat sc
   });
 
   it("(d) GUARD: the core automatic answer contract keeps its bytes at default", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1160-core-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1160-core-"));
     dirs.push(dir);
     const memory = new FileMemoryStore(path.join(dir, "memory.json"), { graph: true });
-    const agent: OmegaAgent["spec"] = { id: "ome1160-core", name: "Core", instructions: "", model: "m", tools: [], memory: chatMemoryPolicy() };
+    const agent: OmegaAgent["spec"] = { id: "ref1160-core", name: "Core", instructions: "", model: "m", tools: [], memory: chatMemoryPolicy() };
     const pack = await assembleContextPack({
       memory, agent, context: { agent, sessionId: SESSION, runId: "run", traceId: "trace", workspaceId: WORKSPACE },
       input: { input: QUESTION, workspaceId: WORKSPACE }, options: { currentDate: false }

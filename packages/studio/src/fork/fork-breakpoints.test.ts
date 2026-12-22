@@ -1,4 +1,4 @@
-// Regression tests for OME-1561: fork, replay, dry-run preview, and rerun honor saved breakpoints.
+// Regression tests for fork, replay, dry-run preview, and rerun honor saved breakpoints.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -67,7 +67,7 @@ async function startServer() {
   return new StudioClient({ baseUrl: server.url, token });
 }
 
-describe("fork, replay, and rerun honor breakpoints (OME-1561)", { timeout: 30_000 }, () => {
+describe("fork, replay, and rerun honor breakpoints", { timeout: 30_000 }, () => {
   it("protocol parsers accept and validate breakpoints on fork and rerun requests", () => {
     expect(parseStudioForkRequest({ checkpointId: "cp_1", breakpoints: { before: ["reply"] } }).breakpoints).toEqual({ before: ["reply"] });
     expect(parseStudioRerunRequest({ breakpoints: { before: ["reply"], after: ["draft"] } }).breakpoints).toEqual({ before: ["reply"], after: ["draft"] });

@@ -470,7 +470,9 @@ vi.mock("node:fs", async (importOriginal) => {
   }) as F;
   const readFileSync = counted(actual.readFileSync, true);
   const statSync = counted(actual.statSync, false);
-  return { ...actual, readFileSync, statSync, default: { ...actual, readFileSync, statSync } };
+  const lstatSync = counted(actual.lstatSync, false);
+  const openSync = counted(actual.openSync, true);
+  return { ...actual, readFileSync, statSync, lstatSync, openSync, default: { ...actual, readFileSync, statSync, lstatSync, openSync } };
 });
 
 const VARIABLES = ["HOME", "OMEGA_HOME", "OMEGA_PROFILE", "USERPROFILE", "OMEGA_PROPERTY_TEST_TOKEN"] as const;

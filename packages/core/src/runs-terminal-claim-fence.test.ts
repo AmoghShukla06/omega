@@ -9,7 +9,7 @@ import { ToolRegistry } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider } from "./types.js";
 
-// OME-51 finding 5: without a lease store, a worker whose claim was superseded (the run was
+// finding 5: without a lease store, a worker whose claim was superseded (the run was
 // recovered as stale and re-claimed by another worker under a new claim token while the first
 // runtime.run was still in flight) must not complete or fail the run the new holder owns.
 

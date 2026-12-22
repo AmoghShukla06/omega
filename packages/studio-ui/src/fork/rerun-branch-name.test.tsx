@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Rerun from step 2" makes the branch "Replay after step 1" (OME-1578 item 4): the button counts the first step that
+// "Rerun from step 2" makes the branch "Replay after step 1" (item 4): the button counts the first step that
 // runs; the branch counts the checkpoint it continues after (its lineage's parentStep, the step as the strip, the fork
 // panel and the lineage note number it) and now says "after", instead of "Replay from step 1", one step before the button.
 import { act } from "react";

@@ -1,4 +1,4 @@
-// OME-842 round 6 (Condition C): with Studio content capture off, a reviewer's respond instruction and the arguments a
+// round 6 (Condition C): with Studio content capture off, a reviewer's respond instruction and the arguments a
 // reviewer edited appear on no surface: the trace summary (/trace), the Timing tree (/trace-tree), the project's own
 // trace.json, Studio's local trace file, the run record (/receipts), the approval rows and their events, the run's
 // stream (approval and tool events), and the run view and node calls the Graph reads. With capture `local` the copies

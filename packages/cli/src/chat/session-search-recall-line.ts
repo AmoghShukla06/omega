@@ -1,5 +1,5 @@
 /**
- * OME-1160 (chat S6): the recall line counts every source the turn drew on. A recap of earlier conversations is
+ * (chat S6): the recall line counts every source the turn drew on. A recap of earlier conversations is
  * built from `session_search`, so a line that counts only the recalled memories ("recalled 1 thing") contradicts a
  * reply that lists four facts from two past sessions. These helpers read the turn's own `session_search` results and
  * name session search once in the line, with the number of distinct earlier sessions it returned to the model.
@@ -44,11 +44,11 @@ export function formatSessionSearchClause(recall: SessionSearchRecall): string {
 
 /**
  * The TUI's recall line for a turn that ran `session_search`: the memories recalled for the turn (when any) and the
- * session-search clause, e.g. `💭 recalled 1 memory · session search found 2 earlier sessions`.
+ * session-search clause, e.g. `◇ recalled 1 memory · session search found 2 earlier sessions`.
  */
 export function formatTuiRecallSourcesLine(memories: number, recall: SessionSearchRecall): string {
   const parts = memories > 0 ? [`recalled ${memories} ${memories === 1 ? "memory" : "memories"}`] : [];
-  return `\u{1F4AD} ${[...parts, formatSessionSearchClause(recall)].join(" · ")}`;
+  return `◇ ${[...parts, formatSessionSearchClause(recall)].join(" · ")}`;
 }
 
 function parsedContent(content: unknown): Record<string, unknown> | undefined {

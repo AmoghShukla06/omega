@@ -1243,8 +1243,8 @@ function limitedScalars(values: readonly unknown[], limit: number): string {
 }
 
 function inlineText(value: unknown, maxLength = 160): string {
-  const raw = isScalar(value) ? displayText(String(value ?? "?"), { keepTab: true, keepNewline: true }) : "?"; // NORMALISED (controls, zero-width, bidi deleted; a value split by a kept tab or newline masked whole) and masked whole BEFORE sanitizing, whitespace collapse and the cut (OME-50 r5 R1/R2)
-  const oneLine = maskForDisplay(terminalSafeSingleLine(raw)) || "?"; // os-command.ts:1247 turns tabs and newlines into spaces, which can make a registered value that holds a space whole: masked again (OME-50 r8 P2-2, as REL did)
+  const raw = isScalar(value) ? displayText(String(value ?? "?"), { keepTab: true, keepNewline: true }) : "?"; // NORMALISED (controls, zero-width, bidi deleted; a value split by a kept tab or newline masked whole) and masked whole BEFORE sanitizing, whitespace collapse and the cut (r5 R1/R2)
+  const oneLine = maskForDisplay(terminalSafeSingleLine(raw)) || "?"; // os-command.ts:1247 turns tabs and newlines into spaces, which can make a registered value that holds a space whole: masked again (r8 P2-2, as REL did)
   return oneLine.length <= maxLength ? oneLine : displayText(oneLine, { max: maxLength - 3, suffix: "..." }); // os-command.ts:1248: displayText masks whole before its cut and drops a trailing registered start
 }
 

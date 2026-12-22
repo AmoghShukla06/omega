@@ -21,7 +21,7 @@ export type ControlReply = ActivationReceipt | { readonly phase: "prepared"; rea
 export type StopReply = { readonly stopped: StopState };
 type ControlRequest = ActivationRequest | RevisionStopRequest;
 export class RevisionControlError extends Error {
-  /** OME-57: the admission CAS's own fixed refusal a failed activate answered with (its `cause`), so the deploy can say why; never other text. */
+  /** the admission CAS's own fixed refusal a failed activate answered with (its `cause`), so the deploy can say why; never other text. */
   readonly refusal?: string;
   constructor(readonly outcome: "rejected" | "unknown", readonly authorityMoved = false, refusal?: unknown) {
     super(`Revision control ${outcome}; reconcile pending activation before cleanup.`);
@@ -67,9 +67,9 @@ export function controlEndpoint(value: string): string {
   if (url.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(url.hostname) || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Invalid local control endpoint.");
   return url.origin;
 }
-const CONTROL_ACTIONS = ["ready", "activate", "state", "compensate", "stop", "resume", "stop-state"] as const;
-const MUTATING_CONTROL_ACTIONS: readonly string[] = ["activate", "compensate", "stop", "resume"];
-type ControlAction = Exclude<(typeof CONTROL_ACTIONS)[number], "compensate">;
+const CONTROL_ACTIONS = ["ready", "activate", "state", "compensate", "stop", "resume", "stop-state", "overlap/barrier/close", "overlap/barrier/release"] as const;
+const MUTATING_CONTROL_ACTIONS: readonly string[] = ["activate", "compensate", "stop", "resume", "overlap/barrier/close", "overlap/barrier/release"];
+type ControlAction = Exclude<(typeof CONTROL_ACTIONS)[number], "compensate" | "overlap/barrier/close" | "overlap/barrier/release">;
 function mutates(action: ControlAction): boolean { return ["activate", "stop", "resume"].includes(action); }
 function validateControlReply(body: unknown, deploymentId: string, revision: number, action: ControlAction, ack?: ControlRequest): ControlReply | StopReply {
   if (action === "stop" || action === "resume") {
@@ -151,7 +151,7 @@ async function execControl(docker: DockerRunner, containerId: string, controlPor
 }
 
 /**
- * The deployment's stop state read on its revision control endpoint (GET /revision/stop-state, OME-1246), with the control-only
+ * The deployment's stop state read on its revision control endpoint (GET /revision/stop-state), with the control-only
  * credential on stdin to a root exec, as stop and resume are sent: never the serve token, so a project auth policy that refuses a
  * bearer-only serve request does not hide it. Only at, by, reason and cancelInFlight are kept, each of the type the stop has; any
  * other reply (an older boot answers 404, a transport failure, a malformed body) throws.
@@ -250,6 +250,50 @@ export async function revisionCompensateExec(docker: DockerRunner, previousConta
     const request = copyActivationRequest(compensation), body = { ...request, candidate: runtime(candidate) };
     return copyActivationReceipt(await execControl(docker, previousContainerId, controlPort, credential, "compensate", body, timeoutMs), request);
   } catch { throw new RevisionControlError("unknown"); }
+}
+
+/** Best-effort barrier close on the live predecessor so steady traffic pauses briefly and pending tickets drain for activation. */
+export async function revisionCloseBarrierExec(
+  docker: DockerRunner,
+  previousContainerId: string,
+  controlPort: number,
+  credential: string,
+  request: { readonly deploymentId: string; readonly switchId: string; readonly expectedGeneration: number; readonly oldRuntime: ControlRuntime },
+  timeoutMs = 3_000
+): Promise<boolean> {
+  try {
+    const body = {
+      deploymentId: text(controlField(request, "deploymentId")),
+      switchId: text(controlField(request, "switchId")),
+      expectedGeneration: integer(controlField(request, "expectedGeneration"), 1),
+      oldRuntime: runtime(controlField(request, "oldRuntime"))
+    };
+    const reply = await execControl(docker, previousContainerId, controlPort, credential, "overlap/barrier/close", body, timeoutMs);
+    return controlField(reply, "closed") === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Best-effort barrier release on the live predecessor if an activation attempt finishes without committing. */
+export async function revisionReleaseBarrierExec(
+  docker: DockerRunner,
+  previousContainerId: string,
+  controlPort: number,
+  credential: string,
+  request: { readonly deploymentId: string; readonly switchId: string },
+  timeoutMs = 3_000
+): Promise<boolean> {
+  try {
+    const body = {
+      deploymentId: text(controlField(request, "deploymentId")),
+      switchId: text(controlField(request, "switchId"))
+    };
+    const reply = await execControl(docker, previousContainerId, controlPort, credential, "overlap/barrier/release", body, timeoutMs);
+    return controlField(reply, "released") === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Uses the control-only credential. Failed POSTs do not prove admission stayed unchanged; never retry automatically. */

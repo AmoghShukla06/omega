@@ -7,17 +7,17 @@
       "examples/cookbook/09-budget-capped-agent/index.mjs:43-50": [{ "text": "// 2. The price. A hard budget prices every call of a paid provider, looked up by the provider's id.", "sha": "ae49118524e7" }],
       "examples/cookbook/run-all.mjs:113-123": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "bb5fb810c568" }],
       "examples/cookbook/run-all.mjs:54-58": [{ "text": "const liveModel = live ? process.env.OMEGA_LIVE_MODEL?.trim() || undefined : undefined;", "sha": "7ad543949d5b" }],
-      "packages/core/src/contexts.ts:249": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
-      "packages/core/src/framework.ts:1929-1934": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "d8e098359a3b" }],
+      "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
+      "packages/core/src/framework.ts:1940-1945": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "d8e098359a3b" }],
       "packages/core/src/model-route-description.ts:86-125": [{ "text": "export function describeModelRoute(modelSpec: string, options: DescribeModelRouteOptions = {}): ModelRouteDescription {", "sha": "1e34a69f029b" }],
-      "packages/core/src/models.ts:6841": [{ "text": "];", "sha": "358ba3f22237" }],
-      "packages/core/src/models.ts:6869-6965": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
-      "packages/core/src/models.ts:7090": [{ "text": "modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));", "sha": "b3fadc9ee11e" }],
-      "packages/core/src/models.ts:7110-7127": [{ "text": "}", "sha": "c6d1cdfddd63" }],
-      "packages/core/src/models.ts:7111-7113": [{ "text": "", "sha": "c4ae9b51c30e" }],
-      "packages/core/src/models.ts:7126-7127": [{ "text": "const sep = modelSpec.indexOf(\":\");", "sha": "bfe247b43d55" }],
-      "packages/core/src/runtime.ts:10163-10168": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "121ee7351b2e" }],
-      "packages/core/src/runtime.ts:10943-10946": [{ "text": "/** With any declared schema route, capture ALL native targets before selecting a schema. Otherwise do nothing. */", "sha": "e00f9b3384d8" }],
+      "packages/core/src/models.ts:6947": [{ "text": "];", "sha": "358ba3f22237" }],
+      "packages/core/src/models.ts:6975-7071": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
+      "packages/core/src/models.ts:7200": [{ "text": "modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));", "sha": "b3fadc9ee11e" }],
+      "packages/core/src/models.ts:7220-7237": [{ "text": "}", "sha": "c6d1cdfddd63" }],
+      "packages/core/src/models.ts:7221-7223": [{ "text": "", "sha": "c4ae9b51c30e" }],
+      "packages/core/src/models.ts:7236-7237": [{ "text": "const sep = modelSpec.indexOf(\":\");", "sha": "bfe247b43d55" }],
+      "packages/core/src/runtime.ts:10963-10968": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],
+      "packages/core/src/runtime.ts:11742-11745": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/testing/call-budget.ts:59-142": [{ "text": "export function withCallBudget(provider: ModelProvider, options: CallBudgetOptions = {}): CallBudgetedModel {", "sha": "b9d55533bf28" }],
       "packages/core/src/testing/live-model.ts:126-166": [{ "text": "export function createLiveModel(spec: string, options: CreateLiveModelOptions = {}): ModelProvider {", "sha": "4da05585a892" }],
@@ -25,7 +25,7 @@
       "packages/core/src/testing/live-model.ts:217-256": [{ "text": "/** Gemini on Vertex AI from a service-account key file, with thinking off so each live call stays cheap. */", "sha": "cb18ff485724" }],
       "packages/core/src/testing/live-model.ts:42-52": [{ "text": "/**", "sha": "76d33153be64" }],
       "packages/core/src/testing/live-model.ts:47-52": [{ "text": "export function liveModelSpec(env: TestingEnv = process.env): string | undefined {", "sha": "eee44b9441a4" }],
-      "packages/core/src/vertex-auth.ts:221-225": [{ "text": "// Gemini 3.x 400s a replayed tool turn when any function call lacks a thought_signature — including the", "sha": "db93e85d8d2b" }]
+      "packages/core/src/vertex-auth.ts:281-285": [{ "text": "// Gemini 3.x 400s a replayed tool turn when any function call lacks a thought_signature — including the", "sha": "db93e85d8d2b" }]
     }
   }
 }

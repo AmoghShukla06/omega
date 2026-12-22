@@ -177,7 +177,7 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
           await assertNativeHeadForContinue(admitted.context.fixture.app as BridgePendingInterruptsApp | undefined, await state.devStore.runStore.index.get(runId), runId, threadId, continued!);
         } catch (error) { admitted.release?.(); throw error; }
       } else if (kind === "resume" && isBridgeWorkflow(admitted.context.fixture.workflow) && threadId !== undefined && threadId !== null) {
-        // OME-676: enforce native-head anchor check on plain /resume for bridged LangGraph runs.
+        // enforce native-head anchor check on plain /resume for bridged LangGraph runs.
         const resumeReq = what.kind === "resume" ? what.request : undefined;
         const expectedIds: string[] = [];
         const resumes = resumeReq?.metadata !== undefined && typeof resumeReq.metadata === "object" && resumeReq.metadata !== null
@@ -278,7 +278,7 @@ export const runActionRoutes: readonly StudioRoute[] = [
   { method: "POST", path: "/studio/v1/runs/{runId}/pause", group: "api", operationId: "pauseRun", handle: pauseRun }
 ];
 
-// OME-842: the run's resume route records approve or reject (its receipt and the interrupt it resolves); edited input
+// the run's resume route records approve or reject (its receipt and the interrupt it resolves); edited input
 // (`arguments`) and an instruction (`response`) are decided on the interrupts route, which checks them against the step.
 async function approveOrRejectOnly(state: StudioServerState, runId: string, request: StudioResumeRequest): Promise<StudioResumeRequest> {
   const metadata = Object.hasOwn(request, "metadata") ? request.metadata : undefined;

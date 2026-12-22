@@ -299,7 +299,7 @@ describe("U3: a trusted directory gets the layered prompt byte for byte", () => 
     });
     const block = projectInstructionSystemText(status)!;
     expect(markersIn(block).sort()).toEqual([MARKERS.agents, MARKERS.claude, MARKERS.cursorRule, MARKERS.imported, MARKERS.local, MARKERS.omegaRule, MARKERS.projectSetup].sort());
-    // The rendering of this fixture as the layered loader produced it before the undecided rule (OME-123 round 2).
+    // The rendering of this fixture as the layered loader produced it before the undecided rule (round 2).
     expect(createHash("sha256").update(block, "utf8").digest("hex")).toBe(U3_TRUSTED_BLOCK_SHA256);
     const run = await headless(repo, ["hello", "/exit"]);
     expect(run.prompts[0]).toContain(block);

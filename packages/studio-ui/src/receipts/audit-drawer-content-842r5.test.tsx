@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OME-842 round 5 (B): the run record says what its verified entries hold. A decision entry that records the reviewer's
+// round 5 (B): the run record says what its verified entries hold. A decision entry that records the reviewer's
 // instruction or the edited arguments shows them, and the line under "Chain verified" says they are recorded; an entry
 // written with content capture off says they are withheld. Deterministic fixtures only (the round-4 walk's two receipts).
 import { act } from "react";

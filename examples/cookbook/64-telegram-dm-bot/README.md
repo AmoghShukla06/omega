@@ -127,7 +127,7 @@ The bot keeps its conversations under `.omega/` in the directory you start it fr
 
 <details><summary>Source</summary>
 
-The memory file's path (`packages/cli/src/chat/agent-runtime.ts:975`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:365-378`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
+The memory file's path (`packages/cli/src/chat/agent-runtime.ts:1036`); Vertex AI when a credential is present and no backend is named, with its notice (`packages/cli/src/chat/backend-resolution.ts:380-393`); `TELEGRAM_ALLOWED_USERS` merged into `--allow` (`packages/cli/src/gateway/gateway-config.ts:38`).
 
 </details>
 
@@ -215,7 +215,7 @@ The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the
 
 ### 4. On a model: one agent, one conversation
 
-<!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L109-L132 -->
+<!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L120-L143 -->
 ```js
 
 // 4. The same bot on a model endpoint. `--backend gateway` sends each turn to an OpenAI-compatible
@@ -224,7 +224,7 @@ The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the
 //    answers up to six requests, because the chat agent may add a verification call to a turn.
 export async function runOnModelEndpoint() {
   const answer = (body) => {
-    const asked = body.messages.filter((message) => message.role === "user").map((message) => message.content);
+    const asked = userMessages(body);
     return { content: `I was shown ${asked.length} message(s) from you. Latest: ${asked.at(-1)}` };
   };
   const model = await startFakeOpenAIServer({ turns: Array(6).fill(answer) });
@@ -249,13 +249,13 @@ The request for your second message also carries your first: your DM is one chat
 
 <details><summary>Source</summary>
 
-One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:88-96`, `packages/cli/src/gateway/chat-turn.ts:77-88`); a DM's session id (`packages/cli/src/gateway/gateway-sessions.ts:34`, `packages/cli/src/gateway/gateway-turn-policy.ts:24-26`); the full completion audit (`packages/cli/src/gateway/chat-turn.ts:50-55`); the tools the model was offered (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-63`).
+One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:88-96`, `packages/cli/src/gateway/chat-turn.ts:77-88`); a DM's session id (`packages/cli/src/gateway/gateway-sessions.ts:34`, `packages/cli/src/gateway/gateway-turn-policy.ts:24-26`); the full completion audit (`packages/cli/src/gateway/chat-turn.ts:50-55`); the tools the model was offered (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68`).
 
 </details>
 
 ### 5. Two users in one group, then a restart
 
-<!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L134-L169 -->
+<!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L145-L180 -->
 ```js
 
 // 5. Two allowed users in one group. Each member gets their own session: the model is shown only that
@@ -267,8 +267,8 @@ export const GROUP = { id: -1001, type: "supergroup" };
 export const BO_FACT = "Bo drinks green tea";
 export async function runGroupWithTwoUsers() {
   const answer = (body) => {
-    const asked = body.messages.filter((message) => message.role === "user").map((message) => message.content);
-    if (asked.at(-1) === "my name is Bo" && body.messages.at(-1)?.role === "user") {
+    const asked = userMessages(body);
+    if (asked.at(-1) === "my name is Bo" && logicalMessages(body).at(-1)?.role === "user") {
       return { toolCalls: [{ id: "call_remember_bo", name: "remember", arguments: { fact: BO_FACT } }] };
     }
     return { content: `I was shown ${asked.length} message(s) from you. Latest: ${asked.at(-1)}` };
@@ -318,13 +318,13 @@ Saved facts follow a user from a DM into group chats. Name only users who trust 
 
 <details><summary>Source</summary>
 
-The session ids (`packages/cli/src/gateway/gateway-sessions.ts:33-38`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:88-135`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:125-128`, `packages/cli/src/gateway/gateway-turn-policy.ts:62-97`, `packages/cli/src/chat/agent-runtime.ts:978-994`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:60-65`, `packages/cli/src/gateway/gateway-command.ts:77-82`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:100-102`, `packages/cli/src/gateway/gateway-command.ts:136`, `packages/cli/src/gateway/gateway-turn-policy.ts:137-138`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:32-36`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:65-108`).
+The session ids (`packages/cli/src/gateway/gateway-sessions.ts:33-38`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:88-135`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:125-128`, `packages/cli/src/gateway/gateway-turn-policy.ts:62-97`, `packages/cli/src/chat/agent-runtime.ts:1039-1055`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:60-65`, `packages/cli/src/gateway/gateway-command.ts:77-82`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:100-102`, `packages/cli/src/gateway/gateway-command.ts:136`, `packages/cli/src/gateway/gateway-turn-policy.ts:137-138`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:32-36`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
 
 </details>
 
 ### 6. What it refuses
 
-<!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L171-L175 -->
+<!-- include: examples/cookbook/64-telegram-dm-bot/index.mjs#L182-L186 -->
 ```js
 
 // 6. What it refuses: --allow-all, and a bad token.
@@ -337,7 +337,7 @@ export function runWithRejectedToken() {
 
 <details><summary>Source</summary>
 
-The refusals (`packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli/src/gateway/gateway-command.ts:101-107`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:123`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:163-168`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:110-127`).
+The refusals (`packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli/src/gateway/gateway-command.ts:101-107`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:123`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:163-168`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:120-137`).
 
 </details>
 

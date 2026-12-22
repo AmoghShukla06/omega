@@ -1,4 +1,4 @@
-// OME-50 adversarial round 2 (Workflow agent wf_5c9298bb-849, confirmed by reproduction against the built CLI):
+// adversarial round 2 (Workflow agent wf_5c9298bb-849, confirmed by reproduction against the built CLI):
 // - os-command.ts inlineText: masked, THEN terminal-sanitized (deletes controls, so an interleaved registered value becomes
 //   the value itself), THEN cut at maxLength - 3: the cut left its start. Sanitize, mask again, and cut with cutForDisplay.
 // - model-network-error.ts vendorReplyReason / cutReason (S5): a registered value that holds spaces and is echoed with

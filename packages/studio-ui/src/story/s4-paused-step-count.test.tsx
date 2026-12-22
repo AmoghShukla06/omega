@@ -1,4 +1,4 @@
-// Journey step 4 (OME-40): a turn paused before Support says the steps that ran so far, and a steps group says as many
+// Journey step 4: a turn paused before Support says the steps that ran so far, and a steps group says as many
 // steps as it lists. Input → Support → Output, paused before Support: Input has run, Support has not, so the paused
 // card says "1 step so far" (not "2 steps so far" beside one finished step). Once Continue runs Support and the
 // answer, the group says "3 steps" and opens to those three steps (Input, Support, Output), with the Paused wait row

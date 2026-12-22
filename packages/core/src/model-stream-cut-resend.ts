@@ -15,7 +15,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ModelProvider, ModelRequest } from "./types.js";
 
-/** @internal The most stream-cut resends one call chain may send (fi-security's condition 3, OME-1237). */
+/** @internal The most stream-cut resends one call chain may send (fi-security's condition 3). */
 export const STREAM_CUT_RESENDS_PER_CALL = 3;
 
 /** @internal The default of `ModelRetryOptions.resendStreamCutRunBudget`: stream-cut resends one run may send. */

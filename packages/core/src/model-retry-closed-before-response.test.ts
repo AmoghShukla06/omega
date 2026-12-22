@@ -1,4 +1,4 @@
-// OME-128: both sides of the line. A request whose socket closed or reset before any response arrived is sent
+// both sides of the line. A request whose socket closed or reset before any response arrived is sent
 // again by the retry wrapper (bounded by its budget); once a response began, or for any later request of the same
 // attempt, it is not.
 import { describe, expect, it } from "vitest";
@@ -57,7 +57,7 @@ function retrying(provider: ModelProvider, retries: number[], maxRetries = 3): M
   return createRetryingModelProvider(provider, { maxRetries, sleep: async () => {}, onRetry: ({ attempt }) => retries.push(attempt) });
 }
 
-describe("a socket closed before any response byte is sent again (OME-128)", () => {
+describe("a socket closed before any response byte is sent again", () => {
   for (const [label, code, message] of [
     ["UND_ERR_SOCKET \"other side closed\"", "UND_ERR_SOCKET", "other side closed"],
     ["ECONNRESET", "ECONNRESET", "read ECONNRESET"],
@@ -120,7 +120,7 @@ function cutBody(first: string, contentType: string): Step {
   };
 }
 
-describe("a socket closed after a response began, or not before the only request, stays final (OME-128)", () => {
+describe("a socket closed after a response began, or not before the only request, stays final", () => {
   it("generate: a body cut after the headers is not sent again", async () => {
     const transport = scripted(cutBody(answer.slice(0, 30), "application/json"), ok);
     const retries: number[] = [];

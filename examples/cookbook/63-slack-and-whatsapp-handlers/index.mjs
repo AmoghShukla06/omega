@@ -3,7 +3,7 @@
  * WhatsApp Cloud API webhooks, checks each platform's signature, runs an Omega agent, and posts the
  * answer back through that platform's send API.
  *
- * The pieces are library adapters from `@omega/gateway`: a decoder, a signature check and a sender per
+ * The pieces are library adapters from `@future-agi/omega-gateway`: a decoder, a signature check and a sender per
  * platform, plus the setup handshakes (Slack's url_verification, Meta's GET hub.challenge). You mount
  * them on your own server behind a public HTTPS URL; the open-source `omega gateway` command serves
  * Telegram only.
@@ -16,7 +16,7 @@
  *     node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs
  */
 import { createServer } from "node:http";
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
@@ -35,9 +35,9 @@ import {
   WHATSAPP_PLATFORM,
   WHATSAPP_SIGNATURE_HEADER,
   whatsAppChallenge
-} from "../../../packages/gateway/dist/index.js";
+} from "@future-agi/omega-gateway";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { liveOrScripted } from "@future-agi/omega-core/testing";
 
 // Demo credentials. In production they come from your Slack app (signing secret, bot token) and your
 // Meta app (app secret, the verify token you chose, a system-user access token, the phone number id).

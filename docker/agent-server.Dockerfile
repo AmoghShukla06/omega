@@ -26,7 +26,8 @@ ARG OMEGA_POSTHOG_HOST=""
 RUN node scripts/release/stamp-telemetry-key.mjs
 # The runtime tree: production dependencies only, and of each built package its manifest, dist/, links
 # and shipped files; no source, tests, docs, examples or scripts. Then the default project.
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+RUN rm -rf node_modules packages/*/node_modules \
+ && pnpm install --frozen-lockfile --offline --prod \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
  && for dir in packages/*; do \
@@ -42,6 +43,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
         done; \
       fi; \
     done \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete \
  && test -f /runtime/packages/cli/dist/index.js \
  && test -f /runtime/packages/agent-server/dist/index.js \
  && mkdir -p /runtime/project \
@@ -49,7 +51,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
-ARG OMEGA_VERSION=1.0.1
+ARG OMEGA_VERSION=1.8.2
 LABEL org.opencontainers.image.title="omega-server" \
       org.opencontainers.image.description="Omega agent server (omega serve): the Studio HTTP API, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

@@ -1194,7 +1194,7 @@ class _Threads:
         that child's state: at the named child checkpoint, else at the newest run's last checkpoint. subgraphs=True adds the child states of the selected checkpoint (the one named by
         checkpoint_id or checkpoint, else the newest run's last) as `subgraphs`, or `subgraphsUnavailable` for a run kind
         that records none; False or omission returns the unchanged state.
-        The state keeps every key the server sent and gains LangGraph's beside them: checkpoint (thread_id, checkpoint_ns "",
+        The state keeps every key the server sent and gains LangGraph's beside them: checkpoint (thread_id, checkpoint_ns,
         checkpoint_id: the dict update_state returns, accepted back here), parent_checkpoint, created_at, metadata, tasks and
         interrupts (the values of the run's waiting output); a key the server sent is not replaced. select is a list of those
         or the Omega key names, and keeps only them; an unknown name is refused before any request.
@@ -1344,8 +1344,12 @@ class _Threads:
         if args or options:
             raise ValueError("threads.get_history accepts only limit, before, metadata, checkpoint and select keywords; other arguments are not supported.")
         select = _thread_select(select, "threads.get_history")
-        before = _history_before(before)
-        query = {"limit": limit, "before": before}
+        checkpoint_id, checkpoint_ns = (None, None) if checkpoint is None else _history_checkpoint(checkpoint)
+        before_id, resolved_ns = _history_before(before, checkpoint_ns)
+        # A namespace-only selector pages with before, as the next page of that namespace.
+        if before_id is not None and checkpoint_id is not None:
+            raise ValueError("threads.get_history takes before or checkpoint, not both.")
+        query = {"limit": limit, "before": before_id}
         if metadata is not None:
             if not isinstance(metadata, dict):
                 raise TypeError("threads.get_history metadata must be a dict.")
@@ -1359,11 +1363,10 @@ class _Threads:
                 raise TypeError("threads.get_history metadata must hold only JSON values.") from None
             except ValueError:
                 raise ValueError("threads.get_history metadata must hold only finite JSON numbers.") from None
-        if checkpoint is not None:
-            query["checkpoint"], query["checkpointNs"] = _history_checkpoint(checkpoint)
-            # A namespace-only selector pages with before, as the next page of that namespace.
-            if before is not None and query["checkpoint"] is not None:
-                raise ValueError("threads.get_history takes before or checkpoint, not both.")
+        if checkpoint_id is not None:
+            query["checkpoint"] = checkpoint_id
+        if resolved_ns is not None:
+            query["checkpointNs"] = resolved_ns
         page = self._c.request("GET", f"/studio/v1/threads/{_id(thread_id)}/history" + _query(query))
         if not isinstance(page, dict) or not isinstance(page.get("items"), list):
             return page
@@ -1606,11 +1609,12 @@ def _langgraph_interrupts(output):
             found.append({"value": item})
     return found
 
-def _checkpoint_ref(thread_id, checkpoint_id):
+def _checkpoint_ref(thread_id, checkpoint_id, checkpoint_ns=""):
     """LangGraph's checkpoint reference of a checkpoint id, None for a blank one; checkpoint_map is {} as in the JavaScript client."""
     if not isinstance(checkpoint_id, str) or not checkpoint_id:
         return None
-    return {"thread_id": thread_id, "checkpoint_ns": "", "checkpoint_id": checkpoint_id, "checkpoint_map": {}}
+    ns = checkpoint_ns if isinstance(checkpoint_ns, str) else ""
+    return {"thread_id": thread_id, "checkpoint_ns": ns, "checkpoint_id": checkpoint_id, "checkpoint_map": {}}
 
 def _history_state(item, older, thread_id):
     """One item of LangGraph's thread history, a ThreadState, from a history item: a copy of its native view where it has one,
@@ -1621,11 +1625,18 @@ def _history_state(item, older, thread_id):
     item = item if isinstance(item, dict) else {}
     checkpoint = item.get("checkpoint") if isinstance(item.get("checkpoint"), dict) else {}
     thread = item.get("threadId") if isinstance(item.get("threadId"), str) and item.get("threadId") else thread_id
+    checkpoint_ns = item.get("checkpointNs") if isinstance(item.get("checkpointNs"), str) else (
+        checkpoint.get("checkpointNs") if isinstance(checkpoint.get("checkpointNs"), str) else ""
+    )
     older_cp = older.get("checkpoint") if isinstance(older, dict) and isinstance(older.get("checkpoint"), dict) else {}
+    older_ns = older.get("checkpointNs") if isinstance(older, dict) and isinstance(older.get("checkpointNs"), str) else (
+        older_cp.get("checkpointNs") if isinstance(older_cp.get("checkpointNs"), str) else checkpoint_ns
+    )
     created = checkpoint.get("createdAt")
     return {"values": checkpoint.get("state") or {}, "next": checkpoint.get("nextNodeIds") if isinstance(checkpoint.get("nextNodeIds"), list) else [],
             "tasks": [], "interrupts": [], "created_at": created if isinstance(created, str) and created else None,
-            "checkpoint": _checkpoint_ref(thread, checkpoint.get("id")), "parent_checkpoint": _checkpoint_ref(thread, older_cp.get("id")),
+            "checkpoint": _checkpoint_ref(thread, checkpoint.get("id"), checkpoint_ns),
+            "parent_checkpoint": _checkpoint_ref(thread, older_cp.get("id"), older_ns),
             "metadata": item["metadata"] if isinstance(item.get("metadata"), dict) else {}}
 
 def _langgraph_state(state):
@@ -1635,11 +1646,14 @@ def _langgraph_state(state):
     run = state.get("state") if isinstance(state.get("state"), dict) else {}
     checkpoint_id = run.get("checkpointId")
     parent = run.get("parentCheckpointId", state.get("parentCheckpointId"))
+    checkpoint_ns = run.get("checkpointNs") if isinstance(run.get("checkpointNs"), str) else (
+        state.get("checkpointNs") if isinstance(state.get("checkpointNs"), str) else ""
+    )
     added = {
         "values": run["values"] if isinstance(run.get("values"), dict) else {},
         "next": run["next"] if isinstance(run.get("next"), list) else [],
-        "checkpoint": _checkpoint_ref(state.get("threadId"), checkpoint_id),
-        "parent_checkpoint": _checkpoint_ref(state.get("threadId"), parent) if isinstance(parent, str) else None,
+        "checkpoint": _checkpoint_ref(state.get("threadId"), checkpoint_id, checkpoint_ns),
+        "parent_checkpoint": _checkpoint_ref(state.get("threadId"), parent, checkpoint_ns) if isinstance(parent, str) else None,
         "created_at": next((value for value in (run.get("createdAt"), state.get("createdAt")) if isinstance(value, str)), None),
         "metadata": {}, "tasks": [], "interrupts": _langgraph_interrupts(run.get("output")),
     }
@@ -1653,10 +1667,11 @@ def _langgraph_state(state):
             added["interrupts"] = [{"value": entry["value"], **({"id": entry["id"]} if _text(entry.get("id")) else {})} for entry in native]
     return {**state, **{key: value for key, value in added.items() if key not in state}}
 
-def _history_before(before):
-    """before as the checkpoint id string it names: a str, or a config or checkpoint object holding the id."""
+def _history_before(before, checkpoint_ns=None):
+    """before as (checkpoint_id, checkpoint_ns): a str, or a config or checkpoint object holding the id
+    (and optional checkpoint_ns, which must agree with checkpoint_ns when both are given)."""
     if before is None or isinstance(before, str):
-        return before
+        return before, checkpoint_ns
     message = ("threads.get_history before is a checkpoint id, or an object with a nonblank checkpoint_id or checkpointId "
                "(directly, or under configurable).")
     if not isinstance(before, dict):
@@ -1665,9 +1680,19 @@ def _history_before(before):
     if not isinstance(holder, dict):
         raise ValueError(message)
     ids = [holder[key] for key in ("checkpoint_id", "checkpointId") if key in holder]
-    if not ids or any(not isinstance(value, str) or not value.strip() for value in ids) or len(set(ids)) > 1 or holder.get("checkpoint_ns", "") != "":
+    if not ids or any(not isinstance(value, str) or not value.strip() for value in ids) or len(set(ids)) > 1:
         raise ValueError(message)
-    return str.__str__(ids[0])
+    resolved_ns = checkpoint_ns
+    if "checkpoint_ns" in holder:
+        raw_ns = holder["checkpoint_ns"]
+        if not isinstance(raw_ns, str):
+            raise ValueError(message)
+        before_ns = _checkpoint_ns(raw_ns)
+        if checkpoint_ns is not None and before_ns != checkpoint_ns:
+            raise ValueError("threads.get_history before checkpoint_ns does not match checkpoint checkpoint_ns.")
+        if checkpoint_ns is None and before_ns is not None:
+            resolved_ns = before_ns
+    return str.__str__(ids[0]), resolved_ns
 
 def _history_checkpoint(checkpoint):
     """A history checkpoint selector as (id, namespace): a non-blank str, or a dict with checkpoint_id, checkpoint_ns or both."""

@@ -73,7 +73,7 @@ async function rotateSecret(args: readonly string[], io: DeployCommandIo, output
   const connection = await resolveDeployProfileConnection((fallback, scopedEnv) => {
     let draft: DeployArgs;
     try { draft = parseDeployArgsWithConnection(["list", ...remote], process.cwd(), scopedEnv, fallback); managementName(draft); }
-    catch (error) { throw error instanceof ProfileTokenFileError ? error : usageError(error instanceof Error ? error.message : String(error)); }
+    catch (error) { throw error instanceof ProfileTokenFileError ? error : rotateSecretConnectionError(error); }
     if (confirmation !== undefined) throw confirmation;
     return draft;
   }, io.env, "github rotate-secret");
@@ -153,4 +153,9 @@ function rotateFailure(error: unknown, name: string, key: string, parsed: Deploy
       "if it was applied, the answer says the key was used and cannot show that secret again, so then rotate once more with a new key (leave out --idempotency-key).");
   }
   return managementFailure(error, parsed);
+}
+
+function rotateSecretConnectionError(error: unknown): DeployGithubSecretUsageError {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.startsWith("omega deploy list") ? new DeployGithubSecretUsageError(`omega deploy github rotate-secret needs a control plane: ${USAGE}`) : usageError(message);
 }

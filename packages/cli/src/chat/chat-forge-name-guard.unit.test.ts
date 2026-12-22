@@ -23,7 +23,7 @@ it("looks up late-registered names and normalizes the capability before refusing
   expect(chatForgeNameRefusal(engine, registry, " FILE READ ")).toEqual({
     adopted: false, result: { abandonedReason: "name-taken", tool: "file_read" }, forgesUsed: 7,
     reason: 'name taken by another tool, "file_read"; forge it under another capability name',
-    refused: "name-taken", toolName: "file_read" // OME-1236: the typed reason and the name, as core reports them
+    refused: "name-taken", toolName: "file_read" // the typed reason and the name, as core reports them
   });
   expect(engine.forgesUsed).toBe(7);
 });

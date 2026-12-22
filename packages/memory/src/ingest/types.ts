@@ -310,7 +310,7 @@ export interface MemoryIngestReceipt {
   readonly contributingStages: readonly string[];
 }
 
-// OME-848: the conversation fact screen's counts. At the end, so that no line above it moves (the docs cite this file by line number).
+// the conversation fact screen's counts. At the end, so that no line above it moves (the docs cite this file by line number).
 /** How many distinct derived facts the write gate's fact screen did not store: dropped for personal data, refused for a secret. Counts only, without a value. */
 export interface MemoryConversationFactScreenCounts {
   /** Facts whose content or screened `metadata.fact` field (object, event-time phrase, span quote, canonical key, relation, subject, participants) held personal data the write gate masks. */

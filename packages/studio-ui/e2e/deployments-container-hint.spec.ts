@@ -1,4 +1,4 @@
-// OME-57, walk depui3 step 8: under a real omega serve for a project, a local deployment the record shows live whose container
+// walk depui3 step 8: under a real omega serve for a project, a local deployment the record shows live whose container
 // Docker says is gone (no such container) or not running (exited) reads "Status unknown" with "The container is not running;
 // redeploy to start it again" in serve's Deploy sheet and in the Deployments sheet. One whose Docker daemon does not answer reads
 // "Status unknown" with no hint. Chromium at 1440x900 and 390x844, the built omega serve on the Studio fixture project, the records
@@ -56,7 +56,7 @@ async function rowsOf(scope: Locator, rowTestId: string): Promise<Record<string,
 
 const EXPECTED = { dark: ["Status unknown", null], exited: ["Status unknown", HINT], gone: ["Status unknown", HINT] };
 
-describe("OME-57 a local deployment whose container is gone, under omega serve", () => {
+describe("a local deployment whose container is gone, under omega serve", () => {
   let serve: ChildProcess | undefined;
   let url = "";
   let token = "";

@@ -402,7 +402,7 @@ function metadataIndexString(record: WorkflowRunRecord, key: WorkflowRunMetadata
   return typeof val === "string" && val.length > 0 ? val : undefined;
 }
 
-function applyCheckpointAppendToRecord(
+export function applyCheckpointAppendToRecord(
   existing: WorkflowRunRecord | undefined,
   entry: WorkflowRunCheckpointAppend
 ): WorkflowRunRecord {

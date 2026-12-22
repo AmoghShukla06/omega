@@ -6,7 +6,7 @@
       "packages/agent-server/src/channels/slack-handler.ts:624-626": [{ "text": "const openPreview = (event: MessageEvent, item: ChannelInboxItem<MessageEvent>): Preview | undefined => {", "sha": "9a448f4fa7ea" }],
       "packages/agent-server/src/channels/slack-handler.ts:76": [{ "text": "readonly streaming?: boolean;", "sha": "6ab594603493" }],
       "packages/agent-server/src/channels/slack-handler.ts:999-1009": [{ "text": "idempotencyKey: `slack:${createHash(\"sha256\").update(token).digest(\"hex\")}`, ...scope(actor) }));", "sha": "f052f71e8ae3" }],
-      "packages/agent-server/src/serve/agent-server.ts:467": [{ "text": "const inbox = new ChannelInbox({ store: devStore });", "sha": "8eb74ea3c5b8" }],
+      "packages/agent-server/src/serve/agent-server.ts:469": [{ "text": "const inbox = new ChannelInbox({ store: devStore });", "sha": "8eb74ea3c5b8" }],
       "packages/agent-server/src/serve/mounts/channel-inbox.ts:215-229": [{ "text": "admit<T>(input: ChannelInboxInput<T>, notification?: ChannelInboxItem): ChannelInboxItem<T> {", "sha": "263c704eee6c" }],
       "packages/agent-server/src/serve/mounts/channel-inbox.ts:502-512": [{ "text": "prune(reserve = 0): void {", "sha": "e6cf73be20dd" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:358": [{ "text": "/** A final reply's retries: the first attempt and up to five more, a stated Retry-After honoured with at most 10 percent of jitter on top. */", "sha": "3746e057c0bb" }],

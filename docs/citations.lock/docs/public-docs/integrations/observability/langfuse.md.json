@@ -6,10 +6,12 @@
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/otel-attribute-allowlist.ts:34-44": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "f978f53cab21" }],
       "packages/core/src/otel-egress.ts:1004-1023": [{ "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }, { "text": "export function parseOtlpHeaders(raw: string | undefined): Record<string, string> {", "sha": "26d71f82a6ac" }],
+      "packages/core/src/otel-egress.ts:1074-1075": [{ "text": "* back to its default. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` enables content only for", "sha": "7db2c46d6695" }],
       "packages/core/src/otel-egress.ts:1095-1120": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "c220fe5fac85" }],
+      "packages/core/src/otel-egress.ts:1119": [{ "text": "captureMessageContent: env.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT === \"true\",", "sha": "a58e4137b4bf" }],
       "packages/core/src/otel-egress.ts:385-388": [{ "text": "export function resolveTracesUrl(endpoint: string): string {", "sha": "25b22bac4da9" }],
       "packages/core/src/otel-egress.ts:807": [{ "text": "this.samplingDecisions.clear();", "sha": "9bbcb47a4988" }],
-      "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
+      "packages/core/src/runtime.ts:2376-2378": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
     }
   }
 }

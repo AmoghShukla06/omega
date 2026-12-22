@@ -18,6 +18,11 @@ import {
   type MemoryStore,
   type MemoryStoreMutationOptions
 } from "./stores/memory.js";
+import {
+  applyBoundedLiveWindow,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder
+} from "./stores/bounded-find-live.js";
 import { MEMORY_SUPERSEDES_METADATA_KEY, memorySupersedesIds } from "./memory-supersession.js";
 import type { JsonObject, MemoryQuery, MemoryRecord, MemoryScope, MemorySearchResult } from "./types.js";
 
@@ -192,8 +197,8 @@ function supersedesIdsAsStored(record: Pick<MemoryRecord, "metadata">): string[]
  */
 export function createTenantScopedMemoryStore(store: MemoryStore, identity: MemoryScopeIdentity, options?: MemoryTenancyOptions): MemoryStore {
   identity = { ...identity };
-  const tenancy = tenantViewTenancy(store, options), strictOrgLess = tenancy === "multi-tenant" && viewedStoreTenancy(store) !== "multi-tenant"; // OME-1045 lead steer: over a single-org store no org is proven
-  const visible = (record: MemoryRecord): boolean => refuseProxyRecord(record) && memoryRecordVisibleToScopeIdentity(record, identity) && !(tenancy === "multi-tenant" && memoryOrgLessRecordWithheld(record, ownField(identity, "orgId"), strictOrgLess ? undefined : ownField(identity, "ownerId"))); // OME-1045
+  const tenancy = tenantViewTenancy(store, options), strictOrgLess = tenancy === "multi-tenant" && viewedStoreTenancy(store) !== "multi-tenant"; // lead steer: over a single-org store no org is proven
+  const visible = (record: MemoryRecord): boolean => refuseProxyRecord(record) && memoryRecordVisibleToScopeIdentity(record, identity) && !(tenancy === "multi-tenant" && memoryOrgLessRecordWithheld(record, ownField(identity, "orgId"), strictOrgLess ? undefined : ownField(identity, "ownerId")));
   const deletable = (record: MemoryRecord): boolean => memoryCallerMayDelete(record, { identity }, tenancy);
   // Checked before the store is read, whatever the id (S4b): in a multi-tenant view an identity that names no id, or an owner, workspace,
   // agent or session but no `orgId`, deletes, redacts and supersedes nothing (the gate's refusal; `put` throws `MemoryTenantScopeError`).
@@ -244,7 +249,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
       const supersedes = supersedesIdsAsStored(record);
       if (supersedes.length > 0) {
         mayDeleteAtAll(`Refusing to write a record that supersedes ${supersedes.join(", ")}: `);
-        const own = new Set((await store.list(undefined, { identity })).filter(deletable).map((candidate) => candidate.id));
+        const own = new Set((await tenantViewLookupByIds(store, identity, supersedes)).filter(deletable).map((candidate) => candidate.id));
         const foreign = supersedes.filter((id) => !own.has(id));
         if (foreign.length > 0) {
           throw new MemoryTenantScopeError(
@@ -275,13 +280,13 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
     },
     async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
       const passed = memoryActorOptions(withoutAllTenants(opts), "delete"); memoryTenantFilter(id, "the delete's id", "delete", tenancy === "multi-tenant"); // S4c round 2: the id, before the store is read (round 3: the actor's ids)
-      mayDeleteAtAll(); noteTenantViewDelete(view, id); // OME-69 v3.8 H2 (R-2): every delete the view is asked for is noted, a refused or repeated one too, so a wrapper's re-verify is refused as its first verify is
-      const target = (await store.list(undefined, { identity })).find((record) => record.id === id);
+      mayDeleteAtAll(); noteTenantViewDelete(view, id); // v3.8 H2 (R-2): every delete the view is asked for is noted, a refused or repeated one too, so a wrapper's re-verify is refused as its first verify is
+      const target = (await tenantViewLookupByIds(store, identity, [id])).find((record) => record.id === id);
       if (target === undefined ? !(await tombstoneOwned(store, identity, deletable, id)) : !deletable(target)) { // a parked (tombstoned) copy of this tenant's own record is erased by the store's delete, which reaches the tombstone
         return false;
       }
       const finish = target === undefined ? undefined : await redactionSource?.capture(id, target);
-      const deleted = await store.delete(id, { ...passed, identity }); // OME-69 v3.8b (F3): the verify tells this view's delete from a wrapper it cannot resolve to the view (noted above, OME-69 v3.8 H2 R-2)
+      const deleted = await store.delete(id, { ...passed, identity }); // v3.8b (F3): the verify tells this view's delete from a wrapper it cannot resolve to the view (noted above, v3.8 H2 R-2)
       if (deleted && finish !== undefined) { const grant = await finish(); if (grant !== undefined) pendingRedactions.set(id, grant); }
       return deleted;
     }
@@ -302,7 +307,7 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
     extra["redactMemoryOperations"] = async (id: string, opts?: GuardedOptions): Promise<number> => {
       memoryCallId(id, "redactMemoryOperations", "memoryId"); mayDeleteAtAll(); // S4c round 2: the id, before the store is read
       const pending = pendingRedactions.get(id); pendingRedactions.delete(id); // Single-use, including concurrent or failed attempts.
-      const target = (await store.list(undefined, { identity })).find((record) => record.id === id);
+      const target = (await tenantViewLookupByIds(store, identity, [id])).find((record) => record.id === id);
       if (target === undefined ? pending === undefined : !deletable(target)) return 0;
       const guard = tenantLiveRedactionGuard(identity, tenancy, pending, tenantGuardFromOptions(opts));
       return (store as unknown as { redactMemoryOperations(id: string, opts: GuardedOptions): Promise<number> }).redactMemoryOperations(id, tenantGuardedOptions(guard));
@@ -310,10 +315,10 @@ export function createTenantScopedMemoryStore(store: MemoryStore, identity: Memo
   }
   registerTenantErasureCheck(view, store, async (id) => {
     memoryCallId(id, "verifiablyDeleteMemory", "memoryId"); mayDeleteAtAll();
-    const target = (await store.list(undefined, { identity })).find((record) => record.id === id);
+    const target = (await tenantViewLookupByIds(store, identity, [id])).find((record) => record.id === id);
     return target !== undefined ? deletable(target) : tombstoneOwned(store, identity, deletable, id);
   });
-  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store); // a receipt of the view is digested under the wrapped store's key; OME-69 v3.7 (C1): the verify places an org-less erased record by the view's own organization
+  noteErasureViewOrg(view, ownField(identity, "orgId"), store); return registerMemoryErasedDigestBacking(exposeTenantFindLive(exposeTenantTombstones(registerMemoryErasedDigestBacking(view, store), store, identity, deletable), store, identity, tenancy, visible), store); // a receipt of the view is digested under the wrapped store's key; v3.7 (C1): the verify places an org-less erased record by the view's own organization
 }
 
 /**
@@ -399,10 +404,119 @@ function exposeTenantTombstones(view: MemoryStore, store: MemoryStore, identity:
   }
   return view;
 }
-// OME-1045: a multi-tenant view withholds an org-less record from an identity naming an organization. At the end, so that no line above moves.
+// a multi-tenant view withholds an org-less record from an identity naming an organization. At the end, so that no line above moves.
 import { memoryOrgLessRecordWithheld } from "./stores/memory-org-less-records.js";
-/** The viewed store's own `tenancy` (OME-1045 lead steer): `"single-org"` when it keeps none, as `tenantViewTenancy` reads it. */
+/** The viewed store's own `tenancy` (lead steer): `"single-org"` when it keeps none, as `tenantViewTenancy` reads it. */
 function viewedStoreTenancy(store: MemoryStore): MemoryTenancy {
   const kept: unknown = ownField(store as { readonly tenancy?: unknown }, "tenancy");
   return kept === undefined ? "single-org" : resolveMemoryTenancy(kept);
+}
+
+const TENANT_VIEW_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+
+interface TenantViewBoundedQueryInternal {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
+  readonly identity?: MemoryScopeIdentity;
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly order?: MemoryBoundedLiveOrder;
+}
+
+/**
+ * Forward the wrapped store's internal bounded candidate lookup (`omega.memory.findLive`) through a tenant view
+ * strictly when the wrapped store exposes it, binding the view's own tenant identity on both the forwarded
+ * query and the post-read visibility filter.
+ */
+function exposeTenantFindLive(
+  view: MemoryStore,
+  store: MemoryStore,
+  identity: MemoryScopeIdentity,
+  tenancy: MemoryTenancy,
+  visible: (record: MemoryRecord) => boolean
+): MemoryStore {
+  const innerFindLive = (store as unknown as Record<symbol, unknown>)[TENANT_VIEW_FIND_LIVE_SYMBOL];
+  if (typeof innerFindLive !== "function") return view;
+  Object.defineProperty(view, TENANT_VIEW_FIND_LIVE_SYMBOL, Object.assign(Object.create(null), {
+    configurable: true,
+    value: async (query: TenantViewBoundedQueryInternal | undefined): Promise<MemoryRecord[]> => {
+      const raw = (
+        query !== null && typeof query === "object" ? (types.isProxy(query) ? ownCopy(query) : query) : {}
+      ) as Record<string, unknown>;
+      const allTenants = ownField(raw, "allTenants");
+      if (allTenants !== undefined && allTenants !== false) {
+        throw new MemoryScopeError("A tenant view acts for one tenant, so it does not take allTenants.");
+      }
+      const scope = ownField(raw, "scope") as MemoryScope | undefined;
+      const sessionId = ownField(raw, "sessionId");
+      const content = ownField(raw, "content");
+      const trimmedContent = ownField(raw, "trimmedContent");
+      const hasSessionDigest = ownField(raw, "hasSessionDigest");
+      const ids = ownField(raw, "ids");
+      const page = validateBoundedLivePageOptions(raw);
+      if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+      if (content !== undefined && typeof content !== "string") {
+        throw new TypeError("A memory findLive compares content as a string.");
+      }
+      if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
+        throw new TypeError("A memory findLive compares trimmedContent as a string.");
+      }
+      if (hasSessionDigest !== undefined && typeof hasSessionDigest !== "boolean") {
+        throw new TypeError("A memory findLive compares hasSessionDigest as a boolean.");
+      }
+      let validatedIds: readonly string[] | undefined;
+      if (ids !== undefined) {
+        if (!Array.isArray(ids)) {
+          throw new TypeError("A memory findLive takes ids as an array of strings.");
+        }
+        for (const id of ids) memoryCallId(id, "findLive", "record id");
+        validatedIds = [...(ids as readonly string[])];
+      }
+      const load = async (): Promise<MemoryRecord[]> => {
+        const scopedQuery: TenantViewBoundedQueryInternal = {
+          ...(scope !== undefined ? { scope } : {}),
+          ...(sessionId !== undefined ? { sessionId: sessionId as string } : {}),
+          ...(content !== undefined ? { content } : {}),
+          ...(trimmedContent !== undefined ? { trimmedContent } : {}),
+          ...(hasSessionDigest !== undefined ? { hasSessionDigest } : {}),
+          ...(validatedIds !== undefined ? { ids: validatedIds } : {}),
+          identity: { ...identity }
+        };
+        const found = await (
+          innerFindLive as (this: MemoryStore, q: TenantViewBoundedQueryInternal) => Promise<readonly MemoryRecord[]>
+        ).call(store, scopedQuery);
+        return found.filter((record) => {
+          if (!refuseProxyRecord(record)) return false;
+          if (scope !== undefined && ownField(record, "scope") !== scope) return false;
+          return true;
+        });
+      };
+      const listed = (await memoryCallerList({ identity }, load, tenancy, scope))
+        .filter(visible)
+        .map((record) => copyAnswer(record, "record", () => record, false));
+      return applyBoundedLiveWindow(listed, page);
+    }
+  }));
+  return view;
+}
+
+async function tenantViewLookupByIds(
+  store: MemoryStore,
+  identity: MemoryScopeIdentity,
+  ids: readonly string[]
+): Promise<readonly MemoryRecord[]> {
+  if (ids.length === 0) return [];
+  const innerFindLive = (store as unknown as Record<symbol, unknown>)[TENANT_VIEW_FIND_LIVE_SYMBOL];
+  if (typeof innerFindLive === "function") {
+    const found = await (
+      innerFindLive as (this: MemoryStore, q: TenantViewBoundedQueryInternal) => Promise<readonly MemoryRecord[]>
+    ).call(store, { ids: [...ids], identity: { ...identity } });
+    return found.filter(refuseProxyRecord);
+  }
+  return await store.list(undefined, { identity });
 }

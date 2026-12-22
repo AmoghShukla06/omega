@@ -1,4 +1,4 @@
-// OME-50 r4 (fi-security addendum 3, C4 and F1): a display cut of server text that ends inside a value leaves the value's
+// r4 (fi-security addendum 3, C4 and F1): a display cut of server text that ends inside a value leaves the value's
 // start with nothing after it, and a whole-value match later on cannot find it. The text is masked whole before the cut.
 // - C4a deploy-cron.ts serverText: a cron refusal message and a run response line, cut at 500 characters.
 // - C4b deploy-remote.ts: a failed teardown's reason (cut at 512) and error code (cut at 128).

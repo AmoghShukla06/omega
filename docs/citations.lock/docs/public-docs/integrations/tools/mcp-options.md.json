@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/tools/mcp-options.md": {
       "packages/cli/src/chat/mcp-token-store.ts:147-150": [{ "text": "/** Intentional credential store and its receipts: no content-screening policy applies here. */", "sha": "6cbc9aa5f27e" }],
       "packages/cli/src/chat/private-file-write.ts:216-218": [{ "text": "temporaryFd = openSync(candidate, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);", "sha": "c9504ecac9a3" }],
-      "packages/cli/src/mcp-command.ts:430-494": [{ "text": "// W3-01 — `omega mcp login <name>`: run the server's OAuth 2.1 flow (PKCE loopback, or `--paste` for", "sha": "1db7cc2a2a69" }],
+      "packages/cli/src/mcp-command.ts:430-494": [{ "text": "// W3-01 — `omega mcp login <name>`: run the server's OAuth 2.1 flow (PKCE loopback, or `--paste` for", "sha": "b4cb25a18656" }],
       "packages/core/src/built-in-tool-identity.ts:56-76": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "b9c0eb332a1f" }],
       "packages/core/src/mcp-registry.ts:128-174": [{ "text": "export interface ConnectAndRegisterOptions {", "sha": "5dd833d109ef" }],
       "packages/core/src/mcp-registry.ts:196-208": [{ "text": "export class McpServerNotAllowedError extends Error {", "sha": "35a1bbc48406" }],
@@ -59,7 +59,7 @@
       "packages/core/src/mcp.ts:3335-3339": [{ "text": "if (mediaType === \"application/json\") return \"json\";", "sha": "335a144a88c9" }],
       "packages/core/src/mcp.ts:3342-3396": [{ "text": "const character = buffer[index];", "sha": "1250a5f7a27f" }],
       "packages/core/src/mcp.ts:3354-3396": [{ "text": "function finishMcpHttpReader(reader: ReadableStreamDefaultReader<Uint8Array>, streamDone: boolean): void {", "sha": "f163abdd7d03" }],
-      "packages/core/src/mcp.ts:3408-3596": [{ "text": "clearTimeout(total);", "sha": "c4c0ec73ab56" }],
+      "packages/core/src/mcp.ts:3408-3596": [{ "text": "clearTimeout(total);", "sha": "3f81a8d01ede" }],
       "packages/core/src/mcp.ts:3598-3704": [{ "text": "return record;", "sha": "a6b9f7e3e612" }],
       "packages/core/src/mcp.ts:3706-3748": [{ "text": "}", "sha": "8af27d8adaba" }],
       "packages/core/src/mcp.ts:3750-3772": [{ "text": "version: 1,", "sha": "86a214297154" }],

@@ -1,6 +1,6 @@
-// OME-935: README "Schedules (`src/schedules/`), when the page is served by `omega serve` or by `omega dev`" and "Under
+// README "Schedules (`src/schedules/`), when the page is served by `omega serve` or by `omega dev`" and "Under
 // `omega dev` the header has the same Schedules". Unit render of App's header status through the existing hook harness;
-// not browser evidence (e2e/ome935-dev-schedules.spec.ts is).
+// not browser evidence (e2e/dev-schedules.spec.ts is).
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionHost } from "../presets/actions.test-helpers.js";
@@ -62,7 +62,7 @@ async function mountUnder(name: string) {
 beforeEach(() => { send.mockReset(); });
 afterEach(() => { host?.unmount(); host = undefined; });
 
-describe("Schedules in the header follows the server that serves the page (OME-935)", () => {
+describe("Schedules in the header follows the server that serves the page", () => {
   it("offers Schedules under omega dev, and reads no schedules before it is pressed", async () => {
     await mountUnder("omega dev");
     expect(buttons(host!.tree, "Schedules"), "Under `omega dev` the header has the same Schedules").toHaveLength(1);
