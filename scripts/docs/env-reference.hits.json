@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5083,
+    "filesScanned": 5084,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -7047,7 +7047,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:875",
+        "packages/cli/src/society-run-command.ts:878",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
