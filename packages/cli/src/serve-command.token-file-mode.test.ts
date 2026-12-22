@@ -1,5 +1,13 @@
 // `omega serve` says once, when it starts, that other users can open the token file it was given, and still serves.
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,7 +39,11 @@ function tokenFile(dir: string, mode: number, text = mintServeToken()): string {
 }
 
 /** Start `omega serve` with this token file, wait for its Token line, stop it; what it wrote to standard error. */
-async function served(project: string, file: string, ...more: readonly string[]): Promise<string[]> {
+async function served(
+  project: string,
+  file: string,
+  ...more: readonly string[]
+): Promise<string[]> {
   const errors: string[] = [];
   const stop = new AbortController();
   let started = false;

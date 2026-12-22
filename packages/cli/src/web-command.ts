@@ -1073,7 +1073,11 @@ async function handleEval(
     }
   }
   const cancelled = turns.cancelled(signal);
-  if (cancelled !== undefined) return answerFailure(res, cancelled);
+  if (cancelled !== undefined) {
+    res.writeHead(503, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: cancelled.message }));
+    return;
+  }
   const passed = results.filter((r) => r.passed).length;
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ eval: { results, passed, total: results.length } }));
