@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SEARCH_PROVIDER_ID,
   SEARCH_PROVIDER_AUTO_ORDER,
+  createDefaultWebSearchTool,
   firstKeyedSearchProvider,
   resolveSearchProvider
 } from "./web-search-providers.js";
@@ -137,5 +138,60 @@ describe("firstKeyedSearchProvider", () => {
     expect(picked?.provider.id).toBe("firecrawl");
     expect(picked?.port.id).toBe("firecrawl-search");
     expect(picked?.envVar).toBe("FIRECRAWL_API_KEY");
+  });
+});
+
+describe("the google provider when Google turns the request down", () => {
+  const ENDS =
+    "Google has closed this API to new customers and ends it for everyone on 1 January 2027. To search with another provider, set its key and name it: for example TAVILY_API_KEY with OMEGA_SEARCH_PROVIDER=tavily (in code, the `preferred` option).";
+  /** The error body Google sends, with the parts a caller can tell apart. */
+  const googleError = (code: number, status: string, message: string, reason: string, info?: string) => ({
+    error: {
+      code, message, errors: [{ message, domain: "global", reason }], status,
+      ...(info === undefined ? {} : {
+        details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: info, domain: "googleapis.com", metadata: { service: "customsearch.googleapis.com" } }]
+      })
+    }
+  });
+  async function search(status: number, body: unknown): Promise<{ readonly answer: unknown; readonly sent: number }> {
+    let sent = 0;
+    const tool = createDefaultWebSearchTool({
+      env: { OMEGA_SEARCH_PROVIDER: "google", GOOGLE_SEARCH_API_KEY: "the-key", GOOGLE_SEARCH_CX: "cx" },
+      fetchImpl: async () => {
+        sent += 1;
+        return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+      }
+    });
+    return { answer: await tool.execute({ query: "q" }, {} as never), sent };
+  }
+  const failed = (text: string) => ({ ok: false, error: `web_search failed: Google Programmable Search HTTP ${text}` });
+
+  it("says Google ended the API and how to pick another provider when the project has no access", async () => {
+    const body = googleError(403, "PERMISSION_DENIED", "This project does not have the access to Custom Search JSON API.", "forbidden");
+    expect(await search(403, body)).toEqual({
+      answer: failed(`403: this Google project has no access to the Custom Search JSON API. ${ENDS}`),
+      sent: 1
+    });
+  });
+
+  it("says the same when Google refuses the key or its project, without repeating Google's text", async () => {
+    const refused = (status: number) => failed(`${status}: Google refused the key in GOOGLE_SEARCH_API_KEY or its project. ${ENDS}`);
+    const badKey = googleError(400, "INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.", "badRequest", "API_KEY_INVALID");
+    expect((await search(400, badKey)).answer).toEqual(refused(400));
+    const denied = googleError(403, "PERMISSION_DENIED", "Permission denied on the service.", "forbidden", "ACCESS_DENIED");
+    expect((await search(403, denied)).answer).toEqual(refused(403));
+    expect((await search(403, "<html>not JSON</html>")).answer).toEqual(refused(403));
+  });
+
+  it("says it when the address itself is gone", async () => {
+    expect((await search(404, "")).answer).toEqual(failed(`404. ${ENDS}`));
+    expect((await search(410, "")).answer).toEqual(failed(`410. ${ENDS}`));
+  });
+
+  it("keeps the status alone for a used-up quota and for a request Google could not read", async () => {
+    const quota = googleError(403, "PERMISSION_DENIED", "Daily Limit Exceeded", "dailyLimitExceeded");
+    expect((await search(403, quota)).answer).toEqual(failed("403"));
+    const badRequest = googleError(400, "INVALID_ARGUMENT", "Request contains an invalid argument.", "badRequest");
+    expect((await search(400, badRequest)).answer).toEqual(failed("400"));
   });
 });

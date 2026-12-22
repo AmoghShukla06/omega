@@ -112,7 +112,7 @@ function discoverWebSearch(
   const resolved = resolveSearchProvider({ env, ...transport });
   if (resolved.fallback !== true && resolved.port) {
     const label = searchProviderById(resolved.providerId)?.label ?? resolved.providerId;
-    return { tool: createWebSearchTool(resolved.port), note: `web_search: enabled (${label}, named by OMEGA_SEARCH_PROVIDER)` };
+    return { tool: createWebSearchTool(resolved.port), note: `web_search: enabled (${label}, named by OMEGA_SEARCH_PROVIDER)${resolved.providerId === "google" ? "; Google ends this API for everyone on 1 January 2027" : ""}` };
   }
   return { note: resolved.note.startsWith("web_search:") ? resolved.note : `web_search: ${resolved.note}` };
 }

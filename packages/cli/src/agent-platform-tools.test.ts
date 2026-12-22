@@ -289,6 +289,13 @@ describe("discoverPlatformAgentTools picks the search provider from its key alon
     });
     expect(webSearchNote(notes)).toBe("web_search: enabled (Tavily Search, named by OMEGA_SEARCH_PROVIDER)");
     // Before, the CLI ignored OMEGA_SEARCH_PROVIDER and attached Parallel whenever its key was set.
+    const google = await discoverPlatformAgentTools({
+      env: { OMEGA_SEARCH_PROVIDER: "google", GOOGLE_SEARCH_API_KEY: "k", GOOGLE_SEARCH_CX: "cx" },
+      enableBrowser: false
+    });
+    expect(webSearchNote(google.notes)).toBe(
+      "web_search: enabled (Google Programmable Search, named by OMEGA_SEARCH_PROVIDER); Google ends this API for everyone on 1 January 2027"
+    );
     const overParallel = await discoverPlatformAgentTools({
       env: { OMEGA_SEARCH_PROVIDER: "tavily", PARALLEL_API_KEY: "k", TAVILY_API_KEY: "k" },
       enableBrowser: false
