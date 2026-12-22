@@ -147,6 +147,23 @@ describe("swarm board stream", () => {
     expect(plain(viewer.snapshot())).toEqual(plain(fold(events).snapshot()));
   });
 
+  it("scopes a member resync snapshot to the requested member", async () => {
+    const store = createSwarmBoardStore();
+    const events: SocietyTreeStreamEvent[] = [];
+    emit(store, events, "agent.task.delegated", "member-1");
+    emit(store, events, "agent.task.delegated", "member-2");
+
+    const subscription = store.subscribe("alpha", { kind: "member", id: "member-1" }, "missing");
+    expect((await subscription.next())?.event).toBe("resync");
+    const snapshot = await subscription.next();
+    expect(snapshot?.event).toBe("snapshot");
+    const model = freshModel();
+    foldSwarmBoardFrame(model, plain(snapshot) as SwarmBoardFrame);
+    expect(model.view().rows.map((row) => row.id)).toEqual(["member-1"]);
+    subscription.close();
+    store.close();
+  });
+
   it("resumes a member view after Last-Event-ID over SSE with no gap", async () => {
     const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
