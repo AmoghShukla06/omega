@@ -149,7 +149,7 @@ export function expandBackendModelArgument(args: readonly string[]): readonly st
 /**
  * `args` with every value flag given as `--flag=value` made into `--flag value`, the one form each reader knows. Left as
  * typed: what follows `--`, a switch or an unknown flag, a value that starts with `--` (the launch check refuses it, as it
- * does after a space), and `--continue`, whose word is optional and may be the prompt instead of a title.
+ * does after a space, except in a title), and `--continue`, whose word is optional and may be the prompt instead of a title.
  */
 export function splitChatFlagValues(args: readonly string[]): readonly string[] {
   const end = args.indexOf("--");

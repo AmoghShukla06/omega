@@ -119,7 +119,7 @@ describe("omega chat launch flags given as --flag=value", () => {
     },
   );
 
-  it.each([["--max-turns="], ["--session-store="], ["--title=--x"]])(
+  it.each([["--max-turns="], ["--session-store="], ["--session-store=--x"]])(
     "refuses %s, which gives no value",
     async (flag) => {
       expect(await chat([flag])).not.toBe(0);
