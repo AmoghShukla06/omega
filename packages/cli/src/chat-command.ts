@@ -74,7 +74,7 @@ import { currentGitBranch } from "./chat/git-branch.js";
 import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
-import { checkManagedModePolicy } from "./chat/managed-settings.js";
+import { checkManagedModePolicy, permittedBackend } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
@@ -754,7 +754,7 @@ async function runChatCommand(
     args,
     workspaceRoot,
     env: chatEnv,
-    resolvedModel: model,
+    resolvedModel: model, started: startup.runtime,
     ...(chatVendor !== undefined && chatVendor.length > 0 ? { resolvedVendor: chatVendor } : {})
   });
   if (!launchPolicy.ok) {
@@ -2507,12 +2507,12 @@ async function runChatCommand(
       });
       let finalLinePick = autoPick;
       if (autoPick.switched && Object.hasOwn(VENDOR_PROFILES, autoPick.vendor) && io.provider === undefined) {
-        const switched = await resolveConnectBackend({
+        const switched = permittedBackend(await resolveConnectBackend({
           vendor: autoPick.vendor as ConnectVendor,
           model: autoPick.model,
           ...(io.env !== undefined ? { env: io.env } : {}),
           totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
-        });
+        }), env, autoPick.vendor);
         if (switched.ok) {
           const nextProv = decorateReasoningProvider(switched.provider);
           registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);

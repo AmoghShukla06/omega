@@ -1113,7 +1113,15 @@ export function checkManagedLoginPolicy(
   return { allowed: true };
 }
 
-/** Enforce managed model allowlist and denylist. */
+/** `together/model` also as `together:model`; the settings guide writes its rules with a colon. */
+function modelRuleForms(id: string): readonly string[] {
+  return id.includes("/") ? [id, id.replace("/", ":")] : [id];
+}
+
+/**
+ * Enforce managed model allowlist and denylist. With `providerId`, a rule can also name the model as
+ * `provider/model` or `provider:model`, whatever the model id holds: `together/*` covers `meta-llama/Llama-3.3-70B`.
+ */
 export function checkManagedModelPolicy(
   settings: ManagedSettings,
   modelId: string,
@@ -1121,10 +1129,10 @@ export function checkManagedModelPolicy(
 ): ManagedCheckResult {
   const models = settings.models;
   if (models === undefined) return { allowed: true };
-  const candidates =
-    providerId !== undefined && providerId.length > 0 && !modelId.includes("/")
-      ? [modelId, `${providerId}/${modelId}`]
-      : [modelId];
+  const candidates = [
+    ...modelRuleForms(modelId),
+    ...(providerId !== undefined && providerId.length > 0 ? modelRuleForms(`${providerId}/${modelId}`) : []),
+  ];
   if (
     models.denylist !== undefined &&
     models.denylist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)))
@@ -1146,6 +1154,29 @@ export function checkManagedModelPolicy(
     }
   }
   return { allowed: true };
+}
+
+/** {@link checkManagedModelPolicy} against the settings on disk now. Settings that failed closed refuse every model. */
+export function checkCurrentModelPolicy(
+  env: NodeJS.ProcessEnv,
+  modelId: string,
+  providerId?: string,
+): ManagedCheckResult {
+  const managed = loadManagedSettings(env);
+  return managed.failClosed
+    ? { allowed: false, reason: `Model "${modelId}" is blocked because managed settings failed closed.` }
+    : checkManagedModelPolicy(managed.settings, modelId, providerId);
+}
+
+/** A resolved backend, or the policy's refusal when its model is not permitted. */
+export function permittedBackend<T extends { readonly ok: true; readonly model: string } | { readonly ok: false }>(
+  resolution: T,
+  env: NodeJS.ProcessEnv,
+  providerId: string,
+): T | { readonly ok: false; readonly reason: string } {
+  if (!resolution.ok) return resolution;
+  const check = checkCurrentModelPolicy(env, resolution.model, providerId);
+  return check.allowed ? resolution : { ok: false, reason: check.reason };
 }
 
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */

@@ -5944,7 +5944,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           args: activeBootArgs,
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
-          resolvedModel: rt.model,
+          resolvedModel: rt.model, started: rt,
           ...(rt.chatVendor !== undefined && rt.chatVendor.length > 0 ? { resolvedVendor: rt.chatVendor } : {})
         });
         if (!tuiLaunchPolicy.ok) {

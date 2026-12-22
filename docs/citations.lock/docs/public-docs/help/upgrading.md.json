@@ -81,7 +81,7 @@
       "packages/cli/src/model-command.ts:382": [{ "text": "const config = refusingSecretSuiteApiKeyEnvs(args, refusingUnknownSmokeSuiteProviders(args, await modelSmokeSuiteConfigFromArgs(args))); // before any check runs", "sha": "800620231635" }],
       "packages/cli/src/provider-name-refusal.ts:145-177": [{ "text": "/** The `--provider` kinds `createProvider` builds (cli-main.ts and cli-model-providers.ts). */", "sha": "b30af6f5355c" }],
       "packages/cli/src/provider-name-refusal.ts:73-104": [{ "text": "/** The longest name {@link providerNamePassesWordTest} lets a refusal show. */", "sha": "c697ac573bed" }],
-      "packages/cli/src/setup-command.ts:1169": [{ "text": ".filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))", "sha": "e0d1a94c18b7" }],
+      "packages/cli/src/setup-command.ts:1174": [{ "text": ".filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))", "sha": "e0d1a94c18b7" }],
       "packages/cli/src/setup-command.ts:192-196": [{ "text": "const named = setupProviderFlag(args);", "sha": "489dc45f3dcb" }],
       "packages/cli/src/setup-command.ts:231-383": [{ "text": "// 1. Already configured?", "sha": "8c7a8f9032dc" }],
       "packages/cli/src/society/society-turn.ts:304-313": [{ "text": "/**", "sha": "02f76a9bfc16" }],

@@ -51,8 +51,8 @@ Every supported top-level key in `managed-settings.json`:
 | `auth.forceOrgId` | `string` | Requires a specific organization ID (`--org` or `OMEGA_ORG_ID`). |
 | `auth.allowedOrgIds` (alias `auth.allowedOrgs`) | `string[]` | Allowlist of permitted organization IDs. |
 | `auth.allowedProviders` | `string[]` | Allowlist of permitted provider/backend IDs (for example `["future-agi", "anthropic"]`). |
-| `models.allowlist` | `string[]` | Glob patterns of allowed model IDs enforced by `/model` and chat startup. |
-| `models.denylist` | `string[]` | Glob patterns of blocked model IDs (takes precedence over `models.allowlist`). |
+| `models.allowlist` | `string[]` | Glob patterns of allowed model IDs enforced by `/model`, provider setup, and chat startup. A pattern matches the ID alone (`claude-*`) or with its provider: `together/*` and `together:*` cover every Together model. |
+| `models.denylist` | `string[]` | Glob patterns of blocked model IDs, written the same way (takes precedence over `models.allowlist`). |
 | `models.defaultModel` | `string` | Default model policy hint for managed sessions. |
 | `modes.disableBypassMode` (alias `modes.disableFullAccessMode`) | `boolean` | Blocks `full-access` mode at launch (`--full-access`, `--yolo`, `--dangerously-allow-all-tools`), via `/permission-profile`, and in the approval gate. |
 | `modes.disableAutoMode` (alias `modes.disableAutoEditMode`) | `boolean` | Blocks `auto-edit` mode at launch, via `/permission-profile`, and in the approval gate. |
