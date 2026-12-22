@@ -27,7 +27,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
+import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
@@ -793,4 +793,4 @@ function parseSocietyRunSwarm(args: readonly string[], route: SocietyRunRoute, i
   return { ok: true, hub: io.swarmHub };
 }
 
-import { OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY, type SwarmDispatchHubClient } from "@omega/core";
+import type { SwarmDispatchHubClient } from "@omega/core";
