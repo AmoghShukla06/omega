@@ -19,14 +19,10 @@ export class SocietyTurnBoard {
 
 function ofRun(event: SocietyBoardEvent, run: number): SocietyBoardEvent {
   const named = (id: string): string => `${id} (run ${run})`;
-  const { memberId, agentId } = event.metadata ?? {};
-  return {
-    ...event,
-    nodeId: named(event.nodeId),
-    metadata: {
-      ...event.metadata,
-      ...(typeof memberId === "string" ? { memberId: named(memberId) } : {}),
-      ...(typeof agentId === "string" ? { agentId: named(agentId) } : {}),
-    },
-  };
+  const metadata = Object.entries(event.metadata ?? {}).map(([key, value]) =>
+    (key === "memberId" || key === "agentId") && typeof value === "string"
+      ? [key, named(value)]
+      : [key, value],
+  );
+  return { ...event, nodeId: named(event.nodeId), metadata: Object.fromEntries(metadata) };
 }

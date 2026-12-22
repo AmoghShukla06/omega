@@ -7,9 +7,7 @@ import {
 import type { SocietyEvent } from "./contract.js";
 
 /** What a member's event says in the canonical stream; undefined for an event that names no member. */
-function streamPartOf(
-  event: SocietyEvent,
-):
+function streamPartOf(event: SocietyEvent):
   | {
       readonly kind: SocietyTreeStreamEvent["kind"];
       readonly nodeId: string;
