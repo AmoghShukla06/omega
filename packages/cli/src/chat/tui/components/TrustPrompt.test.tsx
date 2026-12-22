@@ -409,35 +409,44 @@ describe("TrustPrompt render", () => {
     }
   });
 
-  it("p and Space still work as keys: p, Space, Enter saves the choice, and text typed later leaves them out", async () => {
-    for (const later of [false, true]) {
-      const clock = testClock();
-      const onDecide = vi.fn();
-      const onStrayInput = vi.fn();
-      const { stdin, lastFrame, unmount } = render(
-        <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
-      );
-      await sleep(SETTLE);
-      clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
-      stdin.write("p");
-      await sleep(SETTLE);
-      stdin.write(" ");
-      await sleep(SETTLE);
-      expect(flatten(lastFrame() ?? "")).toContain("would load if trusted");
-      if (later) {
-        clock.advance(PREVIEW_KEY_PROSE_MS);
-        await type(stdin, "ok");
-        await sleep(SETTLE);
-        expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe("ok");
-        expect(onDecide).not.toHaveBeenCalled();
-      } else {
-        stdin.write("\r");
-        await sleep(SETTLE);
-        expect(onStrayInput).not.toHaveBeenCalled();
-        expect(onDecide.mock.calls).toEqual([[expect.objectContaining({ kind: "decide", remember: true })]]);
-      }
-      unmount();
-    }
+  it.each(["trusted", "reduced"] as const)("p and Space still work as keys on a card that opens on %s: Enter saves that row", async (opensOn) => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn={opensOn} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+    stdin.write("p");
+    await sleep(SETTLE);
+    stdin.write(" ");
+    await sleep(SETTLE);
+    expect(flatten(lastFrame() ?? "")).toContain("would load if trusted");
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onStrayInput).not.toHaveBeenCalled();
+    expect(onDecide.mock.calls).toEqual([[{ kind: "decide", decision: opensOn, remember: true }]]);
+  });
+
+  it("text typed a second after p and Space leaves them out", async () => {
+    const clock = testClock();
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} now={clock.now} />
+    );
+    await sleep(SETTLE);
+    clock.advance(CONSENT_SHORTCUT_ARM_MS * 10);
+    stdin.write("p");
+    await sleep(SETTLE);
+    stdin.write(" ");
+    await sleep(SETTLE);
+    clock.advance(PREVIEW_KEY_PROSE_MS);
+    await type(stdin, "ok");
+    await sleep(SETTLE);
+    expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe("ok");
+    expect(onDecide).not.toHaveBeenCalled();
   });
 
   it("a p pressed to read the preview is not kept: text typed later leaves it out and the preview open", async () => {
