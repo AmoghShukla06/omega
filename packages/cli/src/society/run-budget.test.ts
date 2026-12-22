@@ -9,6 +9,7 @@ import { formatSessionUsd } from "../chat/turn-cost.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import {
   createSocietyRunBudget,
+  societyRunBudgetFromFlags,
   societyRunBudgetStopText,
   societyRunModelPriced,
   societyRunModelReportsNoUsage,
@@ -42,6 +43,14 @@ function model(usage: ModelUsage | undefined, extra: Partial<ModelProvider> = {}
 }
 
 const held = (text: string, afterMs: number): ModelRequest => ({ ...request(text), metadata: { afterMs } });
+
+describe("society run budget flags", () => {
+  it("normalizes the two cap flags into one limit, and none into no limit", () => {
+    expect(societyRunBudgetFromFlags({ costBudgetUsd: 0.5 })).toEqual({ costUsd: 0.5 });
+    expect(societyRunBudgetFromFlags({ tokenBudget: 20_000, costBudgetUsd: 0.5 })).toEqual({ tokens: 20_000, costUsd: 0.5 });
+    expect(societyRunBudgetFromFlags({})).toBeUndefined();
+  });
+});
 
 /** A scripted model on `vendor`'s route, as `--backend <vendor>` builds one: the bare model id and the route it declares. */
 const routed = (vendor: string, id: string, usage: ModelUsage | undefined, endpointId = "chat-completions") =>

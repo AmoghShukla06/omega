@@ -4,6 +4,7 @@ import {
   isSensitiveSecretFieldName,
   redactSecretsForRendering,
   redactSecretsInJsonObject,
+  redactSecretsInJsonValue,
   redactSecretValuesInText,
   REDACTED_PLACEHOLDER,
   SECRET_VALUE_PATTERNS,
@@ -345,5 +346,31 @@ describe("secretValueShape", () => {
     for (const value of ["sk-" + A(48), "ghp_" + A(36), "AIza" + A(35)]) {
       expect(secretValueShape(value) !== undefined).toBe(SECRET_VALUE_PATTERNS.some((pattern) => pattern.test(value)));
     }
+  });
+});
+
+describe("key material is named as a credential", () => {
+  it("covers private, signing, encryption and other key names in any spelling", () => {
+    for (const key of [
+      "privateKey", "private_key", "SSH_PRIVATE_KEY", "privateKeyPem", "signingKey", "signing-keys", "encryptionKey",
+      "DECRYPTION_KEY", "accessKey", "session_key", "masterKeyHex", "hmacKey", "privateKeyValue", "signingKeyMaterial",
+      "secretKey", "clientSecret", "accessToken", "refresh_token", "cookies", "Set-Cookie"
+    ]) {
+      expect(isSensitiveSecretFieldName(key), key).toBe(true);
+    }
+  });
+
+  it("keeps names that only point at a key readable", () => {
+    for (const key of [
+      "publicKey", "keyId", "privateKeyId", "accessKeyId", "signingKeyPath", "signingKeyFingerprint", "encryptionKeySource",
+      "privateKeyRef", "sessionId", "hotkey", "keyboardShortcut", "cookiePolicy"
+    ]) {
+      expect(isSensitiveSecretFieldName(key), key).toBe(false);
+    }
+  });
+
+  it("masks a scalar private key in structured JSON and leaves the public key", () => {
+    expect(redactSecretsInJsonValue({ privateKey: "fake-key-value", signing_key: "fake-key-value", publicKey: "fake-public" }))
+      .toEqual({ privateKey: REDACTED_PLACEHOLDER, signing_key: REDACTED_PLACEHOLDER, publicKey: "fake-public" });
   });
 });

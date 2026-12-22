@@ -201,6 +201,9 @@ const ENTRY_CALLERS: Record<string, Record<string, number>> = {
  * Per file, in every package: the calls of a registry's `execute` (a receiver named `...registry` or `...Registry`),
  * the shape of a tool that runs other tools, and the code evaluated with `new Function`, the shape of a loader that
  * turns stored code into a tool. A new one changes a count. Why none is a tool run unchecked:
+ * - agent-server/src/acp-server.ts: the ACP read-only workspace agent's run of a model's call. It is a host's tool loop,
+ *   as mcp-server.ts is, not a tool that runs other tools: only a name in ACP_READ_ONLY_WORKSPACE_TOOL_NAMES runs, each
+ *   built-in tool checked `readOnly` and not `mutating` when its registry (`validateInput: true`) is built.
  * - browser-tools-provider/src/index.ts: `evaluateWithUrlProjection` composes its own collector's source for a page.
  * - core/src/forged-context.ts: the forged context's own check, before any forged code, that turning a string into code
  *   throws there. Forged code itself is compiled there as a `vm.Script` and run in that context:
@@ -252,6 +255,7 @@ const REASON_PROBE_STRING = "constant probe `typeof WebAssembly`, passed only as
 const REASON_PARSER = "constant parser source passed only as the `-e` argument of a child node process; it constructs a SourceTextModule to read import specifiers and does not link or evaluate it";
 type ExecutionKey = "registry.execute" | "new Function" | typeof PINNED_PROBE | "vm.Script" | "vm.compileFunction" | "vm.runInContext" | "vm.runInNewContext" | "vm.runInThisContext" | "vm.SourceTextModule" | typeof KEY_FACTORY_CALL | typeof KEY_PARSES | typeof KEY_COMPILE | `const ${string}`;
 const EXECUTION_SITES: Record<string, Partial<Record<ExecutionKey, number>>> = {
+  "agent-server/src/acp-server.ts": { "registry.execute": 1 },
   "browser-tools-provider/src/index.ts": { "new Function": 1 },
   [FORGED]: { "new Function": 1, "const PRELUDE": 1, "const CALL": 1, "const POLL": 1, "const FORGED_CONTEXT_OPTIONS": 1, [KEY_PARSES]: 1, [KEY_COMPILE]: 1 },
   "core/src/mcp-server.ts": { "registry.execute": 2 },

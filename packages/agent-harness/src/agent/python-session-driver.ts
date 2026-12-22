@@ -121,7 +121,7 @@ def supervisor(directory, ready_fd):
                     finally: jobs.pop(handle, None); spool.close(); os.unlink(path)
                     raise
                 return {"ok": True, "handle": handle}
-            else:
+            elif op in ("poll", "wait", "kill", "output"):
                 job = jobs.get(request.get("handle"))
                 if job is None:
                     prefix, _, serial = str(request.get("handle", "")).rpartition("-"); expired = prefix == state["generation"] and serial.isdecimal() and 0 < int(serial) <= state["issued"]
@@ -129,7 +129,7 @@ def supervisor(directory, ready_fd):
                 process = job["process"]
                 if op == "kill": terminate(process); job["killed"] = True
                 elif op == "output": return page(job, max(0, int(request.get("offset", 0))), max(1, min(8192, int(request.get("limit", 8192)))))
-                elif op not in ("poll", "wait"): return error("invalid_op")
+            else: return error("invalid_op")
         if op == "exec": ready.wait(); return reply
         if op == "wait":
             try: process.wait(timeout=max(0, int(request.get("timeoutMs", 0))) / 1000)

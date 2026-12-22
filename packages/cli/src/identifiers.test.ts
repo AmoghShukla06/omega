@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createPrefixedIdentifier } from "./identifiers.js";
+import { createPrefixedIdentifier, trimEdgeHyphens } from "./identifiers.js";
 
 describe("identifier generation", () => {
   it("keeps 100k concurrently generated identifiers unique", async () => {
@@ -45,4 +45,19 @@ describe("identifier generation", () => {
     expect(exemptions.outOfScope.map((scope) => scope.path).sort()).toEqual(["bench/harnesses/", "rsi/"]);
     expect(report.outOfScope.every((finding) => !finding.file.startsWith("packages/"))).toBe(true);
   }, 180_000);
+});
+
+describe("trimEdgeHyphens", () => {
+  it("returns what the edge-hyphen regex returned, for every short shape", () => {
+    const samples = ["", "-", "--", "a", "-a", "a-", "--a--", "a-b", "-a-b-", "---a---b---", "a--", "--a", "a-.-b", ".-a-.", "-:-"];
+    for (const sample of samples) expect(trimEdgeHyphens(sample), JSON.stringify(sample)).toBe(sample.replace(/^-+|-+$/g, ""));
+  });
+
+  it("trims a long run of hyphens inside a value in linear time", () => {
+    const value = `a${"-".repeat(500_000)}b`;
+    const started = performance.now();
+    expect(trimEdgeHyphens(`--${value}--`)).toBe(value);
+    expect(trimEdgeHyphens("-".repeat(500_000))).toBe("");
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

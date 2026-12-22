@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,6 +130,36 @@ describe("omega personal recover in the public CLI (F-047)", { timeout: 20_000 }
     expect(stdout).toContain("Apply: yes");
     expect(stdout).toContain("nothing applied");
     expect(stdout).not.toContain("command:");
+  });
+
+  it("refuses service installation flags without creating an artifact", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      await runCli(["personal", "recover", "--state", path.join(tmp, "personal-process.json"), "--install-service", "--apply"]);
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining("omega personal service uninstall"));
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  it("removes a previously generated service artifact", async () => {
+    const serviceDir = path.join(tmp, "services");
+    const servicePath = path.join(serviceDir, "omega-personal.service");
+    await mkdir(serviceDir, { recursive: true });
+    await writeFile(servicePath, "stale service\n", "utf8");
+
+    await runCli([
+      "personal",
+      "service",
+      "uninstall",
+      "--platform",
+      "systemd",
+      "--service-dir",
+      serviceDir,
+      "--name",
+      "omega-personal"
+    ]);
+    await expect(access(servicePath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
 

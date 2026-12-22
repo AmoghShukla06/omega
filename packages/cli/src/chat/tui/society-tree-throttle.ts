@@ -15,12 +15,15 @@
  * so a late trailing flush can never overwrite it.
  */
 import type { SocietyTree } from "../../society/contract.js";
+import type { SocietyTreeFold } from "../../society/fold-tree.js";
 
 export const SOCIETY_TREE_THROTTLE_MS = 120;
 
+type SocietyTreeSource = SocietyTree | Pick<SocietyTreeFold, "snapshot">;
+
 export interface SocietyTreeThrottle {
-  /** Offer a newer tree: forwarded now if the window is open, else held for the trailing flush. */
-  push(tree: SocietyTree): void;
+  /** Offer a newer tree or mutable fold; folds are snapshotted only when the update is forwarded. */
+  push(tree: SocietyTreeSource): void;
   /** Drop any held tree and its timer (the run settled or was abandoned). */
   cancel(): void;
 }
@@ -42,12 +45,15 @@ export function createSocietyTreeThrottle(
   const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   let lastForwardAt = Number.NEGATIVE_INFINITY;
-  let held: SocietyTree | undefined;
+  let held: SocietyTreeSource | undefined;
   let timer: unknown;
 
-  const forwardNow = (tree: SocietyTree): void => {
+  const snapshot = (source: SocietyTreeSource): SocietyTree => {
+    return "snapshot" in source ? source.snapshot() : source;
+  };
+  const forwardNow = (source: SocietyTreeSource): void => {
     lastForwardAt = now();
-    forward(tree);
+    forward(snapshot(source));
   };
   const flush = (): void => {
     timer = undefined;

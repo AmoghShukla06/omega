@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { copyFile, lstat, mkdir, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
@@ -51,6 +51,9 @@ export async function prepareBackgroundWorktree(input: {
    */
   readonly base?: { readonly commit: string; readonly from: string };
 }): Promise<ChatBackgroundWorktreeResult> {
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u.test(input.taskId)) {
+    return { ok: false, reason: "invalid_task_id" };
+  }
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
     return { ok: false, reason: "not_git_workspace" };
@@ -60,8 +63,7 @@ export async function prepareBackgroundWorktree(input: {
   const safeSession = sanitizeRefPart(input.sessionId);
   const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;
   const root = path.join(
-    tmpdir(),
-    "omega-chat-worktrees",
+    worktreeBucket(),
     hashPath(topLevel),
     safeSession,
     input.taskId
@@ -96,7 +98,7 @@ export async function prepareBackgroundWorktree(input: {
 /** The directory that holds every lane checkout of this repository, or undefined outside a git repository. */
 export async function backgroundWorktreeBucket(workspaceRoot: string): Promise<string | undefined> {
   const topLevel = await gitOutput(workspaceRoot, ["rev-parse", "--show-toplevel"]);
-  return topLevel === undefined ? undefined : path.join(tmpdir(), "omega-chat-worktrees", hashPath(topLevel));
+  return topLevel === undefined ? undefined : path.join(worktreeBucket(), hashPath(topLevel));
 }
 
 /** The directory name a session's checkouts sit under, inside the repository's bucket. */
@@ -118,6 +120,11 @@ export async function removeBackgroundWorktree(input: {
 }): Promise<boolean> {
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) {
+    return false;
+  }
+  // Only a checkout this module made for this repository is ever removed; a path read back from a session
+  // record is not trusted to say so.
+  if (!(await isInsideBucket(path.join(worktreeBucket(), hashPath(topLevel)), input.worktree.path))) {
     return false;
   }
   let removed = false;
@@ -158,7 +165,7 @@ export async function sweepStaleBackgroundWorktrees(input: {
   if (topLevel === undefined) {
     return 0;
   }
-  const bucket = path.join(tmpdir(), "omega-chat-worktrees", hashPath(topLevel));
+  const bucket = path.join(worktreeBucket(), hashPath(topLevel));
   if (!existsSync(bucket)) {
     return 0;
   }
@@ -200,6 +207,9 @@ export async function sweepStaleBackgroundWorktrees(input: {
 
 /** What the lane changed: its status, stat and diff, new files included, tracked changes first. */
 export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
+  if (!isBackgroundWorktreePath(worktree.path)) {
+    return worktree;
+  }
   const [everyFile, trackedStat, trackedDiff] = await Promise.all([
     gitOutput(worktree.path, ["status", "--short", "--untracked-files=all"]),
     gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
@@ -253,6 +263,7 @@ export async function compareLaneWithWorkspace(input: {
   readonly written: readonly string[];
 }): Promise<{ readonly changed: readonly string[]; readonly pending: readonly string[]; readonly edited: boolean } | undefined> {
   const { path: checkout, baseRef } = input.worktree;
+  if (!isBackgroundWorktreePath(checkout)) return undefined;
   const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
   if (topLevel === undefined) return undefined;
   const lines = async (args: readonly string[]): Promise<readonly string[]> =>
@@ -373,6 +384,33 @@ function sanitizeRefPart(value: string): string {
   // Keep a deterministic digest at the end. Truncating only the readable prefix made distinct
   // UUID-backed sessions share one checkout path (and branch) once their ids exceeded 48 chars.
   return boundIdentifier(readable, 48);
+}
+
+function worktreeBucket(): string {
+  return path.join(tmpdir(), "omega-chat-worktrees");
+}
+
+/**
+ * Whether `candidate` could be a checkout this module made: an absolute path, spelled without `.` or
+ * `..` segments, strictly inside the worktree area. A path read back from a session record can say
+ * anything, so it must pass this before git runs in it or a removal reaches it.
+ */
+function isBackgroundWorktreePath(candidate: string): boolean {
+  return path.isAbsolute(candidate) && path.resolve(candidate) === candidate && isStrictlyInside(worktreeBucket(), candidate);
+}
+
+function isStrictlyInside(parent: string, candidate: string): boolean {
+  const relative = path.relative(parent, candidate);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+/** `candidate` is strictly inside `bucket` as spelled and, when it exists, by real path too. */
+async function isInsideBucket(bucket: string, candidate: string): Promise<boolean> {
+  if (!isBackgroundWorktreePath(candidate) || !isStrictlyInside(bucket, candidate)) return false;
+  const real = await realpath(candidate).catch(() => undefined);
+  if (real === undefined) return true;
+  const realBucket = await realpath(bucket).catch(() => undefined);
+  return realBucket !== undefined && isStrictlyInside(realBucket, real);
 }
 
 function hashPath(value: string): string {

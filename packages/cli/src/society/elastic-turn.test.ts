@@ -94,6 +94,39 @@ describe("runElasticSocietyChatTurn (Phase ELASTIC / EL1)", () => {
     }
   });
 
+  it("a member that could not do its part leaves the turn undelivered, keeps the joined work and teaches the brain nothing", async () => {
+    const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+    const contribute = vi.fn(async () => ({ written: true }));
+    const result = await runElasticSocietyChatTurn({
+      text: "compare alpha and beta",
+      provider,
+      brain: { dir: "test-brain", shared: false, recall: async () => EMPTY_BRAIN_RECALL, contribute },
+      memberRunner: async ({ unit }) => (unit.id === "u1" ? "[]" : "alpha is the faster of the two"),
+    });
+    expect(result.deliverable).toBe(false);
+    expect(result.text).toMatch(/^MERGED FINAL ANSWER\n\n_Partial result: 1 of 2 members could not do their part, .*u1 "research beta" returned an empty result.*\._$/u);
+    expect(result.tree.final).toBe(result.text);
+    expect(contribute).not.toHaveBeenCalled();
+    expect(result.brainContribution).toEqual({ written: false, reason: "some members could not do their part, so the partial answer is not saved" });
+  });
+
+  it("a member run again that then did its part is covered: the turn is delivered", async () => {
+    const provider = new ElasticFixtureProvider(["research alpha", "research beta"]);
+    let tries = 0;
+    const result = await runElasticSocietyChatTurn({
+      text: "read alpha.ts and beta.ts",
+      provider,
+      goalNeedsWorkspace: true,
+      // The first try says it has no access, in working notes, which the round does not accept, so the unit runs again.
+      memberRunner: async ({ unit }) => unit.id === "u1" && tries++ === 0
+        ? "I don't have access to the files. Wait, let me think. Actually, let me re-check. Hmm, wait, maybe I should search again."
+        : `${unit.subtask}: done`,
+    });
+    expect(tries).toBe(2);
+    expect(result.text).toBe("MERGED FINAL ANSWER");
+    expect(result.deliverable).toBe(true);
+  });
+
   it("falls back to a SINGLE member when the request is not decomposable", async () => {
     // decomposer returns a single-element array → one member, no join call needed.
     const provider = new ElasticFixtureProvider(["the whole task"]);
@@ -442,8 +475,8 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
     }
   });
 
-  it("clamps a caller-supplied concurrency to the shared ceiling of 32", async () => {
-    const units = Array.from({ length: 40 }, (_, index) => `unit-${index + 1}`);
+  it("uses a caller-supplied concurrency past the shared default ceiling of 32 as given (omega society run --max-concurrent-subtasks)", async () => {
+    const units = Array.from({ length: 80 }, (_, index) => `unit-${index + 1}`);
     const provider = new ElasticFixtureProvider(units);
     let inFlight = 0;
     let peakInFlight = 0;
@@ -459,10 +492,10 @@ describe("elastic lane fan-out contract (fan-out-limits.ts)", () => {
       text: "work forty units",
       provider,
       memberRunner,
-      maxMembers: 40,
-      maxConcurrent: 64, // past the ceiling — must clamp, never stampede
+      maxMembers: 80,
+      maxConcurrent: 64, // the caller's width: 64 at once, the other 16 wait
     });
 
-    expect(peakInFlight).toBe(32);
+    expect(peakInFlight).toBe(64);
   });
 });

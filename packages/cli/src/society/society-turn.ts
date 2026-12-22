@@ -14,8 +14,8 @@ import { createElasticExecutionBound, type ElasticExecutionBound } from "./elast
 import { runSociety, type SocietyRunOptions, type SocietyTurnMessage } from "./run-society.js";
 import type { UsageTotals } from "./usage-counter.js";
 import { createSocietyUsageLedger, type SocietyLedgerProvider, type SocietyParticipantUsage, type SocietySpendSession } from "./society-usage-ledger.js";
-import { foldSocietyEvent, type SocietyRecapMesh, type SocietyRecapMeshMessage } from "./fold-tree.js";
-import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "./contract.js";
+import { createSocietyTreeFold, type SocietyRecapMesh, type SocietyRecapMeshMessage, type SocietyTreeFold } from "./fold-tree.js";
+import type { SocietyEvent, SocietyTree } from "./contract.js";
 import { isEmptyRecall, type BrainRecall, type BrainWriteResult, type SocietyBrain } from "./brain.js";
 import { classifyVerdict, type VerdictClass } from "./execution-verifier.js";
 import { presentSocietyFinalAnswer } from "./final-answer.js";
@@ -51,6 +51,10 @@ export interface SocietyChatTurnInput {
    *  or CONTRIBUTE — an abandoned turn must not pollute the shared brain with a soft prior. */
   readonly signal?: AbortSignal;
   readonly getWorkBlockReason?: SocietyRunOptions["getWorkBlockReason"];
+  /** Host-side controls for the active in-process tree. */
+  readonly control?: SocietyRunOptions["control"];
+  /** Canonical replayable event stream, before the UI-facing SocietyEvent projection. */
+  readonly onStreamEvent?: SocietyRunOptions["onStreamEvent"];
   /** Core society lifecycle boundaries, threaded straight through to `runSociety` so the ROUTED fan-out
    *  records its lanes in the same place the tool-invoked route does. See `SocietyRunOptions`. */
   readonly beforeNode?: SocietyRunOptions["beforeNode"];
@@ -59,6 +63,8 @@ export interface SocietyChatTurnInput {
   readonly afterMemberTask?: SocietyRunOptions["afterMemberTask"];
   /** Called with the folded tree after EACH event — drives the live UI. */
   readonly onTree?: (tree: SocietyTree) => void;
+  /** Mutable live fold for throttled consumers; call `snapshot()` only when an update is forwarded. */
+  readonly onTreeModel?: (fold: SocietyTreeFold) => void;
   /** Raw event hook (optional; for logging/telemetry). */
   readonly onEvent?: (event: SocietyEvent) => void;
   /** Phase N-FLEET — execution-grounded node verifier (e.g. `createExecutionVerifier(sandbox)`). Passed through
@@ -370,29 +376,40 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
   const ledger = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {});
   const provider = ledger.provider(input.provider);
   const diagnostics = createSocietyExecutionRecorder();
-  let retainedTree = EMPTY_SOCIETY_TREE;
+  // The tree as of the last event before the deadline: the partial result names the members that finished in time.
+  const retainedFold = createSocietyTreeFold();
   try {
     return await runBoundedSocietyChatTurn({ ...input, signal: bound.signal, shareTools: shareTools ?? false,
       ...(input.workerExecutor !== undefined ? { workerExecutor: ledger.fixedMemberRunner(input.workerExecutor) } : {}),
       getWorkBlockReason: () => input.getWorkBlockReason?.() ?? ledger.blockReason(),
-      onEvent: (event) => { if (bound.reason() === undefined) input.onEvent?.(event); },
-      onTree: (tree) => {
-        if (bound.reason() === undefined) { retainedTree = tree; input.onTree?.(tree); }
+      onEvent: (event) => {
+        if (bound.reason() !== undefined) return;
+        retainedFold.apply(event);
+        input.onEvent?.(event);
       },
+      ...(input.onTree !== undefined ? {
+        onTree: (tree: SocietyTree) => { if (bound.reason() === undefined) input.onTree?.(tree); },
+      } : {}),
+      ...(input.onTreeModel !== undefined ? {
+        onTreeModel: (fold: SocietyTreeFold) => { if (bound.reason() === undefined) input.onTreeModel?.(fold); },
+      } : {}),
     }, bound, provider, diagnostics);
   } catch (error) {
     if (bound.reason() !== "deadline") {
       input.signal?.throwIfAborted();
       throw error;
     }
+    const retainedTree = retainedFold.snapshot();
     const text = withSocietyPartialResult(withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies), retainedTree, ledger.memberOutputs()); // the finished members' work is the partial result
+    const rescueFold = createSocietyTreeFold(retainedTree);
     for (const node of retainedTree.nodes.values()) {
       for (const agent of node.agents) {
-        if (agent.status === "running") retainedTree = foldSocietyEvent(retainedTree,
+        if (agent.status === "running") rescueFold.apply(
           { kind: "agent.end", nodeId: node.id, agentId: agent.id, ok: false, summary: `maxWallClockMs:${maxWallClockMs}`, at: Date.now() });
       }
     }
-    const tree = foldSocietyEvent(retainedTree, { kind: "final", text });
+    rescueFold.apply({ kind: "final", text });
+    const tree = rescueFold.snapshot();
     input.onEvent?.({ kind: "final", text });
     input.onTree?.(tree);
     return { text, tree, usage: provider.totals(), members: ledger.participants(), deliverable: false,
@@ -403,7 +420,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
 
 async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: ElasticExecutionBound,
   provider: SocietyLedgerProvider, diagnostics: SocietyExecutionRecorder): Promise<SocietyChatTurnResult> {
-  let tree: SocietyTree = EMPTY_SOCIETY_TREE;
+  const fold = createSocietyTreeFold();
   bound.check();
 
   // D3 — RECALL before solving: seed the goal with what other sessions/societies already learned (soft priors).
@@ -461,19 +478,22 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(input.getWorkBlockReason !== undefined ? { getWorkBlockReason: input.getWorkBlockReason } : {}),
+      ...(input.control !== undefined ? { control: input.control } : {}),
+      ...(input.onStreamEvent !== undefined ? { onStreamEvent: input.onStreamEvent } : {}),
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),
       ...(input.afterNode !== undefined ? { afterNode: input.afterNode } : {}),
       ...(input.beforeMemberTask !== undefined ? { beforeMemberTask: input.beforeMemberTask } : {}),
-      ...(input.afterMemberTask !== undefined ? { afterMemberTask: input.afterMemberTask } : {}), ...societyTurnMemberCopiesOptions(input),
+      ...(input.afterMemberTask !== undefined ? { afterMemberTask: input.afterMemberTask } : {}), ...societyTurnMemberCopiesOptions(input), ...(input.perSubtaskMs !== undefined ? { perSubtaskMs: input.perSubtaskMs } : {}),
       ...(input.shareTools !== undefined && input.shareTools !== false ? {
         capabilityPlane: societyChatCapabilityPlane(input.shareTools),
         ...(input.shareTools.approveTool !== undefined ? { memberApproval: { approveTool: input.shareTools.approveTool } } : {}),
       } : {}),
     },
     (event) => {
-      tree = foldSocietyEvent(tree, event);
+      fold.apply(event);
       input.onEvent?.(event);
-      input.onTree?.(tree);
+      input.onTreeModel?.(fold);
+      if (input.onTree !== undefined) input.onTree(fold.snapshot());
     }
   );
   // SOC-S2: members of one wave can pass the session budget while they run, so it is checked again before the
@@ -622,7 +642,7 @@ export const SOCIETY_CHAIN_WITHOUT_REASON_NOTE =
 export interface SocietyChatTurnInput {
   /** Opt-in, OFF by default: members work in their own copies (`SocietyRunOptions.memberCopies`). Forwarded only when true. */
   readonly memberCopies?: boolean;
-  /** With `memberCopies`: members of a wave at once (2 to 32). Forwarded only with `memberCopies`. */
+  /** Members working at once across the whole run, every team and nested society included (2 to 32 with `memberCopies`). */
   readonly maxConcurrentSubtasks?: number;
   /** With `memberCopies`: the integrating step's mode. Default `"rewrite"`. */
   readonly integratorMode?: SocietyMemberCopiesIntegratorMode;
@@ -638,21 +658,24 @@ export interface SocietyChatTurnResult {
   readonly memberCopies?: SocietyMemberCopiesOutcome;
 }
 
-/** The member-copies options a turn forwards to `runSociety`: none unless `memberCopies` is true. */
+/** The width a turn forwards to `runSociety` on every route, and the member-copies options only when `memberCopies` is true. */
 function societyTurnMemberCopiesOptions(input: SocietyChatTurnInput): Partial<SocietyRunOptions> {
-  if (input.memberCopies !== true) return {};
+  const width = { ...(input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {}), ...(input.maxParallelTeams !== undefined ? { maxParallelTeams: input.maxParallelTeams } : {}) };
+  if (input.memberCopies !== true) return width;
   return {
     memberCopies: true,
-    ...(input.maxConcurrentSubtasks !== undefined ? { maxConcurrentSubtasks: input.maxConcurrentSubtasks } : {}),
+    ...width,
     ...(input.integratorMode !== undefined ? { integratorMode: input.integratorMode } : {}),
     ...(input.workspaceRoot !== undefined ? { workspaceRoot: input.workspaceRoot } : {}),
     ...(input.confirmMemberCopies !== undefined ? { confirmMemberCopies: input.confirmMemberCopies } : {}),
+    ...(input.memberCopiesDirectory !== undefined ? { memberCopiesDirectory: input.memberCopiesDirectory } : {}),
+    ...(input.memberCopiesLimits !== undefined ? { memberCopiesLimits: input.memberCopiesLimits } : {}),
   };
 }
 
 // Imports for the opt-in member copies, at the end so the cited lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome } from "./member-copies.js";
+import { withSocietyMemberCopiesStatus, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesLimits, type SocietyMemberCopiesOutcome } from "./member-copies.js";
 
 /**
  * A time-limit stop's text with the partial result appended: each member that finished before the limit, by
@@ -668,4 +691,33 @@ export function withSocietyPartialResult(stopText: string, tree: SocietyTree, ou
     return `### ${agent.label} (${agent.id})\n\n${work.trim()}`;
   });
   return `${stopText}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the limit.\n\n${parts.join("\n\n")}`;
+}
+
+/** Seeded teams, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** The most `parallelTeams` the turn seeds, as `SocietyRunOptions.maxParallelTeams`: any whole number, or Infinity (default 4). */
+  readonly maxParallelTeams?: number;
+}
+
+/** The elastic plan, merged into the `SocietyChatTurnResult` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnResult {
+  /**
+   * With `splitByParts` (elastic): the members the latest plan started, the most it was allowed, and the planner's
+   * one-line reason for that width when it gave one.
+   */
+  readonly elasticPlan?: { readonly members: number; readonly maxMembers: number; readonly parts?: readonly string[]; readonly why?: string };
+}
+
+/** The member time limit, merged into the `SocietyChatTurnInput` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietyChatTurnInput {
+  /** How long one member may work, in milliseconds (`runSociety`'s `perSubtaskMs`). Default 60 s, chat's own. */
+  readonly perSubtaskMs?: number;
+}
+
+/** Where the copies go and how large a workspace they take, merged into the `SocietyChatTurnInput` declared above. */
+export interface SocietyChatTurnInput {
+  /** With `memberCopies`: the folder the run's copies are made under. Default `.omega/society-copies` in the workspace. */
+  readonly memberCopiesDirectory?: string;
+  /** With `memberCopies`: the most files and bytes a workspace may hold to be copied (core's defaults otherwise). */
+  readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
 }

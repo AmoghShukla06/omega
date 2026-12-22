@@ -176,9 +176,31 @@ async function runLine(
 }
 
 describe("the hardware cursor option", () => {
+  it("is visible at the composer caret by default and /ime off hides it", async () => {
+    const h = await mount(90, 30);
+    h.stdin.type("hello");
+    await vi.waitFor(
+      () => {
+        const rows = viewportRows(h.terminal);
+        const row = rows.findIndex((text) => text.includes("› hello"));
+        expect(row).toBeGreaterThanOrEqual(0);
+        expect(h.terminal.buffer.active.cursorX).toBe(rows[row]!.indexOf("› hello") + "› hello".length);
+      },
+      { timeout: 4000 },
+    );
+    expect(h.stdout.written).toContain(SHOW_CURSOR);
+    h.stdin.type("\u0005");
+    await pause(60);
+    h.stdin.type("\u0015");
+    await pause(60);
+    await runLine(h, "/ime off", "IME cursor off");
+    expect(h.stdout.written.lastIndexOf(HIDE_CURSOR)).toBeGreaterThan(h.stdout.written.lastIndexOf(SHOW_CURSOR));
+  });
+
   it("/access on shows the terminal cursor at the composer's insertion point, and /access off hides it again", async () => {
     const h = await mount(90, 30);
-    expect(h.stdout.written).not.toContain(SHOW_CURSOR);
+    expect(h.stdout.written).toContain(SHOW_CURSOR);
+    await runLine(h, "/ime off", "IME cursor off");
 
     await runLine(h, "/access on", "accessibility on");
     h.stdin.type("hello");

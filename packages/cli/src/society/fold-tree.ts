@@ -13,142 +13,284 @@ import {
   type SocietyTreeNode,
 } from "./contract.js";
 
-function makeNode(id: string, title: string, opts: { parentId?: string; status?: SocietyStatus; agents?: readonly SocietyTreeAgent[]; childIds?: readonly string[] } = {}): SocietyTreeNode {
-  return {
-    id,
-    title,
-    status: opts.status ?? "running",
-    agents: opts.agents ?? [],
-    childIds: opts.childIds ?? [],
-    ...(opts.parentId !== undefined ? { parentId: opts.parentId } : {}),
-  };
+interface MutableAgent {
+  id: string;
+  label: string;
+  status: SocietyStatus;
+  activity?: string;
+  toolCount: number;
+  lastTool?: string;
+  lastToolOk?: boolean;
+  startedAt?: number;
+  endedAt?: number;
+  attempts?: number;
 }
 
-function makeAgent(id: string, label: string, opts: { status?: SocietyStatus; activity?: string; toolCount?: number; startedAt?: number } = {}): SocietyTreeAgent {
-  return {
-    id,
-    label,
-    status: opts.status ?? "running",
-    toolCount: opts.toolCount ?? 0,
-    ...(opts.activity !== undefined ? { activity: opts.activity } : {}),
-    ...(opts.startedAt !== undefined ? { startedAt: opts.startedAt } : {}),
-  };
+interface MutableNode {
+  id: string;
+  parentId?: string;
+  title: string;
+  status: SocietyStatus;
+  agents: MutableAgent[];
+  childIds: string[];
+  childIdsSet: Set<string>;
+  failedAgents: number;
 }
 
-function nodeStatusFromAgents(node: SocietyTreeNode): SocietyStatus {
-  return node.agents.some((a) => a.status === "failed") ? "failed" : "ok";
+/**
+ * Mutable event index used by the live CLI. Applying an event touches one node/member and the aggregate counters;
+ * taking a public tree snapshot is deliberately separate, because copying every member for every token is not.
+ */
+export interface SocietyTreeFold {
+  /** Apply one event in O(1) amortized time. */
+  apply(event: SocietyEvent): void;
+  /** Materialize an immutable view for a UI update, replay result, or terminal snapshot. */
+  snapshot(): SocietyTree;
 }
 
-/** Fold ONE event over a tree (immutable). Exported for incremental UI updates. */
 /** How many recent mesh messages the live tree keeps (the panel shows the tail; the recap uses the run's full log). */
 const MESH_LINE_CAP = 8;
 
-export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): SocietyTree {
-  const nodes = new Map(tree.nodes);
-  let rootId = tree.rootId;
-  let final = tree.final;
-  let startedAt = tree.startedAt;
-  let messages = tree.messages;
-  let unverified = tree.unverified;
+type AgentLocation = { readonly node: MutableNode; readonly agent: MutableAgent };
 
-  const updateAgent = (nodeId: string, agentId: string, fn: (a: SocietyTreeAgent) => SocietyTreeAgent): void => {
-    const node = nodes.get(nodeId);
-    if (node === undefined || !node.agents.some((a) => a.id === agentId)) {
-      return;
-    }
-    nodes.set(nodeId, { ...node, agents: node.agents.map((a) => (a.id === agentId ? fn(a) : a)) });
-  };
+class MutableSocietyTreeFold implements SocietyTreeFold {
+  private readonly nodes = new Map<string, MutableNode>();
+  private readonly agents = new Map<string, AgentLocation>();
+  private readonly unverified = new Map<string, { readonly nodeId: string; readonly reason: string }>();
+  private rootId: string | undefined;
+  private startedAt: number | undefined;
+  private final: string | undefined;
+  private messages: SocietyMeshLine[] = [];
+  private totalAgents = 0;
+  private totalTools = 0;
 
-  switch (event.kind) {
-    case "plan": {
-      const cur = nodes.get(event.nodeId);
-      nodes.set(event.nodeId, makeNode(event.nodeId, event.title, {
-        ...(event.parentId !== undefined ? { parentId: event.parentId } : {}),
-        ...(cur !== undefined ? { status: cur.status, agents: cur.agents, childIds: cur.childIds } : {}),
-      }));
-      if (event.parentId !== undefined) {
-        const parent = nodes.get(event.parentId);
-        if (parent !== undefined && !parent.childIds.includes(event.nodeId)) {
-          nodes.set(event.parentId, { ...parent, childIds: [...parent.childIds, event.nodeId] });
-        }
-      } else if (rootId === undefined) {
-        rootId = event.nodeId;
-        // The society started when its root was planned — stamp it for the live society-total elapsed.
-        if (startedAt === undefined && event.at !== undefined) { startedAt = event.at; }
-      }
-      break;
-    }
-    case "agent.start": {
-      const node = nodes.get(event.nodeId) ?? makeNode(event.nodeId, event.nodeId);
-      if (rootId === undefined) { rootId = event.nodeId; }
-      if (!node.agents.some((a) => a.id === event.agentId)) {
-        nodes.set(event.nodeId, { ...node, agents: [...node.agents, makeAgent(event.agentId, event.label, { ...(event.task !== undefined ? { activity: event.task } : {}), ...(event.at !== undefined ? { startedAt: event.at } : {}) })] });
-      } else {
-        nodes.set(event.nodeId, node);
-      }
-      break;
-    }
-    case "agent.delta":
-      updateAgent(event.nodeId, event.agentId, (a) => ({ ...a, activity: event.text }));
-      break;
-    case "tool":
-      updateAgent(event.nodeId, event.agentId, (a) => ({ ...a, activity: event.name, toolCount: a.toolCount + (event.state === "running" ? 1 : 0) }));
-      break;
-    case "agent.tool":
-      // One member tool call → bump the count and remember WHICH tool (+ whether it succeeded) for the row badge.
-      // `activity` is left to agent.delta/end so live narration and the tool badge stay independent columns.
-      updateAgent(event.nodeId, event.agentId, (a) => ({ ...a, toolCount: a.toolCount + (event.executed === false ? 0 : 1), lastTool: event.toolName, lastToolOk: event.ok }));
-      break;
-    case "agent.end":
-      updateAgent(event.nodeId, event.agentId, (a) => ({ ...a, status: event.ok ? "ok" : "failed", ...(event.summary !== undefined ? { activity: event.summary } : {}), ...(event.at !== undefined ? { endedAt: event.at } : {}) }));
-      break;
-    case "rollup": {
-      const node = nodes.get(event.nodeId);
-      if (node !== undefined) { nodes.set(event.nodeId, { ...node, status: nodeStatusFromAgents(node) }); }
-      break;
-    }
-    case "mesh": {
-      // A member DM to a peer — append to the bounded live tail so the panel can show cooperation happening.
-      const line: SocietyMeshLine = {
-        from: event.from,
-        to: event.to,
-        content: event.content,
-        ...(event.crossNode !== undefined ? { crossNode: event.crossNode } : {}),
-        ...(event.at !== undefined ? { at: event.at } : {}),
+  constructor(initial: SocietyTree = EMPTY_SOCIETY_TREE) {
+    this.rootId = initial.rootId;
+    this.startedAt = initial.startedAt;
+    this.final = initial.final;
+    this.messages = [...(initial.messages ?? [])].slice(-MESH_LINE_CAP);
+    for (const [nodeId, source] of initial.nodes) {
+      const node: MutableNode = {
+        id: source.id,
+        ...(source.parentId !== undefined ? { parentId: source.parentId } : {}),
+        title: source.title,
+        status: source.status,
+        agents: [],
+        childIds: [...source.childIds],
+        childIdsSet: new Set(source.childIds),
+        failedAgents: 0,
       };
-      messages = [...(messages ?? []), line].slice(-MESH_LINE_CAP);
-      break;
-    }
-    case "check": {
-      // The node's latest check decides: a runnable answer it did not run is unverified; a check that ran, or an
-      // answer with nothing runnable, clears the node.
-      const others = (unverified ?? []).filter((entry) => entry.nodeId !== event.nodeId);
-      const notRun = event.verified === false && event.reason !== NOTHING_RUNNABLE_REASON;
-      unverified = notRun ? [...others, { nodeId: event.nodeId, reason: event.reason ?? "not run" }] : others;
-      break;
-    }
-    case "final": {
-      final = event.text;
-      if (rootId !== undefined) {
-        const root = nodes.get(rootId);
-        if (root !== undefined) { nodes.set(rootId, { ...root, status: nodeStatusFromAgents(root) }); }
+      for (const sourceAgent of source.agents) {
+        const agent: MutableAgent = { ...sourceAgent };
+        node.agents.push(agent);
+        this.agents.set(this.agentKey(nodeId, agent.id), { node, agent });
+        this.totalAgents += 1;
+        this.totalTools += agent.toolCount;
+        if (agent.status === "failed") node.failedAgents += 1;
       }
-      break;
+      this.nodes.set(nodeId, node);
+    }
+    for (const entry of initial.unverified ?? []) this.unverified.set(entry.nodeId, { ...entry });
+  }
+
+  private agentKey(nodeId: string, agentId: string): string {
+    return `${nodeId}\u0000${agentId}`;
+  }
+
+  private node(nodeId: string): MutableNode {
+    const current = this.nodes.get(nodeId);
+    if (current !== undefined) return current;
+    const created: MutableNode = {
+      id: nodeId,
+      title: nodeId,
+      status: "running",
+      agents: [],
+      childIds: [],
+      childIdsSet: new Set(),
+      failedAgents: 0,
+    };
+    this.nodes.set(nodeId, created);
+    return created;
+  }
+
+  private updateAgent(nodeId: string, agentId: string, update: (agent: MutableAgent) => void): void {
+    const location = this.agents.get(this.agentKey(nodeId, agentId));
+    if (location === undefined) return;
+    update(location.agent);
+  }
+
+  private setAgentStatus(location: AgentLocation, status: SocietyStatus): void {
+    if (location.agent.status === status) return;
+    if (location.agent.status === "failed") location.node.failedAgents -= 1;
+    if (status === "failed") location.node.failedAgents += 1;
+    location.agent.status = status;
+  }
+
+  apply(event: SocietyEvent): void {
+    switch (event.kind) {
+      case "plan": {
+        const node = this.node(event.nodeId);
+        node.title = event.title;
+        if (event.parentId !== undefined) {
+          node.parentId = event.parentId;
+          const parent = this.nodes.get(event.parentId);
+          if (parent !== undefined && !parent.childIdsSet.has(event.nodeId)) {
+            parent.childIdsSet.add(event.nodeId);
+            parent.childIds.push(event.nodeId);
+          }
+        } else {
+          delete node.parentId;
+          if (this.rootId === undefined) {
+            this.rootId = event.nodeId;
+            if (this.startedAt === undefined && event.at !== undefined) this.startedAt = event.at;
+          }
+        }
+        break;
+      }
+      case "agent.start": {
+        const node = this.node(event.nodeId);
+        if (this.rootId === undefined) this.rootId = event.nodeId;
+        const key = this.agentKey(event.nodeId, event.agentId);
+        const location = this.agents.get(key);
+        if (location === undefined) {
+          const agent: MutableAgent = {
+            id: event.agentId,
+            label: event.label,
+            status: "running",
+            toolCount: 0,
+            ...(event.task !== undefined ? { activity: event.task } : {}),
+            ...(event.at !== undefined ? { startedAt: event.at } : {}),
+          };
+          node.agents.push(agent);
+          this.agents.set(key, { node, agent });
+          this.totalAgents += 1;
+        } else if (location.agent.status === "failed") {
+          // A failed member started again: a retry of its part.
+          this.setAgentStatus(location, "running");
+          location.agent.attempts = (location.agent.attempts ?? 1) + 1;
+        }
+        break;
+      }
+      case "agent.delta":
+        this.updateAgent(event.nodeId, event.agentId, (agent) => { agent.activity = event.text; });
+        break;
+      case "tool":
+        this.updateAgent(event.nodeId, event.agentId, (agent) => {
+          agent.activity = event.name;
+          if (event.state === "running") {
+            agent.toolCount += 1;
+            this.totalTools += 1;
+          }
+        });
+        break;
+      case "agent.tool":
+        this.updateAgent(event.nodeId, event.agentId, (agent) => {
+          if (event.executed !== false) {
+            agent.toolCount += 1;
+            this.totalTools += 1;
+          }
+          agent.lastTool = event.toolName;
+          agent.lastToolOk = event.ok;
+        });
+        break;
+      case "agent.end": {
+        const location = this.agents.get(this.agentKey(event.nodeId, event.agentId));
+        if (location !== undefined) {
+          this.setAgentStatus(location, event.ok ? "ok" : "failed");
+          if (event.summary !== undefined) location.agent.activity = event.summary;
+          if (event.at !== undefined) location.agent.endedAt = event.at;
+        }
+        break;
+      }
+      case "rollup": {
+        const node = this.nodes.get(event.nodeId);
+        if (node !== undefined) node.status = node.failedAgents > 0 ? "failed" : "ok";
+        break;
+      }
+      case "mesh": {
+        this.messages.push({
+          from: event.from,
+          to: event.to,
+          content: event.content,
+          ...(event.crossNode !== undefined ? { crossNode: event.crossNode } : {}),
+          ...(event.at !== undefined ? { at: event.at } : {}),
+        });
+        if (this.messages.length > MESH_LINE_CAP) this.messages.shift();
+        break;
+      }
+      case "check": {
+        this.unverified.delete(event.nodeId);
+        if (event.verified === false && event.reason !== NOTHING_RUNNABLE_REASON) {
+          this.unverified.set(event.nodeId, { nodeId: event.nodeId, reason: event.reason ?? "not run" });
+        }
+        break;
+      }
+      case "final": {
+        this.final = event.text;
+        if (this.rootId !== undefined) {
+          const root = this.nodes.get(this.rootId);
+          if (root !== undefined) root.status = root.failedAgents > 0 ? "failed" : "ok";
+        }
+        break;
+      }
     }
   }
 
-  let totalAgents = 0;
-  let totalTools = 0;
-  for (const n of nodes.values()) {
-    totalAgents += n.agents.length;
-    for (const a of n.agents) { totalTools += a.toolCount; }
+  snapshot(): SocietyTree {
+    const nodes = new Map<string, SocietyTreeNode>();
+    for (const node of this.nodes.values()) {
+      const agents = node.agents.map((agent) => Object.freeze({ ...agent })) as readonly SocietyTreeAgent[];
+      const childIds = Object.freeze([...node.childIds]) as readonly string[];
+      nodes.set(node.id, Object.freeze({
+        id: node.id,
+        title: node.title,
+        status: node.status,
+        agents,
+        childIds,
+        ...(node.parentId !== undefined ? { parentId: node.parentId } : {}),
+      }));
+    }
+    const messages = this.messages.length > 0
+      ? Object.freeze(this.messages.map((line) => Object.freeze({ ...line }))) as readonly SocietyMeshLine[]
+      : undefined;
+    const unverified = this.unverified.size > 0
+      ? Object.freeze([...this.unverified.values()].map((entry) => Object.freeze({ ...entry })))
+      : undefined;
+    return {
+      nodes,
+      totalAgents: this.totalAgents,
+      totalTools: this.totalTools,
+      ...(this.rootId !== undefined ? { rootId: this.rootId } : {}),
+      ...(this.startedAt !== undefined ? { startedAt: this.startedAt } : {}),
+      ...(this.final !== undefined ? { final: this.final } : {}),
+      ...(messages !== undefined ? { messages } : {}),
+      ...(unverified !== undefined ? { unverified } : {}),
+    };
   }
-  return { nodes, totalAgents, totalTools, ...(rootId !== undefined ? { rootId } : {}), ...(startedAt !== undefined ? { startedAt } : {}), ...(final !== undefined ? { final } : {}), ...(messages !== undefined ? { messages } : {}), ...(unverified !== undefined && unverified.length > 0 ? { unverified } : {}) };
 }
 
-/** Fold a whole event log into a tree. */
+export function createSocietyTreeFold(initial: SocietyTree = EMPTY_SOCIETY_TREE): SocietyTreeFold {
+  return new MutableSocietyTreeFold(initial);
+}
+
+const foldBySnapshot = new WeakMap<object, SocietyTreeFold>();
+
+/** Fold ONE event over a tree (immutable). The compatibility API snapshots; live callers use `SocietyTreeFold` directly. */
+export function foldSocietyEvent(tree: SocietyTree, event: SocietyEvent): SocietyTree {
+  // EMPTY_SOCIETY_TREE is shared by every run, so never associate one mutable index with it globally.
+  const fold = tree === EMPTY_SOCIETY_TREE ? createSocietyTreeFold(tree) : (foldBySnapshot.get(tree) ?? createSocietyTreeFold(tree));
+  fold.apply(event);
+  const snapshot = fold.snapshot();
+  foldBySnapshot.set(snapshot, fold);
+  return snapshot;
+}
+
+/** Fold a whole event log into a tree without materializing a snapshot for every event. */
 export function foldSocietyTree(events: readonly SocietyEvent[]): SocietyTree {
-  return events.reduce(foldSocietyEvent, EMPTY_SOCIETY_TREE);
+  if (events.length === 0) return EMPTY_SOCIETY_TREE;
+  const fold = createSocietyTreeFold();
+  for (const event of events) fold.apply(event);
+  return fold.snapshot();
 }
 
 /**
