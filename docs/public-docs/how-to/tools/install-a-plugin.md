@@ -68,7 +68,7 @@ A plugin's only runnable part is an MCP server, which runs as its own process. T
 omega plugins add ./notes-plugin --disabled
 ```
 
-`add` prints what the plugin will run and the variables it reads, then asks. Off a terminal it installs nothing unless you add `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
+`add` prints what the plugin will run and the variables it reads, then asks. If a plugin with the same id is installed, it names the version and the folder that it replaces. Off a terminal it installs nothing unless you add `--yes`. `--disabled` records the plugin without letting it start. The install records a sha256 fingerprint of the plugin's files, `dist/` and `build/` included, and of every installed package under `node_modules` (see Limits).
 
 ### Check the files are the ones you read
 

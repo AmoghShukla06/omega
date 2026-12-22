@@ -416,6 +416,41 @@ describe("omega plugins enable / disable / remove", () => {
     expect(registry.plugins).toHaveLength(1);
     expect(registry.plugins[0]?.version).toBe("1.1.0");
   });
+
+  it("says which installed plugin of the same id it replaces, before it asks and after", async () => {
+    const first = writePlugin();
+    const other = writePlugin({ version: "2.0.0" });
+    const h = harness();
+    const asked: string[] = [];
+    const io: PluginCommandIo = { ...h.io, confirm: async (question) => { asked.push(question); return false; } };
+    await pluginCommand(["add", first, "--yes"], h.io);
+    expect(h.out()).not.toContain("eplace");
+
+    expect(await pluginCommand(["add", other], io)).toBe(1);
+    expect(asked).toEqual([`Replace acme.wordcount@1.0.0 from ${first} with acme.wordcount@2.0.0?`]);
+    expect(h.out()).toContain(`Replaces the installed acme.wordcount@1.0.0 from ${first}`);
+    expect(readPluginRegistry(h.env).plugins[0]?.root).toBe(first);
+
+    expect(await pluginCommand(["add", other, "--yes"], h.io)).toBe(0);
+    expect(h.out()).toContain(`Installed acme.wordcount@2.0.0 in place of 1.0.0 from ${first}`);
+    expect(readPluginRegistry(h.env).plugins).toMatchObject([{ version: "2.0.0", root: other }]);
+  });
+
+  it("names the replaced plugin in --json, also when it installs nothing", async () => {
+    const first = writePlugin();
+    const other = writePlugin({ version: "2.0.0" });
+    const h = harness();
+    await pluginCommand(["add", first, "--yes"], h.io);
+    for (const flags of [["--json"], ["--json", "--yes"]]) {
+      const before = h.out().length;
+      await pluginCommand(["add", other, ...flags], h.io);
+      expect(JSON.parse(h.out().slice(before))).toMatchObject({ installed: flags.length === 2, replaces: { version: "1.0.0", root: first } });
+    }
+    // The same plugin again replaces nothing.
+    const before = h.out().length;
+    await pluginCommand(["add", other, "--yes", "--json"], h.io);
+    expect(JSON.parse(h.out().slice(before))).not.toHaveProperty("replaces");
+  });
 });
 
 describe("omega plugins usage", () => {

@@ -485,7 +485,7 @@ The options and the resolution (`packages/core/src/plugin-registry.ts:74-119`, `
 
 | Command | What it does |
 | --- | --- |
-| `add <dir> [--yes] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. Adding the same id again replaces the record, which is how you approve a change. |
+| `add <dir> [--yes] [--disabled] [--json]` | Validates the manifest, fingerprints the directory, prints what will run and asks. `--yes` skips the question and is required with `--json`; `--disabled` installs it switched off. Adding the same id again replaces the record, which is how you approve a change; `add` names the installed version and folder it replaces. |
 | `list [--json]` | Every installed plugin and whether it can currently start, with the same checks as startup. |
 | `inspect <id> [--json]` | The servers that would start, with resolved commands and the names of their variables, and why any would not. |
 | `verify [<id>] [--json]` | Re-digests the plugins on disk; exits 1 when any has changed or cannot be read. |

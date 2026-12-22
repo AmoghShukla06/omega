@@ -24,7 +24,8 @@ import {
   resolveOmegaPluginMcpServers,
   setOmegaPluginEnabled,
   upsertOmegaPlugin,
-  type InstalledOmegaPlugin
+  type InstalledOmegaPlugin,
+  type OmegaPluginRegistry
 } from "@omega/core";
 
 import {
@@ -399,6 +400,14 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 1;
   }
 
+  const env = io.env ?? process.env;
+  /** The record this install takes the place of; the same files from the same folder are no other plugin. */
+  const replacedIn = (registry: OmegaPluginRegistry): InstalledOmegaPlugin | undefined => registry.plugins.find((entry) =>
+    entry.id === manifest.id && (entry.root !== root || entry.integrity.fingerprint !== integrity.fingerprint));
+  const replacesField = (entry: InstalledOmegaPlugin | undefined): object =>
+    entry === undefined ? {} : { replaces: { version: maskEchoedField(entry.version), root: maskEchoedField(entry.root) } };
+  const installed = replacedIn(readPluginRegistry(env));
+
   // `--json` is a machine surface: it must never block on an interactive prompt, so it requires the
   // same explicit `--yes` an operator gives off a TTY. Refusing is the fail-closed answer.
   if (asJson && !args.includes("--yes")) {
@@ -408,6 +417,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       root: maskEchoedField(root),
       id: maskEchoedField(manifest.id),
       version: manifest.version,
+      ...replacesField(installed),
       errors: ["refusing to install non-interactively without --yes"]
     })}\n`);
     return 1;
@@ -447,23 +457,28 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     if (manifest.unsupportedContributions.length > 0) {
       out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${manifest.unsupportedContributions.join(", ")}\n`);
     }
+    if (installed !== undefined) {
+      out(`\n  Replaces the installed ${installed.id}@${maskEchoedSpan(installed.version)} from ${maskEchoedSpan(installed.root)}\n`);
+    }
     out("\n");
   }
 
   const skipPrompt = args.includes("--yes");
   if (!skipPrompt) {
-    const confirmed = await askConfirm(io, `Install ${manifest.id}@${manifest.version}?`);
+    const confirmed = await askConfirm(io, installed === undefined
+      ? `Install ${manifest.id}@${manifest.version}?`
+      : `Replace ${installed.id}@${maskEchoedSpan(installed.version)} from ${maskEchoedSpan(installed.root)} with ${manifest.id}@${manifest.version}?`);
     if (!confirmed) {
       out("Nothing was installed.\n");
       return 1;
     }
   }
 
-  const env = io.env ?? process.env;
   const now = io.now?.() ?? new Date().toISOString();
   const record = installedPluginRecord({ root, manifest, integrity, enabled: !args.includes("--disabled"), now });
+  let replaced: InstalledOmegaPlugin | undefined;
   try {
-    await updatePluginRegistry(env, (current) => ({ registry: upsertOmegaPlugin(current, record), result: undefined }));
+    replaced = await updatePluginRegistry(env, (current) => ({ registry: upsertOmegaPlugin(current, record), result: replacedIn(current) }));
   } catch (error) {
     out(`${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
     return 1;
@@ -477,6 +492,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       id: manifest.id,
       version: manifest.version,
       root,
+      ...replacesField(replaced),
       registry: pluginRegistryPath(env),
       enabled: record.enabled,
       availability,
@@ -489,7 +505,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     })}\n`);
     return 0;
   }
-  out(`Installed ${manifest.id}@${manifest.version} → ${pluginRegistryPath(env)}\n`);
+  const inPlaceOf = replaced === undefined ? "" : ` in place of ${maskEchoedSpan(replaced.version)} from ${maskEchoedSpan(replaced.root)}`;
+  out(`Installed ${manifest.id}@${manifest.version}${inPlaceOf} → ${pluginRegistryPath(env)}\n`);
   out(`Status: ${describeOmegaPluginAvailability(availability)}\n`);
   if (availability.status === "available") {
     out("Its tools bridge into the next `omega chat` session.\n");
