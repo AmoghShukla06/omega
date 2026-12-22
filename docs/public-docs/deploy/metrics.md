@@ -91,7 +91,7 @@ JSON uses `Content-Type: application/json; charset=utf-8`. Its eight keys are `o
 
 <details><summary>Source</summary>
 
-Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:95-113`; `packages/agent-server/src/serve/mounts/metrics.ts:132-160`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1524-1531`.
+Representation selection and response: `packages/agent-server/src/serve/mounts/metrics.ts:95-113`; `packages/agent-server/src/serve/mounts/metrics.ts:132-160`. JSON headers: `packages/agent-server/src/serve/front-server.ts:192`; `packages/agent-server/src/serve/front-server.ts:1530-1537`.
 
 </details>
 
@@ -658,7 +658,7 @@ A scrape does not prove a particular run finished; use [runtime operations](conn
 
 <details><summary>Source</summary>
 
-Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:119-164`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:493-518`; error envelope: `packages/agent-server/src/serve/front-server.ts:1533-1535`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:194-227`.
+Handler errors: `packages/agent-server/src/serve/mounts/metrics.ts:119-164`; admission errors and preflight: `packages/agent-server/src/serve/front-server.ts:499-524`; error envelope: `packages/agent-server/src/serve/front-server.ts:1539-1541`. Source-inspected cases, not executed for this guide: `packages/agent-server/src/serve/mounts/metrics.test.ts:194-227`.
 
 </details>
 

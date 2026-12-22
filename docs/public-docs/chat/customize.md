@@ -60,7 +60,7 @@ The first two change the display: `plain` turns off rich rendering, and the stat
 
 <details><summary>Source</summary>
 
-The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:312-314`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).
+The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:320-322`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:101-127`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:344-369`).
 
 </details>
 
@@ -277,7 +277,7 @@ The keys, as `/keys` lists them:
 | `⌃K` | delete to end of line |
 | `⌃U` | delete to start of line |
 | `⌃Y` | yank the last ⌃K/⌃U/⌃W cut (survives submit) |
-| `⌃Z · ⌃_` | undo · redo the draft (up to 200 steps) |
+| `⌃⇧Z · ⌃_` | undo · redo the draft (up to 200 steps) |
 | `⌃R` | reverse history search |
 | `⌃V` | paste clipboard (text · image attaches as @file) |
 | `⌃G` | edit draft in $EDITOR |
@@ -286,6 +286,7 @@ The keys, as `/keys` lists them:
 
 | Keys | Anywhere |
 | --- | --- |
+| `⌃Z` | suspend to the shell; `fg` resumes the TUI |
 | `⌃C` | interrupt the turn · clear the draft · exit when idle (press twice) |
 | `⌃P` | command palette |
 | `⌃T` | transcript pager — full tool output · /copy · /raw |

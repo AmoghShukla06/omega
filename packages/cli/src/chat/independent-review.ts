@@ -157,6 +157,8 @@ export interface IndependentReviewRunResult {
 export interface IndependentReviewRunnerRequest {
   readonly scope: string;
   readonly json: boolean;
+  /** Optional workspace-relative review criteria file supplied by `/review --rubric <file>`. */
+  readonly rubric?: string;
 }
 
 /** Surface-facing result. `ok:false` (with `reason`) means no diff was available to review. */

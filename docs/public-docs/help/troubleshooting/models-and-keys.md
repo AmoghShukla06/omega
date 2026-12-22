@@ -109,7 +109,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2989-2995`). The contract check's message is `packages/core/src/agent-contract.ts:1006-1012`.
+`runAgent` infers a provider only for a string with a colon, and only when no `providers` are passed (`packages/core/src/framework.ts:2989-2995`). The contract check's message is `packages/core/src/agent-contract.ts:1007-1013`.
 
 </details>
 

@@ -134,7 +134,7 @@ export const SECTIONS = [
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
         expect: 1,
         says: "ERROR policy.tool_preview_stub $.tools[0]",
-        note: "The release policy fails the scaffold for two reasons, and either one alone exits 1. Its tools are stubs declared in `omega.capabilities.json`, marked `preview` (`packages/core/src/project-capabilities.ts:136`), and the release policy refuses a preview tool with one `policy.tool_preview_stub` error each (`packages/core/src/agent-contract.ts:516`). It also hands off to `human-reviewer`, which no agent implements (`policy.handoff_unresolved`). Stub tools do not fail `omega contract` without `--policy` or with `--policy development`: the same scaffold with its handoff removed exits 0 under both."
+        note: "The release policy fails the scaffold for two reasons, and either one alone exits 1. Its tools are stubs declared in `omega.capabilities.json`, marked `preview` (`packages/core/src/project-capabilities.ts:136`), and the release policy refuses a preview tool with one `policy.tool_preview_stub` error each (`packages/core/src/agent-contract.ts:517`). It also hands off to `human-reviewer`, which no agent implements (`policy.handoff_unresolved`). Stub tools do not fail `omega contract` without `--policy` or with `--policy development`: the same scaffold with its handoff removed exits 0 under both."
       }
     ]
   },

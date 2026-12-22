@@ -76,7 +76,7 @@ Exercise a protected operation with an accepted user, a rejected identity and an
 
 <details><summary>Source</summary>
 
-Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:171-178`; `packages/agent-server/src/serve/front-server.ts:187-190`; `packages/agent-server/src/serve/front-server.ts:995-1000`. Admission order: `packages/agent-server/src/serve/front-server.ts:467-518`; `packages/agent-server/src/serve/front-server.ts:559-560`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
+Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:171-178`; `packages/agent-server/src/serve/front-server.ts:187-190`; `packages/agent-server/src/serve/front-server.ts:1001-1006`. Admission order: `packages/agent-server/src/serve/front-server.ts:473-524`; `packages/agent-server/src/serve/front-server.ts:565-566`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
 
 </details>
 

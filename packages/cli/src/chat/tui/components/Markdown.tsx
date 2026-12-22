@@ -4,6 +4,7 @@ import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
+import { bidiLtrText, bidiVisualText } from "../bidi.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -29,7 +30,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   for (const m of text.matchAll(INLINE_RE)) {
     const i = m.index ?? 0;
     if (i > last) {
-      parts.push(<Text key={parts.length}>{text.slice(last, i)}</Text>);
+      parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last, i))}</Text>);
     }
 
     if (m[1] !== undefined && m[2] !== undefined) {
@@ -41,7 +42,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
         <Text key={parts.length} color={theme.accent} underline>
-          {safeUrl !== null ? osc8Link(label, safeUrl) : label}
+          {safeUrl !== null ? osc8Link(bidiVisualText(label), safeUrl) : bidiVisualText(label)}
         </Text>
       );
       if (url !== label) {
@@ -55,19 +56,19 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
         <Text key={parts.length} color={theme.accentBright}>
-          {m[3]}
+          {bidiLtrText(m[3])}
         </Text>
       );
     } else if (m[4] !== undefined) {
       parts.push(
         <Text key={parts.length} bold>
-          {m[4]}
+          {bidiVisualText(m[4])}
         </Text>
       );
     } else if (m[5] !== undefined) {
       parts.push(
         <Text key={parts.length} italic>
-          {m[5]}
+          {bidiVisualText(m[5])}
         </Text>
       );
     }
@@ -76,7 +77,7 @@ function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   }
 
   if (last < text.length) {
-    parts.push(<Text key={parts.length}>{text.slice(last)}</Text>);
+    parts.push(<Text key={parts.length}>{bidiVisualText(text.slice(last))}</Text>);
   }
 
   // Empty input still needs a child so the row isn't collapsed.
@@ -97,7 +98,7 @@ function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
   }
   const parts: ReactNode[] = segments.map((seg, k) =>
     seg.kind === "math" ? (
-      <Text key={k} color={theme.accentBright}>{seg.value}</Text>
+      <Text key={k} color={theme.accentBright}>{bidiLtrText(seg.value)}</Text>
     ) : (
       <Text key={k}>{renderInline(theme, seg.value)}</Text>
     )

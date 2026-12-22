@@ -20,7 +20,7 @@
       "packages/agent-harness/src/bench/score.ts:46-84": [{ "text": "export async function scoreRun(run: BenchRunResult): Promise<ScoredRun> {", "sha": "9b0d5f35bcbe" }],
       "packages/agent-harness/src/cli.ts:286-303": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "60cb829ef432" }],
       "packages/bench/src/work-agent-evals/metrics.ts:145-190": [{ "text": "// --- metric 4: reliability pass^k -----------------------------------------------------------------", "sha": "7227bae9c5e3" }],
-      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:6136-6200": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
       "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }]
     }
   }

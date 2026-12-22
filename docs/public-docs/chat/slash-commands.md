@@ -294,6 +294,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | --- | --- | --- | --- |
 | `/config` |  | show effective non-secret chat config | instant |
 | `/settings` |  | show effective settings (alias of `/config`) | instant |
+| `/language` | `/lang`, `/locale` | choose the chat language — `/language auto\|en\|es\|fr\|de\|pt-BR\|ja\|zh-CN` | instant |
 | `/debug-config` |  | structured config/debug settings snapshot | instant |
 | `/permissions` | `/allowed-tools` | what Omega may do without asking — sandbox, approvals, and granted tools | instant |
 | `/setup` | `/onboarding`, `/onboard` | first-run setup — check progress, verify, and finish onboarding | instant |
@@ -355,6 +356,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/resume` |  | pick up a past conversation | same name |
 | `/continue` |  | resume cancelled work, or pick a past conversation | alias |
 | `/sessions` |  | browse and resume past conversations — `/sessions live` lists the chats running on this machine | same name |
+| `/manage` |  | browse agents, skills, memory, schedules and sessions in one manager | TUI only |
 | `/stop` | `/cancel` | stop the current response | same name |
 | `/theme` |  | switch theme — `future-agi · midnight-obsidian · tokyo-night · catppuccin-mocha · nord-frost · solarized-light · paper-light · color · dark · auto · light · plain · forge · nebula · matrix · ice` | same name |
 | `/skin` |  | branding skin — `/skin default\|mono\|neon\|paper` | TUI only |
@@ -392,6 +394,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/subscribe` |  | view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL | TUI only |
 | `/migrate` |  | 1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback) | TUI only |
 | `/tools` |  | search across Gateway's 2,000+ tools and active MCP/local tools — `/tools [query]` | same name |
+| `/secret` |  | give the shell one named secret without inheriting your whole environment — `/secret <ENV_VAR>` | TUI only |
 | `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | same name |
 | `/exit` | `/quit`, `/q`, `:q` | leave the chat (also `/quit`) | same name |
 

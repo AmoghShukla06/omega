@@ -47,7 +47,7 @@ Direct authorization uses the admitted principal. Delegated `authorize(method, p
 
 <details><summary>Source</summary>
 
-Callback contracts: `packages/agent-server/src/serve/mounts/types.ts:40-43`; `packages/agent-server/src/serve/mounts/types.ts:82-93`; callback implementation: `packages/agent-server/src/serve/front-server.ts:432-441`; direct dispatch: `packages/agent-server/src/serve/front-server.ts:558-559`. Delegated-policy test source: `packages/agent-server/src/serve/custom-auth.test.ts:210-228`. Cron firing boundary and identity: `packages/agent-server/src/serve/crons.ts:1-13`; `packages/agent-server/src/serve/crons.ts:196-222`. Schedule preset visibility: `packages/agent-server/src/serve/crons.ts:410-415`; `packages/agent-server/src/serve/crons.ts:666-675`; `packages/agent-server/src/serve/crons.ts:701-707`.
+Callback contracts: `packages/agent-server/src/serve/mounts/types.ts:40-43`; `packages/agent-server/src/serve/mounts/types.ts:82-93`; callback implementation: `packages/agent-server/src/serve/front-server.ts:438-447`; direct dispatch: `packages/agent-server/src/serve/front-server.ts:564-565`. Delegated-policy test source: `packages/agent-server/src/serve/custom-auth.test.ts:210-228`. Cron firing boundary and identity: `packages/agent-server/src/serve/crons.ts:1-13`; `packages/agent-server/src/serve/crons.ts:196-222`. Schedule preset visibility: `packages/agent-server/src/serve/crons.ts:410-415`; `packages/agent-server/src/serve/crons.ts:666-675`; `packages/agent-server/src/serve/crons.ts:701-707`.
 
 </details>
 

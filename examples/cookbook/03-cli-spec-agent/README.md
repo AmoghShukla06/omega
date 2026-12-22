@@ -92,7 +92,7 @@ The `sandbox` block is there for the release policy, which accepts only `local` 
 
 <details><summary>Source</summary>
 
-The built-in policies and their sandbox modes: `packages/core/src/agent-contract.ts:282` (release) and `packages/core/src/agent-contract.ts:286-296` (enterprise). The sandbox check: `packages/core/src/agent-contract.ts:545-552`. The empty-tools warning: `packages/core/src/agent-contract.ts:423`.
+The built-in policies and their sandbox modes: `packages/core/src/agent-contract.ts:283` (release) and `packages/core/src/agent-contract.ts:287-297` (enterprise). The sandbox check: `packages/core/src/agent-contract.ts:546-553`. The empty-tools warning: `packages/core/src/agent-contract.ts:424`.
 
 </details>
 
@@ -260,7 +260,7 @@ export function scaffoldProject({ name = "support-desk" } = {}) {
 
 <details><summary>Source</summary>
 
-Declared tools become stubs marked `preview: true` (`packages/core/src/project-capabilities.ts:117-138`) whose result is `status: "stubbed"` with `replaceBeforeProduction: true` (`packages/core/src/project-capabilities.ts:140-149`). The policy refuses a preview tool (`packages/core/src/agent-contract.ts:516-517`) and an unresolved handoff (`packages/core/src/agent-contract.ts:531`).
+Declared tools become stubs marked `preview: true` (`packages/core/src/project-capabilities.ts:117-138`) whose result is `status: "stubbed"` with `replaceBeforeProduction: true` (`packages/core/src/project-capabilities.ts:140-149`). The policy refuses a preview tool (`packages/core/src/agent-contract.ts:517-518`) and an unresolved handoff (`packages/core/src/agent-contract.ts:532`).
 
 </details>
 

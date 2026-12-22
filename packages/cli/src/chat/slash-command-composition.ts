@@ -49,6 +49,7 @@ import { runFeaturesCommand } from "../features/feature-slash.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
 import type { ChatSurfaceCommand } from "./command-palette.js";
+import { resolveChatLocale } from "./locale.js";
 import { createWorkflowRouteSlashCommand } from "./workflow-route-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -63,6 +64,7 @@ import { createCostSlashCommand } from "./cost-surface.js";
 import { createWorkflowModeSlashCommands } from "./workflow-mode-surface.js";
 import { createLocalWorkflowSlashCommands } from "./local-workflow-surface.js";
 import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js";
+import type { IndependentReviewRunner } from "./independent-review.js";
 import { createEvalSlashCommands } from "./eval-surface.js";
 import { createForgeSlashCommands, forgeToolInventoryRows } from "./forge-surface.js";
 import { createTourSlashCommands } from "./tour-surface.js";
@@ -108,6 +110,7 @@ import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js"
 import type { OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import { createOrchestrationScriptSlashCommands } from "./orchestration-script-slash.js";
 import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
+import { createClaimsSlashCommand } from "./claims-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
@@ -122,6 +125,7 @@ import {
   resolveMemoryStorePath
 } from "./agent-runtime.js";
 import { countTurns, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle } from "./session-controls.js";
+import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
 import { resolveNewChatResetTarget, type NewChatResetTarget } from "./new-chat-reset-target.js";
@@ -168,7 +172,7 @@ import type { ChatPendingBackgroundMerge } from "./background-merge-receipt.js";
 import { createChatMcpClient, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { inspectSetupStoredCredentials } from "./setup-credentials.js";
-import { createChatSlashRuntime, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
+import { createChatSlashRuntime, savedWorkflowTokenReserved, type ChatSlashRuntime, type ChatSlashRuntimeContext } from "./slash-command-runtime.js";
 import type { ChatBuiltinSlashCommandRegistrationInput } from "./slash-command-registration.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { contentToText, valueAfter, writeOut } from "./utils.js";
@@ -359,11 +363,16 @@ export interface ChatSlashCompositionInput {
    * /run family) forward it so the stop actually stops them. Absent (line mode) ⇒ not cancellable.
    */
   readonly getSignal?: () => AbortSignal | undefined;
+  /** Live output sink used by `/task <id> --follow` on the interactive TUI. */
+  readonly onBackgroundTaskFollowOutput?: (text: string) => void;
   /**
    * The session spend accumulator `/cost` and the session budgets read. An automatic fold adds its
    * helper call's usage here. Absent: the helper usage appears in the fold receipt only.
    */
   readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "add"> | undefined;
+  /** Fresh-context reviewer used by `/review --independent`, when the live surface can spawn one. */
+  readonly independentReviewer?: IndependentReviewRunner;
+  readonly getGatewayMonthlyQuota?: () => import("../gateway-auth-store.js").GatewayMonthlyQuota | undefined;
 }
 
 export function createChatSlashComposition(
@@ -388,6 +397,7 @@ export function createChatSlashComposition(
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
+  const chatSubagents = [...chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env })];
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
@@ -450,9 +460,10 @@ export function createChatSlashComposition(
     getCost: () => input.sessionCost,
     getSentinel: () => input.sentinel.status,
     getBackgroundTasks: () => input.backgroundTasks,
+    ...(input.getGatewayMonthlyQuota !== undefined ? { getGatewayMonthlyQuota: input.getGatewayMonthlyQuota } : {}),
     ...(input.getSocietyLanes !== undefined ? { getSocietyLanes: input.getSocietyLanes } : {}),
-    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot) : "injected",
-    getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot) : "injected",
+    getMemoryStore: () => io.memory === undefined ? resolveMemoryStorePath(input.args, input.workspaceRoot, input.io.env ?? process.env) : "injected",
+    getSessionStore: () => io.sessionStore === undefined ? resolveSessionStorePath(input.args, input.workspaceRoot, input.io.env ?? process.env) : "injected",
     getLastRunId: () => input.getLastRunOutput()?.id,
     getLastTraceEvents: () => input.getLastTraceSink()?.events.length ?? 0,
     getLastCognitionClass: input.getLastCognitionClass,
@@ -478,7 +489,7 @@ export function createChatSlashComposition(
     ...(input.getMcpDiagnostics !== undefined ? { getMcpDiagnostics: input.getMcpDiagnostics } : {}),
     ...(input.getMcpSmartRouting !== undefined ? { getMcpSmartRouting: input.getMcpSmartRouting } : {}),
     createMcpClient: (server) => io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env),
-    subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    subagents: chatSubagents,
     learningEnabled: input.learningEnabled,
     rsiEnabled: input.rsiEnabled,
     forgeEnabled: input.forgeEnabled, ...(input.learnedSkillRows !== undefined ? { learnedSkillRows: input.learnedSkillRows } : {}),
@@ -758,7 +769,8 @@ export function createChatSlashComposition(
   const promptWorkflowSlashCommands = createPromptWorkflowSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.independentReviewer !== undefined ? { independentReviewer: input.independentReviewer } : {})
   });
   const evalSlashCommands = createEvalSlashCommands<ChatSlashContext>({
     io: io,
@@ -884,6 +896,7 @@ export function createChatSlashComposition(
     projectId: input.projectId,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
+    getLocale: () => resolveChatLocale(input.operatorState.locale, io.env ?? process.env),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const agentControlSlashCommand = createAgentControlSlashCommand<ChatSlashContext>({
@@ -893,7 +906,8 @@ export function createChatSlashComposition(
     currentAgentId: input.getAgent().spec.id,
     model: input.getModel(),
     state: input.operatorState,
-    subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    subagents: chatSubagents,
+    workspaceRoot: input.workspaceRoot,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const processSlashCommand = createProcessSlashCommand<ChatSlashContext>({
@@ -1200,7 +1214,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    subagents: chatSubagents,
     mainAgentId: CHAT_AGENT_ID, ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
     tools: input.tools,
     mcpToolNames: input.mcpToolNames,
@@ -1230,7 +1244,7 @@ export function createChatSlashComposition(
   });
   const backgroundLaneSlashCommands = createBackgroundLaneSlashCommands<ChatSlashContext>({
     io: io, workspaceRoot: input.workspaceRoot,
-    json: input.json, subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
+    json: input.json, subagents: chatSubagents,
     getBackgroundTasks: () => input.backgroundTasks,
     waitForRunningBackgroundTasks: input.backgroundRuntime.waitForRunningBackgroundTasks,
     startBackgroundTask: input.backgroundRuntime.startBackgroundTask,
@@ -1240,6 +1254,9 @@ export function createChatSlashComposition(
     ...(input.backgroundRuntime.continueBackgroundTask !== undefined
       ? { continueBackgroundTask: input.backgroundRuntime.continueBackgroundTask }
       : {}),
+    followBackgroundTask: input.backgroundRuntime.followBackgroundTask,
+    ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
+    ...(input.onBackgroundTaskFollowOutput !== undefined ? { onFollowOutput: input.onBackgroundTaskFollowOutput } : {}),
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
       if ("prompt" in routed) {
@@ -1389,6 +1406,13 @@ export function createChatSlashComposition(
       json: input.json,
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
+    build: {
+      sandbox: input.mentionSandbox,
+      io,
+      json: input.json,
+      getModel: input.getModel,
+      ...(input.promptIo.confirm !== undefined ? { confirm: input.promptIo.confirm } : {})
+    },
     home: {
       io: io,
       json: input.json,
@@ -1445,6 +1469,10 @@ export function createChatSlashComposition(
       ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
     scheduleWorkspaceRoot: input.workspaceRoot,
+    isReservedWorkflowCommand: (command) => {
+      if (runtime === undefined) return false;
+      return savedWorkflowTokenReserved(runtime.registry, command);
+    },
     projectInstructions: {
       io: io,
       json: input.json,
@@ -1902,6 +1930,7 @@ export function createChatSlashComposition(
         const vtStats = input.verifyTree?.getStats();
         const tdbStatus = input.trajectDb?.getStatus();
         const lmTelemetry = input.livingMemory?.telemetry();
+        const monthlyQuota = input.getGatewayMonthlyQuota?.();
         const smartRouting = input.getMcpSmartRouting?.();
         return {
           sessionId: liveSessionId(),
@@ -1910,6 +1939,7 @@ export function createChatSlashComposition(
           provider: liveRouteProvider(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
+          stateDirectory: resolveChatStateDirectory(input.workspaceRoot, input.io.env ?? process.env, input.config.stateDir),
           turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn
           cost: input.sessionCost,
           operator: operatorSnapshot(input.operatorState),
@@ -1934,11 +1964,18 @@ export function createChatSlashComposition(
             };
           })() : {}),
           ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
+          ...(monthlyQuota !== undefined ? { monthlyQuota } : {}),
           ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
         };
       },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    },
+    state: {
+      io,
+      json: input.json,
+      workspaceRoot: input.workspaceRoot,
+      ...(input.config.stateDir !== undefined ? { configuredStateDir: input.config.stateDir } : {})
     },
     sessions: sessionsSlashCommand,
     configSafety: configSafetySlashCommands,
@@ -2050,6 +2087,7 @@ export function createChatSlashComposition(
         getRuns: () => input.getOrchestrationRuns?.()
       })
     ],
+    claims: createClaimsSlashCommand<ChatSlashContext>({ io, json: input.json, workspaceRoot: input.workspaceRoot }),
     taskTree: taskTreeSlashCommand,
     process: processSlashCommand,
     feedback: feedbackSlashCommand,

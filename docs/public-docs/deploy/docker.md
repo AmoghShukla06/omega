@@ -631,9 +631,9 @@ Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config'
 
 > [!WARNING]
 > **Limits.**
-> - CI builds and runs the CLI image; it does not build the multinode or compose images.
+> - Docker CI builds and smoke-starts the six-image Compose stack and the multinode reference image. The multinode image is built from source and is not published.
 > - The image is a CLI. Its `omega serve` serves a Studio project, not the Omega runtime API. [Self-hosting](self-hosting.md)
-> - Prebuilt release images (`omega-server`, `omega-studio`, `omega-cli`, `omega-sandbox`, `omega-computer`) are published on GitHub Container Registry (`ghcr.io/future-agi/omega-*`) for release tags; the multinode example image is built from source.
+> - Prebuilt release images (`omega-server`, `omega-studio`, `omega-cli`, `omega-sandbox`, `omega-computer`) are published on GitHub Container Registry (`ghcr.io/future-agi/omega-*`) for release tags.
 
 ## Related
 

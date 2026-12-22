@@ -264,7 +264,7 @@ The labels are joined with ` · `, for example `Slack retry 2 · ran once · 1 d
 
 <details><summary>Source</summary>
 
-Note: `packages/studio-ui/src/story/HeldNote.tsx:16-28` (`HeldNote`), `packages/studio-ui/src/story/HeldNote.tsx:11-14` (`heldReleasedAt`). Metadata written: `packages/agent-server/src/serve/mounts/channels-slack.ts:114-126` (`startRun`). Held on the first attempt only: `packages/agent-server/src/channels/slack-handler.ts:1117-1140` (`startRun`). Other starts drop it: `packages/studio/src/threads/run-start.ts:129-132`. Delivery words: `packages/studio-ui/src/story/channel-role.ts` (`deliveryWords`, `channelRoleWords`), turn line `packages/studio-ui/src/story/HeldNote.tsx`. Delivery recorded: `packages/agent-server/src/channels/slack-handler.ts` (`events`, `startRun`) and `packages/agent-server/src/serve/mounts/channel-inbox.ts` (`recordDuplicate`).
+Note: `packages/studio-ui/src/story/HeldNote.tsx:16-28` (`HeldNote`), `packages/studio-ui/src/story/HeldNote.tsx:11-14` (`heldReleasedAt`). Metadata written: `packages/agent-server/src/serve/mounts/channels-slack.ts:114-126` (`startRun`). Held on the first attempt only: `packages/agent-server/src/channels/slack-handler.ts:1134-1157` (`startRun`). Other starts drop it: `packages/studio/src/threads/run-start.ts:129-132`. Delivery words: `packages/studio-ui/src/story/channel-role.ts` (`deliveryWords`, `channelRoleWords`), turn line `packages/studio-ui/src/story/HeldNote.tsx`. Delivery recorded: `packages/agent-server/src/channels/slack-handler.ts` (`events`, `startRun`) and `packages/agent-server/src/serve/mounts/channel-inbox.ts` (`recordDuplicate`).
 
 </details>
 

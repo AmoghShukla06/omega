@@ -43,6 +43,10 @@
       "group": "Model endpoints",
       "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:192`)."
     },
+    "OMEGA_MODEL_BASE_URLS": {
+      "group": "Model endpoints",
+      "description": "Comma-separated OpenAI-compatible endpoint URLs for `omega worker --provider chat-completions`; concurrent calls are load-balanced across endpoints and failed endpoints are cooled down. Repeat `--base-url` is the equivalent CLI form."
+    },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
       "description": "Model id that `--provider chat-completions`, the `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories use when `--model` is not passed."
@@ -625,7 +629,7 @@
     },
     "OMEGA_SERVER_URL": {
       "group": "Integrations",
-      "description": "Omega server that `omega account` signs in to when `--server` and `--url` are not passed. The default is `http://127.0.0.1:8796`. With `OMEGA_ACCOUNT_TOKEN` it is also required, to bind the token to its server (`packages/cli/src/account-command.ts:61`, `:97`, `packages/cli/src/account/session-store.ts:232-233`)."
+      "description": "Omega server that `omega account` signs in to when `--server` and `--url` are not passed. The default is `http://127.0.0.1:8796`. With `OMEGA_ACCOUNT_TOKEN` it is also required, to bind the token to its server (`packages/cli/src/account-command.ts:62`, `:98`, `packages/cli/src/account/session-store.ts:232-233`)."
     },
     "OMEGA_PAIR_URL_BASE": {
       "group": "Integrations",
@@ -2021,7 +2025,7 @@
     },
     "OMEGA_CHAT_MEMORY_PROFILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Selects the chat recall profile when the caller supplies neither a memory policy nor a profile: `conversational-fixed50` reranks a pool of up to 50 records deterministically, and `conversational-model100` enables model selection from up to 100. An unset or unrecognized value selects `off`, which keeps ordinary chat memory enabled (`packages/cli/src/chat/agent-runtime.ts:846`, `packages/cli/src/chat/agent-runtime.ts:982-984`)."
+      "description": "Selects the chat recall profile when the caller supplies neither a memory policy nor a profile: `conversational-fixed50` reranks a pool of up to 50 records deterministically, and `conversational-model100` enables model selection from up to 100. An unset or unrecognized value selects `off`, which keeps ordinary chat memory enabled (`packages/cli/src/chat/agent-runtime.ts:855`, `packages/cli/src/chat/agent-runtime.ts:991-993`)."
     },
     "OMEGA_CONTROL_PLANE_TOKEN": {
       "group": "Stores and paths",

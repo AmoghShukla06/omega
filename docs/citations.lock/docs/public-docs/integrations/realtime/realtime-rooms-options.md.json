@@ -85,7 +85,7 @@
       "packages/core/src/realtime.ts:5091-5116": [{ "text": "function realtimeTurnSignalFromDataChannelCommand(command: RealtimeDataChannelCommand): RealtimeTurnSignal {", "sha": "8575a9ac9bce" }],
       "packages/core/src/realtime.ts:5184-5221": [{ "text": "function summarizePart(part: ContentPart): JsonObject {", "sha": "a049165602f0" }],
       "packages/core/src/realtime.ts:68-73": [{ "text": "export interface BinaryContentPartOptions {", "sha": "48e3d6e907fe" }],
-      "packages/core/src/runtime.ts:9998-10036": [{ "text": "const message = messages[index]!;", "sha": "168161a9aa61" }],
+      "packages/core/src/runtime.ts:10000-10038": [{ "text": "const message = messages[index]!;", "sha": "168161a9aa61" }],
       "packages/core/src/secrets.ts:254": [{ "text": "const resolvedAt = options.resolvedAt ?? nowIso();", "sha": "ecc7bb0684be" }],
       "packages/core/src/secrets.ts:254-255": [{ "text": "const resolvedAt = options.resolvedAt ?? nowIso();", "sha": "695c7ecafef8" }],
       "packages/core/src/secrets.ts:301": [{ "text": "const evaluatedAt = options.evaluatedAt ?? nowIso();", "sha": "e6fbcda407e6" }, { "text": "const evaluatedAt = options.evaluatedAt ?? nowIso();", "sha": "e6fbcda407e6" }],

@@ -8,7 +8,7 @@ import {
   formatBackgroundTasks,
   type ChatBackgroundTask
 } from "./background-tasks.js";
-import type { ChatBackgroundContinueRequest, ChatBackgroundContinueResult } from "./background-runtime.js";
+import type { ChatBackgroundContinueRequest, ChatBackgroundContinueResult, ChatBackgroundFollowResult } from "./background-runtime.js";
 import { backgroundMergeWorkspaceNote, formatBackgroundMergeOutsideLines } from "./background-worktree-base.js";
 import { CHAT_SUBAGENTS, CHAT_TEAM_COMMAND_REFERENCE, type ChatSubAgentDescriptor } from "./subagents.js";
 import type { ChatCommandIo } from "./types.js";
@@ -61,6 +61,9 @@ export interface BackgroundLaneSlashCommandsInput {
    * answers: `not_found` for an unknown id, otherwise `background_runtime_not_ready`.
    */
   readonly continueBackgroundTask?: (request: ChatBackgroundContinueRequest) => Promise<ChatBackgroundContinueResult>;
+  readonly followBackgroundTask?: (id: string, onOutput: (text: string) => void, signal?: AbortSignal) => Promise<ChatBackgroundFollowResult>;
+  readonly getSignal?: () => AbortSignal | undefined;
+  readonly onFollowOutput?: (text: string) => void;
 }
 
 export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlashContext>(
@@ -142,13 +145,33 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
     },
     {
       name: "/task",
-      summary: "show one background artifact \u2014 /task <id>",
+      summary: "show or follow one background lane — /task <id> [--follow]",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
-        const parsed = parseOneIdBackgroundArgs(input, line, "/task");
+        const parsed = parseTaskArgs(input, line, "/task");
         if (!parsed.ok) {
           writeOut(input.io, formatBackgroundLaneCommandError(line, parsed, commandUsage("/task")));
+          return;
+        }
+        if (parsed.follow) {
+          const emit = (text: string): void => {
+            if (input.onFollowOutput !== undefined) input.onFollowOutput(text);
+            else writeOut(input.io, text);
+          };
+          if (input.followBackgroundTask === undefined) {
+            emit(parsed.json ? `${JSON.stringify({ followTask: { protocol: BACKGROUND_LANE_PROTOCOL, ok: false, id: parsed.id, reason: "background_runtime_not_ready" } })}\n` : `\n  Live follow is unavailable for ${parsed.id}.\n`);
+            return;
+          }
+          // A sink that shows each call as its own row (the TUI) gets whole lines, not one row per token.
+          const lines = input.onFollowOutput === undefined ? undefined : createFollowLineBuffer(input.onFollowOutput);
+          let result: ChatBackgroundFollowResult;
+          try {
+            result = await input.followBackgroundTask(parsed.id, lines?.push ?? emit, input.getSignal?.());
+          } finally {
+            lines?.end();
+          }
+          emit(formatBackgroundFollowResult(result, parsed.json));
           return;
         }
         await input.waitForRunningBackgroundTasks(1000);
@@ -193,6 +216,47 @@ export function createBackgroundLaneSlashCommands<Ctx extends BackgroundLaneSlas
 export type BackgroundContinueReceiptResult =
   | ChatBackgroundContinueResult
   | { readonly ok: false; readonly id: string; readonly reason: "background_runtime_not_ready"; readonly status?: ChatBackgroundTask["status"] };
+
+/**
+ * Joins a lane's streamed deltas into whole lines: complete lines go out as soon as their newline
+ * arrives, a partial line after `flushMs` without one, and whatever is left on `end`. Whitespace is
+ * kept, so the spaces and newlines between deltas survive.
+ */
+export function createFollowLineBuffer(
+  sink: (text: string) => void,
+  flushMs = 250
+): { readonly push: (text: string) => void; readonly end: () => void } {
+  let pending = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const send = (text: string): void => {
+    if (text.trim().length > 0) sink(text);
+  };
+  const end = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    const rest = pending;
+    pending = "";
+    send(rest);
+  };
+  return {
+    push: (text) => {
+      pending += text;
+      const cut = pending.lastIndexOf("\n");
+      if (cut >= 0) {
+        send(pending.slice(0, cut));
+        pending = pending.slice(cut + 1);
+      }
+      if (pending.length === 0) {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+      } else if (timer === undefined) {
+        timer = setTimeout(end, flushMs);
+        timer.unref?.();
+      }
+    },
+    end
+  };
+}
 
 function continueTaskSlashCommand<Ctx extends BackgroundLaneSlashContext>(
   input: Pick<BackgroundLaneSlashCommandsInput, "io" | "json" | "getBackgroundTasks" | "continueBackgroundTask">
@@ -354,6 +418,10 @@ type ParsedBackgroundIdArgs =
   | { readonly ok: true; readonly json: boolean; readonly id: string }
   | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
 
+type ParsedTaskArgs =
+  | { readonly ok: true; readonly json: boolean; readonly id: string; readonly follow: boolean }
+  | Extract<ParsedBackgroundCommandArgs, { readonly ok: false }>;
+
 function parseBackgroundStartArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json" | "subagents">,
   line: string,
@@ -398,6 +466,26 @@ function parseJsonOnlyBackgroundArgs(
   };
 }
 
+function parseTaskArgs(
+  input: Pick<BackgroundLaneSlashCommandsInput, "json">,
+  line: string,
+  command: string
+): ParsedTaskArgs {
+  const args = commandArgs(line, command);
+  const json = input.json || args.includes("--json");
+  const follow = args.includes("--follow");
+  const bodyArgs = args.filter((arg) => arg !== "--json" && arg !== "--follow");
+  if (bodyArgs.length === 1) return { ok: true, json, id: bodyArgs[0]!, follow };
+  return {
+    ok: false,
+    json,
+    token: command,
+    reason: bodyArgs.length === 0 ? "missing-arguments" : "unexpected-arguments",
+    args: args.join(" "),
+    detail: bodyArgs.length === 0 ? "missing background task id" : "expected one background task id, with optional --follow"
+  };
+}
+
 function parseOneIdBackgroundArgs(
   input: Pick<BackgroundLaneSlashCommandsInput, "json">,
   line: string,
@@ -427,6 +515,15 @@ function parseOneIdBackgroundArgs(
     args: args.join(" "),
     detail: `expected exactly one background task id`
   };
+}
+
+function formatBackgroundFollowResult(result: ChatBackgroundFollowResult, json: boolean): string {
+  if (json) {
+    return `${JSON.stringify({ followTask: result })}\n`;
+  }
+  if (result.ok) return `\n  ✓ background task ${result.id} stopped following (${result.status}).\n`;
+  if (result.reason === "stopped") return `\n  stopped following ${result.id}; the lane is still running.\n`;
+  return `\n  Cannot follow ${result.id}: ${result.reason}.\n`;
 }
 
 function commandArgs(line: string, command: string): readonly string[] {
@@ -489,9 +586,9 @@ function commandUsage(
     case "/task":
       return {
         token,
-        usage: "/task <id> [--json]",
+        usage: "/task <id> [--follow] [--json]",
         valid: ["/task <id>", "/task <id> --json"],
-        examples: ["/task bg-1 --json"],
+        examples: ["/task bg-1 --follow"],
         safeNextCommands: ["/tasks --json"]
       };
     case "/resume-task":

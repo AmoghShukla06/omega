@@ -441,7 +441,7 @@ A crontab line for it; the line itself is not run by CI, the recipe's test runs 
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/durable-task-command.ts:156-198`, `packages/cli/src/durable-task-command.ts:258-294`. Queued runs carry the due state: `packages/core/src/runs.ts:2180-2199`.
+The commands: `packages/cli/src/durable-task-command.ts:156-198`, `packages/cli/src/durable-task-command.ts:258-294`. Queued runs carry the due state: `packages/core/src/runs.ts:2192-2211`.
 
 </details>
 
@@ -471,7 +471,7 @@ So every check within one period names the same epoch. `DurableRunDueTaskSchedul
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:1141-1248`, `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1724-1769`.
+`packages/core/src/durable-task.ts:1141-1248`, `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1736-1781`.
 
 </details>
 
@@ -622,7 +622,7 @@ The queue's operations and their laws: `packages/core/src/harness-os/process-que
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/process-queue/queue.ts:446-479`, `packages/core/src/harness-os/process-queue/queue.ts:621-653`.
+`packages/core/src/runs.ts:1301-1323`, `packages/core/src/runs.ts:489-503`, `packages/core/src/runs.ts:1736-1781`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:151-181`, `packages/core/src/harness-os/process-queue/queue.ts:446-479`, `packages/core/src/harness-os/process-queue/queue.ts:621-653`.
 
 </details>
 

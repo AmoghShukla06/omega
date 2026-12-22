@@ -71,7 +71,7 @@ A kind or an event with `error` or `failed` as a part of the kind name, a truthy
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2459`. The error test: `packages/cli/src/trace-command.ts:612-614`.
+`packages/core/src/types.ts:2479`. The error test: `packages/cli/src/trace-command.ts:612-614`.
 
 </details>
 

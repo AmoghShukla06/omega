@@ -74,7 +74,7 @@ const CITES = [
   ["bot", "the refused slash command is asserted", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:83-85", "const refusal = "],
   ["bot", "memory kept in each user's own directory", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:107-116", "const dirs = Object.keys(restarted.userMemory)"],
   ["bot", "The failed connection", "packages/cli/src/gateway/gateway-command.ts:167-172", "const connected = await poller.start();"],
-  ["cookbook", "The memory file's path", "packages/cli/src/chat/agent-runtime.ts:1036", "return path.join(workspaceRoot, \".omega\", \"chat-memory.json\");"],
+  ["cookbook", "The memory file's path", "packages/cli/src/chat/agent-runtime.ts:1036", "return path.join(resolveChatStateDirectory(workspaceRoot, env), \"chat-memory.json\");"],
   ["cookbook", "with its notice", "packages/cli/src/chat/backend-resolution.ts:380-393", "const houseFallback = "],
   ["cookbook", "merged into `--allow`", "packages/cli/src/gateway/gateway-config.ts:38", "const allowed = new Set<string>("],
   ["cookbook", "`getMe`, then the poll loop", "packages/gateway/src/adapters/telegram.ts:388-399", "async start(): Promise<boolean> {"],
@@ -146,7 +146,7 @@ const CITES = [
   ["gateway", "the no-streamed-message branch", "packages/gateway/src/delivery.ts:148-150", "for (let index = 0; index < chunks.length; index += 1) {"],
   ["gateway", "The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks`", "packages/agent-server/src/serve/mounts/channel-send.ts:397", "export async function sendReplyChunks("],
   ["gateway", "which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice", "packages/agent-server/src/serve/mounts/channel-send.ts:449-502", "const attempt = async (file: OutboundFile"],
-  ["gateway", "passes the Slack adapter's `sendFile` at", "packages/agent-server/src/channels/slack-handler.ts:912-914", "await sendReplyChunks({"],
+  ["gateway", "passes the Slack adapter's `sendFile` at", "packages/agent-server/src/channels/slack-handler.ts:929-931", "await sendReplyChunks({"],
   ["gateway", "`@omega/agent-server` exports it at", "packages/agent-server/src/index.ts:46-57", "export {\ncreateSlackChannelHandler,"],
   ["gateway", "the `omega serve` Slack channel is built on it", "packages/agent-server/src/serve/mounts/channels-slack.ts:203-205", "handler = createSlackChannelHandler({"],
   ["gateway", "The Teams adapter's `sendFile` calls `fileRefusal` at", "packages/gateway/src/adapters/teams.ts:288-291", "const refused = fileRefusal(file);"],
@@ -158,7 +158,7 @@ const CITES = [
 const STALE = {
   bot: "gateway-command.ts:76 gateway-command.ts:84-97 gateway-sessions.ts:27-37 gateway-turn-policy.ts:19-32 telegram.ts:269-274 gateway-command.ts:125-130 gateway-config.ts:62-68 gateway-command.ts:133-141 gateway-sessions.ts:4-14 gateway-sessions.ts:40-47 gateway-sessions.ts:96-122 gateway-turn-policy.ts:122-129 chat-turn.ts:84-87 runner.ts:20-21 gateway-config.ts:34-50 gateway-command.ts:47-75 gateway-command.ts:82-103 gateway-turn-policy.ts:52-74 gateway-turn-policy.ts:78-91 gateway-turn-policy.ts:93-95 gateway-sessions.ts:77-79 agent-runtime.ts:890-905 index.test.mjs:77-80 index.test.mjs:94-107 gateway-command.ts:123-128 backend-resolution.ts:278-290 vertex-backend.ts:69-99 gateway-command.ts:115-123 telegram.ts:348-350 gateway-command.ts:53-59".split(" "),
   cookbook: "gateway-command.ts:125-131 fake-telegram-bot-api.mjs:6-7 gateway-command.ts:89-97 chat-turn.ts:10-12 gateway-sessions.ts:32-33 gateway-turn-policy.ts:19-22 chat-turn.ts:47-55 gateway-sessions.ts:27-37 gateway-sessions.ts:65-88 gateway-command.ts:82-95 gateway-turn-policy.ts:52-91 agent-runtime.ts:890-905 gateway-sessions.ts:76-79 gateway-command.ts:101-102 gateway-turn-policy.ts:93-95 gateway-turn-policy.ts:30-34 gateway-command.ts:46-58 gateway-command.ts:67-74 gateway-command.ts:87-88 gateway-command.ts:117-122 index.test.mjs:99-116 gateway-sessions.ts:12-13 telegram.ts:277 backend-resolution.ts:278-290 telegram.ts:367-399 gateway-sessions.ts:33-34 gateway-command.ts:53-59".split(" "),
-  gateway: "delivery.ts:121-151 delivery.ts:75-76 delivery.ts:146-151 runner.ts:192-200 types.ts:9-40 pairing.ts:126-130 pairing.ts:41-52 runner.ts:105-117 gateway-manage.ts:153 runner.ts:163-182 framework.ts:7464-7467 fs-stores.ts:114-145 fs-stores.ts:6-10 runner.ts:119-129 pairing.ts:118-124 pairing.ts:42-52 runner.ts:139-142 delivery.ts:90-93 channel-send.ts:325-336 teams.ts:287-291".split(" "),
+  gateway: "delivery.ts:121-151 delivery.ts:75-76 delivery.ts:146-151 runner.ts:192-200 types.ts:9-40 pairing.ts:126-130 pairing.ts:41-52 runner.ts:105-117 gateway-manage.ts:153 runner.ts:163-182 framework.ts:7464-7467 fs-stores.ts:114-145 fs-stores.ts:6-10 runner.ts:119-129 pairing.ts:118-124 pairing.ts:42-52 runner.ts:139-142 delivery.ts:90-93 channel-send.ts:325-336 teams.ts:287-291 slack-handler.ts:912-914".split(" "),
 };
 
 /** The text of the sentence that `at` falls in: up to the first full stop followed by a new sentence. */

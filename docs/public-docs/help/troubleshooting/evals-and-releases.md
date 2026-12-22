@@ -261,7 +261,7 @@ Reasons:
 
 <details><summary>Source</summary>
 
-The check (`packages/core/src/agent-contract.ts:1017-1034`), the refusal (`packages/core/src/agent-contract.ts:482`), and where the CLI reads `omega.capabilities.json` (`packages/cli/src/contract-registries.ts:143-156`).
+The check (`packages/core/src/agent-contract.ts:1018-1035`), the refusal (`packages/core/src/agent-contract.ts:483`), and where the CLI reads `omega.capabilities.json` (`packages/cli/src/contract-registries.ts:143-156`).
 
 </details>
 

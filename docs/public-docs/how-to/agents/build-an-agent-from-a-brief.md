@@ -255,7 +255,7 @@ The first-run proof makes the same check. For a local sandbox with no network th
 
 <details><summary>Source</summary>
 
-The template's adaptation (`packages/core/src/builder.ts:557-566`, `packages/core/src/builder.ts:183-186`) and the kit's sandbox (`packages/core/src/connectors.ts:1229-1233`, `packages/core/src/connectors.ts:1310`); the first-run posture (`packages/core/src/builder.ts:2569-2574`, `packages/core/src/builder.ts:2599-2614`); the host check and the docker policy (`packages/core/src/sandbox-network-host.ts:234-304`), and Docker's probe with `docker info` (`packages/core/src/sandbox-network-host.ts:155-209`).
+The template's adaptation (`packages/core/src/builder.ts:557-566`, `packages/core/src/builder.ts:183-186`) and the kit's sandbox (`packages/core/src/connectors.ts:1229-1233`, `packages/core/src/connectors.ts:1310`); the first-run posture (`packages/core/src/builder.ts:2571-2576`, `packages/core/src/builder.ts:2601-2616`); the host check and the docker policy (`packages/core/src/sandbox-network-host.ts:234-304`), and Docker's probe with `docker info` (`packages/core/src/sandbox-network-host.ts:155-209`).
 
 </details>
 

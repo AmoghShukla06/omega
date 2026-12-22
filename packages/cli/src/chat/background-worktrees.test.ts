@@ -9,6 +9,7 @@ import {
   summarizeBackgroundWorktree,
   sweepStaleBackgroundWorktrees
 } from "./background-worktrees.js";
+import { backgroundMergePathsOverlap } from "./background-task-events.js";
 
 function git(cwd: string, args: readonly string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -109,6 +110,22 @@ describe("background worktrees — leak-proof lifecycle", () => {
     expect(removed.value).toBe(true);
     expect(removed.turns).toBeGreaterThan(0);
     expect(existsSync(created.value.worktree.path)).toBe(false);
+  });
+
+  it("records every changed and new path of a lane, one per entry, so overlapping lanes are found", async () => {
+    writeFileSync(path.join(repo, "b.txt"), "b\n");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-qm", "b"]);
+    const prepared = await prepareBackgroundWorktree({ workspaceRoot: repo, sessionId: "s1", taskId: "multi" });
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    writeFileSync(path.join(prepared.worktree.path, "a.txt"), "changed\n");
+    writeFileSync(path.join(prepared.worktree.path, "b.txt"), "changed\n");
+    writeFileSync(path.join(prepared.worktree.path, "c.txt"), "new\n");
+
+    const summarized = await summarizeBackgroundWorktree(prepared.worktree);
+    expect([...(summarized.changedPaths ?? [])].sort()).toEqual(["a.txt", "b.txt", "c.txt"]);
+    expect((summarized.changedPaths ?? []).some((changed) => backgroundMergePathsOverlap(changed, "b.txt"))).toBe(true);
   });
 
   it("lists a lane's new files even when git is set to hide untracked files (status.showUntrackedFiles=no)", async () => {

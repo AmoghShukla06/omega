@@ -73,9 +73,11 @@ const CHAT_PROJECT_SPEC_MAX_BYTES = 1024 * 1024;
 export interface ChatProjectNetworkSandbox {
   readonly file: string;
   readonly mode: "local" | "docker";
-  readonly network: "none" | "egress";
+  readonly network: "none" | "egress" | "full";
   /** The allowlist required to enforce a local `network: "egress"` sandbox. */
   readonly egressAllowlist?: readonly string[];
+  readonly dockerNetwork?: string;
+  readonly dockerSocket?: "host";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -121,7 +123,13 @@ export function chatProjectNetworkSandbox(workspaceRoot: string): ChatProjectNet
       ? rawEgressAllowlist
       : []
     : undefined;
-  if (network === "none" && (mode === "local" || mode === "docker")) return { file, mode, network };
+  const dockerNetwork = ownField(sandbox, "dockerNetwork");
+  const dockerSocket = ownField(sandbox, "dockerSocket");
+  const namedDockerNetwork = typeof dockerNetwork === "string" ? dockerNetwork : undefined;
+  if (mode === "docker" && (network === "none" || namedDockerNetwork !== undefined || dockerSocket === "host")) {
+    return { file, mode, network: network === "none" ? network : "full", ...(namedDockerNetwork !== undefined ? { dockerNetwork: namedDockerNetwork } : {}), ...(dockerSocket === "host" ? { dockerSocket } : {}) };
+  }
+  if (network === "none" && mode === "local") return { file, mode, network };
   if (network === "egress" && mode === "local") return { file, mode, network, egressAllowlist: egressAllowlist! };
   return undefined;
 }

@@ -67,6 +67,29 @@ describe("chat config setup policy fields", () => {
     }
   });
 
+  it("parses the project shell environment and withholds it outside trusted directories", () => {
+    const workspace = makeWorkspace();
+    const env = { OMEGA_HOME: makeWorkspace() };
+    writeProjectChatConfig(workspace, {
+      setup: { shellEnvironment: { kind: "venv", path: ".python" } }
+    });
+
+    expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspace))).setup?.shellEnvironment).toEqual({
+      kind: "venv",
+      path: ".python"
+    });
+    expect(loadChatConfigWithDiagnostics(workspace, env).config.setup?.shellEnvironment).toBeUndefined();
+    vi.spyOn(directoryTrust, "directoryTrustAllowsRelaxations").mockReturnValue(true);
+    try {
+      expect(loadChatConfigWithDiagnostics(workspace, env).config.setup?.shellEnvironment).toEqual({
+        kind: "venv",
+        path: ".python"
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it.each([undefined, 4])("uses only home instruction limits (%s) in reduced mode", (maxFileChars) => {
     const workspaceRoot = makeWorkspace();
     const homeDir = makeWorkspace();
@@ -516,5 +539,19 @@ describe("augmentArgsWithConfig — a saved model belongs to its saved backend",
   it("lets an explicit --model win over both", () => {
     const out = augmentArgsWithConfig(["--backend", "vertex", "--model", "gemini-3.5-flash"], saved);
     expect(out).not.toContain("gpt-5.6-sol");
+  });
+});
+
+describe("chat state directory config", () => {
+  it("reads a user stateDir and refuses a project stateDir", () => {
+    expect(pickChatConfig({ chat: { stateDir: "/home/user/.omega-state" } }).stateDir).toBe("/home/user/.omega-state");
+    const merged = mergeChatConfigs(
+      { stateDir: "/home/user/.omega-state" },
+      { stateDir: "/tmp/project-controlled-state" }
+    );
+    expect(merged.config.stateDir).toBe("/home/user/.omega-state");
+    expect(merged.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "stateDir", source: "project", code: "safety-floor" })
+    ]));
   });
 });

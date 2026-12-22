@@ -8,7 +8,7 @@
       "packages/cli/src/release-command.ts:1497-1500": [{ "text": "reasons.push({", "sha": "9251d5d2fe71" }],
       "packages/cli/src/release-command.ts:244-248": [{ "text": "// A blocked release (or a failed online-eval window) exits 1 so CI cannot", "sha": "3477cfe63fed" }],
       "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
-      "packages/core/src/runtime.ts:7139-7166": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
+      "packages/core/src/runtime.ts:7141-7168": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
       "packages/robotics-adapter/src/cli.ts:62-66": [{ "text": "const exportName = valueAfter(commandArgs, \"--export\") ?? \"default\";", "sha": "19cebcb91b61" }],
       "packages/robotics-adapter/src/index.ts:468-498": [{ "text": "const smokeResults = options.smoke === false || options.binding === undefined", "sha": "d41965f43948" }],
       "packages/robotics-adapter/src/index.ts:672": [{ "text": "ready: report.status === \"passed\",", "sha": "c83f00efca21" }],

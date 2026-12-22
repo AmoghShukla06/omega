@@ -14,6 +14,7 @@ import {
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import type { ChatLocale } from "./locale.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -374,6 +375,7 @@ export interface ExternalPlatformSlashCommandInput {
   readonly projectId: string;
   readonly getModel: () => string;
   readonly getProviderId: () => string;
+  readonly getLocale?: () => ChatLocale | string | undefined;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -1442,7 +1444,11 @@ export function createExternalPlatformSlashCommands<Ctx>(
           // TUI-B09 (X19; lead ruling 147): a retired command answers with one line naming the real way, whatever
           // its arguments; `--json` keeps the full receipt below for scripts.
           const json = input.json || /(?:^|\s)--json(?:\s|$)/u.test(line);
-          const retiredLine = json ? undefined : formatRetiredChatCommandLine(spec.name, slashToken(line) || spec.name);
+          const retiredLine = json ? undefined : formatRetiredChatCommandLine(
+            spec.name,
+            slashToken(line) || spec.name,
+            input.getLocale?.()
+          );
           if (retiredLine !== undefined) {
             writeOut(input.io, retiredLine);
             return;

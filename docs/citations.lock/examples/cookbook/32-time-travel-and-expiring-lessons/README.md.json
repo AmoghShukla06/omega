@@ -8,7 +8,7 @@
       "examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs:97": [{ "text": "const lessonBlock = lessons.length > 0 ? `\\nLessons from earlier runs:\\n${lessons.map((lesson) => `- ${lesson}`).join(\"\\n\")}` : \"\";", "sha": "6b11cb3df3f8" }],
       "packages/core/src/embodied-failure-memory.ts:266-288": [{ "text": "export function failureMemoryFromToolResult(", "sha": "16f0627b421d" }],
       "packages/core/src/embodied-failure-memory.ts:62": [{ "text": "export const FAILURE_LESSON_IMPORTANCE = 0.9 as const;", "sha": "c3e468f12066" }],
-      "packages/core/src/runtime.ts:6134-6198": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
+      "packages/core/src/runtime.ts:6136-6200": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }],
       "packages/memory/src/memory-expired-purge.ts:123-126": [{ "text": "export async function planExpiredPurge(store: MemoryStore, options: ExpiredPurgeOptions = {}): Promise<ExpiredPurgePlan> {", "sha": "35a82ffa30f1" }],
       "packages/memory/src/memory-expired-purge.ts:169-174": [{ "text": "export async function purgeExpired(", "sha": "2a9f7f9cb9a1" }],
       "packages/memory/src/memory-operational-lessons.ts:128-131": [{ "text": "* in-process concurrency that actually produces this. BOUND, stated rather than assumed: two OS PROCESSES", "sha": "843e6b338487" }],

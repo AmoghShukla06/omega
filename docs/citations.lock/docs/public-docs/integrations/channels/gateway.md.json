@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/channels/gateway.md": {
-      "packages/agent-server/src/channels/slack-handler.ts:853": [{ "text": "sendFile: (file, extra) => adapter.sendFile!(event.source.chatId, file, event.messageId, { ...sendOptions, ...(extra.caption === undefined ? {} : { caption: extra.caption }) }) });", "sha": "eacfc37e0335" }],
-      "packages/agent-server/src/channels/slack-handler.ts:912-914": [{ "text": "await sendReplyChunks({ inbox, item, platform: \"Slack\", signal: closing.signal, fail: fault, chunks, start,", "sha": "a1d0f6f75cbd" }],
+      "packages/agent-server/src/channels/slack-handler.ts:870": [{ "text": "sendFile: (file, extra) => adapter.sendFile!(event.source.chatId, file, event.messageId, { ...sendOptions, ...(extra.caption === undefined ? {} : { caption: extra.caption }) }) });", "sha": "eacfc37e0335" }],
+      "packages/agent-server/src/channels/slack-handler.ts:929-931": [{ "text": "await sendReplyChunks({ inbox, item, platform: \"Slack\", signal: closing.signal, fail: fault, chunks, start,", "sha": "a1d0f6f75cbd" }],
       "packages/agent-server/src/index.ts:46-57": [{ "text": "export {", "sha": "21d697865977" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:397": [{ "text": "export async function sendReplyChunks(options: {", "sha": "97e6c8e085ab" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:449-502": [{ "text": "const attempt = async (file: OutboundFile, caption: string | undefined, index: number): Promise<{ result: SendResult; refused?: SendResult | undefined }> => {", "sha": "0d6ec121029f" }],
