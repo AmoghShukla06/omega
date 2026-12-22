@@ -164,14 +164,26 @@ describe("swarm hub", () => {
     const queue = createWorkQueue({ now: () => now, leaseVisibilityMs: 1_000 });
     const hub = createSwarmHub({ ownerId: "server-a", shardCount: 1, queue, now: () => now });
     hub.createSwarm("alpha", "swarm-token");
-    hub.enqueue({ swarmId: "alpha", nodeId: "node-a", subtaskId: "task-a", kind: "check", payload: payload("one") });
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "node-a",
+      subtaskId: "task-a",
+      kind: "check",
+      payload: payload("one"),
+    });
     const first = await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 });
     expect(await hub.lease({ swarmId: "alpha", workerId: "worker-b", waitMs: 0 })).toBeUndefined();
     now += 1_001;
     const retried = await hub.lease({ swarmId: "alpha", workerId: "worker-b", waitMs: 0 });
     expect(retried?.item).toMatchObject({ id: first!.item.id, attempts: 1 });
     expect(() =>
-      hub.progress({ swarmId: "alpha", workerId: "worker-a", leaseId: first!.leaseId, fence: first!.fence, status: "running" }),
+      hub.progress({
+        swarmId: "alpha",
+        workerId: "worker-a",
+        leaseId: first!.leaseId,
+        fence: first!.fence,
+        status: "running",
+      }),
     ).toThrow(/Unknown swarm lease/u);
     hub.close();
   });
@@ -181,10 +193,26 @@ describe("swarm hub", () => {
     const queue = createWorkQueue({ now: () => now });
     const hub = createSwarmHub({ ownerId: "server-a", shardCount: 1, queue, now: () => now });
     hub.createSwarm("alpha", "swarm-token");
-    hub.enqueue({ swarmId: "alpha", nodeId: "node-a", subtaskId: "task-a", kind: "check", payload: payload("one") });
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "node-a",
+      subtaskId: "task-a",
+      kind: "check",
+      payload: payload("one"),
+    });
     const lease = (await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 }))!;
-    const held = { swarmId: "alpha", workerId: "worker-a", leaseId: lease.leaseId, fence: lease.fence };
-    hub.progress({ ...held, status: "running", lastLine: `first\n${"x".repeat(300)}`, tokens: { input: 1, output: 2 } });
+    const held = {
+      swarmId: "alpha",
+      workerId: "worker-a",
+      leaseId: lease.leaseId,
+      fence: lease.fence,
+    };
+    hub.progress({
+      ...held,
+      status: "running",
+      lastLine: `first\n${"x".repeat(300)}`,
+      tokens: { input: 1, output: 2 },
+    });
     now += 100;
     // Faster than a worker may send: answered, not stored.
     hub.progress({ ...held, status: "running", lastLine: "too soon" });
@@ -201,16 +229,28 @@ describe("swarm hub", () => {
     ]);
     now += 1_000;
     hub.progress({ ...held, status: "completed", toolName: "shell" });
-    expect(hub.progressOf("alpha")).toMatchObject([{ status: "completed", toolName: "shell", at: 2_100 }]);
-    expect(() => hub.progress({ ...held, fence: lease.fence + 1, status: "running" })).toThrow(/fence/u);
-    expect(() => hub.progress({ ...held, swarmId: "beta", status: "running" })).toThrow(/Unknown swarm lease/u);
+    expect(hub.progressOf("alpha")).toMatchObject([
+      { status: "completed", toolName: "shell", at: 2_100 },
+    ]);
+    expect(() => hub.progress({ ...held, fence: lease.fence + 1, status: "running" })).toThrow(
+      /fence/u,
+    );
+    expect(() => hub.progress({ ...held, swarmId: "beta", status: "running" })).toThrow(
+      /Unknown swarm lease/u,
+    );
     hub.close();
   });
 
   it("stores a worker transcript and serves it only to its swarm", async () => {
     const { hub, mount, close } = createSwarmMount({ ownerId: "server-a" });
     hub.createSwarm("alpha", "swarm-token");
-    hub.enqueue({ swarmId: "alpha", nodeId: "node-a", subtaskId: "task-a", kind: "check", payload: payload("one") });
+    hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "node-a",
+      subtaskId: "task-a",
+      kind: "check",
+      payload: payload("one"),
+    });
     const lease = (await hub.lease({ swarmId: "alpha", workerId: "worker-a", waitMs: 0 }))!;
     const request = context("/swarm/v1/artifacts", {
       swarmId: "alpha",
@@ -221,7 +261,8 @@ describe("swarm hub", () => {
     });
     Object.assign(request.req, { headers: { authorization: "Bearer swarm-token" } });
     await mount.handle(request);
-    const stored = (request as unknown as { answer: { artifactId: string; sizeBytes: number } }).answer;
+    const stored = (request as unknown as { answer: { artifactId: string; sizeBytes: number } })
+      .answer;
     expect(stored).toMatchObject({ artifactId: expect.stringMatching(/^sha256-/u), sizeBytes: 14 });
     expect(await hub.readTranscript("alpha", stored.artifactId)).toBe("the transcript");
     expect(await hub.readTranscript("beta", stored.artifactId)).toBeUndefined();

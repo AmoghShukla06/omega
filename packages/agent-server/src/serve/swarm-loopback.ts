@@ -2,7 +2,12 @@
 // and its local workers. Nothing else is served: no Studio, no run claims, no serve token.
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createSwarmMount, SWARM_PREFIX, type SwarmHub, type SwarmMountOptions } from "./mounts/swarm.js";
+import {
+  createSwarmMount,
+  SWARM_PREFIX,
+  type SwarmHub,
+  type SwarmMountOptions,
+} from "./mounts/swarm.js";
 import type { ServeMountContext } from "./mounts/types.js";
 
 export interface LoopbackSwarmHub {
@@ -39,10 +44,18 @@ export async function startLoopbackSwarmHub(
       res,
       cors: {},
       tokenAccepted: false,
-      sendJson: (status: number, value: unknown, _headOnly?: boolean, headers?: Record<string, string>) =>
-        send(status, value, headers),
-      sendError: (status: number, code: string, message: string, headers?: Record<string, string>) =>
-        send(status, { error: { code, message } }, headers),
+      sendJson: (
+        status: number,
+        value: unknown,
+        _headOnly?: boolean,
+        headers?: Record<string, string>,
+      ) => send(status, value, headers),
+      sendError: (
+        status: number,
+        code: string,
+        message: string,
+        headers?: Record<string, string>,
+      ) => send(status, { error: { code, message } }, headers),
     } as unknown as ServeMountContext;
     Promise.resolve(swarm.mount.handle(context)).catch(() =>
       send(500, { error: { code: "server_error", message: "Swarm operation failed." } }),

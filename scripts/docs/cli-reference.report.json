@@ -1178,7 +1178,9 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]"
+      ],
       "collapsedUsage": [
         {
           "line": "omega worker [options]",

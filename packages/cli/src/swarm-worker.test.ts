@@ -19,7 +19,9 @@ afterEach(async () => {
 async function localHub(leaseVisibilityMs?: number): Promise<LoopbackSwarmHub> {
   const local = await startLoopbackSwarmHub({
     ownerId: "hub-test",
-    ...(leaseVisibilityMs === undefined ? {} : { queue: createWorkQueue({ leaseVisibilityMs, takeoverGrace: true }) }),
+    ...(leaseVisibilityMs === undefined
+      ? {}
+      : { queue: createWorkQueue({ leaseVisibilityMs, takeoverGrace: true }) }),
   });
   cleanups.push(() => local.close());
   local.hub.createSwarm("alpha", TOKEN);
@@ -68,7 +70,12 @@ describe("omega worker --swarm against a local hub", () => {
     const startedAt = Date.now();
 
     const result = await runSwarmWorker({
-      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN, fetchImpl: counting }),
+      hub: createSwarmHubClient({
+        serverUrl: local.url,
+        swarmId: "alpha",
+        token: TOKEN,
+        fetchImpl: counting,
+      }),
       workerId: "worker-a",
       slots: 4,
       progressIntervalMs: 1_000,
@@ -77,19 +84,31 @@ describe("omega worker --swarm against a local hub", () => {
         maxActive = Math.max(maxActive, active);
         // About 60 reports in 1.2 s: the hub must see about one update per second for the member.
         for (let step = 1; step <= 60; step += 1) {
-          report({ lastLine: `step ${step} of ${lease.item.subtaskId}`, toolName: "shell", tokens: { input: step, output: step * 2 } });
+          report({
+            lastLine: `step ${step} of ${lease.item.subtaskId}`,
+            toolName: "shell",
+            tokens: { input: step, output: step * 2 },
+          });
           reports += 1;
           await sleep(20);
         }
         active -= 1;
-        return { output: `done ${String(lease.item.payload.objective)}`, transcript: `transcript of ${lease.item.subtaskId}` };
+        return {
+          output: `done ${String(lease.item.payload.objective)}`,
+          transcript: `transcript of ${lease.item.subtaskId}`,
+        };
       },
     });
     const elapsedSeconds = (Date.now() - startedAt) / 1_000;
 
     expect(maxActive).toBe(4);
     expect(result).toMatchObject({ dispatched: 4, stoppedReason: "idle" });
-    expect(result.runs.map((run) => run.status)).toEqual(["completed", "completed", "completed", "completed"]);
+    expect(result.runs.map((run) => run.status)).toEqual([
+      "completed",
+      "completed",
+      "completed",
+      "completed",
+    ]);
     expect(reports).toBe(240);
     expect(progressPosts.size).toBe(4);
     for (const posts of progressPosts.values()) {
@@ -100,13 +119,22 @@ describe("omega worker --swarm against a local hub", () => {
     expect(results.map((entry) => entry.status)).toEqual(["done", "done", "done", "done"]);
     for (const entry of results) {
       const member = entry.taskId.split("/").at(-1)!;
-      expect(entry.result).toMatchObject({ artifact: `done task ${member.slice("member-".length)}` });
-      expect(await local.hub.readTranscript("alpha", String(entry.result?.transcript))).toBe(`transcript of ${member}`);
+      expect(entry.result).toMatchObject({
+        artifact: `done task ${member.slice("member-".length)}`,
+      });
+      expect(await local.hub.readTranscript("alpha", String(entry.result?.transcript))).toBe(
+        `transcript of ${member}`,
+      );
     }
     const progress = local.hub.progressOf("alpha");
     expect(progress).toHaveLength(4);
     for (const member of progress) {
-      expect(member).toMatchObject({ workerId: "worker-a", status: "completed", toolName: "shell", tokens: { input: 60, output: 120 } });
+      expect(member).toMatchObject({
+        workerId: "worker-a",
+        status: "completed",
+        toolName: "shell",
+        tokens: { input: 60, output: 120 },
+      });
       expect(member.lastLine).toMatch(/^step 60 of member-\d$/u);
     }
   });
@@ -128,10 +156,17 @@ describe("omega worker --swarm against a local hub", () => {
     const local = await localHub(900);
     enqueueMembers(local, 1);
     const silent: typeof fetch = async (input, init) =>
-      String(input).endsWith("/swarm/v1/heartbeat") ? new Promise<Response>(() => undefined) : fetch(input, init);
+      String(input).endsWith("/swarm/v1/heartbeat")
+        ? new Promise<Response>(() => undefined)
+        : fetch(input, init);
     let aborted = false;
     const first = runSwarmWorker({
-      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN, fetchImpl: silent }),
+      hub: createSwarmHubClient({
+        serverUrl: local.url,
+        swarmId: "alpha",
+        token: TOKEN,
+        fetchImpl: silent,
+      }),
       workerId: "worker-a",
       slots: 1,
       maxRuns: 1,
@@ -187,75 +222,132 @@ process.stdin.on("end", () => {
 });
 `;
 
-describe.skipIf(!existsSync(bin) || process.platform === "win32")("omega worker --swarm (built CLI, local hub)", () => {
-  function startWorker(local: LoopbackSwarmHub, extra: readonly string[], claudeMs: number) {
-    const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-swarm-worker-"));
-    const claude = path.join(scratch, "claude");
-    writeFileSync(claude, FAKE_CLAUDE);
-    chmodSync(claude, 0o755);
-    const marks = path.join(scratch, "marks.jsonl");
-    writeFileSync(marks, "");
-    let stdout = "";
-    const child: ChildProcess = spawn(
-      process.execPath,
-      [bin, "worker", "--swarm", `${local.url}/swarm/v1/swarms/alpha`, "--token", TOKEN, "--provider", "echo", "--code-worker", "--claude-bin", claude, "--json", ...extra],
-      {
-        cwd: scratch,
-        detached: true, // its own process group, so the test can kill the worker and its Claude Code together
-        env: { ...process.env, HOME: scratch, OMEGA_TELEMETRY: "0", DO_NOT_TRACK: "1", FAKE_CLAUDE_MARKS: marks, FAKE_CLAUDE_MS: String(claudeMs) },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
-    child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
-    const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-    cleanups.push(() => {
-      try {
-        process.kill(-child.pid!, "SIGKILL");
-      } catch {
-        // already gone
-      }
-      rmSync(scratch, { recursive: true, force: true });
-    });
-    return { child, exited, stdout: () => stdout, marks: () => readFileSync(marks, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { start: number; end: number }) };
-  }
+describe.skipIf(!existsSync(bin) || process.platform === "win32")(
+  "omega worker --swarm (built CLI, local hub)",
+  () => {
+    function startWorker(local: LoopbackSwarmHub, extra: readonly string[], claudeMs: number) {
+      const scratch = mkdtempSync(path.join(os.tmpdir(), "omega-swarm-worker-"));
+      const claude = path.join(scratch, "claude");
+      writeFileSync(claude, FAKE_CLAUDE);
+      chmodSync(claude, 0o755);
+      const marks = path.join(scratch, "marks.jsonl");
+      writeFileSync(marks, "");
+      let stdout = "";
+      const child: ChildProcess = spawn(
+        process.execPath,
+        [
+          bin,
+          "worker",
+          "--swarm",
+          `${local.url}/swarm/v1/swarms/alpha`,
+          "--token",
+          TOKEN,
+          "--provider",
+          "echo",
+          "--code-worker",
+          "--claude-bin",
+          claude,
+          "--json",
+          ...extra,
+        ],
+        {
+          cwd: scratch,
+          detached: true, // its own process group, so the test can kill the worker and its Claude Code together
+          env: {
+            ...process.env,
+            HOME: scratch,
+            OMEGA_TELEMETRY: "0",
+            DO_NOT_TRACK: "1",
+            FAKE_CLAUDE_MARKS: marks,
+            FAKE_CLAUDE_MS: String(claudeMs),
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+      const exited = new Promise<number | null>((resolve) =>
+        child.once("exit", (code) => resolve(code)),
+      );
+      cleanups.push(() => {
+        try {
+          process.kill(-child.pid!, "SIGKILL");
+        } catch {
+          // already gone
+        }
+        rmSync(scratch, { recursive: true, force: true });
+      });
+      return {
+        child,
+        exited,
+        stdout: () => stdout,
+        marks: () =>
+          readFileSync(marks, "utf8")
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as { start: number; end: number }),
+      };
+    }
 
-  it("runs four members at once with --slots 4 and completes all four", async () => {
-    const local = await localHub();
-    enqueueMembers(local, 4);
-    const worker = startWorker(local, ["--slots", "4"], 1_500);
-    expect(await worker.exited).toBe(0);
-    const marks = worker.marks();
-    expect(marks).toHaveLength(4);
-    // Every member started before any member finished: four ran at once.
-    expect(Math.max(...marks.map((mark) => mark.start))).toBeLessThan(Math.min(...marks.map((mark) => mark.end)));
-    expect(JSON.parse(worker.stdout())).toMatchObject({ worker: { slots: 4, dispatched: 4 }, exit: { code: 0 } });
-    expect(local.hub.results("alpha").map((entry) => entry.status)).toEqual(["done", "done", "done", "done"]);
-    expect(local.hub.progressOf("alpha").map((entry) => entry.status)).toEqual(["completed", "completed", "completed", "completed"]);
-  }, 60_000);
+    it("runs four members at once with --slots 4 and completes all four", async () => {
+      const local = await localHub();
+      enqueueMembers(local, 4);
+      const worker = startWorker(local, ["--slots", "4"], 1_500);
+      expect(await worker.exited).toBe(0);
+      const marks = worker.marks();
+      expect(marks).toHaveLength(4);
+      // Every member started before any member finished: four ran at once.
+      expect(Math.max(...marks.map((mark) => mark.start))).toBeLessThan(
+        Math.min(...marks.map((mark) => mark.end)),
+      );
+      expect(JSON.parse(worker.stdout())).toMatchObject({
+        worker: { slots: 4, dispatched: 4 },
+        exit: { code: 0 },
+      });
+      expect(local.hub.results("alpha").map((entry) => entry.status)).toEqual([
+        "done",
+        "done",
+        "done",
+        "done",
+      ]);
+      expect(local.hub.progressOf("alpha").map((entry) => entry.status)).toEqual([
+        "completed",
+        "completed",
+        "completed",
+        "completed",
+      ]);
+    }, 60_000);
 
-  it("a killed worker's lease expires and another worker retries the member", async () => {
-    const local = await localHub(1_500);
-    enqueueMembers(local, 1);
-    const worker = startWorker(local, ["--slots", "1", "--max-runs", "1"], 60_000);
-    // Claude Code is running the member on worker A when it is killed.
-    await until(() => local.hub.progressOf("alpha").find((entry) => entry.status === "running" && entry.toolName === "claude-code"));
-    process.kill(-worker.child.pid!, "SIGKILL");
-    await worker.exited;
+    it("a killed worker's lease expires and another worker retries the member", async () => {
+      const local = await localHub(1_500);
+      enqueueMembers(local, 1);
+      const worker = startWorker(local, ["--slots", "1", "--max-runs", "1"], 60_000);
+      // Claude Code is running the member on worker A when it is killed.
+      await until(() =>
+        local.hub
+          .progressOf("alpha")
+          .find((entry) => entry.status === "running" && entry.toolName === "claude-code"),
+      );
+      process.kill(-worker.child.pid!, "SIGKILL");
+      await worker.exited;
 
-    let retried: { attempts: number; subtaskId: string } | undefined;
-    const second = await runSwarmWorker({
-      hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
-      workerId: "worker-b",
-      slots: 1,
-      watch: true,
-      maxRuns: 1,
-      runMember: async (lease) => {
-        retried = { attempts: lease.item.attempts, subtaskId: lease.item.subtaskId };
-        return { output: "done by worker-b", transcript: "worker-b transcript" };
-      },
-    });
-    expect(retried).toEqual({ attempts: 1, subtaskId: "member-1" });
-    expect(second.runs).toMatchObject([{ status: "completed" }]);
-    expect(local.hub.results("alpha")).toMatchObject([{ status: "done", result: { artifact: "done by worker-b" } }]);
-  }, 60_000);
-});
+      let retried: { attempts: number; subtaskId: string } | undefined;
+      const second = await runSwarmWorker({
+        hub: createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN }),
+        workerId: "worker-b",
+        slots: 1,
+        watch: true,
+        maxRuns: 1,
+        runMember: async (lease) => {
+          retried = { attempts: lease.item.attempts, subtaskId: lease.item.subtaskId };
+          return { output: "done by worker-b", transcript: "worker-b transcript" };
+        },
+      });
+      expect(retried).toEqual({ attempts: 1, subtaskId: "member-1" });
+      expect(second.runs).toMatchObject([{ status: "completed" }]);
+      expect(local.hub.results("alpha")).toMatchObject([
+        { status: "done", result: { artifact: "done by worker-b" } },
+      ]);
+    }, 60_000);
+  },
+);

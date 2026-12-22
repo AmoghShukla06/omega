@@ -8,7 +8,7 @@ import {
   OmegaServerHttpError,
   type SwarmHubClient,
   type SwarmProgressUpdate,
-  type SwarmWorkLease
+  type SwarmWorkLease,
 } from "./omega-server-client.js";
 
 /** A remote worker sends at most one progress update per member per second. */
@@ -29,7 +29,7 @@ export interface SwarmMemberOutput {
 export type SwarmMemberRunner = (
   lease: SwarmWorkLease,
   signal: AbortSignal,
-  report: (progress: Omit<SwarmProgressUpdate, "status">) => void
+  report: (progress: Omit<SwarmProgressUpdate, "status">) => void,
 ) => Promise<SwarmMemberOutput>;
 
 export interface SwarmWorkerOptions {
@@ -80,22 +80,27 @@ class SwarmLeaseLost extends Error {
   }
 }
 
-const unauthorized = (error: unknown): boolean => error instanceof OmegaServerHttpError && error.status === 401;
+const unauthorized = (error: unknown): boolean =>
+  error instanceof OmegaServerHttpError && error.status === 401;
 // 404: the hub no longer knows the lease; 409: it expired, or the shard moved to another hub owner.
 const leaseGone = (error: unknown): boolean =>
-  error instanceof SwarmLeaseLost || (error instanceof OmegaServerHttpError && (error.status === 404 || error.status === 409));
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, ERROR_CHARS);
+  error instanceof SwarmLeaseLost ||
+  (error instanceof OmegaServerHttpError && (error.status === 404 || error.status === 409));
+const messageOf = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).slice(0, ERROR_CHARS);
 
 /** Lease, run and settle members on `slots` concurrent lanes until the hub runs dry, `maxRuns` is reached or the worker stops. */
 export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<SwarmWorkerResult> {
-  if (!Number.isInteger(options.slots) || options.slots < 1) throw new Error("--slots must be a positive integer.");
+  if (!Number.isInteger(options.slots) || options.slots < 1)
+    throw new Error("--slots must be a positive integer.");
   const startedAtMs = Date.now();
   const labels = options.labels ?? {};
   const worker = new AbortController();
   let stoppedReason: SwarmWorkerResult["stoppedReason"] | undefined;
   const stop = (reason: NonNullable<typeof stoppedReason>): void => {
     stoppedReason ??= reason;
-    if (reason === "stopped" || reason === "unauthorized") worker.abort(new Error(`The swarm worker ${reason}.`));
+    if (reason === "stopped" || reason === "unauthorized")
+      worker.abort(new Error(`The swarm worker ${reason}.`));
   };
   const onStop = (): void => stop("stopped");
   if (options.signal?.aborted === true) onStop();
@@ -110,7 +115,14 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
       claims += 1; // reserved before the long poll, so lanes never claim past maxRuns together
       let lease: SwarmWorkLease | undefined;
       try {
-        lease = await options.hub.lease({ workerId: options.workerId, labels, waitMs: options.pollWaitMs ?? (options.watch === true ? OMEGA_SWARM_LONG_POLL_MS : 0) }, worker.signal);
+        lease = await options.hub.lease(
+          {
+            workerId: options.workerId,
+            labels,
+            waitMs: options.pollWaitMs ?? (options.watch === true ? OMEGA_SWARM_LONG_POLL_MS : 0),
+          },
+          worker.signal,
+        );
       } catch (error) {
         claims -= 1;
         if (worker.signal.aborted) return;
@@ -123,7 +135,8 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
         claims -= 1;
         idlePolls += 1;
         if (options.watch !== true) return stop("idle");
-        if (Date.now() - startedAtMs >= (options.idleTimeoutMs ?? Number.POSITIVE_INFINITY)) return stop("idle-timeout");
+        if (Date.now() - startedAtMs >= (options.idleTimeoutMs ?? Number.POSITIVE_INFINITY))
+          return stop("idle-timeout");
         continue;
       }
       runs.push(await runLease(options, lease, worker.signal, stop));
@@ -148,7 +161,7 @@ export async function runSwarmWorker(options: SwarmWorkerOptions): Promise<Swarm
     endedAt: new Date(endedAtMs).toISOString(),
     durationMs: endedAtMs - startedAtMs,
     stoppedReason: stoppedReason ?? "idle",
-    runs
+    runs,
   };
 }
 
@@ -156,14 +169,15 @@ async function runLease(
   options: SwarmWorkerOptions,
   lease: SwarmWorkLease,
   workerSignal: AbortSignal,
-  stop: (reason: "unauthorized") => void
+  stop: (reason: "unauthorized") => void,
 ): Promise<SwarmWorkerRun> {
   const { hub, workerId } = options;
   const base = { workId: lease.item.id, taskId: lease.item.idempotencyKey };
   const member = new AbortController();
   const lose = (error: unknown): void => {
     if (unauthorized(error)) stop("unauthorized");
-    else if (leaseGone(error)) member.abort(error instanceof SwarmLeaseLost ? error : new SwarmLeaseLost(messageOf(error)));
+    else if (leaseGone(error))
+      member.abort(error instanceof SwarmLeaseLost ? error : new SwarmLeaseLost(messageOf(error)));
   };
   const onWorkerStop = (): void => member.abort(workerSignal.reason);
   if (workerSignal.aborted) onWorkerStop();
@@ -172,23 +186,35 @@ async function runLease(
   // Heartbeats keep the lease alive in the hub's memory; a third of the lease leaves two misses before it expires. The
   // deadline is on the hub's clock, so the interval is clamped against clock skew between the two machines.
   let beating: Promise<void> | undefined;
-  const beat = setInterval(() => {
-    beating ??= hub
-      .heartbeat(workerId, lease)
-      .then((held) => { if (!held) lose(new SwarmLeaseLost(`The hub no longer holds lease ${lease.leaseId}.`)); }, lose)
-      .finally(() => { beating = undefined; });
-  }, Math.min(10_000, Math.max(250, Math.floor((lease.leaseExpiresAt - Date.now()) / 3))));
+  const beat = setInterval(
+    () => {
+      beating ??= hub
+        .heartbeat(workerId, lease)
+        .then((held) => {
+          if (!held) lose(new SwarmLeaseLost(`The hub no longer holds lease ${lease.leaseId}.`));
+        }, lose)
+        .finally(() => {
+          beating = undefined;
+        });
+    },
+    Math.min(10_000, Math.max(250, Math.floor((lease.leaseExpiresAt - Date.now()) / 3))),
+  );
   beat.unref?.();
   const progress = new SwarmProgressCoalescer(
     (update) => hub.progress(workerId, lease, update).catch(lose),
-    options.progressIntervalMs ?? SWARM_PROGRESS_INTERVAL_MS
+    options.progressIntervalMs ?? SWARM_PROGRESS_INTERVAL_MS,
   );
 
   try {
     progress.report({ status: "running" });
     let output: SwarmMemberOutput;
     try {
-      output = await abortable(options.runMember(lease, member.signal, (update) => progress.report({ ...update, status: "running" })), member.signal);
+      output = await abortable(
+        options.runMember(lease, member.signal, (update) =>
+          progress.report({ ...update, status: "running" }),
+        ),
+        member.signal,
+      );
     } catch (error) {
       if (member.signal.aborted) throw member.signal.reason;
       progress.report({ status: "failed", lastLine: messageOf(error) });
@@ -200,18 +226,36 @@ async function runLease(
     await progress.close();
     let transcriptArtifactId: string | undefined;
     try {
-      transcriptArtifactId = await hub.uploadTranscript(workerId, lease, clipTranscript(output.transcript));
+      transcriptArtifactId = await hub.uploadTranscript(
+        workerId,
+        lease,
+        clipTranscript(output.transcript),
+      );
     } catch (error) {
       // Finished work is never failed for its transcript; only a lost lease or token stops the completion.
       if (unauthorized(error) || leaseGone(error)) throw error;
     }
-    await hub.complete(workerId, lease, { artifact: output.output, ...(transcriptArtifactId !== undefined ? { transcript: transcriptArtifactId } : {}) });
-    return { ...base, status: "completed", ...(transcriptArtifactId !== undefined ? { transcriptArtifactId } : {}) };
+    await hub.complete(workerId, lease, {
+      artifact: output.output,
+      ...(transcriptArtifactId !== undefined ? { transcript: transcriptArtifactId } : {}),
+    });
+    return {
+      ...base,
+      status: "completed",
+      ...(transcriptArtifactId !== undefined ? { transcriptArtifactId } : {}),
+    };
   } catch (error) {
     lose(error);
-    if (workerSignal.aborted && !unauthorized(error) && !leaseGone(error) && !(member.signal.reason instanceof SwarmLeaseLost)) {
+    if (
+      workerSignal.aborted &&
+      !unauthorized(error) &&
+      !leaseGone(error) &&
+      !(member.signal.reason instanceof SwarmLeaseLost)
+    ) {
       // A worker told to stop hands its members back at once instead of letting them wait out the lease.
-      await hub.fail(workerId, lease, "worker_lost: the worker stopped before the member finished", true).catch(() => undefined);
+      await hub
+        .fail(workerId, lease, "worker_lost: the worker stopped before the member finished", true)
+        .catch(() => undefined);
       return { ...base, status: "released", error: messageOf(workerSignal.reason) };
     }
     return { ...base, status: "lease-lost", error: messageOf(member.signal.reason ?? error) };
@@ -234,7 +278,9 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 function clipTranscript(transcript: string): string {
-  return transcript.length <= TRANSCRIPT_CHARS ? transcript : `${transcript.slice(0, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
+  return transcript.length <= TRANSCRIPT_CHARS
+    ? transcript
+    : `${transcript.slice(0, TRANSCRIPT_CHARS)}\n[transcript cut at ${TRANSCRIPT_CHARS} characters]`;
 }
 
 /**
@@ -250,7 +296,7 @@ export class SwarmProgressCoalescer {
 
   constructor(
     private readonly send: (update: SwarmProgressUpdate) => Promise<unknown>,
-    private readonly intervalMs = SWARM_PROGRESS_INTERVAL_MS
+    private readonly intervalMs = SWARM_PROGRESS_INTERVAL_MS,
   ) {}
 
   report(update: SwarmProgressUpdate): void {
@@ -258,7 +304,10 @@ export class SwarmProgressCoalescer {
     this.state = { ...this.state, ...update, ...(lastLine !== undefined ? { lastLine } : {}) };
     this.dirty = true;
     if (this.timer === undefined) {
-      this.timer = setTimeout(() => this.flush(), Math.max(0, this.lastSentAt + this.intervalMs - Date.now()));
+      this.timer = setTimeout(
+        () => this.flush(),
+        Math.max(0, this.lastSentAt + this.intervalMs - Date.now()),
+      );
       this.timer.unref?.();
     }
   }
@@ -267,7 +316,9 @@ export class SwarmProgressCoalescer {
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
-      await new Promise((resolve) => setTimeout(resolve, Math.max(0, this.lastSentAt + this.intervalMs - Date.now())));
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(0, this.lastSentAt + this.intervalMs - Date.now())),
+      );
       this.flush();
     }
     await this.sending;
@@ -284,12 +335,19 @@ export class SwarmProgressCoalescer {
     this.dirty = false;
     this.lastSentAt = Date.now();
     const update = this.state;
-    this.sending = this.sending.then(() => this.send(update)).then(() => undefined, () => undefined);
+    this.sending = this.sending
+      .then(() => this.send(update))
+      .then(
+        () => undefined,
+        () => undefined,
+      );
   }
 }
 
 /** A trace sink that turns a harness run's tool and model events into member progress (tool name, token counts). */
-export function swarmProgressTrace(report: (progress: Omit<SwarmProgressUpdate, "status">) => void): TraceSink & { readonly events: TraceEvent[] } {
+export function swarmProgressTrace(
+  report: (progress: Omit<SwarmProgressUpdate, "status">) => void,
+): TraceSink & { readonly events: TraceEvent[] } {
   const events: TraceEvent[] = [];
   let input = 0;
   let output = 0;
@@ -306,8 +364,11 @@ export function swarmProgressTrace(report: (progress: Omit<SwarmProgressUpdate, 
           input += typeof usage.inputTokens === "number" ? usage.inputTokens : 0;
           output += typeof usage.outputTokens === "number" ? usage.outputTokens : 0;
         }
-        report({ tokens: { input, output }, lastLine: `model turn ${typeof data.turn === "number" ? data.turn : "?"}` });
+        report({
+          tokens: { input, output },
+          lastLine: `model turn ${typeof data.turn === "number" ? data.turn : "?"}`,
+        });
       }
-    }
+    },
   };
 }

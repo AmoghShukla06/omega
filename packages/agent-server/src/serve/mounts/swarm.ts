@@ -444,14 +444,14 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
     return (artifactStore = createArtifactFs({ root }));
   };
   // The lease a worker names must still be live, in its swarm, under the shard fence it was issued with.
-  const heldLease = (input: SwarmHeldLease): { readonly item: WorkQueueItem; readonly meta: SwarmMeta } => {
+  const heldLease = (
+    input: SwarmHeldLease,
+  ): { readonly item: WorkQueueItem; readonly meta: SwarmMeta } => {
     const id = swarmId(input.swarmId);
     const leaseId = text(input.leaseId, "leaseId");
     if (!Number.isInteger(input.fence))
       throw new SwarmHubError("invalid_request", 400, "fence must be an integer.");
-    const item = queue
-      .list({ state: "leased" })
-      .find((candidate) => candidate.leaseId === leaseId);
+    const item = queue.list({ state: "leased" }).find((candidate) => candidate.leaseId === leaseId);
     if (item === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
     const { meta } = decodeItem(item);
     if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
@@ -840,7 +840,9 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         workerId: text(input.workerId, "workerId"),
         status: input.status,
         ...(lastLine === undefined || lastLine.length === 0 ? {} : { lastLine }),
-        ...(input.toolName === undefined ? {} : { toolName: text(input.toolName, "toolName", 128) }),
+        ...(input.toolName === undefined
+          ? {}
+          : { toolName: text(input.toolName, "toolName", 128) }),
         ...(tokens === undefined ? {} : { tokens: { input: tokens.input, output: tokens.output } }),
         at,
       };

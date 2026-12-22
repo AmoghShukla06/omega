@@ -4,6 +4,7 @@
 
 ```ts
 
+import { ArtifactFS } from '@omega/core';
 import { ContentPart } from '@omega/core';
 import { DreamReceipt } from '@omega/core';
 import { DreamScheduler } from '@omega/core';
@@ -15,6 +16,7 @@ import { FileNotSent } from '@omega/gateway';
 import type { FloorAnchor } from '@omega/studio';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { IncomingMessage } from 'node:http';
+import { JsonObject } from '@omega/core';
 import { MemoryEmbedder } from '@omega/core';
 import { MemoryStore } from '@omega/core';
 import { OssTelemetryConfigOptions } from '@omega/core/oss-telemetry';
@@ -34,6 +36,10 @@ import { StudioRunEventsOptions } from '@omega/studio';
 import { StudioStoreExclusion } from '@omega/studio';
 import { StudioWorkerHost } from '@omega/studio';
 import type { StudioWorkerInfo } from '@omega/studio-protocol';
+import { TenantLeaseStore } from '@omega/core';
+import { WorkQueue } from '@omega/core';
+import { WorkQueueItem } from '@omega/core';
+import { WorkQueueItemPriority } from '@omega/core';
 
 // @public (undocumented)
 interface ActivationReceipt extends Omit<ActivationRequest, "expectedAdmissionGeneration"> {
@@ -498,6 +504,9 @@ export function createServeOverloadGate(options?: ServeOverloadGateOptions): Ser
 
 // @public
 export function createSlackChannelHandler(options: SlackChannelHandlerOptions): SlackChannelHandler;
+
+// @public (undocumented)
+export function createSwarmHub(options?: SwarmHubOptions): SwarmHub;
 
 // @public
 export const DEFAULT_BASE_IMAGE = "node:22-bookworm-slim";
@@ -3057,6 +3066,15 @@ export const LOCKFILES: readonly {
 }[];
 
 // @public (undocumented)
+export interface LoopbackSwarmHub {
+    // (undocumented)
+    close(): Promise<void>;
+    // (undocumented)
+    readonly hub: SwarmHub;
+    readonly url: string;
+}
+
+// @public (undocumented)
 interface ManagedRevision {
     // (undocumented)
     readonly containerId: string;
@@ -4389,6 +4407,11 @@ export function startDevRunEvents(devStore: StudioDevStore, options?: {
     stop(): Promise<void>;
 };
 
+// @public
+export function startLoopbackSwarmHub(options?: SwarmMountOptions & {
+    readonly port?: number;
+}): Promise<LoopbackSwarmHub>;
+
 // @public (undocumented)
 export function startsRun(method: string, pathname: string): boolean;
 
@@ -4418,6 +4441,233 @@ export const STORE_IN_IMAGE = "/data/studio.sqlite";
 
 // @public
 export const SUPPORTED_NODE_MAJORS: readonly [22, 24];
+
+// @public (undocumented)
+export interface SwarmDispatchInput {
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly labels?: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly maxAttempts?: number;
+    // (undocumented)
+    readonly nodeId: string;
+    // (undocumented)
+    readonly payload: JsonObject;
+    // (undocumented)
+    readonly priority?: WorkQueueItemPriority;
+    // (undocumented)
+    readonly subtaskId: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
+
+// @public
+export interface SwarmHeldLease {
+    // (undocumented)
+    readonly fence: number;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+export interface SwarmHub {
+    // (undocumented)
+    authorize(swarmId: string, token: string | undefined): boolean;
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    complete(input: {
+        readonly swarmId: string;
+        readonly leaseId: string;
+        readonly fence: number;
+        readonly result?: JsonObject;
+    }): WorkQueueItem;
+    // (undocumented)
+    createSwarm(swarmId: string, token?: string): {
+        readonly swarmId: string;
+        readonly token: string;
+    };
+    // (undocumented)
+    enqueue(input: SwarmDispatchInput): {
+        readonly item: SwarmWorkItem;
+        readonly deduped: boolean;
+        readonly shard: number;
+    };
+    // (undocumented)
+    fail(input: {
+        readonly swarmId: string;
+        readonly leaseId: string;
+        readonly fence: number;
+        readonly error: string;
+        readonly retryable?: boolean;
+        readonly retryInMs?: number;
+    }): WorkQueueItem;
+    // (undocumented)
+    heartbeat(input: {
+        readonly swarmId: string;
+        readonly workerId: string;
+        readonly leases: readonly {
+            readonly leaseId: string;
+            readonly fence: number;
+        }[];
+    }): {
+        readonly renewed: number;
+        readonly lost: number;
+    };
+    // (undocumented)
+    lease(request: SwarmLeaseRequest): Promise<SwarmLease | undefined>;
+    // (undocumented)
+    readonly ownerId: string;
+    // (undocumented)
+    owns(swarmId: string, shard: number, fence?: number): boolean;
+    progress(input: SwarmHeldLease & Omit<SwarmProgress, "swarmId" | "taskId" | "workerId" | "at">): SwarmProgress;
+    progressOf(swarmId: string): readonly SwarmProgress[];
+    readTranscript(swarmId: string, artifactId: string): Promise<string | undefined>;
+    // (undocumented)
+    renew(input: {
+        readonly swarmId: string;
+        readonly leaseId: string;
+        readonly fence: number;
+    }): WorkQueueItem;
+    // (undocumented)
+    results(swarmId: string, after?: number): readonly SwarmResult[];
+    // (undocumented)
+    readonly shardCount: number;
+    storeTranscript(input: SwarmHeldLease & {
+        readonly content: string;
+    }): Promise<{
+        readonly artifactId: string;
+        readonly sha256: string;
+        readonly sizeBytes: number;
+    }>;
+}
+
+// @public (undocumented)
+export interface SwarmHubOptions {
+    readonly artifacts?: ArtifactFS;
+    // (undocumented)
+    readonly databasePath?: string;
+    // (undocumented)
+    readonly leaseStore?: TenantLeaseStore;
+    // (undocumented)
+    readonly now?: () => number;
+    // (undocumented)
+    readonly operatorToken?: string;
+    // (undocumented)
+    readonly ownerId?: string;
+    // (undocumented)
+    readonly queue?: WorkQueue;
+    // (undocumented)
+    readonly shardCount?: number;
+}
+
+// @public (undocumented)
+export interface SwarmLease {
+    // (undocumented)
+    readonly fence: number;
+    // (undocumented)
+    readonly item: SwarmWorkItem;
+    // (undocumented)
+    readonly leaseExpiresAt: number;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly shard: number;
+}
+
+// @public (undocumented)
+export interface SwarmLeaseRequest {
+    // (undocumented)
+    readonly kind?: string;
+    // (undocumented)
+    readonly labels?: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly shard?: number;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly waitMs?: number;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+export interface SwarmMountOptions extends SwarmHubOptions {
+    // (undocumented)
+    readonly operatorToken?: string;
+}
+
+// @public
+export interface SwarmProgress {
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly lastLine?: string;
+    // (undocumented)
+    readonly status: "running" | "completed" | "failed";
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly taskId: string;
+    // (undocumented)
+    readonly tokens?: {
+        readonly input: number;
+        readonly output: number;
+    };
+    // (undocumented)
+    readonly toolName?: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+export interface SwarmResult {
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly result?: JsonObject;
+    // (undocumented)
+    readonly sequence: number;
+    // (undocumented)
+    readonly status: "done" | "failed" | "dead";
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly taskId: string;
+}
+
+// @public (undocumented)
+export interface SwarmWorkItem {
+    // (undocumented)
+    readonly attempts: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly idempotencyKey: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly labels: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly maxAttempts: number;
+    // (undocumented)
+    readonly nodeId: string;
+    // (undocumented)
+    readonly payload: JsonObject;
+    // (undocumented)
+    readonly state: WorkQueueItem["state"];
+    // (undocumented)
+    readonly subtaskId: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
 
 // @public (undocumented)
 export interface TarEntry {
