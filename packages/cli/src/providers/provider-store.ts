@@ -17,7 +17,7 @@
  */
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
-import { withFileLock, type AuthMethodId } from "@omega/core";
+import type { AuthMethodId } from "@omega/core";
 import { OmegaConnectStore, connectHomeDir } from "../connect/store.js";
 import {
   accountHint,
@@ -342,7 +342,7 @@ export class OmegaProviderStore {
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
-    return withFileLock(this.lockFile, operation, {
+    return (await import("../connect/core-file-lock.js")).withFileLock(this.lockFile, operation, {
       timeoutMs: LOCK_TIMEOUT_MS,
       staleMs: STALE_LOCK_MS
     });

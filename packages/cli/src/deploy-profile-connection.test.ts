@@ -1029,6 +1029,21 @@ describe("deploy active-profile connection resolution", () => {
       expect(f.seen).toEqual([]);
     },
   );
+  it.each(["[redacted]", "Not A Name", "../elsewhere", "-leading-dash"])(
+    "refuses the invalid profile-only name %s as it refuses an unknown one",
+    async (name) => {
+      const f = await fixture();
+      const unknown = await f.run("status", "--profile-only=unknown", "--name", "sample");
+      expect(unknown.code).toBe(2);
+      const invalid = await f.run("status", `--profile-only=${name}`, "--name", "sample");
+      expect(invalid).toEqual(unknown);
+      const text = [...invalid.out, ...invalid.err].join("\n");
+      expect(text).toContain("--profile-only");
+      expect(text).not.toContain(name);
+      expect(text).not.toContain("OMEGA_PROFILE");
+      expect(f.seen).toEqual([]);
+    },
+  );
   it.each(["none", "inherited"])(
     "requires a profile-owned credential with %s ambient credential",
     async (mode) => {
