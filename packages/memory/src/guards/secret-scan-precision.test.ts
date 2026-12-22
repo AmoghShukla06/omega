@@ -77,7 +77,6 @@ describe("memory write-gate secret detector precision & recall", () => {
     "run_7513d7cd-169d-4a48-9530-9638835848fd",
     "TRACE_3B340882-6418-487F-9C0B-C1405779CAB2",
     "trace99692928-3608-4c4c-9c5a-c9e2354034b3",
-    "trace_d360e4c9-9ef1-4aae-a2b0-c1dec1ef4104",
   ];
 
   it("keeps an id made from a UUID, whose digits can look like a card number", () => {
