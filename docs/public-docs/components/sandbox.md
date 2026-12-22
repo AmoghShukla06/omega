@@ -407,8 +407,6 @@ python3 -c "open('.e'+'nv')"   runs
 
 What the guard cannot decide before bash runs (`eval`, `source`, command and process substitution it cannot read, a variable it cannot follow) comes back in `unresolved`. A bare `LocalSandbox` has no one to ask, so it runs such a line; an approval gate must call `inspectCommand` and ask first.
 
-The guard checks a bounded number of paths and directories per line. With `antiLeak.forbiddenPaths` set, a line that needs more, such as globs that list tens of thousands of files, is refused, because part of it was never checked. Split it into shorter commands.
-
 The guard reads names. It cannot see a name that another program builds at run time, as the last line shows: `python3 -c` would read `.env`. Where the shell is kernel-confined, the [kernel rules](#kernel-rules-what-no-spawned-program-can-do) cover that case for secret paths. Elsewhere the guard is the only check.
 
 `commandAllowlist` is checked by the guard too: `bash -c 'node --version'` needs `bash` and `node` on it, and a line it cannot read is refused (so is a login shell).
