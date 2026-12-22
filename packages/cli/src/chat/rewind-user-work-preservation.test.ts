@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message } from "@omega/core";
+import { InMemoryDurableRunStore, InMemoryMemoryStore, type Message, type ToolCall } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import { createRewindCheckpointStore, type RewindCheckpointStore } from "./rewind-checkpoints.js";
@@ -320,21 +320,24 @@ describe.each<WorkspaceKind>(["plain", "git"])(
 describe("a restore that would also remove a change from outside this chat says so", () => {
   const edit = (from: string, to: string, file = "faq.md") => ({ name: "edit_file", arguments: { path: file, oldString: from, newString: to } });
 
+  type Call = Omit<ToolCall, "id">;
+
   /**
-   * One edit per prompt; `outside` runs while the approval card of the n-th edit is open, as a second window would. A
-   * step that is a function runs between two turns.
+   * Each prompt's tool calls, one or several; `outside` runs while the n-th approval card is open, as a second window
+   * would, and declines the call by returning false. A step that is a function runs between two turns.
    */
-  async function chat(steps: readonly (string | ((file: string) => void))[], edits: readonly ReturnType<typeof edit>[], outside: (file: string, edit: number) => void) {
+  async function chat(steps: readonly (string | ((file: string) => void))[], turns: readonly (Call | readonly Call[])[], outside: (file: string, card: number) => void | false) {
     const workspace = gitWorkspace({ "faq.md": "# FAQ\nOpen Settings.\n", "intro.md": "Welcome.\n" });
     tempDirs.push(workspace);
     const file = path.join(workspace, "faq.md");
-    let made = 0;
+    let turn = 0;
+    let cards = 0;
     let output = "";
     const restores: ChatConfirmRequest[] = [];
     await chatCommand(["--model", "fixture", "--session", "rewind-outside"], {
       stdout: { write: (value) => { output += value; return true; } },
       isTty: false,
-      provider: new LaneMergeProvider({ lane: () => {}, other: () => made < edits.length ? [edits[made]!] : [] }),
+      provider: new LaneMergeProvider({ lane: () => {}, other: () => [turns[turn++] ?? []].flat() }),
       workspace,
       memory: new InMemoryMemoryStore(),
       sessionStore: new InMemoryDurableRunStore(),
@@ -347,7 +350,7 @@ describe("a restore that would also remove a change from outside this chat says 
       })(),
       confirm: async (request) => {
         if (request.factor === "rewind_file_restore") restores.push(request);
-        else outside(file, made++);
+        else return outside(file, cards++) !== false;
         return true;
       }
     });
@@ -376,6 +379,34 @@ describe("a restore that would also remove a change from outside this chat says 
     expect(output).toContain("This also removes changes that this chat did not make (another window or an editor): faq.md");
     expect(restores[0]?.detail).toMatch(/^This also removes changes that this chat did not make \(another window or an editor\): faq\.md\n/);
     expect(output).toContain("This also removed changes that this chat did not make (another window or an editor): faq.md. /redo brings them back.");
+  }, 60_000);
+
+  const NAMED = "changes that this chat did not make (another window or an editor): faq.md";
+  const shell = { name: "shell", arguments: { command: "echo hi > build.log" } };
+
+  it("names a change made during a turn that ran no shell command, when an earlier turn ran one", async () => {
+    const { text, output, restores } = await chat(
+      ["build", "greet and rename", "/rewind 1 --both --dry-run", "/rewind 1 --both"],
+      [shell, [edit("Welcome", "Hello", "intro.md"), edit("Settings", "Preferences")]],
+      (file, card) => { if (card === 1) appendFileSync(file, "MY LINE\n"); }
+    );
+    expect(text).toBe("# FAQ\nOpen Settings.\n");
+    expect(output).toContain(`This also removes ${NAMED}`);
+    expect(restores[0]?.detail).toContain(`This also removes ${NAMED}`);
+    expect(output).toContain(`This also removed ${NAMED}. /redo brings them back.`);
+  }, 60_000);
+
+  it.each([
+    ["", []],
+    [" after a shell command", [shell]],
+  ])("names a change made after a declined edit of the file%s", async (_name, before) => {
+    const { text, output } = await chat(
+      [...before.map(() => "build"), "rename it", (file) => appendFileSync(file, "MY LINE\n"), "do rename it", "/rewind 2 --both"],
+      [...before, edit("Settings", "Preferences"), edit("Settings", "Preferences")],
+      (_file, card) => card === before.length ? false : undefined
+    );
+    expect(text).toBe("# FAQ\nOpen Settings.\n");
+    expect(output).toContain(`This also removed ${NAMED}. /redo brings them back.`);
   }, 60_000);
 
   describe.each<WorkspaceKind>(["plain", "git"])("across several checkpoints (%s workspace)", (kind) => {
@@ -407,6 +438,21 @@ describe("a restore that would also remove a change from outside this chat says 
       expect(await preview(harness, 1)).not.toContain("this chat did not make");
       expect(await preview(harness, 2)).toContain(MINE);
       expect(await preview(harness, 3)).toContain(MINE);
+    });
+
+    it("names a change made before this chat first wrote the file in the same turn", async () => {
+      for (const same of [false, true]) {
+        const harness = createHarness(createWorkspace(kind), true);
+        await turn(harness, "shell", "build.log", "built\n");
+        await turn(harness, same ? "shell" : "file", "palette.txt", "coral\n");
+        userEdit(harness);
+        harness.store.trackManagedPath("todo.txt");
+        await harness.store.noteOutsideChanges?.();
+        writeFileSync(path.join(harness.dir, "todo.txt"), "buy bread\nmine\n");
+        await harness.store.acceptOwnChanges?.();
+        // A shell command in this same turn may have made the change, so then it is not named.
+        expect((await preview(harness, 1)).includes(MINE)).toBe(!same);
+      }
     });
 
     it("names a changed file this chat never wrote, when the restore puts that back too", async () => {

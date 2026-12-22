@@ -1461,8 +1461,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       if (rel !== undefined && !initialBaselineUntracked.has(rel)) {
         sessionManagedPaths.add(rel);
         explicitlyTrackedPaths.add(rel);
-        // A shell command of this chat may have changed the file since the checkpoint, so count from what it holds now.
-        const current = untrackedMutationSeen && !ownContents.has(rel) ? currentHash(rel) : undefined;
+        // A shell command this chat ran after the newest checkpoint may have changed the file, so count from what it holds
+        // now. Without one, the checkpoint tells what the file held (`outsideContents`).
+        const current = takenSlots().at(-1)?.unknownWrites === true && !ownContents.has(rel) ? currentHash(rel) : undefined;
         if (current !== undefined) ownContents.set(rel, new Set([current]));
       }
     },
@@ -1630,6 +1631,8 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
         }
         // A mutating call with no path argument (shell, terminal_exec, most MCP tools) may write anywhere.
         if (!trackedAny) options.store.noteUntrackedMutation?.();
+        // Records what a newly tracked file held at this checkpoint, also when the call is then declined and never runs.
+        else if (writing === 0) await options.store.noteOutsideChanges?.();
       } catch {
         // Best-effort checkpoint capture never crashes tool execution.
       }
