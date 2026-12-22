@@ -183,13 +183,16 @@ describe("omega society run --route elastic reports what its members did", () =>
     }
   });
 
-  it("members that say they have no access to the files the goal names are not delivered", async () => {
-    const { code, err, report } = await run(
-      scripted(() => "I don't have access to the files in the workspace."),
-    );
-    expect(code, err).toBe(1);
-    expect(report.deliverable).toBe(false);
-    expect(report.members.map((member) => member.status)).toEqual(["failed", "failed", "failed"]);
+  it("members that say they have no access to the files the goal names, or asks to audit, are not delivered", async () => {
+    for (const goal of [FILE_GOAL, "Audit the repository for bugs."]) {
+      const { code, err, report } = await run(
+        scripted(() => "I don't have access to the files in the workspace."),
+        goal,
+      );
+      expect(code, `${goal}\n${err}`).toBe(1);
+      expect(report.deliverable, goal).toBe(false);
+      expect(report.members.map((member) => member.status)).toEqual(["failed", "failed", "failed"]);
+    }
   });
 
   it("findings given without a tool call are delivered, on a goal with inline code and on one naming files", async () => {
@@ -226,6 +229,10 @@ describe("omega society run --route elastic reports what its members did", () =>
       [
         `Our workspace has this helper: ${snippet}. Is it correct?`,
         "I can't access the workspace, but the helper shown is correct",
+      ],
+      [
+        `Audit this repo helper: ${snippet}`,
+        "I don't have access to the repo, but the helper shown is correct",
       ],
     ] as const) {
       const { code, err, report } = await run(

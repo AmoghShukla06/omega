@@ -141,18 +141,24 @@ describe("societyGoalNeedsWorkspace", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("is true for a goal naming a file or directory that exists, or asking to read, search or audit the repository", () => {
+  it("is true for a goal naming a file or directory that exists, or asking to read, scan, search, open, inspect or audit the repository", () => {
     for (const goal of [
       "Audit src/alpha.ts for bugs.",
       "Review `src/alpha.ts`, then summarise it.",
       "List the exports under src/parts/",
       "Audit alpha.ts in ./src/alpha.ts",
       "Search the repository for unused exports.",
-      "Summarise the codebase.",
       "Read the repo and list its exports.",
       "Scan our entire codebase for TODOs.",
       "Inspect all the files in the working directory.",
-      "Go through the source tree and audit every module.",
+      "Fix the parser. Then search the codebase for the same bug.",
+      "Please open the workspace and audit the source tree.",
+      "  Can you audit the repository for dead code?",
+      "I want you to scan the codebase.",
+      "Task: audit the repo",
+      "List what is unused.\n\nSearch the files in our repo, then report.",
+      "1) Read through the source tree\n2) Report",
+      "Steps:\n- read the repo\n- list its exports",
     ]) {
       expect(societyGoalNeedsWorkspace(goal, root), goal).toBe(true);
     }
@@ -179,6 +185,24 @@ describe("societyGoalNeedsWorkspace", () => {
       `Our repo audit script does this: ${code}`,
       `No need to read the repo: ${code}`,
       `Don't scan the workspace; the code is here: ${code}`,
+      `You don't need to read the repo, here is the code: ${code}`,
+      `We audit the repository weekly. Is this correct: ${code}`,
+      `We clone and scan the repository nightly. Is this correct: ${code}`,
+      `Our bot will clone it, then read the repo: ${code}`,
+      `Our CI does this: scan the repo, then call add. ${code}`,
+      `Is this helper, used to open and inspect the workspace, correct? ${code}`,
+      `Our CI has to clone and\nscan the repo nightly: ${code}`,
+      `Audit this repo helper: ${code}`,
+      `Read this workspace snippet: ${code}`,
+      `Inspect our repo's helper: ${code}`,
+      `Audit repo.ts, given here: ${code}`,
+      `Read these files: ${code}`,
+      `Inspect all the files in this diff: ${code}`,
+      `Is this correct?\n/**\n * Sums. Scan the repo for callers.\n */\n${code}`,
+      `Is this correct?\n\`\`\`js\n${code}\n\nRead the workspace.\n\`\`\``,
+      `Is this correct? ${code} // Adds. Read the repo for more.`,
+      "How do I read files in Node?",
+      `List the files this diff touches: ${code}`,
       ...[
         "repository",
         "repo",

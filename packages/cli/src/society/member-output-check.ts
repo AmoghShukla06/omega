@@ -4,9 +4,9 @@
  * returned a bare `{"findings":[]}`, and both read as a delivered result.
  *
  * - {@link societyMemberOutputConcern}: a member that used no tool and returned an empty result (`[]`, `{}`,
- *   `{"findings":[]}`, nothing), or, on a goal that needs the workspace (it names files there, or asks to read, search
- *   or audit the repository), said explicitly that it had no access to the files, the repository or the tools its part
- *   needed. A member that used a tool acted, whatever it concluded.
+ *   `{"findings":[]}`, nothing), or, on a goal that needs the workspace ({@link
+ *   societyGoalNeedsWorkspace}), said explicitly that it had no access to the files, the repository or the tools its
+ *   part needed. A member that used a tool acted, whatever it concluded.
  * - {@link societyProviderRefusal}: a model call the provider refused for its content (a refusal stop, a content
  *   filter, a safeguard), however it arrived, even as an HTTP 500. The same input is refused again, so it is not retried.
  */
@@ -83,24 +83,43 @@ export function societyMemberOutputConcern(
   return undefined;
 }
 
+/** Code and comments pasted into a goal: what they say is not an ask. */
+const PASTED_CODE = /```[\s\S]*?```|\/\*[\s\S]*?\*\/|(?<!:)\/\/.*|^\s*#.*/gmu;
+const DETERMINER = String.raw`(?:(?:all|any|each|every|the|its|my|our|your|their|entire|whole|full|of) )`;
+const WORKSPACE = String.raw`(?:${DETERMINER}|this |that )*(?:repository|repositories|repo|workspace|codebase|code base|working directory|source tree)`;
 /**
- * A goal that asks to read, search or audit the repository, the workspace or its files: a verb and, after only
- * determiners, what it acts on ("scan our entire codebase", "read the repo"). A bare noun is not an ask: "this snippet
- * is from our repo: ..." carries its own input. A negated verb ("no need to read the repo") is not one either.
+ * A sentence or list item that starts by asking to read, scan, search, open, inspect or audit the repository, the
+ * workspace or its files: "Scan our entire codebase for TODOs", "Can you read the repo?", "Inspect all the files".
+ * Anything else is a mention, and the goal carries its own input: "this snippet is from our repo: ...", "our bot
+ * clones and scans the repo", "you don't need to read the repo", "audit this repo helper: ...". A doubtful sentence
+ * is a mention, so a member's real answer is never thrown away for it.
  */
 const WORKSPACE_ASK = new RegExp(
-  String.raw`(?<!(?:\bnot|\bnever|n['’]t|\bno\s+need\s+to)\s+)\b(?:read|scan|audit|search|open|inspect|examine|explore|browse|grep|crawl|list|summari[sz]e|(?:go|look|walk)\s+through)\s+(?:(?:all|any|each|every|the|this|that|these|those|its|my|our|your|their|entire|whole|full|of)\s+)*(?:repositor(?:y|ies)|repo|workspace|codebase|code\s+base|working\s+directory|source\s+(?:tree|files)|files|folders|directories)\b`,
+  String.raw`^ ?(?:[-+] |\d+\) )?(?:(?:task|goal): )?(?:(?:please|first|next|then|now|also|finally),? )*(?:(?:can|could|would|will) you |I (?:want|need) you to |I['’]d like you to )?(?:please )?` +
+    String.raw`(?:read|scan|search|open|inspect|audit) (?:through )?(?:${WORKSPACE}|${DETERMINER}+(?:source )?(?:files|folders|directories)(?: (?:in|of|under|across) ${WORKSPACE})?)` +
+    String.raw`(?:[.,!?)]*(?: ?$)|, | (?:and|for|to|before|after|then|so)\b)`,
   "iu",
 );
 
+/** The goal's sentences and list items, on one line each, without the code pasted into it. */
+function goalSentences(goal: string): string[] {
+  return goal
+    .replace(PASTED_CODE, "")
+    .replace(/[^\S\n]+/gu, " ")
+    .replace(/\n[ \n]*\n|\n(?= ?(?:[-+]|\d+[.)]) )/gu, ". ")
+    .replace(/\n/gu, " ")
+    .split(/(?<=[.!?]) /u);
+}
+
 /**
- * Whether a goal needs the workspace: it names a file or directory that exists under `root`, or asks to read, search
- * or audit the repository, the workspace or its files ({@link WORKSPACE_ASK}). A goal that carries its own input (code
- * pasted inline) does not, so a member that answers it without a tool is never read as unable to act, whatever it
- * wrote.
+ * Whether a goal needs the workspace: it names a file or directory that exists under `root`, or has a sentence that
+ * starts by asking to read, scan, search, open, inspect or audit the repository, the workspace or its files
+ * ({@link WORKSPACE_ASK}). A goal that carries its own input (code pasted inline) does not, so a member that answers
+ * it without a tool is never read as unable to act, whatever it wrote.
  */
 export function societyGoalNeedsWorkspace(goal: string, root: string): boolean {
-  if (WORKSPACE_ASK.test(goal)) return true;
+  if (goalSentences(goal.slice(0, 20_000)).some((sentence) => WORKSPACE_ASK.test(sentence)))
+    return true;
   const base = path.resolve(root);
   const tokens = goal
     .slice(0, 20_000)
