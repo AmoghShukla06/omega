@@ -1717,9 +1717,10 @@ import { verifyVendorApiKey } from "./providers/live-key-check.js";
  * After `omega auth logout --claude-token` removed the stored Anthropic OAuth token: whether another Anthropic
  * credential (the environment, `anthropic.key`, `providers.json` or the keyring) still resolves, so a saved
  * `backend: anthropic` default keeps working and is left as written. With no anthropic entry in connect.json
- * the resolution only reads: there is nothing to synchronize from a foreign store.
+ * the resolution only reads: there is nothing to synchronize from a foreign store. A resolution that throws
+ * counts as still resolving, so a broken lookup never rewrites the saved default.
  */
 async function anthropicStillResolves(store: OmegaConnectStore, env: NodeJS.ProcessEnv): Promise<boolean> {
-  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => undefined);
-  return resolved?.ok === true;
+  const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env }).catch(() => "threw" as const);
+  return resolved === "threw" || resolved.ok === true;
 }
