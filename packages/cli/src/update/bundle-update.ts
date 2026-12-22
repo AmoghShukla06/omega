@@ -313,9 +313,10 @@ function requestFailure(error: unknown, url: string): string {
 /** The address and port of the connection that failed, which Node puts on the innermost error. */
 function failedPeer(error: unknown, depth = 0): { readonly address: string; readonly port: number } | undefined {
   if (depth > 5 || typeof error !== "object" || error === null) return undefined;
-  const { address, port, cause, errors } = error as { address?: unknown; port?: unknown; cause?: unknown; errors?: unknown };
+  const own = (name: string): unknown => (Object.hasOwn(error, name) ? (error as Record<string, unknown>)[name] : undefined);
+  const [address, port, errors] = [own("address"), own("port"), own("errors")];
   if (typeof address === "string" && typeof port === "number") return { address, port };
-  return failedPeer(cause, depth + 1) ?? failedPeer(Array.isArray(errors) ? errors[0] : undefined, depth + 1);
+  return failedPeer(own("cause"), depth + 1) ?? failedPeer(Array.isArray(errors) ? errors[0] : undefined, depth + 1);
 }
 
 function portOf(url: string): number | undefined {
