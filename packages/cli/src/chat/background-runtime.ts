@@ -31,6 +31,7 @@ import { createBackgroundLaneAbortRegistry } from "./background-abort.js"; impor
 import {
   scriptLaneRetryHint,
   appendBackgroundMergeReceipt,
+  mergeWithoutCheckoutNote,
   BACKGROUND_LANE_PROTOCOL,
   buildBackgroundArtifactProvenance,
   backgroundTaskFromArtifact,
@@ -185,6 +186,8 @@ export interface ChatBackgroundMergeRoute {
   readonly prompt: string;
   /** The lane's checkout, which the merge turn may read. */
   readonly readRoot?: string;
+  /** What the operator should know before the turn starts. */
+  readonly note?: string;
 }
 
 export interface ChatBackgroundMergeUnavailable {
@@ -1386,11 +1389,14 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       return { id, ...(task !== undefined ? { task } : {}) };
     }
     const readRoot = task.worktree === undefined ? undefined : laneCheckoutPath(task.worktree.path, worktreeBucketDir);
+    const gone = artifact.worktree !== undefined && (task.worktree === undefined || !existsSync(task.worktree.path));
+    const note = gone ? mergeWithoutCheckoutNote(artifact) : undefined;
     return {
       taskId: task.id,
       artifactId: artifact.id,
-      prompt: buildMergeBackgroundArtifactPrompt(artifact, readRoot !== undefined ? "readable" : undefined),
-      ...(readRoot !== undefined ? { readRoot } : {})
+      prompt: buildMergeBackgroundArtifactPrompt(artifact, gone ? "gone" : readRoot !== undefined ? "readable" : undefined),
+      ...(readRoot !== undefined ? { readRoot } : {}),
+      ...(note !== undefined ? { note } : {})
     };
   };
 

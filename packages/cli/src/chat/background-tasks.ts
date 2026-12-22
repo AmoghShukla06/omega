@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { ownField } from "../own-fields.js";
 import { taskSnapshot, truncateOneLine } from "./status-formatters.js";
 import { backgroundObjectField } from "./background-own-fields.js";
@@ -19,6 +20,20 @@ import {
   type ChatSessionBackgroundArtifactProvenance,
   type ChatSessionBackgroundTaskRecord
 } from "./session-controls.js";
+
+/** The task's checkout while it exists: a sweep or another window can remove it. */
+function liveCheckout(task: ChatBackgroundTask): ChatBackgroundWorktreeArtifact | undefined {
+  const worktree = backgroundObjectField(task, "worktree");
+  return worktree !== undefined && existsSync(worktree.path) ? worktree : undefined;
+}
+
+/** The merge that brought in everything the lane changed, once its checkout is released. */
+function completeMerge(task: ChatBackgroundTask): ChatBackgroundMergeReceipt | undefined {
+  const last = task.artifact?.mergeReceipts?.at(-1);
+  return task.artifact?.worktree !== undefined && last?.status === "applied" && last.pending === undefined && liveCheckout(task) === undefined
+    ? last
+    : undefined;
+}
 
 /** What a merge left out, for its receipt line; empty when it left nothing out. */
 export function formatMergePending(receipt: Pick<ChatBackgroundMergeReceipt, "pending">): string {
@@ -351,7 +366,7 @@ export function formatBackgroundTasks(
         (task.artifact?.worktree !== undefined ? `\n      branch  : ${task.artifact.worktree.branch}` : "") +
         (task.artifact === undefined && task.workflowRun !== undefined
           ? "\n      artifact: none (workflow lane; output above)"
-          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact !== undefined ? `/task ${task.id} · /merge-task ${task.id}` : "not ready"})`)
+          : `\n      artifact: ${task.artifact?.id ?? "pending"} (${task.artifact === undefined ? "not ready" : `/task ${task.id} · ${completeMerge(task) !== undefined ? "merged" : `/merge-task ${task.id}`}`})`)
       : task.status === "failed"
         ? `\n      error   : ${task.error ?? "unknown"}` +
           (retry !== undefined
@@ -602,8 +617,12 @@ export function appendBackgroundMergeReceipt(
       addedLines: diff.addedLines
     };
   });
+  // A resumed chat counts its turns from the start again.
+  const taken = new Set((artifact.mergeReceipts ?? []).map((receipt) => receipt.id));
+  let id = `merge-${artifact.taskId}-${turn}`;
+  for (let repeat = 2; taken.has(id); repeat += 1) id = `merge-${artifact.taskId}-${turn}-${repeat}`;
   const receipt: ChatBackgroundMergeReceipt = {
-    id: `merge-${artifact.taskId}-${turn}`,
+    id,
     artifactId: artifact.id,
     taskId: artifact.taskId,
     mergedAt: new Date().toISOString(),
@@ -685,7 +704,9 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
       : `\n  ${task.id} has no mergeable artifact (${task.error ?? "no artifact was produced"}).\n${sourceLine}${executionTail}`;
   }
   const artifact = task.artifact;
-  const liveWorktree = backgroundObjectField(task, "worktree");
+  const liveWorktree = liveCheckout(task);
+  const merged = completeMerge(task);
+  const fromRecord = artifact.worktree !== undefined && liveWorktree === undefined && worktreeHasChanges(artifact.worktree);
   if (json) {
     return `${stringifyTerminalSafeJson({ task: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, id: task.id, artifact, ...scriptFields, ...execution }, teamArtifact: buildTeamArtifactProtocol(task, artifact) })}\n`;
   }
@@ -725,7 +746,9 @@ export function formatBackgroundArtifact(task: ChatBackgroundTask | undefined, j
     "    result:",
     indentAllLines(artifact.result.length > 0 ? artifact.result : "(empty artifact)", "      "),
     "",
-    `    merge     : /merge-task ${task.id}  (routes through main chat gates)`,
+    merged !== undefined
+      ? `    merged    : ${merged.id} (nothing is left to merge)`
+      : `    merge     : /merge-task ${task.id}  (${fromRecord ? "from the recorded diff: the checkout is gone" : "routes through main chat gates"})`,
     ""
   ].join("\n");
 }
@@ -967,8 +990,49 @@ export function formatBackgroundResumeUnavailable(
   return `\n  Cannot resume ${task.id}: ${reason}.\n`;
 }
 
-/** `readable`: the merge turn's file tools can read the lane's checkout. */
-export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact, checkout?: "readable"): string {
+/** What the recorded status and diff of a lane do not hold of its changes; undefined when they hold everything. */
+function recordedDiffGaps(worktree: ChatBackgroundWorktreeArtifact): string | undefined {
+  const diff = worktree.diffSummary ?? "";
+  const gaps = [
+    ...(diff.endsWith("\n... truncated ...") ? ["the diff is cut"] : []),
+    ...(/^Binary files .* differ$/mu.test(diff) ? ["binary files have no content"] : []),
+    // Git quotes a path with unusual characters the same way in both.
+    ...((worktree.status ?? "").split("\n").some((line) => line.startsWith("?? ") && !diff.includes(line.slice(3).replaceAll("\"", ""))) ? ["some new files are only named"] : [])
+  ];
+  return gaps.length > 0 ? gaps.join(", ") : undefined;
+}
+
+function worktreeHasChanges(worktree: ChatBackgroundWorktreeArtifact): boolean {
+  return [worktree.status, worktree.diffStat, worktree.diffSummary].some((value) => value !== undefined && value.trim().length > 0);
+}
+
+/** For `/merge-task` on a lane whose checkout is gone: what the merge turn has to work from. */
+export function mergeWithoutCheckoutNote(artifact: ChatBackgroundArtifact): string | undefined {
+  if (artifact.worktree === undefined || !worktreeHasChanges(artifact.worktree)) return undefined;
+  const gaps = recordedDiffGaps(artifact.worktree);
+  return `${artifact.taskId}'s checkout is gone, so the merge turn has only the recorded diff${gaps === undefined ? "" : `, which is incomplete: ${gaps}`}.`;
+}
+
+function checkoutLines(worktree: ChatBackgroundWorktreeArtifact, checkout: "readable" | "gone" | undefined): string[] {
+  if (checkout === "gone") {
+    if (!worktreeHasChanges(worktree)) return ["The checkout is released: this lane changed no files."];
+    const gaps = recordedDiffGaps(worktree);
+    return [
+      "The checkout no longer exists: the status and diff below are all that is left of this lane's changes. Do not look for its folder or branch.",
+      ...(gaps !== undefined ? [`They are incomplete (${gaps}). Apply only what they show, say which files are missing, and do not recreate those from guesses.`] : [])
+    ];
+  }
+  return [
+    `Path: ${worktree.path}`,
+    `Branch: ${worktree.branch}`,
+    ...(checkout === "readable"
+      ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows a binary file's content: read each changed file there, and copy a binary file with a shell command."]
+      : [])
+  ];
+}
+
+/** `readable`: the merge turn's file tools can read the lane's checkout. `gone`: it no longer exists. */
+export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact, checkout?: "readable" | "gone"): string {
   return [
     "Review this background-lane artifact and decide whether to apply it.",
     "",
@@ -995,12 +1059,8 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
       ? [
           "",
           "Isolated worktree:",
-          `Path: ${artifact.worktree.path}`,
-          `Branch: ${artifact.worktree.branch}`,
+          ...checkoutLines(artifact.worktree, checkout),
           `Base: ${artifact.worktree.baseRef}`,
-          ...(checkout === "readable"
-            ? ["This turn can read the files under that path, and only read them. The diff excerpt below can be cut and never shows a binary file's content: read each changed file there, and copy a binary file with a shell command."]
-            : []),
           ...(artifact.worktree.baseFrom !== undefined
             ? [`Base holds the work of ${artifact.worktree.baseFrom}, so the diff below is only this lane's change on top of it. Merge that work first.`]
             : []),

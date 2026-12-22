@@ -110,6 +110,7 @@ export function createBackgroundMergeRequestTool(
         mergeCommand: `/merge-task ${routed.taskId}`,
         receipt: "A merge receipt will be recorded after this turn settles, using edits made after this request.",
         mergePrompt: routed.prompt,
+        ...(routed.note !== undefined ? { note: routed.note } : {}),
         nextActions: [
           "Follow mergePrompt now in this same turn.",
           "Inspect the current workspace before editing; use normal governed tools for any file changes.",

@@ -219,11 +219,13 @@ In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>
 
 The merge receipt compares the lane's files with your workspace. While some are not merged yet, it names them (`2 files not merged yet (a.ts, b.png)`) and chat keeps the lane's checkout, so `/merge-task <id>` can finish the job. The checkout goes once every change is in your workspace.
 
+If the checkout is already gone, `/merge-task <id>` works from the recorded diff and says so, and says when that diff is incomplete.
+
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
 | Command | What you see and what to do |
 | --- | --- |
-| `/task <id>` | `worktree: released` confirms the checkout is gone. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
+| `/task <id>` | `worktree: released` confirms the checkout is gone, and `merged` replaces the `/merge-task` line once nothing is left to merge. If removal failed, the task shows its path. The sweep also removes unprotected worktrees older than 24 hours (`OMEGA_WORKTREE_SWEEP_MAX_AGE_H` changes the age). |
 | `/continue-task <id> <message>` | If chat reports `worktree_released`, start a fresh lane with `/background coder <task>`. From a follow-up sent by the chat agent, the tool result reads `not delivered: bg-1 worktree was released (worktree_released). Next: /background coder <task>` (with your lane ID). |
 
 <details><summary>Source</summary>
