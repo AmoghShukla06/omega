@@ -215,9 +215,9 @@ The receipt is formatted in `packages/cli/src/chat/background-lane-surface.ts:29
 
 In git, coder lanes write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes. Task-tree lanes can instead start from [dependencies' work](#dependent-lanes), including uncommitted files. The lanes do not change your working tree unless you merge; finished coder nodes require merge review to settle.
 
-`/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact (each changed file's name and 6,000 characters of diff, without changes under protected paths) and, until that turn ends, the files in the lane's checkout. It inspects the workspace and applies the change with the normal tools, so the approval gate and the sandbox decide what lands. The turn ends by answering your original request, not with the merge status alone.
+`/merge-task <id>` runs one governed turn in your main session. The agent reads the lane's artifact (each changed file's name and 6,000 characters of diff, without protected paths) and, until that turn ends, the files in the lane's checkout. It inspects the workspace and applies the change with the normal tools, so the approval gate and sandbox decide what lands. The turn ends by answering your original request, not with a merge status.
 
-While your workspace lacks some of the lane's changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it in this or an earlier merge turn, unless that change was taken back. Without a checkout, the merge uses the recorded diff and says when it is incomplete.
+While your workspace lacks some lane changes, the merge receipt names the files (`2 files not merged yet (a.ts, b.png)`) and the open chat keeps the checkout for another `/merge-task <id>`. A conflicting file counts as merged once a file tool changed it, until that is undone. Without a checkout, the merge uses the recorded diff and says when incomplete.
 
 Chat releases a coder lane’s clean worktree when it completes, if Git permits the removal. The artifact can still show status and a diff summary.
 
