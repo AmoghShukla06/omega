@@ -1166,17 +1166,21 @@ export function checkManagedModelPolicy(
   return { allowed: true };
 }
 
-/** {@link checkManagedModelPolicy} against the settings on disk now. Settings that failed closed refuse every model. */
+/**
+ * {@link checkManagedModelPolicy} against the settings on disk now. Settings that failed closed refuse every model;
+ * `action` is what that refusal says is blocked (the model itself by default).
+ */
 export function checkCurrentModelPolicy(
   env: NodeJS.ProcessEnv,
   modelId: string,
   providerId?: string,
+  action = `Model "${modelId}"`,
 ): ManagedCheckResult {
   const managed = loadManagedSettings(env);
   return managed.failClosed
     ? {
         allowed: false,
-        reason: `Model "${modelId}" is blocked because managed settings failed closed.`,
+        reason: `${action} is blocked because managed settings failed closed.`,
       }
     : checkManagedModelPolicy(managed.settings, modelId, providerId);
 }
@@ -1236,11 +1240,8 @@ export function managedModelRefusal(
   env: NodeJS.ProcessEnv,
   modelId: string,
   providerId: string,
+  action = "Model switching",
 ): string | undefined {
-  const managed = loadManagedSettings(env);
-  if (managed.failClosed === true) {
-    return "Model switching is blocked because managed settings failed closed.";
-  }
-  const check = checkManagedModelPolicy(managed.settings, modelId, providerId);
+  const check = checkCurrentModelPolicy(env, modelId, providerId, action);
   return check.allowed ? undefined : check.reason;
 }
