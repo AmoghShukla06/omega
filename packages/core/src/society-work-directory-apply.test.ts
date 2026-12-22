@@ -266,13 +266,13 @@ describe.skipIf(process.getuid?.() === 0)("a dry run", () => {
     chmodSync(join(work, "locked"), 0o555);
     writeFileSync(join(work, "mine.txt"), "my edit\n");
     const before = readdirSync(base).sort();
-    const merge = async (dryRun: boolean) => {
+    const merge = async (dryRun?: boolean) => {
       const outcome = await mergeSocietyWorkDirectoryCopies({
         snapshot,
         copies: [{ subtaskId: "part", memberId: "member", copy }],
         waveIndex: 0,
         options,
-        dryRun,
+        ...(dryRun === undefined ? {} : { dryRun }),
       });
       const { merged, failed } = outcome.merges[0]!;
       return { merged, failed, conflicts: outcome.conflicts.map((conflict) => conflict.path) };
@@ -296,7 +296,13 @@ describe.skipIf(process.getuid?.() === 0)("a dry run", () => {
       },
     ]);
     expect(said.conflicts).toEqual(["mine.txt"]);
-    expect(await merge(false)).toEqual(said);
+    // An option the caller did not give, but that every object inherits, does not make it a dry run.
+    Object.defineProperty(Object.prototype, "dryRun", { value: true, configurable: true });
+    const did = await merge().finally(() => {
+      Reflect.deleteProperty(Object.prototype, "dryRun");
+    });
+    expect(did).toEqual(said);
+    expect(read("a.txt")).toBe("the new version\n");
     chmodSync(join(work, "locked"), 0o755);
   });
 });

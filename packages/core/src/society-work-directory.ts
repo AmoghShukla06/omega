@@ -907,6 +907,8 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
   const spend = (member: number, since: number): void => {
     spentMs.set(member, (spentMs.get(member) ?? 0) + Math.max(0, clock() - since));
   };
+  // Own option only: an inherited one must not turn an apply into a dry run.
+  const dryRun = Object.hasOwn(input, "dryRun") && input.dryRun === true;
   const notMerged = new Map<number, string>();
   const byPath = new Map<string, MemberChange[]>();
   const merged = new Map<number, SocietyWorkDirectoryChange[]>();
@@ -1022,7 +1024,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         }
         continue;
       }
-      if (input.dryRun === true) await refuseUnwritable(root, path, snapshot.entries.get(path), first.after);
+      if (dryRun) await refuseUnwritable(root, path, snapshot.entries.get(path), first.after);
       else await applyChange(root, copy, path, first, snapshot.entries.get(path));
       for (const change of changes) push(merged, change.member, { path, change: change.change });
     } catch (error) {
@@ -1034,7 +1036,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
 
   let conflictsDirectory = input.conflictsDirectory;
   for (const conflict of held.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))) {
-    if (conflictsDirectory === undefined && input.dryRun !== true) {
+    if (conflictsDirectory === undefined && !dryRun) {
       try {
         conflictsDirectory = await mkdtemp(join(options.parentDirectory, "omega-society-conflicts-"));
       } catch {
@@ -1049,7 +1051,7 @@ export async function mergeSocietyWorkDirectoryCopies(input: {
         ? after.sha256
         : after?.kind === "symlink" ? createHash("sha256").update(after.target).digest("hex") : undefined;
       const saveStartedAt = clock();
-      const savedPath = conflictsDirectory !== undefined && input.dryRun !== true
+      const savedPath = conflictsDirectory !== undefined && !dryRun
         ? await saveVersion(conflictsDirectory, waveIndex, copy.subtaskId, copy.copy.path, conflict.path, after)
         : undefined;
       spend(change.member, saveStartedAt);
