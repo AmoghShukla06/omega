@@ -15,7 +15,7 @@
       "packages/cli/src/chat/help-text.ts:72-73": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn; stop new team-route/task-tree members, not the lead (teams the model starts through its own tools are not counted yet).\"),", "sha": "09abc7930552" }],
       "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:88-99": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
-      "packages/cli/src/chat/tui/live-controller.ts:10229-10239": [{ "text": ": fanOutPlan.members;", "sha": "423ccf317097" }],
+      "packages/cli/src/chat/tui/live-controller.ts:10235-10245": [{ "text": ": fanOutPlan.members;", "sha": "423ccf317097" }],
       "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "165b6b508934" }],
       "packages/cli/src/chat/turn-cost.ts:165-194": [{ "text": "return usd !== undefined ? { usd } : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };", "sha": "daa662752399" }],
       "packages/cli/src/chat/turn-cost.ts:253-300": [{ "text": "*/", "sha": "99d8881ba14f" }],

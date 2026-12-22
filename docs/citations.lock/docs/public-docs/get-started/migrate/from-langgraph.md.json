@@ -8,7 +8,7 @@
       "packages/cli/src/chat/task-tree-review.ts:30-60": [{ "text": "export function reviewEvidenceNode(", "sha": "ac30fcd96b8a" }],
       "packages/cli/src/chat/task-tree-run/tool.ts:21-27": [{ "text": "name: \"run_task_tree\",", "sha": "c4d31b05689e" }],
       "packages/cli/src/chat/task-tree-tool.ts:30-54": [{ "text": "export type ChatTaskPlanRole =", "sha": "0a33b4124bd1" }],
-      "packages/cli/src/chat/tui/live-controller.ts:1743-1746": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
+      "packages/cli/src/chat/tui/live-controller.ts:1749-1752": [{ "text": "// DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not", "sha": "82f6d2b16534" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
       "packages/core/src/framework.ts:1867-1877": [{ "text": "}", "sha": "a6d26689dbe0" }],

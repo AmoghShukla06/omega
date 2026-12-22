@@ -11,14 +11,16 @@ import { asBuiltInCall } from "./built-in-request.test-helper.js";
  */
 
 function fakeSandbox(files: Record<string, string> = {}): LocalSandbox {
-  return {
-    async readFile(path: string): Promise<string> {
-      const content = files[path];
-      if (content === undefined) {
-        throw new Error(`ENOENT: ${path}`);
-      }
-      return content;
+  const readFile = async (path: string): Promise<string> => {
+    const content = files[path];
+    if (content === undefined) {
+      throw new Error(`ENOENT: ${path}`);
     }
+    return content;
+  };
+  return {
+    readFile,
+    readFileBytes: async (path: string) => Buffer.from(await readFile(path), "utf8")
   } as unknown as LocalSandbox;
 }
 

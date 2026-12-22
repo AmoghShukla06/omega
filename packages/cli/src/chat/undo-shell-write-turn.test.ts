@@ -160,7 +160,7 @@ class WriteProvider extends TwoTurnProvider {
   }
 }
 
-async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider = new TwoTurnProvider(), file = "a.txt") {
+async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider = new TwoTurnProvider(), file = "a.txt", flags: readonly string[] = []) {
   hermeticOmegaHome();
   const workspace = tempWorkspace(git);
   if (existing !== undefined) writeFileSync(path.join(workspace, file), existing);
@@ -187,6 +187,7 @@ async function twoTurns(git: boolean, existing?: Buffer, provider: ModelProvider
       "--max-retries",
       "0",
       "--no-society-auto",
+      ...flags,
     ],
     workspaceRoot: workspace,
   });
@@ -266,6 +267,29 @@ describe("/undo after a turn that wrote files through the shell", () => {
     else for (const word of ["restored", "removed"]) expect(reply).not.toContain(`${word} ${name}`);
     expect(existsSync(file)).toBe(true);
     expect(readFileSync(file).equals(existing)).toBe(true);
+  }, 90_000);
+
+  const latin1 = Buffer.from("caf\u00e9\n", "latin1");
+  it("gives back the bytes of a Latin-1 file a write replaced", async () => {
+    const { controller, workspace, messages } = await twoTurns(false, latin1);
+    const file = path.join(workspace, "a.txt");
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+    controller.undoEdits!(); // steps past the shell turn
+    controller.undoEdits!();
+    expect(messages.at(-1)).toContain("restored a.txt");
+    expect(readFileSync(file).equals(latin1)).toBe(true);
+    controller.redoEdits!();
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+  }, 90_000);
+
+  it("changes nothing when only a diff holds the old text and that was not UTF-8", async () => {
+    const { controller, workspace, messages } = await twoTurns(true, latin1, undefined, "a.txt", ["--dangerously-allow-all-tools"]);
+    const file = path.join(workspace, "a.txt");
+    expect(readFileSync(file, "utf8")).toBe("one\n");
+    controller.undoEdits!();
+    controller.undoEdits!();
+    expect(messages.at(-1)).toContain("the old content was not UTF-8 text, so nothing was changed");
+    expect(readFileSync(file, "utf8")).toBe("one\n");
   }, 90_000);
 });
 

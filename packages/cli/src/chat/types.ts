@@ -296,4 +296,7 @@ export interface ChatEditDelta {
   readonly after: string; /** The file_write call that asked for it: its entry is dropped when the tool refuses the write. */ readonly callId?: string;
   /** `before` is null because the file could not be read, not because it was new: /undo leaves it alone. */
   readonly beforeUnknown?: true;
+  /** The bytes /undo and /redo write, for a side whose bytes its text does not give back (not UTF-8, or sent as base64). */
+  readonly beforeBytes?: Uint8Array;
+  readonly afterBytes?: Uint8Array;
 }

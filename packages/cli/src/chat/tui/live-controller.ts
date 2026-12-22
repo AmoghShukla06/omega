@@ -299,12 +299,18 @@ import {
 } from "../response-scope-fidelity.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
 /** Apply (or reverse with `-R`) a batch of unified diffs via `git apply` in `cwd` (UI-G1 undo/redo). Reverting
- *  applies newest-first so later edits unwind before earlier ones. Fail-soft per-diff; returns counts. */
-function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean): { applied: number; failed: number } {
+ *  applies newest-first so later edits unwind before earlier ones. Fail-soft per-diff; returns counts. A diff is text:
+ *  it cannot give back removed lines that were not UTF-8 (each such byte is U+FFFD in it), so that file is left alone. */
+function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean): { applied: number; failed: number; notText: number } {
   let applied = 0;
+  let notText = 0;
   let failed = 0;
   const ordered = reverse ? [...diffs].reverse() : [...diffs];
   for (const diff of ordered) {
+    if (reverse && /^-.*\ufffd/mu.test(diff)) {
+      notText += 1;
+      continue;
+    }
     try {
       // `git apply` requires the patch to END with a newline (the stored diff omits it so the card renders clean).
       execFileSync("git", ["apply", ...(reverse ? ["-R"] : []), "--recount", "-"], {
@@ -318,7 +324,7 @@ function applyEditDiffs(diffs: readonly string[], cwd: string, reverse: boolean)
       failed += 1;
     }
   }
-  return { applied, failed };
+  return { applied, failed, notText };
 }
 import { SchedulerService, nextFireOf, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, type ScheduledTask, type ScheduledWorkflowTarget, type ScheduleTrigger } from "../scheduler.js";
 import { resolvesToSavedWorkflow } from "../saved-workflow-lane.js";
@@ -2106,7 +2112,7 @@ function pushBoundedUndoEntry(
 }
 
 function structuredEditChars(delta: ChatEditDelta): number {
-  return (delta.before?.length ?? 0) + delta.after.length;
+  return (delta.before?.length ?? 0) + delta.after.length + (delta.beforeBytes?.byteLength ?? 0) + (delta.afterBytes?.byteLength ?? 0);
 }
 
 /**
@@ -7069,8 +7075,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const approveTool = makeChatApproveTool(
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
-          (editPath, before, after, callId) => {
-            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, approvedEdit(options.workspaceRoot, editPath, before, after, callId));
+          (editPath, before, after, callId, bytes) => {
+            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, approvedEdit(options.workspaceRoot, editPath, before, after, callId, bytes));
             structuredEditRedoStack.length = 0;
           },
           (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
@@ -14322,7 +14328,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             structuredEditRedoStack.push(structured);
             handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore${shellNote}` });
           } else {
-            writeFileSync(targetAbs, structured.before, "utf8");
+            writeFileSync(targetAbs, structured.beforeBytes ?? structured.before);
             structuredEditRedoStack.push(structured);
             handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply${shellNote}` });
           }
@@ -14338,7 +14344,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
       if (r.applied > 0) {
         redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore${shellNote}` });
+        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""}${r.notText > 0 ? ` (${r.notText} left alone — the old content was not UTF-8 text)` : ""} · /redo to restore${shellNote}` });
+      } else if (r.notText > 0 && r.failed === 0) {
+        handlers?.onMessage({ id, role: "system", text: "couldn't undo the last turn: the old content was not UTF-8 text, so nothing was changed. Run /undo again for the turn before it." });
       } else {
         undoStack.push(entry); // nothing applied → keep the entry so the user can retry
         handlers?.onMessage({ id, role: "system", text: "couldn't undo — needs a git repo, and the edited files must be unchanged since the turn" });
@@ -14350,7 +14358,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (structured !== undefined) {
         try {
           const targetAbs = path.resolve(options.workspaceRoot, structured.path);
-          writeFileSync(targetAbs, structured.after, "utf8");
+          writeFileSync(targetAbs, structured.afterBytes ?? structured.after);
           structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, structured);
           handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
         } catch {

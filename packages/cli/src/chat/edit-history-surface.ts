@@ -15,6 +15,7 @@ import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 export interface EditHistorySandbox {
   writeFile(path: string, content: string): Promise<void>;
+  writeFileBytes?(path: string, content: Uint8Array): Promise<void>;
   deleteFile(path: string): Promise<void>;
 }
 
@@ -67,7 +68,7 @@ function createUndoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
           await input.sandbox.deleteFile(entry.path);
           writeOut(input.io, formatEditHistorySuccessReceipt("undo", entry.path, "deleted", parsed.json, workflow));
         } else {
-          await input.sandbox.writeFile(entry.path, entry.before);
+          await writeSide(input.sandbox, entry.path, entry.before, entry.beforeBytes);
           writeOut(input.io, formatEditHistorySuccessReceipt("undo", entry.path, "restored", parsed.json, workflow));
         }
         input.redoStack.push(entry);
@@ -118,7 +119,7 @@ function createRedoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
         return;
       }
       try {
-        await input.sandbox.writeFile(entry.path, entry.after);
+        await writeSide(input.sandbox, entry.path, entry.after, entry.afterBytes);
         input.undoStack.push(entry);
         writeOut(input.io, formatEditHistorySuccessReceipt("redo", entry.path, "reapplied", parsed.json, workflow));
       } catch (error) {
@@ -128,6 +129,12 @@ function createRedoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
       }
     }
   };
+}
+
+async function writeSide(sandbox: EditHistorySandbox, file: string, text: string, bytes: Uint8Array | undefined): Promise<void> {
+  if (bytes === undefined) return sandbox.writeFile(file, text);
+  if (sandbox.writeFileBytes === undefined) throw new Error("it is not UTF-8 text, and this sandbox writes only text");
+  return sandbox.writeFileBytes(file, bytes);
 }
 
 type EditHistoryCommandName = "undo" | "redo";
@@ -278,11 +285,14 @@ const waitingEdits = new WeakSet<ChatEditDelta>();
  * The undo entry of a file_write the gate just approved; the tool has not run yet. `before: null` alone does not say
  * the file is new: a file that is there but could not be read gives null too, and /undo must never delete that one.
  */
-export function approvedEdit(workspaceRoot: string, filePath: string, before: string | null, after: string, callId?: string): ChatEditDelta {
+export function approvedEdit(
+  workspaceRoot: string, filePath: string, before: string | null, after: string, callId?: string,
+  bytes: Pick<ChatEditDelta, "beforeBytes" | "afterBytes"> = {}
+): ChatEditDelta {
   const file = path.resolve(workspaceRoot, filePath);
   const stamp = fileStamp(file);
   const edit: ChatEditDelta = {
-    path: filePath, before, after,
+    path: filePath, before, after, ...bytes,
     ...(callId !== undefined ? { callId } : {}),
     ...(before === null && stamp !== ABSENT ? { beforeUnknown: true } : {})
   };
