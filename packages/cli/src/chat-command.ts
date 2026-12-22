@@ -1014,7 +1014,7 @@ async function runChatCommand(
   // On shutdown, stop the MCP children before exiting. Without a listener Node terminates
   // immediately, and a stdio server that ignores stdin EOF can be orphaned.
   // During an interactive line-mode turn the per-turn trigger owns the first SIGINT.
-  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined; let pipedJsonTurnFailed = false; // a failed turn of a piped --json session; the session runs on, and the command exits 1
+  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined; let pipedJsonTurnFailed = false; const stdinIsTerminal = io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true); // a failed turn of a piped --json session, or a failed memory command of any piped one; the session runs on, and the command exits 1
   // Loaded before the signals are taken over, so a turn creates its stream with no await in the shutdown window.
   const eventStreamModule = eventsOutput === undefined ? undefined : await import("./event-stream.js");
   const recordToolArguments = !hasFlag(args, "--no-record-tool-arguments") && process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0";
@@ -2056,7 +2056,7 @@ async function runChatCommand(
           chatTelemetry.capture("tui_mode_changed", { from_mode: prevMode, to_mode: operatorState.permissionMode, source: "slash", surface: chatTelemetrySurface });
         }
       }
-      return handled; } catch (error) { if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; return true;
+      return handled; } catch (error) { if (!answeredMemoryProblem(error, line, { io, json, endsChat: true })) throw error; oneShotFailed ||= oneShot; pipedJsonTurnFailed ||= !stdinIsTerminal; return true; // exits 1 as a failed turn does
     } finally {
       liveSlashCommands.delete(command);
     }
@@ -3036,7 +3036,7 @@ async function runChatCommand(
         readiness: "blocked"
       });
       lastTurnFailed = true;
-      oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
+      oneShotFailed = oneShot || reducedStop !== undefined; if (json && !stdinIsTerminal) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
         break;

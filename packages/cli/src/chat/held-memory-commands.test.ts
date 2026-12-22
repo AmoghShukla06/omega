@@ -80,6 +80,7 @@ async function lineChat(
   input: readonly string[],
   args: readonly string[] = [],
   between?: (line: string) => void,
+  stdinIsTty = true,
 ): Promise<{ readonly code: number; readonly all: string; readonly said: string[] }> {
   const pieces: string[] = [""];
   const show = (text: string | Uint8Array): boolean => {
@@ -100,6 +101,7 @@ async function lineChat(
           }
         })(),
         isTty: true,
+        stdinIsTty,
         readControlLine: async () => "",
         workspace: chat.root.project,
         env: { ...chat.env, ...chat.model.env, CI: "" },
@@ -178,15 +180,49 @@ describe("line mode", () => {
     expect(code).toBe(0);
     expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
   }, 180_000);
-  it("one shot: a memory command as the prompt says why and ends without an error", async () => {
+  for (const state of ["held", "damaged"] as const) {
+    const why = state === "held" ? HELD : DAMAGED;
+    it(`one shot: a memory command as the prompt says why and ends with exit 1 (${state})`, async () => {
+      const chat = await project(state);
+      for (const args of [
+        ["/memory"],
+        ["--json", "/memory"],
+        ["/forget deploy --yes"],
+        ["/dream"],
+      ]) {
+        const { code, all } = await lineChat(chat, [], args);
+        expect(all, args.join(" ")).toContain(why);
+        expect(all, args.join(" ")).not.toContain(FACT);
+        expect(code, args.join(" ")).toBe(1);
+      }
+      expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
+    }, 120_000);
+    it(`piped input: the lines after such a command run, and the chat ends with exit 1 (${state})`, async () => {
+      const chat = await project(state);
+      const { code, said } = await lineChat(chat, ["/memory", QUESTION], [], undefined, false);
+      expect(said[0]).toContain(why);
+      expect(said[0]).not.toContain(FACT);
+      expect(chat.requests.some((text) => text.includes(QUESTION))).toBe(true);
+      expect(code).toBe(1);
+    }, 120_000);
+  }
+  it("on a memory file that is fine only a command that failed ends a one shot with exit 1", async () => {
     const chat = await project("held");
-    for (const args of [["/memory"], ["--json", "/memory"]]) {
-      const { code, all } = await lineChat(chat, [], args);
-      expect(all, args.join(" ")).toContain(HELD);
-      expect(all, args.join(" ")).not.toContain(FACT);
-      expect(code, args.join(" ")).toBe(0);
+    chat.trust();
+    for (const [line, code, text] of [
+      ["/memory", 0, FACT],
+      ["/audit nope", 0, "nope"],
+      ["/remember The build runs at noon.", 0, "noon"],
+      ["/dream rollback nope", 1, "was not found"],
+    ] as const) {
+      expect(await lineChat(chat, [], [line]), line).toMatchObject({
+        code,
+        all: expect.stringContaining(text),
+      });
+      expect((await lineChat(chat, [line], [], undefined, false)).code, `${line}, piped`).toBe(
+        code,
+      );
     }
-    expect(readFileSync(chat.file, "utf8")).toBe(chat.plain);
   }, 120_000);
   it("trusted in another terminal: the chat says to start it again, and never that the file is damaged", async () => {
     for (const state of ["held", "held-tracked"] as const) {
