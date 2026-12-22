@@ -7,6 +7,7 @@ import {
   buildDiagnosticPerfReport,
   loadLocalDiagnostics,
   localDiagnosticsPath,
+  MAX_PERF_SAMPLES,
   recordDiagnosticEvent,
   redactSensitiveText,
   redactApprovalTextWithCount,
@@ -217,6 +218,52 @@ describe("local diagnostics — opt-in ledger", () => {
     expect(report.contextHigh).toBe(true);
     expect(report.hint).toContain("/compact");
     expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(true);
+  });
+
+  const timing = { version: "1.6.0", durationMs: 120, toolCount: 0, toolTimeMs: 0, context: { used: 10, max: 100, pct: 10, estimated: true } };
+
+  it("stores only the known timing fields, and drops a sample that is not finite instead of breaking the chain", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    const smuggled = { ...timing, prompt: "perf-ledger-prompt-marker", context: { ...timing.context, model: "perf-ledger-model-marker" } };
+    recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId: "s", perf: smuggled, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId: "s", perf: { ...timing, durationMs: Number.NaN }, env, now });
+
+    const raw = readFileSync(localDiagnosticsPath(workspaceRoot), "utf8");
+    expect(raw).not.toContain("marker");
+    const snapshot = loadLocalDiagnostics(workspaceRoot, env);
+    expect(snapshot.chainOk).toBe(true);
+    expect(snapshot.entries.map((entry) => entry.perf)).toEqual([timing, undefined]);
+    expect(JSON.stringify(buildDiagnosticPerfReport(workspaceRoot, "s", env))).not.toContain("marker");
+  });
+
+  it("covers the timing fields with the entry HMAC", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", perf: timing, env, now });
+    const file = localDiagnosticsPath(workspaceRoot);
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as { entries: Array<{ perf: { durationMs: number } }> };
+    parsed.entries[0]!.perf.durationMs = 1;
+    writeFileSync(file, JSON.stringify(parsed));
+
+    expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(false);
+    expect(buildDiagnosticPerfReport(workspaceRoot, "s", env)).toMatchObject({ chainOk: false, samples: [] });
+  });
+
+  it("keeps the newest timing samples only, never drops crash or error entries, and the chain still verifies", () => {
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env, now });
+    recordDiagnosticEvent({ workspaceRoot, kind: "crash", summary: "first crash", env, now });
+    for (let index = 0; index < MAX_PERF_SAMPLES + 5; index += 1) {
+      recordDiagnosticEvent({ workspaceRoot, kind: "latency", summary: "TUI turn settled", perf: { ...timing, durationMs: index }, env, now });
+    }
+    const last = recordDiagnosticEvent({ workspaceRoot, kind: "error", summary: "later error", env, now });
+
+    const snapshot = loadLocalDiagnostics(workspaceRoot, env);
+    expect(snapshot.chainOk).toBe(true);
+    expect(last.entry).toEqual(snapshot.entries.at(-1));
+    expect(summarizeDiagnostics(snapshot.entries)).toEqual({ crash: 1, error: 1, latency: MAX_PERF_SAMPLES });
+    const durations = snapshot.entries.flatMap((entry) => (entry.perf === undefined ? [] : [entry.perf.durationMs]));
+    expect(durations[0]).toBe(5);
+    expect(durations.at(-1)).toBe(MAX_PERF_SAMPLES + 4);
+    expect(snapshot.entries[0]?.summary).toBe("first crash");
   });
 
   it("keeps existing entries when consent is toggled off (nothing uploaded, history preserved)", () => {

@@ -178,16 +178,17 @@ export function createHealthSlashCommands<Ctx>(
     },
     doctor: {
       name: "/doctor",
-      summary: "health check for provider, config, MCP, sandbox, memory, tasks, and local perf",
+      summary: "health check for provider, config, MCP, sandbox, memory, and tasks",
       match: (line) => statusCommandTokenMatches(line, "/doctor"),
       source: "builtin",
       run: async (line) => {
-        const parsed = parseDoctorStatusArgs(line, input.json);
+        const doctor = splitDoctorPerf(line);
+        const parsed = parseJsonOnlyStatusArgs(doctor.line, input.json, "/doctor");
         if (!parsed.ok) {
           writeOut(input.io, formatJsonOnlyStatusArgumentError(line, parsed.token, parsed.args, parsed.json));
           return;
         }
-        if (parsed.perf) {
+        if (doctor.perf) {
           writeOut(input.io, formatDiagnosticPerfStatus(buildDiagnosticPerfReport(input.workspaceRoot, input.sessionId, input.io.env ?? process.env), parsed.json));
           return;
         }
@@ -286,16 +287,12 @@ function statusCommandTokenMatches(line: string, name: string, aliases: readonly
   return [name, ...aliases].some((candidate) => candidate.toLowerCase() === token);
 }
 
-function parseDoctorStatusArgs(
-  line: string,
-  globalJson: boolean
-): { readonly ok: true; readonly json: boolean; readonly perf: boolean } | { readonly ok: false; readonly json: boolean; readonly token: string; readonly args: string } {
-  const args = line.trim().split(/\s+/).slice(1);
-  const json = globalJson || args.includes("--json");
-  const perf = args.includes("perf");
-  const extras = args.filter((arg) => arg !== "--json" && arg !== "perf");
-  if (extras.length === 0) return { ok: true, json, perf };
-  return { ok: false, json, token: slashToken(line) || "/doctor", args: args.join(" ") };
+/** `/doctor perf [--json]` selects the local timing receipt; the rest of the line parses like `/doctor`. */
+function splitDoctorPerf(line: string): { readonly line: string; readonly perf: boolean } {
+  const [command = "", ...args] = line.trim().split(/\s+/);
+  const index = args.indexOf("perf");
+  if (index === -1) return { line, perf: false };
+  return { line: [command, ...args.filter((_, i) => i !== index)].join(" "), perf: true };
 }
 
 function parseJsonOnlyStatusArgs(

@@ -23,7 +23,7 @@ const LOCAL_DIAGNOSTICS_PROTOCOL = "omega-local-diagnostics/v1";
 /** The chain anchor: the first entry's `prevHash`. */
 const GENESIS_HASH = "genesis";
 
-/** What a diagnostic entry records. `crash`/`error` are failures; `latency` is a slow-turn sample. */
+/** What a diagnostic entry records. `crash`/`error` are failures; `latency` is a turn-timing sample. */
 export type DiagnosticEventKind = "crash" | "error" | "latency";
 
 /** A bounded local receipt for one settled TUI turn. It contains no prompt, provider, or model data. */
@@ -233,7 +233,7 @@ function finiteNonNegative(value: unknown): value is number {
 
 function isDiagnosticPerfSample(value: unknown): value is DiagnosticPerfSample {
   const sample = value as Partial<DiagnosticPerfSample> | null;
-  const context = sample?.context as Partial<DiagnosticPerfSample["context"]> | undefined;
+  const context = sample?.context as Partial<DiagnosticPerfSample["context"]> | null | undefined;
   return (
     sample !== null &&
     typeof sample === "object" &&
@@ -244,13 +244,31 @@ function isDiagnosticPerfSample(value: unknown): value is DiagnosticPerfSample {
     Number.isInteger(sample.toolCount) &&
     sample.toolCount <= 10_000 &&
     finiteNonNegative(sample.toolTimeMs) &&
-    context !== undefined &&
+    context !== null &&
+    typeof context === "object" &&
     finiteNonNegative(context.used) &&
     finiteNonNegative(context.max) &&
     finiteNonNegative(context.pct) &&
     typeof context.estimated === "boolean" &&
     (sample.ttftMs === undefined || finiteNonNegative(sample.ttftMs))
   );
+}
+
+/**
+ * A copy of `value` holding only the known timing fields, or undefined when it is not a valid sample.
+ * Used on write and on read, so no other key (prompt text, model, provider) reaches the ledger or a report.
+ */
+function pickPerfSample(value: unknown): DiagnosticPerfSample | undefined {
+  if (!isDiagnosticPerfSample(value)) return undefined;
+  const { context } = value;
+  return {
+    version: value.version,
+    durationMs: value.durationMs,
+    toolCount: value.toolCount,
+    toolTimeMs: value.toolTimeMs,
+    context: { used: context.used, max: context.max, pct: context.pct, estimated: context.estimated },
+    ...(value.ttftMs !== undefined ? { ttftMs: value.ttftMs } : {})
+  };
 }
 
 function isDiagnosticEntryShape(value: unknown): value is DiagnosticEntry {
@@ -263,7 +281,7 @@ function isDiagnosticEntryShape(value: unknown): value is DiagnosticEntry {
     (entry.kind === "crash" || entry.kind === "error" || entry.kind === "latency") &&
     typeof entry.summary === "string" &&
     (entry.detail === undefined || typeof entry.detail === "string") &&
-    (entry.latencyMs === undefined || finiteNonNegative(entry.latencyMs)) &&
+    (entry.latencyMs === undefined || typeof entry.latencyMs === "number") &&
     (entry.perf === undefined || isDiagnosticPerfSample(entry.perf)) &&
     typeof entry.createdAt === "string" &&
     (entry.sessionId === undefined || typeof entry.sessionId === "string") &&
@@ -318,10 +336,26 @@ export interface RecordDiagnosticResult {
   readonly quarantinedTo?: string;
 }
 
+/** Turn-timing samples kept in the ledger; older ones are dropped so a per-turn append stays cheap. */
+export const MAX_PERF_SAMPLES = 200;
+
+/** Re-link already verified entries from genesis under `key`; ids and content are unchanged. */
+function rechain(key: Buffer, entries: readonly DiagnosticEntry[]): DiagnosticEntry[] {
+  let prevHash = GENESIS_HASH;
+  return entries.map((entry) => {
+    const unhashed = { ...entry, prevHash };
+    const hash = entryHash(key, unhashed);
+    prevHash = hash;
+    return { ...unhashed, hash };
+  });
+}
+
 /**
  * Append one diagnostic event — but ONLY when the operator has opted in. `summary`/`detail` are
  * REDACTED at the source by the redaction rules, so a credential those rules match does not reach disk. FAIL-CLOSED on tamper: an unverifiable
  * ledger is quarantined to `local-diagnostics.json.corrupt-<ts>` and a clean chain is started.
+ * Past {@link MAX_PERF_SAMPLES} timing samples the oldest ones are dropped (crash and error entries are
+ * kept) and the verified remainder is re-linked under the same key.
  */
 export function recordDiagnosticEvent(input: RecordDiagnosticInput): RecordDiagnosticResult {
   const env = input.env ?? process.env;
@@ -340,24 +374,30 @@ export function recordDiagnosticEvent(input: RecordDiagnosticInput): RecordDiagn
   const key = loadOrCreateKey(env);
   const id = base.reduce((max, entry) => Math.max(max, entry.id), 0) + 1;
   const detail = input.detail !== undefined ? redactSensitiveText(input.detail) : undefined;
+  const perf = pickPerfSample(input.perf);
   const unhashed = {
     id,
     kind: input.kind,
     summary: redactSensitiveText(input.summary),
     ...(detail !== undefined ? { detail } : {}),
     ...(input.latencyMs !== undefined ? { latencyMs: input.latencyMs } : {}),
-    ...(input.perf !== undefined ? { perf: input.perf } : {}),
+    ...(perf !== undefined ? { perf } : {}),
     createdAt: now().toISOString(),
     ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
     prevHash: base.length > 0 ? (base[base.length - 1] as DiagnosticEntry).hash : GENESIS_HASH
   };
-  const entry: DiagnosticEntry = { ...unhashed, hash: entryHash(key, unhashed) };
+  let entries: DiagnosticEntry[] = [...base, { ...unhashed, hash: entryHash(key, unhashed) }];
+  let excess = entries.filter((candidate) => candidate.perf !== undefined).length - MAX_PERF_SAMPLES;
+  if (excess > 0) {
+    entries = rechain(key, entries.filter((candidate) => candidate.perf === undefined || excess-- <= 0));
+  }
   writeLedger(input.workspaceRoot, {
     enabled: true,
     ...(snapshot.consentAt !== undefined ? { consentAt: snapshot.consentAt } : {}),
-    entries: [...base, entry],
+    entries,
     quarantined: notices
   });
+  const entry = entries[entries.length - 1] as DiagnosticEntry;
   return { recorded: true, entry, ...(quarantinedTo !== undefined ? { quarantinedTo } : {}) };
 }
 
@@ -401,14 +441,11 @@ export function buildDiagnosticPerfReport(
       ...(snapshot.enabled && !snapshot.chainOk ? { hint: "local diagnostics history is untrusted; recording starts a fresh chain on the next turn" } : {})
     };
   }
-  const all = snapshot.entries
-    .filter((entry): entry is DiagnosticEntry & { readonly perf: DiagnosticPerfSample } => entry.perf !== undefined)
-    .map((entry): DiagnosticPerfReceipt => ({
-      id: entry.id,
-      createdAt: entry.createdAt,
-      ...(entry.sessionId !== undefined ? { sessionId: entry.sessionId } : {}),
-      ...entry.perf
-    }));
+  const all = snapshot.entries.flatMap((entry): DiagnosticPerfReceipt[] => {
+    const perf = pickPerfSample(entry.perf);
+    if (perf === undefined) return [];
+    return [{ id: entry.id, createdAt: entry.createdAt, ...(entry.sessionId !== undefined ? { sessionId: entry.sessionId } : {}), ...perf }];
+  });
   const current = all.filter((sample) => sample.sessionId === currentSessionId);
   const baseline = all.filter((sample) => sample.sessionId !== currentSessionId);
   const latestCurrent = current.at(-1);
