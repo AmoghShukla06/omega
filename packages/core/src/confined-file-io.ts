@@ -154,6 +154,9 @@ export async function withPinnedParent<T>(
   const realRoot = await realpath(root);
   const real = await realpath(path.dirname(target));
   const name = path.basename(target);
+  // `.` and `..` name the parent itself or its own parent, never an entry inside it.
+  if (name === "" || name === "." || name === "..")
+    throw confinedPathError(`Not an entry name: ${target}`, "EINVAL");
   if (process.platform === "win32") {
     // No directory descriptors to pin: the canonical parent is checked, then used.
     if (!isInside(realRoot, real))
@@ -290,15 +293,17 @@ export async function unlinkInside(root: string, target: string, admit?: Admit):
 
 /**
  * Create the directory `target` and its missing parents under `root`, one level at a time, each made
- * in its pinned parent once `admit` allows it. With `strict`, anything but a plain directory in the
- * way, a link included, is refused. Without it, a link to a folder under the root is walked like any
- * path, and one that leads out of the root is refused at the next level.
+ * in its pinned parent once `admit` allows it. A `root` that does not exist yet is made first. With
+ * `strict`, anything but a plain directory in the way, a link included, is refused. Without it, a link
+ * to a folder under the root is walked like any path, and one that leads out of the root is refused at
+ * the next level.
  */
 export async function mkdirInside(
   root: string,
   target: string,
   options: { readonly strict?: boolean; readonly admit?: Admit | undefined } = {},
 ): Promise<void> {
+  await makeMissingRoot(root);
   const relative = path.relative(root, target);
   if (relative === "") return;
   if (!isInside(root, target)) throw confinedPathError(`Path leaves its root: ${target}`, "EXDEV");
@@ -318,6 +323,25 @@ export async function mkdirInside(
       options.admit,
     );
   }
+}
+
+/**
+ * Make `root` when nothing is there yet. Its parents are the caller's own path; the root itself must
+ * come out a real directory: a dangling link in its place is never followed (`mkdir` fails on it), and
+ * a link that appears while the root is made is refused.
+ */
+async function makeMissingRoot(root: string): Promise<void> {
+  const exists = await lstat(root).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
+  );
+  if (exists) return;
+  await mkdir(root, { recursive: true });
+  if (!(await lstat(root)).isDirectory())
+    throw confinedPathError(`Not a directory: ${root}`, "ENOTDIR");
 }
 
 /**

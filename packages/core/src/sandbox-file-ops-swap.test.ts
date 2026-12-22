@@ -145,6 +145,45 @@ describe("a path swapped for a link after its check is refused", () => {
   });
 });
 
+describe("a root folder that does not exist yet", () => {
+  it("is made by the first write, flat or nested, text or bytes", async () => {
+    await rm(root, { recursive: true });
+    await new LocalSandbox({ mode: "local", root, inheritEnv: false }).writeFile("notes.txt", "a");
+    expect(await readFile(path.join(root, "notes.txt"), "utf8")).toBe("a");
+    await rm(root, { recursive: true });
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: path.join(root, "deep"),
+      inheritEnv: false,
+    });
+    await sandbox.writeFile("a/b/notes.txt", "b");
+    expect(await readFile(path.join(root, "deep", "a", "b", "notes.txt"), "utf8")).toBe("b");
+    await rm(root, { recursive: true });
+    await new LocalSandbox({ mode: "local", root, inheritEnv: false }).writeFileBytes(
+      "bytes.bin",
+      new Uint8Array([1, 2, 3]),
+    );
+    expect([...(await readFile(path.join(root, "bytes.bin")))]).toEqual([1, 2, 3]);
+  });
+
+  it("keeps a folder made inside it confined when it is swapped for a link", async () => {
+    await rm(root, { recursive: true });
+    await expect(
+      swappingSandbox("sub/f", 2, "sub", outside).writeFile("sub/f", "NEW"),
+    ).rejects.toThrow();
+    expect(await readFile(path.join(outside, "f"), "utf8")).toBe("OUTSIDE");
+  });
+
+  it("is not made through a dangling link that stands in its place", async () => {
+    const linked = path.join(base, "linked-root");
+    await symlink(path.join(outside, "missing"), linked);
+    const sandbox = new LocalSandbox({ mode: "local", root: linked, inheritEnv: false });
+    await expect(sandbox.writeFile("notes.txt", "NEW")).rejects.toThrow();
+    await expect(sandbox.writeFile("a/notes.txt", "NEW")).rejects.toThrow();
+    expect(existsSync(path.join(outside, "missing"))).toBe(false);
+  });
+});
+
 describe("file operations stay correct on ordinary trees", () => {
   it("writes through an in-root symlink by replacing its target and keeping the link", async () => {
     const sandbox = new LocalSandbox({ mode: "local", root, inheritEnv: false });

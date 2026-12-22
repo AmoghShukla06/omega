@@ -116,4 +116,14 @@ describe("tracked secrets reopen reads only for plain files inside the workspace
     });
     expect(rules.readableSecrets).toEqual([]);
   });
+
+  it("keeps it denied when the linked entry's name only starts with two dots", async () => {
+    await symlink("../store", path.join(root, "..vault"));
+    const rules = deriveSandboxKernelRules({
+      root,
+      protectedPaths: ["..vault"],
+      kernelReadableProtectedPaths: ["..vault"],
+    });
+    expect(rules.readableSecrets).toEqual([]);
+  });
 });

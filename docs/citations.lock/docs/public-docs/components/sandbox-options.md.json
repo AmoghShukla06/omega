@@ -105,7 +105,7 @@
       "packages/core/src/sandbox-kernel-rules.ts:204-291": [{ "text": "/** Derive the kernel rules from the sandbox policy — never from a hard-coded copy of it. */", "sha": "3a8856b40378" }],
       "packages/core/src/sandbox-kernel-rules.ts:227-236": [{ "text": "const readOnly: string[] = [];", "sha": "e0bd2e0b288e" }],
       "packages/core/src/sandbox-kernel-rules.ts:237-258": [{ "text": "// A default store (the home directory's credential stores) is never probed, even when the policy names it", "sha": "b2beaa48947d" }],
-      "packages/core/src/sandbox-kernel-rules.ts:293-342": [{ "text": "/**", "sha": "52ea40056005" }],
+      "packages/core/src/sandbox-kernel-rules.ts:293-342": [{ "text": "/**", "sha": "86696820d99f" }],
       "packages/core/src/sandbox-kernel-rules.ts:324-329": [{ "text": "// Operator downgrades: only entries that are actually secret protected paths, whole subtree.", "sha": "39c8427a9196" }],
       "packages/core/src/sandbox-kernel-rules.ts:344-400": [{ "text": "/**", "sha": "9c4e48df964f" }],
       "packages/core/src/sandbox-network-confinement.ts:167-298": [{ "text": "export function probeSandboxNetworkNamespace(): SandboxNetworkNamespaceProbe {", "sha": "c02e4ba8ed8a" }],

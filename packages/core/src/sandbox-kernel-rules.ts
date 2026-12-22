@@ -318,7 +318,7 @@ function resolveReadableSecrets(
     const relative = path.relative(path.resolve(root), lexical);
     // Inside the root, a real path that differs from the plain spelling runs through a link the workspace
     // controls, and the kernel would reopen wherever it points: that entry stays denied.
-    if (relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative) && real !== path.join(realRoot, relative)) return;
+    if (relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) && real !== path.join(realRoot, relative)) return;
     result.push({ path: lexical, entry, reason }, { path: real, entry, reason });
   };
   // Operator downgrades: only entries that are actually secret protected paths, whole subtree.
