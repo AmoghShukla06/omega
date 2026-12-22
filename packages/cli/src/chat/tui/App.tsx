@@ -2167,7 +2167,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Esc and the next key read as one Alt+key event stay Alt+key only when that chord acts;
     // otherwise the guard delivers Esc, then the key. The LIVE draft decides (a submit in the same read
     // has already emptied it before React repaints).
-    metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, draft: liveInput(), keymap: resolvedKeymap }),
+    metaChordIsLive: (ch) => metaChordActs(ch, { composerFocused: !overlayActive, trustCardShown, draft: liveInput(), keymap: resolvedKeymap }),
     onListenerError: (error) => {
       const text = safeTuiError("TUI-INPUT-001", "Handling that key", error);
       if (reportedInputErrorsRef.current.has(text)) { return; }
@@ -2189,7 +2189,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // the waiting approval as a banner above them instead (see {@link ApprovalWaitingBanner}).
   const approvalHeldBehind = activeApproval !== undefined
     && (apiKeyOverlayOpen || mcpSecretEnvVar !== undefined || (state.onboarding && !authOverlayOpen));
-  const approvalShown = activeApproval !== undefined && !approvalHeldBehind;
+  const approvalShown = activeApproval !== undefined && !approvalHeldBehind; const trustCardShown = trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette; // the trust card owns the keyboard (the render chain below mounts it)
   // Something else owned the keyboard when the card took over: the keys in flight were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card opens behind an arrival
   // barrier that spends the first non-text key on handing the keys over.
@@ -5860,7 +5860,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}
-        society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustFooterKeys } : {})}
+        society={societyMode || societyAuto} {...(trustCardShown ? { keys: trustFooterKeys } : {})}
         {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
         {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
