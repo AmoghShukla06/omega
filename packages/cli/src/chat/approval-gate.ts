@@ -58,7 +58,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
-import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js"; import { managedAllowRuleForTool, managedAllowRulesForCommand, type ManagedAllowRules } from "./managed-tool-allowance.js";
 import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
@@ -684,7 +684,7 @@ function makeChatApproveToolBase(
     if (profileToolEffect === "deny") {
       return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
     }
-    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
+    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask"; const managedAllow: ManagedAllowRules = { managed: managedSettings.tools, profile: activeProfile?.tools };
     if (mode === "plan" && planModeRefuses(request)) {
       return {
         approved: false,
@@ -888,17 +888,17 @@ function makeChatApproveToolBase(
       // argument to a binary the sandbox execs directly — it redirects nothing, and prompting for it
       // would be a false alarm.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
-        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true });
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, managedAllow });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
-        honorRememberedApprovals: false,
+        honorRememberedApprovals: false, managedAllow,
         ...SHELL_LINE_ESCALATIONS
       });
     }
     return builtIn === ""
-      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined)
-      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined);
+      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllow)
+      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, managedAllow);
   };
 }
 
@@ -1058,6 +1058,8 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
+  /** The managed `tools.allow` rules, which can skip the card for a moderate-risk command nothing else flags. */
+  readonly managedAllow?: ManagedAllowRules;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -1177,6 +1179,18 @@ async function approveTerminalCommand(
   if (!hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
   }
+  // An administrator's `tools.allow` skips the card for MODERATE risk only, and only when every command in the line is
+  // covered. Each check the low tier makes above is made here too: `escalation` is worked out for low-rated lines alone.
+  if (
+    options.managedAllow !== undefined && spawn !== undefined && assessment.level === "moderate" && trustAllowsAutoApprovals?.() === true
+    && !hiddenInput && (stdin ?? "").length === 0 && !untrustedArtifactEscalated && outsidePath === undefined && unresolved === undefined
+    && terminalCommandEscalation(command, { ...options, ...(cwd !== undefined ? { cwd } : {}) }) === undefined
+    // Paths are checked against the argv the sandbox will spawn, the same words the rules are compared with.
+    && outsideWorkspacePathForCommand({ ...request, arguments: { ...request.arguments, command: spawn.command, args: [...(spawn.args ?? [])] } }, sandbox, io) === undefined
+  ) {
+    const covering = managedAllowRulesForCommand(options.managedAllow, String(request.toolName), [spawn.command, ...(spawn.args ?? [])]);
+    if (covering !== undefined) return managedAllowApproval(covering, assessment.level);
+  }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
@@ -1268,7 +1282,7 @@ async function approveNonShellTool(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionAllowedFetchHosts?: Set<string>,
-  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[]
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
   const toolName = String(request.toolName);
@@ -1295,6 +1309,15 @@ async function approveNonShellTool(
     ? webFetchEgress.factor
     : assessment.factor;
   if (effectiveLevel === "low" || effectiveLevel === "moderate") { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  // `tools.allow` skips this card for one shape only: a read-only tool whose hints count and whose declared high risk is the
+  // sole reason to ask. A tool that writes, destroys, reaches the network or has no trusted source still asks.
+  if (
+    effectiveFactor === "tool_risk_high" && webFetchEgress === undefined && trustAllowsAutoApprovals?.() === true
+    && vouchedReadOnly(request) && !toolReachesNetwork(ownField(request, "annotations")) && !hasHiddenApprovalText([request.toolName, request.arguments])
+  ) {
+    const rule = managedAllowRuleForTool(managedAllow?.managed, toolName);
+    if (rule !== undefined) return managedAllowApproval([rule], effectiveLevel);
+  }
   const allowSessionHostGrant = webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
@@ -1364,6 +1387,11 @@ async function approveNonShellTool(
 
 /** The reviewer id stamped on a confirmation decision's audit (the auditable "who" of the gate). */
 const CHAT_CONFIRM_REVIEWER = "operator";
+/** A call a managed `tools.allow` rule covered: no person decided it, so the reviewer names the policy. */
+function managedAllowApproval(rules: readonly string[], level: OmegaCommandRiskLevel): ToolApprovalDecision {
+  const named = rules.map((rule) => JSON.stringify(rule)).join(", ");
+  return { approved: true, reason: `Risk ${level}; auto-approved by managed settings (tools.allow ${named}).`, reviewerId: "managed-settings" };
+}
 
 interface NonShellToolApprovalAssessment {
   readonly preview: string;
@@ -2544,7 +2572,7 @@ async function approveToolNotOmegas(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionApprovedNonShellCommands?: Set<string>,
-  durableApprovalRules?: () => readonly ApprovalRule[]
+  durableApprovalRules?: () => readonly ApprovalRule[], managedAllow?: ManagedAllowRules
 ): Promise<ToolApprovalDecision> {
   const refusal = (await inspectBeforeApproval(sandbox, request))?.refusal;
   if (refusal !== undefined) {
@@ -2552,7 +2580,7 @@ async function approveToolNotOmegas(
   }
   return approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
-    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
+    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules, managedAllow
   );
 }
 

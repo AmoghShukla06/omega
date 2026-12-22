@@ -214,12 +214,12 @@ function normalizeToolPolicy(raw: unknown): ManagedToolPolicy | undefined {
 }
 
 /**
- * Simple, linear-time glob matching supporting `*` wildcards (case-insensitive).
+ * Simple, linear-time glob matching supporting `*` wildcards (case-insensitive unless `matchCase`).
  * Never constructs dynamic RegExp from policy input.
  */
-export function matchesPolicyPattern(pattern: string, value: string): boolean {
-  const p = pattern.trim().toLowerCase();
-  const v = value.trim().toLowerCase();
+export function matchesPolicyPattern(pattern: string, value: string, options?: { readonly matchCase: boolean }): boolean {
+  const p = options?.matchCase === true ? pattern.trim() : pattern.trim().toLowerCase();
+  const v = options?.matchCase === true ? value.trim() : value.trim().toLowerCase();
   if (p === "*") return true;
   if (!p.includes("*")) return p === v;
   const parts = p.split("*");

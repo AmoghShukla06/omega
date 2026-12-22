@@ -40,7 +40,7 @@ Every supported top-level key in `managed-settings.json`:
 | `hooks` | `object` | Declarative lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`, `Notification`) merged ahead of workspace hooks with highest precedence. |
 | `tools.deny` | `string[]` | Glob patterns (`toolName` or `toolName:commandPrefix`) unconditionally denied before any mode or approval rule, including `full-access`. |
 | `tools.ask` | `string[]` | Glob patterns that always require interactive approval (never auto-approved by `full-access`, `auto-edit`, or saved rules). |
-| `tools.allow` | `string[]` | Glob patterns explicitly allowed within sandbox boundaries (never bypasses sandbox denylists or `tools.deny`). |
+| `tools.allow` | `string[]` | Glob patterns (`toolName` or `toolName:command`) that skip the approval card for ordinary calls in a trusted directory. See [What `tools.allow` covers](#what-toolsallow-covers). It never bypasses `tools.deny`, `tools.ask`, plan mode or the sandbox denylist. |
 | `mcp.allowlist` | `string[]` | Glob patterns of permitted MCP server names. When set, any non-matching server is blocked before spawning or connecting. |
 | `mcp.denylist` | `string[]` | Glob patterns of forbidden MCP server names (takes precedence over `mcp.allowlist`). |
 | `mcp.allowedTransports` | `("stdio" \| "http" \| "sse")[]` | Restricts permitted MCP transport types (for example, `["http"]` blocks local `stdio` MCP servers). |
@@ -65,6 +65,17 @@ Every supported top-level key in `managed-settings.json`:
 | `permissionProfiles` | `Record<string, object>` | Named reusable permission profiles (`mode`, `description`, `sandboxNetwork`, `egressAllowlist`, `tools`) that override user/project profiles of the same name. |
 | `telemetry.enabled` | `boolean` | When `false`, disables CLI/TUI product analytics and crash reporting across the host, even for users who ran `omega telemetry on`. `true` changes nothing: telemetry is on by default, and a user's own off control still wins. |
 | `telemetry.posthogHost` | `string` | Self-hosted PostHog ingestion host override. |
+
+## What `tools.allow` covers
+
+In a trusted directory, a matching `tools.allow` rule runs a call without a card in two cases. Every other call asks as it would without the rule.
+
+- **A command of moderate risk**, such as a package install. Every command in the line must be covered: with `"shell:npm install*"`, `npm install lodash` runs, and `npm install lodash && npm publish` asks. A rule that names only the tool (`"shell"`) covers all its commands. `shell` and `terminal_exec` are separate tools, so name the one your sessions use, and the command is matched with its case.
+- **A read-only tool defined in code or imported from OpenAPI** whose only reason to ask is its declared `high` risk. The rule must name the tool, not its arguments.
+
+A command still asks when it is rated high or critical risk, writes a file, names a path outside the workspace, reads standard input or runs inline code. It also asks when its line uses variables, substitutions, assignments, escapes or a quoted word with a space in it. The same goes for a line where any command matches a `tools.ask` or `tools.deny` rule, and for a host that cannot confine the shell. File writes and deletes, web fetches and MCP tools keep their own cards.
+
+A permission profile's `tools.allow` never skips a card. Its `tools.ask` and `tools.deny` still apply.
 
 ## Example `managed-settings.json`
 
