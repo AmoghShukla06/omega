@@ -48,7 +48,10 @@ test("finalize turns tool calls off on the next request and asks for the answer"
   );
   assert.equal(result.content, "No flights found for tomorrow.");
   assert.equal(requests[1]!.body.tool_choice, "none");
-  assert.match(requests[1]!.view.system, /\[FINAL RESPONSE REQUIRED\]/);
+  const added = requests[1]!.view.messages.filter((message) => message.role === "developer");
+  assert.equal(added.length, 1, "the notice is one developer message on this route");
+  assert.match(added[0]!.text, /^\[FINAL RESPONSE REQUIRED\]/);
+  assert.equal(requests[1]!.view.system, "Find flights for the user.");
   assert.equal(result.toolResults.length, 1);
 });
 
@@ -99,6 +102,6 @@ test("the no-key runner prints what the second request carried", async (t) => {
     "note: request 2 tool_choice not set",
     'note: request 2 adds user "No flights found. Suggest a nearby airport instead."',
     'finalize: request 2 tool_choice "none"',
-    "finalize: request 2 system prompt adds [FINAL RESPONSE REQUIRED]"
+    "finalize: request 2 adds a developer message: [FINAL RESPONSE REQUIRED]"
   ]);
 });

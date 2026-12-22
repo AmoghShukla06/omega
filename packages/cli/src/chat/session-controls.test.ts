@@ -14,6 +14,7 @@ import {
   persistTaskTreeReceipts,
   persistWorkflowReceipt,
   restoreBackgroundArtifacts,
+  restoreChatUsageAccounting,
   restorePinnedContexts,
   restoreSessionTitle,
   restoreTaskTreeReceipts,
@@ -526,6 +527,26 @@ describe("findChatSessionRecord + restoreTranscript (SE1b)", () => {
       { role: "assistant", content: "hello" }
     ]);
   });
+
+  it("rejects oversized failed-turn evidence instead of expanding the pager budget", () => {
+    const rec = recordWithMetadata({
+      chatSessionId: "sess-failed",
+      transcript: [{
+        role: "assistant",
+        content: "failure",
+        failedTurn: {
+          protocol: "omega-chat-failed-turn/v1",
+          version: 1,
+          partialText: "x".repeat(4_001),
+          error: "provider failed",
+          toolCalls: [],
+          toolResults: [],
+          outputs: []
+        }
+      }] as unknown as JsonValue
+    });
+    expect(restoreTranscript(rec)[0]?.metadata).toBeUndefined();
+  });
 });
 
 describe("chat session project isolation", () => {
@@ -613,6 +634,43 @@ describe("chat session project isolation", () => {
     expect(longFirst.sessionId.length).toBe(80);
     expect(longSecond.sessionId.length).toBe(80);
     expect(longSecond.sessionId).not.toBe(longFirst.sessionId);
+  });
+
+  it("rejects fractional token totals as malformed accounting", () => {
+    const record = recordWithMetadata({
+      chatUsageAccounting: {
+        protocol: "omega-chat-session-usage/v1",
+        version: 1,
+        inputTokens: 1.5,
+        outputTokens: 2,
+        usd: 0.01,
+        priced: true,
+        unpricedTurns: 0,
+        unpricedReasons: [],
+        billedTotalTokens: 3,
+        billedTotalCostUsd: 0.01
+      } as unknown as JsonValue
+    });
+    expect(restoreChatUsageAccounting(record)).toBeUndefined();
+  });
+
+  it("copies cumulative usage into a fork", async () => {
+    const store = new InMemoryDurableRunStore();
+    const usage = {
+      protocol: "omega-chat-session-usage/v1" as const,
+      version: 1 as const,
+      inputTokens: 10,
+      outputTokens: 5,
+      usd: 0.01,
+      priced: true,
+      unpricedTurns: 0,
+      unpricedReasons: [],
+      billedTotalTokens: 15,
+      billedTotalCostUsd: 0.01
+    };
+    const fork = await createForkedSession(store, agent, "base", "project", [], "forked", undefined, usage);
+    expect(fork.ok).toBe(true);
+    expect(restoreChatUsageAccounting((await store.get(fork.durableRunId!))!)).toEqual(usage);
   });
 
   it("allows the same fork id in another project without reusing the foreign record", async () => {

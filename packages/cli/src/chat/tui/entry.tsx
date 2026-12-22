@@ -586,7 +586,7 @@ export interface PreparedChatTuiLaunch {
   readonly disposeRejectionHandler: () => void;
   readonly bindUnmount: (unmount: () => void) => void;
   readonly openTerminalTitle: () => void;
-  readonly exitOnCrash: (detail: string, error?: unknown) => void;
+  readonly exitOnCrash: (detail: string, error?: unknown, recoverable?: boolean) => void;
 }
 
 export interface PrepareChatTuiHooks {
@@ -633,7 +633,7 @@ export async function prepareChatTuiLaunch(
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
   // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
   // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
-  // `omega login` -> `omega chat` must never fall back to offline `echo` + `no model — /login`).
+  // `omega login` -> `omega chat` must never fall back to offline `echo` + `offline echo — /login`).
   let globalCredentialStored = false;
   let storedDefaultVendor: ConnectVendor | undefined;
   let storedDefaultModel: string | undefined;
@@ -733,7 +733,7 @@ export async function prepareChatTuiLaunch(
   const initialStatus: TuiStatus = {
     model: managedDaemonConfigured ? "managed" : model,
     // First-frame honesty: nothing requested a backend and the placeholder model is echo → this is the
-    // implicit keyless fallback ("no model — /login"), not a real "echo" run. The live controller
+    // implicit keyless fallback ("offline echo — /login"), not a real "echo" run. The live controller
     // re-derives and corrects this once startup resolves.
     ...(backend === undefined && model === "echo" && !demo && !managedDaemonConfigured ? { keylessFallback: true } : {}),
     ...(managedDaemonConfigured ? { providerId: "managed" } : backend !== undefined ? { providerId: backend } : {}),
@@ -857,6 +857,21 @@ export async function prepareChatTuiLaunch(
     lifecycle.exitProcess(0);
   };
 
+  const exitOnCrash = (detail: string, error?: unknown, recoverable = false): void => {
+    // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
+    const telemetry = getTelemetryClient({ env: process.env });
+    telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
+    if (recoverable) {
+      void telemetry.flushDetached();
+      return;
+    }
+    void telemetry.flushDetached().finally(() => {
+      // The card is committed by the time this fires; give Ink a tick to flush the frame to the
+      // terminal, then take the bounded-exit path with a failure code.
+      setTimeout(() => lifecycle.exitProcess(1), 0);
+    });
+  };
+
   return {
     ChatAppComponent: ChatApp,
     CrashBoundaryComponent: TuiCrashBoundary,
@@ -873,22 +888,14 @@ export async function prepareChatTuiLaunch(
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
+      onRenderCrash: exitOnCrash,
     },
     lifecycle,
     disposeRejectionHandler,
     bindUnmount: (unmount) => { unmountRenderer = unmount; },
     openTerminalTitle: () => { terminalTitle?.open(); },
-    exitOnCrash: (detail: string, error?: unknown) => {
-      // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
-      const telemetry = getTelemetryClient({ env: process.env });
-      telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
-      void telemetry.flushDetached().finally(() => {
-        // The card is committed by the time this fires; give Ink a tick to flush the frame to the
-        // terminal, then take the bounded-exit path with a failure code.
-        setTimeout(() => lifecycle.exitProcess(1), 0);
-      });
-    },
+    exitOnCrash,
   };
 }
 

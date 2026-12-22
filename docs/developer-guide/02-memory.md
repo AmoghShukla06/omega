@@ -114,10 +114,10 @@ A run with a memory policy does two things with the store
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:9381-9394`
+- `packages/core/src/runtime.ts:9721-9734`
 - `packages/core/src/contexts.ts:243-255`
-- `packages/core/src/runtime.ts:9415-9430`
-- `packages/core/src/runtime.ts:9356`
+- `packages/core/src/runtime.ts:9755-9770`
+- `packages/core/src/runtime.ts:9696`
 
 </details>
 
@@ -165,10 +165,10 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 <details><summary>Source</summary>
 
 Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writes
-(`packages/core/src/runtime.ts:9381-9394`, `packages/core/src/runtime.ts:9415-9430`) and the
-`enabled` gate on them (`packages/core/src/runtime.ts:9356`); the session match on recall
-(`packages/memory/src/stores/memory.ts:13059-13069`); the fresh session id
-(`packages/core/src/runtime.ts:2751`).
+(`packages/core/src/runtime.ts:9721-9734`, `packages/core/src/runtime.ts:9755-9770`) and the
+`enabled` gate on them (`packages/core/src/runtime.ts:9696`); the session match on recall
+(`packages/memory/src/stores/memory.ts:13208-13218`); the fresh session id
+(`packages/core/src/runtime.ts:2754`).
 
 </details>
 
@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
-(`packages/core/src/runtime.ts:9353`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12792`);
+(`packages/core/src/runtime.ts:9693`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12970-12972`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:714`) and the block binding rules
 (`packages/core/src/contexts.ts:716-723`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
@@ -246,8 +246,8 @@ recalls `user` scope for alice sees it. Give it an `agentId` and only that agent
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13040-13041`
-- `packages/memory/src/stores/memory.ts:13013-13021`
+- `packages/memory/src/stores/memory.ts:13189-13190`
+- `packages/memory/src/stores/memory.ts:13162-13170`
 
 </details>
 
@@ -290,7 +290,7 @@ agents' memories apart, give them different ids.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13013-13021`
+- `packages/memory/src/stores/memory.ts:13162-13170`
 - `packages/core/src/contexts.ts:714`
 
 </details>
@@ -307,7 +307,7 @@ store for several tenants.
 
 <details><summary>Source</summary>
 
-- `packages/memory/src/stores/memory.ts:13027-13079`
+- `packages/memory/src/stores/memory.ts:13176-13228`
 
 </details>
 
@@ -320,7 +320,7 @@ only rejected on object *literals*, not on a variable you pass in.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:272-275`
+`packages/memory/src/stores/memory.ts:273-276`
 
 </details>
 
@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:212-248`, `packages/memory/src/stores/memory.ts:267-293`
+`packages/core/src/sqlite.ts:243-253`, `packages/memory/src/stores/memory.ts:268-294`
 
 </details>
 
@@ -600,7 +600,8 @@ but the shape of your latency curve will.
 
 <details><summary>Source</summary>
 
-- `packages/core/src/sqlite.ts:269-281`
+- `packages/core/src/sqlite.ts:290-303`
+- `packages/core/src/sqlite.ts:3410-3484`
 - `packages/memory/src/backends/memory-sqlite-vector.ts:70`
 
 </details>

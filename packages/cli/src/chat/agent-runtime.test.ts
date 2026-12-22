@@ -24,6 +24,8 @@ import {
 } from "./agent-runtime.js";
 import { chatMemberBaseAgentSpec } from "./agent-runtime.js";
 import { buildToolCapableSocietyMemberAgent, memberSafeTools } from "../society/tool-member-runner.js";
+import { resolveChatForgedToolStorePath } from "./chat-forge-wiring.js";
+import { resolveSessionStorePath } from "./session-controls.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
 
 /** The `OMEGA_CHAT_TOOL_SURFACE=full` opt-out: every tool shown, every organ's guidance in the prompt. */
@@ -305,6 +307,45 @@ describe("chat agent runtime helpers", () => {
     expect(resolveMemoryStorePath(["--memory-store", "/var/tmp/memory.json"], "/work/omega")).toBe(
       path.resolve("/var/tmp/memory.json")
     );
+  });
+
+  it("keeps chat-memory, chat-sessions, and forged-tools isolated per workspace when OMEGA_HOME is set", () => {
+    const sharedHomeEnv: NodeJS.ProcessEnv = { OMEGA_HOME: "/home/u/.omega" };
+    const projA = "/work/projA";
+    const projB = "/work/projB";
+
+    const memA = resolveMemoryStorePath([], projA, sharedHomeEnv);
+    const memB = resolveMemoryStorePath([], projB, sharedHomeEnv);
+    expect(memA).toBe(path.join(projA, ".omega", "chat-memory.json"));
+    expect(memB).toBe(path.join(projB, ".omega", "chat-memory.json"));
+    expect(memA).not.toBe(memB);
+
+    const sessA = resolveSessionStorePath([], projA, sharedHomeEnv);
+    const sessB = resolveSessionStorePath([], projB, sharedHomeEnv);
+    expect(sessA).toBe(path.join(projA, ".omega", "chat-sessions.json"));
+    expect(sessB).toBe(path.join(projB, ".omega", "chat-sessions.json"));
+    expect(sessA).not.toBe(sessB);
+
+    const forgeA = resolveChatForgedToolStorePath([], projA, sharedHomeEnv);
+    const forgeB = resolveChatForgedToolStorePath([], projB, sharedHomeEnv);
+    expect(forgeA).toEqual({ path: path.join(projA, ".omega", "forged-tools.json"), explicit: false });
+    expect(forgeB).toEqual({ path: path.join(projB, ".omega", "forged-tools.json"), explicit: false });
+    expect(forgeA.path).not.toBe(forgeB.path);
+
+    // Explicit opt-in sandbox state directory redirects all three stores, while CLI flags still win.
+    const stateEnv: NodeJS.ProcessEnv = { OMEGA_HOME: "/home/u/.omega", OMEGA_CHAT_STATE_DIR: "/tmp/sandbox-state" };
+    expect(resolveMemoryStorePath([], projA, stateEnv)).toBe(path.join(path.resolve("/tmp/sandbox-state"), "chat-memory.json"));
+    expect(resolveSessionStorePath([], projA, stateEnv)).toBe(path.join(path.resolve("/tmp/sandbox-state"), "chat-sessions.json"));
+    expect(resolveChatForgedToolStorePath([], projA, stateEnv)).toEqual({
+      path: path.join(path.resolve("/tmp/sandbox-state"), "forged-tools.json"),
+      explicit: false
+    });
+    expect(resolveMemoryStorePath(["--memory-store", "custom/mem.json"], projA, stateEnv)).toBe(path.resolve(projA, "custom/mem.json"));
+    expect(resolveSessionStorePath(["--session-store", "custom/sess.json"], projA, stateEnv)).toBe(path.resolve(projA, "custom/sess.json"));
+    expect(resolveChatForgedToolStorePath(["--forged-tool-store", "custom/forge.json"], projA, stateEnv)).toEqual({
+      path: path.resolve(projA, "custom/forge.json"),
+      explicit: true
+    });
   });
 
   it("constructs exactly one delegate_to_society tool, wired or unwired", () => {

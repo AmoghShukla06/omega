@@ -10,14 +10,14 @@ if one has moved, the symbol name is the stable handle.
 
 ```
 caller
-  → put(record)                                  ``packages/memory/src/stores/memory.ts:3322-3337`` (in-memory) / packages/memory/src/stores/memory.ts:4019-4035 (file)
-  → createMemoryRecord                           ```````````packages/memory/src/stores/memory.ts:11008```````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                `````````packages/memory/src/stores/memory.ts:11049`````````      the write/read symmetry gate
+  → put(record)                                  packages/memory/src/stores/memory.ts:3369-3405 (in-memory) / packages/memory/src/stores/memory.ts:4137-4176 (file)
+  → createMemoryRecord                           (`packages/memory/src/stores/memory.ts:11157`)      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                (`packages/memory/src/stores/memory.ts:11198`)      the write/read symmetry gate
   → records.set(id, saved)
   → recordOperation("record.put", …)                                 the audit entry
-  → flush()                                      packages/memory/src/stores/memory.ts:4850-4868      (file store only)
+  → flush()                                      packages/memory/src/stores/memory.ts:4993-5011      (file store only)
       → writeFileExclusively                     memory-file-lock.ts:…
-          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4912
+          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:5159
           → serialize + rename over the target
 ```
 
@@ -35,7 +35,7 @@ read path applies, and **rejects rather than defaults**
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:10950-10967`.
+`packages/memory/src/stores/memory.ts:11198-11215`.
 
 </details>
 
@@ -56,7 +56,7 @@ the two read paths cannot drift apart again.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3895-3908`, `packages/memory/src/stores/memory.ts:13090`, `packages/memory/src/stores/memory.ts:14769-14771`.
+`packages/memory/src/stores/memory.ts:4058-4074`, `packages/memory/src/stores/memory.ts:13351-13372`, `packages/memory/src/stores/memory.ts:15093-15095`.
 
 </details>
 
@@ -91,7 +91,7 @@ details matter:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4780-4797`.
+`packages/memory/src/stores/memory.ts:5159-5180`.
 
 </details>
 
@@ -141,13 +141,13 @@ the boot, unless `strictLoad` is set.
 ## 2.2 The recall path
 
 ```
-search(query)                                    packages/memory/src/stores/memory.ts:3431-3515 (in-memory) / packages/memory/src/stores/memory.ts:4166-4170 (file)
+search(query)                                    packages/memory/src/stores/memory.ts:3509-3594 (in-memory) / packages/memory/src/stores/memory.ts:4360-4364 (file)
   → load / list all records
-  → admittedMemoryRecords                        ````````````packages/memory/src/stores/memory.ts:11616-11622````````````    ONE admission law
+  → admittedMemoryRecords                        (`packages/memory/src/stores/memory.ts:11765-11771`)    ONE admission law
   → resolveMemoryEmbeddingSearchOptions          memory-embedding.ts   (one async query embed)
   → resolveMemoryGraphSearchOptions              packages/memory/src/memory-graph-recall.ts:187-250
   → resolveMemoryLexicalSearchOptions            memory-lexical-recall.ts
-  → searchMemoryRecords                          `````````packages/memory/src/stores/memory.ts:11637-11680`````````    synchronous scorer
+  → searchMemoryRecords                          (packages/memory/src/stores/memory.ts:11797-11841)    synchronous scorer
       per record:  base score by mode
                  + embedding component
                  + graph component
@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12678-12729`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12841-12843`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11616-11622`.
+`packages/memory/src/stores/memory.ts:12937-12988`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12990-12992`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11765-11771`.
 
 </details>
 
@@ -220,7 +220,7 @@ agent with no own `memory.retrieval` ranking policy sets `hybrid` (`RUNTIME_DEFA
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:11726`, `packages/core/src/contexts.ts:161-171`.
+`packages/memory/src/types.ts:283-284`, `packages/memory/src/types.ts:406-408`, `packages/memory/src/stores/memory.ts:11985`, `packages/core/src/contexts.ts:163-173`.
 
 </details>
 
@@ -255,8 +255,8 @@ semantically similar records would not be an exact lookup.
 Sub-scores:
 
 ```
-importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:14913-14915  (0.5 if non-finite)
-recency    = max(0.1, 1 - ageDays / 30)         ```````````packages/memory/src/stores/memory.ts:15005-15023```````````
+importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:15093-15095  (0.5 if non-finite)
+recency    = max(0.1, 1 - ageDays / 30)         (packages/memory/src/stores/memory.ts:15154-15172)
 ```
 
 Every weight is overridable per query through `MemoryRetrievalPolicy`
@@ -264,7 +264,7 @@ Every weight is overridable per query through `MemoryRetrievalPolicy`
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:14657-14689`, `packages/memory/src/stores/memory.ts:14691-14757`, `packages/memory/src/stores/memory.ts:14605-14639`, `packages/memory/src/stores/memory.ts:14645-14650`, `packages/memory/src/stores/memory.ts:14799-14828`.
+`packages/memory/src/types.ts:324`, `packages/memory/src/types.ts:795-803`, `packages/memory/src/stores/memory.ts:14981-15013`, `packages/memory/src/stores/memory.ts:15015-15081`, `packages/memory/src/stores/memory.ts:14929-14963`, `packages/memory/src/stores/memory.ts:15093-15095`, `packages/memory/src/stores/memory.ts:15154-15172`.
 
 </details>
 
@@ -284,7 +284,7 @@ scores zero.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:338-346`.
+`packages/memory/src/stores/memory.ts:340-347`.
 
 </details>
 
@@ -362,7 +362,7 @@ scored zero, so a record is credited **at most once** however many legs re-admit
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-graph-recall.ts:258-269`, `packages/memory/src/embedding.ts:245`.
+`packages/memory/src/memory-graph-recall.ts:258-269`, `packages/memory/src/embedding.ts:276`.
 
 </details>
 
@@ -397,7 +397,7 @@ Both ignore `mode: "exact"`, on the same rule: literal lookup stays literal.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-join-completion.ts:175`, `packages/core/src/contexts.ts:165`.
+`packages/memory/src/memory-join-completion.ts:175`, `packages/core/src/contexts.ts:167`.
 
 </details>
 
@@ -408,7 +408,7 @@ Three identical evaluation invocations over identical data:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:14861-14879`, `packages/memory/src/stores/memory.ts:11630-11646`.
+`packages/memory/src/stores/memory.ts:15154-15172`, `packages/memory/src/stores/memory.ts:11863-11874`.
 
 </details>
 
@@ -422,7 +422,7 @@ The millisecond jitter was narrowed on 2026-07-28 by quantizing elapsed age to w
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:14861-14879`, `packages/memory/src/stores/memory.ts:14774-14848`, `packages/memory/src/stores/memory.ts:14796-14848`.
+`packages/memory/src/stores/memory.ts:15098`, `packages/memory/src/stores/memory.ts:15138-15139`, `packages/memory/src/stores/memory.ts:15154-15172`.
 
 </details>
 
@@ -625,7 +625,7 @@ and with the two uuids elided.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:183-191`, `packages/memory/src/ingest/pipeline.ts:1235-1239`, `packages/memory/src/ingest/pipeline.ts:1247-1260`.
+`packages/memory/src/ingest/pipeline.ts:184-192`, `packages/memory/src/ingest/pipeline.ts:1042`, `packages/memory/src/ingest/pipeline.ts:1244-1249`, `packages/memory/src/ingest/pipeline.ts:1257-1270`.
 
 </details>
 
@@ -681,7 +681,7 @@ rather than by derivation.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:729-745`, `packages/core/src/contexts.ts:161-171`.
+`packages/memory/src/types.ts:729-745`, `packages/core/src/contexts.ts:163-173`.
 
 </details>
 
@@ -725,7 +725,7 @@ reconstructs the arithmetic **from the ranker's own emitted signals** rather tha
 re-deriving the measurement. It therefore cannot invent a term the ranker did not
 apply; a term it cannot name shows up as non-zero `unaccountedScore` and the
 explanation declares itself `arithmeticReconciled: false`
-(`reconstructContributions`, `packages/memory/src/memory-explain-arithmetic.ts:37-44`).
+(`reconstructContributions`, `packages/memory/src/memory-explain-arithmetic.ts`).
 The ranker publishes the BM25, embedding, graph and re-admission-decay signals rounded to 6
 decimals, so a row counts as reconciled within `MEMORY_EXPLAIN_ARITHMETIC_EPSILON`
 (1e-6) plus 0.5e-6 × |weight| for each such term;
@@ -733,7 +733,7 @@ ordinary BM25 recall therefore reconciles, and a larger residual is still report
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-explain.ts:59`.
+`reconstructContributions` (`packages/memory/src/memory-explain-arithmetic.ts:47-110`), `MEMORY_EXPLAIN_ARITHMETIC_EPSILON` (`packages/memory/src/memory-explain.ts:58`).
 
 </details>
 

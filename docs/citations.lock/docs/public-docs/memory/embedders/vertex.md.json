@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/embedders/vertex.md": {
-      "packages/core/src/vertex-auth.ts:78-83": [{ "text": "const skewMs = (options.skewSeconds ?? 60) * 1000;", "sha": "979a798653fd" }]
+      "packages/core/src/vertex-auth.ts:93-98": [{ "text": "const skewMs = (options.skewSeconds ?? 60) * 1000;", "sha": "d1a2a45057aa" }]
     }
   }
 }

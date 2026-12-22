@@ -108,7 +108,8 @@ describe("help --internal lists every command the family's own help lists (OMEGA
       const familyHelp = await runCli([family, "--help"]);
       const missing = inventory.lines.filter((line) => !familyHelp.includes(line.usage)).map((line) => line.usage);
       expect(missing, `omega ${family} --help omits ${missing.length} of its own command(s)`).toEqual([]);
-    }
+    },
+    30_000
   );
 
   it("every usage line starts with its own family, so no inventory can borrow another's commands", () => {

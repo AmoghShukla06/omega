@@ -64,8 +64,10 @@ export {
   createModelHttpFetch, defaultModelFetch, globalModelFetch, withModelDispatcher, type ModelHttpFetchOptions,
   DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS, PROXY_VARIABLES_IGNORED_WARNING_CODE, TEST_FETCH_WARNING_CODE
 } from "./model-http-fetch.js";
-export { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError, isModelStreamInterruptedError } from "./model-stream-integrity.js";
+export { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError, isModelStreamInterruptedError, isStreamTransportCutError, type ModelStreamInterruptedDetails } from "./model-stream-integrity.js";
 export {
+  DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS,
+  DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS,
   DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS,
   DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
   MODEL_FIRST_BYTE_TIMEOUT_ENV,
@@ -76,8 +78,11 @@ export {
   isModelStreamStalledError,
   modelStreamStalledEnvelopeOf,
   modelStreamStallStatusOf,
+  isHostedOllamaBaseUrl,
+  isLocalModelBaseUrl,
   onModelStreamStallRetry,
   resolveModelStreamStallLimits,
+  type ModelStreamStallRouteOptions,
   type ModelStreamStalledEnvelope,
   type ModelStreamStallLimits,
   type ModelStreamStallOptions,
@@ -548,6 +553,8 @@ export {
   type RuntimeMiddlewareOptions,
   type RuntimeMiddlewareResult,
   type RuntimeMiddlewareToolCallEdit,
+  type RuntimeMiddlewareToolCallResult,
+  type RuntimeMiddlewareToolWrapContext,
   type RuntimeMiddlewareModelLimit,
   type RuntimeMiddlewareToolLimit,
   type RuntimeMiddlewareToolExecutionContext,
@@ -1479,3 +1486,25 @@ export { OMEGA_RUN_IN_PROGRESS_ERROR_CODE, OmegaRunInProgressError, isOmegaRunIn
 export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 
 export { societyFiles, type SocietyFiles } from "./harness-os/runtime/society-file-paths.js";
+export {
+  LOAD_SKILL_TOOL_NAME,
+  LEARNED_SKILL_BODY_MAX_CHARS,
+  applyLearnedSkillsToAgentSpec,
+  createLoadSkillTool,
+  emptyLearnedSkillSet,
+  learnedSkillIndexText,
+  loadLearnedSkillSet,
+  type ApplyLearnedSkillsOptions,
+  type LearnedSkillEntry,
+  type LearnedSkillKind,
+  type LearnedSkillSet,
+  type LearnedSkillSkip,
+  type LoadLearnedSkillsOptions,
+  type LoadSkillToolOptions
+} from "./learned-skills-loader.js";
+export {
+  activeSpendBudgetLedger,
+  createScopedSpendBudgetedModelProvider,
+  withSpendBudgetLedger,
+  type ScopedSpendBudgetProviderOptions
+} from "./spend-budget.js";

@@ -6,6 +6,9 @@ import { LiveRevisionUnproven, LocalDeploySecretsRefused, localActorName, localD
 import { DeployConfirmationRequired, requireDeployConfirmation, requireResumeConfirmation, requireUnreadStopConfirmation, type ResumeStop } from "./deploy-confirmation.js";
 import { failureMessage, releaseFailureLines, retryScope, timedOutWords } from "./deploy-release.js";
 import type { DeployArgs, DeployCommandIo } from "./deploy-command.js";
+
+/** Default local Docker health/cutover retry window in seconds when `--timeout` is omitted (matches `LOCAL_HEALTH_TIMEOUT_S`). */
+const DEFAULT_LOCAL_TIMEOUT_S = 120;
 import type { DeployOutputRedactor } from "./deploy-connection-output.js";
 import { logFilters } from "./deploy-logs.js";
 import { format } from "./deploy-metrics.js";
@@ -498,7 +501,7 @@ export async function localRollbackCommand(parsed: DeployArgs, io: DeployCommand
   try {
     ({ result: done, fromEnvironment } = await callWithEnvironmentSecrets(parsed, io, output, supplied, (withSecrets, keptSecretNames) => rollbackLocalDocker({ projectPath: projectRoot, name, revision, keepSecretValues: true, ...(keptSecretNames.length === 0 ? {} : { keptSecretNames }), ...(prefix === undefined ? {} : { prefix }),
       ...frontManagedRevision(projectRoot, name),
-      env: own(parsed, "env") ?? {}, secrets: withSecrets, ...(timeout === undefined ? {} : { healthTimeoutMs: timeout * 1000 }),
+      env: own(parsed, "env") ?? {}, secrets: withSecrets, healthTimeoutMs: (timeout ?? DEFAULT_LOCAL_TIMEOUT_S) * 1000,
       ...(json ? {} : { log: (line: string) => io.print(text(`  ${line}`, output)) }) })));
   } catch (error) {
     // A target revision whose record is not proven this machine's own is refused before anything starts: a refusal (its text is fixed).
@@ -1020,7 +1023,7 @@ export async function localRestartCommand(parsed: DeployArgs, io: DeployCommandI
   if (own(parsed, "watch") === true) { io.printError("omega deploy restart --local-docker does not take --watch: it returns once /health answers."); return 2; }
   let done;
   try {
-    done = await restartLocalDocker({ projectRoot, name, ...(timeout === undefined ? {} : { healthTimeoutMs: timeout * 1000 }),
+    done = await restartLocalDocker({ projectRoot, name, healthTimeoutMs: (timeout ?? DEFAULT_LOCAL_TIMEOUT_S) * 1000,
       ...(json ? {} : { log: (line: string) => io.print(text(`  ${line}`, output)) }) });
   } catch (error) {
     // A live revision not proven this machine's own is refused before the boot stops or anything starts: a refusal, exit 2.
@@ -1090,7 +1093,7 @@ export async function localRotateTokenCommand(parsed: DeployArgs, io: DeployComm
   let done: Awaited<ReturnType<typeof rotateLocalDockerToken>>;
   try {
     done = await rotateLocalDockerToken({ projectPath: projectRoot, name, ...(prefix === undefined ? {} : { prefix }),
-      ...(timeout === undefined ? {} : { healthTimeoutMs: timeout * 1000 }), ...(json ? {} : { log: (line: string) => io.print(text(`  ${line}`, output)) }) });
+      healthTimeoutMs: (timeout ?? DEFAULT_LOCAL_TIMEOUT_S) * 1000, ...(json ? {} : { log: (line: string) => io.print(text(`  ${line}`, output)) }) });
   } catch (error) {
     // The live revision's record not proven this machine's own: refused before the token or anything else changed (fixed text).
     if (error instanceof LiveRevisionUnproven) { io.printError(text(error.message, output)); return 2; }
@@ -1117,7 +1120,7 @@ export async function localScaleCommand(parsed: DeployArgs, io: DeployCommandIo,
     supplied = secrets();
     ({ result: done, fromEnvironment } = await callWithEnvironmentSecrets(parsed, io, output, supplied, (withSecrets, keptSecretNames) => scaleLocalDocker({ projectPath: projectRoot, name, ...limits, keepSecretValues: true, ...(keptSecretNames.length === 0 ? {} : { keptSecretNames }), ...(prefix === undefined ? {} : { prefix }), ...frontManagedRevision(projectRoot, name),
       env: own(parsed, "env") ?? {}, secrets: withSecrets,
-      ...(timeout === undefined ? {} : { healthTimeoutMs: timeout * 1000 }), ...(json ? {} : { log: (line: string) => io.print(text(`  ${line}`, output)) }) })));
+      healthTimeoutMs: (timeout ?? DEFAULT_LOCAL_TIMEOUT_S) * 1000, ...(json ? {} : { log: (line: string) => io.print(text(`  ${line}`, output)) }) })));
   } catch (caught) {
     const error = await withSecretsInvocation(caught, parsed, supplied, projectRoot, name);
     // One printed line per message line: text() drops control characters, a newline among them.

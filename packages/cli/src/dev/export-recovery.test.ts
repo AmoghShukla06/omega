@@ -29,7 +29,7 @@ async function stop(child: ChildProcess) {
   await ended;
 }
 function fixture() {
-  const root = mkdtempSync(path.join(tmpdir(), "rl2203-lock-r2-"));
+  const root = mkdtempSync(path.join(tmpdir(), "ref2203-lock-r2-"));
   roots.push(root);
   const file = path.join(root, "export");
   const moduleFile = path.join(root, "export-worker.mjs");

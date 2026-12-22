@@ -34,7 +34,7 @@ async function serve() {
     expect(response.status).toBe(201);
   };
   const start = (evaluators: StudioExperimentEvaluator[] | Array<{ ref: string }>) => api.startExperiment({ dataset: "cases", entry: "router", evaluators });
-  return { api, seed, start };
+  return { api, seed, start, url: server.url };
 }
 
 async function settle(api: StudioClient, id: string): Promise<StudioExperiment> {
@@ -110,5 +110,25 @@ describe("experiment judge params", () => {
     const { api, start } = await serve();
     const started = await start([{ kind: "workflow.status" }, { kind: "workflow.max_supersteps", params: { max: 100 } }, { kind: "workflow.node.completed", params: { ids: ["route"] } }]);
     expect((await settle(api, started.id)).status).toBe("completed");
+  });
+
+  it("POST /studio/v1/experiments returns HTTP 422 JSON naming invalid judge params before running any row", async () => {
+    const { api, url } = await serve();
+    const response = await fetch(new URL("/studio/v1/experiments", url), {
+      method: "POST",
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        dataset: "cases",
+        entry: "router",
+        evaluators: [{ kind: "workflow.max_duration_ms", params: { ms: 60_000 } }]
+      })
+    });
+    expect(response.status).toBe(422);
+    const body = await response.json() as { error: { code: string; message: string; details?: { path?: string } } };
+    expect(body.error.code).toBe("invalid_experiment");
+    expect(body.error.message).toContain('"ms"');
+    expect(body.error.message).toContain("takes max");
+    expect(body.error.details?.path).toBe("$.evaluators[0].params.ms");
+    expect((await api.experiments()).experiments).toEqual([]);
   });
 });

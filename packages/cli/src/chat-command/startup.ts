@@ -114,10 +114,17 @@ export async function resolveChatCommandStartup(
   });
   startupActivity.start();
 
-  let startup = await resolveChatStartupRuntime(args, io);
+  const runtimeOptions = { keylessScriptRefusal: true }; // a one-shot or --json launch never answers on the implicit echo; never the TUI
+  let startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
   let continuation: AsyncIterable<string> | undefined;
   while (!startup.ok) {
     startupActivity.stop();
+    // A script launch with no model fails before any fake echo output; the fix goes to stderr, stdout stays clean.
+    const keylessDetail = startup.context.guidance?.detail;
+    if (keylessDetail !== undefined && isKeylessFallbackRefusal(keylessDetail)) {
+      (io.stderr ?? process.stderr).write(`${keylessDetail}\n`);
+      return { kind: "exit", code: 1 };
+    }
     // A one-shot launch has no session after a failed start: a human gets the one-shot screen, --json a
     // setupRequired record with what failed and then a record whose next steps are shell commands.
     if (options.oneShot === true) {
@@ -146,7 +153,7 @@ export async function resolveChatCommandStartup(
     try {
       startupActivity.setLabel("starting omega chat", "loading backend");
       startupActivity.start();
-      startup = await resolveChatStartupRuntime(args, io);
+      startup = await resolveChatStartupRuntime(args, io, runtimeOptions);
     } catch (error) {
       // No session will take over the stream if re-resolution throws.
       closeStartupInput(continuation);
@@ -186,3 +193,5 @@ export function oneShotSetupRequiredRecord(
     },
   };
 }
+
+import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves

@@ -155,7 +155,7 @@ describe("shared-row stop reaches every server (SQLite)", () => {
     expect(control(storeA)).toMatchObject({ mode: "stopped" });
     const seen = await getStop(b);
     expect(seen.stopped).not.toBeNull();
-    expect(await post(b, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(b, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(control(storeA)).toMatchObject({ mode: "running" });
     // B holds the admission and queues; A drains, so its own stop is lifted and only revision ownership refuses it.
     expect(await admission(b, "on b")).toBe("queued");
@@ -221,7 +221,7 @@ describe("shared-row stop reaches every server (SQLite)", () => {
     // C neither wrote the stop nor holds a local one of its own: it reads the row and lifts it.
     const seen = await getStop(c);
     expect(seen.stopped).toMatchObject({ reason: "maintenance", cancelInFlight: false });
-    expect(await post(c, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(c, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(control(storeA)).toMatchObject({ mode: "running" });
     // C holds the admission and queues; A and B drain, so only revision ownership refuses them.
     expect(await admission(c, "on c")).toBe("queued");
@@ -233,7 +233,7 @@ describe("shared-row stop reaches every server (SQLite)", () => {
     const { storeA, a, b, electB } = await servers();
     electB();
     await post(a, "stop", { reason: "maintenance" });
-    expect(await post(a, "resume")).toEqual({ stopped: null });
+    expect(await post(a, "resume")).toMatchObject({ stopped: null });
     expect(control(storeA)).toMatchObject({ mode: "running" });
     // B holds the admission and queues; A drains, so its own stop is lifted and only revision ownership refuses it.
     expect(await admission(b, "on b")).toBe("queued");

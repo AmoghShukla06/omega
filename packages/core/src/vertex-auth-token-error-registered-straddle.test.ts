@@ -17,7 +17,7 @@ const { privateKey } = generateKeyPairSync("rsa", {
 });
 
 const TOKEN_URI = "https://oauth2.test/token";
-const sa: ServiceAccount = { client_email: "vertex-ome952@proj-ome952.iam.gserviceaccount.com", private_key: privateKey, token_uri: TOKEN_URI };
+const sa: ServiceAccount = { client_email: "vertex-ref952@proj-ref952.iam.gserviceaccount.com", private_key: privateKey, token_uri: TOKEN_URI };
 const PREFIX = "vertex token exchange failed: 400 ";
 const MARKER = " [truncated]";
 /** The one action a refused key's error ends with (vertex-auth.ts vertexTokenExchangeFix). */
@@ -80,13 +80,13 @@ afterEach(() => {
 });
 
 describe("a known value straddling the Vertex token error body's display cut", () => {
-  it("OME952-RED-1: the planted value has no secret shape, so only the known-value mask can hide it", () => {
+  it("RED-1: the planted value has no secret shape, so only the known-value mask can hide it", () => {
     expect(VALUE).toMatch(/^[A-Z]{20}$/u);
     expect(new Set(VALUE).size).toBe(20);
     expect(redactSecretsInText(VALUE)).toBe(VALUE);
   });
 
-  it("OME952-RED-2: at offsets 1-19 before the 500-character cut, no start and no 3-character piece reaches the message", async () => {
+  it("RED-2: at offsets 1-19 before the 500-character cut, no start and no 3-character piece reaches the message", async () => {
     vi.stubEnv(ENV_NAME, VALUE);
     const violations: string[] = [];
     for (let offset = 1; offset <= 19; offset += 1) {
@@ -98,7 +98,7 @@ describe("a known value straddling the Vertex token error body's display cut", (
     expect(violations, "known value shown across the Vertex token error body's display cut").toEqual([]);
   });
 
-  it("OME952-RED-3: the error keeps its documented form around the masked cut", async () => {
+  it("RED-3: the error keeps its documented form around the masked cut", async () => {
     vi.stubEnv(ENV_NAME, VALUE);
     const error = await exchangeError(() => new Response(straddleBody(DISPLAY_CUT - 10), { status: 400 }));
     expect(error.message.startsWith(PREFIX)).toBe(true);
@@ -118,7 +118,7 @@ describe("the request's own secrets in an OAuth error JSON stay masked", () => {
     }
   }
 
-  it("OME952-CTL-1: an invalid_grant JSON echoing the signed assertion shows none of it", async () => {
+  it("CTL-1: an invalid_grant JSON echoing the signed assertion shows none of it", async () => {
     let assertion = "";
     const error = await exchangeError((sent) => {
       assertion = sent;
@@ -134,7 +134,7 @@ describe("the request's own secrets in an OAuth error JSON stay masked", () => {
     expect(error.message).not.toContain(signature.slice(-32));
   });
 
-  it("OME952-CTL-2: an invalid_client JSON echoing the service-account key and the client e-mail shows none of them", async () => {
+  it("CTL-2: an invalid_client JSON echoing the service-account key and the client e-mail shows none of them", async () => {
     const error = await exchangeError(() =>
       Response.json({ error: "invalid_client", error_description: `key ${privateKey} for ${sa.client_email} refused` }, { status: 400 })
     );
@@ -144,7 +144,7 @@ describe("the request's own secrets in an OAuth error JSON stay masked", () => {
     expect(error.message.toLowerCase()).not.toContain(sa.client_email);
   });
 
-  it("OME952-RED-4: with the known value whole in the same JSON, the echoes and the value stay masked", async () => {
+  it("RED-4: with the known value whole in the same JSON, the echoes and the value stay masked", async () => {
     vi.stubEnv(ENV_NAME, VALUE);
     let assertion = "";
     const error = await exchangeError((sent) => {
@@ -158,7 +158,7 @@ describe("the request's own secrets in an OAuth error JSON stay masked", () => {
 });
 
 describe("the success path parses the token answer as watsonx and SAP AI Core do", () => {
-  it("OME952-RED-5: a 200 answer that is not JSON throws a constant message that quotes none of the body", async () => {
+  it("RED-5: a 200 answer that is not JSON throws a constant message that quotes none of the body", async () => {
     vi.stubEnv(ENV_NAME, VALUE);
     const body = `<html>proxy page for ${VALUE}</html>`;
     const fetchImpl = (async () => new Response(body, { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
@@ -171,8 +171,8 @@ describe("the success path parses the token answer as watsonx and SAP AI Core do
     expect((caught as Error).cause).toBeUndefined();
   });
 
-  it("OME952-CTL-3: a 200 JSON answer gives its access token", async () => {
-    const fetchImpl = (async () => Response.json({ access_token: "ya29.ome952-ok", expires_in: 3600 })) as typeof fetch;
-    expect(await createServiceAccountTokenSource(sa, { fetch: fetchImpl })()).toBe("ya29.ome952-ok");
+  it("CTL-3: a 200 JSON answer gives its access token", async () => {
+    const fetchImpl = (async () => Response.json({ access_token: "ya29.ok-0000", expires_in: 3600 })) as typeof fetch;
+    expect(await createServiceAccountTokenSource(sa, { fetch: fetchImpl })()).toBe("ya29.ok-0000");
   });
 });

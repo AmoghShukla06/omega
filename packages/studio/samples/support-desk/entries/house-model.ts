@@ -22,7 +22,7 @@ export const HOUSE_MODEL = "vertex:gemini-3.5-flash";
 export const SAMPLE_VENDOR_MODELS = [
   { provider: "anthropic", model: "anthropic:claude-sonnet-4-5", envKeys: ["ANTHROPIC_API_KEY"] },
   { provider: "openai", model: "openai:gpt-4o-mini", envKeys: ["OPENAI_API_KEY"] },
-  { provider: "google", model: "google:gemini-2.5-flash", envKeys: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] },
+  { provider: "google", model: "google:gemini-3.5-flash-lite", envKeys: ["GEMINI_API_KEY", "GOOGLE_API_KEY"] },
   { provider: "openrouter", model: "openrouter:openai/gpt-4o-mini", envKeys: ["OPENROUTER_API_KEY"] },
   { provider: "futureagi", model: "openai:gpt-4o-mini", envKeys: ["AGENTCC_API_KEY", "FUTUREAGI_API_KEY", "OMEGA_API_KEY"] }
 ] as const;

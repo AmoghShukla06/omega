@@ -50,7 +50,7 @@ afterAll(async () => {
 });
 
 async function sealedStore(): Promise<FileMemoryStore> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1254-copy-scope-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1254-copy-scope-"));
   dirs.push(dir);
   return new FileMemoryStore(path.join(dir, "memory.json"));
 }

@@ -116,7 +116,7 @@ The Vertex AI Vector Search driver lives in `@omega/core` (`packages/core/src/me
 
 <details><summary>Source</summary>
 
-The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:263`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2793`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3392` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10093`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:239`.
+The one-file store: `MemoryStore` at `packages/memory/src/stores/memory.ts:264`, `InMemoryMemoryStore` at `packages/memory/src/stores/memory.ts:2812`, `FileMemoryStore` at `packages/memory/src/stores/memory.ts:3447` and `searchMemoryRecords` at `packages/memory/src/stores/memory.ts:10242`. The strategies: `packages/memory/src/types.ts:906-916`. The backend protocol's own description: `packages/memory/src/memory-backend.ts:5-34`. The driver list: `packages/memory/src/backends/index.ts`. The Vertex AI transport's credentials: `packages/core/src/memory-vertex-vector-search-client.ts:3-4`. The core SQLite store: `packages/core/src/sqlite.ts:241`.
 
 </details>
 
@@ -209,7 +209,7 @@ Drivers share `searchAdmittedMemory` ranking, but different candidate sets can p
 
 <details><summary>Source</summary>
 
-A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:381-405`. The in-process store's search: `packages/memory/src/stores/memory.ts:3461-3541`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13082-13108`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
+A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:458-482`. The in-process store's search: `packages/memory/src/stores/memory.ts:3527-3630`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13231-13257`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
 
 </details>
 
@@ -291,7 +291,7 @@ Rank fusion, splices and answer-time selection come after the scores; [How a sea
 
 <details><summary>Source</summary>
 
-`DEFAULT_EMBEDDING_WEIGHT`: `packages/memory/src/embedding.ts:245`; the leg term: `packages/memory/src/embedding.ts:286-297`. The BM25 default: `packages/memory/src/memory-lexical-default.ts:136`. The hybrid base's importance and recency weights: `packages/memory/src/stores/memory.ts:12833-12834`. Recency: `packages/memory/src/stores/memory.ts:14974-14992`.
+`DEFAULT_EMBEDDING_WEIGHT`: `packages/memory/src/embedding.ts:245`; the leg term: `packages/memory/src/embedding.ts:286-297`. The BM25 default: `packages/memory/src/memory-lexical-default.ts:136`. The hybrid base's importance and recency weights: `packages/memory/src/stores/memory.ts:12982-12983`. Recency: `packages/memory/src/stores/memory.ts:15123-15141`.
 
 </details>
 
@@ -341,7 +341,7 @@ Because admission runs first, no ranking option can widen what a query sees. Eac
 
 <details><summary>Source</summary>
 
-The record-store write path: `packages/memory/src/stores/memory.ts:2885-2899`, `packages/memory/src/stores/memory.ts:9458-9516`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2947-2991`, `packages/memory/src/stores/memory.ts:10093-10184`.
+The record-store write path: `packages/memory/src/stores/memory.ts:2904-2918`, `packages/memory/src/stores/memory.ts:9607-9665`. The governed log's gate: `packages/core/src/harness-os/runtime/guarded-memory.ts:25-54`. The read path: `packages/memory/src/stores/memory.ts:2966-3010`, `packages/memory/src/stores/memory.ts:10242-10333`.
 
 </details>
 

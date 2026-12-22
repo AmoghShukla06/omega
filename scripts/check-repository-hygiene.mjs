@@ -708,6 +708,8 @@ const PROGRAM_RULING_REFERENCE = [
   "[Oo]wner " + "rulings?\\b",
   "\\bRL(?:'s)?(?:\\s+[A-Za-z0-9]+)?\\s+" + "rulings?\\b",
   "\\bOME-" + "\\d{2,}\\b",
+  "\\b[Oo][Mm]" + "[Ee][-_]?[0-9]{3,}\\b",
+  "\\b[Rr]" + "[Ll][-_]?[0-9]{4}\\b",
   "\\b(?:IR|RV)-" + "CN\\d",
   "\\bCN\\d+-?" + "pre\\b",
   "\\bOM\\d+-" + "\\d+\\b",

@@ -6,6 +6,7 @@ import type { ModelProvider, ModelRequest } from "./types.js";
 
 type ModelMethod = ModelProvider["generate"] | NonNullable<ModelProvider["stream"]>;
 interface Attempt {
+  parent: Attempt | undefined;
   binding: { provider: ModelProvider; request: ModelRequest; method: ModelMethod } | undefined;
   claimed: boolean;
   proof: Error | undefined;
@@ -30,7 +31,7 @@ function finish(attempt: Attempt): Error | undefined {
 
 /** @internal One new scope for each physical invocation, never stored on the caller's request. */
 export function createModelNoSendAttempt(provider: ModelProvider, request: ModelRequest, method: ModelMethod) {
-  const attempt: Attempt = { binding: { provider, request, method }, claimed: false, proof: undefined, requests: 0, responded: false, wireRequests: 0, body: undefined, url: undefined };
+  const attempt: Attempt = { parent: executing.getStore(), binding: { provider, request, method }, claimed: false, proof: undefined, requests: 0, responded: false, wireRequests: 0, body: undefined, url: undefined };
   const run = <T>(work: () => T): T => executing.run(attempt, work);
   return {
     run,
@@ -132,8 +133,18 @@ export function trackModelAttemptRequest(init?: RequestInit, input?: string | UR
   if (attempt === undefined) return NO_ATTEMPT;
   observeWire();
   attempt.requests += 1;
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
   attempt.body = init?.body;
-  attempt.url = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url; const settled = inFlight && init !== undefined && init !== null ? requestInFlight(init, attempt) : () => undefined;
+  attempt.url = url;
+  // Mirror the physical wire body/URL to enclosing scopes (e.g. runtime retry around a retrying provider)
+  // without leaking single-POST proof counters; once an enclosing scope sees a vetoed body, keep it sticky.
+  const vetoed = carriesProviderSideTools(init?.body) || searchesOnEveryRequest(init?.body, url) || carriesApprovalGrant(init?.body);
+  for (let outer = attempt.parent; outer !== undefined; outer = outer.parent) {
+    if (outer.body === undefined || vetoed) {
+      outer.body = init?.body;
+      outer.url = url;
+    }
+  } const settled = inFlight && init !== undefined && init !== null ? requestInFlight(init, attempt) : () => undefined;
   const only = attempt.requests === 1 && !attempt.responded;
   return {
     responded: () => { settled(); attempt.responded = true; },
@@ -420,4 +431,26 @@ function anyField(value: object, key: string): unknown {
     if (descriptor !== undefined) return Object.hasOwn(descriptor, "value") ? descriptor.value : UNINSPECTABLE;
   }
   return holder === null ? undefined : UNINSPECTABLE;
+}
+
+/** @internal Minimal attempt surface inspected by resend vetoes. */
+export interface ModelResendVetoAttempt {
+  sentProviderSideTools?(): boolean;
+  sentApprovalGrant?(): boolean;
+}
+
+/** @internal True when the caller marked the request non-idempotent (`metadata.idempotent: false`). */
+export function isMarkedNonIdempotentRequest(request: ModelRequest): boolean {
+  return ownData(ownData(request, "metadata"), "idempotent") === false;
+}
+
+/**
+ * @internal True when a resend must be vetoed: the attempt's request body carried a provider-executed tool or granted
+ * a remote MCP approval, or was unreadable/unseen (an attempt that cannot tell fails closed), or the caller marked the
+ * request non-idempotent (`metadata.idempotent: false`).
+ */
+export function isModelResendVetoed(attempt: ModelResendVetoAttempt | undefined, request: ModelRequest): boolean {
+  return attempt?.sentProviderSideTools?.() !== false
+    || attempt.sentApprovalGrant?.() !== false
+    || isMarkedNonIdempotentRequest(request);
 }

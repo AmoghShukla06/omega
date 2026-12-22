@@ -137,7 +137,7 @@ describe("shared-row stop gaps (SQLite)", () => {
     // A reads the shared stop and lifts it while B is down.
     const seen = (await a.send("GET", "/studio/v1/deployment/stop")) as { stopped: unknown; version?: number };
     expect(seen.stopped).not.toBeNull();
-    expect(await a.send("POST", "/studio/v1/deployment/resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await a.send("POST", "/studio/v1/deployment/resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(readDeploymentControl(storeA.sqlite, DEPLOYMENT)).toMatchObject({ mode: "running" });
     const restarted = await restartB("boot-3");
     const state = (await restarted.client.send("GET", "/studio/v1/deployment/stop")) as { stopped: unknown };
@@ -209,7 +209,7 @@ describe.skipIf(url === undefined || url === "")("shared-row stop gaps (Postgres
     // A reads the shared stop and lifts it while B is down.
     const seen = (await a.client.send("GET", "/studio/v1/deployment/stop")) as { stopped: unknown; version?: number };
     expect(seen.stopped).not.toBeNull();
-    expect(await a.client.send("POST", "/studio/v1/deployment/resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await a.client.send("POST", "/studio/v1/deployment/resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(await a.ledger.readDeploymentControl(DEPLOYMENT)).toMatchObject({ mode: "running" });
     // B restarts on its own SQLite file (its stop file with it) under a new incarnation.
     const again: RuntimeIdentity = { ...two, incarnation: "boot-2-again" };

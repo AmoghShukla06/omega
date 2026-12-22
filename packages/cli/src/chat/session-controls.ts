@@ -47,11 +47,34 @@ import {
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
+import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
+export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
 /** The metadata key under which a chat session's ordered turn transcript is persisted (JSON array). */
 export const CHAT_TRANSCRIPT_METADATA_KEY = "transcript";
+export const CHAT_FAILED_TURN_METADATA_KEY = "omegaFailedTurn";
+export const CHAT_FAILED_TURN_PROTOCOL = "omega-chat-failed-turn/v1" as const;
+export const CHAT_FAILED_TURN_VERSION = 1 as const;
+/** Additive, versioned cumulative token/cost accounting for a chat session. */
+export const CHAT_USAGE_ACCOUNTING_METADATA_KEY = "chatUsageAccounting" as const;
+export const CHAT_USAGE_ACCOUNTING_PROTOCOL = "omega-chat-session-usage/v1" as const;
+export const CHAT_USAGE_ACCOUNTING_VERSION = 1 as const;
+
+export interface ChatUsageAccounting {
+  readonly protocol: typeof CHAT_USAGE_ACCOUNTING_PROTOCOL;
+  readonly version: typeof CHAT_USAGE_ACCOUNTING_VERSION;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly usd: number;
+  readonly priced: boolean;
+  readonly unpricedTurns: number;
+  readonly unpricedReasons: readonly string[];
+  /** ChatSentinel's cumulative billed totals, including thinking tokens where reported. */
+  readonly billedTotalTokens: number;
+  readonly billedTotalCostUsd: number;
+}
 /** The metadata key under which the operator-set session title (`/title`) is persisted (QA #9). */
 const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle";
 /** Longest persisted title — matches the `/title` command's own display truncation. */
@@ -85,6 +108,7 @@ interface PersistedTranscriptMessage {
   readonly content: string;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
+  readonly failedTurn?: ChatFailedTurnRecord;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -286,6 +310,51 @@ export function findChatSessionRecord(
 }
 
 /** Reconstruct the ordered user/assistant `Message[]` history from a durable record's transcript. */
+export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageAccounting | undefined {
+  const value = record.metadata?.[CHAT_USAGE_ACCOUNTING_METADATA_KEY];
+  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (
+    raw.protocol !== CHAT_USAGE_ACCOUNTING_PROTOCOL ||
+    raw.version !== CHAT_USAGE_ACCOUNTING_VERSION ||
+    typeof raw.inputTokens !== "number" || !Number.isSafeInteger(raw.inputTokens) || raw.inputTokens < 0 ||
+    typeof raw.outputTokens !== "number" || !Number.isSafeInteger(raw.outputTokens) || raw.outputTokens < 0 ||
+    typeof raw.usd !== "number" || !Number.isFinite(raw.usd) || raw.usd < 0 ||
+    typeof raw.priced !== "boolean" ||
+    typeof raw.unpricedTurns !== "number" || !Number.isSafeInteger(raw.unpricedTurns) || raw.unpricedTurns < 0 ||
+    !Array.isArray(raw.unpricedReasons) || raw.unpricedReasons.some((reason) => typeof reason !== "string") ||
+    typeof raw.billedTotalTokens !== "number" || !Number.isSafeInteger(raw.billedTotalTokens) || raw.billedTotalTokens < 0 ||
+    typeof raw.billedTotalCostUsd !== "number" || !Number.isFinite(raw.billedTotalCostUsd) || raw.billedTotalCostUsd < 0
+  ) return undefined;
+  return {
+    protocol: CHAT_USAGE_ACCOUNTING_PROTOCOL,
+    version: CHAT_USAGE_ACCOUNTING_VERSION,
+    inputTokens: raw.inputTokens,
+    outputTokens: raw.outputTokens,
+    usd: raw.usd,
+    priced: raw.priced,
+    unpricedTurns: raw.unpricedTurns,
+    unpricedReasons: [...raw.unpricedReasons],
+    billedTotalTokens: raw.billedTotalTokens,
+    billedTotalCostUsd: raw.billedTotalCostUsd
+  };
+}
+
+export function zeroChatUsageAccounting(): ChatUsageAccounting {
+  return {
+    protocol: CHAT_USAGE_ACCOUNTING_PROTOCOL,
+    version: CHAT_USAGE_ACCOUNTING_VERSION,
+    inputTokens: 0,
+    outputTokens: 0,
+    usd: 0,
+    priced: false,
+    unpricedTurns: 0,
+    unpricedReasons: [],
+    billedTotalTokens: 0,
+    billedTotalCostUsd: 0
+  };
+}
+
 export function restoreTranscript(record: DurableRunRecord): Message[] {
   const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
   if (!Array.isArray(raw)) {
@@ -302,9 +371,10 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     if ((role === "user" || role === "assistant") && typeof content === "string") {
       const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(content) : content };
       const compactedTurns = validCompactedTurns(ownField(entryObj, "compactedTurns"));
+      const failedTurn = parseFailedTurn(ownField(entryObj, "failedTurn"));
       messages.push(restoreTranscriptMessage(
         message,
-        compactedTurns, ownField(entryObj, "author")));
+        compactedTurns, ownField(entryObj, "author"), failedTurn));
     }
   }
   return messages;
@@ -328,11 +398,16 @@ function isTransientTranscriptStoreError(error: unknown): boolean {
   return /lock.*time.*out|timed out.*lock|session store.*lock|busy/i.test(message);
 }
 
-export async function persistTranscript(store: DurableRunStore, recordId: string, history: readonly Message[]): Promise<TranscriptPersistResult> {
+export async function persistTranscript(
+  store: DurableRunStore,
+  recordId: string,
+  history: readonly Message[],
+  usage?: ChatUsageAccounting
+): Promise<TranscriptPersistResult> {
   // W1-12: persistence follows the LIVE session — a pre-switch record id redirects to it, so a
   // call site still holding the startup record keeps writing to the record `/resume`/`/fork`
   // switched to ("new turns save there" stays true without re-threading every seam).
-  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history);
+  return persistTranscriptToRecord(store, resolveLiveChatSessionRecordId(store, recordId), history, usage);
 }
 
 /**
@@ -347,13 +422,21 @@ export async function persistTranscript(store: DurableRunStore, recordId: string
  * or contention failure is retried with jittered backoff, and a write that still fails comes back as
  * `{ saved: false, warning }` so the caller can say so instead of dropping the session copy silently.
  */
-export async function persistTranscriptToRecord(store: DurableRunStore, recordId: string, history: readonly Message[]): Promise<TranscriptPersistResult> {
+export async function persistTranscriptToRecord(
+  store: DurableRunStore,
+  recordId: string,
+  history: readonly Message[],
+  usage?: ChatUsageAccounting
+): Promise<TranscriptPersistResult> {
   const transcript: PersistedTranscriptMessage[] = transcriptMessages(history);
   const maxAttempts = 5;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       await store.update(recordId, {
-        metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue }
+        metadata: {
+          [CHAT_TRANSCRIPT_METADATA_KEY]: transcript as unknown as JsonValue,
+          ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {})
+        }
       });
       return { saved: true };
     } catch (error) {
@@ -739,10 +822,18 @@ function metadataString(metadata: JsonObject | undefined, key: string): string |
   return typeof value === "string" ? value : undefined;
 }
 
-export function resolveSessionStorePath(args: readonly string[], workspaceRoot: string): string {
+export function resolveSessionStorePath(
+  args: readonly string[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = valueAfter(args, "--session-store");
   if (override !== undefined) {
     return path.resolve(workspaceRoot, override);
+  }
+  const chatStateDir = env.OMEGA_CHAT_STATE_DIR?.trim();
+  if (chatStateDir !== undefined && chatStateDir.length > 0) {
+    return path.join(path.resolve(chatStateDir), "chat-sessions.json");
   }
   return path.join(workspaceRoot, ".omega", "chat-sessions.json");
 }
@@ -759,9 +850,10 @@ export function resolveSessionStorePath(args: readonly string[], workspaceRoot: 
 export function openChatSessionStore(
   args: readonly string[],
   workspaceRoot: string,
-  options: { readonly notify?: (line: string) => void } = {}
+  options: { readonly notify?: (line: string) => void } = {},
+  env: NodeJS.ProcessEnv = process.env
 ): DurableRunStore {
-  return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot), options);
+  return new ChatSessionStoreV2(resolveSessionStorePath(args, workspaceRoot, env), options);
 }
 
 /** A typed, UI-friendly view of a persisted chat session (for the TUI session picker, SE1). */
@@ -975,7 +1067,8 @@ export async function createForkedSession(
   projectId: string,
   history: readonly Message[],
   requestedSessionId: string,
-  userId?: string
+  userId?: string,
+  usage?: ChatUsageAccounting
 ): Promise<ChatForkResult> {
   const sessionId = sanitizeChatSessionId(requestedSessionId)
     ?? createBoundedPrefixedIdentifier(`fork-${sanitizeChatSessionId(baseSessionId) ?? "chat"}`, 80);
@@ -990,6 +1083,7 @@ export async function createForkedSession(
       metadata: {
         [CHAT_SESSION_METADATA_KEY]: sessionId,
         [CHAT_TRANSCRIPT_METADATA_KEY]: transcriptMessages(history) as unknown as JsonValue,
+        ...(usage !== undefined ? { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: usage as unknown as JsonValue } : {}),
         chatSessionProtocol: CHAT_SESSION_PROTOCOL,
         projectId,
         // W1-12 lineage: which session this fork came from, when, and at which turn — so
@@ -1595,6 +1689,8 @@ export type ChatSessionLoadResult =
       readonly taskTreeReceipts: readonly ChatTaskTreeReceiptRecord[];
       /** The loaded session's persisted `/title`, if any — restored on `/resume` (QA #9). */
       readonly title?: string;
+      /** Additive cumulative token/cost accounting; malformed or absent metadata is ignored. */
+      readonly usage?: ChatUsageAccounting;
     }
   | { readonly ok: false };
 
@@ -1614,12 +1710,14 @@ export async function loadSessionTranscript(
     return { ok: false };
   }
   const title = restoreSessionTitle(record);
+  const usage = restoreChatUsageAccounting(record);
   return {
     ok: true,
     history: restoreTranscript(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
-    ...(title !== undefined ? { title } : {})
+    ...(title !== undefined ? { title } : {}),
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 
@@ -1717,15 +1815,21 @@ function validTurnAuthor(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function restoreTranscriptMessage(message: Message, compactedTurns: number | undefined, rawAuthor: unknown): Message {
+function restoreTranscriptMessage(
+  message: Message,
+  compactedTurns: number | undefined,
+  rawAuthor: unknown,
+  failedTurn: ChatFailedTurnRecord | undefined
+): Message {
   const hasCompacted = compactedTurns !== undefined && isCompactionSummaryMessage(message);
   const author = validTurnAuthor(rawAuthor);
-  if (!hasCompacted && author === undefined) return message;
+  if (!hasCompacted && author === undefined && failedTurn === undefined) return message;
   return {
     ...message,
     metadata: {
       ...(hasCompacted ? { [COMPACTED_TURNS_METADATA_KEY]: compactedTurns } : {}),
-      ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {})
+      ...(author !== undefined ? { [CHAT_TURN_AUTHOR_METADATA_KEY]: author } : {}),
+      ...(failedTurn !== undefined ? { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue } : {})
     }
   };
 }
@@ -1735,10 +1839,38 @@ function persistedTranscriptMessage(
   compactedTurns: number | undefined
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
+  const failedTurn = chatFailedTurnOf(message);
   return {
     role: message.role,
     content: message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
-    ...(author !== undefined ? { author } : {})
+    ...(author !== undefined ? { author } : {}),
+    ...(failedTurn !== undefined ? { failedTurn } : {})
   };
+}
+
+export function chatFailedTurnOf(message: Message): ChatFailedTurnRecord | undefined {
+  const metadata = message.metadata;
+  if (metadata === undefined || metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
+  return parseFailedTurn(ownField(metadata, CHAT_FAILED_TURN_METADATA_KEY));
+}
+
+function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.protocol !== CHAT_FAILED_TURN_PROTOCOL || record.version !== CHAT_FAILED_TURN_VERSION ||
+    typeof record.partialText !== "string" || record.partialText.length > 4_000 ||
+    typeof record.error !== "string" || record.error.length > 1_000 ||
+    (record.cause !== undefined && (typeof record.cause !== "string" || record.cause.length > 1_000)) ||
+    !Array.isArray(record.toolCalls) || record.toolCalls.length > 32 ||
+    !Array.isArray(record.toolResults) || record.toolResults.length > 32 ||
+    !Array.isArray(record.outputs) || record.outputs.length > 32) return undefined;
+  try {
+    // A session record may be edited or supplied by another process. Never let a malformed failure
+    // card bypass the producer's bounded evidence budget when it is restored into the pager.
+    if (JSON.stringify(value).length > 128_000) return undefined;
+  } catch {
+    return undefined;
+  }
+  return value as ChatFailedTurnRecord;
 }

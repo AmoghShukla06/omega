@@ -45,6 +45,49 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     }
   });
 
+  it("peeks the side usage the sentinel has not seen yet, without taking it", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    expect(spend.peekPendingBilled()).toBeUndefined();
+    spend.add(usage);
+    const peeked = spend.peekPendingBilled();
+    expect(peeked?.totalTokens).toBe(1_100);
+    expect(peeked?.totalCostUsd).toBe(cost.usd);
+    expect(spend.takePending()).toEqual({ inputTokens: 1_000, outputTokens: 100 });
+    expect(spend.peekPendingBilled()).toBeUndefined();
+    spend.add(usage);
+    spend.markPendingBilled();
+    expect(spend.peekPendingBilled()).toBeUndefined();
+  });
+
+  it("does not replay side usage after it has been added to the billed sentinel", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    spend.add(usage);
+    spend.markPendingBilled();
+    expect(spend.takePending()).toBeUndefined();
+    expect(cost.inputTokens).toBe(1_000);
+    expect(cost.outputTokens).toBe(100);
+  });
+
+  it("marks live society usage for aggregate sentinel settlement", () => {
+    const cost = freshCost();
+    let observedTokens = 0;
+    const spend = createChatSessionSpend({
+      cost,
+      getModel: () => "vertex:gemini-3.5-flash",
+      onAdd: (value, _billed, source) => {
+        if (source !== "society") observedTokens += (value.inputTokens ?? 0) + (value.outputTokens ?? 0);
+      },
+    });
+    spend.society({ live: true }).add?.(usage);
+    spend.markPendingBilled();
+    expect(observedTokens, "member usage waits for the society aggregate").toBe(0);
+    expect(spend.takePending()).toBeUndefined();
+    observedTokens += usage.inputTokens! + usage.outputTokens!;
+    expect(observedTokens).toBe(1_100);
+  });
+
   it("takes already-priced side dollars without repricing them after a model switch", () => {
     const cost = freshCost();
     let providerId = "vertex:gemini-3.5-flash";

@@ -1,5 +1,10 @@
 import { createConnection, isIP, type Socket } from "node:net";
-import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions, type TLSSocket } from "node:tls";
+import {
+  checkServerIdentity as tlsCheckServerIdentity,
+  connect as tlsConnect,
+  type ConnectionOptions as TlsConnectionOptions,
+  type TLSSocket,
+} from "node:tls";
 import { ownField } from "../internal/own-fields.js";
 
 /**
@@ -38,13 +43,15 @@ export interface ResolvedMemoryTls {
   readonly key?: string | Buffer | Array<string | Buffer>;
   readonly passphrase?: string;
   readonly servername?: string;
+  /** Optional hostname to verify the server certificate against when TLS SNI differs (e.g. Astra SNI proxy). */
+  readonly verifyHostname?: string;
   readonly rejectUnauthorized: boolean;
   readonly minVersion?: "TLSv1.2" | "TLSv1.3";
   readonly ALPNProtocols?: string[];
 }
 
 function clonePemInput(
-  value: string | Buffer | ReadonlyArray<string | Buffer> | undefined
+  value: string | Buffer | ReadonlyArray<string | Buffer> | undefined,
 ): string | Buffer | Array<string | Buffer> | undefined {
   if (value === undefined) return undefined;
   return Array.isArray(value) ? [...value] : (value as string | Buffer);
@@ -67,7 +74,7 @@ export function parseBooleanQueryParam(value: string | null): boolean | undefine
 export function resolveMemoryTls(
   tls: boolean | MemoryTlsOptions | undefined,
   impliedByUrl: boolean,
-  urlRejectUnauthorized?: boolean
+  urlRejectUnauthorized?: boolean,
 ): ResolvedMemoryTls | undefined {
   if (tls === false) {
     return undefined;
@@ -97,7 +104,7 @@ export function resolveMemoryTls(
     ...(servername !== undefined ? { servername } : {}),
     rejectUnauthorized,
     ...(minVersion !== undefined ? { minVersion } : {}),
-    ...(alpn !== undefined ? { ALPNProtocols: [...alpn] } : {})
+    ...(alpn !== undefined ? { ALPNProtocols: [...alpn] } : {}),
   };
 }
 
@@ -128,7 +135,15 @@ export function connectMemorySocket(params: {
       ...(tls.key !== undefined ? { key: tls.key } : {}),
       ...(tls.passphrase !== undefined ? { passphrase: tls.passphrase } : {}),
       ...(tls.minVersion !== undefined ? { minVersion: tls.minVersion } : {}),
-      ...(tls.ALPNProtocols !== undefined ? { ALPNProtocols: tls.ALPNProtocols } : {})
+      ...(tls.ALPNProtocols !== undefined ? { ALPNProtocols: tls.ALPNProtocols } : {}),
+      ...(tls.verifyHostname !== undefined
+        ? {
+            checkServerIdentity: (
+              _host: string,
+              cert: Parameters<typeof tlsCheckServerIdentity>[1],
+            ) => tlsCheckServerIdentity(tls.verifyHostname!, cert),
+          }
+        : {}),
     };
     created = tlsConnect(tlsOptions);
   } else {

@@ -1,0 +1,10 @@
+{
+  "name": "vercel-ai-deploy-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ai-sdk/openai": "4.0.140",
+    "ai": "7.1.14"
+  }
+}

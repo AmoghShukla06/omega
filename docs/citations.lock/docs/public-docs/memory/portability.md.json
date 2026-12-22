@@ -26,8 +26,8 @@
       "packages/memory/src/memory-store-conformance.ts:375-630": [{ "text": "}", "sha": "eb61dfc810b5" }],
       "packages/memory/src/stores/memory-portable-state.ts:54-77": [{ "text": "export function preparePortableMemoryState(current: MemoryPortableState, incoming: MemoryPortableState): MemoryPortableState {", "sha": "82e7cb3d9fbf" }],
       "packages/memory/src/stores/memory-portable-state.ts:87-104": [{ "text": "/**", "sha": "e192fe477919" }],
-      "packages/memory/src/stores/memory.ts:3742-3751": [{ "text": "", "sha": "b2f82ad5e186" }],
-      "packages/memory/src/stores/memory.ts:4623-4637": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
+      "packages/memory/src/stores/memory.ts:3855-3864": [{ "text": "", "sha": "b2f82ad5e186" }],
+      "packages/memory/src/stores/memory.ts:4772-4786": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
     }
   }
 }

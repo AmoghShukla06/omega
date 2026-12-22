@@ -1,3 +1,4 @@
+import type { JsonObject } from "@omega/core";
 // The protected worker's private project loader (caller-guard B2 writer LOADER; D2 B2-B; ledger L01). It mirrors the
 // public entry-loader.ts (env before any import, declarations, the omega init companion, kinds, typed per-entry
 // results) on the worker's real authority only: the lifecycle and the protected imports come from the bootstrap
@@ -415,10 +416,13 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const id: string = source.source === "workflow" ? checked((): string => workflowEntryId(loadedBody)) : declaration.id;
       modules.set(id, entryModule);
       const label: string = declaration.type === "module" && declaration.label !== undefined ? declaration.label : checked((): string => defaultLabel(loadedBody, id));
+      const inputSchema: JsonObject | undefined = declaration.type === "module" && declaration.inputSchema !== undefined
+        ? declaration.inputSchema
+        : workflowDeclaredInputSchema(loadedBody);
       return {
         id, kind: kind.kind, label,
         source: { module: declaration.module, export: declaration.type === "json" ? null : exportName },
-        ...(declaration.type === "module" && declaration.inputSchema !== undefined ? { inputSchema: declaration.inputSchema } : {}),
+        ...(inputSchema !== undefined ? { inputSchema } : {}),
         ...(declaration.type === "module" && declaration.presetDeclarations !== undefined ? { presetDeclarations: declaration.presetDeclarations } : {}),
         body: loadedBody
       };
@@ -719,3 +723,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Hoisted: a JSON entry's parse error is reported by the parser's kind of error and position only, never the file's text.
 import { jsonParseReason } from "../project/parse-error.js";
+
+function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefined {
+  const workflow = body.workflow;
+  if (workflow === undefined) return undefined;
+  const fromMeta = workflow.metadata !== undefined && Object.hasOwn(workflow.metadata, "inputSchema")
+    ? workflow.metadata.inputSchema
+    : undefined;
+  if (fromMeta !== null && typeof fromMeta === "object" && !Array.isArray(fromMeta)) {
+    return fromMeta as JsonObject;
+  }
+  const inputNode = workflow.nodes.find((node) => node.kind === "input");
+  const fromNode = inputNode?.config !== undefined && Object.hasOwn(inputNode.config, "inputSchema")
+    ? inputNode.config.inputSchema
+    : undefined;
+  if (fromNode !== null && typeof fromNode === "object" && !Array.isArray(fromNode)) {
+    return fromNode as JsonObject;
+  }
+  return undefined;
+}

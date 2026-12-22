@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import {
   LocalSandbox,
@@ -17,6 +18,7 @@ export interface ReadRootSandboxOptions {
 
 export class ReadRootSandbox extends LocalSandbox {
   private readonly primaryRoot: string;
+  private readonly containerFullAccess: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
 
   constructor(options: ReadRootSandboxOptions) {
@@ -26,6 +28,7 @@ export class ReadRootSandbox extends LocalSandbox {
       ...(options.containerFullAccess === true ? { containerFullAccess: true } : {})
     }));
     this.primaryRoot = primaryRoot;
+    this.containerFullAccess = options.containerFullAccess === true;
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
   }
 
@@ -120,7 +123,10 @@ export class ReadRootSandbox extends LocalSandbox {
         continue;
       }
       try {
-        return await operation(new LocalSandbox(chatSandboxPolicy(root)), routedPath);
+        return await operation(
+          new LocalSandbox(chatSandboxPolicy(root, this.containerFullAccess ? { containerFullAccess: true } : {})),
+          routedPath
+        );
       } catch (error) {
         lastExtraError = error;
       }
@@ -131,12 +137,16 @@ export class ReadRootSandbox extends LocalSandbox {
   protected extraReadRoots(): readonly string[] {
     const roots: string[] = [];
     const seen = new Set<string>();
-    for (const entry of this.getExtraReadDirs()) {
+    const candidates: string[] = [...this.getExtraReadDirs()];
+    if (this.containerFullAccess) {
+      candidates.push(os.tmpdir(), "/tmp");
+    }
+    for (const entry of candidates) {
       if (entry.trim().length === 0) {
         continue;
       }
       const root = path.resolve(this.primaryRoot, entry);
-      if (seen.has(root)) {
+      if (root === this.primaryRoot || seen.has(root)) {
         continue;
       }
       seen.add(root);

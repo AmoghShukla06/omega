@@ -47,7 +47,7 @@ export function isDerivedRecallRecord(record: MemoryRecord): boolean {
 }
 
 /**
- * The query's rare tokens: identifiers that mix letters and digits (`a00911`, `ome-2453`) and numbers of five or more
+ * The query's rare tokens: identifiers that mix letters and digits (`a00911`, `ref-2453`) and numbers of five or more
  * digits. Years, amounts and hyphenated words are not identifiers. Lowercased, deduplicated, at most six.
  */
 export function rareQueryTokens(query: string): string[] {

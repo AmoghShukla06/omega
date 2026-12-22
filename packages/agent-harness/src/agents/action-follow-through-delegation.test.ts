@@ -14,6 +14,8 @@ const dirs: string[] = [];
 afterEach(async () => { await cleanup(dirs); });
 
 const isNote = (message: Message | undefined) => message?.metadata?.runtimeContinuation === "action_follow_through";
+const isBudgetHint = (message: Message | undefined) => message?.role === "system" && typeof message.content === "string" && message.content.startsWith("[BUDGET] ");
+const lastTurnMessage = (messages: readonly Message[]) => [...messages].reverse().find((message) => !isBudgetHint(message));
 
 async function delegateTwice() {
   const child: ModelRequest[] = [];
@@ -26,7 +28,7 @@ async function delegateTwice() {
       return { content: "Both summaries are in." };
     }
     child.push(request);
-    const last = request.messages.at(-1);
+    const last = lastTurnMessage(request.messages);
     if (isNote(last)) return { content: "", toolCalls: [call("edit", "workspace_edit", { path: "data/east.csv", oldText: "east,55", newText: "east,56" })] };
     if (last?.role === "tool" && last.toolCallId === "edit") return { content: "Edited." };
     if (last?.role === "user" && last.content === "Now summarise data/west.csv.") return { content: "West totals 115." };
@@ -51,9 +53,9 @@ describe("delegation inputs and actionFollowThrough", () => {
   it("P2_5_DELEGATION_INPUT_IS_NOT_A_USER_REPLY", async () => {
     const { result, child, edited } = await delegateTwice();
     expect(result.status).toBe("completed");
-    expect({ childRequests: child.length, notes: child.filter((r) => isNote(r.messages.at(-1))).length, edited })
+    expect({ childRequests: child.length, notes: child.filter((r) => isNote(lastTurnMessage(r.messages))).length, edited })
       .toEqual({ childRequests: 2, notes: 0, edited: false });
-    expect(child[1]!.messages.at(-1)).toMatchObject({ role: "user", content: "Now summarise data/west.csv.", metadata: { runtimeContinuation: "delegation" } });
+    expect(lastTurnMessage(child[1]!.messages)).toMatchObject({ role: "user", content: "Now summarise data/west.csv.", metadata: { runtimeContinuation: "delegation" } });
   });
 
   it("P2_5_STORED_SPECIALIST_HISTORY_KEEPS_THE_DELEGATION_MARKER", async () => {

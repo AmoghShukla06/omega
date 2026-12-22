@@ -164,7 +164,7 @@ describe("managed resume reads the runtime stop only through the status gate", (
     const r = await resume(f.root, fake.runner, studio.fetch, () => false);
     expect(r.seen).toEqual([{ stop: body.stopped === null ? undefined : { at: STUDIO_STOP.at, by: STUDIO_STOP.by, reason: STUDIO_STOP.reason, cancelInFlight: true },
       readable: true }]);
-    // OME905 RS-2: the runtime's stop is read a second time through the same gate before dispatch; an equal read is confirmed once.
+    // RS-2: the runtime's stop is read a second time through the same gate before dispatch; an equal read is confirmed once.
     expect(studio.calls.map((call) => call.url)).toEqual([`http://127.0.0.1:${PORT}/studio/v1/deployment/stop`, `http://127.0.0.1:${PORT}/studio/v1/deployment/stop`]);
     expect(r.outcome).toMatchObject({ complete: true, replicas: [{ outcome: "resumed" }] });
     expect(execs(fake.calls)).toContain("resume");

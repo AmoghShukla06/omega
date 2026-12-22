@@ -10,7 +10,7 @@ import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
 // Evidence class: deterministic synthetic fixtures. The ranked rows are the general admission law's, as at LV6.
 
 const recap = "What did we talk about?";
-const root = mkdtempSync(join(tmpdir(), "omega-ome989-sqlite-"));
+const root = mkdtempSync(join(tmpdir(), "omega-ref989-sqlite-"));
 let serial = 0;
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 

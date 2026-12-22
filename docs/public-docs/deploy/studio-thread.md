@@ -22,6 +22,12 @@ Look under the turn's steps group for an **Asks** row for each recorded ask. It 
 
 **Asked Reviewer · waiting (2 min limit)** means the ask is in progress; the row names the agent, not its id. Check the row again when the turn finishes. The thread's **Asks** rows only read: a row that says **Stopped waiting · answer can be collected later** has no **Collect** button here. To collect that answer, open the same thread in **Chat** and [select **Collect** on the row](../reference/ask-agent-tools.md#collect-a-stopped-ask-in-studio-chat). For **No answer from Reviewer** or a missing row, check the [ask setup and outcomes](../how-to/multi-agent/agents-asking-agents.md#follow-an-ask-in-a-studio-thread). Steers sent from Studio or `omega runs steer` appear durably under the turn or ask row across reloads with their final status (never storing message text). `omega chat` background lanes run inside the CLI process and are not Studio runs, so their `/continue-task` receipts stay in [terminal Chat](../chat/background-tasks.md#continue-a-background-lane) (`/task <id>`).
 
+## See an agent's tool calls on the map
+
+The graph declares an agent as one card, so the map draws the tools its step called in the turn shown under that card, in a **Tool calls** lane joined to it by a dashed line. Each tool shows once, with **×N** when called more than once, its state (**Done**, **Failed**, **Waiting for you** or **Refused**) and its time. Select a tool to open the step's calls, with each call's arguments and result.
+
+The lane shows only while a turn is shown, and only on an agent that ran by the step selected; a step reused from the run a fork came from shows no lane. The graph outline reads the same calls after the agent's status, for example `assist, agent, Done, called write_file (Done)`.
+
 ## Stop or resume from the thread header
 
 With `omega serve`, click **Stop** in the thread header on desktop or mobile. `Stop or resume <project>` offers **Stop new work** and **Emergency stop** while the deployment runs, and **Resume deployment** while it is stopped; after **Stop new work** it also keeps **Emergency stop**. When `omega serve` runs for a project, the sheet is `Stop or resume this server` and its buttons read **Stop this server**, **Emergency stop this server** and **Resume this server**: they act on that serve process, not on the project's local deployments. The **Deploy** dialog keeps its own stop and resume, without an emergency stop. This **Stop** button is absent under `omega dev`.

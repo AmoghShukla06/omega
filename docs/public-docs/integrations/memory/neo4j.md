@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:278-287`).
 
 </details>
 
@@ -308,7 +308,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-neo4j.ts:279-281`, `packages/memory/src/backends/memory-neo4j.ts:326-344`.
+`packages/memory/src/stores/memory.ts:312-318`, `packages/memory/src/backends/memory-neo4j.ts:279-281`, `packages/memory/src/backends/memory-neo4j.ts:326-344`.
 
 </details>
 

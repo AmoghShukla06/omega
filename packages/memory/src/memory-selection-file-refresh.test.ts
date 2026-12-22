@@ -100,7 +100,7 @@ describe("file selection rechecks authoritative disk state across instances", ()
       expect(seen).toHaveLength(1);
       expect(deleted).toBe(true);
       expect(victim).toBe(before[0]?.record.id);
-      await vi.advanceTimersByTimeAsync(5001);
+      await vi.advanceTimersByTimeAsync(20001);
       const result = await pending;
       expect(result.map((row) => row.record.id)).toEqual(before.slice(1, 4).map((row) => row.record.id));
       expect(result[0]?.selection).toMatchObject({ fallback: "full", error: "selection_timeout", removed: 1 });

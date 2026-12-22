@@ -147,6 +147,70 @@ test("runStripInternalRefs --check fails before --write and passes after on a te
   }
 });
 
+test("stripTrackerIdsFromLine strips unhyphenated OME and RL tracker ids cleanly", () => {
+  const OME_UNHYPH = "OME" + "905";
+  const OME_DOC = "OME" + "1012";
+  const RL_UNHYPH = "RL" + "1906";
+  const RL_HEX = "RL" + "1155";
+  const OME_MARK = "OME" + "1286";
+  const OME_LOWER_UNHYPH = "ome" + "1160";
+  const RL_LOWER_UNHYPH = "rl" + "2203";
+
+  // Test titles and comments strip prefixes and parentheticals without dangling punctuation.
+  assert.equal(
+    stripTrackerIdsFromLine(`describe("${OME_UNHYPH} bearer gate: sends token", () => {`),
+    'describe("bearer gate: sends token", () => {',
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`  it("${OME_DOC}-DOC-RED-1: crash holds no token", async () => {`),
+    '  it("DOC-RED-1: crash holds no token", async () => {',
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`    "${OME_UNHYPH}-BEARER-RUNHISTORY-MANAGED: %s: no token",`),
+    '    "BEARER-RUNHISTORY-MANAGED: %s: no token",',
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`  it("literal splits stay isolated (${RL_UNHYPH} r2)", async () => {`),
+    '  it("literal splits stay isolated", async () => {',
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`// Literal split guard (${RL_UNHYPH} r2). Captured at load.`),
+    "// Literal split guard. Captured at load.",
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`// header (row ${RL_HEX}-567bbaa91b52ac6906): wrapped`),
+    "// header (row 567bbaa91b52ac6906): wrapped",
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(
+      `/** every text holds the marker ${OME_MARK}, and none may be shown. */`,
+    ),
+    "/** every text holds the marker, and none may be shown. */",
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(" * identifiers (`a00911`, `" + OME_LOWER + "-2453`) and numbers"),
+    " * identifiers (`a00911`, `ref-2453`) and numbers",
+  );
+  // Data strings and regex literals substitute case- and separator-preserving neutral tokens.
+  assert.equal(stripTrackerIdsFromLine(`const MARK = "${OME_MARK}";`), 'const MARK = "REF1286";');
+  assert.equal(
+    stripTrackerIdsFromLine(
+      `const dir = mkdtempSync(path.join(tmpdir(), "omega-${OME_LOWER_UNHYPH}-"));`,
+    ),
+    'const dir = mkdtempSync(path.join(tmpdir(), "omega-ref1160-"));',
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(
+      `const dir = mkdtempSync(path.join(tmpdir(), "${RL_LOWER_UNHYPH}-ea-"));`,
+    ),
+    'const dir = mkdtempSync(path.join(tmpdir(), "ref2203-ea-"));',
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`const probe = /${RL_LOWER_UNHYPH}-positive-control/g;`),
+    "const probe = /ref2203-positive-control/g;",
+  );
+});
+
 test("stripTrackerIdsFromLine substitutes neutral tokens in non-title data string literals", () => {
   // Paired uppercase input + lowercase expectation (recall-fact-slots shape).
   assert.equal(

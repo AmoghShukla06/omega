@@ -30,7 +30,7 @@ afterAll(async () => {
   await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
 });
 async function scratch(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome987-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref987-"));
   dirs.push(dir);
   return dir;
 }

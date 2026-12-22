@@ -1,4 +1,23 @@
 import { spawn } from "node:child_process";
+import { regExpTest } from "./own-fields.js";
+
+const UNSAFE_BROWSER_URL_CONTROL_RE = /[\r\n\0]/u;
+
+/**
+ * True only for http(s) URLs with no embedded control characters so non-web schemes
+ * (`file://`, `smb://`, `javascript:`, etc.) can never be handed to the OS opener.
+ */
+export function isSafeBrowserUrl(url: string): boolean {
+  if (url.length === 0 || regExpTest(UNSAFE_BROWSER_URL_CONTROL_RE, url)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Open a URL in the operator's default desktop browser (best-effort, non-blocking).
@@ -6,6 +25,9 @@ import { spawn } from "node:child_process";
  * `omega subscribe`, `omega auth`) do not pull `@omega/core` through `auth-command.ts`.
  */
 export function defaultOpenBrowser(url: string): void {
+  if (!isSafeBrowserUrl(url)) {
+    return;
+  }
   const platform = process.platform;
   const [command, args] =
     platform === "darwin"

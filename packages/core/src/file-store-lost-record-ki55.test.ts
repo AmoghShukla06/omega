@@ -135,6 +135,7 @@ describe("a read that finishes while a save is changing its state", () => {
     const lead = createAgentEndpoint({ id: "agent:lead", kind: "agent", agentId: "lead", name: "Lead" });
     const worker = createAgentEndpoint({ id: "agent:w0", kind: "subagent", agentId: "w0", name: "W0" });
     const session = (id: string) => createAgentMailboxSession({ id, objective: "Fan out work.", createdAt: "2026-06-01T10:00:00.000Z", participants: [{ endpoint: lead, role: "main" }, { endpoint: worker, role: "worker" }] });
+    // Seed via a separate path so the target file starts with a cold WAL stat cache (the read must read from disk).
     const seedFile = path.join(tmp, "mailbox-seed.json");
     await new FileAgentMailboxStore(seedFile).saveSession(session("s1"));
     await writeFile(file, await readFile(seedFile, "utf8"), "utf8");

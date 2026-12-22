@@ -6,7 +6,7 @@ import { openSocietyDurableQueueFile, societyDurableQueueDirectory } from "./soc
 
 describe("society durable queue file symlink check", () => {
   it("refuses to reopen a symlink at the latest run-*.jsonl path when resume is true", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "omega-ome1077-"));
+    const root = mkdtempSync(path.join(tmpdir(), "omega-ref1077-"));
     try {
       const target = path.join(root, "outside-secret.txt");
       writeFileSync(target, "sensitive\n", "utf8");

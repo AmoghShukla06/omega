@@ -18,7 +18,7 @@ import {
 import { SandboxError } from "@omega/core/harness-os-sandbox";
 import { RealtimeRoomError, isRealtimeRoomError } from "@omega/core/harness-os-realtime-rooms";
 // The LLM agent-authoring idiom (prompt + tools + reasoning loop) — BYO-model via an injected provider.
-import { createOmega, agent, tool, runAgent } from "@omega/core";
+import { createOmega, agent, tool, runAgent } from "@omega/core/framework";
 // The client for a deployed agent: implemented in this package (./remote/), not re-exported from core.
 import { evaluate } from "./evaluate.js";
 import { asTool, Client, compilePrompt, connect, createRunStreamStore, PromptCompileError, RemoteAgentError, RemoteDefaultSetError, isRemoteAgentError, remoteGraph } from "./remote/index.js";

@@ -38,7 +38,7 @@ async function run(
 }
 
 async function fixture(): Promise<{ readonly file: string; readonly id: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-search-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-search-"));
   dirs.push(dir);
   const file = path.join(dir, "chat-memory.json");
   const record = await new FileMemoryStore(file).put({
@@ -93,7 +93,7 @@ describe("frozen 8: omega memory search says `0 results` on an empty result", ()
   it("an empty store with no tenant flag prints `0 results in <store>`", {
     timeout: 60_000,
   }, async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1160-search-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1160-search-"));
     dirs.push(dir);
     const empty = await run([
       "search",

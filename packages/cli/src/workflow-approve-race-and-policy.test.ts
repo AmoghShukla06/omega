@@ -124,7 +124,12 @@ it("rechecks the exact pending binding even when the claimed checkpoint id is th
   const { store, record, request, approve } = await park();
   const saveIf = FileWorkflowRunStore.prototype.saveIf;
   let replacementId: string | undefined;
-  vi.spyOn(FileWorkflowRunStore.prototype, "saveIf").mockImplementationOnce(async function (this: FileWorkflowRunStore, id, build) {
+  const saveIfSpy = vi.spyOn(FileWorkflowRunStore.prototype, "saveIf").mockImplementation(async function (this: FileWorkflowRunStore, id, build) {
+    // Skip the opening expireWorkflowRunWaits scan (a no-op when nothing is due); intercept the actual claim write.
+    if (build(record)?.metadata?.workflowRunClaim === undefined) {
+      return saveIf.call(this, id, build);
+    }
+    saveIfSpy.mockRestore();
     const checkpoint = record.run.checkpoints.at(-1)!;
     const steps = checkpoint.state.steps as JsonObject[];
     const updatedCheckpoint = { ...checkpoint, state: { ...checkpoint.state, steps: steps.map((step) =>
@@ -159,7 +164,12 @@ it.each([
   const { store, record, request, approve } = await park(scoped ? nestedWorkflow(workflow) : workflow);
   if (scoped) expect(request.approvalId).toBe("review/ship");
   const before = await readFile(storePath, "utf8");
-  const claim = vi.spyOn(FileWorkflowRunStore.prototype, "saveIf");
+  const saveIf = FileWorkflowRunStore.prototype.saveIf;
+  let claimCalls = 0;
+  vi.spyOn(FileWorkflowRunStore.prototype, "saveIf").mockImplementation(async function (this: FileWorkflowRunStore, id, build) {
+    if (build(record)?.metadata?.workflowRunClaim !== undefined) claimCalls += 1;
+    return saveIf.call(this, id, build);
+  });
 
   const result = await approve(...flags);
   const after = (await store.get(record.id))!;
@@ -168,7 +178,7 @@ it.each([
   expect.soft(after.metadata?.approved).toBeUndefined();
   expect.soft(after.input.metadata?.workflowApprovals).toBeUndefined();
   expect(result.error).toContain(`allowed decisions: ${allowed}`);
-  expect(claim).not.toHaveBeenCalled();
+  expect(claimCalls).toBe(0);
   expect(await readFile(storePath, "utf8")).toBe(before);
   expect(workflowRunApprovalRequests(after).map(({ id }) => id)).toEqual([request.id]);
 });

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/reference/file-formats/eval-suite.md": {
       "packages/core/src/evals.ts:1044-1156": [{ "text": "traceId: caseResult.traceId,", "sha": "82af3f1650a2" }],
-      "packages/core/src/framework.ts:3531-3577": [{ "text": "}", "sha": "44c33f2fbdf4" }],
-      "packages/core/src/framework.ts:3536-3573": [{ "text": "options: OmegaJsonArrayOutputOptions<TOutput> = {}", "sha": "d44823d7a41c" }]
+      "packages/core/src/framework.ts:3559-3605": [{ "text": "}", "sha": "44c33f2fbdf4" }],
+      "packages/core/src/framework.ts:3564-3601": [{ "text": "options: OmegaJsonArrayOutputOptions<TOutput> = {}", "sha": "d44823d7a41c" }]
     }
   }
 }

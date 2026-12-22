@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { ModelPicker, modelPickerAction, connectProviderRowLabel, modelRowNote } from "./ModelPicker.js";
+import { CUSTOM_MODEL_ENTRY, modelsForVendor } from "../model-catalog.js";
 import { resetProviderListedModels, setProviderListedModels } from "../../../connect/models-dev.js";
 import { defaultTuiTheme } from "../theme.js";
 import { createTrackedInkRenderer } from "../ink-test-renderer.test-helper.js";
 import type { TuiModelOption } from "../types.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
+import { setManagedSettingsSystemPathForTests } from "../../managed-settings.js";
 
 const { render, cleanup: cleanupInkRenders } = createTrackedInkRenderer();
-afterEach(cleanupInkRenders);
+afterEach(() => { cleanupInkRenders(); setManagedSettingsSystemPathForTests(undefined); });
 
 const options: readonly TuiModelOption[] = [
   { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" },
@@ -159,6 +164,68 @@ describe("ModelPicker (render + keystrokes)", () => {
   });
 });
 
+describe("ModelPicker managed model policy", () => {
+  it("shows the managed policy reason and never selects a denied row", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-model-picker-policy-"));
+    const managedPath = path.join(dir, "managed-settings.json");
+    writeFileSync(managedPath, JSON.stringify({ models: { denylist: ["anthropic/blocked-model"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "anthropic", label: "Anthropic", defaultModel: "blocked-model", configured: true, via: "connect" }]}
+        currentVendor="anthropic"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />
+    );
+    try {
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("blocked by managed policy"));
+      stdin.write("\r");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(onSelectModel).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the custom model entry usable under an allowlist", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-model-picker-allowlist-"));
+    const managedPath = path.join(dir, "managed-settings.json");
+    writeFileSync(managedPath, JSON.stringify({ models: { allowlist: ["claude-*"] } }), "utf8");
+    setManagedSettingsSystemPathForTests(managedPath);
+    const onSelectModel = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ModelPicker
+        theme={defaultTuiTheme}
+        options={[{ vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: true, via: "connect" }]}
+        currentVendor="anthropic"
+        onSelect={() => {}}
+        onSelectModel={onSelectModel}
+      />
+    );
+    try {
+      stdin.write("\r");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
+      stdin.write("/");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("filter: ▏"));
+      stdin.write("model-that-is-not-listed");
+      await vi.waitFor(() => {
+        const frame = lastFrame() ?? "";
+        expect(frame).toContain("filter: model-that-is-not-listed▏");
+        expect(frame).toContain(CUSTOM_MODEL_ENTRY);
+        expect(frame).not.toContain("blocked:");
+      });
+      stdin.write("\r");
+      await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("anthropic", CUSTOM_MODEL_ENTRY));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("ModelPicker two-level (M1)", () => {
   it("Enter on a vendor opens its model list; Enter on a model fires onSelectModel(vendor, id)", async () => {
     const onSelectModel = vi.fn();
@@ -190,11 +257,13 @@ describe("ModelPicker two-level (M1)", () => {
 });
 
 describe("ModelPicker cost-aware picking (W3-10)", () => {
-  // A single-vendor list whose default is already a real id, so model rows are
-  // [gemini-2.5-flash, gemini-2.5-pro, <custom>] in a predictable order.
+  // A single-vendor list whose default is already a real id. Row 1 is that default; the vendor's own
+  // default and catalog follow, so gemini-2.5-pro's quick-pick digit is read from the same list the
+  // picker renders rather than assumed.
   const costOptions: readonly TuiModelOption[] = [
     { vendor: "google", label: "Google", defaultModel: "gemini-2.5-flash", configured: true, via: "connect" }
   ];
+  const proRow = String(modelsForVendor("google", "gemini-2.5-flash").indexOf("gemini-2.5-pro") + 1);
   // Injected rates that price the ids the google catalog actually yields (gemini-2.5-flash/pro).
   // In production the lead injects the ratified @omega/billing table.
   const rates: ModelRateTable = {
@@ -249,7 +318,8 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     );
     stdin.write("\r"); // → google models
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    stdin.write("2"); // quick-pick gemini-2.5-pro (expensive)
+    expect(Number(proRow)).toBeGreaterThan(1);
+    stdin.write(proRow); // quick-pick gemini-2.5-pro (expensive)
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
       expect(f).toContain("confirm model switch");
@@ -275,7 +345,7 @@ describe("ModelPicker cost-aware picking (W3-10)", () => {
     );
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pick a model"));
-    stdin.write("2"); // gemini-2.5-pro → confirm
+    stdin.write(proRow); // gemini-2.5-pro → confirm
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("cheaper: gemini-2.5-flash"));
     stdin.write("c"); // take the cheaper suggestion
     await vi.waitFor(() => expect(onSelectModel).toHaveBeenCalledWith("google", "gemini-2.5-flash"));

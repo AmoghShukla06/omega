@@ -579,4 +579,79 @@ describe("permission store gaps (cap:124)", () => {
     const approved = await controller.approve(request.id, { expiresAt: "2999-01-01T00:00:00.000Z" });
     expect(approved.grants[0]?.expiresAt).toBe("2999-01-01T00:00:00.000Z");
   });
+
+  it("atomically consumes a per-call grant once across concurrent FilePermissionStore consumers and checks scope", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-perm-consume-"));
+    try {
+      const file = path.join(dir, "permissions.json");
+      const store = new FilePermissionStore(file);
+      const controller = new PermissionController(store);
+      const baseApproval = approvalRequest("call_once");
+      const basePerm = baseApproval.annotations!.permissions![0]!;
+      const req = await controller.requestFromToolApproval(
+        {
+          ...baseApproval,
+          annotations: { permissions: [{ ...basePerm, duration: "per-call" }] }
+        },
+        context,
+        { tag: "cli" }
+      );
+      const { grants } = await controller.approve(req.id, { reviewerId: "rev_1" });
+      expect(grants).toHaveLength(1);
+
+      // Mismatched arguments, workspace, or predicate must not consume or revoke the grant.
+      expect(
+        await store.consumePerCallGrant({
+          toolName: "notification_send",
+          agentId: context.agent.id,
+          arguments: { title: "different", body: "hi" },
+          userId: context.userId,
+          workspaceId: context.workspaceId
+        })
+      ).toBeUndefined();
+      expect(
+        await store.consumePerCallGrant({
+          toolName: "notification_send",
+          agentId: context.agent.id,
+          arguments: approvalRequest("call_once").arguments,
+          userId: context.userId,
+          workspaceId: "other-workspace"
+        })
+      ).toBeUndefined();
+      expect(
+        await store.consumePerCallGrant({
+          toolName: "notification_send",
+          agentId: context.agent.id,
+          arguments: approvalRequest("call_once").arguments,
+          userId: context.userId,
+          workspaceId: context.workspaceId,
+          match: (_g, r) => r?.metadata?.tag === "wrong"
+        })
+      ).toBeUndefined();
+
+      // Two concurrent consumers against separate FilePermissionStore instances racing on the same file.
+      const storeA = new FilePermissionStore(file);
+      const storeB = new FilePermissionStore(file);
+      const input = {
+        toolName: "notification_send" as const,
+        agentId: context.agent.id,
+        arguments: approvalRequest("call_once").arguments,
+        userId: context.userId,
+        workspaceId: context.workspaceId,
+        reason: "Consumed once.",
+        match: (_g: unknown, r: { metadata?: Record<string, unknown> } | undefined) => r?.metadata?.tag === "cli"
+      };
+      const [first, second] = await Promise.all([
+        storeA.consumePerCallGrant(input),
+        storeB.consumePerCallGrant(input)
+      ]);
+      const winners = [first, second].filter((item) => item !== undefined);
+      expect(winners).toHaveLength(1);
+      expect(winners[0]?.status).toBe("revoked");
+      expect(winners[0]?.id).toBe(grants[0]?.id);
+      expect((await store.listGrants({ status: "active" }))).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

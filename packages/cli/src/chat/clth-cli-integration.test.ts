@@ -125,11 +125,13 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
     }
   });
 
-  it("supports opt-in headless contract verifier (--contract-verifier on) and respects echo guards", () => {
+  it("defaults headless contract verifier off with opt-in --contract-verifier on, verifyGate off suppression, and echo guards", () => {
     const realProvider: ModelProvider = { id: "gateway", supports: ["text"], async generate() { return { content: "ok" }; } };
     const echoProvider: ModelProvider = { id: OFFLINE_ECHO_PROVIDER_ID, supports: ["text"], async generate() { return { content: "ok" }; } };
 
     expect(resolveChatContractVerifierSetting([], {} as NodeJS.ProcessEnv)).toBe("off");
+    expect(resolveChatContractVerifierSetting(["--contract-verifier", "off"], {} as NodeJS.ProcessEnv)).toBe("off");
+    expect(resolveChatContractVerifierSetting([], { OMEGA_CONTRACT_VERIFIER: "off" } as NodeJS.ProcessEnv)).toBe("off");
     expect(resolveChatContractVerifierSetting(["--contract-verifier", "on"], {} as NodeJS.ProcessEnv)).toBe("on");
     expect(resolveChatContractVerifierSetting(["--contract-verifier=on"], {} as NodeJS.ProcessEnv)).toBe("on");
     expect(resolveChatContractVerifierSetting([], { OMEGA_CONTRACT_VERIFIER: "on" } as NodeJS.ProcessEnv)).toBe("on");
@@ -137,10 +139,25 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
 
     expect(chatHeadlessContractVerifierOption({
       oneShot: true,
+      setting: "off",
+      provider: realProvider,
+      workspaceRoot: "/tmp"
+    }).contractVerifier).toBeUndefined();
+
+    expect(chatHeadlessContractVerifierOption({
+      oneShot: true,
+      setting: "on",
+      verifyGateSetting: "off",
+      provider: realProvider,
+      workspaceRoot: "/tmp"
+    }).contractVerifier).toBeUndefined();
+
+    expect(chatHeadlessContractVerifierOption({
+      oneShot: true,
       setting: "on",
       provider: realProvider,
       workspaceRoot: "/tmp"
-    }).contractVerifier).toBeDefined();
+    }).contractVerifier).toEqual(expect.objectContaining({ allowShellProbes: true, maxTurns: 6, maxRepairCycles: 1, timeoutMs: 90_000 }));
 
     expect(chatHeadlessContractVerifierOption({
       oneShot: false,

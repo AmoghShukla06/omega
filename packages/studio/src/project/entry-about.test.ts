@@ -5,7 +5,7 @@ import { STUDIO_COMPONENT_SCHEMAS, StudioClient, validateStudioJsonSchema } from
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { loadStudioProject } from "./entry-loader.js";
-import { projectEntryAbout, studioEntryAbout } from "./entry-about.js";
+import { coerceStudioEntryInput, projectEntryAbout, studioEntryAbout, workflowReadsInputField } from "./entry-about.js";
 import { discoverStudioProject } from "./manifest.js";
 
 const SAMPLES = fileURLToPath(new URL("../../samples/support-desk", import.meta.url));
@@ -60,5 +60,60 @@ describe("an entry's about fields", () => {
     expect(studioEntryAbout(undefined, {
       type: "object", properties: { order_id: { type: "string", examples: ["A-1"] }, country: { type: "string" } }, required: ["order_id", "country"]
     })).toEqual({});
+  });
+});
+
+describe("coerceStudioEntryInput", () => {
+  // A workflow whose tool step reads `{{input.message}}` (as the support sample does), and one whose agent step takes
+  // the whole input (as the serve fixture's greeter does).
+  const readsMessage = { id: "support", steps: [{ id: "lookup", kind: "tool", arguments: { message: "{{input.message}}" } }] };
+  const wholeInput = { id: "greet", steps: [{ id: "input", kind: "input" }, { id: "greeter", kind: "agent" }, { id: "final", kind: "output" }] };
+
+  it("maps plain-string input and listed examples to the single required text field the workflow reads", () => {
+    const schema = {
+      type: "object",
+      required: ["message"],
+      properties: {
+        message: { type: "string", examples: ["My order A-1001 never arrived"] },
+        priority: { type: "string" }
+      }
+    };
+    const about = studioEntryAbout("Support", schema);
+    expect(about.examples).toEqual(["My order A-1001 never arrived"]);
+    for (const example of about.examples ?? []) {
+      expect(coerceStudioEntryInput(example, schema, readsMessage)).toEqual({ message: example });
+    }
+    expect(coerceStudioEntryInput("hello", schema, readsMessage)).toEqual({ message: "hello" });
+    expect(coerceStudioEntryInput({ message: "already object" }, schema, readsMessage)).toEqual({ message: "already object" });
+  });
+
+  it("leaves a plain string unchanged for a one-text-field object schema whose workflow takes the whole input", () => {
+    const schema = { type: "object", properties: { name: { type: "string" } }, required: ["name"] };
+    expect(coerceStudioEntryInput("Ada", schema, wholeInput)).toBe("Ada");
+    expect(coerceStudioEntryInput("Ada", schema, undefined)).toBe("Ada");
+    expect(coerceStudioEntryInput({ name: "Ada" }, schema, wholeInput)).toEqual({ name: "Ada" });
+  });
+
+  it("leaves plain-string input untouched when the schema expects a string, multiple fields, or is absent", () => {
+    expect(coerceStudioEntryInput("hello", undefined, readsMessage)).toBe("hello");
+    expect(coerceStudioEntryInput("hello", { type: "string" }, readsMessage)).toBe("hello");
+    expect(
+      coerceStudioEntryInput("hello", {
+        type: "object",
+        required: ["a", "b"],
+        properties: { a: { type: "string" }, b: { type: "string" } }
+      }, { steps: [{ input: "{{input.a}} {{input.b}}" }] })
+    ).toBe("hello");
+  });
+
+  it("matches only a template that reads exactly that field", () => {
+    expect(workflowReadsInputField({ input: "{{ input.message }}" }, "message")).toBe(true);
+    expect(workflowReadsInputField({ input: "{{input.messages}}" }, "message")).toBe(false);
+    expect(workflowReadsInputField({ input: "{{nodes.input.message}}" }, "message")).toBe(false);
+    expect(workflowReadsInputField({ input: "input.message" }, "message")).toBe(false);
+    const circular: Record<string, unknown> = { input: "{{input.message}}" };
+    circular.self = circular;
+    expect(workflowReadsInputField(circular, "message")).toBe(true);
+    expect(workflowReadsInputField({ steps: [{ arguments: [{ text: "{{input.message}}" }] }] }, "message")).toBe(true);
   });
 });

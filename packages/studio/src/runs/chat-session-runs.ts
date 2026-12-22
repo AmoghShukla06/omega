@@ -5,9 +5,10 @@
 // turns. Nothing else of a record is read out: no transcript text, no agent instructions, no input.
 //
 // The list itself is the run route's own (routes/runs.ts listRuns), asked for the runs the page can hold, then merged with
-// the sessions by start time and paged here. Without include=chat the route is the run route as it is. A trace, feedback,
-// project or schedule filter, a thread's run list, a caller with an authorization scope (the front's thread or project
-// scope header) and omega dev list no session: a session has none of those, and only serve's bearer token admits the list.
+// the sessions by start time and paged here. Without include=chat the route is the run route as it is. Both omega dev and
+// omega serve list saved sessions as read-only run list items (id, times, user turns, reopen command — never transcript text);
+// a trace, feedback, project or schedule filter, a thread's run list, or a caller with an authorization scope (the front's
+// thread or project scope header) lists no session because a session has none of those.
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -120,7 +121,8 @@ async function listWithChatSessions(route: StudioRoute, context: StudioRouteCont
   inner.searchParams.delete("include");
   const projectScope = studioRunProjectScope(context);
   const statuses = params.get("status")?.split(",");
-  const listsSessions = context.state.identity?.mode === "serve" && studioThreadScope(context) === undefined
+  const mode = context.state.identity?.mode;
+  const listsSessions = (mode === "serve" || mode === "dev" || mode === undefined) && studioThreadScope(context) === undefined
     && (projectScope === undefined || (projectScope !== "none" && projectScope.scope === undefined))
     && !FILTERS_NO_SESSION_HAS.some((name) => params.has(name)) && (statuses === undefined || statuses.includes("succeeded"));
   if (!listsSessions) { await route.handle({ ...context, url: inner }); return; }

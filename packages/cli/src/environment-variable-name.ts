@@ -25,7 +25,7 @@ export function isEnvironmentVariableName(value: string): boolean {
   if (value.length === 0 || value.length > MAX_NAME_LENGTH || !regExpTest(/^[A-Za-z_][A-Za-z0-9_]*$/, value)) return false;
   if (redactSecretsInText(value) !== value) return false;
   return !splitLiteral(value, "_")
-    // A literal separator, split without consulting String.prototype[Symbol.split] (RL1906 r3).
+    // A literal separator, split without consulting String.prototype[Symbol.split].
     .some((segment) => segment.length >= GENERATED_SEGMENT_LENGTH && regExpTest(/[0-9]/, segment) && regExpTest(/[A-Za-z]/, segment));
 }
 

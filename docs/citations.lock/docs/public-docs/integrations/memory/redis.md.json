@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10322": [{ "text": "}).catch(async (error: unknown) => {", "sha": "89f99bef169a" }],
-      "packages/core/src/runtime.ts:9326-9374": [{ "text": "cmEpisodes.length = 0; // the abandoned attempt's episodes die with it", "sha": "f83b602ec3f6" }],
+      "packages/core/src/runtime.ts:10061-10124": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "13412306cfcb" }],
+      "packages/core/src/runtime.ts:11091": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
       "packages/memory/src/backends/memory-redis-client.ts:34-41": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],
@@ -24,10 +24,10 @@
       "packages/memory/src/backends/memory-redis.ts:49-57": [{ "text": "* ## Key shape (all under one injectable prefix, default `omega_memory`)", "sha": "929653a75663" }],
       "packages/memory/src/backends/memory-redis.ts:70-85": [{ "text": "export interface RedisStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "b1146b3c5f53" }],
       "packages/memory/src/backends/memory-valkey.docker.test.ts:19-24": [{ "text": "* There is NO Valkey driver. This suite runs `RedisMemoryStore` and the hand-rolled RESP2 client,", "sha": "98c048bbea95" }],
-      "packages/memory/src/stores/memory.ts:10362-10370": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
-      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
-      "packages/memory/src/stores/memory.ts:5657-5683": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/stores/memory.ts:10511-10519": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:278-287": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:312-318": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:6309-6315": [{ "text": "export function renderContextPack(pack: ContextPack): string {", "sha": "aa818f61e24c" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
       "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
     }

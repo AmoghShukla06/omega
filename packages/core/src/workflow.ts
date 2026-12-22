@@ -2644,7 +2644,9 @@ export class AgentWorkflowRunner {
     if (node.kind === "agent") {
       // A matched route's context lease cuts the shared memory blocks the step reads to the ones it lends.
       const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);
-      const runInput = toRunInput(nodeInput, input, compiledAgentFlows.has(workflow));
+      const stepHistory = resolveWorkflowAgentHistory(node, this.runtime.providers.has(agent.model) ? this.runtime.providers.get(agent.model) : undefined);
+      const baseRunInput = toRunInput(nodeInput, input, compiledAgentFlows.has(workflow));
+      const runInput = stepHistory === undefined ? baseRunInput : { ...baseRunInput, history: stepHistory };
       // An explicit `tools: []` means "no tools" here too, as it does on the app.run paths. Without the
       // strict allowlist the runtime would offer every registered tool to the step, including ones with
       // side effects.
@@ -2697,12 +2699,20 @@ export class AgentWorkflowRunner {
       }, hooked);
       // A journal bound to no one run (the process default, a run store's) keys this step's tool calls by the workflow run's lineage,
       // the run's own id from its checkpoints, so a resume of the run replays them and another run never does. An explicit journal is used as given.
-      let scopedRunOptions: typeof runOptions & { journal?: RuntimeJournalOptions; modelRetry?: boolean } = runOptions;
+      let scopedRunOptions: typeof runOptions & { journal?: RuntimeJournalOptions; modelRetry?: boolean; maxToolCalls?: number } = runOptions;
       const stepJournal = this.toolJournalFor(workflow.id);
       const lineage = ownField(state, "toolJournalRunId");
       if (scopedRunOptions.journal === undefined && stepJournal.journal !== undefined && (stepJournal.source === "default" || stepJournal.source === "run-store") && lineage !== undefined && slot !== undefined) {
         const scope = createHash("sha256").update(JSON.stringify([lineage, workflowInstanceNodeId(state, node.id), slot.superstep, slot.attempt])).digest("hex").slice(0, 32);
         scopedRunOptions = { ...runOptions, journal: { ...stepJournal.journal, epochId: `${stepJournal.journal.epochId ?? "runtime"}/workflow/${scope}` } };
+      }
+      const stepMaxToolCalls = resolveWorkflowAgentMaxToolCalls(node);
+      if (stepMaxToolCalls !== undefined) {
+        const currentLimit = ownField(scopedRunOptions, "maxToolCalls");
+        scopedRunOptions = {
+          ...scopedRunOptions,
+          maxToolCalls: typeof currentLimit === "number" ? Math.min(currentLimit, stepMaxToolCalls) : stepMaxToolCalls
+        };
       }
       if (retryPolicy(node).maxAttempts > 1 && ownField(scopedRunOptions, "modelRetry") === undefined) {
         scopedRunOptions = { ...scopedRunOptions, modelRetry: false };
@@ -5467,4 +5477,102 @@ function settledApprovalNode(
   if (parsed.approvedBy !== undefined) output.approvedBy = parsed.approvedBy;
   if (settled.metadata !== undefined) output.metadata = settled.metadata;
   return { output };
+}
+
+
+// Merged at end of file so earlier cited line numbers remain unchanged.
+import type { Message as WorkflowAgentMessage, ModelProvider as WorkflowAgentModelProvider } from "./types.js";
+export interface AgentWorkflowNode {
+  /** Agent nodes only: cap on tool calls for this step (takes the lower of this and any outer limit). */
+  readonly maxToolCalls?: number;
+  /** Agent nodes only: prior conversation history passed to the agent run after validating provider readability. */
+  readonly history?: readonly WorkflowAgentMessage[];
+}
+
+const WORKFLOW_HISTORY_ROLES = new Set(["system", "developer", "user", "assistant", "tool"]);
+
+function resolveWorkflowAgentMaxToolCalls(node: AgentWorkflowNode): number | undefined {
+  const direct = ownField(node, "maxToolCalls");
+  const fromConfig = node.config !== undefined ? ownField(node.config, "maxToolCalls") : undefined;
+  const candidate = direct !== undefined ? direct : fromConfig;
+  if (candidate === undefined) return undefined;
+  if (typeof candidate !== "number" || !Number.isSafeInteger(candidate) || candidate < 1) {
+    throw new RangeError(`Workflow agent node "${node.id}" maxToolCalls must be a positive safe integer.`);
+  }
+  return candidate;
+}
+
+function validateWorkflowHistoryPart(
+  part: unknown,
+  nodeId: string,
+  messageIndex: number,
+  partIndex: number,
+  supportedModalities: ReadonlySet<string> | undefined
+): void {
+  if (part === null || typeof part !== "object" || Array.isArray(part)) {
+    throw new TypeError(`Workflow agent node "${nodeId}" history[${messageIndex}].content[${partIndex}] must be a content part object.`);
+  }
+  const kind = ownField(part as JsonObject, "kind");
+  if (typeof kind !== "string") {
+    throw new TypeError(`Workflow agent node "${nodeId}" history[${messageIndex}].content[${partIndex}] is missing a string kind.`);
+  }
+  if (kind === "text") {
+    if (typeof ownField(part as JsonObject, "text") !== "string") {
+      throw new TypeError(`Workflow agent node "${nodeId}" history[${messageIndex}].content[${partIndex}] text part must carry string text.`);
+    }
+    return;
+  }
+  if (kind === "image" || kind === "audio" || kind === "video" || kind === "file") {
+    const hasUrl = typeof ownField(part as JsonObject, "url") === "string" && (ownField(part as JsonObject, "url") as string).length > 0;
+    const hasData = typeof ownField(part as JsonObject, "data") === "string" && (ownField(part as JsonObject, "data") as string).length > 0;
+    if (!hasUrl && !hasData) {
+      throw new TypeError(`Workflow agent node "${nodeId}" history[${messageIndex}].content[${partIndex}] (${kind}) must provide a non-empty url or base64 data.`);
+    }
+    if (supportedModalities !== undefined && kind !== "file" && !supportedModalities.has(kind)) {
+      throw new TypeError(
+        `Workflow agent node "${nodeId}" history[${messageIndex}].content[${partIndex}] contains a "${kind}" part that the agent model provider cannot read.`
+      );
+    }
+    return;
+  }
+  throw new TypeError(`Workflow agent node "${nodeId}" history[${messageIndex}].content[${partIndex}] has unsupported content part kind "${kind}".`);
+}
+
+function resolveWorkflowAgentHistory(
+  node: AgentWorkflowNode,
+  provider: WorkflowAgentModelProvider | undefined
+): WorkflowAgentMessage[] | undefined {
+  const direct = ownField(node, "history");
+  const fromConfig = node.config !== undefined ? ownField(node.config, "history") : undefined;
+  const candidate = direct !== undefined ? direct : fromConfig;
+  if (candidate === undefined) return undefined;
+  if (!Array.isArray(candidate)) {
+    throw new TypeError(`Workflow agent node "${node.id}" history must be an array of messages.`);
+  }
+  const supportedModalities = provider !== undefined ? new Set<string>(provider.supports) : undefined;
+  const validated: WorkflowAgentMessage[] = [];
+  for (let i = 0; i < candidate.length; i += 1) {
+    const entry = candidate[i];
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new TypeError(`Workflow agent node "${node.id}" history[${i}] must be a message object.`);
+    }
+    const role = ownField(entry as JsonObject, "role");
+    if (typeof role !== "string" || !WORKFLOW_HISTORY_ROLES.has(role)) {
+      throw new TypeError(`Workflow agent node "${node.id}" history[${i}] has invalid role "${String(role)}".`);
+    }
+    const content = ownField(entry as JsonObject, "content");
+    if (typeof content === "string") {
+      validated.push({ ...(entry as unknown as WorkflowAgentMessage) });
+      continue;
+    }
+    if (Array.isArray(content)) {
+      for (let j = 0; j < content.length; j += 1) {
+        validateWorkflowHistoryPart(content[j], node.id, i, j, supportedModalities);
+      }
+      validated.push({ ...(entry as unknown as WorkflowAgentMessage), content: content.map((p) => ({ ...(p as object) })) as ContentPart[] });
+      continue;
+    }
+    throw new TypeError(`Workflow agent node "${node.id}" history[${i}].content must be a string or an array of content parts.`);
+  }
+  return validated;
 }

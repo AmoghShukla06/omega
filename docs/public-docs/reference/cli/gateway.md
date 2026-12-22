@@ -9,7 +9,7 @@ TELEGRAM_BOT_TOKEN required — the bot token from @BotFather. See [Full CLI hel
 ```text
 omega gateway — run Omega as a bot you DM (self-hosted, local, one session per sender).
   omega gateway --platform telegram --allow <userId> [--backend <name>]
-  omega gateway <connect|approve|status|disconnect>   gateway SERVER config (hosted); the local bot does not read it
+  omega gateway <connect|approve|status|disconnect|unpair>   gateway SERVER config (hosted); the local bot does not read it
 ```
 
 ## Options and usage

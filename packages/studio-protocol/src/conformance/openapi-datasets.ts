@@ -152,6 +152,19 @@ export const STUDIO_DATASET_OPERATIONS: readonly StudioOperation[] = [
     }
   },
   {
+    operationId: "importExperiment", method: "post", path: "/studio/v1/experiments/import", tag: "Datasets", parameters: [],
+    requestBody: "StudioExperimentImportRequest",
+    summary: "Imports a completed local CLI experiment outcome into Studio with stable identity and provenance so it can be inspected and compared.",
+    responses: {
+      201: { description: "The imported experiment.", body: "StudioExperiment" },
+      200: { description: "Idempotent match for an already imported experiment with identical results.", body: "StudioExperiment" },
+      400: error("The body is not a valid local experiment import request."),
+      409: error("`invalid_experiment`: an experiment with this id already exists with different results or scope."),
+      422: error("`invalid_experiment`: blocked outcome, empty or duplicate variants, or invalid scores."),
+      ...guarded
+    }
+  },
+  {
     operationId: "listExperiments", method: "get", path: "/studio/v1/experiments", tag: "Datasets",
     parameters: [query("dataset", "Only experiments of this dataset."), query("entry", "Only experiments of this entry.")],
     summary: "Experiments, newest first, with their progress (`done` of `total`) and mean score.",

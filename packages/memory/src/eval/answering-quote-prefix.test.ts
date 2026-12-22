@@ -23,7 +23,7 @@ interface Scripted extends JudgeModel {
   readonly prompts: string[];
 }
 /** Answers `pass1` to the first call and a cited-recheck reply quoting `quote` to every cited-recheck prompt. */
-function scripted(quote: string | ((recheckPrompt: string) => string)): Scripted {
+function scripted(quote: string | ((recheckPrompt: string) => string), answer = "Caroline"): Scripted {
   const prompts: string[] = [];
   return {
     id: "scripted",
@@ -32,7 +32,7 @@ function scripted(quote: string | ((recheckPrompt: string) => string)): Scripted
       prompts.push(prompt);
       if (!prompt.startsWith(CITED_RECHECK_PROMPT)) return REFUSAL;
       const q = typeof quote === "function" ? quote(prompt) : quote;
-      return `<quote>${q}</quote>\nAnswer: Caroline`;
+      return `<quote>${q}</quote>\nAnswer: ${answer}`;
     }
   };
 }
@@ -40,9 +40,9 @@ const escalating = (extra: Record<string, unknown>): AnswerContextOptions =>
   ({ contextK: 2, escalateBeforeRefuse: true, typedResolutionBeforeRefusal: false, ...extra }) as AnswerContextOptions;
 
 /** Gold at rank 3, so it is new in the wide window. */
-async function escalate(gold: MemoryEvalCorpusItem, options: AnswerContextOptions, quote: string | ((prompt: string) => string), extra: MemoryEvalCorpusItem[] = []) {
+async function escalate(gold: MemoryEvalCorpusItem, options: AnswerContextOptions, quote: string | ((prompt: string) => string), extra: MemoryEvalCorpusItem[] = [], answer = "Caroline") {
   const corpus = [...filler(), gold, ...extra];
-  const model = scripted(quote);
+  const model = scripted(quote, answer);
   const attempt = await answerQuestion(model, question, corpus.map((entry) => entry.id), corpus, options);
   return { model, attempt };
 }
@@ -50,8 +50,8 @@ const recheckPrompt = (model: Scripted): string => model.prompts[1] ?? "";
 const lineWith = (model: Scripted, needle: string): string => recheckPrompt(model).split("\n").find((l) => l.includes(needle)) ?? "";
 
 const MAX = "I adopted Max in May.";
-const accepted = (attempt: Awaited<ReturnType<typeof escalate>>["attempt"]): void => {
-  expect(attempt.answer).toBe("Caroline");
+const accepted = (attempt: Awaited<ReturnType<typeof escalate>>["attempt"], expected = "Caroline"): void => {
+  expect(attempt.answer).toBe(expected);
   expect(attempt.escalation).toMatchObject({ converted: true, quotedNewIds: 1 });
 };
 const rejected = (attempt: Awaited<ReturnType<typeof escalate>>["attempt"], kept: string): void => {
@@ -63,9 +63,9 @@ describe("escalateBeforeRefuse accepts a quote carrying the rendered prefix", ()
   it("R1 stamp only", async () => {
     const gold = item("gold", "Dana lives in Lisbon.", { timestamp: "2023-05-08" });
     const quote = "(2023-05-08) Dana lives in Lisbon.";
-    const { model, attempt } = await escalate(gold, escalating({}), quote);
+    const { model, attempt } = await escalate(gold, escalating({}), quote, [], "Lisbon");
     expect(recheckPrompt(model)).toContain(quote);
-    accepted(attempt);
+    accepted(attempt, "Lisbon");
   });
 
   it("R2 speaker label", async () => {
@@ -94,36 +94,45 @@ describe("escalateBeforeRefuse accepts a quote carrying the rendered prefix", ()
 
   it("R5 session-grouped User label", async () => {
     const gold = item("gold", MAX, { speaker: "user", sessionId: "s-gold" });
-    const { model, attempt } = await escalate(gold, escalating({ sessionGroupedContext: true }), `User: ${MAX}`);
+    const { model, attempt } = await escalate(gold, escalating({ sessionGroupedContext: true }), `User: ${MAX}`, [], "Max");
     expect(recheckPrompt(model)).toContain(`User: ${MAX}`);
-    accepted(attempt);
+    accepted(attempt, "Max");
   });
 
   it("R6 inline [dates: ...] bracket", async () => {
     const gold = item("gold", "I adopted Max two years ago.", { timestamp: "2023-05-08" });
-    const quote = (prompt: string): string => prompt.split("\n").find((l) => l.includes("I adopted Max two years ago."))!;
-    const { model, attempt } = await escalate(gold, escalating({ eventTimeResolution: "annotate" }), quote);
+    // memory-cited-recheck intentionally strips derived [dates: ...] annotations; quoting the stamp + text converts,
+    // while quoting the stripped [dates: ...] suffix is refused as quote-not-in-context.
+    const { model, attempt } = await escalate(gold, escalating({ eventTimeResolution: "annotate" }), "(2023-05-08) I adopted Max two years ago.", [], "Max");
     const full = lineWith(model, "I adopted Max two years ago.");
     expect(full).toContain("[dates:");
     expect(full).toMatch(/^\(2023-05-08\) I adopted/);
-    accepted(attempt);
+    accepted(attempt, "Max");
+    const withBracket = await escalate(
+      gold,
+      escalating({ eventTimeResolution: "annotate" }),
+      (prompt) => prompt.split("\n").find((l) => l.includes("I adopted Max two years ago."))!,
+      [],
+      "Max"
+    );
+    rejected(withBracket.attempt, "quote-not-in-context");
   });
 
   it("R7 event-time field", async () => {
     const gold = item("gold", "I adopted Max two years ago.", { timestamp: "2023-05-08" });
     const quote = (prompt: string): string => prompt.split("\n").find((l) => l.includes("I adopted Max two years ago."))!;
-    const { model, attempt } = await escalate(gold, escalating({ eventTimeResolution: "annotate", eventTimeLayout: "field" }), quote);
+    const { model, attempt } = await escalate(gold, escalating({ eventTimeResolution: "annotate", eventTimeLayout: "field" }), quote, [], "Max");
     const full = lineWith(model, "I adopted Max two years ago.");
     expect(full).toContain("event-time:");
-    accepted(attempt);
+    accepted(attempt, "Max");
   });
 });
 
 describe("the passage recheck accepts a quote carrying the rendered prefix", () => {
   const pack = { sourcePassagePack: true, anchors: [], admittedRaw: [], countTokens: (prompt: string) => prompt.length, maxPromptTokens: 100_000 };
-  async function passage(gold: MemoryEvalCorpusItem, options: Record<string, unknown>, quote: string | ((prompt: string) => string), extra: MemoryEvalCorpusItem[] = [], q: MemoryEvalQuestion = question) {
+  async function passage(gold: MemoryEvalCorpusItem, options: Record<string, unknown>, quote: string | ((prompt: string) => string), extra: MemoryEvalCorpusItem[] = [], q: MemoryEvalQuestion = question, answer = "Caroline") {
     const corpus = [gold, ...extra];
-    const model = scripted(quote);
+    const model = scripted(quote, answer);
     const attempt = await answerQuestionWithSourcePassages(model, q, corpus.map((entry) => entry.id), corpus, { contextK: 4, citedRecheck: true, typedResolutionBeforeRefusal: false, ...options } as AnswerContextOptions, pack);
     return { model, attempt };
   }
@@ -138,7 +147,7 @@ describe("the passage recheck accepts a quote carrying the rendered prefix", () 
   it("R9 stamp only", async () => {
     const gold = item("gold", "Dana lives in Lisbon.", { timestamp: "2023-05-08" });
     const quote = "(2023-05-08) Dana lives in Lisbon.";
-    const { model, attempt } = await passage(gold, {}, quote);
+    const { model, attempt } = await passage(gold, {}, quote, [], question, "Lisbon");
     expect(recheckPrompt(model)).toContain(quote);
     expect(attempt.citedRecheck).toMatchObject({ converted: true });
   });
@@ -164,7 +173,7 @@ describe("guards: decoration alone, or a span across records, is still rejected"
 
   it("G2 the stamp alone", async () => {
     const gold = item("gold", MAX, { timestamp: "2023-05-08" });
-    const { attempt } = await escalate(gold, escalating({}), "(2023-05-08)");
+    const { attempt } = await escalate(gold, escalating({}), "(2023-05-08)", [], "2023-05-08");
     rejected(attempt, "quote-not-in-record");
   });
 
@@ -172,7 +181,7 @@ describe("guards: decoration alone, or a span across records, is still rejected"
     const gold = item("gold", "I adopted Max two years ago.", { timestamp: "2023-05-08" });
     const { model, attempt } = await escalate(gold, escalating({ eventTimeResolution: "annotate" }), (prompt) => /\[dates:[^\]]*\]/.exec(prompt)![0]);
     expect(recheckPrompt(model)).toContain("[dates:");
-    rejected(attempt, "quote-not-in-record");
+    rejected(attempt, "quote-not-in-context");
   });
 
   it("G4 a quote spanning two adjacent record lines", async () => {
@@ -180,7 +189,7 @@ describe("guards: decoration alone, or a span across records, is still rejected"
     const next = item("next", "Dana lives in Lisbon.", { timestamp: "2023-05-09" });
     const { model, attempt } = await escalate(gold, escalating({}), `${MAX} (2023-05-09) Dana lives`, [next]);
     expect(recheckPrompt(model)).toContain(`${MAX}\n(2023-05-09) Dana lives`);
-    rejected(attempt, "quote-not-in-record");
+    rejected(attempt, "quote-not-in-context");
   });
 
   it("G5 a session header plus the turn under it", async () => {
@@ -190,7 +199,7 @@ describe("guards: decoration alone, or a span across records, is still rejected"
       return `${header} Caroline: I adopted Max`;
     });
     expect(recheckPrompt(model)).toMatch(/Session \d+ — 2023-05-08/);
-    rejected(attempt, "quote-not-in-record");
+    rejected(attempt, "quote-not-in-context");
   });
 
   it("G6 the wrong speaker", async () => {

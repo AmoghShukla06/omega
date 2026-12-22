@@ -176,7 +176,7 @@ describe("round-seven resume verification (SQLite)", () => {
 
     const write = vi.spyOn(f.ledger, "writeDeploymentControl");
     await expect(f.stop.resume(request)).rejects.toMatchObject({ status: 409,
-      message: "A newer stop was written by another runtime; read the deployment state and resume again" });
+      message: `The deployment control is at version ${version + 1}, not ${version}; read the deployment state and resume again` });
     expect(write).not.toHaveBeenCalled();
     expect(await readRow(f)).toEqual(row);
     expect(await f.log.list()).toEqual(receipts);
