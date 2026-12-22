@@ -299,9 +299,9 @@ Every flag is in the [CLI reference](../reference/cli.md#omega-subagent).
 | Command | What it does |
 | --- | --- |
 | `omega agent-mailbox open --objective "…" --participant <role>:<agent-id> …` | Opens a session. Its policy flags are enforced: `--max-pending N` refuses a send past N queued deliveries, `--allowed-intent` (repeatable) refuses any other intent, `--claim-lease-ms` is a claim's lease when it sets no `--lease-ms`, `--max-attempts N` dead-letters a delivery after N claims, and `--require-ack` refuses `close` and `archive` while a delivery owes its acknowledgement. |
-| `omega agent-mailbox send <sessionId> --from <id> --to <id> --intent <intent> --content "…"` | Queues a delivery. A lead delegates with `--intent delegation`; a worker reports with `--intent status`. |
-| `omega agent-mailbox claim <sessionId> --to <id> [--claimer <id>] [--lease-ms N]` | Hands the next delivery to a worker under a lease: `--lease-ms`, else the session's `--claim-lease-ms`, else 300,000 ms. |
-| `omega agent-mailbox ack <deliveryId> --by <id> [--status …] [--evidence-ref …]` | Closes a delivery: `received`, `handled`, `declined`, `blocked` or `failed`. |
+| `omega agent-mailbox send <sessionId> --from <id> --to <id> --intent <intent> --content "…" [--caller <id>]` | Queues a delivery. A lead delegates with `--intent delegation`; a worker reports with `--intent status`. |
+| `omega agent-mailbox claim <sessionId> --to <id> [--claimer <id>] [--caller <id>] [--lease-ms N]` | Hands the next delivery to a worker under a lease: `--lease-ms`, else the session's `--claim-lease-ms`, else 300,000 ms. |
+| `omega agent-mailbox ack <deliveryId> --by <id> [--caller <id>] [--status …] [--evidence-ref …]` | Closes a delivery: `received`, `handled`, `declined`, `blocked` or `failed`. |
 | `omega agent-mailbox deliveries`, `omega agent-mailbox delivery`, `omega agent-mailbox list`, `omega agent-mailbox get`, `omega agent-mailbox close` | Read and close. |
 
 From code, `FileAgentMailboxStore` reads and writes the same file, and `InMemoryAgentMailboxStore` keeps a mailbox in one process. [Agent mailbox options](agent-mailbox-options.md) documents every field of their sessions, deliveries, claims and acknowledgements, with a tested example of each.

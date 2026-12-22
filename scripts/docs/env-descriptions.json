@@ -321,7 +321,7 @@
     },
     "OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS": {
       "group": "Model endpoints",
-      "description": "The idle limit inside a streaming model answer, in milliseconds, when the provider's `streamIdleTimeoutMs` option is absent. Default 45000. The call is aborted when the answer body has sent nothing for that long, sent once more with the status line `Model stream stalled; retrying (1/1)…`, and a second stall fails it with `MODEL_STREAM_STALLED`. A stream that keeps sending bytes is not cut. 0 turns the limit off (`packages/core/src/model-stream-stall.ts`)."
+      "description": "The idle limit inside a streaming model answer, in milliseconds, when the provider's `streamIdleTimeoutMs` option is absent. Default 180000. The call is aborted when the answer body has sent nothing for that long, sent once more with the status line `Model stream stalled; retrying (1/1)…`, and a second stall fails it with `MODEL_STREAM_STALLED`. A stream that keeps sending bytes is not cut. 0 turns the limit off (`packages/core/src/model-stream-stall.ts`)."
     },
     "OMEGA_MODEL_TOTAL_TIMEOUT_MS": {
       "group": "Model endpoints",

@@ -73,6 +73,14 @@
     "proxy": "Start an OpenAI-compatible proxy that adds memory to the requests it forwards."
   },
   "subcommandFlags": {
+    "mcp": {
+      "--list-tools": "Print the tools the server offers and exit.",
+      "--request": "Answer this one JSON-RPC request and exit.",
+      "--org": "Serve only this organization: a request that names none uses it, and one that names another is refused.",
+      "--workspace": "Serve only this workspace: a request that names none uses it, and one that names another is refused.",
+      "--agent": "Serve only this agent: a request that names none uses it, and one that names another is refused.",
+      "--user": "Serve only this user: a request that names none uses it, and one that names another is refused."
+    },
     "export": {
       "--out": "The file to write the bundle to."
     },
