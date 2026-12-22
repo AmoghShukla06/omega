@@ -296,6 +296,25 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
     expect(hub.requests).toEqual([]);
   });
 
+  it("uses the remote width knob only for --swarm", async () => {
+    const hub = fakeSwarmHub();
+    const remote = await run(["--goal", GOAL, "--swarm", "--max-agents", "6", "--json"], {
+      env: { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "33" },
+      resolveModel: routeModel(ANSWER).resolveModel,
+      swarmHub: hub.swarmHub,
+    });
+    expect(remote.code, remote.err).toBe(0);
+    expect(hub.requests.length).toBeGreaterThan(0);
+
+    const invalid = await run(["--goal", GOAL, "--swarm"], {
+      env: { OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY: "10001" },
+      resolveModel: routeModel(ANSWER).resolveModel,
+      swarmHub: hub.swarmHub,
+    });
+    expect(invalid.code).toBe(2);
+    expect(invalid.err).toContain("OMEGA_REMOTE_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 10000");
+  });
+
   it("refuses --swarm above 10000, with no hub, on elastic and with --member-copies, before any model resolves", async () => {
     const hub = fakeSwarmHub();
     const cases: Array<[readonly string[], SocietyCommandIo["swarmHub"], string]> = [
