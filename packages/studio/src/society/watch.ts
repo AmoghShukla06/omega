@@ -34,15 +34,17 @@ export interface StudioSocietyWatchOptions {
   readonly signal?: AbortSignal | undefined;
 }
 
-interface RegisteredSociety {
-  readonly control: SocietyTreeControl;
+/** The live societies of one Studio run. A hold covers the run: every society it has, and each one it starts until a release. */
+interface RunSocieties {
+  readonly controls: Set<SocietyTreeControl>;
+  hold?: { readonly note?: string } | undefined;
 }
 
 const SOCIETY_CONTROL_REGISTRY = Symbol.for("omega.studio.society-control.v1");
 
-function societyControls(): Map<string, RegisteredSociety> {
-  const holder = globalThis as unknown as Record<symbol, Map<string, RegisteredSociety> | undefined>;
-  return (holder[SOCIETY_CONTROL_REGISTRY] ??= new Map<string, RegisteredSociety>());
+function societyControls(): Map<string, RunSocieties> {
+  const holder = globalThis as unknown as Record<symbol, Map<string, RunSocieties> | undefined>;
+  return (holder[SOCIETY_CONTROL_REGISTRY] ??= new Map<string, RunSocieties>());
 }
 
 /** Apply a route control in the process that owns the society tree. */
@@ -54,39 +56,61 @@ export async function controlStudioSociety(request: {
   readonly note?: string;
 }): Promise<StudioSocietyControlResult> {
   const base = { runId: request.runId, scope: request.scope, action: request.action, ...(request.taskId === undefined ? {} : { taskId: request.taskId }) };
-  const registered = societyControls().get(request.runId);
-  if (registered === undefined) return { ...base, status: "not_running" };
-  const control = registered.control;
+  const run = societyControls().get(request.runId);
+  if (run === undefined) return { ...base, status: "not_running" };
   if (request.scope === "swarm") {
-    if (request.action === "hold") control.hold(request.note);
-    else if (request.action === "release") control.release(request.note);
-    else return { ...base, status: "not_running" };
+    if (request.action === "hold") {
+      run.hold = { ...(request.note === undefined ? {} : { note: request.note }) };
+      for (const control of run.controls) control.hold(request.note);
+    } else if (request.action === "release") {
+      run.hold = undefined;
+      for (const control of run.controls) control.release(request.note);
+      if (run.controls.size === 0) societyControls().delete(request.runId);
+    } else return { ...base, status: "not_running" };
     return { ...base, status: "delivered" };
   }
   if (request.taskId === undefined) return { ...base, status: "not_running" };
-  // A member verb takes only a task of this run's live tree; any other id is not running here.
-  let took: boolean;
-  if (request.action === "pause") took = control.pause(request.taskId, request.note);
-  else if (request.action === "resume") took = control.resume(request.taskId, request.note);
-  else if (request.action === "stop") took = control.stop(request.taskId, request.note);
-  else if (request.action === "steer") {
-    // The control answers at once for a task that is not this run's running member. Otherwise the note is queued on
-    // the member's lane, and its provider-boundary delivery is reported in the stream.
-    const delivery = control.steer(request.taskId, request.note ?? "");
-    void delivery.catch(() => undefined);
-    const early = await Promise.race([delivery, new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined)))]).catch(() => undefined);
-    if (early?.status === "not_running") return { ...base, status: "not_running" };
-    return { ...base, status: early?.status === "delivered" ? "delivered" : "queued" };
-  } else return { ...base, status: "not_running" };
-  return { ...base, status: took ? "delivered" : "not_running" };
+  // A member verb takes only a task of one of this run's live trees; any other id is not running here.
+  for (const control of run.controls) {
+    const status = await controlMember(control, request.action, request.taskId, request.note);
+    if (status !== "not_running") return { ...base, status };
+  }
+  return { ...base, status: "not_running" };
+}
+
+async function controlMember(control: SocietyTreeControl, action: StudioSocietyControlAction, taskId: string, note: string | undefined):
+  Promise<StudioSocietyControlResult["status"]> {
+  if (action === "pause") return control.pause(taskId, note) ? "delivered" : "not_running";
+  if (action === "resume") return control.resume(taskId, note) ? "delivered" : "not_running";
+  if (action === "stop") return control.stop(taskId, note) ? "delivered" : "not_running";
+  if (action !== "steer") return "not_running";
+  // The control answers at once for a task that is not this tree's running member. Otherwise the note is queued on
+  // the member's lane, and its provider-boundary delivery is reported in the stream.
+  const delivery = control.steer(taskId, note ?? "");
+  void delivery.catch(() => undefined);
+  const early = await Promise.race([delivery, new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined)))]).catch(() => undefined);
+  if (early?.status === "not_running" || early?.status === "delivered") return early.status;
+  return "queued";
 }
 
 function registerSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {
-  if (runId !== undefined) societyControls().set(runId, { control });
+  if (runId === undefined) return;
+  const run = societyControls().get(runId) ?? { controls: new Set<SocietyTreeControl>() };
+  societyControls().set(runId, run);
+  run.controls.add(control);
+  if (run.hold !== undefined) control.hold(run.hold.note);
 }
 
 function unregisterSocietyControl(runId: string | undefined, control: SocietyTreeControl): void {
-  if (runId !== undefined && societyControls().get(runId)?.control === control) societyControls().delete(runId);
+  const run = runId === undefined ? undefined : societyControls().get(runId);
+  run?.controls.delete(control);
+  // A held run stays known, so its next society starts held and a release still reaches it.
+  if (run?.controls.size === 0 && run.hold === undefined) societyControls().delete(runId!);
+}
+
+/** Forgets a hold nobody released, once the step that starts the run's societies has ended. */
+export function endStudioSocieties(runId: string): void {
+  societyControls().delete(runId);
 }
 
 export class StudioSocietyWatch {
