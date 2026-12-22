@@ -403,6 +403,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   let launchGeneration = 0;
   // Launches whose `git worktree add` is still running, so shutdown can give them a bounded window.
   const pendingWorktreeLaunches = new Set<Promise<unknown>>();
+  // Lanes that ran in this process. A restored one can still be running in another window on the same session.
+  const ownCheckouts = new Set<string>();
   let shutdownPromise: Promise<void> | undefined;
   // Exit detach (society hang-on-exit, 2026-08-05 live audit case 2f): once set, lane settle
   // handlers leave the task record untouched — the durable "running" status is the resume contract.
@@ -558,7 +560,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
 
   const releaseRegisteredWorktree = async (task: ChatBackgroundTask): Promise<void> => {
-    if (task.worktree === undefined) {
+    if (task.worktree === undefined || !ownCheckouts.has(task.id)) {
       return;
     }
     try {
@@ -612,8 +614,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         ]);
       }
       for (const task of backgroundTasks) {
-        // A completed/stale/failed task can still hold a registered checkout. Shutdown is terminal
-        // for this runtime, so no task retains a branch or worktree after the controller exits.
+        // A completed/failed task can still hold a registered checkout. Shutdown is terminal for this
+        // runtime, so no task it ran retains a branch or worktree. A restored task keeps its checkout:
+        // another window may be running it, and the age sweep reclaims it otherwise.
         await releaseRegisteredWorktree(task);
       }
       await checkpointShutdownState();
@@ -754,6 +757,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     delete record.artifact;
     if (worktree !== undefined) {
       record.worktree = worktree;
+      ownCheckouts.add(record.id);
       delete record.artifactOnly;
       delete record.worktreeUnavailableReason;
     } else {

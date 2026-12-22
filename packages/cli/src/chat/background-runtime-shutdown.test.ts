@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import {
   type ModelResponse,
 } from "@omega/core";
 import { createChatBackgroundRuntime } from "./background-runtime.js";
+import { gitWorkspace, LaneMergeProvider, laneRuntime, runLane, writeFiles } from "./background-merge.test-helper.js";
 import { browserOriginPolicyFromConfig } from "./browser-origin-policy.js";
 
 interface WorktreeRecord {
@@ -196,6 +197,35 @@ describe("background runtime shutdown", () => {
         removeNewWorktrees(workspaceRoot, baseline);
         rmSync(workspaceRoot, { recursive: true, force: true });
       }
+    }
+  });
+
+  it("a second window on the same session leaves the first window's checkouts alone when it closes", async () => {
+    const workspaceRoot = gitWorkspace({ "a.txt": "base\n" });
+    const provider = new HangingCoderProvider();
+    const first = await laneRuntime(workspaceRoot, provider);
+    try {
+      const started = await first.runtime.startBackgroundTaskFromTool({ agentId: "coder", task: "still working" });
+      await provider.started;
+      const { path: checkout, branch } = started.worktree!;
+
+      const second = await laneRuntime(workspaceRoot, new LaneMergeProvider({ lane: (own) => writeFiles(own, { "a.txt": "second\n" }) }), first.store);
+      expect(second.runtime.tasks.map((task) => task.id)).toEqual(["bg-1"]);
+      const own = (await runLane(second.runtime)).worktree!;
+      expect(existsSync(own.path)).toBe(true);
+      await second.runtime.shutdown();
+
+      expect(existsSync(own.path)).toBe(false);
+      expect(existsSync(checkout)).toBe(true);
+      expect(git(workspaceRoot, ["branch", "--list", branch])).toContain(branch);
+      const persisted = (await first.store.list())[0]?.metadata?.backgroundTasks as unknown as readonly { id: string; worktree?: { path: string } }[];
+      expect(persisted.find((task) => task.id === "bg-1")?.worktree?.path).toBe(checkout);
+
+      await first.runtime.shutdown();
+      expect(existsSync(checkout)).toBe(false);
+    } finally {
+      await first.runtime.shutdown();
+      rmSync(workspaceRoot, { recursive: true, force: true });
     }
   });
 });
