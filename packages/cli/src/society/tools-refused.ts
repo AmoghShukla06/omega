@@ -1,9 +1,16 @@
 /**
  * A model that takes no tools (many local ones) refuses every request that offers some. The members of
  * `omega society run` are offered tools to read the workspace, so such a model would answer none of them: here the
- * refused call is sent again without tools, and the member is told that it has none.
+ * refused call is sent again without tools, and the member is told that it has none. The Future AGI gateway may
+ * already have charged for a call it refused, so there the refusal is that member's error and only the calls after it
+ * go without tools.
  */
-import type { ModelProvider, ModelRequest, ModelStreamEvent } from "@omega/core";
+import {
+  isOneKeyFailoverForbidden,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelStreamEvent,
+} from "@omega/core";
 import { wrapModelCalls } from "./model-call-wrapper.js";
 
 /** What the run's report says when its members worked without tools. */
@@ -23,14 +30,28 @@ export interface ToolsFallbackModel {
   refused(): boolean;
 }
 
-/** `inner`, called without tools from the first call it refuses because it takes none. */
-export function withoutRefusedTools(inner: ModelProvider): ToolsFallbackModel {
+/**
+ * Whether the CLI's `gateway` backend calls the Future AGI gateway here (`omega login` or `AGENTCC_API_KEY`) and not the
+ * server of `OMEGA_MODEL_BASE_URL`. That backend's errors do not carry what core's shared rule reads.
+ */
+export function callsFutureAgiGateway(provider: ModelProvider, env: NodeJS.ProcessEnv): boolean {
+  if (provider.route?.providerId !== "gateway") return false;
+  const ownServer = (env.OMEGA_MODEL_BASE_URL?.trim() ?? "") !== "";
+  return !ownServer || env.OMEGA_MODEL_API_KEY?.trim().startsWith("sk-agentcc-") === true;
+}
+
+/**
+ * `inner`, called without tools from the first call it refuses because it takes none. With `sendOnce` the refused call
+ * itself is never sent again, only the calls after it go without tools.
+ */
+export function withoutRefusedTools(inner: ModelProvider, sendOnce = false): ToolsFallbackModel {
   let refused = false;
   const offered = (request: ModelRequest): boolean => (request.tools?.length ?? 0) > 0;
   const refusal = (error: unknown): boolean => {
     if (!TOOLS_REFUSED.test(error instanceof Error ? error.message : String(error))) return false;
     refused = true;
-    return true;
+    // Later calls offer no tools. This one goes out again only when core's shared rule for a gateway call allows it.
+    return !(sendOnce || isOneKeyFailoverForbidden(error));
   };
   const generate: ModelProvider["generate"] = async (request) => {
     if (!offered(request)) return await inner.generate(request);

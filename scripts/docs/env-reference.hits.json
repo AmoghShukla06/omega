@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5090,
+    "filesScanned": 5096,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
-    "readSites": 680,
+    "readSites": 681,
     "namedSites": 847
   },
   "describedButNotFound": [
@@ -5218,6 +5218,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:847",
         "packages/cli/src/chat/gateway-billed-cost.ts:516",
+        "packages/cli/src/society/tools-refused.ts:40",
         "packages/core/src/clth-fusion.ts:164"
       ],
       "named": [
@@ -5262,6 +5263,7 @@
         "packages/cli/src/cli-main.ts:7964",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
+        "packages/cli/src/society/tools-refused.ts:39",
         "packages/cli/src/web-command.ts:192",
         "packages/core/src/clth-fusion.ts:157",
         "packages/model-chat-provider/src/index.ts:124",
@@ -7035,7 +7037,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:274"
+        "packages/cli/src/society-run-command.ts:273"
       ],
       "named": [],
       "literals": []
@@ -7048,7 +7050,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:792",
+        "packages/cli/src/society-run-command.ts:797",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -7077,7 +7079,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:444"
+        "packages/cli/src/society-run-command.ts:1008"
       ],
       "named": [],
       "literals": []
@@ -7103,11 +7105,10 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:443",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:519",
+        "packages/cli/src/society-run-command.ts:522",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []

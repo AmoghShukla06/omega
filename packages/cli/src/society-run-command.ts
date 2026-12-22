@@ -301,7 +301,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ...(costBudgetUsd !== undefined ? { costBudgetUsd } : {}),
   });
   const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
-  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(model.provider) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? model.provider); // members of a copies run need their tools: a refusal fails the run
+  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(model.provider, callsFutureAgiGateway(model.provider, io.env)) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? model.provider); // members of a copies run need their tools: a refusal fails the run
   const capped = cap.tokens !== undefined ? withMaxOutputTokens(watched.provider, cap.tokens) : watched.provider;
   const provider = budget?.wrap(capped) ?? capped;
 
@@ -1019,4 +1019,4 @@ export interface SocietyRunReport {
 import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
 
 import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
-import { SOCIETY_RUN_NO_TOOLS_NOTE, withoutRefusedTools } from "./society/tools-refused.js";
+import { SOCIETY_RUN_NO_TOOLS_NOTE, callsFutureAgiGateway, withoutRefusedTools } from "./society/tools-refused.js";

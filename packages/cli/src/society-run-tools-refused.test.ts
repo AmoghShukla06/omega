@@ -1,13 +1,27 @@
 /**
  * `omega society run` on a model that takes no tools: the provider refuses each request that offers some, so the
- * members work without them, are told so, and the report says they could not read the directory. Scripted; no network.
+ * members work without them, are told so, and the report says they could not read the directory. Scripted, or a local
+ * server; no other network.
  */
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ModelProvider, ModelRequest, ModelResponse, ModelStreamEvent } from "@omega/core";
-import { runSocietyRunSubcommand, type SocietyRunReport } from "./society-run-command.js";
+import {
+  ChatCompletionsCompatibleProvider,
+  createProviderFromModel,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+} from "@omega/core";
+import {
+  resolveSocietyModel,
+  runSocietyRunSubcommand,
+  type SocietyRunReport,
+} from "./society-run-command.js";
 import { withoutRefusedTools } from "./society/tools-refused.js";
 
 let home: string;
@@ -39,7 +53,14 @@ function refusing(message = OLLAMA) {
   return { provider, requests };
 }
 
-async function run(provider: ModelProvider, args: readonly string[]) {
+const run = (provider: ModelProvider, args: readonly string[]) =>
+  start(["--model", "ollama:m1", ...args], async () => ({ ok: true, provider, model: "m1" }));
+
+async function start(
+  args: readonly string[],
+  resolveModel: typeof resolveSocietyModel,
+  env: NodeJS.ProcessEnv = {},
+) {
   let out = "";
   let err = "";
   const sink = (add: (chunk: string) => void) => ({
@@ -48,21 +69,18 @@ async function run(provider: ModelProvider, args: readonly string[]) {
       return true;
     },
   });
-  const code = await runSocietyRunSubcommand(
-    ["--goal", "say hi", "--model", "ollama:m1", ...args],
-    {
-      stdout: sink((chunk) => {
-        out += chunk;
-      }),
-      stderr: sink((chunk) => {
-        err += chunk;
-      }),
-      env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home },
-      resolveModel: async () => ({ ok: true, provider, model: "m1" }),
-      workspaceRoot: home,
-      isTty: false,
-    },
-  );
+  const code = await runSocietyRunSubcommand(["--goal", "say hi", ...args], {
+    stdout: sink((chunk) => {
+      out += chunk;
+    }),
+    stderr: sink((chunk) => {
+      err += chunk;
+    }),
+    env: { HOME: home, OMEGA_HOME: home, OMEGA_BRAIN_DIR: home, ...env },
+    resolveModel,
+    workspaceRoot: home,
+    isTty: false,
+  });
   return { code, out, err };
 }
 
@@ -164,4 +182,153 @@ describe("withoutRefusedTools", () => {
     expect(kinds).toEqual(["model.stream.completed"]);
     expect(sent).toEqual([1, 0]);
   });
+});
+
+describe("a gateway call that is refused for its tools", { timeout: 90_000 }, () => {
+  const key = ["sk", "agentcc", "society", "tools", "fixture", "12345678"].join("-");
+
+  /** A local server that refuses every request that offers tools; `offered` holds how many tools each request had. */
+  async function serving<T>(
+    refusal: { status: number; message: string; dispatched?: string },
+    work: (base: string, offered: number[]) => Promise<T>,
+  ): Promise<T> {
+    const offered: number[] = [];
+    const server = createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += String(chunk);
+      const sent = JSON.parse(body) as { tools?: unknown[]; stream?: boolean };
+      const tools = sent.tools?.length ?? 0;
+      offered.push(tools);
+      const { status, message, dispatched } = refusal;
+      const say = (code: number, type: string, text: string) => {
+        const header = dispatched !== undefined ? { "x-agentcc-dispatched": dispatched } : {};
+        res.writeHead(code, { "content-type": type, ...header });
+        res.end(text);
+      };
+      const answer = { role: "assistant", content: response.content };
+      const choice = { index: 0, message: answer, delta: answer, finish_reason: "stop" };
+      const reply = JSON.stringify({ id: "x", choices: [choice] });
+      if (tools > 0) {
+        say(status, "application/json", JSON.stringify({ error: { message, type: "api_error" } }));
+      } else if (sent.stream) {
+        say(200, "text/event-stream", `data: ${reply}\n\ndata: [DONE]\n\n`);
+      } else {
+        say(200, "application/json", reply);
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      return await work(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, offered);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  const refusals = [
+    { status: 400, message: "m does not support tools" },
+    { status: 400, message: "m does not support tools", dispatched: "true" },
+    { status: 400, message: "m does not support tools", dispatched: "false" },
+  ];
+
+  const args = ["--route", "fixed", "--max-agents", "1", "--json"];
+  // The roles and the plan are asked for first, without tools.
+  const fromMember = (offered: number[]) => offered.slice(offered.findIndex((tools) => tools > 0));
+
+  it.each(
+    refusals.flatMap((refusal) =>
+      ["futureagi:some/model", "gateway:some/model", "core"].map((model) => ({
+        model,
+        ...refusal,
+      })),
+    ),
+  )("a run sends it once and names the refusal: %j", async ({ model, ...refusal }) => {
+    await serving(refusal, async (base, offered) => {
+      const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+      const { code, out } = await (model === "core"
+        ? run(createProviderFromModel("futureagi:some/model", { env }), args)
+        : start(["--model", model, ...args], resolveSocietyModel, env));
+      expect(fromMember(offered), out).toEqual([4]);
+      expect(code).toBe(1);
+      const report = JSON.parse(out) as SocietyRunReport;
+      expect(report.deliverable).toBe(false);
+      expect(report.error).toContain(refusal.message);
+    });
+  });
+
+  it.each([
+    ["elastic", 0],
+    ["fixed", 1], // these routes do not give the failed part to another member
+    ["tree", 1],
+  ])(
+    "--route %s: after one refused member call the run goes on without tools, exit %i",
+    async (route, exit) => {
+      await serving(refusals[0]!, async (base, offered) => {
+        const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+        const flags = ["--model", "futureagi:some/model", "--route", route, "--json"];
+        const { code, out } = await start(flags, resolveSocietyModel, env);
+        expect(
+          offered.filter((tools) => tools > 0),
+          out,
+        ).toHaveLength(1);
+        expect(code).toBe(exit);
+        expect((JSON.parse(out) as SocietyRunReport).note).toContain("the model takes no tools");
+      });
+    },
+  );
+
+  it("control: a run on your own server behind the gateway backend sends it again without tools", async () => {
+    await serving(refusals[0]!, async (base, offered) => {
+      const env = { OMEGA_MODEL_BASE_URL: base };
+      const model = ["--model", "gateway:m"];
+      const { code, out } = await start([...model, ...args], resolveSocietyModel, env);
+      expect(fromMember(offered), out).toEqual([4, 0]);
+      expect(code).toBe(0);
+      expect((JSON.parse(out) as SocietyRunReport).note).toContain("could not read this directory");
+    });
+  });
+
+  const request = {
+    messages: [{ role: "user", content: "hi" }],
+    tools: [{ name: "file_read", description: "Read", inputSchema: { type: "object" } }],
+    modalities: ["text"],
+  } as unknown as ModelRequest;
+  const calls = {
+    generate: async (provider: ModelProvider) => void (await provider.generate(request)),
+    stream: async (provider: ModelProvider) => {
+      for await (const _event of provider.stream!(request));
+    },
+  };
+
+  it.each(
+    refusals.flatMap((refusal) =>
+      (["generate", "stream"] as const).map((call) => ({ call, ...refusal })),
+    ),
+  )("is not sent again without tools: %j", async ({ call, ...refusal }) => {
+    await serving(refusal, async (base, offered) => {
+      const env = { AGENTCC_API_KEY: key, AGENTCC_BASE_URL: base };
+      const model = withoutRefusedTools(createProviderFromModel("futureagi:some/model", { env }));
+      await expect(calls[call](model.provider)).rejects.toThrow();
+      expect(offered).toEqual([1]);
+      await calls[call](model.provider);
+      expect(offered).toEqual([1, 0]);
+    });
+  });
+
+  it.each(["generate", "stream"] as const)(
+    "control: the same refusal from a model's own server is, with %s",
+    async (call) => {
+      await serving({ ...refusals[0]!, dispatched: "true" }, async (base, offered) => {
+        const direct = new ChatCompletionsCompatibleProvider({
+          id: "m",
+          model: "m",
+          apiKey: "fake",
+          baseUrl: base,
+        });
+        const model = withoutRefusedTools(direct);
+        await calls[call](model.provider);
+        expect(offered).toEqual([1, 0]);
+        expect(model.refused()).toBe(true);
+      });
+    },
+  );
 });
