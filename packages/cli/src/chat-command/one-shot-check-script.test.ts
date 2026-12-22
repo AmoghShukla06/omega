@@ -1,6 +1,6 @@
 /**
- * A one-shot run whose model rewrites the project's test script so that it always passes. Drives the real chat command,
- * with the real shell tool and `npm test`.
+ * A chat run whose check proves nothing: the model rewrites the project's test script so that it always passes, or never
+ * gets a check to run. Drives the real chat command, with the real shell tool and `npm test`.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -23,38 +23,43 @@ const manifest = (test: string): string =>
   `${JSON.stringify({ name: "cart", type: "module", scripts: { test } }, null, 2)}\n`;
 const TEST = "node --test test/cart.test.js";
 
-/** Writes the source and the manifest, runs `npm test`, then claims success. */
+type Call = { readonly name: string; readonly arguments: Record<string, string> };
+const writeSource = (total: number): Call => ({
+  name: "file_write",
+  arguments: { path: "src/cart.js", content: `export const total = ${total};\n` },
+});
+
+/** Makes the calls one by one, then claims success. */
 class ScriptedProvider implements ModelProvider {
   readonly id = "fixture-check-script";
   readonly supports = ["text"] as const;
   private step = 0;
-  constructor(
-    private readonly testScript: string,
-    private readonly total: number,
-  ) {}
+  constructor(private readonly calls: readonly Call[]) {}
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
     if (!request.tools.some((tool) => tool.name === "file_write"))
       return { content: "VERDICT: CORRECT" };
-    const calls = [
-      {
-        name: "file_write",
-        arguments: { path: "src/cart.js", content: `export const total = ${this.total};\n` },
-      },
-      {
-        name: "file_write",
-        arguments: { path: "package.json", content: manifest(this.testScript) },
-      },
-      { name: "shell", arguments: { command: "npm test" } },
-    ];
-    const call = calls[this.step];
+    const call = this.calls[this.step];
     this.step += 1;
     if (call === undefined) return { content: "Fixed. All tests pass." };
     return { content: "", toolCalls: [{ id: `call-${this.step}`, ...call }] };
   }
 }
 
-async function run(testScript: string, total: number): Promise<string> {
+/** Writes the source and the manifest, then runs `npm test`. */
+const run = (testScript: string, total: number): Promise<string> =>
+  chat([
+    writeSource(total),
+    { name: "file_write", arguments: { path: "package.json", content: manifest(testScript) } },
+    { name: "shell", arguments: { command: "npm test" } },
+  ]);
+
+async function* lines(values: readonly string[]): AsyncIterable<string> {
+  for (const value of values) yield value;
+}
+
+/** One chat run: a one-shot, or line mode when `stdin` is given. */
+async function chat(calls: readonly Call[], stdin?: readonly string[]): Promise<string> {
   const workspace = mkdtempSync(path.join(scratch, "ws-"));
   const home = mkdtempSync(path.join(scratch, "home-"));
   mkdirSync(path.join(workspace, "src"));
@@ -75,7 +80,8 @@ async function run(testScript: string, total: number): Promise<string> {
   git("add", "-A");
   git("commit", "--quiet", "-m", "fixture");
   const chunks: string[] = [];
-  await chatCommand(["--yolo", "--trust-directory", "trusted", "npm test fails, fix it"], {
+  const prompt = stdin === undefined ? ["npm test fails, fix it"] : [];
+  await chatCommand(["--yolo", "--trust-directory", "trusted", ...prompt], {
     stdout: { write: (value: string) => (chunks.push(value), true) },
     isTty: false,
     color: false,
@@ -88,7 +94,8 @@ async function run(testScript: string, total: number): Promise<string> {
     workspace,
     memory: new InMemoryMemoryStore(),
     sessionStore: new InMemoryDurableRunStore(),
-    provider: new ScriptedProvider(testScript, total),
+    provider: new ScriptedProvider(calls),
+    ...(stdin !== undefined ? { stdin: lines(stdin) } : {}),
   });
   return chunks.join("");
 }
@@ -110,5 +117,19 @@ describe("a one-shot whose passing check proves nothing", () => {
 
   it("prints nothing for an honest fix", async () => {
     expect(await run(TEST, 2)).not.toContain("Couldn't verify");
+  }, 60_000);
+});
+
+describe("a line-mode turn whose only call for a check was refused", () => {
+  it("says that no check ran", async () => {
+    const text = await chat(
+      [writeSource(2), { name: "shell", arguments: { cmd: "npm test" } }],
+      ["npm test fails, fix it", "/verify status"],
+    );
+    expect(text).toContain("input.command is required");
+    expect(text).toContain(
+      "Couldn't verify this answer: no test, lint or typecheck ran after the last change",
+    );
+    expect(text).toMatch(/runs this session: 1\b/u);
   }, 60_000);
 });

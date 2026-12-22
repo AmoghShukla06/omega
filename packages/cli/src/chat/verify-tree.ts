@@ -773,7 +773,7 @@ function rewritesTestFiles(toolResults: readonly ToolResult[] | undefined, works
 
 /** An edit that changed a file. A declined or failed one changed nothing, so the last check still speaks for the files. */
 function isAppliedEdit(result: ToolResult): boolean {
-  return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && ownField(result.content, "ok") !== false;
+  return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && (result.content == null || ownField(result.content, "ok") !== false);
 }
 
 /** The turn's results after its last applied file edit. */

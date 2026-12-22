@@ -326,6 +326,23 @@ describe("what counts as a passing check after the last edit", () => {
     }
   });
 
+  it("still judges a turn with a call that was refused before it ran", async () => {
+    // What the runtime records for `shell {"cmd": "npm test"}`: no content and no metadata.
+    const refused: ToolResult = {
+      id: "r",
+      name: "shell",
+      ok: false,
+      content: null,
+      error: "input.command is required",
+    };
+    expect(await verdictAfterEdit(refused)).toBe(WARN);
+    expect(await verdictAfterEdit(refused, shell("npm test | cat", 0, "started"))).toBe(WARN);
+    expect(await verdictAfterEdit(refused, shell("npm test", 0, "3 passed"))).toBe("pass");
+    expect(await verdictAfterEdit(refused, shell("npm test", 1, "1 failed"))).toBe(FAIL);
+    const emptyEdit: ToolResult = { id: "e2", name: "edit_file", ok: true, content: null };
+    expect(await verdictAfterEdit(emptyEdit, refused)).toBe(WARN);
+  });
+
   it("does not take a check started in the background as passed", async () => {
     const started: ToolResult = {
       id: "b",

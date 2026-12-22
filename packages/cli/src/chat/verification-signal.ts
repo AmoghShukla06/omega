@@ -297,7 +297,8 @@ function checkCallDeclined(result: ToolResult): boolean {
   const tool = result.name.toLowerCase();
   if (result.ok !== false || !(SHELL_TOOL.test(tool) || RED_GREEN_TEST_TOOL.test(toolLeaf(tool))))
     return false;
-  const approval = ownField(result.metadata, "approval");
+  // A call the runtime refused before it ran (invalid arguments) carries no metadata.
+  const approval = isRecord(result.metadata) ? ownField(result.metadata, "approval") : undefined;
   return (
     isRecord(approval) &&
     ownField(approval, "required") === true &&
