@@ -32,7 +32,7 @@ jobs:
 
       # Node 22 at 22.15 or later in every job (module.registerHooks, --frozen-intrinsics); the firewall step checks that
       # floor on the Node it runs and writes the exact version into the job summary (check-ci-workflows.test.mjs).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -257,7 +257,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -293,7 +293,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -394,7 +394,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -441,7 +441,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -527,7 +527,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -564,7 +564,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -663,7 +663,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -727,7 +727,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -791,7 +791,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -839,7 +839,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
@@ -937,7 +937,7 @@ jobs:
         with:
           version: 10.12.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22 >=22.15.0"
           cache: pnpm
