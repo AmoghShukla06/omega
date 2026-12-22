@@ -772,5 +772,5 @@ import { askAboutCommands } from "./consent-question.js";
 
 /** What starting a plugin's server runs: the whole command, or the address it connects to. */
 function pluginServerLine(server: { readonly command?: string; readonly args?: readonly string[]; readonly url?: string }): string {
-  return server.command !== undefined ? consentCommandLine(server.command, server.args ?? []) : printableName(`HTTP ${Object.hasOwn(server, "url") ? server.url : ""}`);
+  return server.command !== undefined ? consentCommandLine(server.command, server.args ?? []) : printableName(`HTTP ${Object.hasOwn(server, "url") ? server.url ?? "" : ""}`);
 }
