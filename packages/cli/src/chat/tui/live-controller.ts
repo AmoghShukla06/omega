@@ -7811,7 +7811,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 lifecycle: life.state,
                 ...(life.retryAfterSeconds !== undefined ? { retryAfterSeconds: life.retryAfterSeconds } : {}),
                 ...(life.toolCount !== undefined ? { toolCount: life.toolCount } : {}),
-                ...(life.lastError !== undefined && row.error === undefined ? { error: safeTuiError("TUI-MCP-001", `MCP server ${name}`) } : {}),
+                ...(life.lastError !== undefined && row.error === undefined ? { error: safeTuiError("TUI-MCP-001", `MCP server ${row.name}`) } : {}),
               };
             };
             const rows = new Map<string, SnapshotMcpServer>();
