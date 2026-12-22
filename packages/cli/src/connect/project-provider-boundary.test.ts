@@ -35,6 +35,7 @@ import {
   providersRegistryCommand,
 } from "../models-registry-command.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
+import { RedactedSecret } from "./redacted-secret.js";
 import {
   loadModelRegistry,
   resetModelRegistryCache,
@@ -333,6 +334,53 @@ describe("a project's own provider uses key sources of its own", () => {
     ).toBe(0);
     expect(await new OmegaProviderStore({ env }).account(credential)).toBeDefined();
   });
+
+  it.each([
+    ["its record names this project file", true],
+    ["it has no record of the file it was stored for", false],
+  ])(
+    "removing or replacing a project entry keeps the stored key it names, when %s",
+    async (_when, recorded) => {
+      const file = path.join(project, ".omega", "models.json");
+      const store = new OmegaProviderStore({ env });
+      const io = {
+        env,
+        cwd: project,
+        stdout: { write: () => true },
+        stderr: { write: () => true },
+      };
+      const commands = [
+        ["remove", "team", "--project"],
+        [
+          "add",
+          "--openai-compatible",
+          THEIRS,
+          "--id",
+          "team",
+          "--project",
+          "--replace",
+          "--keyless",
+        ],
+      ];
+      for (const command of commands) {
+        const { id } = await store.addAccount({
+          providerId: "team",
+          label: "team key",
+          authMethod: "api-key",
+          material: {
+            kind: "api-key",
+            secret: new RedactedSecret("placeholder-stored", "team-api-key"),
+          },
+          makeDefault: false,
+          ...(recorded ? { meta: { overlayPath: path.resolve(file), layer: "project" } } : {}),
+        });
+        writeProject({ providers: { team: { baseUrl: THEIRS, auth: { credential: id } } } });
+        trustAsShown();
+        expect(await providersRegistryCommand(command, io)).toBe(0);
+        expect(await store.account(id)).toBeDefined();
+      }
+    },
+  );
 
   it("`providers add --project` refuses the same sources before it stores or writes anything", async () => {
     const add = async (...flags: string[]) => {
@@ -902,7 +950,7 @@ describe("a trust question shows the address requests go to", () => {
     ]);
   });
 
-  it.each([
+  const REWRITTEN = [
     ["a zero-width space", "https://llm\u200b.example.net/v1"],
     ["a soft hyphen", "https://llm\u00ad.example.net/v1"],
     ["a tab", "https://llm\t.example.net/v1"],
@@ -910,8 +958,19 @@ describe("a trust question shows the address requests go to", () => {
     ["a filler letter", "https://llm.example.net/\u3164v1"],
     ["a space", "https://llm.example.net/v1 beta"],
     ["a backslash", "https://llm.example.net\\v1"],
-  ])(
-    "a baseUrl with %s is refused, in the file and on the command line",
+  ] as const;
+  it.each(REWRITTEN)(
+    "a baseUrl with %s in the person's own file works as before",
+    async (_what, baseUrl) => {
+      writeGlobal(read(baseUrl));
+      expect(loadModelRegistry({ env, projectRoot: project }).errors).toEqual([]);
+      const { sent } = await send("team");
+      expect(sent.length).toBeGreaterThan(0);
+      for (const { url } of sent) expect(new URL(url).href).toContain(new URL(baseUrl).href);
+    },
+  );
+  it.each(REWRITTEN)(
+    "a baseUrl with %s is refused, in a project's file and on the command line",
     async (_what, baseUrl) => {
       const problem = "must not contain spaces, invisible characters or a backslash";
       writeProject(read(baseUrl));

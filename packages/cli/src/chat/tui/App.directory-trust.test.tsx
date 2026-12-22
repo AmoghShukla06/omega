@@ -697,6 +697,29 @@ describe("ChatApp — a models.json provider that waits for an answer", () => {
     expect(flat(ui.lastFrame())).toContain("omega permissions trust-directory trusted");
   });
 
+  it("run reduced does not start the chat again", async () => {
+    const ui = open({ failed: true });
+    await submitLine(ui.stdin, ui.lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider team -> "), { timeout: 4_000 });
+    await sleep(750);
+    ui.stdin.write("\u001b[B");
+    await sleep(50);
+    ui.stdin.write("\r");
+    await vi.waitFor(() => expect(ui.lastFrame() ?? "").not.toMatch(/trust check/i));
+    await sleep(100);
+    expect(flat(ui.lastFrame())).not.toContain("Directory trusted");
+    expect(ui.retryStart).not.toHaveBeenCalled();
+    expect(unconfirmedProjectProviders(ui.ws, ui.env)).toHaveLength(1);
+  });
+
+  it("a switch refused because the provider is not in use ends with the step, not with a retry", async () => {
+    const ui = open();
+    ui.switchModel.mockResolvedValue({ ok: false, reason: "provider openai is not in use: confirm with /trust" } as never);
+    await submitLine(ui.stdin, ui.lastFrame, "/model openai");
+    await vi.waitFor(() => expect(flat(ui.lastFrame())).toContain("provider openai is not in use: confirm with /trust."));
+    expect(flat(ui.lastFrame())).not.toContain("then retry");
+  });
+
   it("does not restart a chat that is running (control)", async () => {
     const ui = open();
     await answer(ui);

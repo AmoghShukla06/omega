@@ -150,7 +150,7 @@ A trusted project's file can add models and providers, hide models and set compa
 | `auth` with a stored `credential` | The provider is not used. A stored key works only from your own file: add the provider without `--project`. |
 | A provider with its own id and its own variable, or none | Used once you confirm it. |
 | A provider with the name of a vendor Omega routes itself, such as `cohere` | Used once you confirm it. Until then `omega run --backend cohere` uses the built-in vendor and says so. |
-| A `baseUrl` with a space, an invisible character or a backslash | The file is refused, with the entry named. The same holds in your own file. |
+| A `baseUrl` with a space, an invisible character or a backslash | The file is refused, with the entry named. `omega providers add` refuses such an address too. One already in your own file still works, and each screen shows the address it is read as. |
 
 Trusting the folder confirms the providers that the question shows as in use, each with its address and the variables it sends. One it shows as not used is not confirmed: if it can be used later, it waits for its own answer. When an address, a variable or a header changes later, or a new provider appears, that provider stays out of use until you run `omega permissions trust-directory trusted` or `/trust` and confirm it; changes to models, labels and compaction do not ask. The question shows the address requests go to, so a host with letters outside ASCII appears in its `xn--` form.
 

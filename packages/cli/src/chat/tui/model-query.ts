@@ -56,7 +56,10 @@ export function resolveTypedModelTarget(
       ? { kind: "switch", vendor: vendor.vendor, modelId: tokens[1]! }
       : { kind: "switch", vendor: vendor.vendor };
   }
-  const waiting = notInUse(head); if (waiting !== undefined) return { kind: "not-in-use", note: `${waiting}.` }; if (tokens.length === 1) {
+  const known = tokens.length === 1 && (options.some((option) => [option.defaultModel, ...vendorModels(option)].some((id) => id.toLowerCase() === headLower)) || activeVendorShorthand(head, options, activeVendor) !== undefined);
+  const waiting = known ? undefined : notInUse(head); // a folder's provider id does not stand in the way of a model name
+  if (waiting !== undefined) return { kind: "not-in-use", note: `${waiting}.` };
+  if (tokens.length === 1) {
     // BUG-015: Accept `<vendor>/<model>` and `<vendor>:<model>` syntax alongside `<vendor> <model>`,
     // matching CLI commands like `omega provider check anthropic/claude-sonnet-5-5`.
     const sepIndex = head.search(/[/:]/u);

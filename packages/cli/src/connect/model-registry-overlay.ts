@@ -328,10 +328,18 @@ export function connectedAddress(baseUrl: string): string {
   }
 }
 
+/**
+ * Why a new address, or one in a project's file, is refused though URL parsing takes it. The person's own file may hold
+ * such an address: it worked before this check, and every screen shows the address it is parsed to.
+ */
+export function baseUrlCharacterProblem(raw: string): string | undefined {
+  return regExpTest(REWRITTEN_URL_CHARACTER, raw.trim())
+    ? "must not contain spaces, invisible characters or a backslash"
+    : undefined;
+}
+
 /** `https://`, or `http://` to a loopback host; no user info. Returns an error text, or undefined when acceptable. */
 export function baseUrlProblem(raw: string): string | undefined {
-  if (regExpTest(REWRITTEN_URL_CHARACTER, raw.trim()))
-    return "must not contain spaces, invisible characters or a backslash";
   let parsed: URL;
   try {
     parsed = new URL(raw);
@@ -945,6 +953,13 @@ export function readOverlayFile(
   const parsed = parseOverlayText(text, format);
   if (!parsed.ok) return { layer, path: file, format, exists: true, errors: [parsed.error] };
   const validation = validateModelRegistryOverlay(parsed.value);
+  const refused = Object.entries(
+    (layer === "project" && validation.ok && validation.doc.providers) || {},
+  ).flatMap(([id, provider]) => {
+    const problem = baseUrlCharacterProblem(provider.baseUrl);
+    return problem !== undefined ? [`providers.${id}.baseUrl: ${problem}`] : [];
+  });
+  if (refused.length > 0) return { layer, path: file, format, exists: true, errors: refused };
   return validation.ok
     ? { layer, path: file, format, exists: true, errors: [], doc: validation.doc }
     : { layer, path: file, format, exists: true, errors: validation.errors };

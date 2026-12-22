@@ -38,6 +38,7 @@ import { isEnvironmentVariableName } from "./environment-variable-name.js";
 import {
   COMPACTION_STRATEGIES,
   REASONING_EFFORTS,
+  baseUrlCharacterProblem,
   baseUrlProblem,
   connectedAddress,
   effectiveCompactionSettings,
@@ -1150,7 +1151,7 @@ async function addProvider(
   const env = io.env ?? process.env;
   const baseUrl = (flagValue(args, "--openai-compatible") ?? "").trim();
   if (baseUrl === "") throw new UsageError(`Usage: ${PROVIDERS_REGISTRY_USAGE.split("\n")[0]}`);
-  const problem = baseUrlProblem(baseUrl);
+  const problem = baseUrlCharacterProblem(baseUrl) ?? baseUrlProblem(baseUrl);
   if (problem !== undefined) throw new UsageError(`--openai-compatible ${problem}.`);
   const host = new URL(baseUrl).hostname;
   const id = (flagValue(args, "--id") || providerIdFromBaseUrl(baseUrl)).toLowerCase();

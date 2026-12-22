@@ -308,7 +308,7 @@ export function forgottenProvidersNote({ ids, saved }: ForgottenProjectProviders
   if (!saved)
     return ` Your answers about its .omega/models.json providers (${ids.join(", ")}) could not be removed: the Omega home could not be written. Run /trust reset again.`;
   return ids.length > 0
-    ? ` Your answers about its .omega/models.json providers were forgotten (${ids.join(", ")}).`
+    ? ` Your answers about its .omega/models.json providers were forgotten (${ids.join(", ")}). A chat that is using one goes on using it until you close it or switch models.`
     : "";
 }
 

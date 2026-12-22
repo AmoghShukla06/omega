@@ -100,6 +100,13 @@ describe("resolveTypedModelTarget — a models.json provider that is not in use"
     expect(resolveTypedModelTarget("team t1", WAITING, models, "anthropic", () => undefined)).toEqual({ kind: "switch", vendor: "team", modelId: "t1" });
   });
 
+  it("does not stand in the way of a model name with the same text", () => {
+    const always = () => why;
+    expect(resolveTypedModelTarget("claude-sonnet-4-6", WAITING, models, "openrouter", always)).toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-4-6" });
+    expect(resolveTypedModelTarget("fable", OPTIONS, models, "anthropic", always)).toMatchObject({ kind: "switch", vendor: "anthropic" });
+    expect(resolveTypedModelTarget("claude-sonnet-4-6 t1", WAITING, models, "openrouter", always)).toEqual({ kind: "not-in-use", note: `${why}.` });
+  });
+
   it("does not stand in the way of a model id another provider lists", () => {
     expect(resolveTypedModelTarget("anthropic/claude-sonnet-4", WAITING, models, "openrouter", notInUse)).toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-4" });
     expect(resolveTypedModelTarget("nope", WAITING, models, "anthropic", notInUse)).toMatchObject({ kind: "picker", note: expect.stringContaining("isn't a known model") });
