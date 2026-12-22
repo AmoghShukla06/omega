@@ -123,6 +123,54 @@ describe("a merge turn's file edits count however they were made", () => {
     60_000,
   );
 
+  describe.each([
+    ["with approvals", []],
+    ["with full access", ["--yolo"]],
+  ] as const)("%s", (_mode, args) => {
+    it.each([
+      [
+        "edits the file and takes the edit back",
+        [editTo("3", "9"), editTo("9", "3")],
+        "-export const add = 9;",
+      ],
+      ["writes the text the file already holds", [writeOf("3")], '"unchanged":true'],
+      [
+        "takes its edit back with a shell command",
+        [
+          editTo("3", "9"),
+          { name: "shell", arguments: { command: "sed -i.bak s/9/3/ math.js && rm math.js.bak" } },
+        ],
+        "exitCode=0",
+      ],
+    ] as const)(
+      "a merge turn that %s leaves it unmerged, and the checkout stays",
+      async (_name, calls, lastAnswer) => {
+        const story = laneStory(() => calls);
+        let kept = false;
+        const receipts = await lineChat(
+          story,
+          [
+            ...MERGE,
+            () => {
+              kept = existsSync(story.provider.checkout);
+            },
+          ],
+          { args },
+        );
+        expect(story.math()).toBe(add("3"));
+        // The calls went through: the file is the same because of what they did.
+        const answers = story.provider.results.find((result) => result.turn === "merge")!.text;
+        expect(answers).toContain(lastAnswer);
+        expect(answers).not.toContain('"ok":false');
+        expect(receipts).toEqual([
+          expect.stringContaining(` · no_changes · 0 file edits · ${NOT_MERGED}`),
+        ]);
+        expect(kept).toBe(true);
+      },
+      60_000,
+    );
+  });
+
   it("still counts edit_file once the checkout is gone, together with what an earlier merge turn wrote", async () => {
     const calls: Call[] = [
       editTo("1", "2"),

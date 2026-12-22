@@ -70,6 +70,7 @@ import {
   removeBackgroundWorktree,
   summarizeBackgroundWorktree
 } from "./background-worktrees.js";
+import { lastingMergeEdits } from "./background-merge-receipt.js";
 import { commitTaskTreeLaneBase, statusPaths, taskTreeLaneAgentId, taskTreeLaneBaseFor } from "./background-worktree-base.js";
 import {
   createWorktreeSweepFsIo,
@@ -1412,7 +1413,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     // What the turn edited does not say what it merged: compare the lane's files with the workspace, or, when its
     // checkout is gone, what was recorded of them.
     const checkoutExists = task.worktree !== undefined && existsSync(task.worktree.path);
-    const written = receiptInput.deltas.map((delta) => delta.path);
+    const deltas = await lastingMergeEdits(input.workspaceRoot, receiptInput.deltas);
+    const written = deltas.map((delta) => delta.path);
     const lane = task.worktree !== undefined && checkoutExists
       ? await compareLaneWithWorkspace({ workspaceRoot: input.workspaceRoot, worktree: task.worktree, written })
       : artifact.worktree === undefined ? undefined : await compareRecordWithWorkspace({
@@ -1423,8 +1425,8 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
         writtenBefore: (artifact.mergeReceipts ?? []).flatMap((receipt) => receipt.edits.map((edit) => edit.path))
       });
     const keepCheckout = checkoutExists && lane?.pending.length !== 0;
-    const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, receiptInput.deltas, lane === undefined || lane.changed.length === 0 ? undefined : {
-      applied: lane.pending.length === 0 || (receiptInput.deltas.length > 0 && (
+    const receiptArtifact = appendBackgroundMergeReceipt(task.artifact ?? artifact, receiptInput.turn, deltas, lane === undefined || lane.changed.length === 0 ? undefined : {
+      applied: lane.pending.length === 0 || (deltas.length > 0 && (
         lane.pending.length < lane.changed.length || lane.edited
       )),
       pending: lane.pending

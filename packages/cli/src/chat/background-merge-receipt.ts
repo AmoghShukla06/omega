@@ -51,6 +51,18 @@ export function createBackgroundMergeEditMiddleware(options: {
   };
 }
 
+/**
+ * The edits that changed their file. A file that holds what it held before the merge turn's first write merged nothing,
+ * whether a tool wrote the same text or a later call took the edit back.
+ */
+export async function lastingMergeEdits(
+  workspaceRoot: string,
+  edits: readonly ChatBackgroundMergeEditDelta[]
+): Promise<readonly ChatBackgroundMergeEditDelta[]> {
+  const now = await Promise.all(edits.map((edit) => readFile(path.resolve(workspaceRoot, edit.path), "utf8").catch(() => null)));
+  return edits.filter((edit, index) => edit.before !== edit.after && edit.before !== now[index]);
+}
+
 export interface ChatBackgroundMergeReceiptRecordInput {
   readonly runtime: Pick<ChatBackgroundRuntime, "recordMergeReceipt"> | undefined;
   readonly merge: ChatPendingBackgroundMerge | undefined;
