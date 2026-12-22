@@ -301,7 +301,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     ...(costBudgetUsd !== undefined ? { costBudgetUsd } : {}),
   });
   const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
-  const watched = watchSocietyModel(model.provider);
+  const toolsFallback = copies.memberCopies === undefined ? withoutRefusedTools(model.provider) : undefined; const watched = watchSocietyModel(toolsFallback?.provider ?? model.provider); // members of a copies run need their tools: a refusal fails the run
   const capped = cap.tokens !== undefined ? withMaxOutputTokens(watched.provider, cap.tokens) : watched.provider;
   const provider = budget?.wrap(capped) ?? capped;
 
@@ -368,7 +368,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
+    terminatedBy: (error !== undefined && !atTimeLimit ? `the run failed: ${error}` : stoppedBy) ?? null, ...(error !== undefined ? { error } : {}), ...(toolsFallback?.refused() === true ? { note: SOCIETY_RUN_NO_TOOLS_NOTE } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -609,7 +609,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     `  Roles       : ${report.roles.length > 0 ? cutForDisplay(report.roles.join(report.route === "elastic" ? "; " : ", "), 300) : "none"}`,
     `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`, ...(report.plan !== undefined ? [`  Plan        : ${societyRunPlanLine(report.plan)}`] : []),
     ...(report.inFlightAtStop !== undefined && report.inFlightAtStop.calls > 0 ? [inFlightLine(report.inFlightAtStop)] : []),
-    ...verificationLines,
+    ...verificationLines, ...(report.note !== undefined ? [`  Note        : ${report.note}`] : []),
     `  Terminated  : ${terminatedText}`,
     "",
     "Result:",
@@ -1012,8 +1012,11 @@ export function societyTreeSandboxKind(sandboxMode: SocietyRunSandboxMode, env: 
 export interface SocietyRunReport {
   /** When no member finished because the model calls failed: what failed and the fix, in one line. */
   readonly error?: string;
+  /** When the model takes no tools: that the members worked without reading the workspace. */
+  readonly note?: string;
 }
 
 import { societyModelFailureText, watchSocietyModel } from "./society/run-failure.js";
 
 import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
+import { SOCIETY_RUN_NO_TOOLS_NOTE, withoutRefusedTools } from "./society/tools-refused.js";

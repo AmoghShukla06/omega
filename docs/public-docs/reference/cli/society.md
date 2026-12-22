@@ -30,7 +30,7 @@ Runs one society on the goal and prints its members with their roles, the result
 | `elastic` | `omega chat`'s elastic turn: one call splits the goal into independent parts, one member works on each, and one call joins their answers. The split gives each independent part the goal names (a file, a directory, an area, a listed item) its own member, up to `--max-agents`. Members read and search the workspace with the read-only tools `omega chat` gives its elastic members, and change nothing. | 120 s for the whole run |
 | `tree` | The society tree with `omega chat`'s execution verifier: no roles call and no merge call; execution depends on the language, host and opt-in described below. | 180 s for the whole tree, within the tree's step and per-subtask limits |
 
-On `fixed` and `tree`, members read and search the current directory with read-only file tools (`file_list`, `file_read`, `grep` and `find_files`), under `omega chat`'s path rules. They cannot change a file or run a command there without [`--member-copies`](#member-copies).
+On `fixed` and `tree`, members read and search the current directory with read-only file tools (`file_list`, `file_read`, `grep` and `find_files`), under `omega chat`'s path rules. They cannot change a file or run a command there without [`--member-copies`](#member-copies). When the model refuses tools, as some local models do, the members of any route work without them and cannot read the directory: the report's `note` says so. A `--member-copies` run needs a model that takes tools.
 
 `--max-seconds <n>` sets the whole run's time limit to `n` seconds on any route. On `fixed` and `tree`, a call still running when the society tree's result is final is stopped, so the run does not wait for it.
 
