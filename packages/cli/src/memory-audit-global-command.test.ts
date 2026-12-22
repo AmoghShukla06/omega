@@ -60,7 +60,8 @@ describe("omega memory audit-global: arguments", () => {
       ["--store", file],
       ["--store", file, "--tenancy", "single-org"],
       ["--store", file, "--store", `${file}.other`, "--tenancy", "multi-tenant"],
-      ["--store", file, "--tenancy", "multi-tenant", "--tenancy", "single-org"]
+      ["--store", file, "--tenancy", "multi-tenant", "--tenancy", "single-org"],
+      ["--store", file, "--tenancy=multi-tenant", "--tenancy", "single-org"]
     ]) {
       await expect(audit(args), args.join(" ")).rejects.toThrow(/omega memory audit-global/);
     }
