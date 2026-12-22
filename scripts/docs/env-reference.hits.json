@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5090,
+    "filesScanned": 5092,
     "variables": 651,
     "documented": 521,
     "undocumented": 130,
@@ -585,7 +585,7 @@
       ],
       "reads": [
         "packages/cli/src/auth/cli-commands.ts:353",
-        "packages/cli/src/chat/model-surface.ts:362",
+        "packages/cli/src/chat/model-surface.ts:360",
         "packages/cli/src/gateway-cli-commands.ts:83",
         "packages/core/src/builder.ts:315",
         "packages/core/src/one-key-gateway.ts:611",
@@ -595,7 +595,7 @@
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:421",
-        "packages/cli/src/chat/managed-settings.ts:853",
+        "packages/cli/src/chat/managed-settings.ts:855",
         "packages/cli/src/mcp-command.ts:267",
         "packages/cli/src/startup-fast-path.ts:43",
         "packages/cli/src/startup-fast-path.ts:461",
@@ -699,7 +699,7 @@
         "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:80",
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/chat/claude-code-backend.ts:55",
-        "packages/cli/src/chat/managed-settings.ts:857",
+        "packages/cli/src/chat/managed-settings.ts:859",
         "packages/cli/src/cli-main.ts:7960",
         "packages/cli/src/code-worker-provider-setup.ts:183",
         "packages/cli/src/connect/vendor-metadata.ts:35",
@@ -1777,14 +1777,14 @@
         "packages/cli/src/chat/auth-actions.ts:105",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:286",
-        "packages/cli/src/memory-multimodal.ts:125",
+        "packages/cli/src/memory-multimodal.ts:136",
         "packages/cli/src/model-resolver.ts:87",
         "packages/core/src/builder.ts:312"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/auth/oauth.ts:89",
-        "packages/cli/src/chat/managed-settings.ts:860",
+        "packages/cli/src/chat/managed-settings.ts:862",
         "packages/cli/src/connect/vendor-metadata.ts:61",
         "packages/core/src/model-registry/builtin-providers.ts:42",
         "packages/core/src/models.ts:7034",
@@ -1820,13 +1820,13 @@
         "packages/cli/src/chat/auth-actions.ts:109",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:287",
-        "packages/cli/src/memory-multimodal.ts:125",
+        "packages/cli/src/memory-multimodal.ts:136",
         "packages/cli/src/model-resolver.ts:87",
         "packages/core/src/builder.ts:312"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
-        "packages/cli/src/chat/managed-settings.ts:861",
+        "packages/cli/src/chat/managed-settings.ts:863",
         "packages/core/src/models.ts:7034",
         "packages/core/src/models.ts:7035"
       ],
@@ -1968,7 +1968,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:68",
-        "packages/cli/src/chat/managed-settings.ts:862",
+        "packages/cli/src/chat/managed-settings.ts:864",
         "packages/cli/src/connect/vendor-metadata.ts:70",
         "packages/core/src/model-registry/builtin-providers.ts:63",
         "packages/core/src/models.ts:7036"
@@ -2971,7 +2971,7 @@
       "named": [
         "packages/cli/src/chat-command.ts:993",
         "packages/cli/src/chat-command.ts:3291",
-        "packages/cli/src/chat/managed-settings.ts:855",
+        "packages/cli/src/chat/managed-settings.ts:857",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
       "literals": []
@@ -4506,7 +4506,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:919",
-        "packages/cli/src/chat/model-surface.ts:363",
+        "packages/cli/src/chat/model-surface.ts:361",
         "packages/cli/src/gateway-cli-commands.ts:83"
       ],
       "named": [
@@ -4659,7 +4659,7 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:186",
-        "packages/cli/src/chat/managed-settings.ts:870",
+        "packages/cli/src/chat/managed-settings.ts:872",
         "packages/cli/src/chat/permission-profiles.ts:76",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:243",
@@ -5016,8 +5016,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/managed-settings.ts:274",
-        "packages/cli/src/chat/managed-settings.ts:764"
+        "packages/cli/src/chat/managed-settings.ts:276",
+        "packages/cli/src/chat/managed-settings.ts:766"
       ],
       "literals": []
     },
@@ -5029,9 +5029,9 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/managed-settings.ts:30",
-        "packages/cli/src/chat/managed-settings.ts:269",
-        "packages/cli/src/chat/managed-settings.ts:759"
+        "packages/cli/src/chat/managed-settings.ts:32",
+        "packages/cli/src/chat/managed-settings.ts:271",
+        "packages/cli/src/chat/managed-settings.ts:761"
       ],
       "literals": []
     },
@@ -5257,7 +5257,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:846",
         "packages/cli/src/chat/gateway-billed-cost.ts:474",
-        "packages/cli/src/chat/model-surface.ts:364",
+        "packages/cli/src/chat/model-surface.ts:362",
         "packages/cli/src/cli-main.ts:7931",
         "packages/cli/src/cli-main.ts:7964",
         "packages/cli/src/model-command.ts:979",
@@ -5360,7 +5360,7 @@
         "packages/agent-harness/src/agent/provider.ts:200",
         "packages/agent-harness/src/agent/provider.ts:256",
         "packages/agent-harness/src/agent/provider.ts:291",
-        "packages/cli/src/backend-provider.ts:87",
+        "packages/cli/src/backend-provider.ts:89",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:582",
         "packages/cli/src/cli-main.ts:11993",
@@ -8892,7 +8892,7 @@
         "packages/agent-harness/src/agent/provider.ts:65",
         "packages/agent-server/src/deploy/project-check.ts:177",
         "packages/cli/src/auth/oauth.ts:62",
-        "packages/cli/src/chat/managed-settings.ts:858",
+        "packages/cli/src/chat/managed-settings.ts:860",
         "packages/cli/src/code-worker-provider-setup.ts:213",
         "packages/cli/src/connect/vendor-metadata.ts:44",
         "packages/cli/src/connect/vendor-metadata.ts:52",
@@ -8966,13 +8966,13 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:915",
-        "packages/cli/src/memory-multimodal.ts:132",
+        "packages/cli/src/memory-multimodal.ts:144",
         "packages/core/src/builder.ts:313"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:69",
         "packages/cli/src/auth/oauth.ts:118",
-        "packages/cli/src/chat/managed-settings.ts:859",
+        "packages/cli/src/chat/managed-settings.ts:861",
         "packages/cli/src/connect/vendor-metadata.ts:78",
         "packages/core/src/model-registry/builtin-providers.ts:72",
         "packages/core/src/models.ts:7037",
@@ -10015,7 +10015,7 @@
       "reads": [],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:70",
-        "packages/cli/src/chat/managed-settings.ts:863",
+        "packages/cli/src/chat/managed-settings.ts:865",
         "packages/cli/src/connect/vendor-metadata.ts:94",
         "packages/core/src/model-registry/builtin-providers.ts:92",
         "packages/core/src/models.ts:7038",
