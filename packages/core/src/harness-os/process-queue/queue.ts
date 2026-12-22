@@ -27,11 +27,11 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "../runtime/jsonl-log-lock.js";
-import { appendJsonlSync, readJsonlSync } from "../runtime/persistence.js";
+import { appendJsonlSync, parseJsonl } from "../runtime/persistence.js";
 import { WorkQueueError, WorkQueueLeaseExpiredError, WorkQueueStaleLeaseError, WorkQueueUnknownLeaseError } from "./errors.js";
 import { OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent, type WorkQueueEvent, type WorkQueueEventType } from "./events.js";
 import { createTenantLeaseWindow } from "./lease-window.js";
@@ -219,11 +219,11 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
           try {
             parsedRecords.push(JSON.parse(trimmed));
           } catch {
-            // Fall back to canonical readJsonlSync on unexpected tail corruption.
-            const full = readJsonlSync<unknown>(pathStr);
+            // Fall back to a whole read, which skips a line that does not parse.
+            const full = readWholeLog(pathStr);
             ingest(full.records);
-            lastFileOffset = size;
-            lastFileIno = st.ino;
+            lastFileOffset = full.offset;
+            lastFileIno = full.ino;
             return;
           }
         }
@@ -234,10 +234,10 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
         closeSync(fd);
       }
     }
-    const full = readJsonlSync<unknown>(pathStr);
+    const full = readWholeLog(pathStr);
     ingest(full.records);
-    lastFileOffset = full.skipped > 0 ? Math.max(0, size - 1) : size;
-    lastFileIno = st.ino;
+    lastFileOffset = full.offset;
+    lastFileIno = full.ino;
   }
   /** Catch up with other writers: only the events after the last one this queue applied. */
   function refresh(): void {
@@ -247,7 +247,7 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
   if (eventStore !== undefined) {
     ingest(eventStore.load());
   } else if (filePath !== undefined) {
-    const loaded = readJsonlSync<unknown>(filePath);
+    const loaded = readWholeLog(filePath);
     for (const [index, record] of loaded.records.entries()) {
       if (!isWorkQueueEvent(record)) {
         throw new WorkQueueError("corrupt_event_log", `Work-queue event log ${filePath} has a non-event record at line index ${index}; refusing to boot on a corrupt or foreign file.`, { filePath, index });
@@ -256,13 +256,13 @@ export function createWorkQueue(options: WorkQueueOptions = {}): WorkQueue {
       events.push(record);
       nextSeq = Math.max(nextSeq, record.seq + 1);
     }
-    try {
-      const st = statSync(filePath, { bigint: true });
-      lastFileIno = st.ino;
-      lastFileOffset = loaded.skipped > 0 ? Math.max(0, Number(st.size) - 1) : Number(st.size);
-    } catch {
-      lastFileOffset = 0;
-    }
+    // This read holds no lock (a held one must not delay an open, and a read-only folder has no room for
+    // one), so another process can append while it runs. The position is where the bytes read above end,
+    // never the size a later stat reports: the first refresh then starts at the first event this read did
+    // not see. A position past that event skips it for good, and this queue adds or leases the same job
+    // a second time.
+    lastFileOffset = loaded.offset;
+    lastFileIno = loaded.ino;
   }
 
   /**
@@ -816,3 +816,28 @@ import { ownField } from "../../own-fields.js";
 // store acme's submission untenanted (so another caller's submission of the same key dedupes onto acme's payload) or
 // scope a list or lease to every tenant.
 import { restrictingField } from "../../declared-field.js";
+
+/**
+ * Read the whole log through one descriptor. `offset` is the end of the last newline-terminated line of the bytes read
+ * and `ino` the file they came from, so an incremental read that starts there misses nothing. A last line without its
+ * newline (another process is still writing it, or stopped halfway) is read again from its start; one that parsed is
+ * dropped then by its `seq`. A log that does not exist yet is an empty one.
+ */
+function readWholeLog(filePath: string): { readonly records: readonly unknown[]; readonly offset: number; readonly ino: bigint | undefined } {
+  const missing = { records: [], offset: 0, ino: undefined };
+  if (!existsSync(filePath)) return missing;
+  let fd: number;
+  try {
+    fd = openSync(filePath, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return missing;
+    throw error;
+  }
+  try {
+    const { ino } = fstatSync(fd, { bigint: true });
+    const bytes = readFileSync(fd);
+    return { records: parseJsonl<unknown>(bytes.toString("utf8")).records, offset: bytes.lastIndexOf(0x0a) + 1, ino };
+  } finally {
+    closeSync(fd);
+  }
+}
