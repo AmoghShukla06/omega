@@ -629,7 +629,14 @@ describe("consent cards on a slow screen", () => {
     ["no resize", [], 1],
     ["a narrower terminal", [[80, 34]], 0],
     ["a shorter terminal", [[100, 22]], 0],
-    ["a narrower terminal and back", [[80, 34], [100, 34]], 0],
+    [
+      "a narrower terminal and back",
+      [
+        [80, 34],
+        [100, 34],
+      ],
+      0,
+    ],
   ])("a key right after %s, before the card is drawn at that size", async (_, sizes, grants) => {
     const screen = slowScreen();
     const decided = vi.fn();
@@ -651,6 +658,31 @@ describe("consent cards on a slow screen", () => {
     screen.type("1");
     await screen.press("");
     expect(decided).not.toHaveBeenCalled();
+  });
+  it("an open card is written again within a second when something else draws over it", async () => {
+    const stdout = new ScreenStdout(100, 34);
+    const instance = mount(
+      <Frame>
+        <Text> </Text>
+      </Frame>,
+      stdout,
+    );
+    instance.rerender(approval("open", vi.fn()));
+    const rows = (): string[] => {
+      const { active } = stdout.terminal.buffer;
+      return Array.from({ length: 34 }, (_, y) =>
+        active.getLine(active.baseY + y)!.translateToString(),
+      );
+    };
+    const command = (): number => rows().findIndex((line) => line.includes("touch /tmp/open"));
+    await vi.waitFor(() => expect(command()).toBeGreaterThan(0), patient);
+    const at = command();
+    const drawn = rows()[at];
+    stdout.terminal.write(`${ESC}[${at + 1};3Hstray output from another program`);
+    await vi.waitFor(() => expect(rows()[at]).toContain("stray output"), { interval: 5 });
+    stdout.take();
+    await vi.waitFor(() => expect(rows()[at]).toBe(drawn), { timeout: 5_000 });
+    expect(stdout.written).not.toContain(CLEAR); // no blank screen in between
   });
   it.each([
     ["ignores its remember key until it has been on the terminal for 600 ms", -1],
