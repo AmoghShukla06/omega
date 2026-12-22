@@ -158,8 +158,8 @@ export function formatMigrationPreview(plan: MigrationPlan, options?: { readonly
   if (plan.mcpServers.some((srv) => srv.secretPlaceholders !== undefined)) {
     lines.push(
       "",
-      "  Credentials found in MCP servers are not copied. Replace each ${NAME} listed above in .omega/mcp.json with its value",
-      "  from the source file before you use the server: Omega does not fill it in from an environment variable."
+      "  Replace each ${NAME} listed above in .omega/mcp.json with its value before you use the server: Omega does not fill it in",
+      "  from an environment variable. A credential that was not copied is still in the source file."
     );
   }
 

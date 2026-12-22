@@ -258,10 +258,23 @@ describe("omega migrate keeps credentials out of what it prints and writes", () 
       plain: { command: "/usr/local/bin/My Server/run", args },
       web: { url: "https://mcp.test:8443/v1/mcp?team=7" },
     });
-    expect(await migrate("detect")).not.toContain("by hand");
+    // Only the names that were in the source already; the server gets those as they are written, too.
+    expect(await migrate("detect")).toMatch(
+      /replace by hand: \$\{API_KEY\}, \$\{AUTH_HEADER\} \((?![\s\S]*replace by hand)/u,
+    );
     await migrate("apply");
     expect(written().plain).toMatchObject({ command: "/usr/local/bin/My Server/run", args });
     expect(written().web!.url).toBe("https://mcp.test:8443/v1/mcp?team=7");
+  });
+
+  it("lists a name that was in the source, but not one that a shell fills in", async () => {
+    servers({
+      web: { url: "https://mcp.test/${TEAM}/mcp?key=${env:KEY}" },
+      line: { command: "sh", args: ["-c", 'srv --token "${TOKEN}" $HOME'] },
+      none: { command: "npx", args: ["srv"], env: { REGION: "eu" } },
+    });
+    const lines = (await migrate("detect")).split("\n").filter((line) => line.includes("by hand:"));
+    expect(lines).toEqual([expect.stringContaining("replace by hand: ${TEAM}, ${env:KEY} (")]);
   });
 
   it("keeps a command that is a shell line whole", async () => {
