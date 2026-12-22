@@ -275,6 +275,7 @@
     ],
     "OMEGA_MODEL_REFUSAL": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:128",
+      "packages/cli/src/society/member-output-check.ts:180",
       "packages/core/src/model-refusal.ts:6"
     ],
     "OMEGA_MODEL_REQUEST_TOO_LARGE": [
