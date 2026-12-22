@@ -225,7 +225,7 @@ Two kinds of approval outlive one card. `/approve <prefix>`, or "for this sessio
 
 <details><summary>Source</summary>
 
-Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:825-839`, `:878-891` and `:1168-1205`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2542-2572`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2886-2894`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1281-1300`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:8-25`.
+Session prefixes and saved rules, and why a `shell` line never consults them: `packages/cli/src/chat/approval-gate.ts:825-839`, `:878-891` and `:1168-1205`; a non-shell tool's exact-call session answer and saved rule: `packages/cli/src/chat/approval-gate.ts:2542-2572`, keyed by tool and arguments at `packages/cli/src/chat/approval-gate.ts:2886-2894`; a web-fetch `session` answer allows the host: `packages/cli/src/chat/approval-gate.ts:1281-1300`. The rule store, its key and its fail-closed checks: `packages/cli/src/chat/approval-rules.ts:9-26`.
 
 </details>
 
@@ -349,7 +349,7 @@ The scripted model's plan and the checks on what it was sent are in `examples/do
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:72-94`, `:744-762`, `:456-485` and `:2345-2347`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1300-1323`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:624-629`, `packages/cli/src/chat/approval-gate.ts:820`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1118-1126`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:72-94`, `:744-762`, `:456-485` and `:2345-2347`. Line mode builds its gate with no orchestration request (`packages/cli/src/chat-command.ts:1300-1323`), which a task-tree call needs to skip its question (`packages/cli/src/chat/approval-gate.ts:624-629`, `packages/cli/src/chat/approval-gate.ts:820`). Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1118-1126`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny, its unit, default and markers: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-181`.
 
 </details>
 

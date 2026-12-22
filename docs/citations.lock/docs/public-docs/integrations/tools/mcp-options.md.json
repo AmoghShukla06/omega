@@ -90,7 +90,7 @@
       "packages/core/src/mcp.ts:436-443": [{ "text": "export interface McpToolBridgePlanOptions extends ImportMcpToolsOptions {", "sha": "acace723b056" }],
       "packages/core/src/mcp.ts:4365-4384": [{ "text": "if (outage === undefined) return true;", "sha": "85222382de09" }],
       "packages/core/src/mcp.ts:4386-4414": [{ "text": "return true;", "sha": "08ddd3d9b118" }],
-      "packages/core/src/mcp.ts:4429-4441": [{ "text": "readOnly,", "sha": "fee921c7d124" }],
+      "packages/core/src/mcp.ts:4429-4441": [{ "text": "readOnly,", "sha": "7b3462357ae1" }],
       "packages/core/src/mcp.ts:4448-4469": [{ "text": "provenance: {", "sha": "4068a260b173" }],
       "packages/core/src/mcp.ts:4508-4572": [{ "text": "};", "sha": "b63e733ae6a4" }],
       "packages/core/src/mcp.ts:4579-4627": [{ "text": "tool: McpToolBridgePlanItem,", "sha": "0a21390c063e" }],
