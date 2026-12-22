@@ -31,7 +31,7 @@ import { safeTuiDetailText } from "./tui/error-safety.js";
 import { isTestFilePath, workspaceMutation } from "./tui/red-green-mutation.js";
 import type { RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { testFileFindings } from "./turn-test-files.js";
-import { checkWasDeclined, readVerificationSignal } from "./verification-signal.js";
+import { checkWasDeclined, lastUnknownCommand, readVerificationSignal } from "./verification-signal.js";
 
 export type VerifyTreeMode = ChatVerifyMode;
 
@@ -972,12 +972,17 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
       });
     } else if (signal.state !== "passed") {
       const inconclusive = signal.state === "inconclusive";
+      // "npm run ci" may well have run the tests: only say that nothing ran when nothing else did.
+      const unknown = lastUnknownCommand(afterLastEdit);
+      const noCheck = unknown === undefined
+        ? "no test, lint or typecheck ran after the last change"
+        : `Omega does not know whether a command that ran after the last change (${safeTuiDetailText(unknown)}) was a test, lint or typecheck`;
       const notice = inconclusive
         ? `the last check (${safeTuiDetailText(signal.command ?? "test/lint")}) ${signal.countsFailure === true ? "exited 0, but its output counts a failed test" : signal.lineFailed === true ? "was part of a command line that exited with an error" : "did not show a passing result"}`
         : checkWasDeclined(afterLastEdit)
-          ? "a command was declined, and no test, lint or typecheck ran after the last change"
+          ? `a command was declined, and ${noCheck}`
           : CLAIMS_CHECK_PASSED_RE.test(input.assistantText ?? "")
-            ? "no test, lint or typecheck ran after the last change"
+            ? noCheck
             : undefined;
       checks.push({
         id: "fast:test-signal",
@@ -985,7 +990,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
         passed: false,
         detail: inconclusive
           ? `${signal.countsFailure === true ? "exited 0 but counts a failure" : "showed no result"}: ${signal.command}`
-          : "no test/lint/typecheck command observed after last code edit",
+          : unknown === undefined ? "no test/lint/typecheck command observed after last code edit" : `not known as a test/lint/typecheck: ${unknown}`,
         durationMs: 0
       });
       findings.push({

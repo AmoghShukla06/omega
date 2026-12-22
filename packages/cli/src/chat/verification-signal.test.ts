@@ -257,6 +257,60 @@ describe("what counts as a passing check after the last edit", () => {
     }
   });
 
+  it("knows a check behind options, a build tool or an environment runner", async () => {
+    for (const command of [
+      "npm --prefix . test",
+      "npm --prefix=web run test:unit",
+      "npm --prefix web --silent run lint",
+      "npm -w @acme/a test",
+      "npm run -s test",
+      "npm run --workspace @acme/a type-check",
+      "pnpm --filter test-utils test",
+      "yarn workspace @acme/a test",
+      "npx turbo run test",
+      "make -C api test",
+      "make -j4 build lint",
+      "make DEBUG=1 test",
+      "./gradlew clean :app:test",
+      "mvn -q -pl core test",
+      "tox",
+      "tox -e py312",
+      "nox -s tests",
+    ]) {
+      expect([command, await verdictAfterEdit(shell(command, 0, "done"))]).toEqual([
+        command,
+        "pass",
+      ]);
+      expect([command, await verdictAfterEdit(shell(command, 1, "done"))]).toEqual([command, FAIL]);
+    }
+  });
+
+  it("does not count a build tool that only plans the check, or an install that names one", async () => {
+    for (const command of [
+      "make -n test",
+      "make -C api -n test",
+      "make test -n",
+      "make -C test build",
+      "gradle build -x test",
+      "mvn -DskipTests -f pom.xml test",
+      "tox -l",
+      "uv tool install tox",
+      "npm --prefix web install -D vitest",
+      "pnpm --filter web add -D jest",
+    ]) {
+      expect([command, await verdictAfterEdit(shell(command, 0, "done"))]).toEqual([command, WARN]);
+    }
+  });
+
+  it("does not let a passing lint environment clear a failed test", async () => {
+    for (const command of ["tox -e lint", "make -C tests lint", "npm --prefix tests run lint"]) {
+      expect([
+        command,
+        await verdictAfterEdit(shell("pytest -q", 1, "1 failed"), shell(command, 0, "done")),
+      ]).toEqual([command, FAIL]);
+    }
+  });
+
   it("does not take a check started in the background as passed", async () => {
     const started: ToolResult = {
       id: "b",
@@ -305,6 +359,43 @@ describe("which warnings everyone sees", () => {
     );
     expect(await notices("Done.", shell("pytest -q || true", 0, NO_TESTS))).toEqual([
       "Couldn't verify this answer: the last check (pytest -q || true) did not show a passing result (/verify status shows the checks).",
+    ]);
+  });
+
+  it("does not say that no check ran when a command it does not know did", async () => {
+    const line = (what: string): string =>
+      `Couldn't verify this answer: ${what} (/verify status shows the checks).`;
+    const unknown = (command: string): string =>
+      `Omega does not know whether a command that ran after the last change (${command}) was a test, lint or typecheck`;
+    for (const command of [
+      "just ci",
+      "npm run verify",
+      "python3 run_checks.py",
+      "bash -c './ci.sh'",
+    ]) {
+      expect([
+        command,
+        await notices("Fixed. All tests pass.", shell(command), shell("cat cart.py; git status")),
+      ]).toEqual([command, [line(unknown(command))]]);
+    }
+    for (const command of ["cat cart.py", "pytest --version", "git diff && echo 'all good'"]) {
+      expect([command, await notices("Fixed. All tests pass.", shell(command))]).toEqual([
+        command,
+        [line("no test, lint or typecheck ran after the last change")],
+      ]);
+    }
+    const declined: ToolResult = {
+      id: "d",
+      name: "shell",
+      ok: false,
+      content: { error: "declined by the user" },
+      metadata: { approval: { required: true, approved: false } },
+    };
+    expect(await notices("Done.", declined)).toEqual([
+      line("a command was declined, and no test, lint or typecheck ran after the last change"),
+    ]);
+    expect(await notices("Done.", shell("just ci"), declined)).toEqual([
+      line(`a command was declined, and ${unknown("just ci")}`),
     ]);
   });
 

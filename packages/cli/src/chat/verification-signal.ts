@@ -12,6 +12,7 @@ import type { ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { LAUNCHER_ERROR, NOTHING_RAN } from "./tui/red-green-evidence.js";
 import {
+  DEDICATED_TEST_TOOL,
   isTestCommandPiece,
   NON_EXECUTING_FLAG,
   RED_GREEN_TEST_TOOL,
@@ -54,15 +55,36 @@ interface CheckRun {
   readonly lineFailed: boolean;
 }
 
+/** A package.json script that is a check by its name: `test`, `test:unit`, `lint`, `type-check`. */
+const CHECK_SCRIPT = String.raw`(?:(?:test|lint)(?:[:-][\w:-]+)?|(?:type-?check|check|build)(?::[\w:-]+)?|check-types)`;
+/** Options of a package manager, each with its value when it takes one: `--prefix web`, `-s`, `-w=@acme/a`. */
+const MANAGER_OPTIONS = String.raw`(?:\s+-\S+(?:\s+(?!-|(?:t|run|run-script|workspace|${CHECK_SCRIPT})(?:\s|$))\S+)?)*`;
+const RUN = String.raw`(?:run|run-script)${MANAGER_OPTIONS}\s+`;
+/** Targets and options before the one that is a check: `make -C api test`, `./gradlew clean :app:test`. */
+const BUILD_TOOL = String.raw`(?:g?make|mvnw?|gradlew?)(?:\s+(?:-[CfIoWxp]\s+\S+|(?!-[CfIoWxp]\s)\S+))*\s+(?:\S*:)?(?:test|check|lint|type-?check)`;
 /** A check tool named as a whole word (`npx vitest`, `uv run mypy`), not part of a file name (`jest.config.js`). */
-const CHECK_COMMAND =
-  /(?:^|[\s/])(?:vitest|jest|mocha|pytest|unittest|playwright\s+test|(?:node|bun|deno)(?:\s+--?[\w-]+(?:=\S+)?)*\s+(?:--)?test|cargo\s+(?:test|nextest|check|clippy)|go\s+(?:test|vet)|npm\s+(?:t|test|run\s+(?:test|lint|typecheck|check|build)(?::[\w:-]+)?)|(?:pnpm|yarn|bun)(?:\s+-\S+(?:\s+(?!run\b|test\b)\S+)?)*\s+(?:run\s+)?(?:test|lint|typecheck|check|build)(?::[\w:-]+)?|tsc|eslint|ruff|mypy|pyright|flake8|(?:make|dotnet|mvn|gradle|\.\/gradlew|\.\/mvnw|swift|mix)\s+(?:test|check)|ctest|rspec|phpunit)(?=\s|$)/iu;
+const CHECK_COMMAND = new RegExp(
+  String.raw`(?:^|[\s/])(?:vitest|jest|mocha|pytest|unittest|tox|nox|playwright\s+test|(?:node|bun|deno)(?:\s+--?[\w-]+(?:=\S+)?)*\s+(?:--)?test|cargo\s+(?:test|nextest|check|clippy)|go\s+(?:test|vet)|npm${MANAGER_OPTIONS}\s+(?:t|test|${RUN}${CHECK_SCRIPT})|(?:pnpm|yarn|bun)${MANAGER_OPTIONS}(?:\s+workspace\s+\S+)?\s+(?:${RUN})?${CHECK_SCRIPT}|(?:turbo|nx)(?:\s+run)?\s+${CHECK_SCRIPT}|tsc|eslint|ruff|mypy|pyright|flake8|${BUILD_TOOL}|(?:dotnet|swift|mix)\s+(?:test|check)|ctest|rspec|phpunit)(?=\s|$)`,
+  "iu",
+);
+/** The last word of a {@link CHECK_COMMAND} match that runs tests, not a lint, type check or build. */
+const TEST_WORD =
+  /^(?!(?:lint|check|type-?check|build)\b)(?:\S*(?:test|jest|mocha|rspec|phpunit)\S*|t|tox|nox)$/iu;
+/** `tox -e lint`, `nox -s mypy`: the environment is not a test run. */
+const LINT_ENVIRONMENT =
+  /(?:^|[\s/])(?:tox|nox)\s.*\b(?:lint|types?|typing|mypy|ruff|flake8|format|style|docs?)\b/iu;
+/** A build tool told to print, plan or skip the check instead of running it: `make -n test`, `mvn -DskipTests`. */
+const PLANS_ONLY =
+  /(?:^|[\s/])(?:g?make\s(?:.*\s)?(?:-[a-z]*[nqt][a-z]*|--(?:just-print|recon|question|touch))|gradlew?\s(?:.*\s)?-m|mvnw?\s(?:.*\s)?-D(?:skipTests|maven\.test\.skip)(?:=true)?|tox\s(?:.*\s)?(?:-l|-a|--listenvs(?:-all)?|--notest|--showconfig|list|config|devenv)|nox\s(?:.*\s)?-l)(?=\s|$)/iu;
 /** Commands that read, print, install or move things: a check tool in their arguments is not run by them. */
 const NOT_A_CHECK_HEAD =
-  /^(?:cat|less|more|head|tail|wc|ls|tree|echo|printf|grep|egrep|fgrep|rg|ag|ack|find|fd|which|type|command|man|git|gh|cp|mv|rm|mkdir|touch|ln|chmod|sed|awk|cut|sort|uniq|diff|jq|tee|export|cd|pushd|test|\[|curl|wget|apt|apt-get|brew|pip\d*|pipx|python\d*\s+-m\s+pip|(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|remove|rm|uninstall|update|up|ls|list|view|info|why)|(?:uv|poetry)\s+(?:add|remove|sync|lock|pip|install))(?=\s|$)/iu;
+  /^(?:cat|less|more|head|tail|wc|ls|tree|echo|printf|grep|egrep|fgrep|rg|ag|ack|find|fd|which|type|command|man|git|gh|cp|mv|rm|mkdir|touch|ln|chmod|sed|awk|cut|sort|uniq|diff|jq|tee|export|cd|pushd|test|\[|curl|wget|apt|apt-get|brew|pip\d*|pipx|python\d*\s+-m\s+pip|(?:npm|pnpm|yarn|bun)(?:\s+-\S+(?:\s+(?!-)\S+)?)*\s+(?:i|ci|install|add|remove|rm|uninstall|update|up|ls|list|view|info|why)|(?:uv|poetry)\s+(?:tool\s+)?(?:add|remove|sync|lock|pip|install))(?=\s|$)/iu;
 /** An interpreter or a path running a script in a test folder: `node test/run.js`, `./tests/run.sh`. */
 const TEST_FOLDER_SCRIPT =
   /^(?:(?:python\d*(?:\.\d+)?|node|bun|deno\s+run|tsx|ts-node|ruby|php|bash|sh|zsh)(?:\s+-{1,2}[\w-]+)*\s+)?(?:\.\/)?(?:[\w.-]+\/)*(?:tests?|__tests__|specs?|e2e)\/(?:[\w.-]+\/)*[\w-]+\.(?:py|[cm]?[jt]s|rb|php|sh)(?=\s|$)/iu;
+/** Shell words that run nothing of their own, so they cannot have been a check. */
+const SHELL_WORD =
+  /^(?:true|false|:|exit|set|unset|wait|sleep|pwd|date|env|source|\.|if|then|else|elif|fi|for|while|do|done|case|esac|\{|\}|\w+=\S*)(?=\s|$)/u;
 const NESTED_SHELL = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh$/u;
 
 /** A check's summary that counts a failure, whichever runner wrote it. */
@@ -109,6 +131,7 @@ function flattenPieces(command: string, depth = 0): ShellPiece[] {
 /** Is this one simple command a check that really runs, and is it a test run? */
 function checkPiece(text: string): { readonly isTest: boolean } | undefined {
   const { rest } = splitEnvPrefix(text);
+  if (PLANS_ONLY.test(shellSkeleton(rest).replace(/\s+/gu, " "))) return undefined;
   if (isTestCommandPiece(rest)) return { isTest: true };
   if (NOT_A_CHECK_HEAD.test(rest)) return undefined;
   const words = shellWords(rest);
@@ -126,7 +149,24 @@ function checkPiece(text: string): { readonly isTest: boolean } | undefined {
   if (TEST_FOLDER_SCRIPT.test(rest)) return { isTest: true };
   const check = CHECK_COMMAND.exec(shellSkeleton(rest))?.[0];
   if (check === undefined) return undefined;
-  return { isTest: /test|jest|mocha|rspec|phpunit|npm\s+t$/iu.test(check) };
+  const word =
+    check
+      .trim()
+      .split(/[\s/]+/u)
+      .at(-1) ?? "";
+  return { isTest: TEST_WORD.test(word) && !LINT_ENVIRONMENT.test(rest) };
+}
+
+/** A command this reading does not know: it may have been a check under another name (`just ci`, `python run_checks.py`). */
+function isUnknownPiece(text: string): boolean {
+  const rest = splitEnvPrefix(text).rest.replace(/^(?:(?:if|then|else|do|while|!)\s+)+/u, "");
+  return (
+    rest.length > 0 &&
+    checkPiece(rest) === undefined &&
+    !NOT_A_CHECK_HEAD.test(rest) &&
+    !SHELL_WORD.test(rest) &&
+    !CHECK_COMMAND.test(shellSkeleton(rest))
+  );
 }
 
 /**
@@ -268,6 +308,20 @@ function checkCallDeclined(result: ToolResult): boolean {
 /** Was a shell or test call among these results declined, with no check passing beside it? */
 export function checkWasDeclined(results: readonly ToolResult[]): boolean {
   return results.some(checkCallDeclined) && readVerificationSignal(results).state !== "passed";
+}
+
+/** The last command among these results that ran and may have been a check this reading does not know, cut for display. */
+export function lastUnknownCommand(results: readonly ToolResult[]): string | undefined {
+  for (const result of [...results].reverse()) {
+    if (checkCallDeclined(result)) continue;
+    const tool = result.name.toLowerCase();
+    const line = ranCommand(result);
+    const unknown = SHELL_TOOL.test(tool)
+      ? flattenPieces(line).some((piece) => isUnknownPiece(piece.text))
+      : DEDICATED_TEST_TOOL.test(toolLeaf(tool));
+    if (unknown) return (line.length > 0 ? line : tool).slice(0, MAX_COMMAND_CHARS);
+  }
+  return undefined;
 }
 
 /** How the checks among these results ended: the last one that said anything decides. */
