@@ -300,7 +300,8 @@ function truncate(text: string, max = 80): string {
 export class ChatSlashRegistry<Ctx> {
   private readonly commands: Array<ChatSlashCommand<Ctx>> = [];
   private readonly claimed = new Set<string>();
-  private readonly dynamicSources: Array<() => readonly ChatSlashCommand<Ctx>[]> = [];
+  /** Each dynamic source keeps the position it was registered at, so its commands list in registration order. */
+  private readonly dynamicSources: Array<{ readonly at: number; readonly source: () => readonly ChatSlashCommand<Ctx>[] }> = [];
 
   /** Register one command. Throws on a duplicate name/alias so registration mistakes surface immediately. */
   register(command: ChatSlashCommand<Ctx>): this {
@@ -328,13 +329,14 @@ export class ChatSlashRegistry<Ctx> {
 
   /** Register a source whose commands are rebuilt when the registry is inspected or dispatched. */
   registerDynamic(source: () => readonly ChatSlashCommand<Ctx>[]): this {
-    this.dynamicSources.push(source);
+    this.dynamicSources.push({ at: this.commands.length, source });
     return this;
   }
 
-  /** Is `token` (or alias) already claimed? Used to compute the reserved set for extension governance. */
+  /** Is `token` (or alias) already claimed, by a registered or a dynamic command? Later registrations check it so they never shadow one. */
   has(token: string): boolean {
-    return this.claimed.has(token.toLowerCase());
+    const lower = token.toLowerCase();
+    return this.claimed.has(lower) || this.dynamicCommands().some(({ command }) => [command.name, ...(command.aliases ?? [])].some((name) => name.toLowerCase() === lower));
   }
 
   /** The set of every claimed token/alias (lower-case) — the reserved set for extension namespacing. */
@@ -348,7 +350,7 @@ export class ChatSlashRegistry<Ctx> {
    * therefore shadow extensions by construction.
    */
   resolve(line: string): ChatSlashMatch<Ctx> | undefined {
-    for (const command of [...this.commands, ...this.dynamicCommands()]) {
+    for (const command of [...this.commands, ...this.dynamicCommands().map(({ command: dynamic }) => dynamic)]) {
       if (commandMatches(command, line)) {
         return { command };
       }
@@ -356,19 +358,28 @@ export class ChatSlashRegistry<Ctx> {
     return undefined;
   }
 
-  private dynamicCommands(): readonly ChatSlashCommand<Ctx>[] {
+  private dynamicCommands(): readonly { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] {
     const seen = new Set(this.claimed);
-    const commands: ChatSlashCommand<Ctx>[] = [];
-    for (const source of this.dynamicSources) {
+    const commands: { readonly at: number; readonly command: ChatSlashCommand<Ctx> }[] = [];
+    for (const { at, source } of this.dynamicSources) {
       for (const command of source()) {
         const registered = withRegistryMetadata(command);
         const tokens = [registered.name, ...(registered.aliases ?? [])].map((token) => token.toLowerCase());
         if (tokens.some((token) => seen.has(token))) continue;
         tokens.forEach((token) => seen.add(token));
-        commands.push(registered);
+        commands.push({ at, command: registered });
       }
     }
     return commands;
+  }
+
+  /** Every command in registration order, a dynamic source's commands where the source was registered. */
+  private ordered(): readonly ChatSlashCommand<Ctx>[] {
+    const dynamic = this.dynamicCommands();
+    return [...this.commands, undefined].flatMap((command, index) => [
+      ...dynamic.filter((entry) => entry.at === index).map((entry) => entry.command),
+      ...(command === undefined ? [] : [command])
+    ]);
   }
 
   /** Run the command matching `line`, if any. Returns `true` when a command handled it. */
@@ -383,7 +394,7 @@ export class ChatSlashRegistry<Ctx> {
 
   /** Palette entries (name + summary + source) for every non-hidden command, in registration order. */
   palette(): ChatSlashPaletteEntry[] {
-    return [...this.commands, ...this.dynamicCommands()]
+    return this.ordered()
       .filter((command) => command.hidden !== true)
       .map((command) => ({
         name: command.name,
@@ -396,7 +407,7 @@ export class ChatSlashRegistry<Ctx> {
 
   /** Every command name plus aliases for non-hidden commands — what the Tab-completer offers. */
   completionNames(): string[] {
-    return [...this.commands, ...this.dynamicCommands()]
+    return this.ordered()
       .filter((command) => command.hidden !== true)
       .flatMap((command) => {
         const hiddenAliases = new Set((command.hiddenCompletionAliases ?? []).map((alias) => alias.toLowerCase()));
