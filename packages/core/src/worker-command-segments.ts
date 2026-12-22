@@ -32,6 +32,17 @@ export interface OmegaShellCommandSegments {
   readonly leaves: readonly string[];
 }
 
+/** One simple command of a line, as {@link omegaShellCommandWords} reads it. */
+export interface OmegaShellCommandWords {
+  /** The words after quote removal, each kept whole: `':!x -S'` stays one word. */
+  readonly words: readonly string[];
+  /**
+   * Per word, whether the shell passes it on exactly as shown: literal text with no unquoted glob or
+   * brace (`*`, `?`, `[`, `{`), on a line that lexed cleanly.
+   */
+  readonly exact: readonly boolean[];
+}
+
 const MAX_DEPTH = 8;
 
 /**
@@ -42,10 +53,24 @@ const MAX_DEPTH = 8;
  * expansion is shown as written (`$NAME`, `$(…)`).
  */
 export function splitOmegaShellCommandSegments(line: string): OmegaShellCommandSegments {
-  const all: string[] = [];
-  const leaves: string[] = [];
-  collect(tokensOf(line, leaves), 0, all, leaves);
-  return { all: unique(all), leaves: unique(leaves) };
+  const all: OmegaShellCommandWords[] = [];
+  const leaves: OmegaShellCommandWords[] = [];
+  collect(tokensOf(line, { all, leaves }), 0, { all, leaves });
+  return { all: unique(all.map(joinWords)), leaves: unique(leaves.map(joinWords)) };
+}
+
+/**
+ * The words of each command of {@link OmegaShellCommandSegments.all}, with every word's boundaries
+ * kept. A reader that weighs flags must use these: the joined text cannot tell the one argument
+ * `':!x -S'` from the two words `:!x` and `-S`. A command with no words (`X=1`, `> f`) is listed
+ * too, with none, so the count is every command of the line.
+ */
+export function omegaShellCommandWords(line: string): readonly OmegaShellCommandWords[] {
+  const lexed = lexShellLine(line);
+  const all: OmegaShellCommandWords[] = [];
+  collect(lexed.tokens, 0, { all, leaves: [] });
+  if (lexed.anomalies.length === 0) return all;
+  return all.map(({ words }) => ({ words, exact: words.map(() => false) }));
 }
 
 /** One redirect of a simple command: its operator and its target as written (expansions shown as `$NAME`, `$(…)`). */
@@ -73,8 +98,8 @@ export interface ShellLineReading {
 /** Read a line's redirects and depth (see {@link ShellLineReading}). Internal. */
 export function readShellLineAtAnyDepth(line: string): ShellLineReading {
   const reading: ShellLineReading = { redirects: [], tooDeep: false, commands: [] };
-  const leaves: string[] = [];
-  collect(tokensOf(line, leaves, reading), 0, [], leaves, reading);
+  const into: Into = { leaves: [], reading };
+  collect(tokensOf(line, into), 0, into);
   return reading;
 }
 
@@ -94,50 +119,58 @@ export function formatOmegaShellArgv(argv: readonly string[]): string {
   return argv.map((word) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
 }
 
+/** Where one reading puts what it finds: the commands for the rules (`all`), the allow list's `leaves`, and the {@link ShellLineReading}. */
+interface Into {
+  readonly all?: OmegaShellCommandWords[];
+  readonly leaves: OmegaShellCommandWords[];
+  readonly reading?: ShellLineReading;
+}
+
 /** The tokens of `text`; a part nested too deeply for the lexer is not among them, which {@link tooDeep} records. */
-function tokensOf(text: string, leaves: string[], reading?: ShellLineReading): readonly ShellToken[] {
+function tokensOf(text: string, into: Into): readonly ShellToken[] {
   const lexed = lexShellLine(text);
-  if (lexed.anomalies.includes("nesting too deep")) tooDeep(leaves, reading);
+  if (lexed.anomalies.includes("nesting too deep")) tooDeep(into);
   return lexed.tokens;
 }
 
 /** Commands nested deeper than the rules are read: no allow rule covers them, and the approval asks about the line. */
-function tooDeep(leaves: string[], reading?: ShellLineReading): void {
-  leaves.push("$(…)");
-  if (reading !== undefined) reading.tooDeep = true;
+function tooDeep(into: Into): void {
+  into.leaves.push({ words: ["$(…)"], exact: [false] });
+  if (into.reading !== undefined) into.reading.tooDeep = true;
 }
 
-function collect(tokens: readonly ShellToken[], depth: number, all: string[], leaves: string[], reading?: ShellLineReading): void {
+function collect(tokens: readonly ShellToken[], depth: number, into: Into): void {
   if (depth > MAX_DEPTH) {
-    tooDeep(leaves, reading);
+    tooDeep(into);
     return;
   }
   for (const event of parseShellEvents(tokens)) {
     if (event.kind === "arith") {
-      for (const body of event.nested) collect(body, depth + 1, all, leaves, reading);
+      for (const body of event.nested) collect(body, depth + 1, into);
       continue;
     }
     if (event.kind !== "command") {
-      collectSubstitutions(event.words ?? [], depth, all, leaves, reading);
+      collectSubstitutions(event.words ?? [], depth, into);
       continue;
     }
     // A substitution runs wherever it is written: in an assignment, a redirect target or an unquoted here-document body too.
-    collectSubstitutions(event.assignments, depth, all, leaves, reading);
+    collectSubstitutions(event.assignments, depth, into);
     for (const redirect of event.redirects) {
       if (redirect.target !== undefined) {
-        reading?.redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
-        collectSubstitutions([redirect.target], depth, all, leaves, reading);
+        into.reading?.redirects.push({ op: redirect.op, target: renderWord(redirect.target) });
+        collectSubstitutions([redirect.target], depth, into);
       }
-      if (redirect.heredoc !== undefined) collectSubstitutions([{ kind: "word", parts: redirect.heredoc }], depth, all, leaves, reading);
+      if (redirect.heredoc !== undefined) collectSubstitutions([{ kind: "word", parts: redirect.heredoc }], depth, into);
     }
-    if (event.words.length === 0) continue;
-    collectSubstitutions(event.words, depth, all, leaves, reading);
-    const texts = event.words.map(renderWord);
-    reading?.commands.push(texts);
-    const literals = event.words.map(literalText);
-    const segment = texts.join(" ");
-    all.push(segment);
-    if (!collectInvocation(texts, literals, 0, depth, all, leaves, reading)) leaves.push(segment);
+    if (event.words.length === 0) {
+      into.all?.push({ words: [], exact: [] });
+      continue;
+    }
+    collectSubstitutions(event.words, depth, into);
+    const command = { words: event.words.map(renderWord), exact: event.words.map(isExactWord) };
+    into.reading?.commands.push(command.words);
+    into.all?.push(command);
+    if (!collectInvocation(command, event.words.map(literalText), 0, depth, into)) into.leaves.push(command);
   }
 }
 
@@ -145,41 +178,33 @@ function collect(tokens: readonly ShellToken[], depth: number, all: string[], le
  * Follow a shell or wrapper at `start`. Returns true when a shell's literal script replaced the
  * segment for the allow list.
  */
-function collectInvocation(
-  texts: readonly string[],
-  literals: readonly (string | undefined)[],
-  start: number,
-  depth: number,
-  all: string[],
-  leaves: string[],
-  reading?: ShellLineReading
-): boolean {
+function collectInvocation(command: OmegaShellCommandWords, literals: readonly (string | undefined)[], start: number, depth: number, into: Into): boolean {
   const program = baseName(literals[start]);
   if (program === undefined) return false;
   if (isShellProgram(program)) {
     const scan = scanShellInvocation(literals, start + 1);
     const script = scan.inlineCommand ?? (scan.command !== undefined ? literals[scan.command] : undefined);
     if (script === undefined) return false;
-    collect(tokensOf(script, leaves, reading), depth + 1, all, leaves, reading);
+    collect(tokensOf(script, into), depth + 1, into);
     return true;
   }
   const wrapper = COMMAND_WRAPPERS[program];
   if (wrapper !== undefined) {
     const scan = scanWrapper(wrapper, literals, start + 1);
     if (scan.program > start) {
-      all.push(texts.slice(scan.program).join(" "));
-      collectInvocation(texts, literals, scan.program, depth, all, [], reading);
+      into.all?.push({ words: command.words.slice(scan.program), exact: command.exact.slice(scan.program) });
+      collectInvocation(command, literals, scan.program, depth, { ...into, leaves: [] });
     }
-    if (scan.split !== undefined) collect(tokensOf(scan.split, leaves, reading), depth + 1, all, [], reading);
+    if (scan.split !== undefined) collect(tokensOf(scan.split, into), depth + 1, { ...into, leaves: [] });
   }
   return false;
 }
 
-function collectSubstitutions(words: readonly ShellWord[], depth: number, all: string[], leaves: string[], reading?: ShellLineReading): void {
+function collectSubstitutions(words: readonly ShellWord[], depth: number, into: Into): void {
   for (const word of words) {
     for (const part of word.parts) {
-      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, all, leaves, reading);
-      else if (part.kind === "complex-param" || part.kind === "arith") for (const body of part.nested) collect(body, depth + 1, all, leaves, reading);
+      if (part.kind === "command-sub" || part.kind === "process-sub") collect(part.body, depth + 1, into);
+      else if (part.kind === "complex-param" || part.kind === "arith") for (const body of part.nested) collect(body, depth + 1, into);
     }
   }
 }
@@ -215,10 +240,22 @@ function literalText(word: ShellWord): string | undefined {
   return text;
 }
 
+/**
+ * Whether the shell passes the word on as written: literal text with no unquoted glob or brace, and no
+ * NUL, which ends a C string, so the program would see less than this text.
+ */
+function isExactWord(word: ShellWord): boolean {
+  return word.parts.every((part) => part.kind === "text" && !part.text.includes("\0") && (part.quoted || !/[*?[{]/.test(part.text)));
+}
+
 function baseName(program: string | undefined): string | undefined {
   if (program === undefined) return undefined;
   const slash = program.lastIndexOf("/");
   return slash >= 0 ? program.slice(slash + 1) : program;
+}
+
+function joinWords(command: OmegaShellCommandWords): string {
+  return command.words.join(" ");
 }
 
 function unique(values: readonly string[]): string[] {
