@@ -1419,7 +1419,7 @@ The third argument of `acknowledgeDelivery`. It lets an agent that does not hold
 
 <!-- /fields -->
 
-`requireCaller` refuses an acknowledgement unless `caller` is given and names the same agent as `by`, and `requireRecipientMatch` refuses one not written by the delivery's recipient. Both are off by default; a session with `allowedPeerEdges` turns both on for its acknowledgements, and a refused acknowledgement throws a mailbox guard error.
+The in-memory and file stores set `requireCaller` and `requireRecipientMatch` from the session: both are on when it has `allowedPeerEdges` and off when it does not. Passing either one to `acknowledgeDelivery` changes nothing. When they are on, an acknowledgement throws an `AgentMailboxGuardError` unless `caller` is given and `by` names the same agent, and that agent is the delivery's recipient. A `caller` that differs from `by` is refused in every session.
 
 <!-- include: examples/docs/options-rem/ot2/AgentMailboxAcknowledgementGuardOptions/takeover.ts#L3-L46 -->
 ```ts
@@ -1483,7 +1483,7 @@ Use a takeover when the holder is gone and another agent finished its work, for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-mailbox-guards.ts:81-183`.
+`packages/core/src/agent-mailbox-guards.ts:81-183`, and the values the stores set (`packages/core/src/agent-mailbox.ts:401-405`, `:675-679`).
 
 </details>
 

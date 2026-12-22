@@ -66,7 +66,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <!-- /fields -->
 
-`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `replayReasoningRecentTurns` (default unset (`undefined`)): Optional cap on how many of the most recent assistant tool-call turns replay captured reasoning (`reasoning_content`, `reasoning`, or `reasoning_details`). Omitted keeps replaying every turn; a nonnegative integer `K` replays captured reasoning only on the last `K` assistant tool-call messages in the request, preventing quadratic prefill growth on long tool loops. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 

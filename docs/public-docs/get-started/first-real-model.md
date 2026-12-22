@@ -310,7 +310,7 @@ The output has the two lines of step 2's [Checkpoint](#2-put-a-cap-on-the-run): 
 
 <!-- /fields -->
 
-`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+`firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 60 seconds to the first byte and 180 seconds of silence, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `providerDefaults` is unset by default, so a provider built from a model string keeps the defaults its route turns on. Set `serverTools`, `serviceTier`, `promptCacheTtl`, `contextManagement` or `reasoningSummary` to `false` to turn one off, or set `providerDefaults: false` to turn them all off; a field this provider does not use is ignored, and any other value throws a `TypeError`.
 

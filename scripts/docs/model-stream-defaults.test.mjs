@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
 const SOURCE = "packages/core/src/model-stream-stall.ts";
 const OPTIONS_PAGE = "docs/public-docs/components/models-and-providers-options.md";
+const MODEL_PAGES = join("docs/public-docs", "integrations", "models");
 const ENV_DESCRIPTIONS = "scripts/docs/env-descriptions.json";
 
 const source = read(SOURCE);
@@ -22,12 +23,14 @@ const LIMITS = [
   {
     names: /\bfirstByteTimeoutMs\b|\bOMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS\b/,
     message: /sent no first byte of its streamed answer within ([\d,.]+) (s)\b/g,
+    phrase: /([\d,.]+) (seconds) to the first byte/g,
     hosted: constant("DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS"),
     local: constant("DEFAULT_LOCAL_MODEL_FIRST_BYTE_TIMEOUT_MS"),
   },
   {
     names: /\bstreamIdleTimeoutMs\b|\bOMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS\b/,
     message: /sent nothing for ([\d,.]+) (s) in the middle of its streamed answer/g,
+    phrase: /([\d,.]+) (seconds) of silence/g,
     hosted: constant("DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS"),
     local: constant("DEFAULT_LOCAL_MODEL_STREAM_IDLE_TIMEOUT_MS"),
   },
@@ -50,7 +53,7 @@ function stated(line) {
     for (const match of line.matchAll(LOCAL))
       found.push({ text: match[0], ms: inMs(match[1], match[2]), code: limit.local });
     const rest = line.replace(LOCAL, "");
-    for (const pattern of [limit.message, ...DEFAULTS]) {
+    for (const pattern of [limit.message, limit.phrase, ...DEFAULTS]) {
       for (const match of rest.matchAll(pattern))
         found.push({ text: match[0], ms: inMs(match[1], match[2]), code: limit.hosted });
     }
@@ -79,8 +82,12 @@ test("model-stream-defaults: every page and variable description states the defa
   );
 });
 
-test("model-stream-defaults: the options page and the variable descriptions state both hosted defaults", () => {
-  for (const file of [OPTIONS_PAGE, ENV_DESCRIPTIONS]) {
+test("model-stream-defaults: the options page, the variable descriptions and the model pages state both hosted defaults", () => {
+  const modelPages = pages.filter(
+    (file) => file.startsWith(MODEL_PAGES) && LIMITS.every((limit) => limit.names.test(read(file))),
+  );
+  assert.ok(modelPages.length > 0, `${MODEL_PAGES} has pages that name both limits`);
+  for (const file of [OPTIONS_PAGE, ENV_DESCRIPTIONS, ...modelPages]) {
     const lines = read(file).split("\n");
     for (const limit of LIMITS) {
       const count = lines
@@ -102,6 +109,7 @@ test("model-stream-defaults: a wrong number is found in each form a page uses", 
     `| ${idle} | The silence limit; local endpoints default to 301 seconds. |`,
     `| A stream stalls | It stops at ${idle} (local: 299 s). |`,
     `| ${idle} | The silence limit; the default is 2 minutes. |`,
+    `\`firstByteTimeoutMs\` and ${idle}: a hosted endpoint gets 60 seconds to the first byte and 45 seconds of silence.`,
   ])
     assert.equal(wrong(line).length, 1, line);
   assert.deepEqual(wrong(`\`timeoutMs\` is 1,000 by default.`), []);

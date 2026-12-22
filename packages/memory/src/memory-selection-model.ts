@@ -26,7 +26,7 @@
  * receive no extra option. The 2048 generated-token ceiling leaves room for the pool100 label list,
  * but a low-effort hint is not a numeric thinking guarantee. Native output-limit stops and partial
  * lists are failed selections, never silently accepted. One identical-request retry shares the
- * configured deadline (five seconds by default) and, in local stores, must pass a fresh protected dispatch check.
+ * configured deadline (20 seconds by default) and, in local stores, must pass a fresh protected dispatch check.
  *
  * ## Failure is REPORTED, never thrown
  *
@@ -123,7 +123,7 @@ export interface ModelMemorySelectorOptions {
   /**
    * One deadline across all selection attempts, also used by the outer selection seam.
    * Finite values clamp to [250, 120000] ms; omitted/nonfinite uses 20000.
-   * Hosts needing the measured pool-100 latency allowance can explicitly set 15000.
+   * Set a higher value for a slower selector model.
    */
   readonly timeoutMs?: number;
   /** Identity recorded on every result's `selection` evidence. Defaults to the provider's id. */
