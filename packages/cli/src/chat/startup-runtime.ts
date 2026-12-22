@@ -21,6 +21,7 @@ import {
 import { customProviderDefaultModel } from "./custom-providers.js";
 import { providerNameNotShown, shownProviderName } from "../provider-name-refusal.js";
 import type { ChatConfigDiagnostic } from "./config.js";
+import { remoteAgentFileDiagnostics } from "./remote-agent-files.js";
 import {
   chatProviderBackendChoices,
   chatProviderBackendId,
@@ -444,6 +445,7 @@ export async function resolveChatStartupRuntime(
   const workspaceRoot = chatWorkspaceRoot(args, io);
   const configLoad = loadChatConfigWithDiagnostics(workspaceRoot, io.env);
   const config = configLoad.config;
+  const configDiagnostics = [...configLoad.diagnostics, ...remoteAgentFileDiagnostics(workspaceRoot, io.env)];
   const cfgArgs = augmentArgsWithConfig(args, config);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
@@ -501,7 +503,7 @@ export async function resolveChatStartupRuntime(
         workspaceRoot,
         projectId,
         config,
-        configDiagnostics: configLoad.diagnostics,
+        configDiagnostics,
         cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
         rich,
         usingReadline,
@@ -541,7 +543,7 @@ export async function resolveChatStartupRuntime(
       json,
       workspaceRoot,
       config,
-      configDiagnostics: configLoad.diagnostics,
+      configDiagnostics,
       cfgArgs: augmentChatArgsWithMemoryBlocksConfig(cfgArgs, config), // chat/memory-block-flag.ts
       rich,
       usingReadline,

@@ -24,9 +24,9 @@ export interface ChatSubAgentDescriptor {
   readonly scope: "read-only" | "all";
   /** When set, only the chat tools with these names (a workspace spec's `tools` list). */
   readonly toolNames?: readonly string[];
-  /** `workspace` for a `.omega/agents/*.json` spec admitted by workspace-subagents.ts; absent for built-ins. */
-  readonly source?: "workspace";
-  /** The workspace-relative spec file of a workspace subagent. */
+  /** `workspace` for a `.omega/agents/*.json` spec admitted by workspace-subagents.ts; `user` for a remote agent of the user's own config; absent for built-ins. */
+  readonly source?: "workspace" | "user";
+  /** The spec file: workspace-relative for a workspace subagent, absolute for one of the user's config. */
   readonly path?: string;
   /** A workspace spec's model/provider id; overlays the chat base model when set. */
   readonly model?: string;

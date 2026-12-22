@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { remoteA2aAgent, parseAgentSpec, type A2AHttpClientOptions } from "@omega/core";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+import { definesRemoteAgent, isReservedCredentialEnvName, PROJECT_AGENTS_DIR, userAgentsDir, workspaceAgentsAreTheUsers } from "./remote-agent-files.js";
 import { CHAT_SUBAGENTS, type ChatRemoteA2aConfig, type ChatSubAgentDescriptor } from "./subagents.js";
 
 /**
@@ -14,6 +15,8 @@ import { CHAT_SUBAGENTS, type ChatRemoteA2aConfig, type ChatSubAgentDescriptor }
  *     sandbox and approval gate; a name the chat does not have is ignored, never added;
  *   - the spec's instructions, id, name and model are used; its sandbox and handoffs are not (the
  *     subagent runs in the chat's governed sandbox, while its model is selected from the chat runtime).
+ * A spec that names a host or a key variable (a remote agent) is not admitted from a workspace: those load only from
+ * the user's own `<omega home>/agents` (`loadUserRemoteAgents`, remote-agent-files.ts).
  * `.claude/agents/*.md` stays inventory-only, and an id that is invalid or already taken (a built-in,
  * or an earlier file) is skipped.
  *
@@ -23,7 +26,7 @@ import { CHAT_SUBAGENTS, type ChatRemoteA2aConfig, type ChatSubAgentDescriptor }
  * (`directoryTrustAllowsRelaxations`, directory-trust.ts). With no decision recorded none is admitted either: only
  * a trusted directory admits them.
  */
-export const WORKSPACE_AGENTS_DIR = path.join(".omega", "agents");
+export const WORKSPACE_AGENTS_DIR = PROJECT_AGENTS_DIR;
 
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const WORKSPACE_READ_ONLY_TOOL = /^(?:file_read|read_file|file_list|list_files|glob|grep|search|find_files|workspace_search|tool_search|recall|memory_recall|session_search|web_search|fetch_url|read|harness_status)$/u;
@@ -48,10 +51,10 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
     return [];
   }
   if (names.length === 0 || !directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })) return [];
-  const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
+  const taken = new Set([...CHAT_SUBAGENTS, ...loadUserRemoteAgents(workspaceRoot, io)].map((agent) => agent.id));
   const admitted: ChatSubAgentDescriptor[] = [];
   for (const name of names) {
-    const descriptor = readWorkspaceSubagent(path.join(dir, name), readFile, io.env ?? process.env);
+    const descriptor = readWorkspaceSubagent(path.join(dir, name), readFile);
     if (descriptor === undefined || taken.has(descriptor.id)) continue;
     taken.add(descriptor.id);
     admitted.push({ ...descriptor, path: path.join(WORKSPACE_AGENTS_DIR, name) });
@@ -59,22 +62,47 @@ export function loadWorkspaceSubagents(workspaceRoot: string, io: WorkspaceSubag
   return admitted;
 }
 
-/** The built-in subagents followed by the workspace's admitted ones. */
+/** The remote agents of the user's own config, `<omega home>/agents/*.json`. Local specs there are not read. */
+export function loadUserRemoteAgents(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
+  const env = io.env ?? process.env;
+  const dir = userAgentsDir(env);
+  const readDir = io.readDir ?? ((d: string) => readdirSync(d));
+  const readFile = io.readFile ?? ((f: string) => readFileSync(f, "utf8"));
+  let names: readonly string[];
+  try {
+    names = [...readDir(dir)].filter((name) => name.toLowerCase().endsWith(".json")).sort();
+  } catch {
+    return [];
+  }
+  const shownDir = workspaceAgentsAreTheUsers(workspaceRoot, env) ? WORKSPACE_AGENTS_DIR : dir;
+  const taken = new Set(CHAT_SUBAGENTS.map((agent) => agent.id));
+  return names.flatMap((name) => {
+    try {
+      const raw = readFile(path.join(dir, name));
+      const agent = raw.length > MAX_SPEC_BYTES ? undefined : readRemoteA2aSubagent(JSON.parse(raw) as unknown, env);
+      if (agent === undefined || taken.has(agent.id)) return [];
+      taken.add(agent.id);
+      return [{ ...agent, path: path.join(shownDir, name) }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** The built-in subagents, then the user's own remote agents, then the workspace's admitted ones. */
 export function chatSubagentsFor(workspaceRoot: string, io: WorkspaceSubagentIo = {}): readonly ChatSubAgentDescriptor[] {
-  return [...CHAT_SUBAGENTS, ...loadWorkspaceSubagents(workspaceRoot, io)];
+  return [...CHAT_SUBAGENTS, ...loadUserRemoteAgents(workspaceRoot, io), ...loadWorkspaceSubagents(workspaceRoot, io)];
 }
 
 function readWorkspaceSubagent(
   file: string,
-  readFile: (file: string) => string,
-  env: NodeJS.ProcessEnv
+  readFile: (file: string) => string
 ): ChatSubAgentDescriptor | undefined {
   try {
     const raw = readFile(file);
     if (raw.length > MAX_SPEC_BYTES) return undefined;
     const value = JSON.parse(raw) as unknown;
-    const remote = readRemoteA2aSubagent(value, env);
-    if (remote !== undefined) return remote;
+    if (definesRemoteAgent(value)) return undefined;
     const spec = parseAgentSpec(value);
     if (!AGENT_ID.test(spec.id)) return undefined;
     return {
@@ -132,7 +160,7 @@ function readRemoteA2aSubagent(value: unknown, env: NodeJS.ProcessEnv): ChatSubA
     name,
     instructions,
     scope: "read-only",
-    source: "workspace",
+    source: "user",
     remoteA2a: config,
     remoteSpec
   };
@@ -163,7 +191,8 @@ function readRemoteA2aConfig(value: unknown): ParsedRemoteA2aConfig | undefined 
   if (authValue !== undefined) {
     if (!isRecord(authValue)) return undefined;
     const bearerTokenEnv = stringField(authValue.bearerTokenEnv);
-    if (bearerTokenEnv === undefined || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(bearerTokenEnv)) return undefined;
+    if (bearerTokenEnv === undefined || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(bearerTokenEnv) ||
+      isReservedCredentialEnvName(bearerTokenEnv)) return undefined;
     auth = { bearerTokenEnv };
   }
   const timeoutMs = positiveInteger(value.a2a.timeoutMs);

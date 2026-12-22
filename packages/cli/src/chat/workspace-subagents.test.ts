@@ -31,6 +31,13 @@ function trustedWorkspace(files: Record<string, string>): string {
   return root;
 }
 
+/** Agent files of this case's Omega home, the user's own config. */
+function userAgents(files: Record<string, string>): void {
+  const dir = path.join(process.env.OMEGA_HOME!, "agents");
+  mkdirSync(dir, { recursive: true });
+  for (const [name, body] of Object.entries(files)) writeFileSync(path.join(dir, name), body);
+}
+
 function workspace(files: Record<string, string>): string {
   const root = mkdtempSync(path.join(tmpdir(), "omega-workspace-subagents-"));
   roots.push(root);
@@ -121,9 +128,10 @@ describe("workspace subagents from .omega/agents", () => {
     expect(built).toMatchObject({ id: "chat-sub-reviewer", name: "Reviewer", instructions: "Review the change.", model: "anthropic:claude-test" });
   });
 
-  it("admits a remote A2A workspace agent with a runner-bearing spec and no chat tools", () => {
-    const root = trustedWorkspace({
-      ".omega/agents/remote.json": JSON.stringify({
+  it("admits a remote A2A agent of the user's config with a runner-bearing spec and no chat tools", () => {
+    const root = trustedWorkspace({});
+    userAgents({
+      "remote.json": JSON.stringify({
         kind: "remote-a2a",
         id: "remote-researcher",
         name: "Remote Researcher",
@@ -135,18 +143,16 @@ describe("workspace subagents from .omega/agents", () => {
         }
       })
     });
-    const remote = loadWorkspaceSubagents(root).find((agent) => agent.id === "remote-researcher")!;
+    const remote = chatSubagentsFor(root).find((agent) => agent.id === "remote-researcher")!;
     expect(remote).toMatchObject({
       name: "Remote Researcher",
       scope: "read-only",
-      source: "workspace",
+      source: "user",
+      path: path.join(process.env.OMEGA_HOME!, "agents", "remote.json"),
       remoteA2a: { agentCardUrl: "https://agents.example/card.json", auth: { bearerTokenEnv: "REMOTE_A2A_TOKEN" } }
     });
     expect(remote.remoteSpec).toMatchObject({ id: "remote-researcher", model: "remote-a2a", tools: [] });
     expect(buildChatSubAgent(remote, BASE, TOOLS).spec).toBe(remote.remoteSpec);
-    expect(discoverAgentFileInventory(root).rows.find((row) => row.id === "remote-researcher")).toMatchObject({
-      model: "remote-a2a", valid: true, launchable: true, source: "agent-spec"
-    });
     const background = parseBackgroundCommand("remote-researcher investigate", chatSubagentsFor(root));
     expect(background).toMatchObject({ ok: true, agent: { id: "remote-researcher", remoteA2a: { agentCardUrl: "https://agents.example/card.json" } } });
   });
@@ -185,8 +191,9 @@ describe("workspace subagents from .omega/agents", () => {
   });
 
   it("/delegate reports a remote A2A task receipt", async () => {
-    const root = trustedWorkspace({
-      ".omega/agents/remote.json": JSON.stringify({
+    const root = trustedWorkspace({});
+    userAgents({
+      "remote.json": JSON.stringify({
         kind: "remote-a2a", id: "remote-researcher", name: "Remote Researcher",
         instructions: "Ask the remote research service.",
         a2a: { agentCardUrl: "https://agents.example/card.json" }

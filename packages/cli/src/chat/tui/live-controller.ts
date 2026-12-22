@@ -341,7 +341,7 @@ import {
   type ChatWorkflowTurnReceipt,
 } from "../workflow-turn-receipt.js";
 import { detectImportSources, mapProviderCredentials, readEnv, importEnvPath } from "../import-config.js";
-import { loadChatConfig, persistDefaultUserChatBackend, type ChatMcpServerConfig } from "../config.js";
+import { formatChatConfigDiagnostics, loadChatConfig, persistDefaultUserChatBackend, type ChatMcpServerConfig } from "../config.js";
 import {
   CLAUDE_CODE_BACKEND,
   CLAUDE_CODE_DEFAULT_MODEL,
@@ -663,6 +663,7 @@ import {
 import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { chatSubagentsFor } from "../workspace-subagents.js";
+import { remoteAgentFileDiagnostics } from "../remote-agent-files.js";
 import {
   chatSessionSummaries,
   findChatSessionRecord,
@@ -6214,6 +6215,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         let runtimeForgeEnabled = false;
         let runtimePreactionDeny = false;
         const reducedNotice = chatReducedTrustNotice({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, fullAccess: launchRequestsFullAccess(options.args) }); if (reducedNotice.length > 0) h.onMessage({ id: `reduced-trust-${createIdentifierSuffix()}`, role: "system", text: reducedNotice.trimEnd() }); // ruling 92
+        const agentFileNotice = formatChatConfigDiagnostics(remoteAgentFileDiagnostics(options.workspaceRoot, options.io.env ?? process.env), { json: false }).trim();
+        if (agentFileNotice.length > 0) h.onMessage({ id: `agent-files-${createIdentifierSuffix()}`, role: "system", text: agentFileNotice });
         // Deterministic fixture tools are opt-in (simulator harness only); kept in the normal tool runtime, they get the same approval and registration.
         const tuiSimFixture = loadTuiSimFixtureTools({
           args: options.args,

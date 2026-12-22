@@ -512,7 +512,7 @@ function formatSocietyParallelWorkPlanReceipt(args: readonly string[], json: boo
   }
   return [
     "",
-    `  society plan: ${roster.some((agent) => agent.source === "workspace") ? "chat subagents (built-in and workspace)" : "built-in chat subagents"}`,
+    `  society plan: ${roster.some((agent) => agent.source !== undefined) ? `chat subagents (${["built-in", ...new Set(roster.flatMap((agent) => agent.source ?? []))].join(" and ")})` : "built-in chat subagents"}`,
     "    executed       : no",
     "    default        : read-only plan; no launch, schedule, or model turn",
     `    agents         : ${toolScopes.map((agent) => `${agent.agentId}(${agent.scope})`).join(" | ")}`,
@@ -1141,10 +1141,10 @@ function formatSocietyFormPlanReceipt(
   roster: readonly ChatSubAgentDescriptor[]
 ): string {
   const spec = societyInspectionSpec("form");
-  const withWorkspace = roster.some((agent) => agent.source === "workspace");
+  const withWorkspace = roster.some((agent) => agent.source !== undefined);
   const roles = roster.map((agent) => ({
-    // The built-ins keep their role names; a workspace agent's role is its own id (ids are unique).
-    roleId: agent.source === "workspace" ? agent.id : agent.scope === "read-only" ? "research" : "implementation",
+    // The built-ins keep their role names; an added agent's role is its own id (ids are unique).
+    roleId: agent.source !== undefined ? agent.id : agent.scope === "read-only" ? "research" : "implementation",
     agentId: agent.id,
     runtimeAgentId: `chat-sub-${agent.id}`,
     name: agent.name,
