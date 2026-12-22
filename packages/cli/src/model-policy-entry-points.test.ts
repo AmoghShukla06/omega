@@ -19,7 +19,8 @@ const GATES =
   /\b(?:requirePermittedModel|modelRefusal|resolvedModelRefusal|permittedBackend|managedModelRefusal|checkCurrentModelPolicy|permittedWebModel|permittedClaudeCodeModel|permittedFetch)\(/u;
 
 /** Names from `@omega/*` that look like provider factories (`create…FromProvider` takes one instead). */
-const FACTORY = /^(?!\w+FromProvider$)(?:create\w*(?:Provider|ProviderFromModel|MultimodalAdapters)|[A-Z]\w*Provider|gatewayModel|runClaudeCodeWorker|runOmegaAgentsCli)$/u;
+const FACTORY =
+  /^(?!\w+FromProvider$)(?:create\w*(?:Provider|ProviderFromModel|MultimodalAdapters)|[A-Z]\w*Provider|gatewayModel|runClaudeCodeWorker|runOmegaAgentsCli)$/u;
 
 /** The CLI's own factory: its provider starts the Claude Code binary. */
 const LOCAL_FACTORIES = ["createClaudeCodeChatProvider"];
@@ -35,7 +36,7 @@ const NOT_A_MODEL_CHOICE: Readonly<Record<string, string>> = {
   createOmegaBufferedStreamingSpeechProvider: "speech",
   createOmegaOpenAISpeechProvider: "speech",
   createEnvironmentOmegaSecretProvider: "secrets",
-  createHttpOmegaSecretProvider: "secrets"
+  createHttpOmegaSecretProvider: "secrets",
 };
 
 type Place = readonly [uses: number, verdict: "checked" | "passes" | `exempt: ${string}`];
@@ -72,7 +73,10 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiVertexProviderRebind": [1, "passes"],
-  "chat/slash-command-composition.ts > createChatSlashComposition": [1, "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch"],
+  "chat/slash-command-composition.ts > createChatSlashComposition": [
+    1,
+    "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
+  ],
   // What those resolvers are made of.
   "chat/backend-resolution.ts > resolveChatBackend": [11, "passes"],
   "chat/backend-resolution.ts > resolveCanonicalModelSelection": [2, "passes"],
@@ -87,11 +91,26 @@ const PLACES: Readonly<Record<string, Place>> = {
   "providers/resolve-selection.ts > resolveModelSelection": [1, "passes"],
   // Built to read a name or a route, never called.
   "auth-command.ts > storeApiKey": [1, "exempt: names the model a new key will use; sends nothing"],
-  "backend-name-refusal.ts > isCoreModelVendor": [1, "exempt: asks whether core knows a vendor name; sends nothing"],
-  "contract-provider-defaults.ts > keylessBackendProvider": [1, "exempt: stands in for a missing key in a contract check; sends nothing"],
-  "contract-provider-defaults.ts > providerForModel": [1, "exempt: reads the provider's declaration for a contract check; sends nothing"],
-  "contract-registries.ts > releaseContractProviders": [1, "exempt: reads the provider's declaration for a release contract; sends nothing"],
-  "providers/providers-command.ts > check": [1, "exempt: checks a key by listing models; no model is called"]
+  "backend-name-refusal.ts > isCoreModelVendor": [
+    1,
+    "exempt: asks whether core knows a vendor name; sends nothing",
+  ],
+  "contract-provider-defaults.ts > keylessBackendProvider": [
+    1,
+    "exempt: stands in for a missing key in a contract check; sends nothing",
+  ],
+  "contract-provider-defaults.ts > providerForModel": [
+    1,
+    "exempt: reads the provider's declaration for a contract check; sends nothing",
+  ],
+  "contract-registries.ts > releaseContractProviders": [
+    1,
+    "exempt: reads the provider's declaration for a release contract; sends nothing",
+  ],
+  "providers/providers-command.ts > check": [
+    1,
+    "exempt: checks a key by listing models; no model is called",
+  ],
 };
 
 function sources(): readonly string[] {
@@ -108,18 +127,29 @@ interface SourceFacts {
 }
 
 function readSource(file: string): SourceFacts {
-  const source = ts.createSourceFile(file, readFileSync(path.join(SRC, file), "utf8"), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(path.join(SRC, file), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
   const imported = new Map<string, string>();
   const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith("@omega/")) {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text.startsWith("@omega/")
+    ) {
       const bindings = node.importClause?.namedBindings;
       if (bindings !== undefined && ts.isNamedImports(bindings)) {
-        for (const item of bindings.elements) imported.set(item.name.text, (item.propertyName ?? item.name).text);
+        for (const item of bindings.elements)
+          imported.set(item.name.text, (item.propertyName ?? item.name).text);
       }
     }
     // const { a, b: c } = await import("@omega/…")
     if (ts.isObjectBindingPattern(node) && /import\("@omega\//u.test(node.parent.getText(source))) {
-      for (const item of node.elements) imported.set(item.name.getText(source), (item.propertyName ?? item.name).getText(source));
+      for (const item of node.elements)
+        imported.set(item.name.getText(source), (item.propertyName ?? item.name).getText(source));
     }
     ts.forEachChild(node, visit);
   };
@@ -128,32 +158,56 @@ function readSource(file: string): SourceFacts {
 }
 
 /** The top-level declaration `node` sits in: its name and its text. */
-function placeOf(node: ts.Node, source: ts.SourceFile): { readonly name: string; readonly text: string } {
+function placeOf(
+  node: ts.Node,
+  source: ts.SourceFile,
+): { readonly name: string; readonly text: string } {
   let top: ts.Node = node;
   while (top.parent !== undefined && !ts.isSourceFile(top.parent)) top = top.parent;
-  const named = ts.isVariableStatement(top) ? top.declarationList.declarations[0]?.name : (top as { readonly name?: ts.Node }).name;
+  const named = ts.isVariableStatement(top)
+    ? top.declarationList.declarations[0]?.name
+    : (top as { readonly name?: ts.Node }).name;
   return { name: named?.getText(source) ?? "(module)", text: top.getText(source) };
 }
 
 /** An identifier used as a value: not a declaration, an import, an export, a key or a type. */
 function isUse(node: ts.Identifier): boolean {
   const parent = node.parent;
-  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isBindingElement(parent) || ts.isTypeQueryNode(parent) || ts.isTypeReferenceNode(parent)) return false;
+  if (
+    ts.isImportSpecifier(parent) ||
+    ts.isExportSpecifier(parent) ||
+    ts.isBindingElement(parent) ||
+    ts.isTypeQueryNode(parent) ||
+    ts.isTypeReferenceNode(parent)
+  )
+    return false;
   if (ts.isExpressionWithTypeArguments(parent) || ts.isPropertySignature(parent)) return false;
-  return !((ts.isFunctionDeclaration(parent) || ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) && parent.name === node);
+  return !(
+    (ts.isFunctionDeclaration(parent) ||
+      ts.isVariableDeclaration(parent) ||
+      ts.isPropertyAssignment(parent)) &&
+    parent.name === node
+  );
 }
 
 const FILES = sources().map(readSource);
 
 /** Every use of a builder, by place. `resolvers` are the CLI's own functions that return an unchecked provider. */
-function builderUses(resolvers: ReadonlySet<string>): Map<string, { uses: number; readonly text: string }> {
+function builderUses(
+  resolvers: ReadonlySet<string>,
+): Map<string, { uses: number; readonly text: string }> {
   const found = new Map<string, { uses: number; readonly text: string }>();
   for (const { file, source, imported } of FILES) {
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node) && isUse(node)) {
         const original = imported.get(node.text) ?? node.text;
-        const factory = FACTORY.test(original) && !Object.hasOwn(NOT_A_MODEL_CHOICE, original) &&
-          (imported.has(node.text) || (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node && /^(?:createProviderFromModel|gatewayModel)$/u.test(original)));
+        const factory =
+          FACTORY.test(original) &&
+          !Object.hasOwn(NOT_A_MODEL_CHOICE, original) &&
+          (imported.has(node.text) ||
+            (ts.isPropertyAccessExpression(node.parent) &&
+              node.parent.name === node &&
+              /^(?:createProviderFromModel|gatewayModel)$/u.test(original)));
         if (factory || resolvers.has(node.text)) {
           const place = placeOf(node, source);
           const key = `${file} > ${place.name}`;
@@ -169,24 +223,37 @@ function builderUses(resolvers: ReadonlySet<string>): Map<string, { uses: number
   return found;
 }
 
-const passing = Object.entries(PLACES).filter(([, [, verdict]]) => verdict === "passes").map(([key]) => key.split(" > ")[1]!);
+const passing = Object.entries(PLACES)
+  .filter(([, [, verdict]]) => verdict === "passes")
+  .map(([key]) => key.split(" > ")[1]!);
 const FOUND = builderUses(new Set([...passing, ...LOCAL_FACTORIES]));
 
 describe("every place that turns a model choice into a provider", () => {
   it("is listed, with the number of times it builds one", () => {
     const found = Object.fromEntries([...FOUND].map(([key, { uses }]) => [key, uses]).sort());
-    const listed = Object.fromEntries(Object.entries(PLACES).map(([key, [uses]]) => [key, uses]).sort());
+    const listed = Object.fromEntries(
+      Object.entries(PLACES)
+        .map(([key, [uses]]) => [key, uses])
+        .sort(),
+    );
     expect(found).toEqual(listed);
   });
 
-  it.each(Object.entries(PLACES).filter(([, [, verdict]]) => verdict === "checked").map(([key]) => key))("%s asks the managed model policy", (key) => {
+  it.each(
+    Object.entries(PLACES)
+      .filter(([, [, verdict]]) => verdict === "checked")
+      .map(([key]) => key),
+  )("%s asks the managed model policy", (key) => {
     expect(FOUND.get(key)?.text).toMatch(GATES);
   });
 
   it("lists as `passes` only a function whose callers are scanned in turn", () => {
     // A resolver nobody calls would leave its own provider unaccounted for.
     for (const name of passing) {
-      const callers = [...FOUND].filter(([key, { text }]) => !key.endsWith(` > ${name}`) && new RegExp(`\\b${name}\\b`, "u").test(text));
+      const callers = [...FOUND].filter(
+        ([key, { text }]) =>
+          !key.endsWith(` > ${name}`) && new RegExp(`\\b${name}\\b`, "u").test(text),
+      );
       expect(callers.length, name).toBeGreaterThan(0);
     }
   });
@@ -196,7 +263,12 @@ describe("every place that turns a model choice into a provider", () => {
     const bare: string[] = [];
     for (const { file, source, imported } of FILES) {
       const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imported.get(node.expression.text) === "runAgent" && !/\bproviders\b/u.test(node.getText(source))) {
+        if (
+          ts.isCallExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          imported.get(node.expression.text) === "runAgent" &&
+          !/\bproviders\b/u.test(node.getText(source))
+        ) {
           bare.push(`${file} > ${placeOf(node, source).name}`);
         }
         ts.forEachChild(node, visit);
@@ -210,6 +282,7 @@ describe("every place that turns a model choice into a provider", () => {
     // They pass OMEGA_LIVE_MODEL to an entry's own code, so no factory shows here.
     const naming = FILES.filter(({ source }) => /\bOMEGA_LIVE_MODEL: /u.test(source.text));
     expect(naming.map(({ file }) => file).sort()).toEqual(["hub/hub-check.ts", "hub/hub-run.ts"]);
-    for (const { file, source } of naming) expect(source.text, file).toMatch(/modelRefusal\(io\.env, model\)/u);
+    for (const { file, source } of naming)
+      expect(source.text, file).toMatch(/modelRefusal\(io\.env, model\)/u);
   });
 });

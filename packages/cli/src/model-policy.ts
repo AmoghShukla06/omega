@@ -50,15 +50,19 @@ export interface ResolvedModelChoice {
 export function resolvedModelRefusal(
   env: PolicyEnv,
   resolved: ResolvedModelChoice,
-  asked: { readonly backend?: string | undefined; readonly model?: string | undefined } = {}
+  asked: { readonly backend?: string | undefined; readonly model?: string | undefined } = {},
 ): string | undefined {
   // The offline echo provider: the one resolution that names no model.
   if (resolved.provider.id === "echo" && resolved.model === undefined) return undefined;
   const route = resolved.provider.route;
   return modelRefusal(
     env,
-    resolved.model ?? asked.model ?? route?.modelId ?? resolved.provider.requestModel ?? resolved.provider.id,
-    asked.backend ?? resolved.impliedBackend ?? route?.providerId
+    resolved.model ??
+      asked.model ??
+      route?.modelId ??
+      resolved.provider.requestModel ??
+      resolved.provider.id,
+    asked.backend ?? resolved.impliedBackend ?? route?.providerId,
   );
 }
 
