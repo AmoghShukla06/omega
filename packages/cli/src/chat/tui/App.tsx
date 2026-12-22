@@ -1867,6 +1867,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
   }, [state.exited, exit]);
 
+  // Scrollback rows are printed once, so a row replaced in place is only visible after a redraw.
+  useEffect(() => {
+    if (state.rowRewrites === 0 || fullscreen) { return; }
+    clearScreen();
+    setTranscriptKey((k) => k + 1);
+  }, [state.rowRewrites, fullscreen]);
+
   // Transcript re-sync after a history rewrite (`/rewind`, `/checkpoint`, `/delete confirm`). The
   // command settles through the ordinary settle frame; only then is the session record the command
   // persisted the truth, so the screen is rebuilt from it — the same source the picker resume reads.

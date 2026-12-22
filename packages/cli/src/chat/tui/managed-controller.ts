@@ -540,6 +540,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     seenMessages.add(message.id);
     handlers?.onMessage({
       id: `managed-${message.id}`,
+      updatesRow: true,
       role: toTuiRole(message.role),
       text: message.text,
       ...(attachments.length > 0 ? { managedAttachments: attachments } : {}),
@@ -676,6 +677,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
           collectMessageManifests(completed);
           handlers?.onMessage({
             id: `managed-${message.id}`,
+            updatesRow: true,
             role: "assistant",
             text: message.text,
             ...(attachments.length > 0 ? { managedAttachments: attachments } : {}),

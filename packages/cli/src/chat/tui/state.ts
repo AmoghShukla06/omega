@@ -41,6 +41,8 @@ export interface TuiAppState {
    * Ctrl-C hold the queue) and on a slash command finishing while a model turn is still streaming.
    */
   readonly turnsSettled: number;
+  /** Count of rows whose text was replaced in place; scrollback output has to be redrawn to show it. */
+  readonly rowRewrites: number;
   readonly exited: boolean;
 }
 
@@ -57,6 +59,7 @@ export function initialTuiState(status: TuiStatus, onboarding = false): TuiAppSt
     showCommandPalette: false,
     onboarding,
     turnsSettled: 0,
+    rowRewrites: 0,
     exited: false
   };
 }
@@ -144,16 +147,27 @@ function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolR
   return { messages, toolRun: [] };
 }
 
-/** Keep one transcript row per durable id while preserving its original position. */
-function upsertTuiMessage(messages: readonly TuiMessage[], message: TuiMessage): readonly TuiMessage[] {
-  const next = [...messages];
-  const index = next.findIndex((current) => current.id === message.id);
-  if (index < 0) {
-    next.push(message);
-  } else {
-    next[index] = message;
-  }
-  return next;
+/** Add a new row. Row ids are render keys, so a row whose id is taken is shown under a free one. */
+function appendTuiMessage(messages: readonly TuiMessage[], message: TuiMessage): readonly TuiMessage[] {
+  const taken = (id: string): boolean => messages.some((row) => row.id === id);
+  if (!taken(message.id)) return [...messages, message];
+  let suffix = messages.length;
+  while (taken(`${message.id}:${suffix}`)) suffix += 1;
+  return [...messages, { ...message, id: `${message.id}:${suffix}` }];
+}
+
+/** Put a message in the transcript: a marked update replaces its row, everything else is a new row. */
+function placeTuiMessage(
+  state: TuiAppState,
+  messages: readonly TuiMessage[],
+  message: TuiMessage
+): Pick<TuiAppState, "messages" | "rowRewrites"> {
+  const index = message.updatesRow === true ? messages.findIndex((row) => row.id === message.id) : -1;
+  if (index < 0) return { messages: appendTuiMessage(messages, message), rowRewrites: state.rowRewrites };
+  return {
+    messages: messages.map((row, rowIndex) => (rowIndex === index ? message : row)),
+    rowRewrites: state.rowRewrites + (messages[index]?.text === message.text ? 0 : 1)
+  };
 }
 
 /** Replayed or restored records may contain the same id more than once; keep the latest payload once. */
@@ -180,12 +194,12 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
       // text that replaces the stream) or an explicit `discard` clears the live buffer.
       const disposition = event.message.liveStream ?? (event.message.role === "assistant" ? "discard" : "keep");
       if (disposition === "keep") {
-        return { ...state, messages: upsertTuiMessage(flushed.messages, event.message), toolRun: [] };
+        return { ...state, ...placeTuiMessage(state, flushed.messages, event.message), toolRun: [] };
       }
       const folded: readonly TuiMessage[] = disposition === "fold" && state.streaming.trim().length > 0
         ? [{ id: nextId("a"), role: "assistant", text: state.streaming }]
         : [];
-      return { ...state, messages: upsertTuiMessage([...flushed.messages, ...folded], event.message), toolRun: [], streaming: "", thinking: undefined };
+      return { ...state, ...placeTuiMessage(state, [...flushed.messages, ...folded], event.message), toolRun: [], streaming: "", thinking: undefined };
     }
     case "loadTranscript":
       // Replace the transcript wholesale (resume reload, SE1b). Caller bumps the Static reset key.
@@ -225,7 +239,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
         }
         const flushed = flushToolRun(state);
         const standalone: TuiMessage = { id: `tool-${eventTool.id}-${eventTool.state}`, role: "tool", text: eventTool.detail ?? "", tool: card };
-        return { ...state, tools: remaining, toolRun: [], messages: [...flushed.messages, standalone] };
+        return { ...state, tools: remaining, toolRun: [], messages: appendTuiMessage(flushed.messages, standalone) };
       }
       return { ...state, tools };
     }

@@ -230,7 +230,7 @@ describe("workspace TUI controller", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     controller.stop();
 
-    expect(seen.messages).toEqual([{ id: "b1", role: "assistant", text: "from B" }]);
+    expect(seen.messages).toEqual([{ id: "b1", updatesRow: true, role: "assistant", text: "from B" }]);
     expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "ready", settledTurn: true });
     expect(calls.map((call) => call.url)).toEqual([
       "https://api.omega.test/workspace/conversations/conv-A/events",
@@ -278,7 +278,7 @@ describe("workspace TUI controller", () => {
 
     expect(eventStreamCalls).toBe(2);
     expect(seen.messages).toEqual([
-      { id: "current-1", role: "assistant", text: "rebuilt current transcript" }
+      { id: "current-1", updatesRow: true, role: "assistant", text: "rebuilt current transcript" }
     ]);
   });
 
@@ -326,7 +326,7 @@ describe("workspace TUI controller", () => {
       accept: "text/event-stream"
     });
     expect(seen.deltas).toEqual(["hel", "lo"]);
-    expect(seen.messages).toContainEqual({ id: "msg-1", role: "assistant", text: "hello" });
+    expect(seen.messages).toContainEqual({ id: "msg-1", updatesRow: true, role: "assistant", text: "hello" });
     expect(seen.streamEnds).toBe(1);
     expect(seen.status.at(-1)).toMatchObject({ busy: false, statusLabel: "ready", settledTurn: true });
   });
@@ -413,6 +413,7 @@ describe("workspace TUI controller", () => {
     expect(seen.tools[0]?.detail).toBe("inspect forged detail");
     expect(seen.messages).toContainEqual({
       id: "msg-unsafe",
+      updatesRow: true,
       role: "assistant",
       text: "settled text\nsecond line"
     });

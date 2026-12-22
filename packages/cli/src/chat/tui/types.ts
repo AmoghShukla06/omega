@@ -58,6 +58,11 @@ export interface TuiCompactionSummary {
 export interface TuiMessage {
   readonly answerLinks?: readonly import("./answer-links.js").AnswerLink[];
   readonly id: string;
+  /**
+   * This is a new version of the row with the same id, so it replaces that row in place. Without it a
+   * message is always a new row, even when another row already uses its id.
+   */
+  readonly updatesRow?: true;
   readonly role: TuiRole;
   /** Markdown text (assistant) or plain text (user/system). */
   readonly text: string;

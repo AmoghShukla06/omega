@@ -17,7 +17,7 @@ Fixed: everyday problems in the `omega chat` TUI, the editor integrations and sa
 - Listing and searching saved chats reads a derived index instead of every session file; `/history --all` still searches every project.
 - Piped stdin is bounded (32 MB by default, `OMEGA_MAX_STDIN_BYTES`), and a very long streamed answer no longer slows the TUI down.
 - Long tool output is saved, redacted, and readable in the Ctrl-T pager, which now wraps long lines (`w` toggles no-wrap); saved output is erased with its session.
-- A repeated message id no longer shows a second copy, settled reasoning stays readable in the pager, `/copy` cannot freeze on Linux X11, and `--model=<id>` and `--backend=<id>` are honoured.
+- Settled reasoning stays readable in the pager, `/copy` cannot freeze on Linux X11, and `--model=<id>` and `--backend=<id>` are honoured.
 - `omega acp` keeps editor sessions so a reloaded editor can list and resume them; secrets typed into a prompt are masked before a session is stored.
 
 Added: Podman support. Omega uses Docker when it is installed and Podman otherwise (`OMEGA_CONTAINER_RUNTIME=auto|docker|podman`), with the shared SELinux relabel on enforcing hosts. Orchestration scripts still run as nobody (65534) under Podman.
