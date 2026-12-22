@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4358-4364`, `packages/core/src/models.ts:1061-1063`. The bearer header only when there is a key: `packages/core/src/models.ts:1242-1247`. The prefixes a model string can use: `packages/core/src/models.ts:6946-6956`, `packages/core/src/models.ts:7170-7183`, `packages/core/src/models.ts:7184-7198`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2991-2995`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4358-4364`, `packages/core/src/models.ts:1061-1063`. The bearer header only when there is a key: `packages/core/src/models.ts:1242-1247`. The prefixes a model string can use: `packages/core/src/models.ts:6952-6962`, `packages/core/src/models.ts:7176-7189`, `packages/core/src/models.ts:7190-7204`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1674-1684`. The tool message: `packages/core/src/models.ts:8073-8087`. The bearer header only when there is a key: `packages/core/src/models.ts:1242-1247`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1680-1690`. The tool message: `packages/core/src/models.ts:8079-8093`. The bearer header only when there is a key: `packages/core/src/models.ts:1242-1247`.
 
 </details>
 
@@ -177,7 +177,7 @@ The local servers in the CLI's catalog: `packages/core/src/model-registry/builti
 
 <details><summary>Source</summary>
 
-The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:949-954`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:937-948`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1679-1682`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5402-5409`. `billing: "paid"`: `packages/core/src/models.ts:1126`.
+The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:949-954`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:937-948`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1685-1688`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5403-5410`. `billing: "paid"`: `packages/core/src/models.ts:1126`.
 
 </details>
 

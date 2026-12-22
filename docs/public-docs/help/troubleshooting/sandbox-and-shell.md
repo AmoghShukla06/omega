@@ -53,7 +53,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:509-537`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6352-6355`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2391-2395`).
+`NoopSandbox` throws on every call (`packages/core/src/sandbox.ts:511-539`), and it is what `createSandbox` builds for no policy (`packages/core/src/sandbox.ts:6328-6331`), the runtime's default sandbox factory (`packages/core/src/runtime.ts:2392-2396`).
 
 </details>
 
@@ -93,7 +93,7 @@ export async function main(projectDir: string) {
 
 <details><summary>Source</summary>
 
-`resolveInsideRoot` (`packages/core/src/sandbox.ts:1648-1654`).
+`resolveInsideRoot` (`packages/core/src/sandbox.ts:1618-1624`).
 
 </details>
 
@@ -118,7 +118,7 @@ realpath shared/notes.txt
 
 <details><summary>Source</summary>
 
-`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1671-1689`).
+`assertCanonicalPathInsideRoot` (`packages/core/src/sandbox.ts:1641-1659`).
 
 </details>
 
@@ -156,7 +156,7 @@ export async function main(root: string, line = "ls && rm notes.txt") {
 
 <details><summary>Source</summary>
 
-The list check (`packages/core/src/sandbox.ts:6562-6584`) and the guard's refusal (`packages/core/src/sandbox.ts:950-954`).
+The list check (`packages/core/src/sandbox.ts:6532-6554`) and the guard's refusal (`packages/core/src/sandbox.ts:950-954`).
 
 </details>
 
@@ -197,7 +197,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6576-6583`.
+`packages/core/src/sandbox.ts:6546-6553`.
 
 </details>
 
@@ -238,7 +238,7 @@ For a line a person should decide, pass a `commandApprover` next to `commandAppr
 
 <details><summary>Source</summary>
 
-`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1746-1764`).
+`createOmegaWorkerCommandApproval` (`packages/core/src/worker-command-approval.ts:291-336`) and the refusal (`packages/core/src/sandbox.ts:1716-1734`).
 
 </details>
 
@@ -281,7 +281,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1698-1730`).
+`assertPathAntiLeakAllowed` (`packages/core/src/sandbox.ts:1668-1700`).
 
 </details>
 
@@ -366,7 +366,7 @@ export async function main(root: string) {
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6059-6072`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:846`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:6029-6042`), called with the 30-second fallback in `local` mode (`packages/core/src/sandbox.ts:846`).
 
 </details>
 
@@ -480,7 +480,7 @@ SandboxProtectedPathMutationError: Sandbox anti-leak policy detected command mut
 
 <details><summary>Source</summary>
 
-The comparison and the restore (`packages/core/src/sandbox.ts:6902-6947`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
+The comparison and the restore (`packages/core/src/sandbox.ts:6872-6917`, `packages/core/src/sandbox-read-only-restore.ts:99-125`).
 
 </details>
 
@@ -535,7 +535,7 @@ export function policies(root: string): Record<"local" | "docker", SandboxPolicy
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6362-6383`).
+`createSandbox` (`packages/core/src/sandbox.ts:6332-6353`).
 
 </details>
 
@@ -560,7 +560,7 @@ docker version
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:6371-6374`.
+`packages/core/src/sandbox.ts:6341-6344`.
 
 </details>
 

@@ -177,7 +177,7 @@ The catalog entries (`MCP_SERVER_CATALOG`, generated into `packages/core/src/mcp
 
 <details><summary>Source</summary>
 
-The error message (`packages/core/src/mcp-registry.ts:192-208`); with no handler the runtime refuses the call (`packages/core/src/runtime.ts:10963-10979`).
+The error message (`packages/core/src/mcp-registry.ts:192-208`); with no handler the runtime refuses the call (`packages/core/src/runtime.ts:10965-10981`).
 
 </details>
 

@@ -803,7 +803,7 @@ records in the store: 1; still waiting: 0
 
 <details><summary>Source</summary>
 
-The stores and the helpers: `packages/core/src/workflow-runs.ts:449-1150`, `packages/core/src/sqlite.ts:1852-1956`. Continuing a record in place: `packages/core/src/workflow-run-lineage.ts:115-162`.
+The stores and the helpers: `packages/core/src/workflow-runs.ts:449-1150`, `packages/core/src/sqlite.ts:1858-1962`. Continuing a record in place: `packages/core/src/workflow-run-lineage.ts:115-162`.
 
 </details>
 

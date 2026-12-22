@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5284-5293`
-- `packages/core/src/models.ts:10336-10341`
+- `packages/core/src/models.ts:5290-5299`
+- `packages/core/src/models.ts:10342-10347`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6771-6842`
+- `packages/core/src/sandbox.ts:6741-6812`
 
 </details>
 

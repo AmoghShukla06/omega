@@ -188,7 +188,7 @@ node --import tsx --test refund-desk.test.ts
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `runAgent` calls `providerFromModel` only when no `providers` are given: `packages/core/src/framework.ts:2989-2995`. A tool that throws becomes a failed result: `packages/core/src/tools.ts:941-971`, sent to the model as `{ ok: false, error }`: `packages/core/src/runtime.ts:8560-8567`. The check's test shows that the runtime passes the same message list to every call of a run, and that the tests fail when the agent loses its refund tool or a tool result changes.
+The provider contract: `packages/core/src/types.ts:875-961`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `runAgent` calls `providerFromModel` only when no `providers` are given: `packages/core/src/framework.ts:2989-2995`. A tool that throws becomes a failed result: `packages/core/src/tools.ts:941-971`, sent to the model as `{ ok: false, error }`: `packages/core/src/runtime.ts:8562-8569`. The check's test shows that the runtime passes the same message list to every call of a run, and that the tests fail when the agent loses its refund tool or a tool result changes.
 
 </details>
 
@@ -242,7 +242,7 @@ An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:
 
 <details><summary>Source</summary>
 
-The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:10112-10114`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
+The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:10114-10116`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
 
 </details>
 
