@@ -4,7 +4,8 @@
  *
  *   ~/.omega/models.json            the global overlay (also models.yaml / models.yml); profile-scoped like the
  *                                   rest of the Omega home
- *   <project>/.omega/models.json    the project overlay; it wins over the global one, field by field
+ *   <project>/.omega/models.json    the project overlay; its models, hiding and compaction win over the global ones, field
+ *                                   by field, but it cannot change a provider the global one defines
  *
  * The overlay is layered OVER the built-in and refreshed catalog at read time, by the thin hooks in
  * chat/tui/model-catalog.ts, chat/tui/context-ledger.ts, chat/custom-providers/load.ts and the compaction call
@@ -21,6 +22,9 @@
  * - A project overlay takes effect only in a folder the person trusted (`/trust`): its models, hidden models and
  *   compaction are not applied there otherwise, and its providers are listed but stay inactive. A cloned repository
  *   must not be able to point a key at a host of its choosing, nor shrink a session's window or force its folds.
+ * - A provider's connection (base URL, auth, headers) comes from one layer, never a mix: a project entry for a provider the
+ *   global file defines is refused, and the person's own stays in use ({@link RefusedProjectProvider}).
+ *   project-provider-boundary.ts holds what a project's own provider may use.
  * - A chat session's lookups are scoped to the provider it runs on; a session on a backend no entry is filed under
  *   (gateway, vertex, echo, injected, claude-code) takes no model entry at all.
  *
@@ -932,10 +936,17 @@ export interface MergedOverlayProvider extends OverlayProvider {
   readonly layer: OverlayLayer;
 }
 
+/** A project entry for a provider the global file defines, with another connection. It is not used. */
+export interface RefusedProjectProvider {
+  readonly id: string;
+  readonly baseUrl: string;
+}
+
 /** The global and project overlays merged (project wins), over nothing else: hooks layer this over the catalog. */
 export interface MergedModelRegistry {
   readonly files: readonly OverlayFileState[];
   readonly providers: readonly MergedOverlayProvider[];
+  readonly refusedProviders: readonly RefusedProjectProvider[];
   readonly models: readonly MergedOverlayModel[];
   readonly hide: readonly string[];
   readonly compaction: CompactionSettings;
@@ -968,18 +979,43 @@ function mergeModel(base: OverlayModel, top: OverlayModel): OverlayModel {
   };
 }
 
-/** Merge validated layers, lowest precedence first. Pure. */
+/** Whether `top` asks for the connection `base` already has; a field it leaves out asks for nothing. */
+export function keepsConnection(base: OverlayProvider, top: OverlayProvider): boolean {
+  const headers = (provider: OverlayProvider): string =>
+    JSON.stringify(Object.entries(provider.headers ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return (
+    top.baseUrl === base.baseUrl &&
+    (top.auth === undefined || JSON.stringify(top.auth) === JSON.stringify(base.auth)) &&
+    (top.headers === undefined || headers(top) === headers(base))
+  );
+}
+
+/**
+ * Merge validated layers, lowest precedence first. Pure. Only a provider's label and default model merge across layers,
+ * and only when the later layer leaves the connection alone; an entry that changes it is refused whole.
+ */
 export function mergeOverlayLayers(
   layers: readonly { readonly layer: OverlayLayer; readonly doc: ModelRegistryOverlayDocument }[],
 ): Omit<MergedModelRegistry, "files" | "errors" | "projectRoot"> {
   const providers = new Map<string, MergedOverlayProvider>();
+  const refusedProviders: RefusedProjectProvider[] = [];
   const models = new Map<string, MergedOverlayModel>();
   const hide: string[] = [];
   let compaction: CompactionSettings | undefined;
   for (const { layer, doc } of layers) {
     for (const [id, provider] of Object.entries(doc.providers ?? {})) {
       const previous = providers.get(id);
-      providers.set(id, { ...(previous ?? {}), ...provider, id, layer });
+      if (previous === undefined || previous.layer === layer) {
+        providers.set(id, { ...provider, id, layer });
+      } else if (keepsConnection(previous, provider)) {
+        providers.set(id, {
+          ...previous,
+          ...(provider.label !== undefined ? { label: provider.label } : {}),
+          ...(provider.defaultModel !== undefined ? { defaultModel: provider.defaultModel } : {}),
+        });
+      } else {
+        refusedProviders.push({ id, baseUrl: provider.baseUrl });
+      }
     }
     for (const model of doc.models ?? []) {
       const key = modelKey(model.provider, model.id);
@@ -991,6 +1027,7 @@ export function mergeOverlayLayers(
   }
   return {
     providers: [...providers.values()],
+    refusedProviders,
     models: [...models.values()],
     hide,
     compaction: compaction ?? {},

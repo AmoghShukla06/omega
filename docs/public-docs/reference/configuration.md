@@ -87,13 +87,13 @@ New models and providers arrive faster than releases. The model registry lets yo
 | File | Scope | Wins over |
 | --- | --- | --- |
 | `~/.omega/models.json` (or `models.yaml`, `models.yml`) | your user, in the active profile's Omega home | the catalog |
-| `<project>/.omega/models.json` (or `.yaml`, `.yml`) | one project | the global file, field by field |
+| `<project>/.omega/models.json` (or `.yaml`, `.yml`) | one project | the global file, field by field, except where a provider of yours connects |
 
 The file can add OpenAI-compatible providers, add or change models (context window, output limit, price, capabilities, default effort), hide models, and set compaction overall or per model:
 
 <!-- include: examples/docs/reference/configuration/models.yaml -->
 ```yaml
-# ~/.omega/models.yaml (or models.json). A project's .omega/models.yaml wins over it, field by field.
+# ~/.omega/models.yaml (or models.json). A project's .omega/models.yaml wins over it, except for a provider defined here.
 version: 1
 providers:
   my-vllm:
@@ -137,7 +137,20 @@ compaction:
 | `hide[]` | `provider/model` or a bare model id; `*` matches any run of characters. An entry's own `hidden: false` shows it again. |
 | `compaction` | `autoCompactPercent` (default 90), `forecastPercent` (default 70, below the first), `strategy` and `keepRecentTurns`. `summarize` (the default) folds older turns into a summary and keeps the last few messages as written; `keep-recent` keeps the last `keepRecentTurns` turns (default 4) as written; `tool-gist` folds like `summarize` and keeps a one-line gist of each tool result (the tool, what it ran on, the outcome). A typed `/compact --keep-recent <n>` still wins for that fold, and a model's own `compaction` wins over this one. |
 
-Validation is strict: an unknown key, a wrong type or a key-shaped value is an error that names its path (`models[2].contextWindow: must be a whole number of tokens …`), and a file with any error is not applied until it is fixed. `omega models validate` prints every error. A project file applies only in a folder you trusted (`/trust`, or `omega permissions trust-directory`): until then its models, hidden models and compaction are not applied and its providers are listed as inactive, so a cloned repository can neither send your key to a host it chose nor shrink your context window. `/config` and `omega models validate` say when a project file is not applied for this reason.
+Validation is strict: an unknown key, a wrong type or a key-shaped value is an error that names its path (`models[2].contextWindow: must be a whole number of tokens …`), and a file with any error is not applied until it is fixed. `omega models validate` prints every error. A project file applies only in a folder you trusted (`/trust`, or `omega permissions trust-directory`): until then its models, hidden models and compaction are not applied and its providers are listed as inactive, so a cloned repository can neither send your key to a host it chose nor shrink your context window. In a trusted folder, [what a project may set](#what-a-project-may-set) still keeps your providers and keys yours. `/config` and `omega models validate` say when a project file is not applied for this reason.
+
+### What a project may set
+
+A trusted project's file can add models and providers, hide models and set compaction. Your own providers and keys stay as you set them:
+
+| In a project's file | What happens |
+| --- | --- |
+| A provider that your own `models.json` or `providers.json` defines | Yours stays in use. The entry may set `label` and `defaultModel` when it repeats your `baseUrl` and leaves `auth` and `headers` as they are; one that changes any of those three is not used. Set model metadata under `models`. |
+| `auth` or a header that reads a built-in provider's key variable, such as `OPENAI_API_KEY`, or a variable one of your own providers reads | The provider is not used. Give it a variable of its own, such as `TEAM_LLM_KEY`. |
+| `auth` with a stored `credential` | The provider is not used. A stored key works only from your own file: add the provider without `--project`. |
+| A provider with its own id and its own variable, or none | Used once you confirm it. |
+
+Trusting the folder confirms the providers that the question shows, each with its address and the variables it sends. When an address, a variable or a header changes later, or a new provider appears, that provider stays out of use until you run `omega permissions trust-directory trusted` or `/trust` and confirm it; changes to models, labels and compaction do not ask. The launch flag `--trust-directory trusted` asks nothing, so it covers only a provider that sends no variable: for one that does, it prints the address and the variables, and the provider waits for your confirmation. A script or CI job that cannot answer defines the provider in its own `~/.omega/models.json`, with `omega providers add` and no `--project`. `omega providers add --project`, run by you in a terminal, confirms the provider it adds. `omega providers list`, `omega models validate` and `omega permissions trust-directory status` name each provider that is not in use and why, and a chat that asks for one stops with the same reason and sends nothing. The confirmations are in `~/.omega/directory-trust/project-providers.json`.
 
 A model entry applies to the provider the chat runs on: an entry for `local-vllm/gpt-4o-mini` does not change an OpenAI session's `gpt-4o-mini`. A session on the Future AGI gateway, Vertex or `echo` takes no model entry at all, only the overall `compaction`: those backends serve other providers' models, so no entry is filed under them.
 

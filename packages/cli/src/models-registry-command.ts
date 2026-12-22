@@ -66,7 +66,17 @@ import {
   readImportSource,
   type ImportFormat,
 } from "./connect/model-registry-import.js";
-import { overlayProviderInactiveReason } from "./connect/model-registry-providers.js";
+import {
+  overlayProviderInactiveReason,
+  overlayProviderRefusal,
+} from "./connect/model-registry-providers.js";
+import {
+  confirmProjectProviders,
+  projectProviderConflict,
+  projectProviderEntries,
+  providerVariables,
+} from "./connect/project-provider-boundary.js";
+import { omegaToolCallContext, processAncestry } from "./chat/tool-call-ancestry.js";
 
 export interface ModelRegistryCommandIo {
   readonly stdout?: { write(chunk: string): unknown };
@@ -930,7 +940,20 @@ function validate(io: ModelRegistryCommandIo, out: Out): number {
       for (const error of file.errors) out.line(`  ${error}`);
     }
   }
+  if (files[1]?.errors.length === 0)
+    for (const line of projectProviderProblems(loadModelRegistry(location), io.env ?? process.env))
+      out.line(`  ${line}`);
   return errors === 0 ? 0 : 1;
+}
+
+/** What `omega models validate` adds for a trusted project's providers that are not in use, one line each. */
+function projectProviderProblems(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): string[] {
+  if (registry.files.some((file) => file.untrusted === true)) return [];
+  const inactive = registry.providers.flatMap((provider) => {
+    const why = overlayProviderRefusal(provider, registry, env);
+    return why !== undefined ? [`not used: ${provider.id}: ${why}`] : [];
+  });
+  return [...refusedProviderLines(registry, env), ...inactive];
 }
 
 function compaction(args: readonly string[], io: ModelRegistryCommandIo, out: Out): number {
@@ -1137,6 +1160,23 @@ async function addProvider(
     throw new UsageError(
       `"${id}" is already in ${overlay.path}; pass --replace to redefine it, or pick another --id.`,
     );
+  const headers = parseHeaders(args);
+  if (layer === "project") {
+    if (keyStdin)
+      throw new UsageError(
+        "A stored key is used only by a provider in your own models.json: drop --project, or name a variable with --auth-env NAME.",
+      );
+    const conflict = projectProviderConflict(
+      id,
+      {
+        ...(authEnv !== undefined ? { auth: { env: authEnv } } : {}),
+        ...(headers !== undefined ? { headers } : {}),
+      },
+      loadModelRegistry(locationOf(io)),
+      env,
+    );
+    if (conflict !== undefined) throw new UsageError(`Not added to the project: ${conflict}.`);
+  }
   let credential: string | undefined;
   if (keyStdin) {
     const raw = (await (io.readStdin ?? readAllStdin)()).trim();
@@ -1154,7 +1194,6 @@ async function addProvider(
     });
     credential = account.id;
   }
-  const headers = parseHeaders(args);
   const label = flagValue(args, "--label");
   const defaultModel = flagValue(args, "--default-model");
   const provider: OverlayProvider = {
@@ -1170,6 +1209,7 @@ async function addProvider(
   };
   overlay.doc = { ...overlay.doc, providers: { ...(overlay.doc.providers ?? {}), [id]: provider } };
   if (!save(overlay, out)) return 1;
+  if (layer === "project") confirmOwnAddition(id, io, env);
   const authText =
     authEnv !== undefined
       ? `key from $${authEnv}`
@@ -1222,6 +1262,17 @@ async function addProvider(
   return 0;
 }
 
+/**
+ * `omega providers add --project` typed by the person is their confirmation of that one provider. Under an Omega tool
+ * call it is a model's edit, so the provider waits for the person's answer like any other change to the file.
+ */
+function confirmOwnAddition(id: string, io: ModelRegistryCommandIo, env: NodeJS.ProcessEnv): void {
+  if (omegaToolCallContext(env, processAncestry()) !== undefined) return;
+  const root = loadModelRegistry(locationOf(io)).projectRoot;
+  const entries = projectProviderEntries(root, env).filter((entry) => entry.id === id);
+  confirmProjectProviders({ workspaceRoot: root, entries, save: true, env });
+}
+
 interface DiscoverResult {
   readonly ok: true;
   readonly models: number;
@@ -1245,12 +1296,9 @@ async function discover(
     );
     return undefined;
   }
-  const inactive =
-    provider.layer === "project"
-      ? overlayProviderInactiveReason(provider, registry, env)
-      : undefined;
-  if (inactive !== undefined && inactive.includes("not trusted")) {
-    out.warn(`Not discovering ${id}: it is ${inactive}.`);
+  const refusal = overlayProviderRefusal(provider, registry, env);
+  if (refusal !== undefined) {
+    out.warn(`Not discovering ${id}: it is ${refusal}.`);
     return undefined;
   }
   const headers: Record<string, string> = {};
@@ -1366,9 +1414,10 @@ async function removeProvider(
   const removedModels = (overlay.doc.models?.length ?? 0) - models.length;
   overlay.doc = { ...overlay.doc, providers, models };
   if (!save(overlay, out)) return 1;
-  // A key `providers add --key-stdin` stored for this provider goes with it; any other account is left alone.
+  // A key `providers add --key-stdin` stored for this provider goes with it; any other account is left alone. A project
+  // file only names an account, and it may be the one the person's own provider uses, so removing from it deletes no key.
   let removedCredential = false;
-  if (own.auth !== undefined && "credential" in own.auth) {
+  if (layer === "global" && own.auth !== undefined && "credential" in own.auth) {
     const store = io.store ?? new OmegaProviderStore({ env: io.env ?? process.env });
     const account = await store.account(own.auth.credential);
     if (account !== undefined && account.providerId === id)
@@ -1394,6 +1443,14 @@ async function removeProvider(
   return 0;
 }
 
+/** One line per project entry that would have changed the person's own provider: it is not used, and theirs is. */
+function refusedProviderLines(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): string[] {
+  return registry.refusedProviders.map(
+    ({ id, baseUrl }) =>
+      `not used: the project's entry for ${id} (${baseUrl}): ${projectProviderConflict(id, {}, registry, env) ?? "it changes your own provider"}`,
+  );
+}
+
 /** The `omega providers list` section for custom providers (empty when the overlay defines none). */
 export function customProvidersListLines(io: ModelRegistryCommandIo = {}): string[] {
   const env = io.env ?? process.env;
@@ -1411,10 +1468,14 @@ export function customProvidersListLines(io: ModelRegistryCommandIo = {}): strin
       (model) => model.provider.toLowerCase() === provider.id,
     ).length;
     const inactive = overlayProviderInactiveReason(provider, registry, env);
+    const inHeaders =
+      provider.headers !== undefined ? providerVariables({ headers: provider.headers }) : [];
+    const headers = inHeaders.length > 0 ? `  headers read ${inHeaders.join(", ")}` : "";
     lines.push(
-      `    ${provider.id}  ${provider.baseUrl}  ${auth}  ${models} model(s)  [${provider.layer}]${inactive !== undefined ? `  inactive: ${inactive}` : ""}`,
+      `    ${provider.id}  ${provider.baseUrl}  ${auth}${headers}  ${models} model(s)  [${provider.layer}]${inactive !== undefined ? `  inactive: ${inactive}` : ""}`,
     );
   }
+  for (const line of refusedProviderLines(registry, env)) lines.push(`    ${line}`);
   for (const error of registry.errors) lines.push(`    error: ${error}`);
   return lines;
 }

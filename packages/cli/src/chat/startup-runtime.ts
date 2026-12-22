@@ -340,6 +340,8 @@ export function buildChatStartupActionableFailure(input: {
       ]
     };
   }
+  // A models.json provider that is not in use: the detail says why and what to change, and signing in would not help.
+  if (/^provider \S+ is not in use: /u.test(detail)) return { summary: detail, fixes: [{ label: "next", text: "omega providers list" }] };
   // The resolved backend is the echo placeholder here, so "echo could not start" would name a backend
   // the operator never asked for; the problem is the missing backend, and the fix is to name one.
   const modelWithoutBackend = MODEL_WITHOUT_BACKEND_DETAIL.exec(detail);

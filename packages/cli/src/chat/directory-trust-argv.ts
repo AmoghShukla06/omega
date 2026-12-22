@@ -191,6 +191,9 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
       return { error: `${DIRECTORY_TRUST_ARGV_FLAG} trusted: not recorded. ${directory} is recorded ${previous}, and changing that to trusted needs you at a terminal (stdin and stdout); run omega chat there and type /trust` };
     }
   }
+  // The flag asks nothing, so it covers a provider that sends no variable, and one that sends any waits for a question
+  // that names it. The notice says where each connects, what it sends and which ones wait.
+  const providers = assertion.decision === "trusted" ? projectProviderEntries(input.workspaceRoot, env) : [];
   const adopted = adoptDirectoryTrustDecision({
     workspaceRoot: input.workspaceRoot,
     decision: assertion.decision,
@@ -198,12 +201,16 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
     ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}),
     env
   });
+  confirmProjectProviders({ workspaceRoot: input.workspaceRoot, entries: providers.filter((entry) => entry.variables.length === 0), save: adopted.recorded, env });
+  const waiting = providers.length > 0 ? unconfirmedProjectProviders(input.workspaceRoot, env).map((entry) => entry.id) : [];
+  const connects = providers.length > 0 ? `this folder's .omega/models.json: ${providers.map((entry) => printableText(projectProviderLine(entry))).join("; ")}`
+    + (waiting.length > 0 ? `. Not in use yet: ${waiting.join(", ")}; this flag does not approve sending a variable. Confirm at a terminal with omega permissions trust-directory trusted, or add the provider to your own models.json with omega providers add` : "") : undefined;
   if (adopted.recorded) {
-    if (previous === undefined) return { recorded: adopted.decision };
+    if (previous === undefined) return { recorded: adopted.decision, ...(connects !== undefined ? { notice: `${DIRECTORY_TRUST_ARGV_FLAG} trusted: ${connects}` } : {}) };
     const { entry } = adopted.receipt;
     return {
       recorded: adopted.decision,
-      notice: `${DIRECTORY_TRUST_ARGV_FLAG} ${adopted.decision}: recorded for ${entry.dir} (it was ${previous}) · receipt ${entry.seq} at ${entry.at} in ${directoryTrustStorePath(env)}`
+      notice: `${DIRECTORY_TRUST_ARGV_FLAG} ${adopted.decision}: recorded for ${entry.dir} (it was ${previous}) · receipt ${entry.seq} at ${entry.at} in ${directoryTrustStorePath(env)}${connects !== undefined ? ` · ${connects}` : ""}`
     };
   }
   return {
@@ -225,3 +232,7 @@ export function trustCeremonyNeededAfterArgv(
   if ((result.recorded ?? result.decisionInHand) !== undefined) return false;
   return shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env: input.env ?? process.env });
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import { confirmProjectProviders, projectProviderEntries, projectProviderLine, unconfirmedProjectProviders } from "../connect/project-provider-boundary.js";
+import { printableText } from "./directory-trust-inventory.js";

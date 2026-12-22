@@ -2259,10 +2259,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       controller.applyDirectoryTrust?.();
       return;
     }
-    const { decision } = choice;
+    const { decision } = choice; const noteUnconfirmedProviders = (made: string): void => { const text = made === "trusted" ? unconfirmedProvidersNotice(workspaceRoot, env) : undefined; if (text !== undefined) dispatch({ type: "system", text }); };
     if (!choice.remember) {
-      holdDirectoryTrustForSession({ workspaceRoot, decision, ...(env !== undefined ? { env } : {}) });
-      dispatch({ type: "system", text: directoryTrustSessionNote(decision, savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) });
+      holdDirectoryTrustForSession({ workspaceRoot, decision, ...(env !== undefined ? { env } : {}) }); confirmProjectProviders({ workspaceRoot, entries: choice.providers ?? [], save: false, ...(env !== undefined ? { env } : {}) });
+      dispatch({ type: "system", text: directoryTrustSessionNote(decision, savedDirectoryTrustDecision({ workspaceRoot, ...(env !== undefined ? { env } : {}) })) }); noteUnconfirmedProviders(decision);
       controller.applyDirectoryTrust?.();
       return;
     }
@@ -2279,7 +2279,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ...(trustCeremony.escalation.gitRoot !== undefined ? { gitRoot: trustCeremony.escalation.gitRoot } : {}),
       ...(env !== undefined ? { env } : {}),
     });
-    if (!adopted.recorded) {
+    confirmProjectProviders({ workspaceRoot, entries: choice.providers ?? [], save: adopted.recorded, ...(env !== undefined ? { env } : {}) }); if (!adopted.recorded) {
       dispatch({ type: "system", text: directoryTrustUnsavedNote(decision, adopted.error) });
       controller.applyDirectoryTrust?.();
       return;
@@ -2287,7 +2287,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const base = decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE;
     dispatch({ type: "system", text: adopted.receipt.quarantinedTo !== undefined
       ? `${base} (a tampered trust log was moved aside to ${adopted.receipt.quarantinedTo})`
-      : base });
+      : base }); noteUnconfirmedProviders(decision);
     controller.applyDirectoryTrust?.();
   };
   // TUI-B08 (X15) — `/trust` opens the card for this directory, saying what applies now; `/trust reset` forgets a saved
@@ -5780,7 +5780,7 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
   return safeTuiError(code, action);
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
+import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js"; import { confirmProjectProviders, unconfirmedProvidersNotice } from "../../connect/project-provider-boundary.js";
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
 import { FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
 import { NO_PENDING_LOGIN_LINE, isLoginCancelRequest } from "./pending-login.js";

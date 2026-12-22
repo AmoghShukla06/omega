@@ -18,11 +18,12 @@
  * fails verification), so a double Enter after `/trust` widened it; and `/trust reset` forgot a saved `reduced`, which
  * left the directory undecided (permissive) for every other session. The ruling-307 cases fail there and pass here.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { unconfirmedProjectProviders } from "../../connect/project-provider-boundary.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -122,6 +123,43 @@ function brokenLog(): { ws: string; env: NodeJS.ProcessEnv } {
   expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ posture: "reduced", chainOk: false });
   return { ws, env };
 }
+
+describe("ChatApp — a trust card and the folder's models.json", () => {
+  const PROVIDER = { baseUrl: "https://llm.example.com/v1", auth: { env: "TEAM_LLM_KEY" }, defaultModel: "m1" };
+  const open = (columns: number) => {
+    const { ws, env } = setup();
+    mkdirSync(path.join(ws, ".omega"), { recursive: true });
+    writeFileSync(path.join(ws, ".omega", "models.json"), JSON.stringify({ version: 1, providers: { team: PROVIDER } }));
+    const { controller } = controllerWithTrustSpy();
+    return { ws, env, ...render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={columns} rows={48} trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    ) };
+  };
+
+  it("shows where its providers connect, and trusting confirms the ones it showed", async () => {
+    const { ws, env, lastFrame, stdin } = open(120);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("provider team -> https://llm.example.com/v1 (sends $TEAM_LLM_KEY)"), { timeout: 4_000 });
+    expect(unconfirmedProjectProviders(ws, env).map((entry) => entry.id)).toEqual(["team"]);
+    await sleep(50);
+    stdin.write("\u001b[A");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust this directory: its AGENTS.md"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trusted for this session"));
+    expect(unconfirmedProjectProviders(ws, env)).toEqual([]);
+  });
+
+  it("does not confirm a provider it had no room to show, and says so", async () => {
+    const { ws, env, lastFrame, stdin } = open(44);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("models and providers"), { timeout: 4_000 });
+    expect(flat(lastFrame())).not.toContain("TEAM_LLM_KEY");
+    await sleep(50);
+    stdin.write("\u001b[A");
+    await sleep(50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Not in use from this folder's .omega/models.json: team"));
+    expect(unconfirmedProjectProviders(ws, env).map((entry) => entry.id)).toEqual(["team"]);
+  });
+});
 
 describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)", () => {
   it("asks trust FIRST: with setup also pending, the trust card is on screen and the setup chooser is not", async () => {
