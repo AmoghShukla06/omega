@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { loadConfigHistory } from "../config-forensics.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely } from "../config.js";
+import { setManagedSettingsSystemPathForTests } from "../managed-settings.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { TuiEventHandlers, TuiMessage } from "./types.js";
 
@@ -194,6 +195,26 @@ describe("live TUI onboarding completion", () => {
       expect(session.labels).not.toContain("setup complete");
       expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot))).backend).toBeUndefined();
     } finally {
+      await session.close();
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("does not start a refused session on a model the managed policy blocks", async () => {
+    const workspaceRoot = mkdtempSync(path.join(os.tmpdir(), "omega-tui-onboarding-"));
+    const session = await refusedSession(workspaceRoot);
+    try {
+      const policyFile = path.join(workspaceRoot, "managed-settings.json");
+      writeFileSync(policyFile, JSON.stringify({ models: { denylist: ["chosen-model"] } }));
+      setManagedSettingsSystemPathForTests(policyFile);
+      let starts = 0;
+      session.controller.retryStart = async () => { starts += 1; return { ok: true }; };
+
+      expect(await session.controller.completeOnboarding?.("stub", "chosen-model")).toEqual({ ok: false, reason: 'Model "chosen-model" is blocked by managed policy (models.denylist).' });
+      expect(starts).toBe(0);
+      expect(pickChatConfig(readJsonFileSafely(projectChatConfigPath(workspaceRoot))).backend).toBeUndefined();
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
       await session.close();
       rmSync(workspaceRoot, { recursive: true, force: true });
     }

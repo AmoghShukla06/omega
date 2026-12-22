@@ -465,6 +465,14 @@ describe("choosing a provider saves nothing the policy refuses", () => {
     expect(chat.project()).toMatchObject({ backend: "together", model: SLASH_MODEL });
   }, 60_000);
 
+  it("/getstarted use checks the model that was named, not the provider's default", async () => {
+    const chat = world(deny("corp-other"));
+    const typed = await chat.line(["--backend", "corp"], ["/getstarted use corp corp-other", "/exit"]);
+    expect(typed.out).toMatch(/was not selected\..*corp-other.*managed policy/u);
+    expect(typed.out).not.toContain("ready to use");
+    expect(chat.project()).toBeUndefined();
+  }, 60_000);
+
   it("/getstarted use claude-code answers to rules for Anthropic", async () => {
     const chat = world(deny("anthropic/*"));
     const typed = await chat.line(["--backend", "corp"], ["/getstarted use claude-code", "/exit"]);
