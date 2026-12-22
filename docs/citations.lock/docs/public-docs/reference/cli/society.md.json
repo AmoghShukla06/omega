@@ -8,7 +8,7 @@
       "packages/cli/src/chat/turn-cost.ts:129-163": [{ "text": "/**", "sha": "da3bc1460de7" }],
       "packages/cli/src/chat/turn-cost.ts:399-409": [{ "text": "// Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.", "sha": "3493f34fb252" }],
       "packages/cli/src/cli-subcommand-help.ts:29-41": [{ "text": "/**", "sha": "e0d6df871800" }],
-      "packages/cli/src/society-command.ts:141-264": [{ "text": "const RUN_SECTION = [", "sha": "c94511c1bc72" }],
+      "packages/cli/src/society-command.ts:141-264": [{ "text": "const RUN_SECTION = [", "sha": "bb156758834f" }],
       "packages/cli/src/society-command.ts:440-542": [{ "text": "const unformedReason = (plan: FormedSocietyPlan): string => `best fit 0: no candidate fits any role; ${!plan.providerId.startsWith(\"model-bidder:\") ? \"name the roles in the candidates' words, or bid with --model\" : plan.assignments.some((assignment) => assignment.rationale.startsWith(\"capability scorer used (\")) ? \"the model's bids failed, so the capability scorer scored them (see each rationale)\" : \"the model scored every candidate 0\"}`;", "sha": "9dfbb6a33b80" }],
       "packages/cli/src/society-command.ts:548-651": [{ "text": "export async function societyCommand(", "sha": "a71294b7e956" }],
       "packages/cli/src/society-command.ts:63-135": [{ "text": "// ---------------------------------------------------------------------------", "sha": "ea0c3e664519" }],

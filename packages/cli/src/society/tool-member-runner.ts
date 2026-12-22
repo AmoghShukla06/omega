@@ -297,7 +297,7 @@ function memberRuntimePrompt(input: ElasticMemberRunnerInput): string {
     `Overall request:\n${input.question}`,
     input.priorKnowledge !== undefined ? `Shared brain context:\n${input.priorKnowledge}` : undefined,
     `Assigned independent sub-task:\n${input.unit.subtask}`,
-    laneRole === "primary"
+    input.ownsPart === true ? "You own this part of the request: do all of it yourself, completely, and return your result for it. Other members own the other parts." : laneRole === "primary"
       ? "You are the primary end-to-end executor. Own acquisition through deterministic computation and return one evidence-linked candidate. For a finite collection, use a bounded batch-fetch tool when available instead of one model/tool round trip per item."
       : "You are a bounded corroborator. Verify one distinct ambiguity or source; do not repeat the primary executor's full collection or stateful browser sequence.",
     statefulToolOwner
@@ -548,9 +548,9 @@ export const SOCIETY_MEMBER_COPY_TOOL_NAMES: readonly string[] = Object.freeze([
 ]);
 
 /** The member's directory when it is inside the workspace's `.omega/society-copies`, else undefined. */
-function memberCopyDirectory(workspaceRoot: string, workDirectory: unknown): string | undefined {
+function memberCopyDirectory(workspaceRoot: string, workDirectory: unknown, copiesDirectory?: string): string | undefined {
   if (typeof workDirectory !== "string" || workDirectory.length === 0) return undefined;
-  const copies = path.resolve(workspaceRoot, SOCIETY_COPIES_DIRECTORY);
+  const copies = path.resolve(copiesDirectory ?? path.join(workspaceRoot, SOCIETY_COPIES_DIRECTORY));
   const directory = path.resolve(workDirectory);
   const relative = path.relative(copies, directory);
   return relative.length > 0 && !relative.startsWith("..") && !path.isAbsolute(relative) ? directory : undefined;
@@ -566,7 +566,7 @@ function memberCopyScope(
   context: FixedSocietyMemberRunnerInput["context"],
 ): { readonly root: string; readonly tools: readonly ToolDefinition[]; readonly note: string } | undefined {
   if (memberCopies === undefined) return undefined;
-  const root = memberCopyDirectory(memberCopies.workspaceRoot, context.workDirectory);
+  const root = memberCopyDirectory(memberCopies.workspaceRoot, context.workDirectory, memberCopies.copiesDirectory);
   if (root === undefined) return undefined;
   const tools = memberCopies.tools
     .filter((tool) => SOCIETY_MEMBER_COPY_TOOL_NAMES.includes(tool.name))
@@ -624,4 +624,10 @@ export interface CreateToolCapableSocietyMemberRunnerOptions {
 /** The tools that let a member start a society: the host's, while the run's depth leaves a level below the member. */
 export function memberNestingTools(nesting: MemberNestingOptions | undefined): readonly ToolDefinition[] {
   return nesting !== undefined && nesting.depth > 1 ? nesting.tools : [];
+}
+
+/** Where the copies are, merged into the `SocietyMemberCopyTools` declared above (declared here so the lines above do not move). */
+export interface SocietyMemberCopyTools {
+  /** The folder the run's copies are made under (`--copies-dir`). Default `.omega/society-copies` in the workspace. */
+  readonly copiesDirectory?: string;
 }

@@ -351,7 +351,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       survivalPressure: { enabled: true, ...(Number.isFinite(cap.maxAgents) ? { carryingCapacity: cap.maxAgents } : {}), selection: { atRiskBelow: 0.4, cullAtRisk: true } },
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
-    termination: { perSubtaskMs: 60_000, ...societyNodeTermination(cap.maxAgents) },
+    termination: { perSubtaskMs: opts.perSubtaskMs ?? 60_000, ...societyNodeTermination(cap.maxAgents) },
     // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
     // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
     durableDispatch: { inMemory: true },
@@ -653,7 +653,7 @@ function memberCopiesTreeOptionsOf(opts: SocietyRunOptions): Partial<RunSocietyT
 async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {
   const copies = await startSocietyMemberCopies({
     workspaceRoot: opts.workspaceRoot ?? process.cwd(),
-    ...(opts.memberCopiesRunId !== undefined ? { runId: opts.memberCopiesRunId } : {}),
+    ...(opts.memberCopiesRunId !== undefined ? { runId: opts.memberCopiesRunId } : {}), ...(opts.memberCopiesDirectory !== undefined ? { copiesDirectory: opts.memberCopiesDirectory } : {}), ...(opts.memberCopiesLimits !== undefined ? { limits: opts.memberCopiesLimits } : {}),
   }).catch((error: unknown) => {
     throw new Error(`member copies could not copy the workspace, so the society did not run and nothing changed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   });
@@ -687,7 +687,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
+import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesLimits, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";
 
 /**
  * The members one team of the society tree seats by default: core's spanOfControl default (society-tree.ts). A larger
@@ -760,4 +760,21 @@ function societyRunWideLimiter(opts: SocietyRunOptions, maxAgents: number): Part
 /** The most `parallelTeams` seeded: the host's `maxParallelTeams`; else 4, or every named team with unlimited members. */
 function societyParallelTeams(opts: SocietyRunOptions, maxAgents: number): number {
   return opts.maxParallelTeams ?? (Number.isFinite(maxAgents) ? MAX_PARALLEL_TEAM_SEEDS : Number.POSITIVE_INFINITY);
+}
+
+/** The member time limit, merged into the `SocietyRunOptions` declared above (declared here so the lines above do not move). */
+export interface SocietyRunOptions {
+  /**
+   * How long one member may work before it fails, in milliseconds. Default 60 s, chat's backstop for a stalled member;
+   * `omega society run` passes `--member-timeout`, else its `--max-seconds`, so a long run's members get its time.
+   */
+  readonly perSubtaskMs?: number;
+}
+
+/** Where the copies go and how large a workspace they take, merged into the `SocietyRunOptions` declared above. */
+export interface SocietyRunOptions {
+  /** With `memberCopies`: the folder the run's copies are made under. Default `.omega/society-copies` in the workspace. */
+  readonly memberCopiesDirectory?: string;
+  /** With `memberCopies`: the most files and bytes a workspace may hold to be copied (core's defaults otherwise). */
+  readonly memberCopiesLimits?: SocietyMemberCopiesLimits;
 }

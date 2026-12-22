@@ -33,7 +33,8 @@ class WholeTaskProvider implements ModelProvider {
   readonly id = "fixture";
   readonly supports = ["text"] as const;
   readonly agents: string[] = [];
-  constructor(private readonly decomposer: string | Error) {}
+  members = 0;
+  constructor(private readonly decomposer: string | Error, private readonly memberReply?: (request: ModelRequest) => string) {}
   private reply(request: ModelRequest): { content: string } {
     const id = request.agent.id;
     this.agents.push(id);
@@ -44,6 +45,10 @@ class WholeTaskProvider implements ModelProvider {
     }
     if (id === "tb-decomposition-planner" || id === "society-goal-planner") return { content: "I would rather not plan." };
     if (id === "elastic-joiner") return { content: `merged: ${ANSWER}` };
+    if (this.memberReply !== undefined && JSON.stringify(request.messages).includes("Assigned independent sub-task:")) {
+      this.members += 1;
+      return { content: this.memberReply(request) };
+    }
     return { content: ANSWER };
   }
   async generate(request: ModelRequest): Promise<{ content: string }> {
@@ -134,6 +139,18 @@ describe("TUI elastic route: an answer from the whole-task unit ends with the no
     expect(provider.agents).toContain("elastic-joiner");
     expect(text.endsWith(`merged: ${ANSWER}`)).toBe(true); // no note after the answer
     expect(brainFiles).toContain("insights-brain.json");
+  }, 60_000);
+
+  it("a member that returned nothing usable: the lead answers from the team's work, and the brain is taught nothing", async () => {
+    const provider = new WholeTaskProvider(JSON.stringify(["half one", "half two"]), (request) =>
+      JSON.stringify(request.messages).includes("sub-task:\\nhalf two") ? "[]" : ANSWER);
+    const { text, brainFiles } = await runTurn(provider, "elastic");
+    expect(provider.members).toBe(2);
+    // The partial team answer is not shipped: a further call, the lead's, writes the answer.
+    expect(provider.agents.slice(provider.agents.indexOf("elastic-joiner") + 1).some((id) => !id.startsWith("elastic-"))).toBe(true);
+    expect(text).toContain(ANSWER);
+    expect(text).not.toContain("merged: ");
+    expect(brainFiles).not.toContain("insights-brain.json");
   }, 60_000);
 
   it("control: the fixed team's substituted plan keeps its own note and teaches nothing", async () => {

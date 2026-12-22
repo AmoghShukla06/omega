@@ -23,6 +23,7 @@ interface MutableAgent {
   lastToolOk?: boolean;
   startedAt?: number;
   endedAt?: number;
+  attempts?: number;
 }
 
 interface MutableNode {
@@ -150,7 +151,8 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
         const node = this.node(event.nodeId);
         if (this.rootId === undefined) this.rootId = event.nodeId;
         const key = this.agentKey(event.nodeId, event.agentId);
-        if (!this.agents.has(key)) {
+        const location = this.agents.get(key);
+        if (location === undefined) {
           const agent: MutableAgent = {
             id: event.agentId,
             label: event.label,
@@ -162,6 +164,10 @@ class MutableSocietyTreeFold implements SocietyTreeFold {
           node.agents.push(agent);
           this.agents.set(key, { node, agent });
           this.totalAgents += 1;
+        } else if (location.agent.status === "failed") {
+          // A failed member started again: a retry of its part.
+          this.setAgentStatus(location, "running");
+          location.agent.attempts = (location.agent.attempts ?? 1) + 1;
         }
         break;
       }

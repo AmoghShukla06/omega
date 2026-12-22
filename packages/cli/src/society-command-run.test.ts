@@ -46,6 +46,8 @@ const UNFIT_ROSTER = [
 let dir: string;
 let home: string;
 let files: Record<string, string>;
+// The elastic members' tool runtime is imported on the first elastic run: load it once, outside any test's time limit.
+beforeAll(() => import("./society/member-copies-runtime.js"), 120_000);
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "omega-society-cli-"));
   home = await mkdtemp(path.join(tmpdir(), "omega-society-home-"));
@@ -167,12 +169,15 @@ describe("SURF-09 omega society run (s1-society-run)", () => {
     expect(report.terminatedBy).toBe("the assembled answer read as working notes, not a final answer");
   });
 
-  it("--route elastic runs runElasticSocietyChatTurn: its members are lanes of the goal, with no roles", async () => {
+  it("--route elastic runs runElasticSocietyChatTurn: its members are lanes of the goal, and roles holds their parts", async () => {
     const model = scriptedModel(() => ANSWER);
     const c = cap({ resolveModel: model.resolveModel });
     expect(await societyCommand(["run", "--goal", "Compare two rate limiters", "--route", "elastic", "--model", "x:y", "--json"], c.io)).toBe(0);
     const report = JSON.parse(c.out()) as RunReport;
-    expect(report).toMatchObject({ route: "elastic", roles: [], deliverable: true, terminatedBy: null });
+    expect(report).toMatchObject({ route: "elastic", deliverable: true, terminatedBy: null });
+    // Elastic roles were always empty; they are now each member's part of the goal.
+    expect(report.roles.length).toBeGreaterThanOrEqual(1);
+    expect(report.roles.every((role) => role.trim().length > 0)).toBe(true);
     expect(report.members.length).toBeGreaterThanOrEqual(1);
     expect(report.members.every((member) => /^member \d+\/\d+$/u.test(member.role) && /^elastic-\d+-\d+$/u.test(member.id))).toBe(true);
     expect(report.result).toContain("token bucket");
