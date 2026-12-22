@@ -66,7 +66,7 @@
       "packages/core/src/vertex-gemini-stream.ts:252-255": [{ "text": "const limits = options.limits ?? builtinLimitsForModel(options.model);", "sha": "6a03366d4787" }],
       "packages/core/src/vertex-gemini-stream.ts:886-888": [{ "text": "}", "sha": "f81bc562f3eb" }],
       "packages/core/src/working-memory.ts:198-246": [{ "text": "function anchorMessages(anchor: Anchor): Message[] {", "sha": "73890f3fb6a8" }],
-      "packages/core/src/working-memory.ts:706": [{ "text": "recall !== undefined ? await recall(anchor.goal, 4) : [];", "sha": "e519560fe2b2" }]
+      "packages/core/src/working-memory.ts:708": [{ "text": "recall !== undefined ? await recall(anchor.goal, 4) : [];", "sha": "e519560fe2b2" }]
     }
   }
 }
