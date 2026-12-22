@@ -29,6 +29,7 @@ describe("omega web: the address it binds and prints", () => {
     ).toEqual(["::1", "::1", "::1", "127.0.0.1", "localhost", "[name]"]);
     expect(webOrigin("::1", 80)).toBe("http://[::1]:80");
     expect(webOrigin("127.0.0.1", 80)).toBe("http://127.0.0.1:80");
+    expect(webOrigin("::1", 80, "https")).toBe("https://[::1]:80");
   });
 
   it.runIf(hasIpv6Loopback).each(["::1", "[::1]"])(

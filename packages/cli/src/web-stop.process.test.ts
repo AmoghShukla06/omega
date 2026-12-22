@@ -226,13 +226,13 @@ describe("omega web on SIGTERM and SIGINT", () => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       chunk(res, { role: "assistant", content: "the first half " });
     };
-    const pending = web
-      .post("/api/chat/stream", { message: "hello there" })
-      .then((answer) => answer.text());
+    const pending = web.post("/api/chat/stream", { message: "hello there" });
     await w.until("the model call", () => w.calls.length === 1);
     web.kill("SIGTERM");
-    // The text so far had not been checked yet, so it is not sent.
-    expect(await pending).toBe(`data: ${JSON.stringify({ error: CUT_OFF })}\n\n`);
+    // The text so far had not been checked yet, so it is not sent: the answer is a status, not a stream.
+    const answer = await pending;
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({ error: CUT_OFF });
     expect(await web.exit()).toEqual({ code: 0, signal: null });
     expect(web.output()).toContain(
       "  ✗ requests left without a full answer: 1 cut off\n\nomega web — stopped.\n",

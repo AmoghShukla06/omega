@@ -8,7 +8,8 @@ Synopsis, flags and exit codes of `omega web`, the local web chat GUI. See [Full
 <!-- verified-by: packages/cli/src/chat/web-fetch-egress-gate.test.ts -->
 ```text
 omega web [--backend echo|gateway|vertex|<vendor> [--model <id>]] [--spec <file>] [--tools all|core|none|<names>] [--port <n>] [--host <h> [--allow-remote]]
-    [--tls-cert <file> --tls-key <file>] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>] [--max-output-tokens <n>] [--token-file <file>]
+    [--tls-cert <file> --tls-key <file>] [--workspace <dir>] [--confine-shell auto|required|off] [--mind-dir <dir>] [--max-output-tokens <n>]
+    [--token-file <file>]
 ```
 
 ## Options and usage
