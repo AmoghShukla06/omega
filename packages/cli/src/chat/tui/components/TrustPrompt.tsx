@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from "ink";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { describeDirectoryTrustNow, trustResolutionAllowsRelaxations } from "../../directory-trust.js";
@@ -276,9 +276,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onKeySta
   }
   /** The one-time preview's lines while it is open (names only, read when asked); undefined when closed. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
-
+  useEffect(() => () => onKeyState?.("ready"), [onKeyState]); // off screen (answered, or a tool approval took its place): the next card starts fresh, so the footer must too
   const decide = (choice: TrustPromptChoice): void => {
-    decisionPending.current = true; onKeyState?.("ready");
+    decisionPending.current = true;
     onDecide(choice);
   };
   const markStray = (): void => {

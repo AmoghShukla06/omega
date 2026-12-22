@@ -23,10 +23,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { APPROVAL_ARRIVAL_BARRIER_MS } from "./components/ApprovalOverlay.js";
 import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
-import type { ChatTuiController, TuiStatus } from "./types.js";
+import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 import {
   buildTrustCeremony,
   DIRECTORY_TRUST_LATER_NOTE,
@@ -218,6 +219,37 @@ describe("the launch card after a typed letter: the card, the footer and Enter a
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
+  });
+
+  it("a tool approval takes the place of a paused /trust card: the card comes back fresh and the footer agrees", async () => {
+    const { ws, env } = setup();
+    const { controller: base } = controllerWithTrustSpy();
+    let handlers: TuiEventHandlers | undefined;
+    const resolveApproval = vi.fn(() => Promise.resolve());
+    const controller: ChatTuiController = { ...base, start(next) { handlers = next; return base.start(next); }, resolveApproval };
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={120} rows={40} workspaceRoot={ws} env={env} />
+    );
+    await submitLine(stdin, lastFrame, "/trust");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    stdin.write("t");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("trust card · Enter is paused after typing"));
+    handlers?.onApproval({ id: "ap-1", command: "rm -rf tmp", risk: "high", requestedAt: new Date().toISOString() });
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("rm -rf tmp"));
+    expect(flat(lastFrame())).not.toContain("Directory trust check");
+    await sleep(APPROVAL_ARRIVAL_BARRIER_MS + 50);
+    stdin.write("\x1b[B"); // the takeover barrier spends one key
+    await sleep(50);
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(resolveApproval).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
+    await sleep(50);
+    const back = flat(lastFrame());
+    expect(back).not.toContain(TRUST_TYPING_PAUSED);
+    expect(back).toContain("❯ run reduced");
+    expect(back).toContain("trust card · Enter confirm the highlighted row · ↑/↓ or tab move · space remember");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
   });
 
   it("a second ↑ moves the highlight to trust, and Enter does what that row says", async () => {

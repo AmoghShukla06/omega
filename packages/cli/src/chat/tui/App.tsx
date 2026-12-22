@@ -4904,7 +4904,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
           // The card pauses typed text instead of queueing it for the composer. It reports what its keys do now, so
           // the footer row below never offers an Enter the card refuses, or a "space remember" that is off. The
-          // state is back to "ready" when the card is answered.
+          // state is back to "ready" whenever the card leaves the screen.
           onKeyState={setTrustKeyState}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
