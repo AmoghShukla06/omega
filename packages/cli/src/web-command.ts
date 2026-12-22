@@ -46,7 +46,7 @@ import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
 import { webBindHost, webOrigin, webRequestUrl } from "./web-address.js";
 import { offerNewAddress, writeLaunchToken } from "./web-launch-address.js";
 import { webTurnFailure, type WebTurnFailure } from "./web-turn-failure.js";
-import { answerFailure, createWebTurns, type WebTurns } from "./web-turns.js";
+import { answerFailure, createWebTurns, WEB_STOP_TURN_MS, type WebTurns } from "./web-turns.js";
 import { createServeSpeechProvider } from "./serve-speech-provider.js";
 /**
  * Omega Chat — local Web GUI.
@@ -284,8 +284,8 @@ export interface WebChatServerHandle {
   readonly cookie: string;
   /** How many requests are running agent work now. */
   runningRequests(): number;
-  /** Stop: cancel the requests that are still running (they get a 503), then close every connection. */
-  close(): Promise<void>;
+  /** Stop: give the running requests `graceMs` (default 0) to finish, cancel the rest (they get a 503), close every connection, and resolve with how many were cancelled. */
+  close(graceMs?: number): Promise<number>;
 }
 
 export interface CreateWebChatServerOptions {
@@ -668,7 +668,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     newLaunchUrl: () => `${webOrigin(host, port, scheme)}/?token=${gate.renew()}`,
     cookie: gate.cookie(),
     runningRequests: () => turns.running(),
-    close: () => turns.stop(server)
+    close: (graceMs) => turns.stop(server, graceMs)
   };
 }
 
@@ -1073,11 +1073,7 @@ async function handleEval(
     }
   }
   const cancelled = turns.cancelled(signal);
-  if (cancelled !== undefined) {
-    res.writeHead(503, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: cancelled.message }));
-    return;
-  }
+  if (cancelled !== undefined) return answerFailure(res, cancelled);
   const passed = results.filter((r) => r.passed).length;
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ eval: { results, passed, total: results.length } }));
@@ -1938,8 +1934,12 @@ export async function webCommand(args: readonly string[]): Promise<number> {
       process.off("SIGTERM", stop);
       address.close();
       const running = handle.runningRequests();
-      if (running > 0) process.stderr.write(`omega web: stopping; ${String(running)} running request${running === 1 ? " was" : "s were"} cancelled.\n`);
-      void handle.close().then(resolve);
+      if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop at once.\n`);
+      void handle.close(WEB_STOP_TURN_MS).then((cutOff) => {
+        if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
+        if (running > 0) process.stderr.write("\nomega web — stopped.\n");
+        resolve();
+      });
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
