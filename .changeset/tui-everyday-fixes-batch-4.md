@@ -15,8 +15,10 @@ Fixed: everyday problems in the `omega chat` TUI, the editor integrations and sa
 - Connecting to a remote workspace names the failure (sign-in, missing or incompatible server, unreachable host or TLS) and the next step.
 - `startService` accepts an `onProgress` callback that receives each startup stage of a sandbox service with its elapsed and remaining time.
 - Listing and searching saved chats reads a derived index instead of every session file; `/history --all` still searches every project.
-- Piped stdin is bounded (32 MB by default, `OMEGA_MAX_STDIN_BYTES`), and a very long streamed answer no longer slows the TUI down.
-- Long tool output is saved, redacted, and readable in the Ctrl-T pager, which now wraps long lines (`w` toggles no-wrap); saved output is erased with its session.
+- Piped stdin is bounded (32 MB by default, `OMEGA_MAX_STDIN_BYTES`). When a piped line of `omega chat` is over the limit, the chat stops there, says so and exits with code 2.
+- A very long streamed answer no longer slows the TUI down.
+- Tools of an MCP server that joins after the chat has opened wait behind `tool_search` like those of the other servers, instead of going out with every request.
+- Long tool output is saved with its session and readable in the Ctrl-T pager, which now wraps long lines (`w` toggles no-wrap). Secrets in it are masked, and the middle of a very long output is left out. It is erased with its session; a session store that holds a link in place of its tool-output folder is refused.
 - Settled reasoning stays readable in the pager, `/copy` cannot freeze on Linux X11, and `--model=<id>` and `--backend=<id>` are honoured.
 - `omega acp` keeps editor sessions so a reloaded editor can list and resume them; secrets typed into a prompt are masked before a session is stored.
 
