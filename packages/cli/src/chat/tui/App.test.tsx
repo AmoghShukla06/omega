@@ -2099,37 +2099,6 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
     });
   });
 
-  it("redraws the narrow-to-wide banner without replaying settled history", async () => {
-    let handlers: TuiEventHandlers | undefined;
-    const base = createMockTuiController({ schedule: () => {} });
-    const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
-    const { lastFrame, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
-    Object.defineProperty(stdout, "isTTY", { value: true, configurable: true });
-    handlers!.onMessage({ id: "resize-history", role: "assistant", text: "resize settled message" });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("resize settled message"));
-
-    resize(stdout, 40);
-    await vi.waitFor(() => expect(widest(idleRegions(lastFrame() ?? "").live)).toBe(40));
-    resize(stdout, 120);
-    await vi.waitFor(() => {
-      const frame = lastFrame() ?? "";
-      expect(widest(idleRegions(frame).live)).toBe(120);
-      expect(frame.match(/resize settled message/gu)).toHaveLength(1);
-      expect(frame.match(/Ω OMEGA/gu)).toHaveLength(2); // the refresh follows the resized live region by a frame
-    });
-
-    // The refreshed banner is written once and scrolls away: a later message settles BELOW it, and
-    // the live region under the history never carries a banner.
-    handlers!.onMessage({ id: "after-resize", role: "assistant", text: "after resize message" });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("after resize message"));
-    const frame = lastFrame() ?? "";
-    const { live } = idleRegions(frame);
-    expect(live).not.toContain("Ω OMEGA");
-    expect(frame.lastIndexOf("Ω OMEGA")).toBeLessThan(frame.indexOf("after resize message"));
-    expect(frame.match(/after resize message/gu)).toHaveLength(1);
-  });
-
   it("an explicit columns prop (tests) wins and ignores resize events", async () => {
     const controller = createMockTuiController({ schedule: () => {} });
     const { lastFrame, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={70} />);

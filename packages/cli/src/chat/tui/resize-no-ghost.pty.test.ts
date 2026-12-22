@@ -116,3 +116,48 @@ describe("live terminal resize (120x36 -> 80x24 -> 120x36)", () => {
     }
   }, 15_000);
 });
+
+describe("live terminal resize across 64 columns", () => {
+  it.each([
+    { name: "100 -> 60 -> 100", widths: [100, 60, 100] },
+    { name: "100 -> 50 -> 60 -> 70 -> 100", widths: [100, 50, 60, 70, 100] },
+    { name: "opened at 58, then 120", widths: [58, 120] },
+  ])("keeps the banner and every row of the conversation on screen: $name", async ({ widths }) => {
+    const [first, ...rest] = widths as [number, ...number[]];
+    const terminal = new Terminal({ cols: first, rows: 60, scrollback: 500, convertEol: true, allowProposedApi: true });
+    const stdout = new ResizableTerminalStdout(first, 60, terminal);
+    let handlers: TuiEventHandlers | undefined;
+    const controller: ChatTuiController = {
+      start(h) { handlers = h; },
+      submit() {},
+      interrupt() {},
+      resolveApproval() {},
+      stop() {}
+    };
+    const inst = inkRender(
+      createElement(ChatApp, { controller, initialStatus: STATUS, onboarding: false }),
+      { stdout: stdout as unknown as NodeJS.WriteStream, stdin: new KeyStdin() as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false }
+    );
+    const rows = [1, 2, 3].flatMap((turn) => [`question ${turn}`, `answer ${turn} first row`, `answer ${turn} last row`]);
+    try {
+      await vi.waitFor(() => expect(viewportText(terminal)).toContain("type a task, or /help"), { timeout: 5_000 });
+      for (const turn of [1, 2, 3]) {
+        handlers?.onMessage({ id: `u${turn}`, role: "user", text: `question ${turn}` });
+        handlers?.onMessage({ id: `a${turn}`, role: "assistant", text: `answer ${turn} first row\n\nanswer ${turn} last row` });
+      }
+      await vi.waitFor(() => expect(viewportText(terminal)).toContain("answer 3 last row"), { timeout: 5_000 });
+      for (const width of rest) {
+        stdout.resizeTo(width, 60);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      const screen = viewportText(terminal);
+      expect(screen).toContain("Ω OMEGA");
+      expect(rows.filter((row) => !screen.includes(row)), `missing from the screen:\n${screen}`).toEqual([]);
+      expect(screen.match(/type a task, or \/help/g)).toHaveLength(1);
+      expect(stdout.written).not.toContain("\x1b[3J");
+    } finally {
+      inst.unmount();
+      terminal.dispose();
+    }
+  }, 15_000);
+});
