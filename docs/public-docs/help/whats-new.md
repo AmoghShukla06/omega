@@ -112,7 +112,7 @@ Source:
 
 - `packages/browser-tools-provider/src/consequential-action.ts:11-14`
 - `packages/browser-tools-provider/src/consequential-action.ts:86-114`
-- `packages/browser-tools-provider/src/index.ts:9787-9827`
+- `packages/browser-tools-provider/src/index.ts:9802-9842`
 - `packages/cli/src/agent-platform-tools.ts:167-167`
 - `packages/agent-harness/src/agents/browser.ts:374-394`
 
@@ -127,8 +127,8 @@ Set `deniedOrigins` to block exact http(s) origins or `*.example.com` subdomain 
 Source:
 
 - `packages/browser-tools-provider/src/index.ts:446-462`
-- `packages/browser-tools-provider/src/index.ts:7571-7595`
-- `packages/browser-tools-provider/src/index.ts:7898-7914`
+- `packages/browser-tools-provider/src/index.ts:7586-7610`
+- `packages/browser-tools-provider/src/index.ts:7913-7929`
 - `packages/agent-harness/src/agents/browser.ts:45-57`
 
 </details>

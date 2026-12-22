@@ -198,7 +198,7 @@ Pass `browser: true` or leave it out for the defaults. Without `allowedOrigins`,
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7571-7581`, `packages/browser-tools-provider/src/index.ts:7899-7924`, `packages/browser-tools-provider/src/index.ts:7583-7596`.
+`packages/agent-harness/src/agents/browser.ts:45-57`, `packages/agent-harness/src/agents/browser.ts:374-377`, `packages/browser-tools-provider/src/index.ts:7586-7596`, `packages/browser-tools-provider/src/index.ts:7914-7939`, `packages/browser-tools-provider/src/index.ts:7598-7611`.
 
 </details>
 

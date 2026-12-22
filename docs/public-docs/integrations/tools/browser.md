@@ -90,7 +90,7 @@ Otherwise Omega tries Chrome/Edge (`launchOptions.executablePath`/`channel`). On
 
 <details><summary>Source</summary>
 
-The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5799-5830`, `packages/browser-tools-provider/src/index.ts:6295-6313`).
+The browser the provider launches (`packages/browser-tools-provider/src/index.ts:5805-5836`, `packages/browser-tools-provider/src/index.ts:6310-6328`).
 
 </details>
 
@@ -505,7 +505,7 @@ browser_open: refused (navigation blocked: 'tracking.example.net' is not on the 
 
 <details><summary>Source</summary>
 
-The tools and their builders (`packages/browser-tools-provider/src/index.ts:6437-6447`, `packages/browser-tools-provider/src/index.ts:6466-6475`); the annotations (`packages/browser-tools-provider/src/index.ts:7417-7453`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6746-6761`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6646-6745`, `packages/browser-tools-provider/src/index.ts:6747-7373`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
+The tools and their builders (`packages/browser-tools-provider/src/index.ts:6452-6462`, `packages/browser-tools-provider/src/index.ts:6481-6490`); the annotations (`packages/browser-tools-provider/src/index.ts:7432-7468`); `browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6761-6776`), and the descriptions the task table follows (`packages/browser-tools-provider/src/index.ts:6661-6760`, `packages/browser-tools-provider/src/index.ts:6762-7388`); the two gate builders and their options (`packages/browser-tools-provider/src/governed-agent.ts:229-279`); the governed agent builds both from one options object (`packages/browser-tools-provider/src/governed-agent.ts:292-298`).
 
 </details>
 
@@ -565,7 +565,7 @@ The provider adopts the remote browser's first context, with its cookies and sig
 
 <details><summary>Source</summary>
 
-Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5631-5647`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4473-4481`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
+Attaching over `cdpEndpoint` adopts the first context, then installs the origin boundary on it (`packages/browser-tools-provider/src/index.ts:5637-5653`); `close()` only disconnects an attached browser (`packages/browser-tools-provider/src/index.ts:4479-4487`); the governed agent passes `browser` to the provider as it is (`packages/browser-tools-provider/src/governed-agent.ts:286-287`).
 
 </details>
 
@@ -1136,9 +1136,9 @@ For `acceptDownloadAttachment`, `browser_wait_for_download`, download outcomes a
 
 <details><summary>Source</summary>
 
-The governed agent builds the provider's tools (`packages/browser-tools-provider/src/governed-agent.ts:286-291`). The default screen, flagged results and approval check (`packages/browser-tools-provider/src/index.ts:10155-10160`, `packages/browser-tools-provider/src/index.ts:10531-10548`, `packages/browser-tools-provider/src/index.ts:10692-10709`).
+The governed agent builds the provider's tools (`packages/browser-tools-provider/src/governed-agent.ts:286-291`). The default screen, flagged results and approval check (`packages/browser-tools-provider/src/index.ts:10170-10175`, `packages/browser-tools-provider/src/index.ts:10546-10563`, `packages/browser-tools-provider/src/index.ts:10707-10724`).
 
-`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6746-6761`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6437-6447`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6466-6475`, `packages/browser-tools-provider/src/index.ts:7395-7405`).
+`browser_open`'s description (`packages/browser-tools-provider/src/index.ts:6761-6776`); the tools `createOmegaBrowserTools` returns (`packages/browser-tools-provider/src/index.ts:6452-6462`); only the two tool builders apply a permission controller (`packages/browser-tools-provider/src/index.ts:6481-6490`, `packages/browser-tools-provider/src/index.ts:7410-7420`).
 
 </details>
 
