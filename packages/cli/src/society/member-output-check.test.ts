@@ -1,10 +1,18 @@
 /**
  * What counts as a member that could not act, and as a provider refusal (member-output-check.ts). The cases are the
  * answers a real swarm run returned when its members had no tool to read the files the goal named, the answers a
- * member gives when it did its part, and the errors providers return.
+ * member gives when it did its part (including the reviewed findings a fixed list of nouns kept flagging), and the
+ * errors providers return.
  */
-import { describe, expect, it } from "vitest";
-import { societyMemberOutputConcern, societyProviderRefusal } from "./member-output-check.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  societyGoalNeedsWorkspace,
+  societyMemberOutputConcern,
+  societyProviderRefusal,
+} from "./member-output-check.js";
 
 describe("societyMemberOutputConcern", () => {
   it("flags an empty result: nothing, [], {}, null, a fenced or nested empty object", () => {
@@ -24,7 +32,7 @@ describe("societyMemberOutputConcern", () => {
     }
   });
 
-  it("flags a member that says it could not read or access what its part needed", () => {
+  it("flags a member that says it had no access to the files, the repository or the tools, on a goal that needs them", () => {
     for (const output of [
       "Status: not audited. None of the 17 files in scope were read.",
       "I could not read any of the files in packages/cli/src/shares because no file tool was available.",
@@ -33,28 +41,35 @@ describe("societyMemberOutputConcern", () => {
       "We were unable to open the source directory you named.",
       // The wording other runs of the same swarm used.
       '{"status":"not_audited","findings":[]}',
-      "No audit was performed. I had no way to open any of the eight files.",
+      "I had no way to open any of the eight files.",
       "I had no tool to read, search or run shell commands in this session.",
-      "Audit result: not performed.",
-      "The audit did not run: there was nothing to read the code with.",
-      "Status: not completed.",
       "No findings, because none of the 12 files could be read.",
       "I did not read the files in packages/cli: no tool was available.",
-      "I could not see the code you named.",
-      "I cannot see any of the files you listed.",
-      "We could not view the source directory.",
-      // "Cannot see" followed by what the member had no access to, not by what it found.
-      "I cannot see any files in the workspace.",
-      "I can't see any code to review.",
-      "I am unable to view any source files.",
-      "I can't see a repository or any files here.",
-      "I can't see anything in the workspace.",
-      "I cannot see what files you mean.",
+      "I cannot access the file you named.",
+      "I am unable to read the file.",
+      "I don't have any file tools in this session.",
+      "I do not have file access here.",
+      "I couldn\u2019t read the files.",
+      "I can't  open   the source files.",
     ]) {
-      expect(societyMemberOutputConcern(output, 0), output).toMatch(
+      expect(societyMemberOutputConcern(output, 0, true), output).toMatch(
         /^said it could not do its part: "/u,
       );
     }
+  });
+
+  it("never reads a member's words as unable to act on a goal that does not need the workspace", () => {
+    for (const output of [
+      "I don't have access to the repository, so I cannot review it.",
+      "I could not read any of the files: no file tool was available.",
+      "Status: not audited.",
+    ]) {
+      expect(societyMemberOutputConcern(output, 0, false), output).toBeUndefined();
+      expect(societyMemberOutputConcern(output, 0), output).toBeUndefined();
+    }
+    expect(societyMemberOutputConcern('{"findings":[]}', 0, false)).toMatch(
+      /^returned an empty result/u,
+    );
   });
 
   it("does not flag a member that did its part, or one that used a tool, whatever it concluded", () => {
@@ -66,12 +81,13 @@ describe("societyMemberOutputConcern", () => {
       "Status: done. The review found two bugs in a.ts.",
       "The code review process did not change; it still runs on every pull request.",
       "0",
-      // A finding given without a tool call: "did not" with a seeing verb is what the member found, not what it could not do.
+      // Findings given without a tool call. Seeing, reviewing, inspecting: what the member found, not what it could not do.
       "I did not see any problems in the code: the add function returns a + b, which is correct.",
       "We didn't find a bug in the code; sub returns a - b.",
       "I didn't review the test files, only the source code given in the goal: add is correct.",
       "I did not inspect the code further: both functions are one line and correct.",
-      // "Cannot see" followed by what the member found (or did not find) is a finding as well.
+      "I did not access any external files; based on the code in the goal, both functions are correct.",
+      "The review did not run into any problems: the code is correct.",
       "I cannot see any problems in the code: the add function returns a + b, which is correct.",
       "I can't see any issues with this code; add returns a + b and sub returns a - b.",
       "I couldn't see any bugs in the code: both functions are correct.",
@@ -80,16 +96,72 @@ describe("societyMemberOutputConcern", () => {
       "I could not see any defect in the source.",
       "I cannot see why this code would fail.",
       "We can't see any obvious security issues in the source.",
+      "I cannot see how this code could fail: add returns a + b and sub returns a - b.",
+      "I can't see any reason this code would fail: both are one-liners.",
+      "I cannot see anything that would break in this code: both functions are one line and correct.",
+      "I can't see any edge cases the code misses: both functions are correct.",
+      "I can't see any race conditions in the code.",
+      "I can't see any memory leaks in the code.",
+      "I can't see any null-pointer dereferences or type mismatches in the code.",
+      "I can't see anything that needs fixing in the code.",
+      "I can't see anything else wrong with the code.",
+      "Honestly, I can't see a single thing wrong with this code.",
+      "I cannot see any room for improvement in this code.",
+      "I cannot see any obvious potential security vulnerabilities in the code.",
+      "I can't see this code failing anywhere.",
+      "I cannot see the code having any problem.",
+      "I can't read this code as anything but correct: add returns a + b.",
+      "I don't have any concerns about the files: each checks its input.",
     ]) {
-      expect(societyMemberOutputConcern(output, 0), output).toBeUndefined();
+      // On a goal that names files (the strictest case) and on one that does not.
+      expect(societyMemberOutputConcern(output, 0, true), output).toBeUndefined();
+      expect(societyMemberOutputConcern(output, 0, false), output).toBeUndefined();
     }
     // A real answer that mentions, further on, something it has no access to is still the work its part asked for.
-    const hedged = `Reviewed the retry loop in model-retry.ts: it resends only replay-safe requests. ${"Each branch checks the dispatch state first. ".repeat(8)}I don't have access to production metrics, so the rate of resends is not measured here.`;
-    expect(societyMemberOutputConcern(hedged, 0)).toBeUndefined();
-    expect(societyMemberOutputConcern('{"findings":[]}', 3)).toBeUndefined();
+    const hedged = `Reviewed the retry loop in model-retry.ts: it resends only replay-safe requests. ${"Each branch checks the dispatch state first. ".repeat(8)}I don't have access to the repository's CI logs, so the rate of resends is not measured here.`;
+    expect(societyMemberOutputConcern(hedged, 0, true)).toBeUndefined();
+    expect(societyMemberOutputConcern("I don't have access to production metrics.", 0, true)).toBeUndefined();
+    expect(societyMemberOutputConcern('{"findings":[]}', 3, true)).toBeUndefined();
     expect(
-      societyMemberOutputConcern("I could not read the file b.ts: it does not exist.", 1),
+      societyMemberOutputConcern("I could not read the file b.ts: it does not exist.", 1, true),
     ).toBeUndefined();
+  });
+});
+
+describe("societyGoalNeedsWorkspace", () => {
+  let root: string;
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(tmpdir(), "omega-goal-workspace-"));
+    await mkdir(path.join(root, "src", "parts"), { recursive: true });
+    await writeFile(path.join(root, "src", "alpha.ts"), "export const alpha = 1;\n");
+  });
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("is true for a goal naming a file or directory that exists, or asking about the repository", () => {
+    for (const goal of [
+      "Audit src/alpha.ts for bugs.",
+      "Review `src/alpha.ts`, then summarise it.",
+      "List the exports under src/parts/",
+      "Audit alpha.ts in ./src/alpha.ts",
+      "Find unused exports in the repository.",
+      "Summarise the codebase.",
+    ]) {
+      expect(societyGoalNeedsWorkspace(goal, root), goal).toBe(true);
+    }
+  });
+
+  it("is false for a goal that carries its own input, or names files that are not there or outside the workspace", () => {
+    for (const goal of [
+      "Review these two functions for bugs: function add(a,b){return a+b} and function sub(a,b){return a-b}",
+      "Is this correct? const n = items.length / 2; console.log(total/count);",
+      "Audit missing.ts and lib/missing.ts.",
+      "Read ../outside.ts and /etc/hosts.",
+      "Explain how a hash map works.",
+    ]) {
+      expect(societyGoalNeedsWorkspace(goal, root), goal).toBe(false);
+    }
   });
 });
 

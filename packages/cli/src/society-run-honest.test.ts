@@ -10,7 +10,7 @@
  *
  * The model is scripted and never calls a tool.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,6 +27,9 @@ const REFUSAL =
 let workspace: string;
 beforeAll(async () => {
   workspace = await mkdtemp(path.join(tmpdir(), "omega-society-honest-"));
+  // The files the goal names exist, so the goal needs the workspace and a member's "no access" is read.
+  for (const file of ["alpha.ts", "beta.ts", "gamma.ts"])
+    await writeFile(path.join(workspace, file), "export const value = 1;\n");
   // The members' tool runtime is imported on the first elastic run; load it once, outside any test's time limit.
   await import("./society/member-copies-runtime.js");
 }, 120_000);
@@ -75,7 +78,20 @@ interface Report {
   members: Array<{ id: string; status: string; reason?: string }>;
 }
 
-async function run(model: ReturnType<typeof scripted>) {
+const FILE_GOAL = "Audit alpha.ts, beta.ts and gamma.ts";
+/** The goal the review reproduced with: code given inline, so the members need no workspace. */
+const INLINE_GOAL =
+  "Review these two functions for bugs: function add(a,b){return a+b} and function sub(a,b){return a-b}";
+/** Findings a member gives without a tool call, worded outside any fixed list of defect nouns. */
+const FINDINGS = [
+  "I cannot see how this code could fail: add returns a + b and sub returns a - b.",
+  "I can't see any reason this code would fail: both are one-liners.",
+  "I cannot see anything that would break in this code: both functions are one line and correct.",
+  "I can't see any edge cases the code misses: both functions are correct.",
+  "I can't see any race conditions or memory leaks in the code.",
+];
+
+async function run(model: ReturnType<typeof scripted>, goal = FILE_GOAL) {
   let out = "";
   let err = "";
   const io: SocietyCommandIo = {
@@ -100,7 +116,7 @@ async function run(model: ReturnType<typeof scripted>) {
     [
       "run",
       "--goal",
-      "Audit alpha.ts, beta.ts and gamma.ts",
+      goal,
       "--route",
       "elastic",
       "--max-agents",
@@ -176,13 +192,36 @@ describe("omega society run --route elastic reports what its members did", () =>
     }
   });
 
-  it("members that cannot see any files to review are not delivered", async () => {
+  it("members that say they have no access to the files the goal names are not delivered", async () => {
     const { code, err, report } = await run(
-      scripted(() => "I cannot see any files in the workspace."),
+      scripted(() => "I don't have access to the files in the workspace."),
     );
     expect(code, err).toBe(1);
     expect(report.deliverable).toBe(false);
     expect(report.members.map((member) => member.status)).toEqual(["failed", "failed", "failed"]);
+  });
+
+  it("findings given without a tool call are delivered, on a goal with inline code and on one naming files", async () => {
+    for (const goal of [INLINE_GOAL, FILE_GOAL]) {
+      for (const answer of FINDINGS) {
+        const { code, err, report } = await run(
+          scripted(() => answer),
+          goal,
+        );
+        expect(code, `${goal}\n${answer}\n${err}`).toBe(0);
+        expect(report, answer).toMatchObject({ deliverable: true, terminatedBy: null });
+        expect(report.members.every((member) => member.status === "ok"), answer).toBe(true);
+      }
+    }
+  }, 120_000);
+
+  it("on a goal that needs no workspace, a member's own words are never read as unable to act", async () => {
+    const { code, err, report } = await run(
+      scripted(() => "I don't have access to the repository, so this is from the code in the goal: add is correct."),
+      INLINE_GOAL,
+    );
+    expect(code, err).toBe(0);
+    expect(report).toMatchObject({ deliverable: true, terminatedBy: null });
   });
 
   it("a provider's content refusal, sent as a 500, is not run again: one round, stopped, naming the refusal", async () => {

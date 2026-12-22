@@ -4,29 +4,39 @@
  * returned a bare `{"findings":[]}`, and both read as a delivered result.
  *
  * - {@link societyMemberOutputConcern}: a member that used no tool and returned an empty result (`[]`, `{}`,
- *   `{"findings":[]}`, nothing) or said, in the first person, that it could not read or access what its part needed.
- *   A member that used a tool acted, whatever it concluded.
+ *   `{"findings":[]}`, nothing), or, on a goal that needs the workspace, said explicitly that it had no access to the
+ *   files, the repository or the tools its part needed. A member that used a tool acted, whatever it concluded.
  * - {@link societyProviderRefusal}: a model call the provider refused for its content (a refusal stop, a content
  *   filter, a safeguard), however it arrived, even as an HTTP 500. The same input is refused again, so it is not retried.
  */
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { cutForDisplay } from "../display-cut.js";
 
+/** What a member had no access to: the files, the repository or the workspace (not "the code", which a finding names). */
+const WORKSPACE_THING = String.raw`(?:files?|repositor(?:y|ies)|repo|workspace|codebase|code\s?base|director(?:y|ies)|folders?|file\s?system|source\s+(?:files?|code|tree|director(?:y|ies)))\b`;
+/** The words between an access verb and what it names: "any of the", "your", "these". */
+const DETERMINERS = String.raw`(?:(?:any|all|the|of|your|these|those|this|that|its|their|my|our)\s+)*(?:[\w-]+\s+)?`;
+const COULD_NOT = String.raw`(?:could\s+not|couldn['’]t|cannot|can['’]t|can\s+not|(?:was|were|am|are)\s+unable\s+to)`;
+const DO_NOT_HAVE = String.raw`(?:do\s+not|don['’]t|did\s+not|didn['’]t)\s+have\s+(?:any\s+)?`;
+
 /**
- * First-person statements that the member could not read, open or access what its part needed. "Did not" counts only
- * with the access verbs: "I did not see any problems in the code" is a finding, not an inability. "Could not see" or
- * "view" counts unless what follows is a finding: "I cannot see any problems in the code", "I can't see anything wrong
- * with it" and "I can't see why this code would fail" are findings; "I cannot see any files" is not.
+ * Explicit first-person statements that the member lacked the access, the tools or the files its part needed. Only
+ * those: a member that reviewed code can write "I cannot see any problems", "I can't see how this could fail", "I did
+ * not inspect it further" or "the review did not run into any problems", and each is a finding. So see and view, and
+ * review, audit, inspect and examine, are never read as an inability, and read, open and access count only with the
+ * files, the repository or the workspace as their object. These are read only on a goal that needs the workspace
+ * ({@link societyGoalNeedsWorkspace}).
  */
 const COULD_NOT_ACT: readonly RegExp[] = [
-  /\b(?:I|we)\s+(?:could not|couldn't|cannot|can't|can not|was unable to|were unable to|am unable to|are unable to)\s+(?:read|open|access|inspect|load|audit|examine|review|(?:see|view)(?!\s+(?:any|a|an|no)\s+(?:[\w-]+\s+){0,2}?(?:problems?|issues?|bugs?|defects?|errors?|faults?|flaws?|mistakes?|concerns?|risks?|vulnerabilit(?:y|ies))\b|\s+(?:anything|nothing)\s+(?:wrong|amiss|incorrect|broken|problematic|suspicious)\b|\s+why\b))\b[^.\n]{0,120}?\b(?:files?|code|source|repositor(?:y|ies)|repo|workspace|director(?:y|ies)|folders?|paths?)\b/iu,
-  /\b(?:I|we)\s+(?:did not|didn't)\s+(?:read|open|access|load)\b[^.\n]{0,120}?\b(?:files?|code|source|repositor(?:y|ies)|repo|workspace|director(?:y|ies)|folders?|paths?)\b/iu,
-  /\b(?:I|we)\s+(?:do not|don't|did not|didn't)\s+have\s+(?:any\s+)?(?:access|file access|(?:file|read|search|shell)[- ]?(?:access|tools?)|tools?)\b/iu,
-  /\bno\s+(?:file[- ]?read(?:ing)?|file|search|shell|read|filesystem)\b[^.\n]{0,40}?\b(?:tools?|tooling|access)\b[^.\n]{0,20}?\b(?:was|were|is|are)\s+(?:available|provided|mounted|given)\b/iu,
-  /\b(?:I|we)\s+had\s+no\s+(?:way|tools?|access|means)\s+to\s+(?:read|open|access|inspect|view|search|load|audit|examine|review)\b/iu,
-  /\bnone of the\b[^.\n]{0,60}\bfiles?\b[^.\n]{0,40}\b(?:were|was|could be)\s+(?:read|opened|audited|reviewed)\b/iu,
-  /\bstatus"?\s*[:=]\s*"?not[\s_-]+(?:audited|executed|performed|reviewed|completed|done|run)\b/iu,
-  /\b(?:audit|review)\b[^.\n]{0,20}?\b(?:was not|wasn't|could not be|did not|not)\s+(?:performed|done|run|completed|carried out)\b/iu,
-  /\bno\s+(?:audit|review)\s+was\s+(?:performed|done|run|carried out)\b/iu,
+  new RegExp(String.raw`\b(?:I|we)\s+${COULD_NOT}\s+(?:access|read|open)\s+${DETERMINERS}${WORKSPACE_THING}`, "iu"),
+  new RegExp(String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:direct\s+)?access\s+to\s+${DETERMINERS}(?:${WORKSPACE_THING}|tools?\b)`, "iu"),
+  new RegExp(String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:(?:file|file[- ]?read(?:ing)?|read(?:ing)?|search|shell|filesystem)[- ]?)?tools?\b`, "iu"),
+  new RegExp(String.raw`\b(?:I|we)\s+${DO_NOT_HAVE}(?:file|filesystem|file\s+system|workspace|repository|repo|read)[- ]access\b`, "iu"),
+  /\bno\s+(?:(?:file[- ]?read(?:ing)?|file|search|shell|read|filesystem)\b[^.\n]{0,40}?\b)?(?:tools?|tooling)\b[^.\n]{0,20}?\b(?:was|were|is|are)\s+(?:available|provided|mounted|given)\b/iu,
+  /\b(?:I|we)\s+(?:had|have)\s+no\s+(?:way|tools?|access|means)\s+to\s+(?:read|open|access|search|list)\b/iu,
+  /\bnone of the\b[^.\n]{0,60}\bfiles?\b[^.\n]{0,40}\b(?:were|was|could be)\s+(?:read|opened)\b/iu,
+  /\bstatus"?\s*[:=]\s*"?not[\s_-]+audited\b/iu,
 ];
 
 /**
@@ -38,12 +48,19 @@ const OPENING_CHARS = 300;
 /**
  * Why a member's result does not show its part done (see the module comment), or undefined when it does.
  * `toolCalls` counts the tool calls that succeeded: a member whose every read was refused did not act either.
+ * `goalNeedsWorkspace` ({@link societyGoalNeedsWorkspace}): only then is the member's own word that it could not act
+ * read; an empty result is read on any goal.
  */
-export function societyMemberOutputConcern(output: string, toolCalls: number): string | undefined {
+export function societyMemberOutputConcern(
+  output: string,
+  toolCalls: number,
+  goalNeedsWorkspace = false,
+): string | undefined {
   if (toolCalls > 0) return undefined;
   const text = output.trim();
   if (text.length === 0 || isEmptyResult(text))
     return `returned an empty result and no explanation (${JSON.stringify(cutForDisplay(text, 60))})`;
+  if (!goalNeedsWorkspace) return undefined;
   const opening = text.slice(0, OPENING_CHARS);
   for (const pattern of COULD_NOT_ACT) {
     const said = pattern.exec(opening)?.[0];
@@ -51,6 +68,27 @@ export function societyMemberOutputConcern(output: string, toolCalls: number): s
       return `said it could not do its part: "${cutForDisplay(said.replace(/\s+/gu, " "), 120)}"`;
   }
   return undefined;
+}
+
+/**
+ * Whether a goal needs the workspace: it names a file or directory that exists under `root`, or asks about the
+ * repository, the workspace or the codebase. A goal that carries its own input (code pasted inline) does not, so a
+ * member that answers it without a tool is never read as unable to act, whatever it wrote.
+ */
+export function societyGoalNeedsWorkspace(goal: string, root: string): boolean {
+  if (/\b(?:repo|repository|workspace|codebase|code\s+base|working\s+directory|source\s+tree)\b/iu.test(goal))
+    return true;
+  const base = path.resolve(root);
+  const tokens = goal.slice(0, 20_000).split(/[\s"'`()[\]{}<>,;|*]+/u).slice(0, 2_000);
+  for (const raw of tokens) {
+    const token = raw.replace(/[.:!?]+$/u, "");
+    if (token.length === 0 || token.length > 1_024 || !/[/\\]|\.[\w-]/u.test(token)) continue;
+    const resolved = path.resolve(base, token);
+    const relative = path.relative(base, resolved);
+    if (relative.length === 0 || relative.startsWith("..") || path.isAbsolute(relative)) continue;
+    if (existsSync(resolved)) return true;
+  }
+  return false;
 }
 
 /** True when the text is JSON (fenced or not) holding nothing: `[]`, `{}`, `null`, `""`, or objects of those. */

@@ -504,7 +504,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
         for (const tr of solved.toolResults) {
           emit({ kind: "agent.tool", nodeId: ROOT_ID, agentId, toolName: tr.name, ok: tr.ok, at: Date.now() });
         }
-        const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length); if (concern !== undefined) concerns.unable.set(unit.id, concern); /* its output stays, flagged */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
+        const concern = societyMemberOutputConcern(solved.text, solved.toolResults.filter((tr) => tr.ok).length, input.goalNeedsWorkspace === true); if (concern !== undefined) concerns.unable.set(unit.id, concern); /* its output stays, flagged */ emit({ kind: "agent.end", nodeId: ROOT_ID, agentId, ok: concern === undefined, summary: concern !== undefined ? `member could not do its part: ${concern}` : cutForDisplay(solved.text, 200), at: Date.now() });
         return solved.text;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err); const refusal = societyProviderRefusal(err); if (refusal !== undefined) concerns.refused.set(unit.id, maskCaughtErrorText(err, refusal));
@@ -693,6 +693,12 @@ export interface ElasticChatTurnInput {
    * `elasticPlan` says how many members were planned, of how many allowed, and the planner's reason.
    */
   readonly splitByParts?: boolean;
+  /**
+   * The request needs the workspace (it names files that exist there, or asks about the repository): only then is a
+   * member that used no tool and wrote that it had no access to the files or no tools read as unable to do its part.
+   * Without it, only an empty result is. `omega society run` sets it from the goal (`societyGoalNeedsWorkspace`).
+   */
+  readonly goalNeedsWorkspace?: boolean;
 }
 
 /** The parts split's planner instructions: use the width, one member per independent part. */
