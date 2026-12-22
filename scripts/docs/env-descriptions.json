@@ -41,7 +41,7 @@
     },
     "OMEGA_MODEL_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:189`)."
+      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:398-404`, `packages/cli/src/web-command.ts:191`)."
     },
     "OMEGA_MODEL": {
       "group": "Model endpoints",
@@ -737,7 +737,7 @@
     },
     "OMEGA_CHAT_LIVE": {
       "group": "Chat and the terminal CLI",
-      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:605-609`, `packages/cli/src/web-command.ts:187`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:189`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:380`)."
+      "description": "Turns on the `gateway` backend (the OpenAI-compatible endpoint in `OMEGA_MODEL_BASE_URL`) for `omega chat` and `omega web`, but only when no `--backend` is given: an explicit `--backend`, `echo` included, wins (`packages/cli/src/chat/backend-resolution.ts:605-609`, `packages/cli/src/web-command.ts:189`). Any non-empty value turns it on, including `0`. Both commands refuse to start while `OMEGA_MODEL_BASE_URL` is unset or blank, `omega chat` only when no stored gateway login or `AGENTCC_API_KEY` gateway key supplies the endpoint either; `omega web` prints the reason and exits 1 before it opens a port (`packages/cli/src/web-command.ts:191`). With no `--backend`, `omega chat` first looks for a readable Vertex credential and uses Vertex instead when it finds one (`packages/cli/src/chat/backend-resolution.ts:380`)."
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -809,7 +809,7 @@
     },
     "OMEGA_BROWSER_UPLOADS": {
       "group": "Chat and the terminal CLI",
-      "description": "`0`, `false`, `no` or `off` turns off chat's browser file uploads: `browser_upload_file` then fails as unavailable. Unset, an image you attach to a turn of the full-screen terminal chat can be uploaded by its attachment id during that turn (`packages/cli/src/agent-platform-tools.ts:213-227`), after an approval card that names the file (`packages/cli/src/chat/browser-upload-attachments.ts:161-182`)."
+      "description": "`0`, `false`, `no` or `off` turns off chat's browser file uploads: `browser_upload_file` then fails as unavailable. Unset, an image you attach to a turn of the full-screen terminal chat can be uploaded by its attachment id during that turn (`packages/cli/src/agent-platform-tools.ts:285-289`), after an approval card that names the file (`packages/cli/src/chat/browser-upload-attachments.ts:212-233`)."
     },
     "OMEGA_CANDIDATE_VERIFY": {
       "group": "Chat and the terminal CLI",
@@ -2154,6 +2154,26 @@
     "OMEGA_POSTHOG_HOST": {
       "group": "Tracing",
       "description": "Optional PostHog ingest base URL overriding `https://us.i.posthog.com` for Open-Source telemetry (accepts HTTPS URLs, or HTTP for loopback endpoints in tests)."
+    },
+    "OMEGA_FETCH_PROVIDER": {
+      "group": "Web search",
+      "description": "Provider `web_fetch` reads pages with: `native` (the default, Omega's own HTTP reader) or `firecrawl`, which needs `FIRECRAWL_API_KEY` or `OMEGA_FIRECRAWL_API_KEY`. It is chosen separately from `OMEGA_SEARCH_PROVIDER`."
+    },
+    "OMEGA_WEB_FETCH_ALLOW_CIDRS": {
+      "group": "Web search",
+      "description": "CIDR ranges, comma or space separated, that `web_fetch` may reach besides public addresses, for example `198.18.0.0/15` behind fake-IP DNS. They add to `chat.webFetch.allowCidrs`. Named localhost and cloud-metadata hosts stay blocked. Keep each range narrow."
+    },
+    "OMEGA_BROWSER_DOWNLOADS": {
+      "group": "Chat and the terminal CLI",
+      "description": "`0`, `false`, `no` or `off` turns off chat's browser downloads. Unset, a file the browser downloads, up to 25 MiB, is saved in the workspace under `.omega-artifacts/browser-downloads/`, never through a linked folder."
+    },
+    "OMEGA_BROWSER_CDP_ENDPOINT": {
+      "group": "Chat and the terminal CLI",
+      "description": "A running Chrome or Chromium DevTools endpoint for chat's browser tools to attach to instead of launching their own browser. The agent then shares that browser's tabs, cookies and signed-in sessions, so keep the endpoint private. `browser.cdpEndpoint` in the user chat config takes precedence; a project chat config cannot set it."
+    },
+    "OMEGA_WEB_FETCH_USER_AGENT": {
+      "group": "Chat and the terminal CLI",
+      "description": "User agent `web_fetch` sends from chat and `omega web`: printable ASCII, at most 256 characters. Unset or invalid, it is `OmegaBot/1.0 (+https://docs.futureagi.com/)`."
     }
   },
   "notEnv": []
