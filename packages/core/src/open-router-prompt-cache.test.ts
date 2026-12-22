@@ -40,7 +40,7 @@ function expected(selected: string, at?: Breakpoint, direct = true) {
 }
 
 it.each(["system", "lastMessage", "tools"] as const)("marks only the requested %s breakpoint on routed Anthropic requests", async (at) => {
-  expect(await wire(input())).toBe(expected(model));
+  expect(await wire(input())).toBe(await wire(input(["system", "tools", "lastMessage"]))); // the Anthropic default
   expect(await wire(input([]))).toBe(expected(model));
   const request = input([at, at]), before = JSON.stringify(request);
   expect(await wire(request, model, `${router}/`)).toBe(expected(model, at));
@@ -90,7 +90,7 @@ it("gates routed cache markers on the final POST origin and path without broaden
   const equivalent = "https://OPENROUTER.AI:443/api/v1";
   const attribution = { openRouterAttribution: { user: "fixture-only" } };
   const marked = { ...input(["system"]), ...attribution };
-  const unmarked = { ...input(), ...attribution };
+  const unmarked = { ...input([]), ...attribution };
   for (const stream of [false, true]) {
     const suffix = stream ? { stream: true, stream_options: { include_usage: true } } : {};
     const bytes = (at?: Breakpoint, direct = true) => JSON.stringify({ ...JSON.parse(expected(model, at, direct)), ...suffix });
@@ -108,7 +108,7 @@ it("keeps the system breakpoint off the wire when an OpenRouter fallback is inel
     for (const fallback of ["openai/gpt-4o-mini", "anthropic/claude-opus-4", "google/gemini-2.5-pro"]) {
       const models = [model, fallback];
       const send = (request: ModelRequest) => wire(request, model, router, stream, models);
-      const unmarked = await send(input());
+      const unmarked = await send(input([]));
       expect(JSON.parse(unmarked)).toMatchObject({ model, models, messages: prompts });
       const requested = await send(input(["system"]));
       if (fallback.startsWith("anthropic/")) {
