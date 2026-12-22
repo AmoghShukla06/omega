@@ -266,6 +266,30 @@ describe("context figure labelling (WOW-4)", () => {
   });
 });
 
+describe("StatusBar — which provider answers", () => {
+  const frame = (model: string, vendor: string): string => plain(render(
+    <StatusBar theme={defaultTuiTheme} status={baseStatus({ model, vendor })} columns={100} />
+  ).lastFrame() ?? "");
+
+  it("tells apart two providers that serve one model id", () => {
+    expect(frame("devin/claude-sonnet-5-5", "fx")).toContain("fx/devin/claude-sonnet-5-5");
+    expect(frame("devin/claude-sonnet-5-5", "px")).toContain("px/devin/claude-sonnet-5-5");
+  });
+
+  it("keeps the short name for a model on the provider that makes it", () => {
+    expect(frame("claude-opus-4-8", "anthropic")).toContain("opus-4-8");
+    expect(frame("claude-opus-4-8", "anthropic")).not.toContain("anthropic");
+  });
+
+  it("gives the room to the settled summary on a narrow terminal", () => {
+    const narrow = plain(render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ model: "stub-model:latest", vendor: "ollama", contextUsed: 14_000, contextMax: 128_000, statusLabel: "ready" })} columns={60} settle={{ text: "✓ done in 12s · 3 tools", outcome: "done" }} />
+    ).lastFrame() ?? "");
+    expect(narrow).toContain("✓ done in 12s");
+    expect(narrow).not.toContain("ollama/");
+  });
+});
+
 describe("StatusBar — the permission mode in force", () => {
   const frame = (mode: string, columns = 80): string => plain(render(
     <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode, contextUsed: 18000, contextMax: 200000 })} columns={columns} />

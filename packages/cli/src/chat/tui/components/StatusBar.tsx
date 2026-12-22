@@ -3,7 +3,7 @@ import { memo, useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import { DESIGNER_TUI_THEMES, type DesignerTuiTheme } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
-import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
+import { formatChatModelLabel, modelWithProvider, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 
@@ -136,7 +136,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
   // way before the model, the full-access tag or the context figure.
   const showSettle = !status.busy && settle !== undefined && SETTLE_SHOWN_OVER.has(status.statusLabel ?? "");
   // The compact id, then the name typed for it while that id is current: `fable-5-1 (from fable)`.
-  const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
+  // From 80 columns the provider goes before the id when the id does not say who serves it (`fx/gpt-4o`); narrower, the settled summary needs the room.
+  const route = effectiveColumns >= 80 ? modelWithProvider(status.model, status.vendor) : status.model;
+  const model = formatChatModelLabel(route === status.model ? modelLabel(status.model) : route, requestedModelName(status.model, status.requestedModel));
 
   const hasContext =
     status.keylessFallback !== true &&

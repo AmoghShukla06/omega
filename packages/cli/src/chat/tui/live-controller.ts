@@ -5760,7 +5760,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
     switchOptions.afterApply?.(); if (switchOptions.automatic !== true) requestedModel = chatRequestedModel(switchOptions.requestedName, resolved.rebind.model);
-    contextLedger.setModel(resolved.rebind.model, liveProvider);
+    contextLedger.setModel(resolved.rebind.model, liveProvider, overlayVendor());
     const swSnap = contextLedger.snapshot();
     handlers?.onStatus({
       contextUsed: swSnap.used,

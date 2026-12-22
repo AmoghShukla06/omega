@@ -160,7 +160,7 @@ describe("a /model pick of a provider with no key opens that provider's key fiel
 
     await vi.waitFor(() => expect(controller.loginApiKey).toHaveBeenCalledWith("together", TEST_KEY));
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", TOGETHER_MODEL));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`✓ model → ${TOGETHER_MODEL}`));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`✓ model → together/${TOGETHER_MODEL}`));
     expect(lastFrame() ?? "").toContain(`✓ together API key saved. Switching to ${TOGETHER_MODEL}…`);
     expect(lastFrame() ?? "").not.toContain(TEST_KEY);
   });

@@ -282,7 +282,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       const key = ["tg", "pty", "0000", "test"].join("");
       await session.type(key);
       await session.send(ENTER);
-      const switched = await session.until(`✓ model → ${model!}`, 60_000);
+      const switched = await session.until(`✓ model → together/${model!}`, 60_000);
       expect(switched).toContain(`✓ together API key saved. Switching to ${model!}…`);
       expect(switched).not.toContain(key);
       expect(switched).not.toContain("Echo:");
@@ -315,7 +315,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       await session.until("Ollama (local) — pick a model");
       expect(await session.viewport()).toContain(`1. ${LOCAL_MODEL}`);
       await session.send(ENTER);
-      const bound = await session.until(`✓ model → ${LOCAL_MODEL}`, 60_000);
+      const bound = await session.until(`✓ model → ollama/${LOCAL_MODEL}`, 60_000);
       expect(bound).not.toContain("is not configured");
 
       await session.type("hello there");
@@ -390,7 +390,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     const session = await chatAtComposer(machine, cols, rows);
     try {
       await submitSlash(session, "/model ollama");
-      await session.until(`✓ model → ${LOCAL_MODEL}`, 60_000);
+      await session.until(`✓ model → ollama/${LOCAL_MODEL}`, 60_000);
       expect(seen).toContain("GET /api/tags");
       await submitSlash(session, "/model together");
       await session.until("Together AI needs an API key");
