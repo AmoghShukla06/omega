@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 111,
+  "maxEntries": 109,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -971,20 +971,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/society/share-tools-confinement.conformance.test.ts",
-      "platforms": [
-        "linux"
-      ],
-      "tests": [
-        "shared tool code reaches no network where the host turns it off cannot connect to a 127.0.0.1 listener, or the report says network is on"
-      ],
-      "reason": "Fails on Linux (1 of 37 tests fail): Landlock reports network off yet allows loopback TCP connections from sandboxed node code.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/society/share-tools-sandbox.test.ts",
       "tests": [
         "the share-tools sandbox (SOC-N2-b) Node's permission model alone (no kernel, as on Linux) confines reads to the sandbox folder",
@@ -1027,17 +1013,6 @@
         "omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds"
       ],
       "reason": "Fails on main (3 of 54 tests fail). First failure: omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds: AssertionError: expected { contextManager: true, …(8) } to match object { contextManager: true, …(6) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/worker-provider-alias.test.ts",
-      "tests": [
-        "omega worker --provider chat-completions --model <id> a bare (echo) worker's hint names --provider and --model only"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
