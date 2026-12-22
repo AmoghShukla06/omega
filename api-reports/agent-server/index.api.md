@@ -4661,7 +4661,7 @@ interface SwarmHeartbeat {
     readonly lostLeases?: readonly string[];
     // (undocumented)
     readonly renewed: number;
-    readonly steer?: Readonly<Record<string, readonly string[]>>;
+    readonly steer?: Readonly<Record<string, readonly SwarmSteerNote[]>>;
 }
 
 // @public
@@ -4682,6 +4682,8 @@ export interface SwarmHub {
     appendEvent(swarmId: string, event: SocietyTreeStreamEvent): boolean;
     // (undocumented)
     authorize(swarmId: string, token: string | undefined): boolean;
+    busyWorkers(swarmId: string): readonly string[];
+    cancel(swarmId: string, idempotencyKey: string): boolean;
     // (undocumented)
     close(): void;
     // (undocumented)
@@ -4723,8 +4725,10 @@ export interface SwarmHub {
         readonly leases: readonly {
             readonly leaseId: string;
             readonly fence: number;
+            readonly ack?: readonly number[];
         }[];
     }): SwarmHeartbeat;
+    knowsToken(token: string | undefined): boolean;
     // (undocumented)
     lease(request: SwarmLeaseRequest): Promise<SwarmLease | undefined>;
     // (undocumented)
@@ -4809,6 +4813,8 @@ export interface SwarmLeaseRequest {
     readonly labels?: Readonly<Record<string, string>>;
     // (undocumented)
     readonly shard?: number;
+    readonly signal?: AbortSignal;
+    readonly steerable?: boolean;
     // (undocumented)
     readonly swarmId: string;
     // (undocumented)
@@ -4823,6 +4829,7 @@ export interface SwarmMountOptions extends SwarmHubOptions {
     readonly mailbox?: AgentMailboxRoutesOptions;
     // (undocumented)
     readonly operatorToken?: string;
+    readonly publicOrigin?: () => string | undefined;
 }
 
 // @public
@@ -4866,6 +4873,16 @@ export interface SwarmResult {
     readonly taskId: string;
 }
 
+// @public
+interface SwarmSteerNote {
+    // (undocumented)
+    readonly from: string;
+    // (undocumented)
+    readonly id: number;
+    // (undocumented)
+    readonly note: string;
+}
+
 // @public (undocumented)
 export interface SwarmWorkItem {
     // (undocumented)
@@ -4886,7 +4903,7 @@ export interface SwarmWorkItem {
     readonly payload: JsonObject;
     // (undocumented)
     readonly state: WorkQueueItem["state"];
-    readonly steerNotes?: readonly string[];
+    readonly steerNotes?: readonly SwarmSteerNote[];
     // (undocumented)
     readonly subtaskId: string;
     // (undocumented)

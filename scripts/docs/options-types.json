@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1725,
-    "fields": 13845
+    "fields": 13846
   },
   "types": [
     {
@@ -41459,6 +41459,7 @@
       "reachedFrom": "createWorkQueue().checkpoint(options) (@omega/core API imported by a docs example)",
       "fields": [
         "settledEventRetentionMs",
+        "keep",
         {
           "name": "now",
           "from": "WorkQueueTimeOptions",

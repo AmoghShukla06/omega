@@ -4003,15 +4003,19 @@ interface VerifySandbox {
 
 // @public
 interface WorkQueue {
+    cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
     compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
-    expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
+    expireLeases(options?: WorkQueueTimeOptions & {
+        readonly tenantId?: string;
+    }): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
+    getByLease(leaseId: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
     heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
@@ -4020,6 +4024,9 @@ interface WorkQueue {
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & {
+        readonly payload?: JsonObject;
+    }): WorkQueueItem;
     size(): number;
 }
 
@@ -4047,6 +4054,7 @@ interface WorkQueueCheckpointEvent {
 
 // @public
 interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+    readonly keep?: (item: WorkQueueItem) => boolean;
     readonly settledEventRetentionMs?: number;
 }
 

@@ -511,6 +511,7 @@ export interface AgentMailboxStore {
     getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    hasSettledDelivery?(id: string): Promise<boolean>;
     // (undocumented)
     listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
     // (undocumented)

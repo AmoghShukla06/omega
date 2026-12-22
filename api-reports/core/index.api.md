@@ -3895,6 +3895,7 @@ export interface AgentMailboxPeerEdge {
 export interface AgentMailboxPostgresStoreOptions extends Omit<WorkQueuePostgresEventStoreOptions, "streamId"> {
     readonly eventStore?: WorkQueueEventStore;
     readonly now?: () => number;
+    readonly retainedDeliveries?: number;
     readonly streamId?: string;
 }
 
@@ -4038,6 +4039,7 @@ export interface AgentMailboxStore {
     getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    hasSettledDelivery?(id: string): Promise<boolean>;
     // (undocumented)
     listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
     // (undocumented)
@@ -25889,7 +25891,7 @@ export function createSwarmHubDispatchClient(hub: SwarmHubPort, options?: {
 // @public
 export function createSwarmPoolReconciler(options: {
     readonly pools: readonly SwarmWorkerPool[];
-    readonly demand: () => readonly SwarmDemand[] | Promise<readonly SwarmDemand[]>;
+    readonly demand: () => SwarmPressure | Promise<SwarmPressure>;
 }): SwarmPoolReconciler;
 
 // @public
@@ -74155,6 +74157,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     getDelivery(id: string): Promise<AgentMailboxDelivery | undefined>;
     // (undocumented)
     getSession(id: string): Promise<AgentMailboxSession | undefined>;
+    hasSettledDelivery(id: string): Promise<boolean>;
     // (undocumented)
     listDeliveries(filter?: AgentMailboxDeliveryFilter): Promise<AgentMailboxDelivery[]>;
     // (undocumented)
@@ -92385,6 +92388,9 @@ export interface SocietySqliteStoreOptions {
     readonly timeoutMs?: number;
 }
 
+// @public
+export function societySteerMessage(actor: string, note: string): string;
+
 // @public (undocumented)
 export interface SocietySubtaskSpec {
     readonly dependsOn?: readonly string[];
@@ -96874,6 +96880,7 @@ export interface SwarmDispatchExecutorOptions {
 
 // @public
 export interface SwarmDispatchHubClient {
+    cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
     enqueue(request: SwarmDispatchRequest): unknown;
     serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
     waitForResult(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal">): Promise<SwarmDispatchResult | string>;
@@ -96921,6 +96928,7 @@ export interface SwarmHubDispatchClient extends SwarmDispatchHubClient {
 
 // @public
 export interface SwarmHubPort {
+    cancel?(swarmId: string, idempotencyKey: string): unknown;
     // (undocumented)
     enqueue(input: {
         readonly swarmId: string;
@@ -96984,8 +96992,7 @@ export interface SwarmPool {
 
 // @public (undocumented)
 export interface SwarmPoolAction {
-    // (undocumented)
-    readonly action: "provision" | "terminate";
+    readonly action: "adopt" | "lost" | "provision" | "terminate";
     // (undocumented)
     readonly detail?: string;
     // (undocumented)
@@ -96998,8 +97005,11 @@ export interface SwarmPoolAction {
 export interface SwarmPoolDriver {
     // (undocumented)
     readonly kind: string;
+    list?(): Promise<readonly SwarmPoolWorker[]>;
+    probe?(worker: SwarmPoolWorker): Promise<MachineProbe>;
     // (undocumented)
     provision(workerId: string, pool: SwarmPool): Promise<SwarmPoolWorker>;
+    readonly scope?: string;
     // (undocumented)
     terminate(worker: SwarmPoolWorker): Promise<void>;
 }
@@ -97088,6 +97098,13 @@ export interface SwarmPoolWorkload {
     readonly leased: number;
     // (undocumented)
     readonly queued: number;
+}
+
+// @public
+export interface SwarmPressure {
+    readonly busyWorkers: readonly string[];
+    // (undocumented)
+    readonly demand: readonly SwarmDemand[];
 }
 
 // @public
@@ -97208,7 +97225,7 @@ export function swarmWorkerCommand(options: {
 export interface SwarmWorkerPool {
     // (undocumented)
     readonly pool: SwarmPool;
-    reconcile(workload: SwarmPoolWorkload): Promise<SwarmPoolReport>;
+    reconcile(workload: SwarmPoolWorkload, busyWorkers?: ReadonlySet<string>): Promise<SwarmPoolReport>;
     shutdown(): Promise<SwarmPoolReport>;
     // (undocumented)
     workers(): readonly SwarmPoolWorker[];
@@ -107005,15 +107022,19 @@ export interface WorkPressureSignal {
 
 // @public
 export interface WorkQueue {
+    cancel(itemId: string, reason: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     checkpoint(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     close?(): void;
     compact(options?: WorkQueueCheckpointOptions): WorkQueueEvent;
     complete(leaseId: string, options?: CompleteWorkOptions): WorkQueueItem;
     defer(leaseId: string, reason: string, options?: DeferWorkOptions): WorkQueueItem;
     enqueue(input: EnqueueWorkInput, options?: WorkQueueTimeOptions): EnqueueWorkResult;
-    expireLeases(options?: WorkQueueTimeOptions): readonly WorkQueueItem[];
+    expireLeases(options?: WorkQueueTimeOptions & {
+        readonly tenantId?: string;
+    }): readonly WorkQueueItem[];
     fail(leaseId: string, error: string, options?: FailWorkOptions): WorkQueueItem;
     get(id: string): WorkQueueItem | undefined;
+    getByLease(leaseId: string): WorkQueueItem | undefined;
     getLiveByIdempotencyKey(idempotencyKey: string, tenantId?: string): WorkQueueItem | undefined;
     heartbeat(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
     lease(workerId: string, options?: WorkQueueLeaseOptions): LeasedWork | undefined;
@@ -107022,6 +107043,9 @@ export interface WorkQueue {
     listEvents(): readonly WorkQueueEvent[];
     refresh(): void;
     renewLease(leaseId: string, options?: WorkQueueTimeOptions): WorkQueueItem;
+    requeue(itemId: string, reason: string, options?: WorkQueueTimeOptions & {
+        readonly payload?: JsonObject;
+    }): WorkQueueItem;
     size(): number;
 }
 
@@ -107057,6 +107081,7 @@ export interface WorkQueueCheckpointEvent {
 
 // @public
 export interface WorkQueueCheckpointOptions extends WorkQueueTimeOptions {
+    readonly keep?: (item: WorkQueueItem) => boolean;
     readonly settledEventRetentionMs?: number;
 }
 
@@ -107070,7 +107095,7 @@ export class WorkQueueError extends Error {
 }
 
 // @public
-export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
+export type WorkQueueErrorCode = "invalid_work_item" | "invalid_argument" | "unknown_lease" | "stale_lease" | "lease_expired" | "not_live" | "corrupt_event_log" | "lock_timeout" | "append_conflict";
 
 // @public (undocumented)
 export type WorkQueueEvent = WorkQueueMutationEvent | WorkQueueCheckpointEvent;
