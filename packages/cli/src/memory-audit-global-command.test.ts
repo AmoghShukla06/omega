@@ -54,12 +54,11 @@ async function audit(args: string[]): Promise<{ code: number; text: string; err:
 type Listed = { id: string; orgId?: unknown; createdAt: string; writes: Array<{ kind: string; at: string; actorUserId?: string; metadata?: Record<string, unknown> }> };
 
 describe("omega memory audit-global: arguments", () => {
-  it("refuses without --tenancy multi-tenant, with single-org, an unknown flag, --tenancy=<mode>, or two different stores, before it reads", async () => {
+  it("refuses without --tenancy multi-tenant, with single-org, an unknown flag, a flag with no value, or two different stores, before it reads", async () => {
     const file = await scratch("memory.json");
     for (const args of [
       ["--store", file],
       ["--store", file, "--tenancy", "single-org"],
-      ["--store", file, "--tenancy=multi-tenant"],
       ["--store", file, "--store", `${file}.other`, "--tenancy", "multi-tenant"],
       ["--store", file, "--tenancy", "multi-tenant", "--tenancy", "single-org"]
     ]) {
@@ -76,6 +75,8 @@ describe("omega memory audit-global: arguments", () => {
       expect(refused.text, args.join(" ")).toBe("");
     }
     await expect(audit(["--store", file, "--tenancy", "single-org"])).rejects.toThrow(/pass --tenancy multi-tenant, not single-org.*omega memory list --scope global/);
+    // The strict flag parser reads --tenancy=<mode> as --tenancy <mode>, so it gets as far as the store check.
+    await expect(audit(["--store", file, "--tenancy=multi-tenant"])).rejects.toThrow(/no memory store at .*memory\.json; nothing was read/);
     expect(existsSync(file)).toBe(false);
   });
 
