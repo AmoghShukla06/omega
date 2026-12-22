@@ -310,7 +310,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       events: input.events,
       content: input.content,
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
-      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
+      ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}), ...(input.run.metadata?.contractVerification !== undefined ? { contractVerification: input.run.metadata.contractVerification } : {}),
       runId: input.run.id,
       traceId: input.run.traceId,
       toolCalls: input.toolCalls,

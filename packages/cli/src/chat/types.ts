@@ -269,7 +269,7 @@ export interface ChatTurnRecord {
   /** The run's `memoriesMasked`: each memory write of the turn that was masked, its fields and kinds, never a value. */
   readonly memoriesMasked?: RunOutput["memoriesMasked"];
   /** The run's verify gate counters (`RunOutput.verifyGate`): present only when a one-shot run passed the gate (chat/headless-verify-gate.ts). */
-  readonly verifyGate?: RunOutput["verifyGate"];
+  readonly verifyGate?: RunOutput["verifyGate"]; /** What the last deep verification check of a one-shot run said (`verdict`, and what failed): present only when one ran. */ readonly contractVerification?: JsonObject[string];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */

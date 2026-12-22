@@ -2072,7 +2072,7 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false;
+  let oneShotFailed = false; let answerCheckFailed = false;
   let hardBudgetExitCode: number | undefined;
   let structuredIoExitCode: number | undefined;
   let lastTurnFailed = false;
@@ -3302,11 +3302,11 @@ async function runChatCommand(
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
     // but could not confirm (interactive-verification.ts). Kept out of the stored transcript.
-    const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
+    const verificationCaveat = json ? undefined : formatVerificationCaveat(run); const contractFailure = contractVerificationFailure(run); if (contractFailure !== undefined) answerCheckFailed = true; // the answer stands, the exit code says the check failed
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
     }
-    if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+    if (!json && contractFailure !== undefined) writeOut(io, `\n${contractFailure}\n`); if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
       const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const testFilesLine = changedTestFilesLine(verifyTreeReceipt, showDebugReceiptLines(), verificationCaveat !== undefined); if (testFilesLine !== undefined) writeOut(io, `  ${testFilesLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
@@ -3401,17 +3401,17 @@ async function runChatCommand(
     renderPostTurnActions(io, { json, isTty });
     if (eventStream !== undefined) {
       eventStream.turn(settledTurn.usage, turnCostUsd);
-      eventStream.finish("completed", content, undefined, undefined, outputSchemaFlag.schema === undefined ? undefined : {
+      eventStream.finish(contractFailure === undefined ? "completed" : "failed", content, contractFailure, undefined, outputSchemaFlag.schema === undefined ? undefined : {
         mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
         repairs: structuredOutputRepairs
       });
       eventStream = undefined;
     }
     notifyLine({
-      kind: "turn-complete",
-      elapsedMs: phase1ElapsedMs,
-      toolCalls: toolCalls.length + run.toolResults.length,
-      replyPreview: content
+      ...(contractFailure === undefined
+        ? { kind: "turn-complete", replyPreview: content }
+        : { kind: "turn-failed", headline: "the work did not pass its check" }),
+      elapsedMs: phase1ElapsedMs, toolCalls: toolCalls.length + run.toolResults.length
     });
     const settledHead = history[0];
     const settledTail = history.at(-1);
@@ -3526,7 +3526,7 @@ async function runChatCommand(
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;
   if (structuredIoExitCode !== undefined) return structuredIoExitCode;
   const headlessTurnFailed = !isTty && lastTurnFailed && (json || !explicitExit);
-  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed ? 1 : 0;
+  return oneShotFailed || pipedJsonTurnFailed || headlessTurnFailed || answerCheckFailed ? 1 : 0;
 }
 
 /**
@@ -3681,5 +3681,7 @@ function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[
       if (typeof value === "number") usage[key] = (typeof usage[key] === "number" ? (usage[key] as number) : 0) + value;
     }
   }
-  return { ...output, usage: usage as NonNullable<RunOutput["usage"]> };
+  const contractVerification = [...earlier, output].map((attempt) => attempt.metadata?.contractVerification).filter((value) => value !== undefined).at(-1);
+  return { ...output, usage: usage as NonNullable<RunOutput["usage"]>, ...(contractVerification !== undefined ? { metadata: { ...output.metadata, contractVerification } } : {}) };
 }
+import { contractVerificationFailure } from "./chat/contract-verification-failure.js";
