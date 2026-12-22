@@ -264,7 +264,7 @@ function openOrFail(
 function save(overlay: EditableOverlay, out: Out): boolean {
   const written = writeOverlay(overlay);
   if (written.ok) return true;
-  out.warn(`Not saved: the result would not validate:`);
+  out.warn(`Not saved, so nothing changed:`);
   for (const error of written.errors) out.warn(`  ${error}`);
   return false;
 }

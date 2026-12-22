@@ -38,7 +38,9 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parseFrontmatterYaml } from "@omega/core";
+import { editOverlayYaml, OverlayYamlEditError } from "./overlay-yaml-edit.js";
 import { connectHomeDir, isConnectVendor } from "./store.js";
 import { regExpTest } from "../own-fields.js";
 import { isEnvironmentVariableName } from "../environment-variable-name.js";
@@ -1307,6 +1309,8 @@ export interface EditableOverlay {
   readonly path: string;
   readonly format: "json" | "yaml";
   readonly exists: boolean;
+  /** The document as the file held it when it was opened. */
+  readonly opened?: ModelRegistryOverlayDocument;
   doc: ModelRegistryOverlayDocument;
 }
 
@@ -1326,6 +1330,7 @@ export function openOverlayForEdit(
       path: file.path,
       format: file.format,
       exists: file.exists,
+      ...(file.doc !== undefined ? { opened: file.doc } : {}),
       doc: file.doc ?? { version: MODEL_REGISTRY_OVERLAY_VERSION },
     },
   };
@@ -1354,6 +1359,8 @@ function yamlScalar(value: unknown): string {
     : JSON.stringify(text);
 }
 
+const NEW_OVERLAY_YAML_HEADER = "# Omega model registry overlay (omega models --help)\n";
+
 /** Emit the overlay's JSON-shaped value as block YAML the subset parser reads back. */
 export function toOverlayYaml(value: unknown, indent = 0): string {
   const pad = " ".repeat(indent);
@@ -1374,7 +1381,8 @@ export function toOverlayYaml(value: unknown, indent = 0): string {
     return Object.keys(value)
       .map((key) => {
         const item = value[key];
-        const name = yamlScalar(key);
+        // A key is read back exactly as written, so one that starts with a digit takes no quotes either.
+        const name = regExpTest(/^[A-Za-z0-9_][A-Za-z0-9._/@+-]*$/, key) ? key : yamlScalar(key);
         if (Array.isArray(item)) {
           if (item.every((entry) => !isPlainObject(entry) && !Array.isArray(entry)))
             return `${pad}${name}: [${item.map(yamlScalar).join(", ")}]\n`;
@@ -1393,6 +1401,48 @@ export function toOverlayYaml(value: unknown, indent = 0): string {
 }
 
 /**
+ * The text of a `models.yaml` people edit by hand, changed in place: comments, order and layout stay. The result is
+ * read back, and anything but exactly the asked-for document is refused.
+ */
+function editedOverlayText(
+  overlay: EditableOverlay,
+  body: Record<string, unknown>,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly errors: readonly string[] } {
+  const refuse = (why: string) =>
+    ({ ok: false, errors: [`${overlay.path} cannot be changed in place without losing text in it: ${why}. Edit it by hand`] }) as const;
+  const plain = (doc: ModelRegistryOverlayDocument) => JSON.parse(JSON.stringify(documentForDisk(doc))) as Record<string, unknown>;
+  const read = (text: string): Record<string, unknown> | undefined => {
+    const parsed = parseOverlayText(text, "yaml");
+    const checked = parsed.ok ? validateModelRegistryOverlay(parsed.value) : undefined;
+    return checked?.ok === true ? plain(checked.doc) : undefined;
+  };
+  let text: string;
+  try {
+    text = readFileSync(overlay.path, "utf8");
+  } catch (error) {
+    return { ok: false, errors: [`could not read ${overlay.path}: ${(error as NodeJS.ErrnoException).code ?? "read error"}`] };
+  }
+  if (text.trim() === "") return { ok: true, text: `${NEW_OVERLAY_YAML_HEADER}${toOverlayYaml(body)}` };
+  const before = read(text);
+  if (before === undefined || (overlay.opened !== undefined && !isDeepStrictEqual(before, plain(overlay.opened))))
+    return { ok: false, errors: [`${overlay.path} changed while this command ran. Run it again`] };
+  try {
+    const edited = editOverlayYaml(text, before, body, {
+      block: toOverlayYaml,
+      scalar: yamlScalar,
+      read: (piece) => parseFrontmatterYaml(`value: ${piece}`).value,
+      identity: (item) =>
+        isPlainObject(item) && typeof item.id === "string" && typeof item.provider === "string"
+          ? modelKey(item.provider, item.id)
+          : JSON.stringify(item),
+    });
+    return isDeepStrictEqual(read(edited), body) ? { ok: true, text: edited } : refuse("its layout is not one Omega can edit");
+  } catch (error) {
+    return refuse(error instanceof OverlayYamlEditError ? error.message : "its layout is not one Omega can edit");
+  }
+}
+
+/**
  * Validate and write one layer atomically (temp file + rename). The global file is private (0600 in a 0700
  * directory), like everything else in the Omega home. Returns the errors instead of writing an invalid document.
  */
@@ -1404,16 +1454,17 @@ export function writeOverlay(
   const body = documentForDisk(overlay.doc);
   const check = validateModelRegistryOverlay(JSON.parse(JSON.stringify(body)) as unknown);
   if (!check.ok) return { ok: false, errors: check.errors };
-  const text =
+  const next =
     overlay.format === "json"
-      ? `${JSON.stringify(body, null, 2)}\n`
-      : `# Omega model registry overlay (omega models --help)\n${toOverlayYaml(body)}`;
+      ? ({ ok: true, text: `${JSON.stringify(body, null, 2)}\n` } as const)
+      : editedOverlayText(overlay, JSON.parse(JSON.stringify(body)) as Record<string, unknown>);
+  if (!next.ok) return next;
   const dir = path.dirname(overlay.path);
   const tmp = `${overlay.path}.${randomUUID()}.tmp`;
   const mode = overlay.layer === "global" ? 0o600 : 0o644;
   try {
     mkdirSync(dir, { recursive: true, ...(overlay.layer === "global" ? { mode: 0o700 } : {}) });
-    writeFileSync(tmp, text, { encoding: "utf8", mode });
+    writeFileSync(tmp, next.text, { encoding: "utf8", mode });
     renameSync(tmp, overlay.path);
     chmodSync(overlay.path, mode);
   } catch (error) {
