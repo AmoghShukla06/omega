@@ -4871,7 +4871,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
    */
   async *stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent> { const request = maskRequestWithReasoning(unmaskedRequest, 1024);
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl) });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
     if (!response.body) {

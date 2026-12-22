@@ -7,7 +7,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatCompletionsCompatibleProvider, ProviderRegistry, StructuredResponsesProvider } from "./models.js";
+import { AnthropicMessagesProvider, ChatCompletionsCompatibleProvider, ProviderRegistry, StructuredResponsesProvider } from "./models.js";
 import { MODEL_FIRST_BYTE_TIMEOUT_ENV, MODEL_STREAM_IDLE_TIMEOUT_ENV } from "./model-stream-stall.js";
 import { createRetryingModelProvider, isModelTransportFinal } from "./model-retry.js";
 import { OmegaRuntime } from "./runtime.js";
@@ -145,7 +145,7 @@ function expectStalledEnvelope(error: unknown, phase: "first-byte" | "idle"): vo
 }
 
 describe("model stream-idle guard", () => {
-  it("uses route-aware first-byte defaults for silent Chat Completions and Responses streams", async () => {
+  it("uses route-aware first-byte defaults for silent Chat Completions, Responses and Anthropic Messages streams", async () => {
     const savedFirst = process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
     const savedIdle = process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
     delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
@@ -162,6 +162,9 @@ describe("model stream-idle guard", () => {
         } as never),
         (baseUrl: string) => new StructuredResponsesProvider({
           id: "default-limit-responses", model: "stall-model", baseUrl, apiKey: API_KEY, fetch: silentFetch
+        } as never),
+        (baseUrl: string) => new AnthropicMessagesProvider({
+          id: "default-limit-anthropic", model: "stall-model", baseUrl, token: () => API_KEY, fetch: silentFetch
         } as never)
       ] as const;
       for (const makeProvider of factories) {
