@@ -33,7 +33,7 @@ export interface ToolCapableMemberRuntime {
         calls: readonly ToolCall[],
         context: MemberToolPlanContext,
       ) => Promise<void> | void;
-      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<readonly Message[] | void> | readonly Message[] | void;
+      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<void> | void;
       readonly toolCallBudget?: RuntimeToolCallBudget;
       readonly strictToolAllowlist?: boolean;
       readonly suppressEmbodimentEpisodeWrites?: boolean;
@@ -109,7 +109,7 @@ export interface FixedSocietyMemberRunnerInput {
     };
     readonly dependencyContext: string;
     readonly recalledMemory: string;
-    readonly adoptedCapabilities: string; /** Core's work directory for this member: its own copy while its wave isolates (`workDirectoryIsCopy`), else the work directory. */ readonly workDirectory?: string; readonly workDirectoryIsCopy?: true; /** The steers queued for this member, each a wrapped user message for the model call numbered `step` (core's `SocietyWorkerExecutorContext.takeSteers`). */ readonly takeSteers?: (step: number) => readonly string[];
+    readonly adoptedCapabilities: string; /** Core's work directory for this member: its own copy while its wave isolates (`workDirectoryIsCopy`), else the work directory. */ readonly workDirectory?: string; readonly workDirectoryIsCopy?: true;
   };
   /**
    * DEFECT B — the engine supplies a per-member AbortSignal (society-runtime.ts, `signal: memberSignal`)
@@ -497,8 +497,6 @@ export function createToolCapableSocietyMemberRunner(
           result: observedResult,
           ...(identity !== undefined ? { identity } : {}),
         });
-        // A steer queued for this member reaches its next model call, after this turn's tool results.
-        return input.context.takeSteers?.((context?.turn ?? 0) + 2).map((content): Message => ({ role: "user", content }));
       },
     }));
     return contentToText(run.content);

@@ -34,7 +34,6 @@ import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifie
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
 import {
   createSocietyRunBudget,
-  societyRunBudgetFromFlags,
   societyRunBudgetStopText,
   societyRunModelReportsNoUsage,
   societyRunModelUnpricedReason,
@@ -292,11 +291,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
-  const budgetLimits = societyRunBudgetFromFlags({
-    ...(tokenBudget !== undefined ? { tokenBudget } : {}),
-    ...(costBudgetUsd !== undefined ? { costBudgetUsd } : {}),
-  });
-  const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId) : undefined;
+  const budget = tokenBudget !== undefined || costBudgetUsd !== undefined
+    ? createSocietyRunBudget({ ...(tokenBudget !== undefined ? { tokens: tokenBudget } : {}),
+      ...(costBudgetUsd !== undefined ? { costUsd: costBudgetUsd } : {}) }, modelId)
+    : undefined;
   const capped = cap.tokens !== undefined ? withMaxOutputTokens(model.provider, cap.tokens) : model.provider;
   const provider = budget?.wrap(capped) ?? capped;
 

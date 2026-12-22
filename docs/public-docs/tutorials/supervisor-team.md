@@ -91,7 +91,7 @@ Where each pattern you know lands on this page:
 
 LangGraph: [`Send` in the graph API](https://docs.langchain.com/oss/javascript/langgraph/graph-api), checked 2026-09-25; [hierarchical agent teams](https://github.com/langchain-ai/langgraph/blob/main/examples/multi_agent/hierarchical_agent_teams.ipynb), an archived notebook, checked 2026-09-30. Deep Agents: [subagents](https://docs.langchain.com/oss/javascript/deepagents/subagents) and [a hierarchical example](https://github.com/langchain-ai/deepagentsjs/tree/main/examples/hierarchical), checked 2026-09-30. LangChain: [the subagents tutorial](https://docs.langchain.com/oss/javascript/langchain/multi-agent/subagents-personal-assistant), checked 2026-09-30.
 
-A member's prompt is built by the runtime from its subtask (`packages/core/src/society-runtime.ts:4354-4360`), and the planner is offered the six subtask roles (`packages/core/src/society-runtime.ts:3332-3342`).
+A member's prompt is built by the runtime from its subtask (`packages/core/src/society-runtime.ts:4265-4271`), and the planner is offered the six subtask roles (`packages/core/src/society-runtime.ts:3244-3254`).
 
 </details>
 
@@ -412,7 +412,7 @@ A proposal admission rejects (3 and 5 here) counts as a delegation that did not 
 
 <details><summary>Source</summary>
 
-The specialist roles and the fan-out input: `packages/core/src/delegate-society-tool.ts:161-168`, `packages/core/src/delegate-society-tool.ts:1258-1338`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:659-666`. Single and rejected proposals: `packages/core/src/delegate-society-tool.ts:1382-1392`, `packages/core/src/delegate-society-tool.ts:1413-1433`, and the `ok` each returns: `packages/core/src/delegate-society-tool.ts:1878-1882`. What admission accepts as a criterion: `packages/core/src/society-criterion-contract.ts:87-91`. The verifier matches tool evidence and runs only when configured: `packages/core/src/society-runtime.ts:2043-2052`, `packages/core/src/society-runtime.ts:4561`; without it, a quoted criterion is checked against the member's answer: `packages/core/src/society-runtime.ts:4587-4613`; its receipts join the result only then: `packages/core/src/delegate-society-tool.ts:1075-1078`. Which results count as a failed delegation: `packages/core/src/society-answer-qualification.ts:273-277`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1496-1507`.
+The specialist roles and the fan-out input: `packages/core/src/delegate-society-tool.ts:161-168`, `packages/core/src/delegate-society-tool.ts:1258-1338`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:659-666`. Single and rejected proposals: `packages/core/src/delegate-society-tool.ts:1382-1392`, `packages/core/src/delegate-society-tool.ts:1413-1433`, and the `ok` each returns: `packages/core/src/delegate-society-tool.ts:1878-1882`. What admission accepts as a criterion: `packages/core/src/society-criterion-contract.ts:87-91`. The verifier matches tool evidence and runs only when configured: `packages/core/src/society-runtime.ts:1967-1976`, `packages/core/src/society-runtime.ts:4466`; without it, a quoted criterion is checked against the member's answer: `packages/core/src/society-runtime.ts:4492-4518`; its receipts join the result only then: `packages/core/src/delegate-society-tool.ts:1075-1078`. Which results count as a failed delegation: `packages/core/src/society-answer-qualification.ts:273-277`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1496-1507`.
 
 </details>
 
@@ -573,7 +573,7 @@ The test checks that the root's tabulating member was sent both teams' quotes, a
 
 <details><summary>Source</summary>
 
-The tree's options and its deadline: `packages/core/src/society-tree.ts:2433-2528`. Seeded teams and their depth: `packages/core/src/society-tree.ts:2628-2645`. Child teams run at the same time: `packages/core/src/society-tree.ts:1812-1814`. A failed check comes first when the tree decides to grow: `packages/core/src/society-tree.ts:1368-1370`. The helper's goal: `packages/core/src/society-tree.ts:2147-2149`. The join and the check after it: `packages/core/src/society-tree.ts:2241-2261`. The same tree, with a vendor choice: [Society tree and elastic workers](../../../examples/cookbook/49-society-tree-and-elastic-workers/README.md).
+The tree's options and its deadline: `packages/core/src/society-tree.ts:2016-2111`. Seeded teams and their depth: `packages/core/src/society-tree.ts:2205-2222`. Child teams run at the same time: `packages/core/src/society-tree.ts:1433-1435`. A failed check comes first when the tree decides to grow: `packages/core/src/society-tree.ts:998-1000`. The helper's goal: `packages/core/src/society-tree.ts:1730-1732`. The join and the check after it: `packages/core/src/society-tree.ts:1824-1844`. The same tree, with a vendor choice: [Society tree and elastic workers](../../../examples/cookbook/49-society-tree-and-elastic-workers/README.md).
 
 </details>
 

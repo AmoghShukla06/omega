@@ -126,7 +126,7 @@ The workers' model (`createWorkerModel` in `index.mjs`) reads each subtask's obj
 
 <details><summary>Source</summary>
 
-A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:1972-1985`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:1919-1930`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3331-3342`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
+A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:1559-1572`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:1508-1519`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3243-3254`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
 
 </details>
 
@@ -173,7 +173,7 @@ export async function runVendorTree({ planner = createPlannerModel(), workers = 
 
 <details><summary>Source</summary>
 
-The options and the budget check: `packages/core/src/society-tree.ts:2487-2497`. Seeded children and their depth: `packages/core/src/society-tree.ts:2628-2645`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:1039`. Children run concurrently: `packages/core/src/society-tree.ts:1812-1814`. Verification and its event: `packages/core/src/society-tree.ts:1578-1613`, `packages/core/src/society-tree.ts:2060-2071`.
+The options and the budget check: `packages/core/src/society-tree.ts:2070-2080`. Seeded children and their depth: `packages/core/src/society-tree.ts:2205-2222`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:669`. Children run concurrently: `packages/core/src/society-tree.ts:1433-1435`. Verification and its event: `packages/core/src/society-tree.ts:1201-1236`, `packages/core/src/society-tree.ts:1643-1654`.
 
 </details>
 
@@ -223,7 +223,7 @@ The merged artifact keeps everything, root first: the rejected `RECOMMEND Bolt` 
 
 <details><summary>Source</summary>
 
-Verification comes first in the growth decision: `packages/core/src/society-tree.ts:1359-1371`. The helper's charter: `packages/core/src/society-tree.ts:2075-2117`. The merge and the post-merge check: `packages/core/src/society-tree.ts:2242-2270`.
+Verification comes first in the growth decision: `packages/core/src/society-tree.ts:989-1001`. The helper's charter: `packages/core/src/society-tree.ts:1658-1700`. The merge and the post-merge check: `packages/core/src/society-tree.ts:1825-1853`.
 
 </details>
 

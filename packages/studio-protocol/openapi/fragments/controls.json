@@ -1225,8 +1225,7 @@
             "thread.copy",
             "thread.import",
             "run.pause",
-            "run.steer",
-            "society.control"
+            "run.steer"
           ]
         },
         "operationId": {
@@ -1365,8 +1364,7 @@
             "thread.copy",
             "thread.import",
             "run.pause",
-            "run.steer",
-            "society.control"
+            "run.steer"
           ]
         },
         "operationId": {

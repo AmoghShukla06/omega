@@ -84,8 +84,6 @@ import { StudioRunStatus } from '@omega/studio-protocol';
 import { StudioRunStreamOptions } from '@omega/studio-protocol';
 import { StudioRunWebhook } from '@omega/studio-protocol';
 import type { StudioSkippedConfig } from '@omega/studio-protocol';
-import { StudioSocietyControlAction } from '@omega/studio-protocol';
-import { StudioSocietyControlResult } from '@omega/studio-protocol';
 import type { StudioThreadTtl } from '@omega/studio-protocol';
 import { StudioToolApproval } from '@omega/studio-protocol';
 import { StudioToolTag } from '@omega/studio-protocol';
@@ -1880,13 +1878,6 @@ interface StudioDevControl {
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
     readonly project: StudioProject;
     recentEvents(): readonly StudioDevEventRecord[];
-    societyControl?(request: {
-        readonly runId: string;
-        readonly scope: "member" | "swarm";
-        readonly taskId?: string;
-        readonly action: StudioSocietyControlAction;
-        readonly note?: string;
-    }): Promise<StudioSocietyControlResult>;
     steerRun?(request: {
         readonly runId: string;
         readonly message: string;
@@ -3586,7 +3577,6 @@ export interface StudioServerState {
     // (undocumented)
     readonly serverVersion: string;
     readonly serveTokenSource?: StudioUiServeTokenSource;
-    readonly societyApprovers: readonly string[];
     readonly streams: StudioOpenStreams;
     readonly trustedRunBodyBytes?: number;
 }

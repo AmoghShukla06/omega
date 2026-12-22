@@ -67,9 +67,6 @@ import {
   type ToolRepetitionNotice,
   type TraceEvent,
   type TraceSink,
-  createSocietyTreeControl,
-  type SocietyTreeControl,
-  type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
 } from "@omega/core";
 import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
@@ -534,8 +531,6 @@ import {
   type SocietyMemberToolEvent,
 } from "../../society/tool-member-runner.js";
 import type { SocietyTree, SocietyEvent } from "../../society/contract.js";
-import type { SocietyBoardEvent } from "@omega/studio-protocol";
-import type { SocietyTreeFold } from "../../society/fold-tree.js";
 import {
   createSocietyNarrator,
   createSocietyRunObserver,
@@ -544,7 +539,6 @@ import {
   type SocietyNarratorOptions,
 } from "./society-narration.js";
 import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
-import type { TuiSocietyControl } from "./society-control.js";
 import { summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
 import { guardTaskTreeTurnFinalAnswer, presentSocietyFinalAnswer } from "../../society/final-answer.js";
@@ -5297,7 +5291,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // split that was already a shipped bug for `onSocietyTree`. The hooks FAIL OPEN (see
   // `society-lane-tree`), so attaching them cannot change whether a delegation succeeds.
   const societyLaneTree = createSocietyLaneTree();
-  let activeSocietyControl: SocietyTreeControl | undefined;
   let foregroundSocietyEpoch: number | undefined;
   // The turn identity lanes are stamped with. Mutable + read lazily per hook call because `/resume`
   // switches the session under a run that is still going.
@@ -9788,12 +9781,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               })
             );
             foregroundSocietyEpoch = epoch;
-            const societyControl = createSocietyTreeControl({ actor: "user" });
-            activeSocietyControl = societyRoute === "fixed" ? societyControl : undefined;
-            const onSocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
-              if (signal.aborted || !ownsTurn()) return;
-              h.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
-            };
             const depthForRun = societyDepth ?? 2;
             // Honest expectation-setting in plain words (no ELASTIC/fork–join/depth-N router-speak):
             // a multi-call wait before the live tree appears must not read as "stuck".
@@ -9823,9 +9810,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const progress = societyLiveProgressLabel(tree);
               if (progress !== undefined) { h.onStatus({ statusLabel: progress }); }
             });
-            const onSocietyTreeThrottled = (fold: SocietyTreeFold): void => {
+            const onSocietyTreeThrottled = (tree: SocietyTree): void => {
               if (signal.aborted) { societyTreeThrottle.cancel(); return; }
-              societyTreeThrottle.push(fold);
+              societyTreeThrottle.push(tree);
             };
             // D16 — conversational narration of the run alongside the live tree (a real-time "watch the
             // team work" feed). Guarded by ownsTurn/abort so a stale run can't write into a newer turn.
@@ -9959,7 +9946,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   minimumIndependentMembers: 1,
                   ...(elasticMemberRunner !== undefined ? { memberRunner: elasticMemberRunner } : {}),
                   ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
-                  onTreeModel: onSocietyTreeThrottled,
+                  onTree: onSocietyTreeThrottled,
                   onEvent: onSocietyEvent,
                 }).finally(() => {
                   if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
@@ -9982,8 +9969,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(societyMemberRunner !== undefined ? { workerExecutor: societyMemberRunner } : {}),
               ...(societyBudget !== undefined ? { budget: societyBudget } : {}), ...(societyMemberCopies ? { memberCopies: true, workspaceRoot: options.workspaceRoot, ...(scheduleMonitorConfirm !== undefined ? { confirmMemberCopies: scheduleMonitorConfirm } : {}) } : {}),
               ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
-              control: societyControl,
-              onStreamEvent: onSocietyStreamEvent,
               // v2/L2 cost opt-out — `OMEGA_SOCIETY_ROSTER_SEED=0` or `--no-society-roster-seed` disables the roster
               // recall/derive+persist (engine default staffing; skips the +1 derive call on first-of-a-kind turns).
               ...(((options.io.env ?? process.env)["OMEGA_SOCIETY_ROSTER_SEED"] === "0" || options.args.includes("--no-society-roster-seed")) ? { rosterSeed: false } : {}),
@@ -9991,12 +9976,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // L3 verified-preference can re-select over runs (breaks the recall-first lock-in). Verified rosters are
               // always reused. Rate tunable via OMEGA_SOCIETY_ROSTER_EXPLORE (default 0.2; 0 = pure exploit).
               exploreRoster: () => Math.random() < societyRosterExploreRate,
-              onTreeModel: onSocietyTreeThrottled,
+              onTree: onSocietyTreeThrottled,
               onEvent: onSocietyEvent,
             }).finally(() => {
               if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
-              // The settled run's controls must not answer for it: Society Watch then says controls are not available.
-              if (activeSocietyControl === societyControl) activeSocietyControl = undefined;
               // The run settled (or threw): a held tree must never land after the settled one below.
               societyTreeThrottle.cancel();
             });
@@ -14678,25 +14661,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     canSteerNow: () => modelTurnActive,
   };
 
-  // Each verb says whether a live society run took it: only the fixed route binds a control, and only while it runs.
-  const withSocietyControl = (act: (control: SocietyTreeControl) => boolean | void): boolean =>
-    activeSocietyControl !== undefined && act(activeSocietyControl) !== false;
-  const societyControlSurface: TuiSocietyControl = {
-    pause: (taskId) => withSocietyControl((control) => control.pause(taskId, "paused from Society Watch")),
-    resume: (taskId) => withSocietyControl((control) => control.resume(taskId, "resumed from Society Watch")),
-    stop: (taskId) => withSocietyControl((control) => control.stop(taskId, "stopped from Society Watch")),
-    hold: () => withSocietyControl((control) => control.hold("held from Society Watch")),
-    release: () => withSocietyControl((control) => control.release("released from Society Watch")),
-    steer: (taskId, note) => activeSocietyControl?.steer(taskId, note) ?? Promise.resolve({ status: "unavailable" }),
-  };
-
   // W1-03 — expose the turn queue on the controller instance so the App renders/drains the SAME
   // queue `/queue` manages (`tuiTurnQueueOf` narrows it back out; the interface stays unchanged).
   // W3-02 — `elicitation` is attached the same way (`tuiElicitationOf` narrows it back out): the App
   // registers its form surface + resolves answers; the MCP client seam calls `requestElicitation`.
   const { answer, cancel, onChange, pending } = slashQuestions;
   return Object.assign(controller, { turnQueue, goalLoop, setMcpServerEnabled, elicitation: elicitationController,
-    slashQuestions: { answer, cancel, onChange, pending }, societyControl: societyControlSurface, ...steerController });
+    slashQuestions: { answer, cancel, onChange, pending }, ...steerController });
 }
 
 // SOC-S2: the per-member token line of a society recap. Imported at the end so the lines the docs cite keep their numbers.

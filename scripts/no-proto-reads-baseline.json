@@ -13287,6 +13287,24 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited sessionId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
     },
     {
+      "file": "packages/cli/src/society/fold-tree.ts",
+      "fn": "makeNode",
+      "category": "proto-read",
+      "field": "status",
+      "site": "opts.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
+      "file": "packages/cli/src/society/fold-tree.ts",
+      "fn": "makeAgent",
+      "category": "proto-read",
+      "field": "status",
+      "site": "opts.status",
+      "inventory": null,
+      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
+    },
+    {
       "file": "packages/cli/src/society/member-copies-runtime.ts",
       "fn": "createSocietyRunMemberCopies",
       "category": "proto-read",

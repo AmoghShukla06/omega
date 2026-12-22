@@ -56,7 +56,6 @@ import { subgraphsRoutes } from "./subgraphs.js";
 import { streamRoutes } from "./stream.js";
 import { threadsRoutes } from "./threads.js";
 import { uiAssetRoutes } from "./ui-assets.js";
-import { societyControlRoutes } from "../society/control.js";
 
 export const STUDIO_ROUTES: readonly StudioRoute[] = [
   ...infoRoutes,
@@ -70,7 +69,6 @@ export const STUDIO_ROUTES: readonly StudioRoute[] = [
   // The run list also lists the saved omega chat sessions when asked (include=chat); runs/chat-session-runs.ts.
   ...runsRoutes.map(withChatSessionRuns),
   ...runSteerRoutes,
-  ...societyControlRoutes,
   ...runEvaluationRoutes,
   ...runFeedbackRoutes,
   ...scriptRunRoutes,

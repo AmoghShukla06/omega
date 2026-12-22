@@ -79,7 +79,6 @@
       "packages/core/src/society-runtime.ts:4196-4226": [{ "text": "// ask_member / delegate_to_member for a model-backed member (not in a debate, not an executor).", "sha": "318dcef4f2ff" }],
       "packages/core/src/society-runtime.ts:4198-4211": [{ "text": "const adoptedToolsFor = (memberId: string, hostTools: readonly ToolDefinition[] = []): ToolDefinition[] =>", "sha": "c31d4458fb36" }],
       "packages/core/src/society-runtime.ts:4346-4351": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "c023075baa65" }],
-      "packages/core/src/society-runtime.ts:4435-4443": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "c8a7884f3592" }],
       "packages/core/src/society-runtime.ts:4466-4491": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4492-4518": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
       "packages/core/src/society-runtime.ts:6474-6489": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "8acfaf90a28b" }],

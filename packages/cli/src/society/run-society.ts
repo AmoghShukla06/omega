@@ -19,7 +19,7 @@ import {
 } from "@omega/core";
 import { createSocietyExecutionRecorder, type SocietyExecutionRecorder } from "./execution-diagnostics.js";
 import { foldSocietyTree, reportSocietyCheck } from "./fold-tree.js";
-import type { SocietyControlAction, SocietyEvent, SocietyTree } from "./contract.js";
+import type { SocietyEvent, SocietyTree } from "./contract.js";
 import { presentSocietyFinalAnswer } from "./final-answer.js";
 import { roleOfMemberLabel } from "./roster.js";
 import type { FixedSocietyMemberRunner } from "./tool-member-runner.js";
@@ -98,10 +98,6 @@ export interface SocietyRunOptions {
    *  society node and member execution — the whole run aborts, not just the outer turn. */
   readonly signal?: AbortSignal;
   readonly getWorkBlockReason?: RunSocietyTreeOptions["getWorkBlockReason"];
-  /** Host-side controls for pause, hold, stop and steer on the active tree. */
-  readonly control?: RunSocietyTreeOptions["control"];
-  /** Canonical replayable stream, before the legacy SocietyEvent translation. */
-  readonly onStreamEvent?: (event: SocietyTreeStreamEvent) => void;
   readonly maxWallClockMs?: number;
   /** Node dispatch boundary, forwarded verbatim to `runSocietyTree`. See `beforeMemberTask` for why these exist here. */
   readonly beforeNode?: RunSocietyTreeOptions["beforeNode"];
@@ -218,13 +214,6 @@ function deriveCandidates(roles: readonly string[]): SocietyCandidate[] {
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function controlAction(value: unknown): SocietyControlAction | undefined {
-  return value === "paused" || value === "resumed" || value === "held" || value === "released"
-    || value === "steered" || value === "stopping" || value === "stopped" || value === "abandoned"
-    ? value
-    : undefined;
 }
 
 function initialTeamCharters(input: {
@@ -416,7 +405,6 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   };
 
   const onEvent = (event: SocietyTreeStreamEvent): void => {
-    opts.onStreamEvent?.(event);
     ensurePlan(event);
     // Child-node delegation shares this event kind but has no memberId. Keep its plan above,
     // without inventing a running member that can never receive a member completion event.
@@ -434,18 +422,6 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     } else if (event.kind === "agent.task.completed" && memberId !== undefined) {
       const summary = str(event.metadata?.["summary"]);
       out({ kind: "agent.end", nodeId: event.nodeId, agentId: memberId, ok: event.metadata?.["ok"] !== false, ...(summary !== undefined ? { summary } : {}), at: Date.now() });
-    } else if (event.kind === "agent.control") {
-      const action = controlAction(event.metadata?.["action"]);
-      const metadata = event.metadata ?? {};
-      const actor = str(Object.hasOwn(metadata, "actor") ? metadata["actor"] : undefined);
-      const scope = str(Object.hasOwn(metadata, "scope") ? metadata["scope"] : undefined);
-      const rawReason = event.metadata?.["reason"];
-      const reason = typeof rawReason === "string" ? rawReason : undefined;
-      if (action !== undefined && actor !== undefined && scope !== undefined && reason !== undefined) {
-        const taskId = str(event.metadata?.["taskId"]);
-        out({ kind: "agent.control", nodeId: event.nodeId, action, actor, scope,
-          ...(taskId === undefined ? {} : { taskId }), reason, at: Date.now() });
-      }
     } else if (event.kind === "agent.mesh.message") {
       // A member DM'd a peer — surface it live so the panel can show the cooperation happening.
       const from = str(event.metadata?.["from"]);
@@ -482,7 +458,6 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(verifyNode !== undefined ? { verifyNode: async (input) => reportSocietyCheck(out, input.nodeId, await verifyNode(input)) } : {}),
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
     ...(opts.getWorkBlockReason !== undefined ? { getWorkBlockReason: opts.getWorkBlockReason } : {}),
-    ...(opts.control !== undefined ? { control: opts.control } : {}),
     ...(opts.beforeNode !== undefined ? { beforeNode: opts.beforeNode } : {}),
     ...(opts.afterNode !== undefined ? { afterNode: opts.afterNode } : {}),
     ...(opts.beforeMemberTask !== undefined ? { beforeMemberTask: opts.beforeMemberTask } : {}),
@@ -610,8 +585,6 @@ export interface SocietyRunOptions {
    * nobody can approve, so nothing is applied and the staging copy is kept.
    */
   readonly confirmMemberCopies?: (request: ChatConfirmRequest) => Promise<boolean>;
-  /** Optional post-run queue editor. Bulk operations must be implemented by accepting verified rows only. */
-  readonly reviewMemberCopies?: SocietyMemberCopiesReviewHandler;
 }
 
 /** `memberCopies`, merged into the `SocietyResult` declared above (declared here so the cited lines keep their numbers). */
@@ -652,25 +625,18 @@ function memberCopiesTreeOptionsOf(opts: SocietyRunOptions): Partial<RunSocietyT
  * message ends with the status line that says what stayed (`memberCopies` on the error has the outcome).
  */
 async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {
-  const review = opts.reviewMemberCopies;
   const copies = await startSocietyMemberCopies({
     workspaceRoot: opts.workspaceRoot ?? process.cwd(),
     ...(opts.memberCopiesRunId !== undefined ? { runId: opts.memberCopiesRunId } : {}),
-    ...(review !== undefined ? { review } : {}),
   }).catch((error: unknown) => {
     throw new Error(`member copies could not copy the workspace, so the society did not run and nothing changed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   });
   let tree: SocietyTreeResult | undefined;
-  // A review reads only each member's end, checks and rollup; narration (agent.delta) is never kept.
-  const reviewEvents: SocietyEvent[] = [];
   const inner: SocietyRunOptions = { ...opts };
   memberCopiesBindings.set(inner, { copies, observe: (result) => { tree = result; } });
   let result: SocietyResult;
   try {
-    result = await runSociety(task, inner, (event) => {
-      if (review !== undefined && (event.kind === "agent.end" || event.kind === "check" || event.kind === "rollup")) reviewEvents.push(event);
-      emit(event);
-    });
+    result = await runSociety(task, inner, emit);
   } catch (error) {
     const outcome = await copies.abandon(error);
     if (error instanceof Error) {
@@ -683,7 +649,6 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   try {
     outcome = await copies.settle({
       reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [],
-      ...(review !== undefined ? { events: reviewEvents } : {}),
       ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
     });
   } catch (error) {
@@ -696,4 +661,4 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
 
 // Imports for the opt-in member copies, at the end so the lines above do not move.
 import type { ChatConfirmRequest } from "../chat/types.js";
-import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesReviewHandler, type SocietyMemberCopiesRun } from "./member-copies.js";
+import { societyTreeWorkDirectoryReports, startSocietyMemberCopies, type SocietyMemberCopiesIntegratorMode, type SocietyMemberCopiesOutcome, type SocietyMemberCopiesRun } from "./member-copies.js";

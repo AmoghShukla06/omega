@@ -2615,7 +2615,6 @@ export type TraceEventKind =
   | "tool.reliability.applied"
   | "tool.preaction.authorized"
   | "tool.syscall.authorized"
-  | "agent.control"
   | "agent.message.sent"
   | "agent.task.delegated"
   | "agent.task.completed"
