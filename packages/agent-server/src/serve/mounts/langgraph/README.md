@@ -316,10 +316,10 @@ readinessProbe: { httpGet: { path: "/ok?check_db=1", port: 8080 } }
   list item is read as its own run (one authorized read each) to learn whether a restart
   cancelled it, so a list and `GET` of the run agree on `error` and `interrupted`; if that
   read fails the item shows `interrupted`. A run list the mount filters (`status=error`,
-  `status=interrupted`, `limit=0`) reads its candidates in list order, in rounds of at least
-  25, then 100, then the rest, only until `offset + limit` of them match, and `limit=0`
-  reads none. Candidates after that are never read, so an auth hook sees no `getRun`
-  decision for them.
+  `status=interrupted`, `limit=0`) reads its candidates in list order, in at most 2 rounds
+  (`offset + limit` and at least 25, or all of them when there are no more than twice that,
+  then the rest), only until `offset + limit` of them match; `limit=0` reads none. Candidates
+  after that are never read, so an auth hook sees no `getRun` decision for them.
 - An id that is both an entry id and a preset id is the entry's implicit assistant: the mount
   reads the entry first, then the preset, as Studio's resolver does.
 - `/threads/{id}/runs/wait` and join answer `{}` when the run's state cannot be read (a policy refusal
