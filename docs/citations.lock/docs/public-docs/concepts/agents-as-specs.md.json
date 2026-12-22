@@ -36,7 +36,7 @@
       "packages/core/src/runtime.ts:3119-3137": [{ "text": "if (multipartCopy !== undefined) setOwn(multipartCopy, \"input\", inputGuard.content);", "sha": "9e969710c3c2" }],
       "packages/core/src/schema.ts:1378-1422": [{ "text": "export function validateAgentSpec(value: unknown, options?: { readonly baseDir?: string }): ValidationResult {", "sha": "d761ee3d16b6" }],
       "packages/core/src/schema.ts:1492-1509": [{ "text": "export function assertAgentSpec(value: unknown, options?: { readonly baseDir?: string }): asserts value is AgentSpec {", "sha": "d14543ae2a35" }],
-      "packages/core/src/types.ts:1087-1236": [{ "text": "/**", "sha": "85a0762c4c94" }]
+      "packages/core/src/types.ts:1087-1236": [{ "text": "/**", "sha": "6b05a7a61cfe" }]
     }
   }
 }
