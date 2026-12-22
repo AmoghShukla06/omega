@@ -242,10 +242,11 @@ export async function resolveSessionHandoffRepository(workspaceRoot: string): Pr
     if (!COMMIT_SHA_PATTERN.test(commitSha)) return undefined;
     const url = new URL(remote);
     if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
-    if (url.username || url.password) {
-      url.username = "";
-      url.password = "";
-    }
+    url.username = "";
+    url.password = "";
+    // A token can also sit in the query (`?private_token=...`) or the fragment; a clone needs neither.
+    url.search = "";
+    url.hash = "";
     return { repositoryUrl: url.toString(), commitSha };
   } catch {
     // A non-git workspace can still use the local daemon target; hosted execution fails closed later.

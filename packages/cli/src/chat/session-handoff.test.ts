@@ -3,6 +3,7 @@
  * every store/verify call is given an `env` with `OMEGA_HOME` pointed at a per-test tmp dir so the
  * machine-local HMAC key never touches the real Omega home.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,6 +14,7 @@ import {
   drainPendingSessionHandoffs,
   fileSessionHandoffStore,
   memorySessionHandoffStore,
+  resolveSessionHandoffRepository,
   resolveSessionHandoffStorePath,
   sessionHandoffKeyPath,
   sessionHandoffReturnReview,
@@ -60,6 +62,21 @@ function completedFire(runId: string, mergeReceiptId?: string): (record: Session
     artifact: { runId, ...(mergeReceiptId !== undefined ? { mergeReceiptId, mergeReceiptStatus: "applied" as const } : {}) }
   });
 }
+
+describe("session handoff repository — checkout metadata", () => {
+  it("seals the remote URL without its user, password, query or fragment", async () => {
+    const repo = tmpDir("omega-handoff-repo-");
+    const git = (...args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("-c", "user.email=fixture@example.test", "-c", "user.name=fixture", "commit", "-q", "--allow-empty", "-m", "init");
+    git("remote", "add", "origin", "https://user:pass-word@git.example.test:8443/team/app.git?private_token=query-word&ref=main#fragment-word");
+
+    expect(await resolveSessionHandoffRepository(repo)).toEqual({
+      repositoryUrl: "https://git.example.test:8443/team/app.git",
+      commitSha: git("rev-parse", "HEAD")
+    });
+  });
+});
 
 describe("session handoff store — seal + keyed chain", () => {
   it("seals a pending, artifact-only record and chains the next append from its hash", () => {
