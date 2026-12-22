@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 102,
+  "maxEntries": 99,
   "entries": [
     {
       "package": "packages/agent-server",
@@ -939,41 +939,6 @@
       "reason": "Fails on main (3 of 54 tests fail). First failure: omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds: AssertionError: expected { contextManager: true, …(8) } to match object { contextManager: true, …(6) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/framework.test.ts",
-      "tests": [
-        "high-level Omega framework API turns a plain brief into a runnable app plus proof-bearing artifacts",
-        "high-level Omega framework API supports brief bundle overrides and bundle-free app creation"
-      ],
-      "flaky": true,
-      "reason": "Inherited from main: on main at 9526fd88 both tests time out at the 5000 ms default locally, and on the runner one of the two did; the workspace-tests job that runs them is new in this batch. Timing-sensitive: Error: Test timed out in 5000ms.",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/harness-os-define-society.test.ts",
-      "tests": [
-        "defineSociety on a durable rootDir (reboot) prunes completed work from the durable snapshot on disk while preserving work-id continuity across reboots"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 of 6 tests fails); the workspace-tests job that runs it is new in this batch. First failure: HarnessSdkError: Harness config.sandbox is required (no silent local host execution).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/hierarchical-swarm.test.ts",
-      "tests": [
-        "hierarchical swarm isolates thread history from OUTPUT_TRUNCATED while preserving ordinary transcript writes"
-      ],
-      "reason": "Fails on main (1 of 86 tests fail). First failure: hierarchical swarm isolates thread history from OUTPUT_TRUNCATED while preserving ordinary transcript writes: AssertionError: expected [ { id: 'director', …(1) }, …(7) ] to have a length of 4 but got 8",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
     },
     {
