@@ -79,7 +79,10 @@ export interface SwarmControlRecord {
   readonly at: string;
 }
 
-export function noteDigest(note: string): { readonly noteLength: number; readonly noteSha256: string } {
+export function noteDigest(note: string): {
+  readonly noteLength: number;
+  readonly noteSha256: string;
+} {
   return {
     noteLength: note.length,
     noteSha256: `sha256:${createHash("sha256").update(note, "utf8").digest("hex")}`,

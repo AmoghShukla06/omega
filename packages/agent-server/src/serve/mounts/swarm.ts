@@ -583,7 +583,8 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
           scope === "squad"
             ? squadOf(meta) === target
             : meta.subtaskId === target || item.idempotencyKey === target || item.id === target;
-        if (meta.swarmId === swarm && matches) latest.set(item.idempotencyKey, { item, shard, meta });
+        if (meta.swarmId === swarm && matches)
+          latest.set(item.idempotencyKey, { item, shard, meta });
       }
     }
     return [...latest.values()];
@@ -654,11 +655,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
         for (const entry of settled) {
           if (entry.item.state === "queued" && input.action === "retry") continue;
           if (entry.item.state === "queued" || entry.item.state === "leased")
-            revoke(swarm, entry, `${input.action === "retry" ? "retried" : "reassigned"}_by_operator`);
+            revoke(
+              swarm,
+              entry,
+              `${input.action === "retry" ? "retried" : "reassigned"}_by_operator`,
+            );
           requeue(
             swarm,
             entry,
-            input.labels === undefined ? entry.meta.labels : { ...entry.meta.labels, ...input.labels },
+            input.labels === undefined
+              ? entry.meta.labels
+              : { ...entry.meta.labels, ...input.labels },
           );
         }
         return settled.length === 0 ? "not_running" : "delivered";
@@ -894,14 +901,17 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       if ((scope !== "member" && scope !== "squad" && scope !== "swarm") || !allowed.has(action))
         throw new SwarmHubError("invalid_request", 400, `${action} is not a ${scope} control.`);
       const targetId =
-        scope === "swarm" ? undefined : text(input.targetId, scope === "squad" ? "squad" : "member");
+        scope === "swarm"
+          ? undefined
+          : text(input.targetId, scope === "squad" ? "squad" : "member");
       const note = action === "steer" ? text(input.note, "note", 8_192) : undefined;
       const reason = input.reason === undefined ? undefined : text(input.reason, "reason", 1_024);
       const labels = input.labels === undefined ? undefined : labelsOf(input.labels);
       if (action === "reassign" && (labels === undefined || Object.keys(labels).length === 0))
         throw new SwarmHubError("invalid_request", 400, "reassign needs the labels to move to.");
       const actor = text(input.actor, "actor", 256);
-      const entries = targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId);
+      const entries =
+        targetId === undefined ? [] : locate(id, scope as "member" | "squad", targetId);
       const status = applyControl(
         id,
         {
