@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { InMemoryDurableRunStore, registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests, secretValueSpellingsOf, type AgentSpec, type JsonObject, type Message, type ModelRequest, type ToolDefinition } from "@omega/core";
+import { InMemoryDurableRunStore, OMEGA_PLUGIN_MANIFEST_FILE, OMEGA_PLUGIN_MANIFEST_PROTOCOL, registerKnownSecretValuesSource, resetKnownSecretValuesSourcesForTests, secretValueSpellingsOf, type AgentSpec, type JsonObject, type Message, type ModelRequest, type ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserToolsForProvider } from "@omega/browser-tools-provider";
 import { BROWSER_DRIVER_TOOLS } from "./browser-driver-status.js";
@@ -38,6 +38,7 @@ import { liveChatSessionRef } from "./session-switch.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import { BACKGROUND_LANE_PROTOCOL } from "./background-tasks.js";
+import { pluginRegistryPath, readPluginRegistry, sessionPluginRecords, writePluginRegistry } from "../plugin-store.js";
 import { createChatSessionSpend, SESSION_TOKEN_BUDGET_REASON } from "./turn-cost.js";
 
 const tempRoots: string[] = [];
@@ -69,6 +70,49 @@ describe("/browser shows the policy the tool runtime resolved", () => {
   });
 });
 
+describe("prompt commands of a --plugin-dir plugin", () => {
+  function pluginDir(name: string, commands: readonly { name: string; prompt: string }[]): string {
+    const root = tempWorkspace();
+    writeFileSync(path.join(root, OMEGA_PLUGIN_MANIFEST_FILE), JSON.stringify({
+      manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+      id: "acme.notes",
+      name,
+      version: "1.0.0",
+      description: "notes",
+      engines: { omega: "*" },
+      contributes: { commands: commands.map((command) => ({ ...command, summary: `run ${command.name}` })) }
+    }));
+    return root;
+  }
+  const session = (args: readonly string[], env: NodeJS.ProcessEnv, out = capture()) => {
+    const fixture = fixtureInput({ out });
+    return { out, runtime: createChatSlashComposition({ ...fixture, args, io: { ...fixture.io, env } }) };
+  };
+
+  it("runs in this session only, and never writes the registry", async () => {
+    const env = { ...process.env, OMEGA_HOME: tempWorkspace() };
+    const dir = pluginDir("dev", [{ name: "triage", prompt: "Triage the note." }]);
+    const { runtime } = session(["--plugin-dir", dir], env);
+    expect(await runtime.registry.dispatch("/plugin:acme.notes:triage crash on boot", runtime.context)).toBe(true);
+    expect(runtime.context.pendingTurnInput).toBe("Triage the note.\n\ncrash on boot");
+    expect(existsSync(pluginRegistryPath(env))).toBe(false);
+    expect(session([], env).runtime.registry.has("/plugin:acme.notes:triage")).toBe(false);
+  });
+
+  it("replaces the installed copy of the same plugin, with every command it had", async () => {
+    const env = { ...process.env, OMEGA_HOME: tempWorkspace() };
+    const installed = pluginDir("installed", [{ name: "triage", prompt: "Old prompt." }, { name: "retired", prompt: "Gone." }]);
+    const record = sessionPluginRecords([installed]).plugins[0]!;
+    writePluginRegistry({ ...readPluginRegistry(env), plugins: [record] }, env);
+    expect(session([], env).runtime.registry.has("/plugin:acme.notes:retired")).toBe(true);
+
+    const { runtime } = session([`--plugin-dir=${pluginDir("dev", [{ name: "triage", prompt: "New prompt." }])}`], env);
+    await runtime.registry.dispatch("/plugin:acme.notes:triage", runtime.context);
+    expect(runtime.context.pendingTurnInput).toBe("New prompt.");
+    expect(runtime.registry.has("/plugin:acme.notes:retired")).toBe(false);
+  });
+
+});
 describe("fullscreen /help and the command registry agree", () => {
   // Fullscreen `/help all` and `/help <name>` run in this registry, which only knew the line-mode catalog:
   // `/help /skin` (and 14 more commands the TUI runs) said "no commands matched", and `/help /stop` gave the

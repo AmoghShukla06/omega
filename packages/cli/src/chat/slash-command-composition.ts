@@ -2103,6 +2103,7 @@ export function createChatSlashComposition(
     workspaceRoot: input.workspaceRoot,
     io: io,
     json: input.json,
+    pluginDirectories: pluginDirectoriesFromChatArgs(input.args, input.workspaceRoot),
     builtins,
     // saved workflows (`.omega/workflows/*.workflow.json`) as chat commands, run as background lanes.
     savedWorkflows: {
@@ -2593,6 +2594,7 @@ import { OmegaSpendBudgetExceededError } from "@omega/core";
 import { isHeldSecretAdmissionRefused } from "../connect/known-secret-values.js";
 import { findChatHardBudgetExceededError } from "./hard-budget.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { pluginDirectoriesFromChatArgs } from "../chat-command/launch-args.js";
 
 /** The user's stop, a spent budget and a refused held secret end a fold; no second model is asked after one. */
 function isCompactionStop(error: unknown, signal: AbortSignal | undefined): boolean {

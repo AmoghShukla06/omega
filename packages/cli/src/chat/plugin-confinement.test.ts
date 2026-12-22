@@ -329,7 +329,7 @@ describe("a plugin server that would run without limits", () => {
     const session = pluginMcpServers({ env, pluginDirectories: [second, installed] });
     expect(session.servers.map((server) => server.name)).toEqual(["acme.notes.other"]);
     expect(session.skipped.map((skip) => skip.note)).toEqual([
-      expect.stringContaining("has the same plugin id as"),
+      expect.stringContaining("has the same plugin id, acme.notes, and is used"),
     ]);
     const [allowed] = await settlePluginConfinement(session.servers, env, answering(true));
     expect(allowed!.pluginSandbox!.unconfined!.allowed).toBe(true);

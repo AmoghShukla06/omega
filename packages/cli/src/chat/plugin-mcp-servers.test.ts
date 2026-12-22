@@ -169,6 +169,18 @@ describe("mergePluginMcpServers", () => {
     });
   });
 
+  it("names a --plugin-dir folder that was not loaded once, with the reason and without control characters", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-plugin-dir-"));
+    try {
+      writeFileSync(path.join(home, "omega.plugin.json"), "\u001b[2Jnot json");
+      const notes = pluginMcpSkipNotes(pluginMcpServers({ env: { OMEGA_HOME: path.join(home, "omega") }, pluginDirectories: [home] }));
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain(`plugin --plugin-dir ${home} was not loaded: `);
+      expect(notes[0]).not.toContain("\u001b");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
   it.each([
     ["the usual home", {}, ".omega-mcp-state"],
     ["a profile", { OMEGA_PROFILE: "work" }, path.join(".omega-mcp-state", "profiles", "work")],

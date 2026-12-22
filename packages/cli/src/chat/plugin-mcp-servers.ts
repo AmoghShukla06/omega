@@ -13,7 +13,7 @@ import { homedir, userInfo } from "node:os";
 import path from "node:path";
 import { isMcpCredentialAdmissionError, resolveOmegaPluginMcpServers, SANDBOX_DEFAULT_HOME_SECRET_PATHS, type InstalledOmegaPlugin, type OmegaPluginSkip } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "../connect/store.js";
-import { installedPluginRecord, loadPluginFromDirectory, omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPluginRecords } from "../plugin-store.js";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { resolvePluginSettings, shownPluginSettings } from "../plugin-settings.js";
 import type { ChatMcpServerConfig } from "./config.js";
@@ -97,8 +97,6 @@ export interface PluginMcpServersOptions {
   readonly integrityOf?: typeof pluginIntegrityCheck;
 }
 
-/** A folder the user named, for one line of terminal text: masked, and with control characters escaped. */
-const displayPath = (value: string): string => printableName(maskForDisplay(value));
 
 /** Extension failures are reported without exposing registry contents or thrown error text. */
 function pluginFailureSkip(note: string, detail: string): OmegaPluginSkip {
@@ -133,17 +131,11 @@ export function pluginMcpServers(options: PluginMcpServersOptions = {}): PluginM
   try {
     const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);
     const skipped = registryFailure === undefined ? [] : [registryFailure];
-    const devPlugins: InstalledOmegaPlugin[] = [];
-    for (const root of options.pluginDirectories ?? []) {
-      const loaded = loadPluginFromDirectory(root);
-      if (!loaded.ok) continue;
-      const first = devPlugins.find((plugin) => plugin.id === loaded.manifest.id);
-      if (first !== undefined) {
-        const detail = `${displayPath(root)} has the same plugin id as ${displayPath(first.root)}, which is used`;
-        skipped.push({ pluginId: first.id, reason: { kind: "unavailable", availability: { status: "unreadable", detail } }, note: `${first.id}: NOT started: ${detail}` });
-        continue;
-      }
-      devPlugins.push(installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() }));
+    const { plugins: devPlugins, failed } = sessionPluginRecords(options.pluginDirectories ?? []);
+    // These notes reach line mode, the full screen and `--json`, so a folder that was not loaded is named here, once.
+    for (const { root, errors } of failed) {
+      const detail = printableName(maskForDisplay(errors.join("; ")));
+      skipped.push({ pluginId: "--plugin-dir", reason: { kind: "unavailable", availability: { status: "unreadable", detail } }, note: `--plugin-dir ${printableName(maskForDisplay(root))} was not loaded: ${detail}` });
     }
     // One copy of a plugin runs in a session, and an explicit dev directory takes the place of the installed one. So an
     // answer about how a plugin may run is only ever used for the copy it was given for.

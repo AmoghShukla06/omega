@@ -602,5 +602,23 @@ export function installedPluginRecord(options: {
   };
 }
 
+/** The `omega chat --plugin-dir` folders as enabled plugins for one session, the first folder for each id. The registry is neither read nor written. */
+export function sessionPluginRecords(roots: readonly string[]): {
+  readonly plugins: readonly InstalledOmegaPlugin[];
+  readonly failed: readonly { readonly root: string; readonly errors: readonly string[] }[];
+} {
+  const plugins: InstalledOmegaPlugin[] = [];
+  const failed: { root: string; errors: readonly string[] }[] = [];
+  for (const root of roots) {
+    const loaded = loadPluginFromDirectory(root);
+    const first = loaded.ok ? plugins.find((plugin) => plugin.id === loaded.manifest.id) : undefined;
+    if (first !== undefined) {
+      failed.push({ root, errors: [`${first.root} has the same plugin id, ${first.id}, and is used`] });
+    } else if (loaded.ok) {
+      plugins.push(installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: new Date().toISOString() }));
+    } else failed.push({ root, errors: loaded.errors });
+  }
+  return { plugins, failed };
+}
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";

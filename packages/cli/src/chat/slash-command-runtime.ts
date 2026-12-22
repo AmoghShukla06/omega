@@ -26,7 +26,7 @@ import { writeOut } from "./utils.js";
 import { CHAT_COMMAND_PALETTE, isHostedBackendUnavailableToken } from "./command-palette.js";
 import { resolveTuiSlash } from "./tui/slash.js";
 import { loadSavedWorkflows, type SavedWorkflowDescriptor } from "./saved-workflows.js";
-import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "../plugin-store.js";
+import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry, sessionPluginRecords } from "../plugin-store.js";
 import { resolvePluginSettings } from "../plugin-settings.js";
 import {
   createSavedWorkflowControlSlashCommands,
@@ -65,6 +65,8 @@ export interface ChatSlashRuntimeInput<Ctx extends ChatSlashRuntimeContext> {
     readonly accepted: readonly ChatSlashExtensionSpec[];
     readonly notes: readonly ExtensionLoadNote[];
   };
+  /** Session-only plugin directories from `omega chat --plugin-dir`; their prompt commands load beside the installed ones. */
+  readonly pluginDirectories?: readonly string[];
   /** Test seam for installed plugin commands; production reads the approved plugin registry. */
   readonly discoverPluginCommands?: () => {
     readonly accepted: readonly ChatSlashExtensionSpec[];
@@ -87,6 +89,7 @@ export interface ChatSlashExtensionRegistrationInput {
   readonly workspaceRoot: string;
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  readonly pluginDirectories?: readonly string[];
   readonly discoverPluginCommands?: () => {
     readonly accepted: readonly ChatSlashExtensionSpec[];
     readonly notes: readonly ExtensionLoadNote[];
@@ -206,7 +209,10 @@ function discoverInstalledPluginCommands(input: ChatSlashExtensionRegistrationIn
 } {
   try {
     const env = input.io.env ?? process.env;
-    const resolution = resolveOmegaPluginCommands(readPluginRegistry(env).plugins, {
+    const session = sessionPluginRecords(input.pluginDirectories ?? []);
+    // A `--plugin-dir` copy replaces the installed copy of the same plugin for this session, also its commands.
+    const installed = readPluginRegistry(env).plugins.filter((plugin) => !session.plugins.some((entry) => entry.id === plugin.id));
+    const resolution = resolveOmegaPluginCommands([...session.plugins, ...installed], {
       env: env as Record<string, string | undefined>,
       configOf: (plugin) => resolvePluginSettings(plugin, env).values,
       omegaVersion: omegaCliVersion(),
