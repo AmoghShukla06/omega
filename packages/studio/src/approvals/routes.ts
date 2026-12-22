@@ -20,7 +20,7 @@ import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import { runInThreadScopeOnSeam } from "../threads/run-views.js";
 import { studioThreadScope } from "../threads/thread-stamp.js";
-import { checkStepApprovers } from "./approvers.js";
+import { approvalPathOf, checkStepApprovers } from "./approvers.js";
 import { studioApprovalReader } from "./records.js";
 import { decideScriptApprovalAsConsole, scriptApprovalInScope, scriptApprovalsInScope, scriptApprovalRecordFor } from "./script-approval-routes.js";
 import { studioScriptApprovals } from "./script-approvals.js";
@@ -104,7 +104,9 @@ async function approvalInScope(context: StudioRouteContext, id: string): Promise
 
 /** Refuses (403 APPROVAL_NOT_ALLOWED) a caller who is not one of the step's approvers, read from the server's record of the run. */
 async function checkMayDecide(context: StudioRouteContext, interrupt: StudioInterrupt, actor: string, user: ServeAuthUser | undefined): Promise<void> {
-  checkStepApprovers(context.state, interrupt, interrupt.kind === "approval" ? await workflowOfRun(context.state, interrupt.runId) : undefined, actor, user);
+  if (interrupt.kind !== "approval") return;
+  const record = await context.state.devStore.runs.get(interrupt.runId);
+  checkStepApprovers(context.state, interrupt, record?.workflow ?? await workflowOfRun(context.state, interrupt.runId), actor, user, approvalPathOf(record, interrupt));
 }
 
 async function getApproval(context: StudioRouteContext): Promise<void> {

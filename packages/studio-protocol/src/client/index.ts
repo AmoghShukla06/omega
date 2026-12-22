@@ -44,6 +44,8 @@ export { isStudioInterruptedStep, STUDIO_WORKER_EXIT_PREFIX } from "../worker-ex
 export * from "../stream-modes.js";
 export * from "../tree.js";
 export * from "../society.js";
+export * from "../society-board.js";
+export * from "../society-control.js";
 export * from "../handoffs.js";
 export * from "../agent-runs.js";
 export type { StudioRunSteer, StudioRunSteerAgent, StudioRunSteerRequest, StudioRunSteerResult, StudioRunSteerTraceRecord } from "../run-steer.js";

@@ -26,13 +26,13 @@ import {
   rmdir,
   stat,
   symlink,
-  unlink,
-  writeFile
+  unlink
 } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { mkdirInside, readFileInside, replaceFileInside } from "../../confined-file-io.js";
 import { createId } from "../../id.js";
 import type { ArtifactFS } from "../../harness-os-artifact-fs.js";
 import type { ArtifactRef } from "../../harness-os-contracts.js";
@@ -533,8 +533,9 @@ export async function seedHostWorkspace(
   for (const [relPath, content] of Object.entries(files)) {
     const rootDir = workspace.rootDir;
     const resolved = resolveInsideRoot(rootDir, relPath);
-    await mkdir(path.dirname(resolved), { recursive: true });
-    await writeFile(resolved, typeof content === "string" ? Buffer.from(content, "utf8") : content);
+    // Level by level and through the pinned parent: a link planted in the workspace is refused, never written through.
+    await mkdirInside(rootDir, path.dirname(resolved), { strict: true });
+    await replaceFileInside(rootDir, resolved, (handle) => handle.writeFile(typeof content === "string" ? Buffer.from(content, "utf8") : content));
   }
 }
 
@@ -746,8 +747,9 @@ async function copyRegularFile(source: FileHandle, target: FileHandle, signal: A
   }
 }
 
+/** Non-blocking, so a FIFO swapped in after the lstat opens at once and fails the identity check instead of hanging. */
 function sourceOpenFlags(info: BigIntStats): number {
-  return constants.O_RDONLY | constants.O_NOFOLLOW | (info.isDirectory() ? constants.O_DIRECTORY : 0);
+  return constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK | (info.isDirectory() ? constants.O_DIRECTORY : 0);
 }
 
 function openDirectoryNoFollow(target: string): Promise<FileHandle> {
@@ -868,7 +870,8 @@ export async function collectWorkspaceArtifacts(
   const matched = await resolveArtifactMatches(root, patterns, maxFiles);
   const refs: ArtifactRef[] = [];
   for (const filePath of matched) {
-    const bytes = await readFile(filePath);
+    // Read through a descriptor proven to be under the root: a path swapped after matching is refused.
+    const bytes = await readFileInside(realRoot, filePath);
     const relative = path.relative(realRoot, filePath) || path.basename(filePath);
     const ref = await artifactFs.put(bytes, {
       kind: "file",

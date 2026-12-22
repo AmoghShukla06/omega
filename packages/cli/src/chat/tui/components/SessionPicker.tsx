@@ -182,12 +182,21 @@ function padCells(text: string, width: number): string {
   return text + " ".repeat(Math.max(0, width - receiptCellWidth(text)));
 }
 
-/** `N turn(s)`, or "" when the list gave no turn count (a hosted conversation): never a made-up 0. */
-function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown">): string {
-  if (session.turnsUnknown === true) {
-    return "";
+/** Turns and server-reported usage for one row; never invents a 0-turn count. */
+function turnsLabel(session: Pick<ChatSessionSummary, "turns" | "turnsUnknown" | "usage">): string {
+  const parts: string[] = [];
+  if (session.turnsUnknown !== true) {
+    parts.push(`${session.turns} turn${session.turns === 1 ? "" : "s"}`);
   }
-  return `${session.turns} turn${session.turns === 1 ? "" : "s"}`;
+  const totalTokens = session.usage?.totalTokens;
+  if (totalTokens !== undefined) {
+    parts.push(`${totalTokens.toLocaleString("en-US")} tok`);
+  }
+  const costUsd = session.usage?.costUsd;
+  if (costUsd !== undefined && session.usage?.costPriced !== false) {
+    parts.push(costUsd >= 1 ? `~$${costUsd.toFixed(2)}` : `~$${costUsd.toFixed(4)}`);
+  }
+  return parts.join(" · ");
 }
 
 /** One picker row's columns, already cut and padded to the widths every visible row shares. */

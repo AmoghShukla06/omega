@@ -9,10 +9,17 @@ export type TuiPermissionModeTarget =
   | { readonly kind: "show" }
   | { readonly kind: "cycle" }
   | { readonly kind: "set"; readonly mode: ChatPermissionMode }
+  /** `/mode full-access --task`: full access for the current or next task only, then restore. */
+  | { readonly kind: "set-for-task"; readonly mode: "full-access" }
   | { readonly kind: "refuse-hidden-full-access"; readonly token: string }
   | { readonly kind: "unknown"; readonly token: string };
 
 export function resolveTuiPermissionModeTarget(raw: string | undefined): TuiPermissionModeTarget {
+  const words = raw?.trim().toLowerCase().split(/\s+/u) ?? [];
+  if (words.length === 2 && words[1] === "--task") {
+    const mode = normalizePermissionMode(words[0] ?? "");
+    return mode === "full-access" ? { kind: "set-for-task", mode } : { kind: "unknown", token: words.join(" ") };
+  }
   const token = raw?.trim().toLowerCase() ?? "";
   // A bare `/mode` SHOWS the posture — the palette usage (`/mode [default|…]`) and the backend twin
   // both read it that way. It used to cycle, so a user checking the mode changed it. Stepping stays

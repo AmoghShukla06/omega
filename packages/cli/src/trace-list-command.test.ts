@@ -160,7 +160,8 @@ describe("local trace list/get/export", () => {
         const result = await invoke(["get", "calls", "--trace-file", file]);
         expect(result.code).toBe(0);
         expect(parts.some((part) => result.text.includes(part))).toBe(false);
-        expect(result.text).toContain("OK    2 ms\n");
+        expect(result.text).toContain("OK  2 ms\n");
+        expect(result.text).not.toMatch(/[\u0007\u202e]/);
       }, [span]);
     } finally {
       vi.unstubAllEnvs();

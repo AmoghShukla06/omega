@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   LocalSandbox,
   MACOS_SEATBELT_EXECUTABLE,
@@ -23,6 +23,16 @@ import {
   type ToolDefinition,
   type ToolExecutionContext
 } from "./index.js";
+
+const originalOmegaShell = process.env.OMEGA_SHELL;
+
+beforeAll(() => {
+  process.env.OMEGA_SHELL = "bash";
+});
+afterAll(() => {
+  if (originalOmegaShell === undefined) delete process.env.OMEGA_SHELL;
+  else process.env.OMEGA_SHELL = originalOmegaShell;
+});
 
 const agent: AgentSpec = {
   id: "agent_terminal_exec_command",

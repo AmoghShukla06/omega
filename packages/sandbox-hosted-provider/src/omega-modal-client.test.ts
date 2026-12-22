@@ -366,8 +366,7 @@ describe("Omega Managed Sandbox backend + ManagedHostedSandbox ergonomic client"
       apiUrl: fake.url,
       template: "python-data",
       size: "small",
-      network: "egress",
-      allowHosts: ["pypi.org"]
+      network: "none"
     });
 
     const sbx = await createManagedHostedSandbox(backend);
