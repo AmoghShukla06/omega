@@ -1,4 +1,4 @@
-// Cookbook 77: Living Memory 4-phase Dreaming consolidation + byte-exact O(1) rollback.
+// Cookbook 77: Omega Memory 4-phase Dreaming consolidation + byte-exact O(1) rollback.
 // Keyless and deterministic: run with `node examples/cookbook/77-dreaming-rollback/index.mjs`.
 import { InMemoryMemoryStore, recordOperationalLesson } from "@omega/memory";
 import {
