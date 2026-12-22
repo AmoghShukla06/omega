@@ -1943,7 +1943,7 @@ export async function webCommand(args: readonly string[]): Promise<number> {
       if (running > 0) process.stderr.write(`  · stopping: ${running === 1 ? "the request being answered has" : `the ${String(running)} requests being answered have`} up to ${String(WEB_STOP_TURN_MS / 1000)} s to finish. Signal again to stop at once.\n`);
       void handle.close(WEB_STOP_TURN_MS).then((cutOff) => {
         if (cutOff > 0) process.stderr.write(`  ✗ requests left without a full answer: ${String(cutOff)} cut off\n`);
-        if (running > 0) process.stderr.write("\nomega web — stopped.\n");
+        process.stderr.write("\nomega web — stopped.\n");
         resolve();
       });
     };

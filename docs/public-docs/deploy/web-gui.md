@@ -68,7 +68,7 @@ The answer is JSON with the `reply` and the `runId`. Turns with the same `sessio
 
 ### Stop it
 
-Press Ctrl-C, or send `SIGTERM`: the server closes and exits 0. Running turns get 5 seconds, then callers get an error without the unfinished text. A second signal exits at once. Sessions and traces end with the process, and so does memory without `--mind-dir`.
+Press Ctrl-C, or send `SIGTERM`: the server closes, prints `omega web — stopped.` and exits 0. Running turns get 5 seconds, then callers get an error without the unfinished text. A second signal exits at once. Sessions and traces end with the process, and so does memory without `--mind-dir`.
 <!-- /steps -->
 
 <details><summary>Source</summary>

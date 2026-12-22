@@ -29,7 +29,7 @@
       "packages/cli/src/update/update-command.ts:621-623": [{ "text": "", "sha": "bf897b89b0aa" }],
       "packages/cli/src/web-command.ts:158-173": [{ "text": "/**", "sha": "754dabe76440" }],
       "packages/cli/src/web-command.ts:1871-1886": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "2a8ba4ac8276" }],
-      "packages/cli/src/web-command.ts:1937-1951": [{ "text": "const stopped = new Promise<void>((resolve) => {", "sha": "c6d8ca98232b" }],
+      "packages/cli/src/web-command.ts:1937-1951": [{ "text": "const stopped = new Promise<void>((resolve) => {", "sha": "33ab38e83ce3" }],
       "packages/cli/src/web-command.ts:408": [{ "text": "const host = webBindHost(options.host ?? \"127.0.0.1\");", "sha": "ed8964756095" }],
       "packages/cli/src/web-command.ts:671": [{ "text": "close: (graceMs) => turns.stop(server, graceMs)", "sha": "4fb9f06e04cf" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]

@@ -330,6 +330,7 @@ describe("omega web on SIGTERM and SIGINT", () => {
       const web = await w.start();
       web.kill(name);
       expect(await web.exit()).toEqual({ code: 0, signal: null });
+      await w.until("the stopped line", () => web.output().endsWith("\n\nomega web — stopped.\n"));
       expect(web.output()).not.toContain("stopping");
     },
   );
