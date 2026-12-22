@@ -394,3 +394,26 @@ describe.runIf(process.platform === "linux" && probeLinuxLandlock().ok)("LocalSa
     }
   });
 });
+
+// A long-lived child (a plugin's stdio MCP server) has no "after the command", so nothing could put a changed path back.
+describe.runIf(LINUX_MOUNT || SEATBELT)("LocalSandbox.spawn readOnlyPaths", () => {
+  const start = async (readOnlyPaths: readonly string[]) => {
+    const root = await fixture();
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "required", antiLeak: { readOnlyPaths: [...readOnlyPaths] } });
+    try {
+      const child = await sandbox.spawn(bash("echo 'exit 0' > run-tests.sh"));
+      await new Promise((resolve) => child.once("close", resolve));
+      return await readFile(path.join(root, "run-tests.sh"), "utf8");
+    } finally {
+      await sandbox.dispose();
+    }
+  };
+
+  it("starts a process that cannot write a path the kernel holds", async () => {
+    expect(await start(["run-tests.sh"])).toBe("exit 1\n");
+  });
+
+  it.runIf(LINUX_MOUNT)("starts nothing when the kernel cannot hold a path", async () => {
+    await expect(start(["run-tests.sh", "absent.txt"])).rejects.toThrow(/cannot hold the sandbox's read-only paths \(run-tests\.sh, absent\.txt\) for a long-lived process/u);
+  });
+});

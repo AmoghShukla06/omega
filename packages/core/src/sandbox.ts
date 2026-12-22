@@ -900,6 +900,11 @@ export class LocalSandbox implements Sandbox {
     const normalized = ownRunCommand(command);
     const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true);
     if (!shell.active) throw sandboxShellConfinementUnavailableError(shell);
+    // `run` copies a read-only path the kernel does not hold and puts it back after the command. A long-lived child has no "after".
+    const readOnlyPaths = ownFieldOf(this.antiLeak, "readOnlyPaths")?.filter((entry) => entry !== "") ?? [];
+    if (readOnlyPaths.length > 0 && readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, readOnlyPaths)) {
+      throw new Error(`This host cannot hold the sandbox's read-only paths (${readOnlyPaths.join(", ")}) for a long-lived process, so ${JSON.stringify(normalized.command)} was not started. Create the paths before the process starts, or run it in a sandbox without readOnlyPaths.`);
+    }
     const confined = this.confineCommand(shell, proxyPort, normalized.command, normalized.args ?? [], env);
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
