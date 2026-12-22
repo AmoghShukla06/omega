@@ -14,8 +14,13 @@ const PULL_DENIED =
 const NO_PYTHON =
   'Error response from daemon: failed to create task for container: OCI runtime create failed: exec: "python3": executable file not found in $PATH';
 
+/** What Docker prints for a container made with `--init`, as core makes every one (seen on Docker 27.5.1). */
+const tini = (program: string, why = "No such file or directory") =>
+  `[FATAL tini (7)] exec ${program} failed: ${why}\n`;
+const PROGRAM = { python: "python3", bash: "sh" } as const;
+
 function dockerSandbox(
-  result: { exitCode: number; stderr?: string; timedOut?: boolean },
+  result: { exitCode: number; stdout?: string; stderr?: string; timedOut?: boolean },
   created: boolean,
 ): VerifierSandbox {
   return {
@@ -45,7 +50,13 @@ const verdictOf = (sandbox: VerifierSandbox, lang: "python" | "bash") =>
 describe.each(["python", "bash"] as const)("a %s block in the docker sandbox", (lang) => {
   it.each([
     ["the image cannot be pulled", { exitCode: 125, stderr: PULL_DENIED }, false],
-    ["the image has no such program", { exitCode: 127, stderr: NO_PYTHON }, true],
+    ["the image has no such program", { exitCode: 127, stderr: tini(PROGRAM[lang]) }, true],
+    [
+      "the image's program may not be run",
+      { exitCode: 126, stderr: tini(PROGRAM[lang], "Permission denied") },
+      true,
+    ],
+    ["the daemon could not start the program", { exitCode: 127, stderr: NO_PYTHON }, true],
     [
       "the pull took too long",
       {
@@ -64,10 +75,18 @@ describe.each(["python", "bash"] as const)("a %s block in the docker sandbox", (
     expect(classifyVerdict(verdict)).toBe("unverifiable");
   });
 
-  it.each([PULL_DENIED, "Error response from daemon: permission denied"])(
-    "control: a block that ran and failed is a failure, whatever it printed",
-    async (stderr) => {
-      const verdict = await verdictOf(dockerSandbox({ exitCode: 1, stderr }, true), lang);
+  it.each([
+    { exitCode: 1, stderr: PULL_DENIED },
+    { exitCode: 1, stderr: "Error response from daemon: permission denied" },
+    { exitCode: 1, stderr: tini(PROGRAM[lang]) },
+    { exitCode: 127, stderr: tini("ffmpeg") },
+    { exitCode: 127, stderr: `starting\n${tini(PROGRAM[lang])}` },
+    { exitCode: 127, stdout: "2\n", stderr: tini(PROGRAM[lang]) },
+    { exitCode: 127, stderr: "sh: nosuch: not found" },
+  ])(
+    "control: a block that ran and failed is a failure, whatever it printed: %j",
+    async (result) => {
+      const verdict = await verdictOf(dockerSandbox(result, true), lang);
       expect(verdict.ok).toBe(false);
       expect(verdict.verified).toBeUndefined();
       expect(classifyVerdict(verdict)).toBe("failed");

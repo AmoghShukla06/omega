@@ -414,7 +414,20 @@ const NO_CONTAINER = /^(?:docker: |Error response from daemon: |Unable to find i
 /** Docker's own words when it made the container but could not start the command in it: the image has no such program. */
 const NO_COMMAND = /^Error response from daemon: .*(?:OCI runtime|failed to create task).*(?:executable file not found|no such file or directory|permission denied)/mu;
 
+/** tini's words for the same: core starts every container with `--init`, so on Docker tini is what fails to start the program. */
+const TINI_NO_COMMAND = /^\[FATAL tini \(\d+\)\] exec (.+) failed: .+$/u;
+
 type VerifierRunResult = Awaited<ReturnType<VerifierSandbox["run"]>>;
+
+/**
+ * Whether the container was made but `program` never started in it. tini exits 127 for a missing program and 126 for one
+ * it may not run; its line counts only when it is all the container printed, and only for the program the check started.
+ */
+function commandNotFound(program: string, res: VerifierRunResult): boolean {
+  const stderr = res.stderr ?? "";
+  if (NO_COMMAND.test(stderr)) return true;
+  return (res.exitCode === 127 || res.exitCode === 126) && (res.stdout ?? "") === "" && TINI_NO_COMMAND.exec(stderr.trim())?.[1] === program;
+}
 
 /**
  * Runs `command`, and tells a command that ran and failed from one Docker never started: `notStarted` is then what
@@ -429,7 +442,7 @@ async function runWatchingStart(sandbox: VerifierSandbox, command: Parameters<Ve
   const stderr = res.stderr ?? "";
   // Core's own time limit for the pull, the create and the start.
   const neverStarted = res.timedOut === true && stderr.includes("timed out before container start completed");
-  return neverStarted || (created ? NO_COMMAND : NO_CONTAINER).test(stderr) ? { res, notStarted: firstLine(stderr) } : { res };
+  return neverStarted || (created ? commandNotFound(command.command, res) : NO_CONTAINER.test(stderr)) ? { res, notStarted: firstLine(stderr) } : { res };
 }
 
 /** The verdict for a block Docker never started: nothing ran, so nothing failed, and nothing passed. */
