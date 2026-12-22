@@ -105,7 +105,7 @@
       "symlinks": [{"path": "link.txt", "target": "real.txt"}]
     },
     {
-      "id": "symlink-directory-refused-before-exclusion",
+      "id": "symlink-named-like-an-excluded-folder",
       "dirs": ["real"],
       "files": [{"path": "real/main.py", "text": "fixture"}],
       "symlinks": [{"path": ".omega", "target": "real"}]
@@ -113,6 +113,420 @@
     {
       "id": "broken-secret-symlink-refused",
       "symlinks": [{"path": ".env", "target": "missing"}]
+    },
+    {
+      "id": "env-file-names-in-any-letter-case",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".Env", "text": "fixture-not-a-secret"},
+        {"path": ".eNv.Local", "text": "fixture-not-a-secret"},
+        {"path": ".ENV.example", "text": "fixture-not-a-secret"},
+        {"path": ".ENV.EXAMPLE", "text": "fixture-not-a-secret"},
+        {"path": ".env.example.bak", "text": "fixture-not-a-secret"},
+        {"path": ".envrc", "text": "fixture-not-a-secret"},
+        {"path": ".ENVRC", "text": "fixture-not-a-secret"},
+        {"path": ".envrc.bak", "text": "fixture-not-a-secret"},
+        {"path": "env", "text": "fixture-not-a-secret"},
+        {"path": ".environment", "text": "fixture-not-a-secret"},
+        {"path": "prod.env", "text": "fixture-not-a-secret"},
+        {"path": ".dev.vars", "text": "fixture-not-a-secret"},
+        {"path": ".Dev.Vars.staging", "text": "fixture-not-a-secret"},
+        {"path": ".dev.varsx", "text": "fixture-not-a-secret"},
+        {"path": "src/.ENV", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/.Env.Production", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/.Env.Example", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "key-and-credential-file-names",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".NPMRC", "text": "fixture-not-a-secret"},
+        {"path": ".Netrc", "text": "fixture-not-a-secret"},
+        {"path": ".pypirc", "text": "fixture-not-a-secret"},
+        {"path": ".PyPiRc", "text": "fixture-not-a-secret"},
+        {"path": ".htpasswd", "text": "fixture-not-a-secret"},
+        {"path": "ID_RSA", "text": "fixture-not-a-secret"},
+        {"path": "id_dsa", "text": "fixture-not-a-secret"},
+        {"path": "Id_Ed25519", "text": "fixture-not-a-secret"},
+        {"path": "id_rsa_backup", "text": "fixture-not-a-secret"},
+        {"path": "credentials.json", "text": "fixture-not-a-secret"},
+        {"path": "Credentials-prod.JSON", "text": "fixture-not-a-secret"},
+        {"path": "my-credentials.json", "text": "fixture-not-a-secret"},
+        {"path": "credentials.yaml", "text": "fixture-not-a-secret"},
+        {"path": "token.json", "text": "fixture-not-a-secret"},
+        {"path": "Token.json", "text": "fixture-not-a-secret"},
+        {"path": "toKen.json", "text": "fixture-not-a-secret"},
+        {"path": "tokens.json", "text": "fixture-not-a-secret"},
+        {"path": "secrets.json", "text": "fixture-not-a-secret"},
+        {"path": "Secrets.YAML", "text": "fixture-not-a-secret"},
+        {"path": "secrets.yml", "text": "fixture-not-a-secret"},
+        {"path": "secrets.toml", "text": "fixture-not-a-secret"},
+        {"path": "kubeconfig", "text": "fixture-not-a-secret"},
+        {"path": "KubeConfig.yml", "text": "fixture-not-a-secret"},
+        {"path": "kubeconfig.json", "text": "fixture-not-a-secret"},
+        {"path": "service-account.json", "text": "fixture-not-a-secret"},
+        {"path": "my_service_account_prod.JSON", "text": "fixture-not-a-secret"},
+        {"path": "serviceaccount.json", "text": "fixture-not-a-secret"},
+        {"path": "app.serviceAccount.v2.json", "text": "fixture-not-a-secret"},
+        {"path": "myserviceaccount.json", "text": "fixture-not-a-secret"},
+        {"path": "service-accounts.json", "text": "fixture-not-a-secret"},
+        {"path": "service-account.yaml", "text": "fixture-not-a-secret"},
+        {"path": "terraform.tfstate", "text": "fixture-not-a-secret"},
+        {"path": "terraform.tfstate.backup", "text": "fixture-not-a-secret"},
+        {"path": "terraform.tfstate.old", "text": "fixture-not-a-secret"},
+        {"path": "prod.TFVARS", "text": "fixture-not-a-secret"},
+        {"path": "prod.tfvars.json", "text": "fixture-not-a-secret"},
+        {"path": "prod.tfvars.example", "text": "fixture-not-a-secret"},
+        {"path": "tls.PFX", "text": "fixture-not-a-secret"},
+        {"path": "tls.P12", "text": "fixture-not-a-secret"},
+        {"path": "tls.JKS", "text": "fixture-not-a-secret"},
+        {"path": "tls.KeyStore", "text": "fixture-not-a-secret"},
+        {"path": "tls.Key", "text": "fixture-not-a-secret"},
+        {"path": ".pem", "text": "fixture-not-a-secret"},
+        {"path": "pem", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/Server.KEY", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/.netrc", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "excluded-folders-at-any-depth",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".omega-artifacts/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".venv/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "venv/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "__pycache__/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".pytest_cache/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "dist/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".next/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "coverage/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".ssh/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".aws/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".kube/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/.ssh/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/.aws/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/dist/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/venv/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "Secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".SSH/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "Dist/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".GIT/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "NODE_MODULES/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "distribution/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "my-secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "docs/dist", "text": "fixture-not-a-secret"},
+        {"path": "docs/secrets", "text": "fixture-not-a-secret"},
+        {"path": "docs/coverage", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "links-named-like-excluded-folders",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "real/data.txt", "text": "fixture"}
+      ],
+      "symlinks": [
+        {"path": ".omega-artifacts", "target": "real"},
+        {"path": ".ssh", "target": "missing"},
+        {"path": "dist", "target": "real/data.txt"},
+        {"path": "node_modules", "target": "real"},
+        {"path": "src/.venv", "target": "../real"},
+        {"path": "src/secrets", "target": "../real"}
+      ]
+    },
+    {
+      "id": "link-refused-env-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "real.txt", "text": "fixture"}
+      ],
+      "symlinks": [
+        {"path": ".ENV", "target": "real.txt"}
+      ]
+    },
+    {
+      "id": "link-refused-key-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "real.txt", "text": "fixture"}
+      ],
+      "symlinks": [
+        {"path": "server.pem", "target": "real.txt"}
+      ]
+    },
+    {
+      "id": "link-refused-nested-env-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "real.txt", "text": "fixture"}
+      ],
+      "symlinks": [
+        {"path": "src/.env.local", "target": "../real.txt"}
+      ]
+    },
+    {
+      "id": "link-refused-other-letter-case",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "real.txt", "text": "fixture"}
+      ],
+      "symlinks": [
+        {"path": ".SSH", "target": "real"}
+      ]
+    },
+    {
+      "id": "link-refused-ignored-name",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "real.txt", "text": "fixture"},
+        {"path": ".omegaignore", "text": "skipped\n"}
+      ],
+      "symlinks": [
+        {"path": "skipped", "target": "real.txt"}
+      ]
+    },
+    {
+      "id": "langgraph-env-file-under-another-name",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": \"./config/../config/prod.values\"}"},
+        {"path": "config/prod.values", "text": "fixture-not-a-secret"},
+        {"path": "config/other.values", "text": "fixture-not-a-secret"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-env-file-in-another-letter-case-is-another-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"},
+        {"path": "Prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-env-map-names-no-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": {\"MODE\": \"prod.values\"}}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-env-outside-the-project",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": \"../prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-env-empty",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": \"\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-below-the-root-is-not-read",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "src/langgraph.json", "text": "{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"},
+        {"path": "src/prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-not-json-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": \"prod.values\",}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-with-nan-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"env\": \"prod.values\", \"n\": NaN}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-with-byte-order-mark-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "﻿{\"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "langgraph-config-with-a-very-long-number",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "langgraph.json", "text": "{\"n\": 11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111, \"env\": \"prod.values\"}"},
+        {"path": "prod.values", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-files-names-folders-and-wildcards",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "# comment\n\n*.log\n/only-root.txt\nbuild/\ndata/raw\n**/cache/*.bin\nnotes?.md\n"},
+        {"path": ".omegaignore", "text": "private\n"},
+        {"path": "a.log", "text": "fixture-not-a-secret"},
+        {"path": "src/b.log", "text": "fixture-not-a-secret"},
+        {"path": "src/b.LOG", "text": "fixture-not-a-secret"},
+        {"path": "only-root.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/only-root.txt", "text": "fixture-not-a-secret"},
+        {"path": "build/x.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/build/y.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/deep/build", "text": "fixture-not-a-secret"},
+        {"path": "data/raw/z.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/data/raw/z.txt", "text": "fixture-not-a-secret"},
+        {"path": "data/raw.txt", "text": "fixture-not-a-secret"},
+        {"path": "cache/a.bin", "text": "fixture-not-a-secret"},
+        {"path": "src/cache/b.bin", "text": "fixture-not-a-secret"},
+        {"path": "src/cache/deep/c.bin", "text": "fixture-not-a-secret"},
+        {"path": "notes1.md", "text": "fixture-not-a-secret"},
+        {"path": "notes.md", "text": "fixture-not-a-secret"},
+        {"path": "notes12.md", "text": "fixture-not-a-secret"},
+        {"path": "private/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/private", "text": "fixture-not-a-secret"},
+        {"path": "src/privately.txt", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-folder-rule-keeps-a-root-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "build/\nout/\n"},
+        {"path": "build", "text": "fixture-not-a-secret"},
+        {"path": "src/out", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-files-with-re-includes",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "logs\n*.txt\n!logs/keep.md\n! keep.txt\n"},
+        {"path": ".omegaignore", "text": "!a.txt\nlogs/last.md\n"},
+        {"path": "logs/drop.md", "text": "fixture-not-a-secret"},
+        {"path": "logs/keep.md", "text": "fixture-not-a-secret"},
+        {"path": "logs/last.md", "text": "fixture-not-a-secret"},
+        {"path": "keep.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/keep.txt", "text": "fixture-not-a-secret"},
+        {"path": "a.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/a.txt", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-re-include-never-brings-back-an-excluded-file",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "!.env\n!server.key\n!secrets\n!.omega/state.txt\n"},
+        {"path": ".env", "text": "fixture-not-a-secret"},
+        {"path": "server.key", "text": "fixture-not-a-secret"},
+        {"path": "secrets/a.txt", "text": "fixture-not-a-secret"},
+        {"path": ".omega/state.txt", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-classes-and-escapes",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "[ab]1.md\n[!ab]2.md\n[^c-e]3.md\n[]x]4.md\n[a\\-c]5.md\n\\*6.md\n\\!7.md\n\\#8.md\n[9.md\nx[!y]z.md\n(+$.md\n"},
+        {"path": "a1.md", "text": "fixture-not-a-secret"},
+        {"path": "c1.md", "text": "fixture-not-a-secret"},
+        {"path": "a2.md", "text": "fixture-not-a-secret"},
+        {"path": "c2.md", "text": "fixture-not-a-secret"},
+        {"path": "b3.md", "text": "fixture-not-a-secret"},
+        {"path": "d3.md", "text": "fixture-not-a-secret"},
+        {"path": "]4.md", "text": "fixture-not-a-secret"},
+        {"path": "x4.md", "text": "fixture-not-a-secret"},
+        {"path": "y4.md", "text": "fixture-not-a-secret"},
+        {"path": "-5.md", "text": "fixture-not-a-secret"},
+        {"path": "b5.md", "text": "fixture-not-a-secret"},
+        {"path": "c5.md", "text": "fixture-not-a-secret"},
+        {"path": "*6.md", "text": "fixture-not-a-secret"},
+        {"path": "a6.md", "text": "fixture-not-a-secret"},
+        {"path": "!7.md", "text": "fixture-not-a-secret"},
+        {"path": "#8.md", "text": "fixture-not-a-secret"},
+        {"path": "[9.md", "text": "fixture-not-a-secret"},
+        {"path": "99.md", "text": "fixture-not-a-secret"},
+        {"path": "x/z.md", "text": "fixture-not-a-secret"},
+        {"path": "xqz.md", "text": "fixture-not-a-secret"},
+        {"path": "xyz.md", "text": "fixture-not-a-secret"},
+        {"path": "(+$.md", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-line-ends-spaces-and-byte-order-mark",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "﻿a.txt\r\n  b.txt 　\r\nc.txt\nd.txt\u001f\r\n#e.txt\r\n"},
+        {"path": "a.txt", "text": "fixture-not-a-secret"},
+        {"path": "b.txt", "text": "fixture-not-a-secret"},
+        {"path": "c.txt", "text": "fixture-not-a-secret"},
+        {"path": "d.txt", "text": "fixture-not-a-secret"},
+        {"path": "e.txt", "text": "fixture-not-a-secret"},
+        {"path": "c.txt", "text": "fixture-not-a-secret"},
+        {"path": "d.txt\u001f", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-patterns-match-utf16-units-and-stop-at-line-separators",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "?.a\n??.b\n**z.c\n[😀].d\n😀.e\n"},
+        {"path": "é.a", "text": "fixture-not-a-secret"},
+        {"path": "😀.a", "text": "fixture-not-a-secret"},
+        {"path": "😀.b", "text": "fixture-not-a-secret"},
+        {"path": "x z.c", "text": "fixture-not-a-secret"},
+        {"path": "xyz.c", "text": "fixture-not-a-secret"},
+        {"path": "😀.d", "text": "fixture-not-a-secret"},
+        {"path": "😀.e", "text": "fixture-not-a-secret"},
+        {"path": "😁.e", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-range-backwards-refused",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".omegaignore", "text": "[z-a].txt\n"}
+      ]
+    },
+    {
+      "id": "ignore-files-below-the-root-are-not-read",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": "src/.dockerignore", "text": "a.txt\n"},
+        {"path": "src/.omegaignore", "text": "a.txt\n"},
+        {"path": "src/a.txt", "text": "fixture-not-a-secret"},
+        {"path": "a.txt", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-can-name-the-ignore-files",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": ".dockerignore\n.omegaignore\nskip.txt\n"},
+        {"path": ".omegaignore", "text": "skip-too.txt\n"},
+        {"path": "skip.txt", "text": "fixture-not-a-secret"},
+        {"path": "skip-too.txt", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "ignore-file-that-leaves-nothing",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".dockerignore", "text": "*\n"}
+      ]
     },
     {"id": "empty-project"},
     {"id": "only-empty-directories", "dirs": ["one/two", "three"]},

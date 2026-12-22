@@ -58,7 +58,7 @@ def deploy_folder(client, name, folder, save_access_token, poll_seconds=2.0):
     return view
 ```
 
-`create_from_directory` bundles the folder as the JavaScript bundler does, leaving out `.omega`, `node_modules` and version-control folders, then sends one create. A folder it cannot bundle raises `BundleError` before any request.
+`create_from_directory` bundles the folder as the JavaScript bundler does, then sends one create. It leaves out local state (`.omega`), installed dependencies (`node_modules`, `.venv`), build output (`dist`), version control, files and folders that commonly hold secrets (`.env` files, keys, `secrets/`), the dotenv file `langgraph.json` names, and whatever the project's `.dockerignore` and `.omegaignore` list. `bundle_project(folder).excluded` names each one with its reason. A folder it cannot bundle raises `BundleError` before any request.
 
 The first view is usually `queued` or `building`; poll `get` and stop when the status is `live` or `failed`. A new deployment's access token goes only to `on_access_token(token, deployment_id)`.
 
@@ -162,7 +162,7 @@ Messages do not repeat the token or the server's text; `endpoint` is set only wh
 
 <details><summary>Source</summary>
 
-The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:233-259`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:83-109`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:276-298`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:261-274`, `sdks/python/omega_client/src/omega_client/deployments.py:300-302`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:304-323`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:325-352`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:64-81`, `sdks/python/omega_client/src/omega_client/deployments.py:410-421`. The bundler, its exclusions and limits: `sdks/python/omega_client/src/omega_client/bundle.py:30-47`, `sdks/python/omega_client/src/omega_client/bundle.py:95-138`.
+The client's constructor and region selection: `sdks/python/omega_client/src/omega_client/deployments.py:233-259`, with the map's checks at `sdks/python/omega_client/src/omega_client/deployments.py:83-109`. Create, its access token and `create_from_directory`: `sdks/python/omega_client/src/omega_client/deployments.py:276-298`. `list`, `get` and `revisions`: `sdks/python/omega_client/src/omega_client/deployments.py:261-274`, `sdks/python/omega_client/src/omega_client/deployments.py:300-302`. The fenced rollback and its key: `sdks/python/omega_client/src/omega_client/deployments.py:304-323`. `delete` and `logs`: `sdks/python/omega_client/src/omega_client/deployments.py:325-352`. Refusal facts and messages: `sdks/python/omega_client/src/omega_client/deployments.py:64-81`, `sdks/python/omega_client/src/omega_client/deployments.py:410-421`. The bundler and its limits: `sdks/python/omega_client/src/omega_client/bundle.py:282-339`. What it leaves out by name: `sdks/python/omega_client/src/omega_client/bundle.py:32-81`; by the `langgraph.json` `env` file: `sdks/python/omega_client/src/omega_client/bundle.py:97-122`; by the ignore files: `sdks/python/omega_client/src/omega_client/bundle.py:199-240`.
 
 </details>
 
@@ -190,7 +190,7 @@ On your control plane, `show_deployments` lists the deployment as `live` once `d
 ## If something goes wrong
 
 - **`invalid_request` before any request.** A malformed URL, token, timeout, region or map, or a region missing from the map; the message names which.
-- **`BundleError`.** A symbolic link, an empty folder, or over 20,000 files or 100 MB.
+- **`BundleError`.** A symbolic link, an empty folder, over 20,000 files or 100 MB, a `langgraph.json` that cannot be read as JSON, or an ignore pattern whose range runs backwards.
 - **`revision_conflict`.** Another revision went live, or the target did not serve; read again first.
 - **`deployment_busy`.** Another change is running; try again shortly.
 - **`wrong_region`.** That region's mapped endpoint serves another; check `error.endpoint` before mapping it.
