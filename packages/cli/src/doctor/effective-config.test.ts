@@ -76,7 +76,7 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
   }
   const cases: MergeCase[] = [
     { name: "project overrides both user echo settings", user: { backend: "echo", model: "echo" }, project: { backend: "openai", model: "project-model" }, backend: "openai", model: "project-model", backendSource: "project", modelSource: "project", status: "ok" },
-    { name: "project backend keeps inherited echo model", user: { backend: "echo", model: "echo" }, project: { backend: "openai" }, backend: "openai", model: "echo", backendSource: "project", modelSource: "user", status: "warn" },
+    { name: "project backend equal to the user's keeps the user's model", user: { backend: "openai", model: "user-model" }, project: { backend: "openai" }, backend: "openai", model: "user-model", backendSource: "project", modelSource: "user", status: "ok" },
     { name: "project model keeps inherited echo backend", user: { backend: "echo", model: "echo" }, project: { model: "project-model" }, backend: "echo", model: "project-model", backendSource: "user", modelSource: "project", status: "warn" },
     { name: "nested project echo overrides user vendor", user: { chat: { backend: "openai", model: "user-model" } }, project: { backend: "openai", chat: { backend: "echo", model: "echo" } }, backend: "echo", model: "echo", backendSource: "project", modelSource: "project", status: "warn" },
     { name: "nested project section ignores flat pins", user: { chat: { backend: "openai", model: "user-model" } }, project: { backend: "echo", model: "echo", chat: { plain: true } }, backend: "openai", model: "user-model", backendSource: "user", modelSource: "user", status: "ok" },
@@ -98,6 +98,22 @@ describe("DX-04: doctor measures the effective user-then-project chat config", (
       expect(row.measured).toContain(`model=${loaded.model}`);
       expect(row.fix).toBeUndefined();
     }
+  });
+
+  it.each([
+    { user: { backend: "echo", model: "echo" }, backend: "openai" },
+    { user: { chat: { backend: "openai", model: "user-model" } }, backend: "groq" }
+  ])("names no file for a model the project's other backend leaves out (%j)", async ({ user, backend }) => {
+    writeConfig(userPath, user);
+    writeConfig(projectPath, { backend });
+    const row = backendCheck();
+    expect(row).toMatchObject({ status: "ok", configSources: { backend: projectPath } });
+    expect(row.configSources).not.toHaveProperty("model");
+    expect(row.measured).toContain(`backend=${backend} · model=(default)`);
+    expect((await command([])).text).not.toContain("model from");
+    const loaded = loadChatConfig(workspace, env);
+    expect(loaded.backend).toBe(backend);
+    expect(loaded).not.toHaveProperty("model");
   });
 
   it.each(["{broken-json", "[]"])("reports an invalid project file separately while diagnosing the user echo pin (%s)", (raw) => {
