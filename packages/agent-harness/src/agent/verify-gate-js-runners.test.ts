@@ -199,6 +199,9 @@ describe("verify gate: JS runners and typechecks on the headless chat gate", () 
     expect(readOnly("find . {-name,x} -d{elete,x}")).toBe(false);
     expect(readOnly('rg "--pre=./x.sh" needle')).toBe(false);
     expect(readOnly("rg --hostname-bin=./x.sh needle")).toBe(false);
+    for (const word of ["${Z--name}", "$'-name'", '$"-name"', "$X", "-na$@me", "-na\\\nls"])
+      expect(readOnly(`find . ${word}`), word).toBe(false);
+    expect(readOnly("grep -n foo$ notes.txt")).toBe(true);
     expect(readOnly('grep -rn "needle" src')).toBe(true);
     expect(readOnly("ls $(touch x)")).toBe(false);
     expect(readOnly("git status & rm -rf src")).toBe(false);

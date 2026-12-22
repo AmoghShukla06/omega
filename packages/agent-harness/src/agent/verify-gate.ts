@@ -1149,7 +1149,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   /**
    * A blocking `shell` (or argument-free `terminal_exec`) line whose every `&&`, `||`, `;` and `|` stage only reads:
    * a {@link READ_ONLY_COMMANDS} program, `git` with a {@link READ_ONLY_GIT} subcommand. Refused: any redirect other
-   * than `2>&1` or `2>/dev/null`, command substitution, brace expansion, a lone `&`, and the options that write or run
+   * than `2>&1` or `2>/dev/null`, shell expansions, braces, a lone `&`, and the options that write or run
    * something, quoted or not (`find -delete`/`-exec`, `rg --pre`, `git diff --output`).
    */
   function readOnlyShellLine(call: ToolCall): boolean {
@@ -1160,7 +1160,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     if (typeof command !== "string" || /[^\x20-\x7e\t\n]/u.test(command)) return false;
     const text = command.replace(/(?:^|[ \t])2>(?:&1|\/dev\/null)(?=[ \t;|&]|$)/gu, " ");
     // A lone `&` runs the rest of the line as a second command.
-    if (/[<>`]|\$\(|\{[^{}\s]*(?:,|\.\.)/u.test(text) || text.replace(/&&/gu, "").includes("&")) return false;
+    if (/[<>`]|\$[^\s|;]|\\\n|\{[^{}\s]*(?:,|\.\.)/u.test(text) || text.replace(/&&/gu, "").includes("&")) return false;
     if (/(?:^|[ \t])(?:-delete|-exec|-execdir|-ok|-okdir|-fprint0?|-fprintf|-fls|--(?:pre|hostname-bin|output)(?:=\S*)?)(?=[ \t]|$)/u.test(text.replace(/["'\\]/gu, ""))) return false;
     for (const stage of text.split(/&&|\|\||[;|\n]/u)) {
       const words = stage.trim().split(/[ \t]+/u).filter((word) => word !== "");
