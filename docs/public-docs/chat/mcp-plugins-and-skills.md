@@ -460,7 +460,7 @@ In chat:
 
 - `/mcp` lists servers, `/mcp get <name>` shows one, and `/tools` lists available tools and risk. In full-screen chat, `/mcp` and `/tools --mcp` identify [tools withheld from dead or restarting MCP servers](../help/troubleshooting/tools-and-mcp.md#check-the-mcp-supervisor-in-full-screen-chat). Line mode does not run the supervisor.
 - `/resources` and `/prompts` list offers; add `--live` to ask the servers. Use `/resources read <uri> --live` or `/prompts get <name> --live` to fetch one, `--server <name>` to pick a server and `--arg key=value` to pass prompt arguments.
-- The model gets two tools per server: `<server>_mcp_resources` lists resources and templates or reads one by URI, and `<server>_mcp_prompts` lists prompts or renders one. Each call asks the server, so lists stay current. Like the server's own tools, they ask before running unless the server is trusted, and `enabledTools` and `disabledTools` choose them as `mcp_resources` and `mcp_prompts`.
+- The model gets two tools per server: `<server>_mcp_resources` lists resources and templates or reads one by URI, and `<server>_mcp_prompts` lists prompts or renders one. Each call asks the server, so the lists stay current. Like the server's own tools, they ask before they run unless the server is trusted, and `enabledTools` and `disabledTools` choose them by the names `mcp_resources` and `mcp_prompts`.
 - `/capabilities` lists tools, MCP, apps, plugins and skills.
 
 <details><summary>Source</summary>
@@ -475,7 +475,7 @@ The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:849-853`, and th
 - A tool call that needs approval and gets none becomes a failed tool result that the model reads, with the reason. It does not run.
 - A plugin contributes nothing, and the startup notes and `/mcp` name the reason, when it is disabled, misses a required setting, needs another Omega version, or changed on disk since you installed it. So does a plugin whose server name (`<plugin id>.<server>`) one of your own servers already uses; yours runs.
 - An MCP server declared in a project's `.omega/chat.config.json` is ignored with a warning, so opening a chat in a cloned repository does not start one; see [Customize the terminal agent](customize.md).
-- `/mcp add` in line mode writes the server to your user config, untrusted, and its tools load at the next start.
+- `/mcp add` in line mode writes the server, untrusted, to your user config; its tools load next start.
 
 The docs tests cover the line-mode cases above.
 
