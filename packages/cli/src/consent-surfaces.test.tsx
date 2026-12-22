@@ -28,7 +28,7 @@ import { ElicitationForm } from "./chat/tui/components/ElicitationForm.js";
 import { TrustPrompt } from "./chat/tui/components/TrustPrompt.js";
 import { defaultTuiTheme } from "./chat/tui/theme.js";
 import { capabilityPacksCommand } from "./capability-packs-command.js";
-import { consentCommandLine, consentOverflowNotice, consentText } from "./consent-text.js";
+import { CONSENT_SCROLL_UP, consentCommandLine, consentText } from "./consent-text.js";
 import { hubCommand } from "./hub/hub-command.js";
 import { captureIo, makeEntry, tempHub } from "./hub/hub-test-support.js";
 import { FakeRegistry } from "./hub/registry/registry-test-server.js";
@@ -106,6 +106,7 @@ async function pluginQuestion(text: PluginText): Promise<string> {
   let out = "";
   const io: PluginCommandIo = {
     env: { OMEGA_HOME: tmp() },
+    screen: { columns: 80, rows: 24 },
     stdout: (chunk) => {
       out += chunk;
     },
@@ -763,11 +764,11 @@ describe("the command next to the plugin install question", () => {
     expect(out.trimEnd().split("\n").at(-1)).toBe("Install acme.fmt@1.0.0?");
   });
 
-  it("a command longer than the screen is printed whole, and its start and length are repeated at the question", async () => {
+  it("a command longer than the screen is printed whole, its start is repeated, and the question says to scroll up", async () => {
     const script = `echo one | sh #${" ".repeat(4000)}last`;
     const out = await pluginQuestion({ args: ["-c", script] });
     expect(out).toContain(`bash -c '${script}'`);
-    expect(screen(out).join("\n")).toMatch(/Long: the commands above take \d+ lines\. Scroll up/);
+    expect(screen(out).join("")).toContain(CONSENT_SCROLL_UP);
     expect(screen(out).join("\n")).toContain("bash -c 'echo one | sh #");
   });
 
@@ -781,10 +782,9 @@ describe("the command next to the plugin install question", () => {
     );
   });
 
-  it("cuts long prose with a count, and says nothing about commands that fit", () => {
+  it("cuts long prose with a count", () => {
     expect(consentText("a".repeat(310))).toBe(`${"a".repeat(300)}… (+10 more characters)`);
     expect(consentText(" one\n\ttwo ")).toBe("one two");
-    expect(consentOverflowNotice(["x  y"], {})).toBe("");
   });
 
   it("writes out unseen characters above the first plane too", () => {

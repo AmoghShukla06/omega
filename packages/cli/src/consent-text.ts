@@ -34,19 +34,76 @@ export function consentCommandLine(command: string, args: readonly string[]): st
   return printableName(maskForDisplay([command, ...args].map(word).join(" ")));
 }
 
+/** What a question is about: a heading, then each command on its own line with a short note under it. */
+export interface ConsentCommandList {
+  readonly heading: string;
+  readonly commands: readonly { readonly line: string; readonly note: string }[];
+}
+
+/** A terminal's size. Absent, zero or not a whole number is a size Omega does not know. */
+export interface ConsentScreen {
+  readonly columns?: number | undefined;
+  readonly rows?: number | undefined;
+}
+
+/** The end of every such question. The answer is typed right after it. */
+export const CONSENT_ANSWERS = " [y/N] ";
+
+/** Added to the question itself, so it is on the screen wherever the question is, however small the window. */
+export const CONSENT_SCROLL_UP =
+  "The commands above may not all be on this screen: scroll up and read them first.";
+
+const known = (size: number | undefined): size is number => Number.isInteger(size) && size! > 0;
+
 /**
- * What goes between a list of command lines and its question when the list may not fit the screen: how much there is to
- * scroll back to, and how each command starts. Empty when the list fits.
+ * The most rows a terminal this wide can take to draw `text`. A character past the last column starts a new row. Terminals
+ * disagree on how wide a character outside ASCII is, so each one counts as two cells, the widest any of them draws; the
+ * answer can be too high for such text, never too low.
  */
-export function consentOverflowNotice(
-  lines: readonly string[],
-  screen: { readonly columns?: number | undefined; readonly rows?: number | undefined },
-): string {
-  const columns = Math.max(20, screen.columns ?? 80);
-  const rows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / columns)), 0);
-  // The heading, blank lines and the question take the rest.
-  if (rows <= Math.max(4, (screen.rows ?? 24) - 6)) return "";
-  const shown = lines.slice(0, 3).map((line) => `  ${consentText(line, 200)}\n`);
-  const more = lines.length - shown.length;
-  return `\n  Long: the commands above take ${rows} lines. Scroll up and read them in full before you answer. They start:\n${shown.join("")}${more > 0 ? `  and ${more} more\n` : ""}`;
+function drawnRows(text: string, columns: number): number {
+  let rows = 0;
+  for (const line of text.split("\n")) {
+    let column = 0;
+    rows += 1;
+    for (const character of line) {
+      const width = character >= " " && character <= "~" ? 1 : 2;
+      if (column + width > columns) {
+        rows += 1;
+        column = 0;
+      }
+      column += width;
+    }
+  }
+  return rows;
+}
+
+/** The list as it is printed. */
+export function consentCommandRows(list: ConsentCommandList): string {
+  return `  ${list.heading}\n${list.commands.map(({ line, note }) => `    ${line}\n      ${note}\n`).join("")}`;
+}
+
+/**
+ * The list and the question under it, for a screen of this size. Every row from the heading to the typed answer is counted.
+ * When they do not all fit, or the size is not known, the question says to scroll up and the start of each command is
+ * repeated above it. What was printed before the heading does not matter: it scrolls away first.
+ */
+export function consentQuestion(
+  list: ConsentCommandList,
+  question: string,
+  screen: ConsentScreen,
+): { readonly above: string; readonly question: string } {
+  const body = consentCommandRows(list);
+  const { columns, rows } = screen;
+  if (known(columns) && known(rows)) {
+    // "yes" and the cursor after it.
+    if (drawnRows(`${body}\n${question}${CONSENT_ANSWERS}yes_`, columns) <= rows) {
+      return { above: `\n${body}\n`, question };
+    }
+  }
+  const starts = list.commands.slice(0, 3).map(({ line }) => `    ${consentText(line, 200)}\n`);
+  const more = list.commands.length - starts.length;
+  return {
+    above: `\n${body}\n  They start:\n${starts.join("")}${more > 0 ? `    and ${more} more\n` : ""}\n`,
+    question: `${question} ${CONSENT_SCROLL_UP}`,
+  };
 }

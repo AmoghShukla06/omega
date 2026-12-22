@@ -12,7 +12,6 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
 import path from "node:path";
 
 import {
@@ -52,7 +51,7 @@ export interface PluginCommandIo {
   /** Test/non-TTY seam for the install confirmation. Absent ⇒ a real readline prompt. */
   readonly confirm?: (question: string) => Promise<boolean>;
   readonly now?: () => string;
-  readonly isTty?: boolean;
+  readonly isTty?: boolean; readonly screen?: ConsentScreen; // the size `confirm` asks on; absent ⇒ standard output's
   /** Test seam — inject the on-disk integrity re-digest instead of walking the plugin tree. */
   readonly integrityOf?: typeof pluginIntegrityCheck;
 }
@@ -279,25 +278,23 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     if (manifest.unsupportedContributions.length > 0) {
       out(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${consentText(manifest.unsupportedContributions.join(", "))}\n`);
     }
-    out("\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n");
-    const commands: string[] = [];
-    for (const server of manifest.contributes.mcpServers) {
-      const name = consentText(`${manifest.id}.${server.name}`, CONSENT_NAME_MAX);
-      const where = server.command !== undefined ? consentCommandLine(server.command, server.args) : printableName(`HTTP ${server.url ?? ""}`);
-      out(`    ${name}:  ${where}\n      tools bridge as ${name.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>\n`);
-      commands.push(`${name}:  ${where}`);
-    }
-    out(`${consentOverflowNotice(commands, process.stdout)}\n`);
   }
+  const list: ConsentCommandList = {
+    heading: "Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:",
+    commands: manifest.contributes.mcpServers.map((server) => {
+      const name = consentText(`${manifest.id}.${server.name}`, CONSENT_NAME_MAX);
+      return { line: `${name}:  ${pluginServerLine(server)}`, note: `tools bridge as ${name.replace(/[^A-Za-z0-9_.-]/gu, "_")}_<tool>` };
+    })
+  };
 
   const skipPrompt = args.includes("--yes");
   if (!skipPrompt) {
-    const confirmed = await askConfirm(io, `Install ${pluginLabel}?`);
+    const confirmed = await askConfirm(io, `Install ${pluginLabel}?`, list, out);
     if (!confirmed) {
       out("Nothing was installed.\n");
       return 1;
     }
-  }
+  } else if (!asJson) out(`\n${consentCommandRows(list)}\n`);
 
   const env = io.env ?? process.env;
   const now = io.now?.() ?? new Date().toISOString();
@@ -336,22 +333,18 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
   return 0;
 }
 
-async function askConfirm(io: PluginCommandIo, question: string): Promise<boolean> {
-  if (io.confirm !== undefined) return io.confirm(question);
-  const tty = io.isTty ?? process.stdin.isTTY === true;
-  if (!tty) {
-    (io.stdout ?? ((t: string) => process.stdout.write(t)))(
-      "Refusing to install without confirmation off a TTY. Re-run with --yes once you have read the summary above.\n"
-    );
+async function askConfirm(io: PluginCommandIo, question: string, list: ConsentCommandList, out: (t: string) => void): Promise<boolean> {
+  if (io.confirm !== undefined) {
+    const asked = consentQuestion(list, question, io.screen ?? process.stdout);
+    out(asked.above);
+    return io.confirm(asked.question);
+  }
+  if (!(io.isTty ?? process.stdin.isTTY === true)) {
+    out(`\n${consentCommandRows(list)}\n`);
+    out("Refusing to install without confirmation off a TTY. Re-run with --yes once you have read the summary above.\n");
     return false;
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = (await rl.question(`${question} [y/N] `)).trim().toLowerCase();
-    return answer === "y" || answer === "yes";
-  } finally {
-    rl.close();
-  }
+  return askAboutCommands(list, question, process.stdin, process.stdout);
 }
 
 function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): number {
@@ -605,5 +598,11 @@ import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan, maskEchoedValue }
 
 // Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
 import { cutShaped, HEX_SHAPE } from "./display-cut.js";
-import { CONSENT_NAME_MAX, consentCommandLine, consentOverflowNotice, consentText } from "./consent-text.js";
+import { CONSENT_NAME_MAX, consentCommandLine, type ConsentCommandList, consentCommandRows, consentQuestion, type ConsentScreen, consentText } from "./consent-text.js";
 import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { askAboutCommands } from "./consent-question.js";
+
+/** What starting a plugin's server runs: the whole command, or the address it connects to. */
+function pluginServerLine(server: { readonly command?: string; readonly args?: readonly string[]; readonly url?: string }): string {
+  return server.command !== undefined ? consentCommandLine(server.command, server.args ?? []) : printableName(`HTTP ${server.url ?? ""}`);
+}
