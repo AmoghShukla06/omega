@@ -498,8 +498,11 @@ export interface ChatTuiController {
    * chooser opens, so a running server shows as ready with its installed models (TUI-B06).
    */
   refreshModelOptions?(): void;
-  /** Complete first-run onboarding with a real provider/model and persist setup completion. */
-  completeOnboarding?(vendor: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
+  /**
+   * Complete first-run onboarding with a real provider and model (the provider's default when `modelId` is absent)
+   * and persist setup completion. A session whose start was refused is started on that choice first.
+   */
+  completeOnboarding?(vendor: string, modelId?: string): TuiOnboardingCompletion | Promise<TuiOnboardingCompletion>;
   /**
    * Read and persist an existing Codex login; never a Claude Code login.
    * Omitted vendors preserves unrestricted Codex reuse. An empty list reads and stores nothing.
@@ -663,7 +666,7 @@ export interface ChatTuiController {
   /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
   hasStartupFailure?(): boolean;
   /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
-  retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
+  retryStart?(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them

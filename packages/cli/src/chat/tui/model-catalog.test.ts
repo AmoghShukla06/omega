@@ -1,7 +1,7 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetLocalServerProbes, probeLocalServer } from "../../connect/local-server-probe.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../../connect/backend.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
@@ -75,6 +75,19 @@ describe("modelsForVendor (derived from the connect tables — no hand-written l
 
   it("unknown vendors fall back to the caller default + custom entry (no guesses)", () => {
     expect(modelsForVendor("acme-ai", "acme-1")).toEqual(["acme-1", CUSTOM_MODEL_ENTRY]);
+  });
+
+  it("a provider added in providers.json lists the models it names there", () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "omega-catalog-added-")), "providers.json");
+    writeFileSync(file, JSON.stringify({
+      providers: [{ id: "My-Proxy", label: "My proxy", kind: "openai-compatible", baseUrl: "http://127.0.0.1:9/v1", apiKeyEnv: "MY_PROXY_KEY", defaultModel: "house-large", models: ["house-large", "house-small"] }],
+    }));
+    vi.stubEnv("OMEGA_PROVIDERS_FILE", file);
+    try {
+      expect(modelsForVendor("My-Proxy", "house-large")).toEqual(["house-large", "house-small", CUSTOM_MODEL_ENTRY]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("isCustomModelEntry recognises the sentinel", () => {

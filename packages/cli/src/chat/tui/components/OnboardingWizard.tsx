@@ -1,8 +1,9 @@
 import { Box, Text, useInput, useStdout } from "ink";
 import { useRef, useState } from "react";
-import type { TuiModelOption, WithTheme } from "../types.js";
+import type { TuiModelOption, TuiStatus, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
+import { resolveQuickStartPick, type QuickStartPick } from "../onboarding-completion.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 
 /** The guided-path onboarding steps, in order. */
@@ -345,7 +346,10 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onAddConnector?: (id: string) => void;
   readonly onInit: () => void;
   readonly onFinish: () => void;
-  readonly onQuickStart: () => void;
+  /** Gets the provider and model the quick row named, so what is used is what was shown. */
+  readonly onQuickStart: (pick: QuickStartPick) => void;
+  /** The model and provider the session already names; quick setup keeps them when it can. */
+  readonly session?: Partial<Pick<TuiStatus, "model" | "vendor" | "providerId">>;
   readonly onSkip: () => void;
   /** Text typed at the chooser that this overlay does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
@@ -400,7 +404,7 @@ export function onboardingModelStepWindow(
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, session, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState ?? { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -420,13 +424,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   // user's cursor. Non-local credentials (stored/env) always update immediately; local servers only
   // drive Option 1 if they were already detected before the chooser mounted.
   const initialLocalConfiguredRef = useRef(options.some((o) => o.configured && o.via === "local"));
-  const nonLocalConfigured = options.filter((o) => o.configured && o.vendor !== "echo" && o.via !== "local");
-  const chooseConfiguredOption = nonLocalConfigured.length > 0
-    ? recommendedModelVendor(nonLocalConfigured)
-    : initialLocalConfiguredRef.current
-      ? recommendedModelVendor(options.filter((o) => o.configured && o.vendor !== "echo"))
-      : undefined;
-  const asyncLocalDetected = nonLocalConfigured.length === 0 && !initialLocalConfiguredRef.current
+  const quickPick = resolveQuickStartPick(options, session, initialLocalConfiguredRef.current);
+  const asyncLocalDetected = quickPick === undefined
     ? options.find((o) => o.configured && o.via === "local")
     : undefined;
 
@@ -444,7 +443,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     const current = stateRef.current;
     const currentMode: WizardMode = current.mode ?? "guided";
     const providerConfigured = currentMode === "choose"
-      ? chooseConfiguredOption !== undefined
+      ? quickPick !== undefined
       : options.some((o) => o.configured && o.vendor !== "echo");
     const pastedText = sanitizeStrayPromptText(ch);
     const result = pastePayload
@@ -487,7 +486,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     } else if (effect.kind === "finish") {
       onFinish();
     } else if (effect.kind === "quickStart") {
-      onQuickStart();
+      if (quickPick !== undefined) onQuickStart(quickPick);
     } else if (effect.kind === "login") {
       onLogin?.();
     } else if (effect.kind === "skip") {
@@ -509,7 +508,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       <ChooseModeScreen
         theme={theme}
         sel={state.modeSel ?? 0}
-        configured={chooseConfiguredOption}
+        pick={quickPick}
         {...(asyncLocalDetected !== undefined ? { asyncLocalDetected } : {})}
         columns={cols}
         {...(barrier !== undefined ? { barrier } : {})}
@@ -582,19 +581,23 @@ function RemoteManagedOnboardingNotice({ theme, origin }: WithTheme & { readonly
   );
 }
 
+/** The columns the quick row spends before its description: border, padding, arrow, number, title and dash. */
+const QUICK_ROW_CHROME = 26;
+
 /**
  * The entry screen: pick the quick (express) or guided (full tour) path. The quick option only
- * promises "use <model>" when a configured model actually exists; otherwise the first option is
+ * promises "use <provider> · <model>" when that pair is ready; otherwise the first option is
  * the one real action — connect a model (opens login).
  */
-function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly configured: TuiModelOption | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
+function ChooseModeScreen({ theme, sel, pick, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly pick: QuickStartPick | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
   // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
   // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
   // the description cleanly on its own indented line so columns never wrap and collide.
-  const narrow = columns < 98;
-  const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = configured !== undefined
+  const quickDesc = pick !== undefined ? `use ${pick.option.label} · ${pick.modelId} and jump straight into chat` : "";
+  const narrow = columns < 98 || quickDesc.length > columns - QUICK_ROW_CHROME;
+  const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = pick !== undefined
     ? [
-        { key: "quick", title: "quick setup", desc: `use ${configured.label} and jump straight into chat` },
+        { key: "quick", title: "quick setup", desc: quickDesc },
         { key: "guided", title: "complete setup", desc: "full tour: log in · pick a model · connect tools · index your project" }
       ]
     : [

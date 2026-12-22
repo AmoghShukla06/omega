@@ -511,7 +511,7 @@ describe("ChatApp (Ink integration)", () => {
 
     stdin.write("\r");
 
-    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic"));
+    await vi.waitFor(() => expect(completeOnboarding).toHaveBeenCalledWith("anthropic", "claude-opus-4-8"));
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("how do you want to start?"));
     unmount();
   });

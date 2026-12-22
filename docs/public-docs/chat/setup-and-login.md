@@ -487,7 +487,7 @@ omega setup --answers '{"backend":"ollama","model":"qwen3"}' --apply --check --y
 
 The dry run prints the proposed `.omega/chat.config.json` and its checks; `--apply` writes the file only after the required checks pass. From then on, `omega chat` in that project uses the saved backend. In the full-screen interface, the `/model` picker writes the same file.
 
-First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. `omega doctor` checks setup read-only.
+First full-screen launch in an unconfigured project opens six steps: welcome, sign in, pick AI, connect tools, learn project, done. It stays closed with `--backend`, `--no-onboarding`, `--demo`, usable stored credentials or a prior dismissal. `/getstarted` or `--onboarding` reopens it. Quick setup, the first choice on its start card, names the provider and model it will use: the ones you already chose when they are connected, otherwise the recommended provider and its default model. `omega doctor` checks setup read-only.
 
 <details><summary>Source</summary>
 

@@ -350,7 +350,7 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     const titleLine = lines.find((line) => line.includes("1. quick setup"));
     expect(titleLine).toBeDefined();
     expect(titleLine).not.toContain("jump straight into chat");
-    expect(lines.some((line) => line.includes("use Anthropic and jump straight into chat"))).toBe(true);
+    expect(lines.some((line) => line.includes("use Anthropic · claude-opus-4-8 and jump"))).toBe(true);
     // The footer swaps to its compact variant (still surfacing the login affordance).
     expect(lines.some((line) => line.includes("L log in"))).toBe(true);
   });
@@ -396,6 +396,27 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     expect(lastFrame() ?? "").toContain("Anthropic"); // the configured model is surfaced on the quick row
     stdin.write("\r"); // choose quick (sel 0)
     await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalled());
+  });
+
+  it("quick setup uses the provider and model its row names", async () => {
+    const custom: readonly TuiModelOption[] = [
+      { vendor: "alpha", label: "alpha", defaultModel: "zeta-large", configured: true, via: "local" },
+      { vendor: "beta", label: "beta", defaultModel: "first-found", configured: true, via: "connect" },
+    ];
+    for (const [session, shown, vendor, modelId] of [
+      [{}, "use beta · first-found", "beta", "first-found"],
+      [{ model: "chosen-model", vendor: "beta" }, "use beta · chosen-model", "beta", "chosen-model"],
+      [{ model: "zeta-large", vendor: "alpha" }, "use alpha · zeta-large", "alpha", "zeta-large"],
+    ] as const) {
+      const onQuickStart = vi.fn();
+      const { stdin, lastFrame, unmount } = render(
+        <OnboardingWizard theme={defaultTuiTheme} options={custom} {...noop} session={session} onQuickStart={onQuickStart} />
+      );
+      expect(lastFrame() ?? "").toContain(shown);
+      stdin.write("\r");
+      await vi.waitFor(() => expect(onQuickStart).toHaveBeenCalledWith({ option: expect.objectContaining({ vendor }), modelId }));
+      unmount();
+    }
   });
 
   it("a bracketed-pasted digit is text and cannot choose an onboarding path", async () => {
@@ -640,6 +661,6 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     const titleLine = lines.find((line) => line.includes("1. quick setup"));
     expect(titleLine).toBeDefined();
     expect(titleLine).not.toContain("jump straight into chat");
-    expect(lines.some((line) => line.includes("use Anthropic and jump straight into chat"))).toBe(true);
+    expect(lines.some((line) => line.includes("use Anthropic · claude-opus-4-8 and jump"))).toBe(true);
   });
 });

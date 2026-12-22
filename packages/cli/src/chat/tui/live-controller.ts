@@ -13217,7 +13217,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       void refreshLocalServerOptions();
     },
 
-    async completeOnboarding(vendor: string): Promise<TuiOnboardingCompletion> {
+    async completeOnboarding(vendor: string, modelId?: string): Promise<TuiOnboardingCompletion> {
       if (modelTurnActive) {
         return {
           ok: false,
@@ -13230,7 +13230,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return { ok: false, reason: `unknown onboarding provider: ${vendor}` };
       }
       // TUI-B06 (FR-02): a keyless local server completes setup once it answers, on an installed model.
-      const local = await localServerPick(opt, undefined);
+      const local = await localServerPick(opt, modelId);
       if (local !== undefined && !local.ok) {
         return { ok: false, reason: local.reason };
       }
@@ -13252,7 +13252,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // { ok: false } the resolve's own refusal already returns.
         const resolved = await resolveTuiProviderRebind({
           vendor,
-          model: local?.model ?? opt.defaultModel,
+          model: local?.model ?? modelId ?? opt.defaultModel,
           workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
           cwd: options.workspaceRoot,
@@ -13261,12 +13261,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (!resolved.ok) {
           return { ok: false, reason: safeTuiError("TUI-PROVIDER-002", "Provider setup") };
         }
+        // A session whose start was refused has nothing to rebind: start it on this choice, and save the
+        // choice only once it runs. "setup complete" over a session that cannot send is not complete.
+        const startNow = startupFailure !== undefined;
+        if (startNow) {
+          const started = await controller.retryStart?.(resolved.rebind.vendor, resolved.rebind.model);
+          if (started?.ok !== true) {
+            return { ok: false, reason: started?.reason ?? safeTuiError("TUI-PROVIDER-002", "Provider setup") };
+          }
+        }
         const persisted = persistOnboardingProviderChoice({
           workspaceRoot: options.workspaceRoot,
           backend: resolved.rebind.vendor,
           model: resolved.rebind.model,
         });
-        const liveRebound = await bindLiveProviderRebind(resolved.rebind);
+        const liveRebound = startNow || await bindLiveProviderRebind(resolved.rebind);
         handlers?.onStatus({
           model: persisted.model,
           providerId: resolved.rebind.providerId,
@@ -13866,7 +13875,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return startupFailure !== undefined;
     },
 
-    async retryStart(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }> {
+    async retryStart(overrideVendor?: string, overrideModel?: string): Promise<{ ok: boolean; reason?: string }> {
       if (stopped) {
         return { ok: false, reason: "Session is stopping." };
       }
@@ -13905,7 +13914,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             cleaned.push(a);
           }
-          activeBootArgs = [...cleaned, "--backend", overrideVendor.trim()];
+          activeBootArgs = [...cleaned, "--backend", overrideVendor.trim(), ...(overrideModel !== undefined ? ["--model", overrideModel] : [])];
         }
         startupFailure = undefined;
         await controller.start(h);
