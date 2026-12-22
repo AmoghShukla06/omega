@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { registerHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
+import { registerExtendedHostedSandboxProviders } from "@omega/sandbox-hosted-provider";
 let {
   TerminalBenchDockerWorkspace,
   createSelfImprovementBenchmarkGateResult,
@@ -846,8 +846,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const { runOmegaAgentsCli } = await import("@omega/agent-harness/agents"); process.exitCode = await runOmegaAgentsCli(args.slice(1));
     return;
   }
-  // `sandbox.mode: "remote"` in any spec this process runs: E2B and Daytona machines (keys from the environment).
-  registerHostedSandboxProviders();
+  // `sandbox.mode: "remote"` in any spec this process runs: all hosted providers (keys from the environment).
+  registerExtendedHostedSandboxProviders();
   // The semantic recall leg, installed ONCE at the process's composition root — the only layer that
   // legitimately knows about credentials. Lazy (a factory core invokes at most once, and only if a
   // memory store is built) and total (no credential ⇒ every store keeps its lexical behaviour), so a
@@ -1475,6 +1475,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
 
   if (command === "worker") {
     process.exitCode = await worker(args.slice(1));
+    return;
+  }
+
+  if (command === "swarm") {
+    process.exitCode = await (await import("./swarm-pools-command.js")).swarmCommand(args.slice(1));
     return;
   }
 
@@ -10468,6 +10473,7 @@ ${renderFamilyReference(LEARNING_COMMANDS)}
   omega worker --swarm https://hub[/swarm/v1/swarms/<id>] [--swarm-id <id>] --token <swarm-token> [--slots 1] [--labels k=v] [--spec omega.agent.json | --code-worker [--claude-bin <path>]] [--watch] [--max-runs <n>] [--idle-timeout-ms <ms>] [--worker-id <id>] [--json]
     Joins a swarm hub outbound-only (plain http only on loopback) and runs up to --slots members at once, heartbeating each lease, sending coalesced progress and uploading each transcript on completion. Without --watch it drains the members already queued; --watch long-polls for more. A lost lease or a refused token (401) aborts the member; SIGINT/SIGTERM hands running members back for a retry.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
+  omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]

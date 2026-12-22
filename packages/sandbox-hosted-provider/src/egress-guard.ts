@@ -339,3 +339,21 @@ export function assertSafeHostedEgressAllowlist(service: string, entries: readon
     }
   }
 }
+
+/**
+ * The default egress allowlist for a swarm worker in a hosted sandbox: the hub's host plus any
+ * package or model mirrors the operator configured (hosts or URLs), and nothing else. The metadata guard still
+ * applies, so a hub or mirror on a metadata, loopback or private address is refused.
+ */
+export function swarmWorkerEgressAllowlist(hubUrl: string, mirrors: readonly string[] = []): readonly string[] {
+  const hostOf = (value: string): string => {
+    try {
+      return new URL(value.includes("://") ? value : `https://${value.trim()}`).hostname;
+    } catch {
+      return value.trim();
+    }
+  };
+  const entries = [...new Set([hostOf(hubUrl), ...mirrors.map(hostOf)].filter((entry) => entry.length > 0))];
+  assertSafeHostedEgressAllowlist("swarm worker", entries);
+  return entries;
+}

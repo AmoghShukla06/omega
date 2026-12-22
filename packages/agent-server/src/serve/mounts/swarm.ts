@@ -98,6 +98,12 @@ export interface SwarmWorkItem {
   readonly state: WorkQueueItem["state"];
 }
 
+export interface SwarmDemandEntry {
+  readonly requires: Readonly<Record<string, string>>;
+  readonly queued: number;
+  readonly leased: number;
+}
+
 export interface SwarmLeaseRequest {
   readonly swarmId: string;
   readonly workerId: string;
@@ -252,6 +258,8 @@ export interface SwarmHub {
   controlEvents(swarmId: string, after?: number): readonly SocietyTreeStreamEvent[];
   receipts(swarmId: string): readonly SwarmControlReceipt[];
   authorize(swarmId: string, token: string | undefined): boolean;
+  /** Live queue pressure grouped by each item's `requires` labels, for the worker pool reconciler. */
+  demand(swarmId: string): readonly SwarmDemandEntry[];
   owns(swarmId: string, shard: number, fence?: number): boolean;
   /**
    * Record a worker's coalesced progress for a member it holds and show it on the board as one delta. A running update
@@ -349,10 +357,11 @@ function squadOf(meta: SwarmMeta): string {
 }
 
 function labelsMatch(
-  actual: Readonly<Record<string, string>>,
-  wanted: Readonly<Record<string, string>>,
+  required: Readonly<Record<string, string>>,
+  offered: Readonly<Record<string, string>>,
 ): boolean {
-  return Object.entries(wanted).every(([key, value]) => actual[key] === value);
+  // An item's labels are what it requires: a worker takes it only when it carries every one.
+  return Object.entries(required).every(([key, value]) => offered[key] === value);
 }
 
 function shardKey(swarm: string, shard: number): string {
@@ -1195,6 +1204,28 @@ export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
       return token !== undefined && authDigestFor(id) === tokenDigest(token);
     },
 
+    demand(inputSwarmId): readonly SwarmDemandEntry[] {
+      const id = swarmId(inputSwarmId);
+      const groups = new Map<
+        string,
+        { requires: Readonly<Record<string, string>>; queued: number; leased: number }
+      >();
+      for (let shard = 0; shard < shardCount; shard += 1) {
+        for (const state of ["queued", "leased"] as const) {
+          for (const item of queue.list({ tenantId: shardKey(id, shard), state })) {
+            const requires = decodeItem(item).meta.labels;
+            const key = JSON.stringify(
+              Object.entries(requires).sort(([a], [b]) => a.localeCompare(b)),
+            );
+            const group = groups.get(key) ?? { requires, queued: 0, leased: 0 };
+            group[state] += 1;
+            groups.set(key, group);
+          }
+        }
+      }
+      return [...groups.values()];
+    },
+
     owns(inputSwarmId, shard, fence): boolean {
       const id = swarmId(inputSwarmId);
       return shard >= 0 && shard < shardCount && owned(id, shard, fence);
@@ -1364,6 +1395,15 @@ async function handleSwarm(
         400,
         "Swarm requests require HTTPS off loopback.",
       );
+    const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
+    if (demandMatch !== null && context.method === "GET") {
+      const id = decodeURIComponent(demandMatch[1]!);
+      if (!hub.authorize(id, bearer(context.req)))
+        throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
+      context.req.resume();
+      jsonResponse(context, 200, { demand: hub.demand(id) });
+      return;
+    }
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
       if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken)
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
