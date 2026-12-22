@@ -79,7 +79,7 @@ interface Caller {
 }
 
 function callerOf(context: ServeMountContext): Caller {
-  const principal = context.principal;
+  const principal = Object.hasOwn(context, "principal") ? context.principal : undefined;
   if (principal === undefined)
     throw new MailboxHttpError("unauthorized", 401, "An authenticated principal is required.");
   if (principal.kind === "token" || principal.kind === "service")
@@ -116,12 +116,13 @@ function referenceOf(value: unknown, field: string): AgentReference {
   if (typeof value === "string") return { id: textOf(value, field) };
   const object = objectOf(value);
   if (object === undefined) throw new MailboxHttpError("invalid_request", 400, `Invalid ${field}.`);
+  const agentId = Object.hasOwn(object, "agentId") ? object.agentId : undefined;
   return {
     id: textOf(object.id, field),
     ...(typeof object.kind === "string" && ENDPOINT_KINDS.has(object.kind)
       ? { kind: object.kind as NonNullable<AgentReference["kind"]> }
       : {}),
-    ...(typeof object.agentId === "string" ? { agentId: object.agentId } : {}),
+    ...(typeof agentId === "string" ? { agentId } : {}),
     ...(typeof object.name === "string" ? { name: object.name } : {}),
   };
 }
@@ -440,10 +441,11 @@ export function createAgentMailboxRoutes(
     const by =
       caller.self ??
       (body.by === undefined ? (current.claimedBy ?? OPERATOR) : referenceOf(body.by, "by"));
+    const status = Object.hasOwn(body, "status") ? body.status : undefined;
     const acknowledgement: CreateAgentMailboxAcknowledgementInput = {
       status:
-        typeof body.status === "string"
-          ? (body.status as CreateAgentMailboxAcknowledgementInput["status"])
+        typeof status === "string"
+          ? (status as CreateAgentMailboxAcknowledgementInput["status"])
           : "handled",
       by,
       ...(typeof body.at === "string" ? { at: body.at } : {}),

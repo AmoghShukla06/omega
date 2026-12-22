@@ -18,6 +18,7 @@
  */
 import { execFile } from "node:child_process";
 
+import { ownField } from "../../own-fields.js";
 import { listRemoteSandboxProviders } from "../../sandbox-remote.js";
 import { createCommandMachineDriver, type CommandMachineDriverOptions } from "./command-driver.js";
 import {
@@ -148,7 +149,7 @@ function validateSwarmPool(spec: SwarmPoolSpec, index: number): SwarmPool {
     slots: spec.slots === undefined ? 1 : integer(spec.slots, "slots", 1),
     labels: { ...validatePlacementLabels(spec.labels, `${id}.labels`), pool: id },
     template: machineIdentifier(spec.template ?? DEFAULT_TEMPLATE, "template"),
-    region: machineIdentifier(spec.region ?? DEFAULT_REGION, "region"),
+    region: machineIdentifier(ownField(spec, "region") ?? DEFAULT_REGION, "region"),
   };
 }
 

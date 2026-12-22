@@ -34,7 +34,10 @@ export async function startLoopbackSwarmHub(
         res.writeHead(status, { ...headers, "content-type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(value));
     };
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const url = new URL(
+      (Object.hasOwn(req, "url") ? req.url : undefined) ?? "/",
+      "http://127.0.0.1",
+    );
     if (!url.pathname.startsWith(`${SWARM_PREFIX}/`)) {
       req.resume();
       send(404, { error: { code: "not_found", message: "Not found." } });
@@ -70,7 +73,11 @@ export async function startLoopbackSwarmHub(
   try {
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(options.port ?? 0, "127.0.0.1", () => resolve());
+      server.listen(
+        (Object.hasOwn(options, "port") ? options.port : undefined) ?? 0,
+        "127.0.0.1",
+        () => resolve(),
+      );
     });
   } catch (error) {
     swarm.close();

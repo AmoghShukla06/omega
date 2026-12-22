@@ -29,7 +29,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { ownField, setOwn } from "./own-fields.js";
+import { ownField, ownJsonCopy, setOwn } from "./own-fields.js";
 import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
 import { societyCriterionExactClaims } from "./society-criterion-contract.js";
@@ -581,7 +581,7 @@ function societyPlanHash(input: {
   readonly subtasks: readonly OrderedSubtask[];
   readonly waves: readonly (readonly string[])[];
 }): string {
-  return createHash("sha256").update(JSON.stringify({
+  return createHash("sha256").update(JSON.stringify(ownJsonCopy({
     goal: input.goal,
     subtasks: input.subtasks.map((subtask) => ({
       id: subtask.id,
@@ -591,7 +591,7 @@ function societyPlanHash(input: {
       successCriterion: subtask.successCriterion,
     })),
     waves: input.waves.map((wave) => [...wave]),
-  })).digest("hex");
+  }))).digest("hex");
 }
 
 function societyInfraRetryInMs(attempts: number): number {
@@ -6080,7 +6080,7 @@ export async function runSociety(
   const durablePlanItemKey = `society:${societyId}:plan:${durablePlanHash}`;
   if (durablePlane !== undefined) {
     const cachedPlans = durablePlane.queue.list({ kind: SOCIETY_PLAN_KIND, tenantId: societyId, state: "done" })
-      .filter((item) => item.payload["societyId"] === societyId);
+      .filter((item) => ownField(item.payload, "societyId") === societyId);
     const latestPlan = cachedPlans.at(-1);
     const cachedPlanHash = latestPlan?.result?.["planHash"] ?? latestPlan?.payload["planHash"];
     if (durableResume && latestPlan !== undefined && cachedPlanHash !== durablePlanHash && durableOptions?.replan !== true) {

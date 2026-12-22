@@ -47,7 +47,8 @@ export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyR
       });
       if (!response.ok)
         throw new Error(`The swarm hub refused ${request.action} (HTTP ${response.status}).`);
-      const status = ((await response.json()) as { readonly status?: unknown }).status;
+      const body = (await response.json()) as { readonly status?: unknown };
+      const status = Object.hasOwn(body, "status") ? body.status : undefined;
       return STATUSES.has(status as SocietyRemoteControlStatus)
         ? (status as SocietyRemoteControlStatus)
         : "not_running";

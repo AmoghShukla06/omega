@@ -164,6 +164,21 @@ describe("swarm hub", () => {
     expect(request.answer).toEqual({ record: { id: "run-1", status: "queued" } });
     close();
   });
+  it("creates a swarm only for the operator, also when the hub holds no operator token", async () => {
+    const { hub, mount, close } = createSwarmMount();
+    const create = async (principal: ServeMountContext["principal"]) => {
+      const request = context("/swarm/v1/swarms", { swarmId: "alpha", token: "t" }, principal);
+      Object.assign(request.req, { headers: {} });
+      await mount.handle(request);
+      return hub.authorize("alpha", "t");
+    };
+    expect(await create({ kind: "user", id: "user-1" } as ServeMountContext["principal"])).toBe(
+      false,
+    );
+    expect(await create({ kind: "token" })).toBe(true);
+    close();
+  });
+
   it("re-leases a lone member whose worker stopped heartbeating", async () => {
     let now = 1_000;
     const queue = createWorkQueue({ now: () => now, leaseVisibilityMs: 1_000 });

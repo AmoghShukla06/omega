@@ -47,6 +47,7 @@ import {
   deadLetterAgentMailboxDelivery,
 } from "./agent-mailbox-policy.js";
 import type { AgentEndpoint, AgentReference } from "./agent-communication.js";
+import { ownField } from "./own-fields.js";
 import type { JsonObject } from "./types.js";
 
 const MAILBOX_EVENT_KIND = "agent-mailbox";
@@ -129,7 +130,7 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
   ): Promise<AgentMailboxSession> {
     return this.mutate(() => {
       const current = this.requireSession(id);
-      const status = options.status ?? "closed";
+      const status = ownField(options, "status") ?? "closed";
       assertAgentMailboxSessionMayClose(
         current,
         status,
@@ -211,8 +212,8 @@ export class PostgresAgentMailboxStore implements AgentMailboxStore {
     options: AgentMailboxClaimOptions = {},
   ): Promise<AgentMailboxDelivery | undefined> {
     return this.mutate(() => {
-      const session =
-        filter.sessionId === undefined ? undefined : this.requireSession(filter.sessionId);
+      const sessionId = ownField(filter, "sessionId");
+      const session = sessionId === undefined ? undefined : this.requireSession(sessionId);
       if (session !== undefined)
         assertAgentMailboxClaimAuthorized(session, filter.toId, claimer.id, options.caller);
       const now = options.now ?? new Date(this.now()).toISOString();

@@ -243,7 +243,7 @@ export function validatePlacementLabels(value: PlacementLabels | undefined, fiel
   const labels: Record<string, string> = {};
   for (const [key, raw] of entries) {
     if (
-      !LABEL_KEY.test(key) ||
+      !regExpTest(LABEL_KEY, key) ||
       typeof raw !== "string" ||
       Buffer.byteLength(raw, "utf8") > MAX_LABEL_VALUE_BYTES ||
       /[\u0000-\u001f\u007f]/u.test(raw)
@@ -254,3 +254,5 @@ export function validatePlacementLabels(value: PlacementLabels | undefined, fiel
   }
   return labels;
 }
+
+import { regExpTest } from "../../own-fields.js";

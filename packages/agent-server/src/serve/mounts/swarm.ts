@@ -403,7 +403,8 @@ function isLoopbackHost(value: string): boolean {
 function swarmRequestIsSecure(req: IncomingMessage): boolean {
   if ((req.socket as unknown as { readonly encrypted?: boolean } | undefined)?.encrypted === true)
     return true;
-  const hostHeader = req.headers?.host;
+  const headers = req.headers ?? {};
+  const hostHeader = Object.hasOwn(headers, "host") ? headers.host : undefined;
   if (typeof hostHeader !== "string" || hostHeader.length === 0) return true;
   const host = hostHeader.startsWith("[")
     ? hostHeader.slice(1, hostHeader.indexOf("]") === -1 ? undefined : hostHeader.indexOf("]"))
@@ -533,7 +534,11 @@ function resultFromItem(item: WorkQueueItem, sequence: number, at: number): Swar
 export function createSwarmHub(options: SwarmHubOptions = {}): SwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
-  const ownerId = text(options.ownerId ?? `omega-serve-${process.pid}`, "ownerId");
+  const ownerId = text(
+    (Object.hasOwn(options, "ownerId") ? options.ownerId : undefined) ??
+      `omega-serve-${process.pid}`,
+    "ownerId",
+  );
   const databasePath = options.databasePath;
   const queueStore =
     options.queue === undefined && databasePath !== undefined
@@ -1376,6 +1381,19 @@ const CONTROL_ROUTE =
   /^\/swarm\/v1\/swarms\/([^/]+)\/(?:(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)|(hold|release))$/u;
 const RECEIPTS_ROUTE = /^\/swarm\/v1\/swarms\/([^/]+)\/receipts$/u;
 
+/** The request's authenticated principal; an inherited one is never a caller. */
+function principalOf(context: ServeMountContext): ServeMountContext["principal"] {
+  return Object.hasOwn(context, "principal") ? context.principal : undefined;
+}
+
+/** Whether the request carries the serve credential. A hub with no operator token admits only the token principal. */
+function isOperator(context: ServeMountContext, operatorToken: string | undefined): boolean {
+  return (
+    principalOf(context)?.kind === "token" ||
+    (operatorToken !== undefined && bearer(context.req) === operatorToken)
+  );
+}
+
 /**
  * Who may steer a swarm: the operator (the serve credential), or a signed-in user named as an approver. A worker's
  * swarm token is never enough, and the actor is taken from the credential, never from the request.
@@ -1385,16 +1403,12 @@ function controlActor(
   operatorToken: string | undefined,
   approvers: readonly string[],
 ): string {
-  const principal = context.principal;
+  const principal = principalOf(context);
   if (principal?.kind === "user") {
     if (approvers.includes(principal.id)) return principal.id;
     throw new SwarmHubError("forbidden", 403, "Only a named approver may control a swarm.");
   }
-  if (
-    principal?.kind === "token" ||
-    (operatorToken !== undefined && bearer(context.req) === operatorToken)
-  )
-    return "operator";
+  if (isOperator(context, operatorToken)) return "operator";
   throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
 }
 
@@ -1422,12 +1436,13 @@ async function handleSwarm(
       return;
     }
     if (context.pathname === "/swarm/v1/swarms" && context.method === "POST") {
-      if (context.principal?.kind !== "token" && bearer(context.req) !== operatorToken)
+      if (!isOperator(context, operatorToken))
         throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
       const body = await readJson(context.req);
+      const token = Object.hasOwn(body, "token") ? body.token : undefined;
       const created = hub.createSwarm(
         body.swarmId as string,
-        typeof body.token === "string" ? body.token : undefined,
+        typeof token === "string" ? token : undefined,
       );
       jsonResponse(context, 201, created);
       return;
@@ -1508,7 +1523,7 @@ async function handleSwarm(
     if (!context.pathname.startsWith(`${SWARM_PREFIX}/`)) {
       const body = await readJson(context.req);
       const worker = typeof body.workerId === "string" ? body.workerId : "compat-worker";
-      if (context.principal?.kind !== "token")
+      if (principalOf(context)?.kind !== "token")
         throw new SwarmHubError("unauthorized", 401, "The serve credential is required.");
       const claimed = await hub.lease({
         swarmId: typeof body.swarmId === "string" ? body.swarmId : "default",
@@ -1600,7 +1615,9 @@ async function handleSwarm(
       }
       const answer = hub.progress({
         ...held,
-        status: body.status as SwarmProgress["status"],
+        status: (Object.hasOwn(body, "status")
+          ? body.status
+          : undefined) as SwarmProgress["status"],
         ...(body.lastLine === undefined ? {} : { lastLine: body.lastLine as string }),
         ...(body.toolName === undefined ? {} : { toolName: body.toolName as string }),
         ...(body.tokens === undefined
