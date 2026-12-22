@@ -283,7 +283,7 @@ function printPermissionRequestQueue(input: {
     `Requests: ${input.permissions.length}`,
     ...input.permissions.map(
       (permission) =>
-        `${printableName(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(permission.reason, 1000)}\n  permissions=${printableName(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
+        `${printableName(`- ${permission.id} status=${permission.status} tool=${permission.toolName} run=${permission.runId} session=${permission.sessionId}`)}\n  ${consentText(storedTextLine(permission.reason), 1000)}\n  permissions=${printableName(permission.permissions.map((item) => item.id).join(",")) || "tool-approval"}` +
         // Later calls folded into this request: approving it grants each of them too.
         (permission.callers ?? []).map((caller) => `\n  also for ${printableName(describeCaller(caller))}`).join("")
     )
@@ -334,7 +334,7 @@ function printPermissionDecision(input: {
     `Status: ${input.result.request.status}`,
     `Tool: ${input.result.request.toolName}`,
     ...(input.result.request.callers ?? []).map((caller) => `Also for: ${describeCaller(caller)}`),
-    `Reason: ${input.result.request.decisionReason ?? input.result.request.reason}`,
+    `Reason: ${storedTextLine(input.result.request.decisionReason ?? input.result.request.reason)}`,
     // Printed only for an approval that changes what the grant does, so a plain approval reads as before.
     ...grantArgumentLines(input.result.grants),
     `Grants: ${input.result.grants.length}`,
@@ -609,6 +609,14 @@ export async function permissionsCliCommand(args: string[]): Promise<number> {
   return permissionsCommand(args);
 }
 
+/**
+ * A reason read back from the permission store, as one printable line: it can carry text a tool's server chose, and the
+ * terminal must show it as text (no escape sequences, no extra lines that read like another request's fields).
+ */
+function storedTextLine(value: string): string {
+  return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(value)).replace(/\s+/gu, " ").trim();
+}
+
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { CONSENT_NAME_MAX, consentText, outsideLines, terminalColumns, wrapOutside } from "./consent-text.js";
-import { printableName } from "./chat/terminal-text-sanitizer.js";
+import { printableName, replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   buildMinimalEnv,
   crossCheckSummary,
@@ -35,7 +35,17 @@ export const TRACE = Object.freeze({ file: "%file", process: "%process" });
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const BIN_RELATIVE = "packages/cli/bin/omega.mjs";
 export const BIN = join(ROOT, BIN_RELATIVE);
+const INSTRUMENT = join(ROOT, "bench/lightspeed/startup-instrument.cjs");
+const LOAD_HOOK = pathToFileURL(join(ROOT, "bench/lightspeed/startup-load-hook.mjs")).href;
 const MAX_BUFFER = 16 * 1024 * 1024;
+const INSTRUMENT_COUNTERS = Object.freeze([
+  "moduleLoads",
+  "readFileSync",
+  "statSync",
+  "lstatSync",
+  "realpathSync",
+  "childProcesses",
+]);
 
 const round3 = (value) => Math.round(value * 1000) / 1000;
 
@@ -49,7 +59,7 @@ function freshScratch() {
   return { root, home, env: buildMinimalEnv({ path: process.env.PATH, home, tmp }) };
 }
 
-function spawnTimed(file, args, scratch, timeoutMs) {
+function spawnTimed(file, args, scratch, timeoutMs, { captureMetrics = false } = {}) {
   const started = performance.now();
   const result = spawnSync(file, args, {
     cwd: scratch.home,
@@ -57,7 +67,7 @@ function spawnTimed(file, args, scratch, timeoutMs) {
     encoding: "utf8",
     timeout: timeoutMs,
     maxBuffer: MAX_BUFFER,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: captureMetrics ? ["ignore", "pipe", "pipe", "pipe"] : ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
   return { wallMs: performance.now() - started, result };
@@ -87,6 +97,63 @@ function runPlain(command, timeoutMs) {
   const scratch = freshScratch();
   try {
     return spawnTimed(process.execPath, [BIN, ...command.args], scratch, timeoutMs);
+  } finally {
+    rmSync(scratch.root, { recursive: true, force: true });
+  }
+}
+
+export function parseInstrumentOutput(result) {
+  const text = String(result.output?.[3] ?? "");
+  const records = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .flatMap((line) => {
+      try {
+        const value = JSON.parse(line);
+        return value && typeof value === "object" ? [value] : [];
+      } catch {
+        return [];
+      }
+    });
+  const moduleLoads = new Set(
+    records
+      .filter((record) => record.kind === "module-load" && typeof record.url === "string")
+      .map((record) => record.url),
+  );
+  const metrics = records.find((record) => record.kind === "startup-metrics");
+  if (metrics === undefined || metrics.counters === null || typeof metrics.counters !== "object") {
+    return undefined;
+  }
+  const counts = { moduleLoads: moduleLoads.size };
+  for (const key of INSTRUMENT_COUNTERS.slice(1)) {
+    const value = metrics.counters[key];
+    if (!Number.isInteger(value) || value < 0) return undefined;
+    counts[key] = value;
+  }
+  return counts;
+}
+
+/** One instrumented run: an ESM load hook plus a preload counts module loads, sync fs APIs and child-process API calls. */
+function runInstrumented(command, timeoutMs) {
+  const scratch = freshScratch();
+  try {
+    const args = [
+      "--require",
+      INSTRUMENT,
+      "--experimental-loader",
+      LOAD_HOOK,
+      BIN,
+      ...command.args,
+    ];
+    const { result } = spawnTimed(process.execPath, args, scratch, timeoutMs, {
+      captureMetrics: true,
+    });
+    if (failed(result)) return { ok: false, reason: describeFailure(result) };
+    const metrics = parseInstrumentOutput(result);
+    if (metrics === undefined)
+      return { ok: false, reason: "instrumentation wrote no complete metric record" };
+    return { ok: true, metrics };
   } finally {
     rmSync(scratch.root, { recursive: true, force: true });
   }
@@ -155,8 +222,9 @@ export async function measure(options = {}) {
     trace_process: `strace -f -c -e trace=${TRACE.process}`,
   };
   const notes = [
-    `Each command runs as \`node ${BIN_RELATIVE} <args>\` with no Node flags and no NODE_OPTIONS, so the bin keeps its fast path. Every run gets a fresh HOME, TMPDIR, XDG dirs and cwd, and an environment built from scratch: PATH from this process, LANG=C.UTF-8, CI=1, NO_COLOR=1, and the telemetry, update-check, model-list and TrajectDB opt-outs.`,
-    "<cmd>.wall_ms_* and <cmd>.exit_status are info: each wall time is one spawnSync of the bin from this process, without strace, process creation included.",
+    `Each plain command run is \`node ${BIN_RELATIVE} <args>\` with no Node flags and no NODE_OPTIONS, so the bin keeps its fast path. Every run gets a fresh HOME, TMPDIR, XDG dirs and cwd, and an environment built from scratch: PATH from this process, LANG=C.UTF-8, CI=1, NO_COLOR=1, and the telemetry, update-check, model-list and TrajectDB opt-outs.`,
+    "<cmd>.wall_ms_* and <cmd>.exit_status are info: each wall time is one spawnSync of the uninstrumented bin from this process, without strace, process creation included.",
+    "<cmd>.moduleLoads and <cmd>.readFileSync/statSync/lstatSync/realpathSync/childProcesses are deterministic counters from a separate instrumented launch. The ESM load hook counts unique file modules; the preload wraps the named synchronous fs and child-process APIs. Instrumentation is not used for wall time.",
     "<cmd>.file_syscalls sums every row of the %file summary (row sums; the printed total line is only a cross-check). fstat on a descriptor is not a %file call, so stat_family holds the stat-family calls strace lists under %file.",
     "<cmd>.clone_family counts clone/clone3/fork/vfork from the %process summary and includes Node's own thread starts, so it is not a child-process count. <cmd>.child_programs is successful execve/execveat calls minus the initial exec of node.",
     "<cmd>.stdout_bytes (info, not a counter: it moves with the version string) is the byte length of the command's stdout, the same on every plain run.",
@@ -197,6 +265,34 @@ export async function measure(options = {}) {
       );
     }
     usable.push(command);
+  }
+
+  for (const command of usable) {
+    const label = `omega ${command.args.join(" ")}`;
+    const observations = [];
+    let failure;
+    for (let index = 0; index < runs; index += 1) {
+      const instrumented = runInstrumented(command, timeoutMs);
+      if (!instrumented.ok) {
+        failure = instrumented.reason;
+        break;
+      }
+      observations.push(instrumented.metrics);
+    }
+    if (failure !== undefined) {
+      notes.push(`${label} instrumentation: ${failure}; module and sync-call counters omitted.`);
+      continue;
+    }
+    for (const key of INSTRUMENT_COUNTERS) {
+      const values = observations.map((observation) => observation[key]);
+      const summary = summarize(values);
+      counters[`${command.id}.${key}`] = summary.median;
+      if (summary.min !== summary.max) {
+        notes.push(
+          `${label} instrumentation ${key} varied across runs (${summary.min}, ${summary.max}); counter is the median.`,
+        );
+      }
+    }
   }
 
   const strace = detectStrace(platform);
