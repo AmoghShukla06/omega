@@ -13,7 +13,6 @@ import {
   FLUSH_LOCK_STALE_MS,
   loadTelemetryQueue,
   releaseFlushLock,
-  removeFromTelemetryQueue,
   resetTelemetryClientForTests,
   runTelemetryFlushChild,
   setTelemetryEnabled,
@@ -26,6 +25,7 @@ import {
   type QueuedTelemetryEvent,
   type SpawnDetachedFlushOptions,
 } from "./index.js";
+import { removeFromTelemetryQueue } from "./queue.js";
 
 const cleanupDirs: string[] = [];
 
