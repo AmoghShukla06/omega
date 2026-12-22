@@ -382,13 +382,15 @@ OMEGA_LIVE_MATRIX=1 ${vendor.needs.map((name) => `${name.split(" or ")[0]}=<valu
 
 <!-- /fields -->
 
+\`firstByteTimeoutMs\` limits the wait for the first streamed answer byte and \`streamIdleTimeoutMs\` the silence between streamed answer bytes, both in milliseconds. A local endpoint defaults each to 300 seconds; set them lower to give up on a stalled model sooner, or higher for a slow local model.
+
 \`CreateProviderFromModelOptions.openRouter\` is unset by default and configures provider selection and native model fallbacks only for direct \`openrouter:\` calls; leave it unset here, because this vendor ignores it rather than validating or applying it.
 
 \`CreateProviderFromModelOptions.reasoningEffort\` sets a default effort on \`openai:\` and supported built-in Chat Completions prefixes. \`CreateProviderFromModelOptions.reasoningModel\` marks an \`openai:\` model as a reasoning model even without an effort setting. Neither option configures this vendor. To request an effort from a model that supports it, set \`reasoningEffort\` on the agent or \`modelSettings.reasoningEffort\` on the run. If provider creation throws \`TypeError\` for either option, omit it for this vendor; a supplied effort must be a non-empty string and a supplied model flag must be a boolean.
 
 <details><summary>Source</summary>
 
-\`packages/core/src/models.ts:6886-6903\`, \`packages/core/src/models.ts:7093-7095\`, \`packages/core/src/models.ts:7124-7136\`.
+\`packages/core/src/models.ts:7005-7022\`, \`packages/core/src/models.ts:7216-7218\`, \`packages/core/src/models.ts:7247-7259\`.
 
 </details>
 
@@ -406,7 +408,7 @@ ${customization}
 
 <details><summary>Source</summary>
 
-${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:3915-3923\`, \`packages/core/src/models.ts:4420-4440\`, \`packages/core/src/models.ts:4482\`, \`packages/core/src/models.ts:6828-6849\`, \`packages/core/src/models.ts:7031-7079\`, \`packages/core/src/models.ts:9839-9844\`, \`packages/core/src/models.ts:9969-9991\`. Responses-only option refusal: \`packages/core/src/models.ts:6939-6959\`, \`packages/core/src/models.ts:6973-6975\`, \`packages/core/src/models.ts:7028-7030\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6828-6849\`, \`packages/core/src/models.ts:7031-7079\`, \`packages/core/src/models.ts:9845-9849\`, \`packages/core/src/models.ts:9969-9991\`. Responses-only option refusal: \`packages/core/src/models.ts:6939-6959\`, \`packages/core/src/models.ts:6973-6975\`, \`packages/core/src/models.ts:7028-7030\`.`}
+${vendor.protocol === "anthropic" ? `\`providerDefaults\` and ${vendor.name} Anthropic Messages route construction: \`packages/core/src/models.ts:4033-4041\`, \`packages/core/src/models.ts:4538-4558\`, \`packages/core/src/models.ts:4600\`, \`packages/core/src/models.ts:6947-6968\`, \`packages/core/src/models.ts:7154-7202\`, \`packages/core/src/models.ts:9996-10001\`, \`packages/core/src/models.ts:10126-10148\`. Responses-only option refusal: \`packages/core/src/models.ts:7058-7078\`, \`packages/core/src/models.ts:7092-7094\`, \`packages/core/src/models.ts:7147-7149\`.` : `\`providerDefaults\` and catalog route construction: \`packages/core/src/models.ts:6947-6968\`, \`packages/core/src/models.ts:7154-7202\`, \`packages/core/src/models.ts:10002-10006\`, \`packages/core/src/models.ts:10126-10148\`. Responses-only option refusal: \`packages/core/src/models.ts:7058-7078\`, \`packages/core/src/models.ts:7092-7094\`, \`packages/core/src/models.ts:7147-7149\`.`}
 
 </details>
 
