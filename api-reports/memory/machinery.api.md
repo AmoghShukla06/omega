@@ -3231,6 +3231,7 @@ export interface MediaVaultCascadeEraseResult {
     readonly erasedArtifactRefs: readonly string[];
     // (undocumented)
     readonly retainedArtifactRefs: readonly string[];
+    readonly unerasedArtifactRefs?: readonly string[];
 }
 
 // @public
@@ -5902,7 +5903,6 @@ export interface MultimodalEmbeddingInput {
 
 // @public
 export interface MultimodalErasureReceipt {
-    // (undocumented)
     readonly allVerified: boolean;
     // (undocumented)
     readonly deletionReceipts: readonly MemoryDeletionReceipt[];

@@ -121,7 +121,7 @@ Run one copy per token. When Telegram refuses a second poller, the bot silently 
 kill -TERM <pid of omega gateway>
 ```
 
-`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0, so the supervisor sees a clean stop. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
+`SIGTERM`, or Ctrl-C, stops polling, prints `omega gateway — stopped.` and exits 0. Allow 10 seconds: the running turn gets 5, and Telegram resends unanswered messages. The next start in the same directory resumes each conversation from `.omega/`; your DM is the session `gateway-telegram-<your id>`. `--new-session` starts fresh conversations for one run. With one allowed id, `--session <id>` uses another saved session.
 <!-- /steps -->
 
 <details><summary>Source</summary>
@@ -161,10 +161,10 @@ The scripted model reports how many of your messages it was shown. After the res
 
 ## What the bot does with each message
 
-- **Only allowed users are answered.** Any other user id does not reach the agent. The console prints `ignored a message from non-allowlisted user <id>`.
+- **Only allowed users are answered.** Other ids never reach the agent. The console prints `ignored a message from non-allowlisted user <id>`.
 - **One conversation per sender.** DMs and group members get separate conversations. Turns are serial; no reply after 10 minutes abandons one (`--turn-timeout <seconds>`). A sender may have 4 requests; the next gets a fixed line.
 Cold runners expire after 30 minutes; at most 64 stay resident. Set session-brain limits to 0 to disable either.
-- **No approvals.** A DM cannot answer an approval prompt, so every tool call that needs approval is denied. Tools that need none run.
+- **No approvals.** A DM cannot answer an approval prompt, so tool calls that need approval are denied. The rest run.
 - **No repeats.** The same Telegram message delivered twice is answered once. The bot remembers the last 4,096 message ids.
 - **Failure details are withheld.** When a turn fails, the chat gets only a fixed headline, such as `Message failed.`. The bot's terminal shows that headline, any fix hint and `Details withheld.`, not the provider's error or your endpoint's URL. It keeps polling.
 

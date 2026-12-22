@@ -7,7 +7,7 @@ import { describeRecording, loadRecording, replayFetch, runSmoke } from "./smoke
 
 export async function main(): Promise<string[]> {
   const recording = loadRecording(new URL("./fixtures/vertex-ai.json", import.meta.url));
-  const replay = replayFetch(recording);
+  const replay = replayFetch(recording, (url) => url.replace("/projects/%3Cproject%3E/", "/projects/<project>/"));
   const provider = createVertexGeminiProvider({
     tokenSource: async () => "replayed-token",
     project: "<project>", // the recording hides the project id

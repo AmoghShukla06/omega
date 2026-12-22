@@ -99,7 +99,7 @@ export interface TrustPromptProps extends WithTheme {
 /** What the card hands back: a decision (saved only when `remember`), or nothing decided (Esc, Ctrl-C). */
 export type TrustPromptChoice =
   | { readonly kind: "later" }
-  | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision; readonly remember: boolean };
+  | { readonly kind: "decide"; readonly decision: DirectoryTrustDecision; readonly remember: boolean; /** The models.json providers a `trusted` answer covers. */ readonly providers?: readonly ProjectProviderEntry[] };
 
 /**
  * The two decision rows in menu order. Preview is deliberately not a row: `p` opens it without competing with the
@@ -291,7 +291,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   useEffect(() => () => onKeyState?.("ready"), [onKeyState]); // off screen (answered, or a tool approval took its place): the next card starts fresh, so the footer must too
   const decide = (choice: TrustPromptChoice): void => {
     decisionPending.current = true;
-    onDecide(choice);
+    const providers = choice.kind === "decide" && choice.decision === "trusted" && inventory !== undefined ? trustCardShownProviders(inventory, width, compact, maxInventoryRows) : []; onDecide(providers.length > 0 ? { ...choice, providers } as TrustPromptChoice : choice);
   };
   const markStray = (): void => {
     strayRef.current = true;
@@ -507,7 +507,18 @@ export function trustCardInventoryLines(inventory: DirectoryTrustInventory, widt
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { directoryTrustInventoryLines, type DirectoryTrustInventory } from "../../directory-trust-inventory.js";
+import { directoryTrustInventoryLines, printableText, type DirectoryTrustInventory } from "../../directory-trust-inventory.js";
+import { projectProviderLine, type ProjectProviderEntry } from "../../../connect/project-provider-boundary.js";
+
+/**
+ * The folder's models.json providers whose whole line (address and variables) is on the card. A `trusted` answer
+ * confirms only these: one cut at a narrow width or left out for want of rows was not asked about.
+ */
+export function trustCardShownProviders(inventory: DirectoryTrustInventory, width: number | undefined, compact: boolean, maxRows?: number): readonly ProjectProviderEntry[] {
+  const packed = (text: string): string => text.replace(/\s/gu, "");
+  const shown = packed(trustCardInventoryLines(inventory, width, compact, maxRows).join(""));
+  return (inventory.providers ?? []).filter((entry) => shown.includes(packed(printableText(projectProviderLine(entry)))));
+}
 
 /**
  * What each key does on the card, for the highlighted row: Enter does what the row says, and one arrow key then Enter

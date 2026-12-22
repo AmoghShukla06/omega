@@ -136,6 +136,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
     throw new Error("createBedrockEmbedder: pass either credentials or an apiKey, not both.");
   }
   const model = (options.model ?? BEDROCK_EMBEDDING_DEFAULT_MODEL).trim();
+  const modelSegment = pathSegment(model, "createBedrockEmbedder: model");
   const known = bedrockEmbeddingDimensions(model);
   if (options.dimensions === undefined && known === undefined) {
     throw new RangeError(`createBedrockEmbedder: the vector length of "${model}" is not known; set dimensions to the length it returns.`);
@@ -237,7 +238,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
   async function request(texts: readonly string[], kind: MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<number[][]> {
     const at = await region();
     const base = (options.endpoint ?? `https://bedrock-runtime.${at}.amazonaws.com${at.startsWith("cn-") ? ".cn" : ""}`).replace(/\/+$/, "");
-    const url = `${base}/model/${encodeURIComponent(model)}/invoke`;
+    const url = `${base}/model/${modelSegment}/invoke`;
     const signer = await auth();
     if (cohere) return embedCohere(texts, kind, url, at, signer, call);
     // In a run, let each in-flight completion record before an ordinary failure settles the chunk.
@@ -257,6 +258,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
+import { pathSegment } from "./path-segment.js";
 
 /** A fast provider failure must not hide a later refusal from another Titan invocation in the chunk. */
 function collectBedrockEmbeddings(requests: readonly Promise<number[]>[], call: EmbedCallOptions | undefined): Promise<number[][]> {

@@ -18,11 +18,21 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fakeKuzu,
+  faissRecord,
+  media,
+  mediaTenant,
+  openFaiss,
+  PINNED_STORES,
+  treeOf,
+} from "./pinned-stores.test-support.js";
 
 const seam = vi.hoisted(() => ({
   /** The two directories to exchange inside the next matching two-name call; undefined: no exchange. */
@@ -118,6 +128,7 @@ vi.mock("node:fs", async (importOriginal) => {
     renameSync: twoNames(real.renameSync as (from: string, to: string) => void),
     linkSync: twoNames(real.linkSync as (from: string, to: string) => void),
     openSync: guard("open", real.openSync),
+    readFileSync: guard("readFile", real.readFileSync as never),
     copyFileSync: guard("copyFile", real.copyFileSync),
     statSync: guard("stat", ((file: string, ...rest: never[]) =>
       real.statSync(
@@ -174,6 +185,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     rename: async (from: string, to: string) => fs.renameSync(from, to),
     link: async (from: string, to: string) => fs.linkSync(from, to),
     open: guard("open", real.open as never),
+    readFile: guard("readFile", real.readFile as never),
     stat: guard("stat", real.stat as never),
     lstat: guard("lstat", real.lstat as never),
     readdir: guard("scandir", real.readdir as never),
@@ -754,5 +766,163 @@ describe.skipIf(process.platform !== "linux")("without a usable /proc/self/fd", 
         reset();
       }
     });
+  }
+});
+
+describe.skipIf(process.platform !== "linux")(
+  "the stores that keep a file outside a record store's root",
+  () => {
+    for (const store of PINNED_STORES) {
+      for (const back of [true, false])
+        it(`${store.name}: a save does not replace Bo's file (${back ? "put back" : "left exchanged"})`, async () => {
+          await (await store.open(bo)).write("same"); // the same name in both directories, also where the content gives the name
+          const own = await store.open(ana);
+          await own.write("same");
+          await own.write("ana-1");
+          const bos = treeOf(bo);
+          const at = whereabouts();
+          seam.exchange = { a: ana, b: bo, back, match: (to) => store.isData(path.basename(to)) };
+          const outcome = await own.write("same").then(
+            () => "saved",
+            () => "refused",
+          );
+          seam.exchange = undefined;
+          expect(seam.hits).toBe(1);
+          expect(treeOf(at().bo)).toEqual(bos);
+          expect(outcome).toBe(back ? "saved" : "refused");
+          expect(Object.keys(treeOf(at().ana)).filter((name) => /\.tmp$/.test(name))).toEqual([]);
+          if (!back) exchangeNow();
+          expect(await own.read()).toContain("ana-1");
+        });
+
+      it(`${store.name}: a read does not return Bo's data`, async () => {
+        await (await store.open(bo)).write("bo-1");
+        const own = await store.open(ana);
+        await own.write("ana-1");
+        seam.around = {
+          a: ana,
+          b: bo,
+          back: true,
+          match: (call, name) => (call === "open" || call === "readFile") && store.isData(name),
+        };
+        const answer = await own.read().catch(() => "refused");
+        seam.around = undefined;
+        expect(seam.hits).toBe(1);
+        expect(answer).not.toContain("bo-1");
+      });
+    }
+
+    it("media vault: an erase does not overwrite or remove Bo's copy of the same image", async () => {
+      const { FileSystemMediaVault } = await import("./multimodal/vault.js");
+      const tenant = mediaTenant("acme");
+      for (const [call, kind] of [
+        ["open", ".blob"],
+        ["unlink", ".blob"],
+        ["open", ".meta.json"],
+        ["unlink", ".meta.json"],
+      ] as const) {
+        await new FileSystemMediaVault(bo).put({ tenant, bytes: media("same") });
+        const vault = new FileSystemMediaVault(ana);
+        const { artifactRef } = await vault.put({ tenant, bytes: media("same") });
+        const bos = treeOf(bo);
+        seam.hits = 0;
+        seam.around = {
+          a: ana,
+          b: bo,
+          back: true,
+          match: (made, name) => made === call && name.endsWith(kind),
+        };
+        expect(await vault.eraseArtifact(artifactRef, tenant)).toBe(true);
+        seam.around = undefined;
+        expect(seam.hits, `${call} ${kind}`).toBe(1);
+        expect(treeOf(bo), `${call} ${kind}`).toEqual(bos);
+        expect(treeOf(ana), `${call} ${kind}`).toEqual({});
+      }
+    });
+
+    it("FAISS sidecar: a damaged file is moved aside in its own directory", async () => {
+      await (await openFaiss(bo)).put(faissRecord("bo-1"));
+      const own = await openFaiss(ana);
+      writeFileSync(path.join(ana, "faiss.json"), "damaged {");
+      const bos = files(bo);
+      exchangeInside(/\.corrupt-/, true);
+      await expect(own.list()).rejects.toMatchObject({ name: "FaissSidecarCorruptError" });
+      seam.exchange = undefined;
+      expect(seam.hits).toBe(1);
+      expect(files(bo)).toEqual(bos);
+      expect(Object.values(files(ana))).toEqual(["damaged {"]);
+    });
+
+    it("embedded graph database: the rebuilt database replaces the store's own file only", async () => {
+      const { KuzuLocalMemoryStore } = await import("./backends/memory-kuzu-local.js");
+      const open = (directory: string) =>
+        KuzuLocalMemoryStore.open(path.join(directory, "graph.db"), {
+          loadModule: fakeKuzu().loadModule,
+          embedder: null,
+        });
+      await (await open(bo)).put(faissRecord("bo-1"));
+      const own = await open(ana);
+      const first = await own.put(faissRecord("ana-1"));
+      await own.put(faissRecord("ana-2"));
+      const bos = files(bo);
+      exchangeInside("graph.db", true);
+      await own.delete(first.id);
+      seam.exchange = undefined;
+      expect(seam.hits).toBe(1);
+      expect(files(bo)).toEqual(bos);
+      expect((await own.list()).map((each) => each.content)).toEqual(["ana-2"]);
+      expect(Object.keys(files(ana))).toEqual(["graph.db"]);
+    });
+
+    it("document store: a save takes and releases the turn in its own directory, and leaves Bo's turn alone", async () => {
+      const { memory } = loaded;
+      const store = new memory.FileMemoryStore(path.join(ana, "memory.json"), {
+        embedder: null,
+        selector: null,
+        encryption: false,
+        readLog: false,
+        lockTimeoutMs: 250,
+      } as never);
+      await store.put({ ...record, content: "Ana's first entry" });
+      const turn = "memory.json.selection-dispatch.lock";
+      symlinkSync("another process", path.join(bo, turn));
+      const at = whereabouts();
+      exchangeInside("memory.json", false);
+      await store.put({ ...record, content: "Ana's second entry" }).catch(() => undefined);
+      seam.exchange = undefined;
+      expect(seam.hits).toBe(1);
+      expect(readdirSync(at().bo)).toEqual([turn]);
+      expect(readdirSync(at().ana)).not.toContain(turn);
+    });
+  },
+);
+
+describe.skipIf(process.platform !== "linux")("those stores without a usable /proc/self/fd", () => {
+  for (const store of PINNED_STORES) {
+    it(`${store.name}: saves and reads work, and another directory at the path is refused`, async () => {
+      seam.procOff = true;
+      const own = await store.open(ana);
+      await own.write("ana-1");
+      await own.write("ana-2");
+      expect(await own.read()).toContain("ana-1");
+      await (await store.open(bo)).write("bo-1");
+      const bos = treeOf(bo);
+      exchangeNow();
+      const refused = { code: "MEM_STORE_FILE_REFUSED" };
+      await expect(own.write("ana-3")).rejects.toMatchObject(refused);
+      await expect(own.read()).rejects.toMatchObject(refused);
+      expect(treeOf(ana)).toEqual(bos);
+    });
+
+    for (const back of [true, false])
+      it(`${store.name}: a save that landed in the other directory is not reported as saved (${back ? "put back" : "left exchanged"})`, async () => {
+        seam.procOff = true;
+        const own = await store.open(ana);
+        await own.write("same");
+        seam.exchange = { a: ana, b: bo, back, match: (to) => store.isData(path.basename(to)) };
+        await expect(own.write("same")).rejects.toThrow();
+        seam.exchange = undefined;
+        expect(seam.hits).toBe(1);
+      });
   }
 });

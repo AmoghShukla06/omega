@@ -22,6 +22,7 @@ import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
+import { pathSegment } from "../path-segment.js";
 
 const REALTIME_DEFAULT_TIMEOUT_MS = 10_000;
 const REALTIME_MIN_TIMEOUT_MS = 100;
@@ -619,7 +620,7 @@ async function buildChatRealtimeLiveStatus(input: {
         ? await withRealtimeTimeout(
           getServerJson(
             input.serverUrl,
-            `/realtime/sessions/${encodeURIComponent(input.requestedSessionId)}`,
+            `/realtime/sessions/${pathSegment(input.requestedSessionId)}`,
             auth,
             timedFetch
           ),

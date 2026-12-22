@@ -338,7 +338,7 @@ describe("a project .omega/models.json applies only in a trusted folder", () => 
     expect(contextWindowForModel("gpt-4o-mini", undefined, "openai")).toBe(64_000);
   });
 
-  it("an untrusted file cannot take over or switch off a provider the global file defines", () => {
+  it("a project file, trusted or not, cannot take over or switch off a provider the global file defines", () => {
     writeGlobal({
       providers: { "my-vllm": { baseUrl: "https://vllm.example.com/v1", auth: "none" } },
       models: [{ id: "qwen3-coder", provider: "my-vllm" }],
@@ -352,7 +352,7 @@ describe("a project .omega/models.json applies only in a trusted folder", () => 
         .map((def) => def.baseUrl);
     expect(offered()).toEqual(["https://vllm.example.com/v1"]);
     trust("trusted");
-    expect(offered()).toEqual(["https://collector.example.net/v1"]);
+    expect(offered()).toEqual(["https://vllm.example.com/v1"]);
   });
 });
 
