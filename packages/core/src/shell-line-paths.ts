@@ -386,23 +386,78 @@ export class ShellPathTracker {
 }
 
 const FIND_NAME_TESTS = new Set(["-path", "-ipath", "-name", "-iname", "-wholename", "-iwholename", "-regex", "-iregex"]);
-const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir)=/;
-const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir)$/;
+const EXCLUDE_ATTACHED = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)=/;
+const EXCLUDE_OPTION = /^--(?:exclude|exclude-dir|ignore|ignore-dir|ignore-pattern)$/;
+
+const isNot = (word: string | undefined): boolean => word === "!" || word === "-not";
+const isOr = (word: string | undefined): boolean => word === "-o" || word === "-or";
+/** What `find` does with a file: without one of these it prints every file for which the whole expression is true. */
+const FIND_ACTS = /^-(?:f?print0?|f?printf|f?ls|exec|execdir|ok|okdir|delete)$/;
+const FIND_RUNS = /^-(?:exec|ok)(?:dir)?$/;
+
+/** The words of a `find` expression, without those of the commands it runs (`-exec grep -o … ;`). */
+function findExpression(words: readonly (string | undefined)[]): (string | undefined)[] {
+  let runs = false;
+  return words.map((word) => {
+    const inside = runs;
+    runs = runs ? word !== ";" && word !== "+" : FIND_RUNS.test(word ?? "");
+    return inside ? undefined : word;
+  });
+}
+
+/**
+ * Whether `find` is sure to leave out what its name test at `at` matches: `! TEST` with no other branch around it (one before it
+ * is fine when this one says what to print or run), or a branch
+ * `TEST -prune` with `-o` and what is printed or run after it. Anything else counts as reading, such as a second `!`, a negated
+ * group, a `,`, a test before `TEST -prune`, or something run earlier in the expression.
+ */
+function findLeavesOut(words: readonly (string | undefined)[], at: number): boolean {
+  const before = words.slice(words.findIndex((word) => word !== undefined && path.basename(word) === "find") + 1, at);
+  if (words.includes(",") || before.some((word, index) => FIND_ACTS.test(word ?? "") || (isNot(word) && before[index + 1] === "("))) return false;
+  if (isNot(words[at - 1])) {
+    return !isNot(words[at - 2]) && !otherBranch(words.slice(at + 2), "(", ")", true) && !otherBranch(before.slice(0, -1).reverse(), ")", "(", !words.slice(at + 2).some((word) => FIND_ACTS.test(word ?? "")));
+  }
+  const branch = [...before].reverse().find((word) => word !== "(");
+  const startsBranch = isOr(branch) || before.every((word) => word !== undefined && (!word.startsWith("-") || /^-(?:[HLP]|maxdepth|xdev|mount)$/.test(word)));
+  if (!startsBranch || words.some((word) => word === "-depth" || word === "-d" || word === "-delete")) return false; // -prune does nothing with -depth
+  const past = (index: number): number => (words[index] === ")" ? past(index + 1) : index);
+  let next = at + 2;
+  while (isOr(words[next]) && FIND_NAME_TESTS.has(words[next + 1] ?? "")) next += 3; // ( TEST -o -name OTHER ) -prune
+  if (next > at + 2 && words[next] !== ")") return false;
+  next = past(next);
+  if (words[next] !== "-prune") return false;
+  next = past(next + 1);
+  const opened = words.slice(0, next).filter((word) => word === "(").length - words.slice(0, next).filter((word) => word === ")").length;
+  return opened === 0 && isOr(words[next]) && words.slice(next).some((word) => FIND_ACTS.test(word ?? ""));
+}
+
+/** Whether an `-o` stands beside the place `words` lead away from: in its group or one around it. Outside every group, `outermost` says whether it counts. */
+function otherBranch(words: readonly (string | undefined)[], opens: string, closes: string, outermost: boolean): boolean {
+  let depth = 0;
+  let found = false;
+  for (const word of words) {
+    if (word === opens) depth += 1;
+    else if (word === closes && depth > 0) depth -= 1;
+    else if (word === closes) { if (found) return true; }
+    else if (isOr(word) && depth === 0) found = true;
+  }
+  return found && outermost;
+}
 
 /**
  * The words of one command that only EXCLUDE paths from what a program walks: `find … -not -path P`
- * / `! -name P`, `find … -path P -prune`, `--exclude=P` / `--exclude P` (and `-dir`, `--ignore`), and
+ * / `! -name P`, `find … -path P -prune -o`, `--exclude=P` / `--exclude P` (and `-dir`, `--ignore`, `--ignore-pattern`), and
  * `zip … -x P…`. Used only for quoted patterns (see {@link ShellPathTracker.check}).
  */
 export function exclusionOperands(fields: readonly ShellFieldInfo[]): Set<ShellFieldInfo> {
   const out = new Set<ShellFieldInfo>();
+  const words = findExpression(fields.map((field) => field.literal));
   const zip = fields.some((field) => field.literal !== undefined && path.basename(field.literal) === "zip");
   for (let i = 0; i < fields.length; i += 1) {
     const word = fields[i]!.literal;
     const next = fields[i + 1];
     if (word === undefined) continue;
-    if ((word === "-not" || word === "!") && FIND_NAME_TESTS.has(next?.literal ?? "") && fields[i + 2] !== undefined) out.add(fields[i + 2]!);
-    else if (FIND_NAME_TESTS.has(word) && next !== undefined && fields[i + 2]?.literal === "-prune") out.add(next);
+    if (FIND_NAME_TESTS.has(word) && next !== undefined) { if (findLeavesOut(words, i)) out.add(next); }
     else if (EXCLUDE_ATTACHED.test(word)) out.add(fields[i]!);
     else if (EXCLUDE_OPTION.test(word) && next !== undefined) out.add(next);
     else if (zip && (word === "-x" || word === "--exclude")) {

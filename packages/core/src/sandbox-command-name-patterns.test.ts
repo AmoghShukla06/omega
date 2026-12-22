@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -43,6 +44,10 @@ describe("a protected name that a quoted pattern reaches", () => {
     ["find . -path '*/.env.local' -exec cat {} +", ".env.local"],
     ["find . -path '*/.ssh/*'", ".ssh"],
     ["find . -path '*/.git/config' -exec cat {} +", ".git"],
+    ["find . -type d -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
+    ["find . -depth -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
+    ["find . -mindepth 2 -name '.env*' -prune -o -type f -exec cat {} +", ".env"],
+    ["find . -type f -exec cat {} + -o ! -name '.env*' -print", ".env"],
     ["rg --hidden KEY -g '.env.p*' .", ".env.pr"],
     ["rg --hidden KEY -g '**/secrets/*' .", "secrets"],
     ["rg --hidden KEY -g 'secrets*' .", "secrets"],
@@ -58,6 +63,19 @@ describe("a protected name that a quoted pattern reaches", () => {
     ["git grep KEY -- 'pkg/*/.env.local'", "pkg/.env.local"],
     ["git log -p -- 'pkg/*/.env'", "pkg/.env"],
     ["git grep KEY -- ':(glob)**/.env.l*'", ".env.local"],
+    ["find . -name '.env*' -prune -exec cat {} +", ".env"],
+    ["find . -name '.env*' -prune -o -print , -exec cat {} +", ".env"],
+    ["find . ! -name '.env*' -o -type f -exec cat {} +", ".env"],
+    ["find . ! -name '.env*' -prune -o -exec cat {} +", ".env"],
+    ["find . '(' ! -name '.env*' -o -type f ')' -exec cat {} +", ".env"],
+    ["find . '(' -type f -o ! -name '.env*' ')' -exec cat {} +", ".env"],
+    ["find . '(' -name '.env*' -prune -o -type f ')' -exec cat {} +", ".env"],
+    ["find . -name '.env*' -prune -o -name '*.js' | xargs cat", ".env"],
+    ["find . -name '.env*' -o -name dist -prune -o -exec cat {} +", ".env"],
+    ["find . -type f -o ! -name '.env*' | xargs cat", ".env"],
+    ["find . -type f -o -not -name '.env*'", ".env"],
+    ["find . ! -not -name '.env*' -exec cat {} +", ".env"],
+    ["find . ! '(' ! -name '.env*' ')' -exec cat {} +", ".env"],
   ])("is refused: %s", async (text, matched) => {
     expect(await refusal(text)).toContain(`protected path: ${matched}`);
   });
@@ -65,6 +83,14 @@ describe("a protected name that a quoted pattern reaches", () => {
   it.each([
     "find . -not -name '.env*'",
     "find . -name '.env*' -prune -o -name '*.js' -print",
+    "find . '(' -name '.env*' -prune ')' -o -name '*.js' -print",
+    "find . '(' -name dist -o -name '.env*' ')' -prune -o -type f -print",
+    "find . '(' -name '.env*' -o -name dist ')' -prune -o -type f -print",
+    "find . -name dist -prune -o ! -name '.env*' -print",
+    "find . ! -name '.env*' -exec grep -o text {} +",
+    "find . ! -name '.env*' '(' -name '*.ts' -o -name '*.js' ')'",
+    "find . '(' ! -name '.env*' ')' '(' -name '*.ts' -o -name '*.js' ')'",
+    "eslint . --ignore-pattern '.env*'",
     "grep -rn KEY . --exclude='.env*'",
     "grep -rn KEY . --exclude='.env.*' --include='*.js'",
     "rg KEY -g '!.env*'",
@@ -154,6 +180,50 @@ describe("generated", () => {
     expect(missed).toEqual([]);
     expect(checked).toBeGreaterThan(900);
   }, 120_000);
+
+  it.skipIf(process.platform === "win32")("no find expression that prints a protected file counts as leaving it out", async () => {
+    const test = () => pick(["-name '.env*'", "! -name '.env*'", "-not -name '.env*'", "-type f", "-type d", "-name pkg", "-name '*.js'", "! -type d"]);
+    const branch = (depth: number): string =>
+      Array.from({ length: 1 + Math.floor(next() * 3) }, () => {
+        const group = depth < 2 && next() < 0.3 ? `${pick(["", "", "! "])}'(' ${expression(depth + 1)} ')'` : test();
+        return `${group}${next() < 0.25 ? " -prune" : ""}`;
+      }).join(" ");
+    const expression = (depth: number): string => Array.from({ length: 1 + Math.floor(next() * 2.5) }, () => branch(depth)).join(" -o ");
+    const missed: string[] = [];
+    let printed = 0;
+    let negatedLast = 0; // `A -o ! -name P` with nothing said to print
+    let ran = 0;
+    for (let round = 0; round < 900; round += 1) {
+      const text = `find . ${pick(["", "", "", "-depth ", "-maxdepth 3 "])}${next() < 0.5 ? expression(0) : `${test()} -o ${test()}`} ${pick(["-exec cat {} +", "-exec cat {} +", "-print | xargs cat", "| xargs cat"])}`;
+      if (!text.includes("'.env*'")) continue;
+      if (/ -o (?:!|-not) -name '\.env\*' \|/.test(text)) negatedLast += 1;
+      const verdict = await outcome(text);
+      if (verdict === "runs") ran += 1;
+      const { stdout } = spawnSync("bash", ["-c", `${text} 2>/dev/null`], { cwd: root, encoding: "utf8", timeout: 20_000 });
+      if (!stdout.includes("marker of a protected file")) continue;
+      printed += 1;
+      if (verdict === "runs") missed.push(text);
+    }
+    expect(missed).toEqual([]);
+    expect(negatedLast).toBeGreaterThan(5);
+    expect(printed).toBeGreaterThan(50);
+    expect(ran).toBeGreaterThan(30);
+  }, 240_000);
+});
+
+it("a pattern longer than any path is asked about, and code or data of that length is not", async () => {
+  expect(await outcome(`rg KEY -g '{${"a,".repeat(3_000)}.env}'`)).toBe("asked");
+  expect(await outcome(`curl -d '${JSON.stringify(Array.from({ length: 1_000 }, (_, id) => ({ id })))}' localhost`)).toBe("runs");
+});
+
+it("a pattern reaches a folder protected by its path only when it is there", async () => {
+  const empty = mkdtempSync(path.join(tmpdir(), "omega-name-patterns-"));
+  const other = new LocalSandbox({ mode: "local", root: empty, antiLeak: { forbiddenPaths: ["secrets"] } });
+  const check = async () => (await other.inspectCommand({ command: "bash", args: ["-c", "grep -ri 'secret*' ."] })).refusal;
+  expect(await check()).toBeUndefined();
+  mkdirSync(path.join(empty, "secrets"));
+  expect(await check()).toContain("protected path: secrets");
+  rmSync(empty, { recursive: true, force: true });
 });
 
 it("a pattern of many wildcards is checked at once", async () => {
