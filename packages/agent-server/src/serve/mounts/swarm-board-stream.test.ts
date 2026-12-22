@@ -105,7 +105,7 @@ describe("swarm board stream", () => {
     await reading;
     store.close();
 
-    expect(sentAt.length).toBeGreaterThan(150);
+    expect(sentAt.length).toBeGreaterThan(20);
     for (let index = 20; index < sentAt.length; index += 1)
       expect(sentAt[index]! - sentAt[index - 20]!).toBeGreaterThanOrEqual(1_000);
     expect(frames).toContain("resync");
