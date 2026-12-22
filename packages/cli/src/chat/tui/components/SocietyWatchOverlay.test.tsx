@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render } from "ink-testing-library";
 import React from "react";
 import { SocietyWatchOverlay, memberElapsedMs, collapsedLines } from "./SocietyWatchOverlay.js";
@@ -80,6 +80,34 @@ describe("SocietyWatchOverlay", () => {
     // Sweep flow f0016: the header read "0 members · all joined" beside that line.
     expect(out).toContain("0 members · forming");
     expect(out).not.toContain("all joined");
+  });
+
+  it("shows the ledger's members while the board has none, and the board once it has one", () => {
+    const board = new SocietyBoardModel();
+    const ledger = societyWatchFromTree(foldSocietyTree(EVENTS));
+    const overlay = (): React.ReactElement => <SocietyWatchOverlay theme={defaultTuiTheme} board={board} ledger={ledger} onClose={() => {}} />;
+    const { lastFrame, rerender } = render(overlay());
+    expect(lastFrame() ?? "").toContain("member 2/2");
+    expect(lastFrame() ?? "").toContain("write the patch");
+    board.apply(boardEvent(0, "agent.task.delegated", "coder", { objective: "write the patch" }));
+    rerender(overlay());
+    expect(lastFrame() ?? "").toContain("⧉ society board");
+    expect(lastFrame() ?? "").not.toContain("member 2/2");
+  });
+
+  it("says controls are not available on a route that takes none, whatever the member's task id", async () => {
+    const board = new SocietyBoardModel();
+    board.apply(boardEvent(0, "agent.task.delegated", "coder", { objective: "write the patch" }));
+    const verb = vi.fn();
+    const control = { available: () => false, pause: verb, resume: verb, stop: verb, hold: () => false, release: () => false, steer: verb };
+    const { stdin, lastFrame } = render(<SocietyWatchOverlay theme={defaultTuiTheme} board={board} control={control} onClose={() => {}} />);
+    const key = async (value: string): Promise<void> => { stdin.write(value); await new Promise((resolve) => setTimeout(resolve, 20)); };
+    await key("\r");
+    for (const value of ["p", "x", "s", "H"]) {
+      await key(value);
+      expect(lastFrame() ?? "").toContain("controls are not available for this run");
+    }
+    expect(verb).not.toHaveBeenCalled();
   });
 
   it("closes on q", () => {

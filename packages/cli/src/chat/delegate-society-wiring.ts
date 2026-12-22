@@ -89,6 +89,8 @@ export interface DelegateSocietyMemberBinding {
 export interface ChatDelegateSocietyWiring {
   attachMemberBinding(binding: DelegateSocietyMemberBinding | (() => DelegateSocietyMemberBinding | undefined)): void;
   attachSocietyTreeSink(sink: (tree: SocietyTree) => void): void;
+  /** Receives the society's canonical events as they happen (Society Watch's board). */
+  attachSocietyStreamSink(sink: (event: SocietyTreeStreamEvent) => void): void;
   attachMemberToolResultSink(sink: (event: SocietyMemberToolEvent) => void): void;
   /**
    * Attach the live turn's interrupt signal as a LAZY GETTER (the turn's AbortController is recreated
@@ -105,6 +107,7 @@ export interface ChatDelegateSocietyWiring {
   attachTaskTreeHooks(hooks: () => SocietyLaneTreeHooks | undefined): void;
   memberBinding(): DelegateSocietyMemberBinding | undefined;
   societyTreeSink(): ((tree: SocietyTree) => void) | undefined;
+  societyStreamSink(): ((event: SocietyTreeStreamEvent) => void) | undefined;
   memberToolResultSink(): ((event: SocietyMemberToolEvent) => void) | undefined;
   signal(): AbortSignal | undefined;
   taskTreeHooks(): SocietyLaneTreeHooks | undefined;
@@ -113,17 +116,20 @@ export interface ChatDelegateSocietyWiring {
 export function createDelegateSocietyWiring(): ChatDelegateSocietyWiring {
   let binding: DelegateSocietyMemberBinding | (() => DelegateSocietyMemberBinding | undefined) | undefined;
   let treeSink: ((tree: SocietyTree) => void) | undefined;
+  let streamSink: ((event: SocietyTreeStreamEvent) => void) | undefined;
   let toolResultSink: ((event: SocietyMemberToolEvent) => void) | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
   let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next) { treeSink = next; },
+    attachSocietyStreamSink(next) { streamSink = next; },
     attachMemberToolResultSink(next) { toolResultSink = next; },
     attachSignal(next) { signal = next; },
     attachTaskTreeHooks(next) { taskTreeHooks = next; },
     memberBinding: () => (typeof binding === "function" ? binding() : binding),
     societyTreeSink: () => treeSink,
+    societyStreamSink: () => streamSink,
     memberToolResultSink: () => toolResultSink,
     signal: () => signal?.(),
     taskTreeHooks: () => taskTreeHooks?.(),
@@ -331,6 +337,7 @@ export function createCooperativeDelegateSocietyTool(
         ? rawTask.trim().slice(0, 80)
         : "delegated task";
       const bridge = sink !== undefined ? createSocietyEventBridge(rootTitle, sink) : undefined;
+      const streamSink = wiring?.societyStreamSink();
       const toolResultSink = wiring?.memberToolResultSink();
       const binding = wiring?.memberBinding();
       const runner = binding === undefined
@@ -363,7 +370,9 @@ export function createCooperativeDelegateSocietyTool(
       const engineTool = buildEngineTool(options, {
         ...(runner !== undefined ? { workerExecutor: runner } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
-        ...(bridge !== undefined ? { onSocietyEvent: bridge.onTreeStreamEvent } : {}),
+        ...(bridge !== undefined || streamSink !== undefined
+          ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }
+          : {}),
         ...(turnSignal !== undefined ? { signal: turnSignal } : {}),
         ...(laneHooks !== undefined
           ? {

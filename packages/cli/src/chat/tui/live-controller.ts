@@ -146,6 +146,7 @@ import {
   toolRepetitionVisibleReceipt,
 } from "./tool-repetition-guard.js";
 import { createDelegateSocietyWiring } from "../delegate-society-wiring.js";
+import { elasticStreamEvents } from "../../society/elastic-stream-events.js";
 import { delegatedToolCallBudget } from "../delegated-tool-call-budget.js";
 import { createSocietyLaneTree, createSocietyLaneTreeHooks } from "../society-lane-tree.js";
 import {
@@ -6045,6 +6046,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
         const delegateSocietyWiring = createDelegateSocietyWiring();
         delegateSocietyWiring.attachSocietyTreeSink(emitTaskTreeSocietyTree);
+        // Society Watch's board for the societies a model turn starts through a tool (delegate_to_society, run_task_tree).
+        const emitToolSocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
+          if (modelTurnActive && abort?.signal.aborted !== true) h.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
+        };
+        delegateSocietyWiring.attachSocietyStreamSink(emitToolSocietyStreamEvent);
         delegateSocietyWiring.attachMemberToolResultSink((event) => emitSocietyMemberToolResult(h, event));
         // Esc/Ctrl-C on the foreground turn must abort a delegated society run too (all member lanes),
         // not just detach the UI. Gated on modelTurnActive: `abort` outlives its turn, so an idle or
@@ -6075,6 +6081,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Route parity: the routed fan-out records into the SAME lane store the delegate tool uses.
           getSocietyTaskTreeHooks: () => societyLaneTreeHooks,
           onSocietyTree: emitTaskTreeSocietyTree,
+          onSocietyStreamEvent: emitToolSocietyStreamEvent,
           getElasticBrain: () => brain,
           getElasticSessionId: () => currentSessionId(),
           getElasticVerifyNode: () => mentionSandbox !== undefined ? createExecutionVerifier(mentionSandbox, { env: options.io.env ?? process.env }) : undefined,
@@ -9651,6 +9658,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (signal.aborted || !ownsTurn()) return;
               h.onSocietyBoardEvent?.(event as unknown as SocietyBoardEvent);
             };
+            const onElasticStreamEvent = elasticStreamEvents(onSocietyStreamEvent);
             const depthForRun = societyDepth ?? 2;
             // Honest expectation-setting in plain words (no ELASTIC/fork–join/depth-N router-speak):
             // a multi-call wait before the live tree appears must not read as "stuck".
@@ -9817,7 +9825,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(elasticMemberRunner !== undefined ? { memberRunner: elasticMemberRunner } : {}),
                   ...(sessionSpendFn() !== undefined ? { spend: sessionSpendFn()!.society() } : {}),
                   onTreeModel: onSocietyTreeThrottled,
-                  onEvent: onSocietyEvent,
+                  onEvent: (event) => { onElasticStreamEvent(event); onSocietyEvent(event); },
                 }).finally(() => {
                   if (foregroundSocietyEpoch === epoch) foregroundSocietyEpoch = undefined;
                   // The run settled (or threw): a held tree must never land after the settled one below.
@@ -14423,6 +14431,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const withSocietyControl = (act: (control: SocietyTreeControl) => boolean | void): boolean =>
     activeSocietyControl !== undefined && act(activeSocietyControl) !== false;
   const societyControlSurface: TuiSocietyControl = {
+    available: () => activeSocietyControl !== undefined,
     pause: (taskId) => withSocietyControl((control) => control.pause(taskId, "paused from Society Watch")),
     resume: (taskId) => withSocietyControl((control) => control.resume(taskId, "resumed from Society Watch")),
     stop: (taskId) => withSocietyControl((control) => control.stop(taskId, "stopped from Society Watch")),

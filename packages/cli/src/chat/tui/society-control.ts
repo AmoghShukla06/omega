@@ -7,6 +7,8 @@
  * (`delivered`, `not_running`, or `unavailable` when no run can take it).
  */
 export interface TuiSocietyControl {
+  /** Whether a live run takes controls now; absent means it does. */
+  readonly available?: () => boolean;
   readonly pause: (taskId: string) => boolean | void;
   readonly resume: (taskId: string) => boolean | void;
   readonly stop: (taskId: string) => boolean | void;

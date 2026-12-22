@@ -78,7 +78,7 @@ import { SOCIETY_TREE_THROTTLE_MS } from "./society-tree-throttle.js";
 
 /** How often the live society board's stall watchdog is checked while members run. */
 const SOCIETY_WATCHDOG_INTERVAL_MS = 15_000;
-import { SocietyBoardModel, type SocietyBoardEvent } from "@omega/studio-protocol";
+import { type SocietyBoardEvent } from "@omega/studio-protocol"; import { SocietyTurnBoard } from "./society-turn-board.js";
 import { CrewStrip } from "./components/CrewStrip.js";
 import { buildCrewStrip } from "./crew-strip.js";
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -1170,10 +1170,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // it resets when the run clears. Mounted like every overlay.
   const [societyWatchOpen, setSocietyWatchOpen] = useState(false);
   const [societyWatch, setSocietyWatch] = useState<SocietyWatchLedger>(EMPTY_WATCH_LEDGER);
-  // Society Watch v2's board. Events are applied to the CURRENT model at call time (the stream handler is registered
-  // once), a new model starts with a new run id or when a run's tree clears, and re-renders are coalesced behind the
+  // Society Watch v2's board. Events are applied to the CURRENT board at call time (the stream handler is registered
+  // once), a new board starts when the turn's tree clears, and re-renders are coalesced behind the
   // same 120 ms trailing window as the tree throttle, so a 5,000-member swarm does not re-render once per event.
-  const societyBoardRef = useRef<{ model: SocietyBoardModel; runId: string | undefined }>({ model: new SocietyBoardModel(), runId: undefined });
+  const societyBoardRef = useRef(new SocietyTurnBoard());
   const societyBoard = societyBoardRef.current.model;
   const [, bumpSocietyBoard] = useState(0);
   const societyBoardRender = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1186,9 +1186,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   useEffect(() => () => clearTimeout(societyBoardRender.current), []);
   const applySocietyBoardEvent = (event: SocietyBoardEvent): void => {
-    const current = societyBoardRef.current;
-    if (current.runId !== event.runId) societyBoardRef.current = { model: new SocietyBoardModel(), runId: event.runId };
-    societyBoardRef.current.model.apply(event);
+    societyBoardRef.current.apply(event);
     renderSocietyBoard();
   };
   const hadSocietyTree = useRef(false);
@@ -1198,7 +1196,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSocietyWatch(EMPTY_WATCH_LEDGER);
       if (hadSocietyTree.current) {
         hadSocietyTree.current = false;
-        societyBoardRef.current = { model: new SocietyBoardModel(), runId: undefined };
+        societyBoardRef.current = new SocietyTurnBoard();
         bumpSocietyBoard((version) => version + 1);
       }
       setSocietyWatchOpen(false);

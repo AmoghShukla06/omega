@@ -357,10 +357,13 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   const groups = approvalGroups ?? view.approvalGroups;
 
   useInput((ch, key) => {
+    if (key.ctrl && ch === "c") { onClose(); return; } // from the inputs and the stop question too
     const { selected } = selectionRef.current;
     // Control keys act only on a selected member row, never on a member of another team.
     const selectedMember = selected?.kind === "member" ? selected.member : undefined;
     const selectedTaskId = selectedMember === undefined ? undefined : boardTargetOf(selectedMember).taskId;
+    // Only the fixed society takes controls: on the other routes every verb says so.
+    const controlled = control !== undefined && control.available?.() !== false;
     const activeInputMode = inputModeRef.current;
     if (activeInputMode !== undefined) {
       if (key.escape) {
@@ -377,7 +380,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
         const target = steerTargetRef.current;
         if (activeInputMode === "filter") setFilter(text);
         else if (target !== undefined && text.length > 0) {
-          if (control === undefined) setNotice(NO_CONTROLS);
+          if (!controlled) setNotice(NO_CONTROLS);
           else {
             setNotice(`steer queued for ${target.label}`);
             void Promise.resolve(control.steer(target.taskId, text)).then((outcome) => {
@@ -463,7 +466,7 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
     if (key.return || key.rightArrow) { setExpandedMember((id) => id === selectedTaskId ? undefined : selectedTaskId); return; }
     if (key.leftArrow) { setExpandedMember(undefined); return; }
     const target = boardTargetOf(selectedMember);
-    if ((ch === "p" || ch === "x" || ch === "s") && control === undefined) { setNotice(NO_CONTROLS); return; }
+    if ((ch === "p" || ch === "x" || ch === "s") && !controlled) { setNotice(NO_CONTROLS); return; }
     // The controls take the member's task id, which its own task events carry once the task starts.
     if ((ch === "p" || ch === "x" || ch === "s") && selectedMember.taskId === null) {
       setNotice(`${target.label} has not started a task yet`);
@@ -526,9 +529,13 @@ function BoardSocietyWatchOverlay({ theme, board, viewportRows = 24, control, ap
   );
 }
 
-/** Society Watch v2. The board model path is incremental and viewport-bounded; the ledger path remains for old callers. */
+/**
+ * Society Watch v2. The board model path is incremental and viewport-bounded; the ledger shows the members of a run
+ * whose controller sends trees but no board events.
+ */
 export function SocietyWatchOverlay(props: SocietyWatchOverlayProps) {
-  return props.board !== undefined
+  const ledgerOnly = props.board?.totals.members === 0 && watchMembers(props.ledger ?? EMPTY_WATCH_LEDGER).length > 0;
+  return props.board !== undefined && !ledgerOnly
     ? <BoardSocietyWatchOverlay {...props} board={props.board} />
     : <SocietyWatchLedgerOverlay {...props} ledger={props.ledger ?? EMPTY_WATCH_LEDGER} />;
 }
