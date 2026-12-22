@@ -130,7 +130,7 @@ The [Slack page](slack.md#run-it-as-its-own-process) shows the Slack run.
 
 ## Test a deployed Slack entry without Slack
 
-This recipe runs a real `omega serve --channels-config` deployment against a loopback Slack stand-in. Generated local credentials and scripted agents replace the Slack account and provider key. The first signed event runs a Planner and a Reviewer, whose contributions go into one bot reply in the originating Slack thread and one Studio thread. The same entry uploads a file, cancels an active run, refuses work during a deployment stop, and delivers after resume. Every event mentions the bot (`<@ULOOPBOT>`): a channel deployment answers only messages that mention it unless its channel JSON sets `requireMention: false` ([Slack channel](../../deploy/slack-channel.md#run-it-with-omega-serve)).
+This recipe runs a real `omega serve --channels-config` deployment against a loopback Slack stand-in. Generated local credentials and scripted agents replace the Slack account and provider key. The first signed event runs a Planner and a Reviewer, whose contributions go into one bot reply in the originating Slack thread and one Studio thread. The same entry uploads a file, cancels an active run, refuses work during a deployment stop, and delivers after resume. Each event mentions the bot, as a channel answers only mentions by default.
 
 [Run a team room](../../how-to/multi-agent/team-room.md) adds and steers the Reviewer. See [Run it with omega serve](../../deploy/slack-channel.md#run-it-with-omega-serve) for the deployment configuration. The transport redirect stays in test code, not `apiBaseUrl` in the channel JSON.
 

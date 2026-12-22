@@ -39,7 +39,7 @@
       "packages/cli/src/chat/tui/entry.tsx:795-815": [{ "text": "if (!demo) {", "sha": "22466e2dec5c" }],
       "packages/cli/src/chat/tui/entry.tsx:820-827": [{ "text": "// R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the", "sha": "643014ad9abe" }],
       "packages/cli/src/chat/tui/keybindings.ts:22-81": [{ "text": "export const KEYBINDINGS: readonly KeyBindingGroup[] = [", "sha": "2db42fa612d5" }],
-      "packages/cli/src/chat/tui/keymap.ts:1-80": [{ "text": "import { existsSync, mkdirSync, readFileSync, writeFileSync } from \"node:fs\";", "sha": "7b02d30100a3" }],
+      "packages/cli/src/chat/tui/keymap.ts:1-80": [{ "text": "import { existsSync, mkdirSync, readFileSync, writeFileSync } from \"node:fs\";", "sha": "37940ec0bb94" }],
       "packages/cli/src/chat/tui/keymap.ts:134-136": [{ "text": "/** The keymap file lives with the other per-user TUI stores (`$OMEGA_HOME` / profile-aware). */", "sha": "962368c115a9" }],
       "packages/cli/src/chat/tui/keymap.ts:135-169": [{ "text": "export function tuiKeymapFilePath(env: NodeJS.ProcessEnv = process.env): string {", "sha": "a7fb0c9f7960" }],
       "packages/cli/src/chat/tui/live-controller.ts:9164": [{ "text": ": createTurnToolCallBudget(maxToolCallsPerTurn);", "sha": "47a6f33058cf" }],
