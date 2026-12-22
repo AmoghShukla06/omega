@@ -13506,6 +13506,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (!resolved.ok) {
           return { ok: false, reason: safeTuiError("TUI-PROVIDER-002", "Provider setup") };
         }
+        // Setup saves and binds a model, so it takes the policy check `switchLiveModel` makes, before either.
+        const managed = loadManagedSettings(options.io.env ?? process.env);
+        const managedModelCheck = managed.failClosed === true
+          ? { allowed: false as const, reason: "Provider setup is blocked because managed settings failed closed." }
+          : checkManagedModelPolicy(managed.settings, resolved.rebind.model, resolved.rebind.vendor);
+        if (!managedModelCheck.allowed) {
+          return { ok: false, reason: managedModelCheck.reason };
+        }
         const persisted = persistOnboardingProviderChoice({
           workspaceRoot: options.workspaceRoot,
           backend: resolved.rebind.vendor,
