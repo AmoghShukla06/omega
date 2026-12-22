@@ -326,6 +326,7 @@ export const OPTION_SOURCES: readonly OptionSource[] = [
     gate: "each release's online-eval window, which the worker reports ready or blocked (the same as --gate-promotion)"
   },
   { options: ["--token-file"], families: ["serve", "dev"], output: "this start's access token, removed on exit" },
+  { options: ["--atif-path"], families: ["chat"], output: "the chat's ATIF-v1.6 trajectory, one JSON file rewritten as the chat goes on" },
   { options: ["--tunnel"], families: ["dev"], authored: "explicit opt-in to a public HTTPS cloudflared quick tunnel; the Studio key is still required" },
 
   // The file omega serve token writes and reads again: created (0600) when missing, read when reused; only its sha256
