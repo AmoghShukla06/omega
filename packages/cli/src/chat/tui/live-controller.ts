@@ -511,6 +511,7 @@ import { createChatHealthRuntime } from "../health-runtime.js";
 import { createChatSlashComposition } from "../slash-command-composition.js";
 import { createHistoryCharCount } from "./history-char-count.js";
 import { liveHistoryContext } from "./history-window.js";
+import { withAnswerCaveat } from "../answer-caveat.js";
 import { sessionOpenElsewhereNote } from "../live-sessions.js";
 import { canSaveSubmittedMessage, takeSharedSessionNotice, unansweredMessageNote } from "../session-saves.js";
 import { sessionNotSavedNotice, sessionStoreUnavailableReason } from "../save-failure.js";
@@ -11912,8 +11913,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             h.onStatus({ statusLabel: "finalizing" });
             // TUI-RR F14 — an answer the interactive verifier could not confirm is DELIVERED with one
             // caveat line (its `refuted` receipt, or an `abstained` one whose skeptic call failed), never
-            // replaced by "Message failed" after the work already happened. Operator-facing only:
-            // history keeps the answer as the model wrote it.
+            // replaced by "Message failed" after the work already happened. History keeps the answer as
+            // the model wrote it, with the caveat as its metadata (answer-caveat.ts).
             // Reconcile any verification caveat with the fast-verify gate below so the user sees one
             // coherent final verdict rather than a contradictory warning alongside a PASS line.
           } else if (out?.handoff !== undefined) {
@@ -12093,13 +12094,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
             // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail (/verbose-only unless it failed).
             if (!signal.aborted && ownsTurn()) {
+              const caveats: string[] = [];
               for (const line of reconcileTurnVerdict(formatVerificationCaveat(settledRun), verifyReceipt)) {
+                if (line.kind === "caveat") caveats.push(line.text);
+                else if (verifyReceipt?.verdict === "fail") caveats.push(verifyTreeReceiptMessage(verifyReceipt, {}).text);
                 h.onMessage({
                   id: `${line.kind === "caveat" ? "verify-caveat" : "verify-tree"}-${turn}-${createIdentifierSuffix()}`,
                   role: "system",
                   ...(line.kind === "verify" && verifyReceipt !== undefined ? verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env) : { text: line.text })
                 });
               }
+              const answer = history.at(-1);
+              if (caveats.length > 0 && answer?.role === "assistant") Object.assign(answer, withAnswerCaveat(answer, caveats.join("\n")));
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).

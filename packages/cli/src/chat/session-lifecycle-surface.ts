@@ -41,6 +41,7 @@ import {
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
 import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { sessionOpenElsewhereNote } from "./live-sessions.js";
+import { answerCaveatOf } from "./answer-caveat.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -1340,6 +1341,8 @@ function historyRowText(message: Message | undefined, labelled = true): string {
   const text = historyText(message.content);
   const failedTurn = chatFailedTurnOf(message);
   if (failedTurn !== undefined) return failedTurn.partialText.length > 0 ? `${failedTurnCard(failedTurn)}\n\nPartial answer:\n${failedTurn.partialText}` : failedTurnCard(failedTurn);
+  const caveat = answerCaveatOf(message);
+  if (caveat !== undefined) return `${text}\n${caveat}`;
   if (!isCompactionSummaryMessage(message)) return text;
   const readable = readableCompactSummary(text);
   if (readable === undefined) return text.trimStart().slice(COMPACT_SUMMARY_HEADER.length).trim();

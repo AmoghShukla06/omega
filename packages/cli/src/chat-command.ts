@@ -248,6 +248,7 @@ import {
   usageTokenCount
 } from "./chat/stream-records.js";
 import { oneShotFailureContext, renderFailedTurnOutput, renderPostTurnActions, renderSuccessfulTurnOutput, turnSaveWarnings } from "./chat/turn-output.js";
+import { withCaveatsForModel } from "./chat/answer-caveat.js";
 import { canSaveSubmittedMessage, sessionExitLine, takeSharedSessionNotice, unansweredMessageNote } from "./chat/session-saves.js";
 import { saveFailureReason, sessionNotSavedNotice, sessionStoreUnavailableReason } from "./chat/save-failure.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
@@ -2564,7 +2565,7 @@ async function runChatCommand(
       // only when the query carries the matching workspaceId (memory.ts matchesScopedIdentity).
       workspaceId: projectId,
       ...(userId !== undefined ? { userId } : {}),
-      history, workspaceRoot,
+      history: withCaveatsForModel(history), workspaceRoot,
     });
     const { runInput } = workflowRun;
     // Saved before the model call: a kill, a hang-up or a closed terminal mid-turn keeps what the user asked.
@@ -3059,6 +3060,7 @@ async function runChatCommand(
       transcriptUserContent: prompt,
       userInputForMemory: line,
       assistantContent: content,
+      caveat: formatVerificationCaveat(run),
       skipQuestionOnlyWorkspaceMemory: true, // a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
@@ -3228,7 +3230,7 @@ async function runChatCommand(
       turnApprovalsDenied = 0;
     }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
-    // but could not confirm (interactive-verification.ts). Kept out of the stored transcript.
+    // but could not confirm (interactive-verification.ts). The transcript keeps it beside the answer (answer-caveat.ts).
     const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);

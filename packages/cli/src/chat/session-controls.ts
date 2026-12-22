@@ -33,6 +33,7 @@ import { chatStyle, sectionRule } from "./theme.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "./session-switch.js";
 import { ChatSessionStoreV2, type ChatSessionRecordLookup } from "./session-store-v2.js";
+import { answerCaveatOf, validAnswerCaveat, withAnswerCaveat } from "./answer-caveat.js";
 import { decorateTurnError } from "./auth-error-hint.js";
 import { noteTranscriptNotSaved, noteTranscriptOnDisk, noteTurnsFromAnotherWindow } from "./session-saves.js";
 import { mergeTranscript, type TranscriptSync } from "./transcript-merge.js";
@@ -114,6 +115,8 @@ interface PersistedTranscriptMessage {
   /** On a `/compact` summary row: the number of turns it folded (S7). */
   readonly compactedTurns?: number; readonly author?: string;
   readonly failedTurn?: ChatFailedTurnRecord;
+  /** The caveat shown under this answer (answer-caveat.ts). */
+  readonly caveat?: string;
 }
 
 export interface ChatSessionBackgroundArtifact {
@@ -391,7 +394,7 @@ function restoreTranscriptRow(entry: unknown): Message | undefined {
     ? failedTurnText(failedTurn, content.includes(FAILED_TURN_PARTIAL_LEAD))
     : content;
   const message: Message = { role, content: role === "user" ? fenceRestoredCompactSummary(text) : text };
-  return restoreTranscriptMessage(message, compactedTurns, ownField(entryObj, "author"), failedTurn);
+  return withAnswerCaveat(restoreTranscriptMessage(message, compactedTurns, ownField(entryObj, "author"), failedTurn), validAnswerCaveat(ownField(entryObj, "caveat")));
 }
 
 /** Whether a transcript write reached the session store, and the line the turn prints when it did not. */
@@ -1963,12 +1966,14 @@ function persistedTranscriptMessage(
 ): PersistedTranscriptMessage {
   const author = chatTurnAuthorOf(message);
   const failedTurn = chatFailedTurnOf(message);
+  const caveat = answerCaveatOf(message);
   return {
     role: message.role,
     content: message.content,
     ...(compactedTurns !== undefined ? { compactedTurns } : {}),
     ...(author !== undefined ? { author } : {}),
-    ...(failedTurn !== undefined ? { failedTurn } : {})
+    ...(failedTurn !== undefined ? { failedTurn } : {}),
+    ...(caveat !== undefined ? { caveat } : {})
   };
 }
 

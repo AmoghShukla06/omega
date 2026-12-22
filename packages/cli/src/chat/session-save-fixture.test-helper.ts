@@ -143,6 +143,7 @@ export async function openWindow(
   });
   controllers.push(controller);
   const seen = collector();
+  seen.handlers.onApproval = (request) => { controller.resolveApproval(request.id, "once"); };
   await controller.start(seen.handlers);
   return {
     controller,

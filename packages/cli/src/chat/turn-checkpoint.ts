@@ -12,6 +12,7 @@ import {
 import { assertHeldSecretAdmission, knownSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
 import { toToolResultRecord } from "./stream-records.js";
 import type { ChatToolCallRecord, ChatToolResultRecord } from "./types.js";
+import { withAnswerCaveat } from "./answer-caveat.js";
 import { isQuestionOnlyUserInput } from "./question-only.js";
 import { saveFailureReason } from "./save-failure.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -89,6 +90,8 @@ export interface CompletedTurnCheckpointInput {
   readonly transcriptUserContent: string;
   readonly userInputForMemory: string;
   readonly assistantContent: string;
+  /** The line shown under the answer when an independent check did not confirm it. */
+  readonly caveat?: string | undefined;
   readonly correction?: unknown;
   /**
    * the chat's `--user`. With it the owner-less workspace project note is skipped: other users of the
@@ -299,7 +302,7 @@ function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecor
 export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {
   input.history.push(
     withChatTurnAuthor({ role: "user", content: input.transcriptUserContent }, ownField(input, "userId")),
-    { role: "assistant", content: input.assistantContent }
+    withAnswerCaveat({ role: "assistant", content: input.assistantContent }, ownField(input, "caveat"))
   );
   const transcript = await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
   const sessionFields = !transcript.saved && transcript.warning !== undefined ? { sessionWarning: transcript.warning } : {};

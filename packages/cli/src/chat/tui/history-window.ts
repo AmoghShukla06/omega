@@ -1,5 +1,6 @@
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER } from "../auto-compaction.js";
+import { withCaveatsForModel } from "../answer-caveat.js";
 import { opensTranscriptTurn } from "../transcript-turns.js";
 
 /** Keep enough recent turns for conversational continuity without retaining an unbounded prompt. */
@@ -40,7 +41,7 @@ export function liveHistoryContext(
   maxMessages = MAX_LIVE_HISTORY_MESSAGES,
 ): Message[] {
   const start = liveHistoryTrimStart(history, maxMessages);
-  if (start === 0) return [...history];
+  if (start === 0) return withCaveatsForModel(history);
   const summary = [...history.slice(0, start)]
     .reverse()
     .find(
@@ -49,5 +50,5 @@ export function liveHistoryContext(
         typeof message.content === "string" &&
         message.content.trimStart().startsWith(COMPACT_SUMMARY_HEADER),
     );
-  return [...(summary === undefined ? [] : [summary]), ...history.slice(start)];
+  return withCaveatsForModel([...(summary === undefined ? [] : [summary]), ...history.slice(start)]);
 }

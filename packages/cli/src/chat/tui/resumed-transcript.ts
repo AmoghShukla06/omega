@@ -16,6 +16,7 @@
  */
 import type { Message } from "@omega/core";
 import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "../auto-compaction.js"; import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
+import { answerCaveatOf } from "../answer-caveat.js";
 import { chatFailedTurnOf, failedTurnCard } from "../session-controls.js";
 import type { TuiMessage } from "./types.js";
 
@@ -92,6 +93,8 @@ export function resumedConversationMessages(messages: readonly Message[], rowTur
       return;
     }
     out.push({ id, role: message.role, text: message.content });
+    const caveat = answerCaveatOf(message);
+    if (caveat !== undefined) out.push({ id: `${id}-caveat`, role: "system", text: caveat });
   });
   return out;
 }
