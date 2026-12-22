@@ -250,12 +250,17 @@ function defaultWritable(dir: string): boolean {
   }
 }
 
-/** Wait for the process that spawned this one to exit: it is reparented, or its pid is gone. */
-export async function waitForLauncherExit(): Promise<boolean> {
-  const launcher = process.ppid;
+/**
+ * Wait for the process that spawned this one to exit: it is reparented, or its pid is gone. Behind a proxy the parent
+ * can be this process's own launcher, which waits for it in turn; then the process that started the launcher counts.
+ */
+export async function waitForLauncherExit(installDir?: string): Promise<boolean> {
+  const parent = process.ppid;
+  const behind = installDir !== undefined ? waitingLauncherParent(installDir, parent) : undefined;
+  const launcher = behind ?? parent;
   const deadline = Date.now() + PARENT_WAIT_MS;
   while (Date.now() < deadline) {
-    if (process.ppid !== launcher || !isPidAlive(launcher)) return true;
+    if ((behind === undefined && process.ppid !== parent) || !isPidAlive(launcher)) return true;
     await new Promise((resolve) => setTimeout(resolve, PARENT_POLL_MS));
   }
   return false;
@@ -358,7 +363,23 @@ export function otherInstallProcesses(
   );
 }
 
-/** Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. */
+/**
+ * The pid that started launcher `pid`, when that launcher only waits for the Omega it restarted for a proxy: it wrote
+ * that pid into its session marker (scripts/launcher-env-file.mjs). A running Omega's marker is empty.
+ */
+function waitingLauncherParent(installDir: string, pid: number): number | undefined {
+  try {
+    const text = readFileSync(path.join(installDir, ".omega-sessions", String(pid)), "utf8");
+    return /^[1-9]\d*$/u.test(text) ? Number(text) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Pids recorded by standalone bundle launchers; process.title can hide their paths from the process table. This
+ * process's own launcher, when it only waits for this process, is not another session.
+ */
 function bundleSessionMarkers(installDir: string, self: number): readonly number[] | undefined {
   const markerDir = path.join(installDir, ".omega-sessions");
   let entries: string[];
@@ -369,7 +390,8 @@ function bundleSessionMarkers(installDir: string, self: number): readonly number
   }
   return entries
     .map((entry) => /^\d+$/u.test(entry) ? Number(entry) : undefined)
-    .filter((pid): pid is number => pid !== undefined && pid !== self && isPidAlive(pid));
+    .filter((pid): pid is number => pid !== undefined && pid !== self && isPidAlive(pid))
+    .filter((pid) => pid !== process.ppid || waitingLauncherParent(installDir, pid) === undefined);
 }
 
 /** Pids of other processes running a standalone bundle from `installDir`. */

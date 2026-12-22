@@ -51,7 +51,7 @@ npm install -g pnpm@10.12.1
 
 <details><summary>Source</summary>
 
-`install.sh:47-48`, `package.json:143`.
+`install.sh:47-48`, `package.json:144`.
 
 </details>
 
@@ -121,7 +121,7 @@ runAgent: function
 
 <details><summary>Source</summary>
 
-`package.json:122`, `package.json:142-149`.
+`package.json:122`, `package.json:143-150`.
 
 </details>
 
@@ -157,6 +157,20 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 <details><summary>Source</summary>
 
 `packages/cli/src/init-command.ts:1288-1291,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+
+</details>
+
+## Plain npm global install exits 9 on a missing --env-file
+
+**What you see:** running `omega --env-file missing.env ...` from a plain `npm i -g @future-agi/omega` install exits `9` with Node's own error instead of Omega's exit `1` message.
+
+**Why.** The npm bin keeps `#!/usr/bin/env node` so the same launcher works with Windows `cmd-shim` and Alpine/BusyBox (`env` lacks `-S`). On Node 22+, Node's CLI parser reads `--env-file` before the launcher runs.
+
+**Fix.** Check the path, or create the file. To get Omega's own message for a missing file, install via Homebrew (`brew install future-agi/tap/omega`), `scripts/install-remote.sh`, or `./install.sh`, which invoke `node -- <launcher>` so Omega handles `--env-file` directly.
+
+<details><summary>Source</summary>
+
+`packages/cli/scripts/launcher-env-file.mjs:8-15`.
 
 </details>
 

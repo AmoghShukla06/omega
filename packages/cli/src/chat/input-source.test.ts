@@ -49,6 +49,7 @@ it("stamps real readline submissions and retires a cancelled read without carryi
     const overComposer = input.promptIo.withControlPrompt!({}, (session) => session.readLine(nextRendered));
     tty.write("for the composer\r");
     await vi.waitFor(() => expect(nextRendered).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 150)); // sooner, it would be the rest of the same block
     tty.write("for the question\r");
     await expect(overComposer).resolves.toBe("for the question");
     await expect(composer).resolves.toEqual({ value: "for the composer", done: false });
@@ -67,6 +68,101 @@ it("stamps real readline submissions and retires a cancelled read without carryi
     stdin.mockRestore();
     stdout.mockRestore();
   }
+});
+
+describe("pasted input at the terminal", () => {
+  const start = (options: Parameters<typeof lineSource>[2] = {}) => {
+    const tty = Object.assign(new PassThrough(), { isTTY: true });
+    const output = new PassThrough().resume();
+    vi.spyOn(process, "stdin", "get").mockReturnValue(tty as unknown as typeof process.stdin);
+    vi.spyOn(process, "stdout", "get").mockReturnValue(output as unknown as typeof process.stdout);
+    const input = createChatInputCoordinator({});
+    const queue = createChatBufferedLineQueueController();
+    input.setActiveIterator(lineSource({}, undefined, {
+      multiline: false, deferBufferedLines: true, bufferedLineQueue: queue, onPhysicalSubmission: input.stampPhysicalSubmission, ...options
+    })[Symbol.asyncIterator](), queue.dequeue);
+    const composer = input.activeLineIterable()[Symbol.asyncIterator]();
+    const ask = async () => {
+      const rendered = vi.fn();
+      const answer = input.promptIo.withControlPrompt!({}, (session) => session.readLine(rendered));
+      await vi.waitFor(() => expect(rendered).toHaveBeenCalled());
+      return answer;
+    };
+    return { tty, input, queue, composer, ask };
+  };
+  let live: ReturnType<typeof start> | undefined;
+  afterEach(() => {
+    live?.input.close();
+    live = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it("keeps a paste out of an open question and in the next message", async () => {
+    const { tty, composer, ask } = live = start();
+    const next = composer.next();
+    tty.write("draft ");
+    const answer = ask();
+    await vi.waitFor(() => expect(tty.listenerCount("data")).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tty.write("\u001b[200~o\ry\r\u001b[201~"); // marked
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    tty.write("o\ry\r"); // unmarked, read in one go
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    tty.write("d\r");
+    await expect(answer).resolves.toBe("d");
+    tty.write("\r");
+    await expect(next).resolves.toEqual({ done: false, value: "draft o\nyo\ny" });
+  });
+
+  it("lets one pasted value answer a question after Enter", async () => {
+    const { tty, ask } = live = start();
+    const answer = ask();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tty.write("\u001b[200~https://example.com/callback\n\u001b[201~");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    tty.write("\r");
+    await expect(answer).resolves.toBe("https://example.com/callback");
+  });
+
+  it("joins an unmarked block that spans reads, and submits single lines as typed", async () => {
+    const { tty, composer } = live = start();
+    const first = composer.next();
+    tty.write("one\rtwo");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tty.write(" more\rthree\r");
+    await expect(first).resolves.toEqual({ done: false, value: "one\ntwo more\nthree" });
+    const typed = composer.next();
+    tty.write("typed\r");
+    await expect(typed).resolves.toEqual({ done: false, value: "typed" });
+  });
+
+  it("tags what was pasted, so an interrupt clears it and leaves typed lines", async () => {
+    const onInterrupt = vi.fn(() => true);
+    const { tty, queue, composer } = live = start({ onInterrupt });
+    const turn = composer.next();
+    tty.write("start\r");
+    await turn;
+    tty.write("typed follow-up\r");
+    tty.write("\u001b[200~pasted\rlines\u001b[201~\r");
+    tty.write("\u001b[200~unsent\rpaste\u001b[201~");
+    await vi.waitFor(() => expect(queue.snapshot()).toEqual(["typed follow-up", "pasted\nlines"]));
+    expect(queue.clearPasted()).toEqual(["pasted\nlines"]);
+    tty.write("\u0003");
+    tty.write("typed again\r");
+    await vi.waitFor(() => expect(queue.snapshot()).toEqual(["typed follow-up", "typed again"]));
+    expect(onInterrupt).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the input on Ctrl-C when nothing is running, but first drops an unsent paste", async () => {
+    const { tty, composer } = live = start({ onInterrupt: () => false });
+    const next = composer.next();
+    tty.write("\u001b[200~a\rb\u001b[201~\u0003");
+    tty.write("typed\r");
+    await expect(next).resolves.toEqual({ done: false, value: "typed" });
+    const last = composer.next();
+    tty.write("\u0003");
+    await expect(last).resolves.toEqual({ done: true, value: undefined });
+  });
 });
 
 describe("editLineInEditor ($EDITOR round-trip seam)", () => {

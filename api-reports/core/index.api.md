@@ -92686,6 +92686,9 @@ export interface SocietyTreeControl {
 export type SocietyTreeControlAction = SocietyControlAction;
 
 // @public
+export function societyTreeControlHasTask(control: SocietyTreeControl, taskId: string): boolean;
+
+// @public
 export interface SocietyTreeEventJournal {
     append(event: SocietyTreeStreamEvent): void;
 }
