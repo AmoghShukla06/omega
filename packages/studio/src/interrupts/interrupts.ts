@@ -238,7 +238,9 @@ function routeResolution(row: StudioInterruptRow, record: WorkflowRunRecord, rec
     && recordedLangGraphAnswers(record.input.metadata, row.checkpointId)?.includes(row.key) === true;
   if (receipt.action !== "run.resume" && !resent) return undefined;
   const bag = record.input.metadata?.[row.kind === "approval" ? "workflowApprovals" : "workflowResumes"];
-  const value = isObject(bag) ? bag[row.key] : undefined;
+  // An approval decided by bound ID while its alias named another approval is saved under that ID (resume-input.ts).
+  const key = row.approvalBinding !== undefined && isObject(bag) && Object.hasOwn(bag, row.approvalBinding) ? row.approvalBinding : row.key;
+  const value = isObject(bag) ? bag[key] : undefined;
   if (value === undefined) return undefined;
   if (row.kind === "wait") return { ...base, decision: "answer", reason: null, answer: value };
   if (row.approvalBinding === undefined || receipt.detail?.approvalBinding !== row.approvalBinding) return undefined;

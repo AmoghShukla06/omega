@@ -66,3 +66,13 @@ it("refuses a shared child alias with both exact IDs in the Studio error", async
   for (const { id } of gates) expect(error.message).toContain(id);
   expect(await pending()).toEqual(gates);
 });
+
+it("does not let the shared child alias decide the sibling left after one bound decision", async () => {
+  const { gates: [left], pending, resume } = await setup();
+  const approved = await resume(left!.checkpointId, { [left!.id]: true });
+  expect(approved.status, await approved.clone().text()).toBe(200);
+  const [right] = await pending();
+  const byAlias = await resume(right!.checkpointId, { "review/release": true });
+  expect(byAlias.status, await byAlias.clone().text()).toBe(409);
+  expect((await pending()).map(item => item.id)).toEqual([right!.id]);
+});

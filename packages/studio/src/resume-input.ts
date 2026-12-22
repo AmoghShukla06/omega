@@ -150,9 +150,8 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
         checkApprovalKey(record, approvals, requestedKey, approved, object(value) && Object.hasOwn(value, "arguments") && object(value.arguments) ? value.arguments : undefined);
       }
       if (gate === undefined) invalid("Approval id does not identify one current review; select the listed approval");
-      const matched = gate;
-      const ambiguousAlias = approvals.filter((item) => item.approvalId === matched.approvalId).length > 1;
-      key = requestedKey.startsWith("approval:v1:") && ambiguousAlias ? matched.id : matched.approvalId;
+      // A decision sent by bound ID keeps it when copies of the step share its approval ID.
+      key = requestedKey === gate.id && approvalIdSharedByCopies(record, approvals, gate) ? gate.id : gate.approvalId;
       const listsCalls = approvalListsCalls(gate.input);
       if (object(value) && Object.hasOwn(value, "calls")) {
         const callIds = listedCallIds(gate.input);
@@ -198,6 +197,8 @@ export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResu
     if (selected.some(item => item.gate.id === gate.id)) invalid("Send one decision for this approval");
     if (gate.expiresAt !== undefined && Date.parse(gate.expiresAt) <= Date.now()) invalid("Approval decision has expired");
     checkApprovalKey(record, approvals, gate.id, approved, edits);
+    // A decision saved under an alias needs that alias to name this approval alone.
+    if (key !== gate.id) uniqueApprovalForKey(record, approvals, key);
     selected.push({ gate, value });
   }
   // Only the server's selected key is added; all unrelated original metadata is retained.
@@ -323,5 +324,5 @@ function reviewedApprovalProblem(value: JsonValue): string | undefined {
 }
 
 import { approvalRules } from "./interrupts/approval-rules.js";
-import { checkApprovalKey } from "./interrupts/decision.js";
+import { approvalIdSharedByCopies, checkApprovalKey, uniqueApprovalForKey } from "./interrupts/decision.js";
 import { ownCopy } from "./own-fields.js";
