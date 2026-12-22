@@ -5530,8 +5530,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   );
   const saveLongToolOutput = (tool: TuiTool, complete: string | undefined): TuiTool => {
     if (complete === undefined) return tool;
-    const sanitized = safeTuiText(complete);
-    if (sanitized.length <= 16_384) return tool;
+    if (safeTuiText(complete).length <= 16_384) return tool;
+    let sanitized: string;
+    try {
+      // The file outlives the turn, so it is masked like the session record: by the values of the keys this process
+      // holds as well as by shape. Once more after the clean-up, which can join a value that control codes had split.
+      const maskHeld = (text: string): string =>
+        JSON.parse(heldValueRegistry.stringifyRedacted(text, heldValueRegistry.heldSecretValuesNow())) as string;
+      sanitized = maskHeld(safeTuiText(maskHeld(complete)));
+    } catch {
+      return tool; // An incomplete set of held values cannot mask: the card keeps its preview and nothing is saved.
+    }
     const written = writeToolOutputFile(toolOutputRoot, currentSessionId(), tool.id, sanitized);
     if (written === undefined) return tool;
     const artifact: StoredToolOutputArtifact = {

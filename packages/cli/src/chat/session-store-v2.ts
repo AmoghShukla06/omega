@@ -409,19 +409,21 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     const file = chatSessionRecordFileName(record.id);
     const targetPath = path.join(this.recordsDir, file);
+    let written: string;
     try {
-      await this.writeJsonAtomic(targetPath, record);
+      written = await this.writeJsonAtomic(targetPath, record);
     } catch (error) {
       if (!isMissingFileError(error)) {
         throw error;
       }
       await this.ensureDirsLocked();
-      await this.writeJsonAtomic(targetPath, record);
+      written = await this.writeJsonAtomic(targetPath, record);
     }
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
-    const entry = await this.indexEntryForRecord(record, file);
-    const kept = index.entries.filter((row) => row.id !== record.id);
+    // The row is cut from the masked record on disk: a label cut from the raw one could end inside a key and keep its start.
+    const entry = await this.indexEntryForRecord(JSON.parse(written) as DurableRunRecord, file);
+    const kept = index.entries.filter((row) => row.id !== entry.id && row.file !== file);
     // The search index is refreshed when a search needs it, so a turn's write stays O(session).
     await this.writeIndexLocked([...kept, entry]);
   }
@@ -608,8 +610,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     return next;
   }
 
-  /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. */
-  private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<void> {
+  /** Fix-pass write convention: 0600 tmp + rename, never a partial file at the final path. Returns the masked text written. */
+  private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<string> {
     const tmpPath = `${filePath}.${process.pid}.tmp`;
     // A key typed into a prompt or printed by a tool must not outlive the turn in a plaintext file: each string is
     // masked by shape and by the values of the keys this process holds (env and connect store).
@@ -629,6 +631,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       await rm(tmpPath, { force: true }).catch(() => undefined);
       throw error;
     }
+    return text;
   }
 }
 
