@@ -97,6 +97,21 @@ const thenWait: AgentWorkflow = {
   ),
 };
 
+const inSequence: AgentWorkflow = {
+  id: "in-sequence",
+  name: "In sequence",
+  outputNodeId: "result",
+  nodes: [
+    { id: "first", kind: "approval", config: { approvalId: "first" } },
+    { id: "publish", kind: "approval", config: { approvalId: "publish" } },
+    { id: "result", kind: "output" },
+  ],
+  edges: [
+    { id: "first-publish", source: "first", target: "publish" },
+    { id: "publish-result", source: "publish", target: "result" },
+  ],
+};
+
 let server: StudioServerHandle | undefined;
 afterEach(async () => {
   await server?.close();
@@ -410,6 +425,25 @@ it("refuses a resume that sets the decisions Studio keeps", async () => {
   expect(response.status).toBe(409);
   expect((await response.json()).error.message).toBe("Resume cannot set studioBoundApprovals");
   expect(await kept()).toBeUndefined();
+});
+
+it("refuses a run start that sets the decisions Studio keeps, so an approval ID still decides", async () => {
+  const { store, post, approve } = await setup(inSequence);
+  const forged = { bogus: { approvalId: "publish", decision: true } };
+  const body = { input: {}, metadata: { studioBoundApprovals: forged } };
+  for (const [path, sent] of [
+    ["/runs", body],
+    ["/runs/stream", body],
+    ["/runs/batch", { runs: [body] }],
+    ["/threads/new/runs", { ...body, ifNotExists: "create" }],
+  ] as const) {
+    const response = await post(path, sent);
+    expect(response.status, `${path} ${await response.clone().text()}`).toBe(400);
+    expect((await response.json()).error.message, path).toContain("metadata.studioBoundApprovals");
+  }
+  expect(await store.list()).toHaveLength(1);
+  await approve("first");
+  expect((await approve("publish")).status).toBe("succeeded");
 });
 
 it("records which copy the shared alias named, so Core's lookup refuses it for the copy left", async () => {
