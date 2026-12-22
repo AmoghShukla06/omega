@@ -131,12 +131,16 @@ export async function checkReadingOnce<T>(
 }
 
 /** The bytes one system call takes for a path, its end included. */
-const SYSTEM_PATH = process.platform === "win32" ? 32_767 : process.platform === "darwin" ? 1_024 : 4_096;
+const SYSTEM_PATH =
+  process.platform === "win32" ? 32_767 : process.platform === "darwin" ? 1_024 : 4_096;
 
 /**
  * Whether a path goes on below a directory that exists and is too long to look up, so that where it leads is not known.
  */
-export async function cannotBeResolved(absolute: string, realPath: PathLookup<string>): Promise<boolean> {
+export async function cannotBeResolved(
+  absolute: string,
+  realPath: PathLookup<string>,
+): Promise<boolean> {
   if (absolute.length * 3 < SYSTEM_PATH || Buffer.byteLength(absolute) < SYSTEM_PATH) return false;
   let bytes = 0;
   let from = 0;

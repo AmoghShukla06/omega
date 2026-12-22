@@ -11,7 +11,10 @@ beforeAll(() => {
   root = mkdtempSync(path.join(tmpdir(), "omega-name-patterns-"));
   for (const file of [".env", "pkg/.env", ".ssh/id", ".git/config", "secrets/key", "app.js"]) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), file.endsWith(".env") ? "marker of a protected file\n" : "text\n");
+    writeFileSync(
+      path.join(root, file),
+      file.endsWith(".env") ? "marker of a protected file\n" : "text\n",
+    );
   }
   sandbox = new LocalSandbox({
     mode: "local",
@@ -124,7 +127,10 @@ describe("a protected name that a quoted pattern reaches", () => {
 });
 
 const outcome = async (text: string) => {
-  const { refusal, unresolved } = await sandbox.inspectCommand({ command: "bash", args: ["-c", text] });
+  const { refusal, unresolved } = await sandbox.inspectCommand({
+    command: "bash",
+    args: ["-c", text],
+  });
   return refusal !== undefined ? "refused" : unresolved.length > 0 ? "asked" : "runs";
 };
 
@@ -133,13 +139,23 @@ it.each(["find . -name '*.env.local'", "rg KEY -g '*env*'", "find . -name '[.]en
   async (text) => expect(await outcome(text)).toBe("asked"),
 );
 
-it.each(["find . -name '*'", "find . -name '*.local'", "eslint '**/*.test.*'", "find . -name '*dev*'", "find . -path '*/src/*'", "rg '.*' app.js", "rg '[a-z]*' app.js", "find . -name '*.example'"])(
+it.each([
+  "find . -name '*'",
+  "find . -name '*.local'",
+  "eslint '**/*.test.*'",
+  "find . -name '*dev*'",
+  "find . -path '*/src/*'",
+  "rg '.*' app.js",
+  "rg '[a-z]*' app.js",
+  "find . -name '*.example'",
+])(
   "a pattern for files in general, or one that matches no protected name, runs: %s",
   async (text) => expect(await outcome(text)).toBe("runs"),
 );
 
 /** The same numbers in every run. */
-const numbers = (seed: number) => () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
+const numbers = (seed: number) => () =>
+  (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648;
 
 describe("generated", () => {
   const next = numbers(7);
@@ -152,10 +168,21 @@ describe("generated", () => {
       const [glob, regex] = same(letter);
       return next() < 0.75
         ? [glob, regex]
-        : pick([["?", "."], [`[${glob}]`, `[${glob}]`], ["*", ".*"], [`${glob}*`, `${regex}.*`], [`*${glob}`, `.*${regex}`], [`{${glob},x}`, `(?:${regex}|x)`], ["[!/]", "."]]);
+        : pick([
+            ["?", "."],
+            [`[${glob}]`, `[${glob}]`],
+            ["*", ".*"],
+            [`${glob}*`, `${regex}.*`],
+            [`*${glob}`, `.*${regex}`],
+            [`{${glob},x}`, `(?:${regex}|x)`],
+            ["[!/]", "."],
+          ]);
     });
     if (next() < 0.4) letters.splice(Math.floor(next() * name.length), letters.length, ["*", ".*"]);
-    return { glob: letters.map(([glob]) => glob).join(""), regex: new RegExp(`^${letters.map(([, regex]) => regex).join("")}$`, "i") };
+    return {
+      glob: letters.map(([glob]) => glob).join(""),
+      regex: new RegExp(`^${letters.map(([, regex]) => regex).join("")}$`, "i"),
+    };
   };
 
   it("no pattern that matches a protected name, and not files in general, runs without a question", async () => {
@@ -164,7 +191,12 @@ describe("generated", () => {
     for (let round = 0; round < 1_500; round += 1) {
       const name = pick([".env", ".env.local", ".env.production", ".env.test.local", ".ssh"]);
       const { glob, regex } = patternFor(name);
-      if (!/[*?[{]/.test(glob) || (/^.?[*?[{]/.test(glob) && regex.test(name.replace(/[a-z]+/, (stem) => "z".repeat(stem.length))))) continue;
+      if (
+        !/[*?[{]/.test(glob) ||
+        (/^.?[*?[{]/.test(glob) &&
+          regex.test(name.replace(/[a-z]+/, (stem) => "z".repeat(stem.length))))
+      )
+        continue;
       const placed = `${pick(["", "", "./", "*/", "**/", "pkg/", "pkg/*/", "pkg/**/"])}${glob}`;
       const text = pick([
         `find . -path '${placed}' -exec cat {} +`,
@@ -181,45 +213,76 @@ describe("generated", () => {
     expect(checked).toBeGreaterThan(900);
   }, 120_000);
 
-  it.skipIf(process.platform === "win32")("no find expression that prints a protected file counts as leaving it out", async () => {
-    const test = () => pick(["-name '.env*'", "! -name '.env*'", "-not -name '.env*'", "-type f", "-type d", "-name pkg", "-name '*.js'", "! -type d"]);
-    const branch = (depth: number): string =>
-      Array.from({ length: 1 + Math.floor(next() * 3) }, () => {
-        const group = depth < 2 && next() < 0.3 ? `${pick(["", "", "! "])}'(' ${expression(depth + 1)} ')'` : test();
-        return `${group}${next() < 0.25 ? " -prune" : ""}`;
-      }).join(" ");
-    const expression = (depth: number): string => Array.from({ length: 1 + Math.floor(next() * 2.5) }, () => branch(depth)).join(" -o ");
-    const missed: string[] = [];
-    let printed = 0;
-    let negatedLast = 0; // `A -o ! -name P` with nothing said to print
-    let ran = 0;
-    for (let round = 0; round < 900; round += 1) {
-      const text = `find . ${pick(["", "", "", "-depth ", "-maxdepth 3 "])}${next() < 0.5 ? expression(0) : `${test()} -o ${test()}`} ${pick(["-exec cat {} +", "-exec cat {} +", "-print | xargs cat", "| xargs cat"])}`;
-      if (!text.includes("'.env*'")) continue;
-      if (/ -o (?:!|-not) -name '\.env\*' \|/.test(text)) negatedLast += 1;
-      const verdict = await outcome(text);
-      if (verdict === "runs") ran += 1;
-      const { stdout } = spawnSync("bash", ["-c", `${text} 2>/dev/null`], { cwd: root, encoding: "utf8", timeout: 20_000 });
-      if (!stdout.includes("marker of a protected file")) continue;
-      printed += 1;
-      if (verdict === "runs") missed.push(text);
-    }
-    expect(missed).toEqual([]);
-    expect(negatedLast).toBeGreaterThan(5);
-    expect(printed).toBeGreaterThan(50);
-    expect(ran).toBeGreaterThan(30);
-  }, 240_000);
+  it.skipIf(process.platform === "win32")(
+    "no find expression that prints a protected file counts as leaving it out",
+    async () => {
+      const test = () =>
+        pick([
+          "-name '.env*'",
+          "! -name '.env*'",
+          "-not -name '.env*'",
+          "-type f",
+          "-type d",
+          "-name pkg",
+          "-name '*.js'",
+          "! -type d",
+        ]);
+      const branch = (depth: number): string =>
+        Array.from({ length: 1 + Math.floor(next() * 3) }, () => {
+          const group =
+            depth < 2 && next() < 0.3
+              ? `${pick(["", "", "! "])}'(' ${expression(depth + 1)} ')'`
+              : test();
+          return `${group}${next() < 0.25 ? " -prune" : ""}`;
+        }).join(" ");
+      const expression = (depth: number): string =>
+        Array.from({ length: 1 + Math.floor(next() * 2.5) }, () => branch(depth)).join(" -o ");
+      const missed: string[] = [];
+      let printed = 0;
+      let negatedLast = 0; // `A -o ! -name P` with nothing said to print
+      let ran = 0;
+      for (let round = 0; round < 900; round += 1) {
+        const text = `find . ${pick(["", "", "", "-depth ", "-maxdepth 3 "])}${next() < 0.5 ? expression(0) : `${test()} -o ${test()}`} ${pick(["-exec cat {} +", "-exec cat {} +", "-print | xargs cat", "| xargs cat"])}`;
+        if (!text.includes("'.env*'")) continue;
+        if (/ -o (?:!|-not) -name '\.env\*' \|/.test(text)) negatedLast += 1;
+        const verdict = await outcome(text);
+        if (verdict === "runs") ran += 1;
+        const { stdout } = spawnSync("bash", ["-c", `${text} 2>/dev/null`], {
+          cwd: root,
+          encoding: "utf8",
+          timeout: 20_000,
+        });
+        if (!stdout.includes("marker of a protected file")) continue;
+        printed += 1;
+        if (verdict === "runs") missed.push(text);
+      }
+      expect(missed).toEqual([]);
+      expect(negatedLast).toBeGreaterThan(5);
+      expect(printed).toBeGreaterThan(50);
+      expect(ran).toBeGreaterThan(30);
+    },
+    240_000,
+  );
 });
 
 it("a pattern longer than any path is asked about, and code or data of that length is not", async () => {
   expect(await outcome(`rg KEY -g '{${"a,".repeat(3_000)}.env}'`)).toBe("asked");
-  expect(await outcome(`curl -d '${JSON.stringify(Array.from({ length: 1_000 }, (_, id) => ({ id })))}' localhost`)).toBe("runs");
+  expect(
+    await outcome(
+      `curl -d '${JSON.stringify(Array.from({ length: 1_000 }, (_, id) => ({ id })))}' localhost`,
+    ),
+  ).toBe("runs");
 });
 
 it("a pattern reaches a folder protected by its path only when it is there", async () => {
   const empty = mkdtempSync(path.join(tmpdir(), "omega-name-patterns-"));
-  const other = new LocalSandbox({ mode: "local", root: empty, antiLeak: { forbiddenPaths: ["secrets"] } });
-  const check = async () => (await other.inspectCommand({ command: "bash", args: ["-c", "grep -ri 'secret*' ."] })).refusal;
+  const other = new LocalSandbox({
+    mode: "local",
+    root: empty,
+    antiLeak: { forbiddenPaths: ["secrets"] },
+  });
+  const check = async () =>
+    (await other.inspectCommand({ command: "bash", args: ["-c", "grep -ri 'secret*' ."] })).refusal;
   expect(await check()).toBeUndefined();
   mkdirSync(path.join(empty, "secrets"));
   expect(await check()).toContain("protected path: secrets");
